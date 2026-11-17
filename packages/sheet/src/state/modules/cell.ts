@@ -416,16 +416,17 @@ export function mergeMoveMain(
     rowSelected[1] = Math.max(rowSelected[0], rowSelected[1]);
     columnSelected[1] = Math.max(columnSelected[0], columnSelected[1]);
 
-    const moved = new Set<string>();
+    // The book hands out the rects it holds, so a merge is the same object on every pass.
+    const moved = new Set<Rect>();
     let offloop = true;
     while (offloop) {
         offloop = false;
         const rect: Rect = [rowSelected[0], columnSelected[0], rowSelected[1], columnSelected[1]];
         for (const merge of sheet.mergesIn(rect)) {
-            if (moved.has(`${merge}`)) continue;
+            if (moved.has(merge)) continue;
             const changeparam = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
             if (changeparam != null) {
-                moved.add(`${merge}`);
+                moved.add(merge);
                 [columnSelected, rowSelected, top, height, left, width] = changeparam;
                 offloop = true;
             }
