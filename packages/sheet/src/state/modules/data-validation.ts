@@ -214,9 +214,16 @@ export function getCellDataValidation(ctx: Context, r: number, c: number) {
 }
 
 // A cell of the book against its rule, as cellPassesRule checks a cell of the matrix: a list rule checks the text the
-// cell shows, any other rule its value.
-export function sheetCellPassesRule(ctx: Context, rule: DataValidationRule, sheet: Sheet, r: number, c: number) {
-    if (rule.type === 'dropdown') return validateCellData(ctx, rule, sheet.display(r, c));
+// cell shows, any other rule its value. The painter has formatted the shown text already, so it hands it in.
+export function sheetCellPassesRule(
+    ctx: Context,
+    rule: DataValidationRule,
+    sheet: Sheet,
+    r: number,
+    c: number,
+    display?: string,
+) {
+    if (rule.type === 'dropdown') return validateCellData(ctx, rule, display ?? sheet.display(r, c));
     return validateCellData(ctx, rule, sheet.scalar(r, c));
 }
 

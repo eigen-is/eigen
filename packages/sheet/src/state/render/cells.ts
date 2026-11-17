@@ -131,7 +131,7 @@ export function cellRender(
 
     renderCtx.fillRect(cellsize[0], cellsize[1], cellsize[2], cellsize[3]);
 
-    const invalid = rule != null && !sheetCellPassesRule(sheetCtx, rule, pass.sheet, r, c);
+    const invalid = rule != null && !sheetCellPassesRule(sheetCtx, rule, pass.sheet, r, c, display);
     if (invalid) {
         drawCellIndicator(
             renderCtx,
