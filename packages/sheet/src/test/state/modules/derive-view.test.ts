@@ -48,13 +48,16 @@ function commit(base: Context, recipe: (draft: Context) => void) {
 }
 
 describe('deriveView', () => {
+    test('a selection drag frame reworks nothing', () => {
+        const base = workbook();
+        const next = produce(base, (draft) => {
+            draft.cellSelectMoving = true;
+        });
+        expect(deriveView(base, next)).toBe(next);
+    });
+
+    // A new book for the new sheets, and every other key the very one committed, which readers memoize on.
     const skipped: [string, (draft: Context) => void][] = [
-        [
-            'a selection drag frame',
-            (draft) => {
-                draft.cellSelectMoving = true;
-            },
-        ],
         [
             'a cell edit below the first row',
             (draft) => {
@@ -78,9 +81,9 @@ describe('deriveView', () => {
         test(`${name} reworks nothing`, () => {
             const base = workbook();
             const next = produce(base, recipe);
-            const { book: _, ...viewed } = deriveView(base, next);
-            const { book: __, ...committed } = next;
-            expect(viewed).toEqual(committed);
+            const viewed = new Map(Object.entries(deriveView(base, next)));
+            const changed = Object.entries(next).filter(([key, value]) => key !== 'book' && viewed.get(key) !== value);
+            expect([changed.map(([key]) => key), viewed.size]).toEqual([[], Object.keys(next).length]);
         });
     }
 

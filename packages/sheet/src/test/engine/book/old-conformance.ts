@@ -1,7 +1,7 @@
 // The judge of the bridge from the old state to a book: every read of the handle against what the old state shows,
 // cell by cell past the matrix's edge, line by line, and record by record. The old side is read through the old
 // readers where they exist (`cellValue`, `cellDisplay`), so the judge spells the old state once more and differently.
-// A difference is listed with the class it falls in when the display allow-list knows it.
+// A difference is listed with the class it falls in when the allow-list knows it.
 
 import { parseA1, parseStored, printA1, sheetFinder } from '@workspace/formula/text';
 import { freezesColumns, freezesRows, orderedRules } from '@workspace/lib/sheets';
@@ -37,11 +37,15 @@ const DISPLAY_CLASSES: readonly [string, (cell: Cell, shown: string) => boolean]
     ['E text section', (cell) => typeof cell.v !== 'number' && textSection(cell.ct?.fa)],
     // A number with no `m`, as a peer or an old import wrote it: the old grid shows the bare value, the book its format.
     ['no m', (cell) => typeof cell.v === 'number' && cell.m === undefined],
+    // G: a display with no value, which no writer leaves: the old grid shows the `m`, the book the empty value.
+    ['G m without v', (cell) => cell.v == null && cell.m != null && cell.ct?.t !== 'inlineStr'],
 ];
 
 // A card an old paste left on several cells is one comment, on the first of them by sheet id, row and column: a
 // comment is its own record on one cell, so the switch shows the others without it.
 const SEVERAL_CELLS = 'a card on several cells: only its first cell';
+// A filter column's hidden row outside the filter's range, which the old grid shows hidden and the book filtered too.
+const OUTSIDE_FILTER = 'a row a filter column hides outside the filter range';
 
 function textSection(format: string | undefined): boolean {
     return format !== undefined && (format.includes('@') || format.split(';').length > 3);
@@ -115,16 +119,21 @@ export function differences(
         }
         const filtered = new Set(
             old.filterRange
-                ? Object.values(old.filter ?? {}).flatMap(({ rowhidden }) => Object.keys(rowhidden ?? {}))
+                ? Object.values(old.filter ?? {}).flatMap(({ rowhidden }) => Object.keys(rowhidden ?? {}).map(Number))
                 : [],
         );
+        const [top, bottom] = old.filterRange?.row ?? [0, -1];
         for (let r = 0; r < rows; r += 1) {
             const line = lineOf(config.rowlen?.[r], config.customHeight?.[r], config.rowhidden?.[r]);
+            const inside = filtered.has(r) && r >= top && r <= bottom;
+            const read = { ...sheet.row(r) };
+            const outside = filtered.has(r) && !inside && same({ ...line, filtered: 1 }, read);
             differ(
                 `row ${r}`,
                 'row',
-                { ...line, ...(filtered.has(String(r)) && { filtered: 1 }) },
-                { ...sheet.row(r) },
+                { ...line, ...(inside && { filtered: 1 }) },
+                read,
+                outside ? OUTSIDE_FILTER : undefined,
             );
         }
         for (let c = 0; c < columns; c += 1) {

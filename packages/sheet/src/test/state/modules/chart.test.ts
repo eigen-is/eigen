@@ -614,6 +614,14 @@ describe('a sheet chart stores each part as one string', () => {
         ]);
     });
 
+    // A record holds no id, so the drawing takes the one it is stored by: two charts' fills never meet on one page.
+    test("the drawing names a gradient fill by the chart's id", () => {
+        const base = withChart({
+            fill: JSON.stringify({ type: 'gradient', from: '#ff0000', to: '#0000ff', angle: 0 }),
+        });
+        expect(sheetChartSvg(base, 'c3', c3(base.sheets))).toContain('url(#fill-c3_3a_background)');
+    });
+
     test('a copy to another app carries the eight parts as stored, and no ninth key', () => {
         const specAxes = JSON.stringify({ ...sample.axes, y: { ...sample.axes.y, logBase: 10 } });
         const base = withChart({ specAxes, specFuture: '{"forged":1}' });

@@ -304,6 +304,26 @@ describe('engine/book/old-sheets', () => {
         ]);
     });
 
+    test('a filter row hidden outside the filter range and a display with no value differ only as named', () => {
+        const entry = { optionstate: true, str: 0, edr: 3, cindex: 0, stc: 0, edc: 1, rowhidden: { 1: 0, 6: 0 } };
+        const sheets: Sheet[] = [
+            {
+                id: 'a',
+                name: 'A',
+                data: Array.from({ length: 8 }, (_, row) => [row === 2 ? { m: 'shown' } : { v: row }, null]),
+                config: { rowhidden: { 1: 0, 6: 0 } },
+                filterRange: { row: [0, 3], column: [0, 1] },
+                filter: { 0: entry },
+            },
+        ];
+        const content = bookContentOf(sheets);
+        const found = differences(sheets, cellsOf(new Workbook(content)), content.sheets);
+        expect(found.map(({ at, read, allowed }) => [at, read, allowed])).toEqual([
+            ['2,0', 'display', 'G m without v'],
+            ['row 6', 'row', 'a row a filter column hides outside the filter range'],
+        ]);
+    });
+
     test('an image or a chart is the old object itself, and an entry a peer stored as no object is none', () => {
         const image: SheetImage = { id: 'i', index: 'a0', x: 0, y: 0, width: 1, height: 1, mediaName: 'i.png' };
         const images = JSON.parse(JSON.stringify({ bad: 7 }));

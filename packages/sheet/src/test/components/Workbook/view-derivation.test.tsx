@@ -10,6 +10,7 @@ const { Workbook } = await import('../../../components/Workbook');
 const contextModule = await import('../../../state/context');
 const { WorkbookContext } = await import('../../../context');
 type Sheet = import('../../../state').Sheet;
+type Book = import('../../../engine/book/handle').Book;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 function sheets(): Sheet[] {
@@ -55,8 +56,9 @@ async function mountWorkbook() {
     const data = sheets();
     // Renders once for each context the Workbook commits, as its element never changes.
     const contextRenders = { count: 0 };
+    const books: Book[] = [];
     const probe = createElement(() => {
-        useContext(WorkbookContext);
+        books.push(useContext(WorkbookContext).context.book);
         contextRenders.count += 1;
         return null;
     });
@@ -81,7 +83,7 @@ async function mountWorkbook() {
         act(async () => {
             workbook().revealSearchMatch({ sheetId, r, c: 0 });
         });
-    return { container, workbook, boxes, contextRenders, select };
+    return { container, workbook, boxes, contextRenders, books, select };
 }
 
 const insertRows = (count: number) => ({
@@ -89,6 +91,12 @@ const insertRows = (count: number) => ({
     id: 'one',
     path: [],
     value: { type: 'row', id: 'one', index: 2, count, direction: 'lefttop' },
+});
+
+// The data comes as cell lists, which the mount turns into the matrix the book is built from.
+test('the book of the first render holds the cells the workbook mounted with', async () => {
+    const { books } = await mountWorkbook();
+    expect([books[0]?.sheet('one')?.value(10, 0), books[0]?.sheet('one')?.value(11, 0)]).toEqual([2, 3]);
 });
 
 test('a cell edit derives no geometry and renders the grid once', async () => {

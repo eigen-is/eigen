@@ -122,10 +122,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                         ...(byCondition && {
                             condition: { name: byCondition.conditionName, values: byCondition.values },
                         }),
-                        rows: Object.keys(entry.rowhidden ?? {})
-                            .map(Number)
-                            .sort((a, b) => a - b)
-                            .map((row): Span => [row, row]),
+                        rows: Object.keys(entry.rowhidden ?? {}).map((row): Span => [Number(row), Number(row)]),
                     };
                 }
             }
