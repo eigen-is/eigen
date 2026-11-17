@@ -232,6 +232,14 @@ export class BookRecords {
         return found.map(([id]) => id).sort();
     }
 
+    // The comments on the rectangle's cells, by row, then column, then id.
+    public commentsIn(sheet: string, rect: Rect): { id: string; row: number; column: number }[] {
+        const found = this.held(sheet)
+            .places.comment.meeting(rect)
+            .map(([id, [row, column]]) => ({ id, row, column }));
+        return found.sort((a, b) => a.row - b.row || a.column - b.column || (a.id < b.id ? -1 : 1));
+    }
+
     // Whole makes or replaces a record, a `set` alone changes the fields it names, null clearing one, and no `set`
     // deletes. A write that is skipped, such as a change of a record that is gone, returns no inverse.
     public write(op: RecordOp): RecordOp[] | 'id-in-use' | 'merge-overlap' | 'key-too-long' {
