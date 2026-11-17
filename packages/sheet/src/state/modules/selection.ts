@@ -917,9 +917,8 @@ export function deleteSelectedCellText(ctx: Context): FormulaCell[] {
             for (let r = row[0]; r <= row[1]; r += 1) {
                 data[r] ??= [];
                 for (let c = column[0]; c <= column[1]; c += 1) {
-                    // Delete leaves a cell its format, as Excel and Google Sheets do. The value, the formula, a rich
-                    // cell's runs and a link go, and the link's blue underline goes with the link, as removeHyperlink
-                    // does. A formatted cell with no contents is left alone, so it writes nothing.
+                    // Delete takes the contents and a link with its blue underline, as removeHyperlink does, and leaves
+                    // the format, as in Excel and Google Sheets. A formatted cell with no contents writes nothing.
                     const cell = data[r][c];
                     if (!cell) continue;
                     const { v, m, f, qp, link, ct, ...format } = cell;

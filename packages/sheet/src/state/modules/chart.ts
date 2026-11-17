@@ -101,9 +101,8 @@ export function setChartDataRange(ctx: Context, id: string, ref: CellRangeRef) {
     if (typeof setup !== 'string') setChartSpec(ctx, id, chartRangeChange(setup.data));
 }
 
-// One drawing per chart record, with the book it was read from and what it read. A render on the same book draws
-// nothing, and a new book redraws only when the chart reads other cells from it: an edit that feeds the chart, not a
-// cell on another sheet.
+// One drawing per chart record, with the book it was read from and what it read: a new book redraws it only when the
+// chart reads other cells from it, such as after an edit that feeds the chart.
 const drawings = new WeakMap<Readonly<ChartRecord>, { book: Book; reads: string; svg: string }>();
 
 export function sheetChartSvg(ctx: Context, id: string, chart: Readonly<ChartRecord>): string {
