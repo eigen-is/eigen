@@ -29,16 +29,16 @@ import { useFormatCells } from './use-format-cells';
 // run at its `caret` instead, as the docs toolbar does.
 export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
     const { context } = useContext(WorkbookContext);
-    const cell = useAnchorCell();
+    const look = useAnchorCell()?.look;
     const refocusCellEditor = useCellEditorRefocus();
     const format = useFormatCells();
 
     if (!context.allowEdit) return null;
 
-    const textColor = caret?.fc ?? cell?.fc ?? '';
-    const fillColor = cell?.bg ?? '';
-    const align = cell?.ht == null ? undefined : HORIZONTAL_ALIGNS[cell.ht];
-    const { ff: fontName, fs: fontSize, bl, it } = caret ?? runStyleOf(cell);
+    const textColor = caret?.fc ?? look?.fc ?? '';
+    const fillColor = look?.bg ?? '';
+    const align = look?.ht == null ? undefined : HORIZONTAL_ALIGNS[look.ht];
+    const { ff: fontName, fs: fontSize, bl, it } = caret ?? runStyleOf(look);
     const setFontSize = (size: number) => format((ctx, input) => handleTextSize(ctx, input, size));
 
     // The row folds from its right end as the bar narrows, as the Docs bar does, so its order is its priority order.

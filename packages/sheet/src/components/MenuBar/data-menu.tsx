@@ -24,7 +24,7 @@ export function DataMenu() {
 
     const dispatch = (fn: (ctx: Context) => void) => () => setContext(fn);
 
-    const filterActive = context.sheets.find(({ id }) => id === context.currentSheetId)?.filterRange != null;
+    const filterActive = (context.book.sheet(context.currentSheetId)?.records('filter').size ?? 0) > 0;
     // A sort works on one selected range.
     const selection = context.selections?.length === 1 ? context.selections[0] : undefined;
 

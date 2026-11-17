@@ -142,9 +142,12 @@ export function FxEditor() {
     );
 
     const [editingRow, editingColumn] = context.editingCellPosition;
-    const editingCell = getFlowdata(context)?.[editingRow]?.[editingColumn];
+    const editingLook =
+        context.editingCellPosition.length > 0
+            ? context.book.sheet(context.currentSheetId)?.look(editingRow, editingColumn)
+            : undefined;
     const onChange = useCallback(() => {
-        if (refs.fxInput.current) loadCellFont(editingCell, refs.fxInput.current.innerText);
+        if (refs.fxInput.current) loadCellFont(editingLook, refs.fxInput.current.innerText);
         const e = lastKeyDownEventRef.current;
         if (!e?.keyCode || !typesIntoEditor(e)) return;
 
@@ -153,7 +156,7 @@ export function FxEditor() {
             if (!fxInput) return;
             handleFormulaInput(draftCtx, refs.cellInput.current, fxInput, e.keyCode, recentText.current);
         });
-    }, [editingCell, refs.cellInput, refs.fxInput, setContext]);
+    }, [editingLook, refs.cellInput, refs.fxInput, setContext]);
 
     const allowEdit = context.allowEdit !== false && !isOnHiddenRowCol;
 

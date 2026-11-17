@@ -110,8 +110,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                                     return;
                                 }
                                 if (value === 'sheet') {
-                                    if (!linkText) setLinkText(context.sheets[0].name);
-                                    setLinkAddress(context.sheets[0].name);
+                                    const { name } = context.book.sheets()[0].fields;
+                                    if (!linkText) setLinkText(name);
+                                    setLinkAddress(name);
                                 } else {
                                     setLinkAddress('');
                                 }
@@ -169,9 +170,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {context.sheets.map((sheet) => (
-                                        <SelectItem key={sheet.id} value={sheet.name}>
-                                            {sheet.name}
+                                    {context.book.sheets().map(({ id, fields }) => (
+                                        <SelectItem key={id} value={fields.name}>
+                                            {fields.name}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

@@ -19,7 +19,6 @@ import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
 import {
-    api,
     clearFilter,
     FILTER_CONDITION_ITEMS,
     filterConditionArity,
@@ -138,6 +137,10 @@ const DateSelectTree: React.FC<{
 );
 
 const rowMap = (rows: number[]) => Object.fromEntries(rows.map((r) => [r, 0]));
+
+// The condition the menu offers under a name, or none: a peer can store any name.
+const conditionNamed = (name: string | undefined) =>
+    FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.name ?? 'none';
 
 export const FilterMenu: React.FC = () => {
     const { context, setContext } = useContext(WorkbookContext);
@@ -273,15 +276,19 @@ export const FilterMenu: React.FC = () => {
         setShowSubMenu(false);
         dateTreeExpandState.current = {};
         const menu = filterContextMenu;
-        const saved = api.getSheet(contextRef.current).filter?.[menu.col - menu.startCol];
-        hiddenRows.current = Object.keys(saved?.rowhidden ?? {}).map(Number);
+        const { book, currentSheetId } = contextRef.current;
+        const records = book.sheet(currentSheetId)?.records('filterColumn').values() ?? [];
+        const saved = [...records].find(({ column }) => column === menu.col);
+        hiddenRows.current = (saved?.rows ?? []).flatMap(([first, last]) =>
+            Array.from({ length: last - first + 1 }, (_, at) => first + at),
+        );
         const res = getFilterColumnValues(contextRef.current, menu.col, menu.startRow, menu.endRow);
         setData(omit(res, ['datesUncheck', 'valuesUncheck']));
         setDatesUncheck(res.datesUncheck);
         setValuesUncheck(res.valuesUncheck);
         setShowValues(res.flattenValues);
-        const savedCondition = saved?.byCondition;
-        setConditionName(savedCondition?.conditionName ?? 'none');
+        const savedCondition = saved?.condition;
+        setConditionName(conditionNamed(savedCondition?.name));
         setConditionValues([savedCondition?.values[0] ?? '', savedCondition?.values[1] ?? '']);
         setConditionExpanded(savedCondition != null);
     }, [filterContextMenu]);
@@ -466,7 +473,7 @@ export const FilterMenu: React.FC = () => {
                                     <div className="px-2 pt-1 pb-1.5 space-y-1.5">
                                         <Select
                                             value={conditionName}
-                                            onValueChange={(v) => setConditionName(v as FilterConditionName | 'none')}
+                                            onValueChange={(v) => setConditionName(conditionNamed(v))}
                                         >
                                             <SelectTrigger size="sm" className="w-full">
                                                 <SelectValue />
