@@ -28,8 +28,11 @@ export function rowOverflowSpans(
 ): Record<number, CellOverflowItem> | undefined {
     const lastColumn = edges.length - 1;
     // A value of any kind stops a spill, a space or a formula's empty result included, and so does a merge; style
-    // doesn't.
-    const blocks = (c: number) => sheet.display(r, c) !== '' || sheet.hasFormula(r, c) || mergeAt(r, c) !== undefined;
+    // doesn't. An empty text is no value.
+    const blocks = (c: number) => {
+        const value = sheet.value(r, c);
+        return (value !== null && value !== '') || sheet.hasFormula(r, c) || mergeAt(r, c) !== undefined;
+    };
     let spans: Record<number, CellOverflowItem> | undefined;
 
     const consider = (c: number) => {

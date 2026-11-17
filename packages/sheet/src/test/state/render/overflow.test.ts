@@ -57,6 +57,11 @@ describe('rowOverflowSpans', () => {
         expect(spans({ 0: 'Before September', 2: '=""' })?.[0]?.edc).toBe(1);
     });
 
+    test('an empty text is no value, and a value its format hides still stops the spill', () => {
+        expect(spans({ 0: 'Before September', 2: '' })?.[0]?.edc).toBe(3);
+        expect(spans({ 0: 'Before September', 2: { v: 5, look: { fa: ';;;' } } })?.[0]?.edc).toBe(1);
+    });
+
     test('a merge stops the spill, and text in a merge stays in it', () => {
         expect(spans({ 0: 'Before September' }, { more: { merges: ['C1:D1'] } })?.[0]?.edc).toBe(1);
         expect(spans({ 0: 'Before September' }, { more: { merges: ['A1:B1'] } })).toBe(undefined);

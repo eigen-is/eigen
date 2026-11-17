@@ -12,9 +12,14 @@ import { lookColor } from './colors';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { PaintedCell, RenderPass } from './types';
 
+// An empty cell is its look alone, and only a text can hold runs or be a number kept as text.
 export function textPartsAt(sheet: Sheet, r: number, c: number): PaintedCell {
+    const value = sheet.value(r, c);
+    const look = sheet.look(r, c);
+    if (value === null) return { value, display: '', look };
+    const parts: PaintedCell = { value, display: sheet.display(r, c), look };
+    if (typeof value !== 'string') return parts;
     const content = sheet.content(r, c);
-    const parts: PaintedCell = { value: sheet.value(r, c), display: sheet.display(r, c), look: sheet.look(r, c) };
     if (content?.s) parts.runs = content.s;
     if (content?.qp) parts.qp = content.qp;
     return parts;
