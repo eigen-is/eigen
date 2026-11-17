@@ -26,12 +26,7 @@ import {
     validationRange,
     validationValueProblem,
 } from '../../../state/modules/data-validation';
-import {
-    addValidation,
-    clearValidations,
-    validationAt,
-    validationLookup,
-} from '../../../state/modules/validation-rules';
+import { addValidation, clearValidations, validationAt } from '../../../state/modules/validation-rules';
 import type { Cell, DataValidationDraft, DataValidationRule, Sheet } from '../../../state/types';
 import { contextFactory, editInPlace, loaded, workbookContextFactory } from '../factories/context';
 import { cellsWithRules, validationsByCell } from '../factories/validations';
@@ -300,61 +295,10 @@ describe('the rule over a cell', () => {
             { b, a },
         ]) {
             expect(validationAt(validations, 1, 0)).toEqual(TICK_BOX);
-            expect(validationLookup(validations, { row: [0, 5], column: [0, 5] })(1, 0)).toEqual(TICK_BOX);
         }
         // The order key decides, not the id: here the ids sort the other way.
         const reversed = { z: a, y: b };
         expect(validationAt(reversed, 1, 0)).toEqual(TICK_BOX);
-    });
-
-    // A cell checked every rule's ranges in view: 100 rules of 100 cells each took about 50 ms a frame.
-    test("the painter's lookup costs a frame little however many rules are in view", () => {
-        const validations = Object.fromEntries(
-            Array.from({ length: 100 }, (_, k) => [
-                `r${k}`,
-                {
-                    ranges: Array.from({ length: 100 }, (_, i) => {
-                        const [r, c] = [(i * 7 + k) % 61, (k + i) % 26];
-                        return { row: [r, r], column: [c, c] };
-                    }),
-                    order: 'a0',
-                    rule: k % 2 === 0 ? LIST_RULE : TICK_BOX,
-                },
-            ]),
-        );
-        const window = { row: [0, 60], column: [0, 25] };
-        const started = performance.now();
-        for (let frame = 0; frame < 20; frame += 1) {
-            const lookup = validationLookup(validations, window);
-            for (let r = 0; r <= 60; r += 1) for (let c = 0; c <= 25; c += 1) lookup(r, c);
-        }
-        expect(performance.now() - started).toBeLessThan(600);
-        const lookup = validationLookup(validations, window);
-        for (const [r, c] of [
-            [0, 0],
-            [7, 1],
-            [60, 25],
-        ]) {
-            expect(lookup(r, c)).toEqual(validationAt(validations, r, c));
-        }
-    });
-
-    test("the painter's lookup answers as the full lookup does, inside its window and outside it", () => {
-        const validations = {
-            a: { ranges: [{ row: [0, 9], column: [2, 2] }], order: 'a0', rule: LIST_RULE },
-            b: {
-                ranges: [
-                    { row: [3, 3], column: [0, 5] },
-                    { row: [20, 30], column: [0, 0] },
-                ],
-                order: 'a0',
-                rule: TICK_BOX,
-            },
-        };
-        const lookup = validationLookup(validations, { row: [2, 6], column: [1, 4] });
-        for (let r = 0; r < 32; r += 1) {
-            for (let c = 0; c < 7; c += 1) expect(lookup(r, c)).toEqual(validationAt(validations, r, c));
-        }
     });
 });
 

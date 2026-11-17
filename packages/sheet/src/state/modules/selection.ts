@@ -2,7 +2,7 @@
 // select all, clearing the selected cells' contents, the status bar's sum and count, and the format painter's
 // paste. The keyboard and mouse handlers call it on the context they are changing.
 
-import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { numberDisplay } from '@workspace/formula/format';
 import { cloneDeep, isEmpty, isNil, isNumber } from 'es-toolkit/compat';
 import { writeFormulaResult } from '../../engine/format';
 import type { Context } from '../context';
@@ -917,9 +917,8 @@ export function deleteSelectedCellText(ctx: Context): FormulaCell[] {
             for (let r = row[0]; r <= row[1]; r += 1) {
                 data[r] ??= [];
                 for (let c = column[0]; c <= column[1]; c += 1) {
-                    // Delete leaves a cell its format, as Excel and Google Sheets do. The value, the formula, a rich
-                    // cell's runs and a link go, and the link's blue underline goes with the link, as removeHyperlink
-                    // does. A formatted cell with no contents is left alone, so it writes nothing.
+                    // Delete takes the contents and a link with its blue underline, as removeHyperlink does, and leaves
+                    // the format, as in Excel and Google Sheets. A formatted cell with no contents writes nothing.
                     const cell = data[r][c];
                     if (!cell) continue;
                     const { v, m, f, qp, link, ct, ...format } = cell;
@@ -1003,7 +1002,7 @@ export function calcSelectionInfo(ctx: Context) {
                 const value = sheet.value(r, c);
                 if (hidden || filtered || sheet.column(c).hidden || value === null) continue;
                 count += 1;
-                if (typeof value !== 'number' || isDateFormat(sheet.look(r, c).fa ?? 'General')) continue;
+                if (typeof value !== 'number' || sheet.date(r, c) !== null) continue;
                 sum += value;
                 max = Math.max(value, max);
                 min = Math.min(value, min);

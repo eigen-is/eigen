@@ -1,5 +1,5 @@
-// Text-overflow geometry: which text cells spill across their empty
-// neighbours, as in Google Sheets and Excel.
+// Text-overflow geometry: which text cells spill across their empty neighbours, as in Google Sheets and Excel. The
+// painter works the spans out once a pass, row by row, and asks of a cell whether text from another covers it.
 
 import type { Sheet } from '../../engine/book/handle';
 import { getCellTextInfo, horizontalAlign } from '../modules/text';
@@ -14,10 +14,9 @@ export const OVERFLOW_REACH_COLUMNS = 256;
 // needs 4px more than its own width to show whole.
 const TEXT_INSET = 4;
 
-// The columns one row's spilling text covers, keyed by source column; only spans reaching colStart..colEnd. `edges`
-// holds the right edge of every column of the grid. Past the view's edges only the first value can reach in, since it
-// blocks everything behind it.
-export function rowOverflowSpans(
+// The columns one row's spilling text covers, by source column, only the spans that reach the view. Past the view's
+// edges only the first value can reach in, since it blocks everything behind it.
+function rowOverflowSpans(
     sheet: Sheet,
     mergeAt: RenderPass['mergeAt'],
     r: number,

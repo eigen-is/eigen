@@ -13,10 +13,8 @@ import { a1RangeRef, findSheetByName, parseA1Range, rangeToA1, sheetRefName } fr
 import type { Book, Sheet } from './book/handle';
 import { cellLabel, resolveRangeChartData, seriesName } from './chart-data';
 
-// Google's Setup of a range chart: one block of cells, its series down the columns or along the rows, and
-// whether the block's first row and first column hold names. The flags name the block's own row and column,
-// so switching rows and columns keeps them: a text first row names the series down columns and the
-// categories along rows.
+// Google's Setup of a range chart: one block, its series down the columns or along the rows, and whether its first row
+// and column hold names. The flags name the block's own row and column, so switching rows and columns keeps them.
 export type ChartRange = { ref: CellRangeRef; seriesInRows: boolean; headerRow: boolean; headerColumn: boolean };
 
 type SheetName = { id: string; name: string };
@@ -188,10 +186,8 @@ export function suggestChartSpec(ref: CellRangeRef, book: Book): ChartSpec | Cha
     return { ...defaults, title: { text: title }, axes: { ...defaults.axes, x: { ...x, title: { text: axisTitle } } } };
 }
 
-// Excel's current region: a single cell grows to the block of filled cells around it, the way Google
-// charts the table the cursor is in. A range stays as selected. Each edge grows as far as it goes before
-// the next is tried, so a long side is read once per turn rather than once per added row, and growing stops
-// past the values a chart draws, a block the setup then refuses.
+// Excel's current region: a single cell grows to the filled block around it, as Google charts the cursor's table. Each
+// edge grows as far as it goes in turn, so a long side is read once a turn, and growing stops past what a chart draws.
 export function currentRegion(ref: CellRangeRef, book: Book): CellRangeRef {
     if (ref.row[0] !== ref.row[1] || ref.column[0] !== ref.column[1]) return ref;
     const { sheetId } = ref;

@@ -1,15 +1,13 @@
-// The drawMain cell phases: collect the visible cells, render them, then
-// re-render merge anchors over their full span.
+// The drawMain cell phases: collect the visible cells, render them, then render each merge's first cell again over
+// the merge's whole span.
 
 import { textPartsAt } from './cell-text';
 import { cellRender, nullCellRender } from './cells';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { CellRenderItem, RenderPass } from './types';
 
-// Walk the visible grid, recording a render item per drawable cell. Visible
-// members of a merge accumulate the merge's on-screen extent onto its
-// first-seen item (endY grows per spanned row, endX per spanned column —
-// subtle inherited logic, kept verbatim).
+// One render item per drawable cell in view. A merge's first-seen cell grows by each of the merge's rows and columns
+// in view.
 export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
     const { sheetCtx, sheet, mergeAt, rowStart, rowEnd, colStart, colEnd, scrollWidth, scrollHeight } = pass;
     const cells: CellRenderItem[] = [];
@@ -65,8 +63,7 @@ export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
     return cells;
 }
 
-// Render every collected cell. Merge members defer to the reprocess pass
-// and are returned (their anchor re-renders over the full span).
+// Renders every collected cell and returns the cells of merges, which renderMergedCells draws again whole.
 export function renderCells(pass: RenderPass, cells: CellRenderItem[]): CellRenderItem[] {
     const { sheet } = pass;
     const mergedCells: CellRenderItem[] = [];

@@ -2,7 +2,6 @@
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
 // button per rule removes that rule by its id at once, so the dialog is a list with only Close in its footer.
 
-import { compareRules } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord } from '@workspace/lib/sheets/ops';
 import { Button } from '@workspace/ui/components/button';
 import { DialogFooter } from '@workspace/ui/components/dialog';
@@ -29,9 +28,7 @@ const RULE_LABELS: Record<string, string> = {
 export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
-    const rules = [...(context.book.sheet(context.currentSheetId)?.records('conditionalFormat') ?? [])].sort(
-        ([idA, a], [idB, b]) => compareRules(a.order, idA, b.order, idB),
-    );
+    const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
 
     return (
         <FormDialog {...dialogProps} title="Manage rules" size="md">

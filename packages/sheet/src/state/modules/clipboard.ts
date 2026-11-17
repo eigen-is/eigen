@@ -6,8 +6,8 @@
 import { cellsToTsv } from '@workspace/lib/clipboard';
 import { escapeHtml } from '@workspace/lib/html';
 import type { CellBorderSides } from '@workspace/lib/sheets';
-import { borderSidesToCss, mergeEdgeSides } from '@workspace/lib/sheets';
-import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
+import { borderSidesToCss, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { numberText } from '../../engine/format';
 import type { Context } from '../context';
@@ -73,7 +73,7 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         text.push(textRow);
 
         for (const [j, c] of columns.entries()) {
-            if (i === 0) colgroup += `<colgroup width="${finiteOr(sheet.column(c).size, 72)}px"></colgroup>`;
+            if (i === 0) colgroup += `<colgroup width="${sheet.column(c).size ?? 72}px"></colgroup>`;
 
             const merge = sheet.merge(r, c);
             // A merge writes one td, on its first cell, so the other cells it covers have none.
@@ -82,9 +82,9 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
                 continue;
             }
 
-            let style = j === 0 ? `height:${finiteOr(sheet.row(r).size, 19)}px;` : '';
+            let style = j === 0 ? `height:${sheet.row(r).size ?? 19}px;` : '';
             style += styleObjectToCss(getStyleByCell(ctx, r, c, cfCompute));
-            const border = merge ? mergeBorders(sheet, merge, rect) : sidesOf(sheet.look(r, c));
+            const border = merge ? mergeBorders(sheet, merge, rect) : (lookBorderSides(sheet.look(r, c)) ?? {});
             // A border's color comes from a collaborator or an xlsx, so only a plain color reaches the copied HTML.
             for (const decl of borderSidesToCss(border, (color) => hexColor(color) ?? 'transparent')) {
                 style += `${decl};`;
@@ -112,21 +112,6 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
     };
 }
 
-// A line's size reaches the book as a collaborator stored it in the old state, and lands inside an attribute.
-function finiteOr(value: unknown, fallback: number): number {
-    return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
-function sidesOf({ bdt, bdb, bdl, bdr, bdd }: Readonly<CellAttrs>): CellBorderSides {
-    const sides: CellBorderSides = {};
-    if (bdt) sides.t = bdt;
-    if (bdb) sides.b = bdb;
-    if (bdl) sides.l = bdl;
-    if (bdr) sides.r = bdr;
-    if (bdd) sides.s = bdd;
-    return sides;
-}
-
 // A merge's td carries the sides of its cells on its outer edge, the cells inside the copied rectangle read row by row,
 // the diagonal its first cell's alone.
 function mergeBorders(sheet: Sheet, merge: Rect, [top, left, bottom, right]: Rect): CellBorderSides {
@@ -134,7 +119,8 @@ function mergeBorders(sheet: Sheet, merge: Rect, [top, left, bottom, right]: Rec
     const sides: CellBorderSides = {};
     for (let r = Math.max(merge[0], top); r <= Math.min(merge[2], bottom); r += 1) {
         for (let c = Math.max(merge[1], left); c <= Math.min(merge[3], right); c += 1) {
-            Object.assign(sides, mergeEdgeSides(sidesOf(sheet.look(r, c)), mc, r, c));
+            const own = lookBorderSides(sheet.look(r, c));
+            if (own) Object.assign(sides, mergeEdgeSides(own, mc, r, c));
         }
     }
     return sides;

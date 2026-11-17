@@ -1,7 +1,7 @@
 // Cell borders from the sides each cell's look holds, drawn over the finished cells. A cell of a merge shows only the
 // sides on the merge's outer edge, and its diagonal is the first cell's.
 
-import { BORDER_STYLES, mergeEdgeSides } from '@workspace/lib/sheets';
+import { BORDER_STYLES, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
 import type { CellBorderSides } from '@workspace/lib/sheets/types';
 import { colEndX, colStartX, HALF_PIXEL, rowEndY, rowStartY } from './geometry';
 import { overflowColIn } from './overflow';
@@ -77,9 +77,8 @@ export function drawCellBorders(pass: RenderPass) {
     const placeOf = (r: number, c: number) => (r - rowStart) * width + c - colStart;
     const bordered = new Map<number, { r: number; c: number; sides: CellBorderSides }>();
     for (const { r0, c0, r1, c1, look } of sheet.lookSpans([rowStart, colStart, rowEnd, colEnd])) {
-        const { bdl: l, bdr: r, bdt: t, bdb: b, bdd: s } = look;
-        if (!l && !r && !t && !b && !s) continue;
-        const own: CellBorderSides = { l, r, t, b, s };
+        const own = lookBorderSides(look);
+        if (!own) continue;
         for (let row = r0; row <= r1; row += 1) {
             for (let column = c0; column <= c1; column += 1) {
                 const merge = mergeAt(row, column);
@@ -130,11 +129,8 @@ export function drawCellBorders(pass: RenderPass) {
             renderBorder(bdInfo.l.style, bdInfo.l.color, 'v', leftX, topY - 1, leftX, bottomY);
         }
 
-        // Two neighbors can each declare the shared edge (A1.r vs B1.l) with different styles —
-        // common after xlsx import. Both paint the same pixel line, so the last stroke wins, and
-        // the walk order would flip which is last as the viewport changes — the edge changes
-        // color on zoom. Deterministic rule: the higher-index neighbor's facing side wins, so skip
-        // this cell's right/bottom when the neighbor past it declares its opposite (its left/top).
+        // Where two neighbours both set their shared edge, the later one's side wins, so the edge keeps its colour
+        // however the view moves: this cell's right or bottom gives way to the next cell's left or top.
         if (bdInfo.r && (!overflowInfo.colIn || overflowInfo.colLast) && !sidesAt(bdRow, bdCol + 1)?.l) {
             renderBorder(bdInfo.r.style, bdInfo.r.color, 'v', rightX, topY - 1, rightX, bottomY);
         }

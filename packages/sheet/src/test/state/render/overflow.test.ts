@@ -7,9 +7,12 @@ import { describe, expect, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
 import { cellsOf } from '../../../engine/book/handle';
-import { OVERFLOW_REACH_COLUMNS, overflowColIn, rowOverflowSpans } from '../../../state/render/overflow';
+import type { Context } from '../../../state/context';
+import { clearMeasureTextCache } from '../../../state/modules/text';
+import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowColIn } from '../../../state/render/overflow';
 import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
+import { contextFactory } from '../factories/context';
 
 // 100px columns: the right edge of column c sits at (c + 1) * 100.
 const edges = (count: number) => Array.from({ length: count }, (_, c) => (c + 1) * 100);
@@ -22,7 +25,7 @@ const wide = (text: string): number => (text.length > 2 ? 350 : 10);
 type Cells = Record<number, Scalar | { v?: Scalar; look?: CellAttrs }>;
 
 // The spans of the first row of a sheet of these cells, the view from colStart to colEnd, the text as wide as `width`
-// makes what the cell shows.
+// makes what the cell shows, measured on a canvas that knows no other width.
 function spans(cells: Cells, { colStart = 0, colEnd = 9, count = 10, width = wide, more = {} as SheetSpec } = {}) {
     const spec: SheetSpec = { cells: {}, looks: [], ...more };
     const held: Record<string, Scalar> = {};
@@ -37,11 +40,20 @@ function spans(cells: Cells, { colStart = 0, colEnd = 9, count = 10, width = wid
     }
     const sheet = cellsOf(workbookOf({ ...spec, cells: held, looks })).sheet('s1');
     if (!sheet) throw new Error('No sheet');
-    const mergeAt = (r: number, c: number) => sheet.merge(r, c);
-    return rowOverflowSpans(sheet, mergeAt, 0, edges(count), colStart, colEnd, (c) => width(sheet.display(0, c)));
+    clearMeasureTextCache();
+    const measureText = (text: string) => ({
+        width: width(text),
+        actualBoundingBoxAscent: 8,
+        actualBoundingBoxDescent: 2,
+    });
+    // A canvas the layout only measures on.
+    const renderCtx = { measureText } as unknown as CanvasRenderingContext2D;
+    const sheetCtx = contextFactory({ visibledatacolumn: edges(count) }) as Context;
+    const pass = { sheetCtx, sheet, mergeAt: sheet.merge.bind(sheet), validationAt: () => undefined, renderCtx };
+    return computeCellOverflowMap(pass, colStart, colEnd, 0, 0)[0];
 }
 
-describe('rowOverflowSpans', () => {
+describe('computeCellOverflowMap', () => {
     test('text without a wrap setting spills over styled-but-empty neighbours', () => {
         const cells = { 0: 'Before September', 1: { look: STYLED }, 2: { look: STYLED }, 3: { look: STYLED } };
         expect(spans(cells)).toEqual({ 0: { r: 0, stc: 0, edc: 3 } });
