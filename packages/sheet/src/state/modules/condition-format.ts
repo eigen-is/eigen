@@ -9,6 +9,7 @@ import { MAX_CONDITIONAL_FORMATS, nextRuleOrder } from '@workspace/lib/sheets';
 import { isNil } from 'es-toolkit/compat';
 import { toA1 } from '../../engine/a1-notation';
 import type { Book } from '../../engine/book/handle';
+import { oldId } from '../../engine/book/old-sheets';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import type { CellFormatStyle, ComputeMap } from '../../engine/conditional-format';
 import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
@@ -203,9 +204,9 @@ export function clearSheetRules(ctx: Context) {
     for (const id of Object.keys(rules)) delete rules[id];
 }
 
-// The id the book lists the rule under, `${sheet}/${id}`: the old state keeps it under what follows the first slash.
+// The id the book lists the rule under, which the old state keeps as its old id.
 export function deleteSheetRule(ctx: Context, id: string) {
-    delete getSheet(ctx).conditionalFormats?.[id.slice(id.indexOf('/') + 1)];
+    delete getSheet(ctx).conditionalFormats?.[oldId(id)];
 }
 
 export function applyColorScalePreset(ctx: Context, presetKey: string) {

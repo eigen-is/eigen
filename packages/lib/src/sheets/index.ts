@@ -1,10 +1,12 @@
 export {
+    BORDER_LOOK_KEYS,
     BORDER_SIDE_CSS,
     BORDER_STYLES,
     borderInfoExtent,
     borderSidesToCss,
     cloneSides,
     forEachInRect,
+    lookBorderSides,
     mergeEdgeSides,
     parseCellKey,
 } from './borders';

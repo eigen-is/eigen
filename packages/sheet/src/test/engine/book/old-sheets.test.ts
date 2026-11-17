@@ -4,7 +4,7 @@ import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { Cell, CellBorderSides, SheetChart, SheetImage } from '@workspace/lib/sheets';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { cellsOf } from '../../../engine/book/handle';
-import { bookContentOf } from '../../../engine/book/old-sheets';
+import { bookContentOf, oldId, scopedId } from '../../../engine/book/old-sheets';
 import { Workbook } from '../../../engine/book/workbook';
 import { createDefaultSheets } from '../../../engine/defaults';
 import { booleanDisplay } from '../../../engine/format';
@@ -295,7 +295,7 @@ describe('engine/book/old-sheets', () => {
         const content = bookContentOf(sheets);
         const book = cellsOf(new Workbook(content));
         const [held] = book.sheet(sheet)?.records('conditionalFormat').keys() ?? [];
-        expect([held, held?.slice(held.indexOf('/') + 1)]).toEqual([`${sheet}/${id}`, id]);
+        expect([held, oldId(held ?? '')]).toEqual([scopedId(sheet, id), id]);
         const found = differences(sheets, book, content.sheets);
         expect(found.filter(({ allowed }) => !allowed)).toEqual([]);
         expect(found.map(({ read, allowed }) => [read, allowed])).toContainEqual([
@@ -365,6 +365,29 @@ describe('engine/book/old-sheets', () => {
         const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
         expect([...(sheet?.records('image') ?? [])]).toEqual([['i', image]]);
         expect(sheet?.records('image').get('i')).toBe(image);
+    });
+
+    test('a scoped id holds the sheet id and the old id, and gives the old id back whatever it holds', () => {
+        expect(scopedId('a', 'format-1')).toBe('a/format-1');
+        expect(oldId(scopedId('a', 'x/y'))).toBe('x/y');
+    });
+
+    // A peer's old op can store any size: only a finite one past 0 sizes the line.
+    test('a line size a peer stored as no positive finite number leaves the line its default size', () => {
+        const sizes = JSON.parse('{"0":"30","1":-5,"2":null,"3":0,"4":25}');
+        const sheets: Sheet[] = [
+            { id: 'a', name: 'A', data: [[null]], config: { rowlen: { ...sizes, 5: Infinity }, columnlen: sizes } },
+        ];
+        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
+        expect([0, 1, 2, 3, 4, 5].map((line) => sheet?.row(line).size)).toEqual([
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            25,
+            undefined,
+        ]);
+        expect([0, 1, 4].map((line) => sheet?.column(line).size)).toEqual([undefined, undefined, 25]);
     });
 
     // The replay keeps a null row of a sheet a peer added, and the API's exports bridge what it replays.
