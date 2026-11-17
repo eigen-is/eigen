@@ -185,12 +185,14 @@ describe('the painter and a tick box with its own values', () => {
         expect(ticked.map(({ args }) => args[1])).toEqual([5]);
     });
 
-    test("the cell's own alignment moves the box to that side", () => {
+    test("the cell's own alignment moves the box to that side, and a code of none of the three centres it", () => {
         const calls = paint([
             { v: 'Yes', m: 'Yes', ht: 1 },
             { v: 'No', m: 'No', ht: 2 },
+            { v: 'No', m: 'No', ht: 7 },
+            { ht: 7 },
         ]);
-        expect(boxesAt(calls).map(([x]) => x)).toEqual([76.5, 134.5]);
+        expect(boxesAt(calls).map(([x]) => x)).toEqual([76.5, 134.5, 105.5, 105.5]);
         expect(texts(calls)).toEqual([]);
     });
 
@@ -211,9 +213,10 @@ describe('the painter and a tick box with its own values', () => {
             { v: 'Yes', m: 'Yes' },
             { v: 'No', m: 'No', ht: 1, vt: 1 },
             { v: 'Yes', m: 'Yes', ht: 2, vt: 2 },
+            { v: 'No', m: 'No', ht: 7 },
         ]);
         const boxes = tickBoxes(paintSheet(ctx, SHEET_ROW_HEADER_WIDTH, SHEET_COLUMN_HEADER_HEIGHT));
-        expect(boxes).toHaveLength(3);
+        expect(boxes).toHaveLength(4);
         const pressed = (x: number, y: number) =>
             cellGlyphAt(ctx, x - (SHEET_ROW_HEADER_WIDTH - 1.5), y - (SHEET_COLUMN_HEADER_HEIGHT - 1.5)) === 'checkbox';
         for (const { args } of boxes) {
