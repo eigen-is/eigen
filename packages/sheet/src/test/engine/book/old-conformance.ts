@@ -5,6 +5,7 @@
 
 import { parseA1, parseStored, printA1, sheetFinder } from '@workspace/formula/text';
 import { freezesColumns, freezesRows, orderedRules } from '@workspace/lib/sheets';
+import { MAX_ID_LENGTH } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isSheetContent } from '@workspace/lib/sheets/ops-validate';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
@@ -44,6 +45,8 @@ const DISPLAY_CLASSES: readonly [string, (cell: Cell, shown: string) => boolean]
 // A card an old paste left on several cells is one comment, on the first of them by sheet id, row and column: a
 // comment is its own record on one cell, so the switch shows the others without it.
 const SEVERAL_CELLS = 'a card on several cells: only its first cell';
+// A rule's id is scoped by its sheet on the bridge, and two UUIDs run past the id limit the guard holds to.
+const LONG_RULE_ID = 'a bridge-scoped rule id may pass MAX_ID_LENGTH: bridge-only, dies at S1';
 // A filter column's hidden row outside the filter's range, which the old grid shows hidden and the book filtered too.
 const OUTSIDE_FILTER = 'a row a filter column hides outside the filter range';
 
@@ -64,6 +67,11 @@ export function differences(
     for (const sheet of content ?? []) {
         const parts = refusedParts(sheet);
         if (parts.length > 0) found.push(at(sheet.id, '', 'guard', [], parts));
+        const { conditionalFormat, validation } = sheet.records;
+        const long = [...Object.keys(conditionalFormat ?? {}), ...Object.keys(validation ?? {})].filter(
+            (id) => id.length > MAX_ID_LENGTH,
+        );
+        if (long.length > 0) found.push(at(sheet.id, '', 'guard', [], long, LONG_RULE_ID));
     }
     const firstCell = new Map<string, string>();
     for (const old of sheets.toSorted((a, b) => (a.id < b.id ? -1 : 1))) {
@@ -146,9 +154,13 @@ export function differences(
 }
 
 // The parts of a sheet the guard a `sheet` op's content meets refuses, each held alone beside empty others. An image
-// or a chart is the old object, which carries its id beside the record's fields, so the guard reads it without.
+// or a chart is the old object, which carries its id beside the record's fields, so the guard reads it without; a
+// rule is read by its old id, as its scoped one is named apart.
 function refusedParts(sheet: SheetContent): string[] {
-    const { image, chart, filter, filterColumn, ...records } = sheet.records;
+    const { image, chart, filter, filterColumn, conditionalFormat, validation, ...rest } = sheet.records;
+    const old = (of: Record<string, object> | undefined) =>
+        Object.fromEntries(Object.entries(of ?? {}).map(([id, rule]) => [id.slice(id.indexOf('/') + 1), rule]));
+    const records = { ...rest, conditionalFormat: old(conditionalFormat), validation: old(validation) };
     const withoutId = (of: Record<string, object> | undefined) =>
         Object.fromEntries(
             Object.entries(of ?? {}).map(([id, record]) => [
@@ -205,8 +217,8 @@ function fieldsDiffer(old: ShiftedSheet, sheet: BookSheet, differ: Differ): void
     );
 }
 
-// An id another sheet holds for its type is scoped by the sheet: the id read without its scope, the scoping listed as
-// allowed.
+// A rule's id, and an image's or a chart's another sheet holds too, is scoped by its sheet: the id read without its
+// scope, the scoping listed as allowed.
 function unscoped(sheet: string, differ: Differ): (id: string) => string {
     return (id) => {
         const scope = `${sheet}/`;

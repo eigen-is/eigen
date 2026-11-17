@@ -251,23 +251,57 @@ describe('engine/book/old-sheets', () => {
         expect(sheet?.content(0, 2)?.f).toBe('==SUM(');
     });
 
-    test('an id two sheets hold for one type is kept by the first and scoped by its sheet on the others', () => {
+    // The importer numbers rules per sheet, so three sheets each hold `format-1`; a tab move must not rename one.
+    test('a rule id is scoped by its sheet on every sheet, whatever the tab order', () => {
+        const rule = { type: 'dataBar' as const, ranges: [{ row: [0, 0], column: [0, 0] }], format: ['#f00'] };
+        const state = (orders: number[]): Sheet[] =>
+            ['a', 'b', 'c'].map((id, at) => ({
+                id,
+                name: id,
+                order: orders[at],
+                data: [[{ v: 1 }]],
+                conditionalFormats: { 'format-1': { ...rule, order: 'a0' } },
+                dataValidations: {
+                    'validation-1': {
+                        ranges: rule.ranges,
+                        order: 'a0',
+                        rule: { type: 'checkbox', type2: '', value1: '', value2: '' },
+                    },
+                },
+            }));
+        const ids = (sheets: Sheet[]) => {
+            const book = cellsOf(new Workbook(bookContentOf(sheets)));
+            return ['a', 'b', 'c'].map((id) => [
+                ...(book.sheet(id)?.records('conditionalFormat').keys() ?? []),
+                ...(book.sheet(id)?.records('validation').keys() ?? []),
+            ]);
+        };
+        const scoped = ['a', 'b', 'c'].map((id) => [`${id}/format-1`, `${id}/validation-1`]);
+        expect(ids(state([0, 1, 2]))).toEqual(scoped);
+        expect(ids(state([1, 2, 0]))).toEqual(scoped);
+    });
+
+    // A rule made in the editor on a sheet added there: two UUIDs, past the id limit, which only the judge's guard reads.
+    test('a UUID rule on a UUID sheet reads its own id after the first slash, the length named', () => {
+        const sheet = crypto.randomUUID();
+        const id = crypto.randomUUID();
         const rule = {
             type: 'dataBar' as const,
             ranges: [{ row: [0, 0], column: [0, 0] }],
             order: 'a0',
             format: ['#f00'],
         };
-        const sheets: Sheet[] = ['a', 'b'].map((id, order) => ({
-            id,
-            name: id,
-            order,
-            data: [[{ v: 1 }]],
-            conditionalFormats: { 'format-1': rule },
-        }));
-        const book = cellsOf(new Workbook(bookContentOf(sheets)));
-        expect([...(book.sheet('a')?.records('conditionalFormat').keys() ?? [])]).toEqual(['format-1']);
-        expect([...(book.sheet('b')?.records('conditionalFormat').keys() ?? [])]).toEqual(['b/format-1']);
+        const sheets: Sheet[] = [{ id: sheet, name: 'A', data: [[{ v: 1 }]], conditionalFormats: { [id]: rule } }];
+        const content = bookContentOf(sheets);
+        const book = cellsOf(new Workbook(content));
+        const [held] = book.sheet(sheet)?.records('conditionalFormat').keys() ?? [];
+        expect([held, held?.slice(held.indexOf('/') + 1)]).toEqual([`${sheet}/${id}`, id]);
+        const found = differences(sheets, book, content.sheets);
+        expect(found.filter(({ allowed }) => !allowed)).toEqual([]);
+        expect(found.map(({ read, allowed }) => [read, allowed])).toContainEqual([
+            'guard',
+            'a bridge-scoped rule id may pass MAX_ID_LENGTH: bridge-only, dies at S1',
+        ]);
     });
 
     // An old paste leaves a card on every cell it carried. A comment is one record on one cell, as after the switch.

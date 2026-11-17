@@ -44,8 +44,8 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             }
         }
     }
-    // An id names one record of its type in the whole book, where the old state keeps ids per sheet. A type's name
-    // holds no space, so the first one ends it.
+    // An id names one record of its type in the whole book, where the old state keeps ids per sheet. An image's or a
+    // chart's is a UUID an old writer is handed back, so only a clash is scoped. A type's name holds no space.
     const used = new Set<string>();
     const unique = (type: RecordType, id: string, scope: string) => {
         const free = used.has(`${type} ${id}`) ? `${scope}/${id}` : id;
@@ -126,10 +126,12 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     };
                 }
             }
+            // A rule's id is scoped on every sheet, so a tab move or a sheet in front renames none. A sheet id holds no
+            // slash, so the old id is what follows the first one.
             const conditionalFormat: Record<string, Records['conditionalFormat']> = {};
             for (const [id, rule] of Object.entries(sheet.conditionalFormats ?? {})) {
                 const ranges = rule.ranges.map(rectOf);
-                conditionalFormat[unique('conditionalFormat', id, sheet.id)] =
+                conditionalFormat[`${sheet.id}/${id}`] =
                     rule.type === 'default'
                         ? {
                               type: 'default',
@@ -143,7 +145,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             }
             const validation: Record<string, Records['validation']> = {};
             for (const [id, { ranges, order: at, rule }] of Object.entries(sheet.dataValidations ?? {})) {
-                validation[unique('validation', id, sheet.id)] = { ranges: ranges.map(rectOf), order: at, rule };
+                validation[`${sheet.id}/${id}`] = { ranges: ranges.map(rectOf), order: at, rule };
             }
             // The old objects themselves, as a record, so a reader keyed on one, such as a chart's drawing, keeps it
             // while it is unchanged. A peer can store anything under an id.
