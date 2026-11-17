@@ -114,6 +114,17 @@ describe('the selection reads the book', () => {
         expect(wide.selections?.[0].column).toEqual([7, 9]);
     });
 
+    // The focus is on the lower merge, so the range grows from the top of the merges its far row meets.
+    test('Shift+Down with the focus on a merge below another grows from the top of the higher merge', () => {
+        const ctx = withOldMerge(
+            withOldMerge(bookContext(workbookOf({ merges: ['A1:A3', 'B3:B4'] })), [0, 0, 2, 0]),
+            [2, 1, 3, 1],
+        );
+        ctx.selections = [{ row: [0, 3], column: [0, 1], row_focus: 2, column_focus: 1 }];
+        moveHighlightRange(ctx, 'down', 1, 'rangeOfSelect');
+        expect(ctx.selections?.[0].row).toEqual([0, 4]);
+    }, 2000);
+
     test('a selection grows over every merge it meets, and over those they reach', () => {
         const ctx = withOldMerge(
             withOldMerge(bookContext(workbookOf({ merges: ['B2:C3', 'C4:D5'] })), [1, 1, 2, 2]),
@@ -141,7 +152,6 @@ describe('the selection reads the book', () => {
         expect(ctx.scrollRequest).toEqual({ top: 180 });
         // The first row below the band scrolls the same way.
         ctx.scrollTop = 40;
-        ctx.scrollRequest = undefined;
         select(ctx, [3, 3], [0, 0]);
         moveHighlightCell(ctx, 'down', -1, 'rangeOfSelect');
         expect(ctx.scrollRequest).toEqual({ top: 0 });

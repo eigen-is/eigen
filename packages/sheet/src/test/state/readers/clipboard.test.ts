@@ -87,6 +87,21 @@ describe('a copy of the book', () => {
         expect(getStyleByCell(ctx, 9, 9, rule)).toEqual({});
     });
 
+    test("a cell's box sits at its vertical alignment: the top, the bottom, or the middle", () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'x', B1: 'x', C1: 'x' },
+                looks: [
+                    ['A1', { vt: 1 }],
+                    ['B1', { vt: 2 }],
+                    ['C1', { vt: 0 }],
+                ],
+            }),
+        );
+        const aligned = [0, 1, 2].map((c) => getStyleByCell(ctx, 0, c).alignItems ?? 'top');
+        expect(aligned).toEqual(['top', 'flex-end', 'center']);
+    });
+
     test('a cell that holds nothing and wears the plain look writes an empty td without CSS', () => {
         const { html } = copied({ row: [5, 5], column: [5, 5] });
         expect(html).toContain('<td  style="height:19px;"></td>');

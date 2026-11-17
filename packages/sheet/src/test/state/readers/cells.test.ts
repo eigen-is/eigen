@@ -91,7 +91,9 @@ describe('find', () => {
                 ({ sheetName, cellPosition, value }) => `${sheetName}!${cellPosition}=${value}`,
             );
         expect(found('1')).toEqual(['One!A1=2023-03-15', 'One!B1=apple 1', 'One!D1=15%', 'One!A2=1234.5', 'Two!B9=x1']);
+        // As in Excel and Google, a boolean is found in either case.
         expect(found('true')).toEqual(['One!C1=TRUE']);
+        expect(found('TRUE')).toEqual(['One!C1=TRUE']);
         expect(found('div')).toEqual(['Two!A1=#DIV/0!']);
         expect(found('apple')).toEqual(['One!B1=apple 1']);
     });
@@ -181,6 +183,13 @@ describe('a sort', () => {
         ];
         const next = produce(ctx, (draft: Context) => sortRange(draft, { row: [0, 1], column: [0, 1] }, true));
         expect(next.sheets[0].data?.map((r) => r[0]?.v)).toEqual(['b', 'a']);
+    });
+
+    test('a merged cell in the first column ends the range above it, so the rows above it still sort', () => {
+        const ctx = bookContext(workbookOf({ cells: { A1: 'b', A2: 'a', A3: 'z' }, merges: ['A3:A4'] }));
+        ctx.sheets[0].data = [[{ v: 'b' }], [{ v: 'a' }], [{ v: 'z' }], [null]];
+        const next = produce(ctx, (draft: Context) => sortRange(draft, { row: [0, 3], column: [0, 0] }, true));
+        expect(next.sheets[0].data?.map((r) => r[0]?.v)).toEqual(['a', 'b', 'z', undefined]);
     });
 
     test('the range runs from the first to the last row with a value in its first column, and sorts that', () => {

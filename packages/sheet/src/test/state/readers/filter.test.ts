@@ -88,5 +88,10 @@ describe('the filter menu reads the book', () => {
         ctx.selections = [{ row: [1, 1], column: [2, 2], row_focus: 1, column_focus: 2 }];
         createFilter(ctx);
         expect(ctx.sheets[0].filterRange?.column).toEqual([1, 3]);
+        // A run that reaches the grid's last column takes it.
+        const last = bookContext(workbookOf({ cells: { I2: 1, J2: 2 } }));
+        last.selections = [{ row: [1, 1], column: [9, 9], row_focus: 1, column_focus: 9 }];
+        createFilter(last);
+        expect(last.sheets[0].filterRange?.column).toEqual([8, 9]);
     });
 });
