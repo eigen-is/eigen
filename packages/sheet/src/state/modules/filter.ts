@@ -13,7 +13,7 @@ import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { FilterCondition, FilterConditionName, FilterOptions, Selection } from '../types';
 import { rgbToHex } from '../utils';
-import { textAt } from './cell';
+import { scalarAt, textAt } from './cell';
 import { checkCF, getComputeMap } from './condition-format';
 import { normalizeSelection } from './selection';
 import { sortDataRange } from './sort';
@@ -425,9 +425,8 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
                 datesUncheck.push(dateStr);
             }
         } else {
-            const value = sheet.value(r, col);
             const blank = isRealNull(textAt(sheet, r, col));
-            const v = blank ? null : value !== null && typeof value === 'object' ? value.text : value;
+            const v = blank ? null : scalarAt(sheet, r, col);
             const m = blank ? null : sheet.display(r, col);
 
             const data = valuesMap.get(`${v}`);
@@ -539,10 +538,9 @@ export function saveFilter(
     startCol: number,
     endCol: number,
 ) {
-    const book = ctx.book.sheet(ctx.currentSheetId);
-    const { otherHiddenRows, hiddenRows: hiddenBefore } = book
-        ? getFilterHiddenRows(book, col)
-        : { otherHiddenRows: new Set<number>(), hiddenRows: new Set<number>() };
+    const shown = ctx.book.sheet(ctx.currentSheetId);
+    if (!shown) return;
+    const { otherHiddenRows, hiddenRows: hiddenBefore } = getFilterHiddenRows(shown, col);
     const sheet = getSheet(ctx);
     sheet.filter ??= {};
     if (optionState) {

@@ -1,6 +1,6 @@
-// Small helpers the sheet's state modules share, such as finding a sheet by id or name, a new sheet's name and a color
-// as hex. The op-to-patch translation and the check whether two sets of op batches commute live beside them and are
-// re-exported here.
+// Small helpers the sheet's state modules share, such as finding a sheet by id or name, a new sheet's name, a color as
+// hex and the used extent a whole row or column stops at. The op-to-patch translation and the check whether two sets
+// of op batches commute live beside them and are re-exported here.
 
 import { parseRgb } from '@workspace/lib/constants/colors';
 import type { Rect } from '@workspace/lib/sheets/ops';
@@ -33,12 +33,8 @@ export function sheetOrder(sheet: Sheet): number {
 }
 
 export function getSheetIndex(ctx: Context, id: string) {
-    for (let i = 0; i < ctx.sheets.length; i += 1) {
-        if (ctx.sheets[i]?.id === id) {
-            return i;
-        }
-    }
-    return null;
+    const index = ctx.sheets.findIndex((sheet) => sheet.id === id);
+    return index === -1 ? null : index;
 }
 
 export function getSheetIdByName(ctx: Context, name: string) {
@@ -57,15 +53,11 @@ export function styleObjectToCss(style: Record<string, string>): string {
 }
 
 // Fills ${name} slots in a template, and leaves a slot it has no value for as it is.
-export function replaceHtml(temp: string, dataarry: Record<string, string | number>): string {
-    return temp.replace(/\$\{([\w]+)\}/g, (s1, s2) => {
-        const s = dataarry[s2];
-        if (typeof s !== 'undefined') {
-            return String(s);
-        }
-        return s1;
-    });
+export function replaceHtml(template: string, values: Record<string, string | number>): string {
+    return template.replace(/\$\{(\w+)\}/g, (slot, name) => (values[name] === undefined ? slot : String(values[name])));
 }
+
+const BORDER_KEYS = new Set<string>(['bdt', 'bdb', 'bdl', 'bdr', 'bdd']);
 
 // A whole row or column stops at the sheet's last used row or column, or writing it would ship a patch per cell. A cell
 // is used when it holds a value, a look other than a border, or a merge. A dragged range stays as selected.
@@ -116,5 +108,3 @@ export function clipToUsedExtent(ctx: Context, selections: Selection[]): Selecti
         column: wholeColumns[i] ? [selection.column[0], lastColumn] : selection.column,
     }));
 }
-
-const BORDER_KEYS = new Set<string>(['bdt', 'bdb', 'bdl', 'bdr', 'bdd']);
