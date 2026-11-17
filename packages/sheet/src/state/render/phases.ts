@@ -1,8 +1,7 @@
 // The drawMain cell phases: collect the visible cells, render them, then
 // re-render merge anchors over their full span.
 
-import { getSheetConfig } from '../context';
-import { getRealCellValue } from '../modules/cell';
+import { textPartsAt } from './cell-text';
 import { cellRender, nullCellRender } from './cells';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { CellRenderItem, RenderPass } from './types';
@@ -12,16 +11,17 @@ import type { CellRenderItem, RenderPass } from './types';
 // first-seen item (endY grows per spanned row, endX per spanned column —
 // subtle inherited logic, kept verbatim).
 export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
-    const { sheetCtx, flowdata, rowStart, rowEnd, colStart, colEnd, scrollWidth, scrollHeight } = pass;
+    const { sheetCtx, sheet, mergeAt, rowStart, rowEnd, colStart, colEnd, scrollWidth, scrollHeight } = pass;
     const cells: CellRenderItem[] = [];
     const mergeCache: Record<string, number> = {};
-    const cfg = getSheetConfig(sheetCtx);
+    const hiddenColumns = new Set<number>();
+    for (let c = colStart; c <= colEnd; c += 1) if (sheet.column(c).hidden) hiddenColumns.add(c);
 
     for (let r = rowStart; r <= rowEnd; r += 1) {
         const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);
         const endY = rowEndY(sheetCtx.visibledatarow, r, scrollHeight);
 
-        if (cfg?.rowhidden?.[r] != null) {
+        if (sheet.row(r).hidden) {
             continue;
         }
 
@@ -29,21 +29,21 @@ export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
             const startX = colStartX(sheetCtx.visibledatacolumn, c, scrollWidth);
             const endX = colEndX(sheetCtx.visibledatacolumn, c, scrollWidth);
 
-            if (cfg?.colhidden?.[c] != null) {
+            if (hiddenColumns.has(c)) {
                 continue;
             }
 
-            const cell = flowdata?.[r]?.[c];
-            if (cell?.mc) {
-                if ('rs' in cell.mc) {
-                    mergeCache[`r${r}c${c}`] = cells.length;
+            const merge = mergeAt(r, c);
+            if (merge) {
+                const key = `r${merge[0]}c${merge[1]}`;
+                if (merge[0] === r && merge[1] === c) {
+                    mergeCache[key] = cells.length;
                 } else {
-                    const key = `r${cell.mc.r}c${cell.mc.c}`;
                     const mergeMain = cells[mergeCache[key]];
 
                     if (mergeMain == null) {
                         mergeCache[key] = cells.length;
-                        cells.push({ r, c, startX, startY, endY, endX });
+                        cells.push({ r, c, startX, startY, endY, endX, merge });
                     } else {
                         if (mergeMain.c === c) {
                             mergeMain.endY += endY - startY - 1;
@@ -58,7 +58,7 @@ export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
                 }
             }
 
-            cells.push({ r, c, startY, startX, endY, endX });
+            cells.push({ r, c, startY, startX, endY, endX, merge });
         }
     }
 
@@ -68,34 +68,22 @@ export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
 // Render every collected cell. Merge members defer to the reprocess pass
 // and are returned (their anchor re-renders over the full span).
 export function renderCells(pass: RenderPass, cells: CellRenderItem[]): CellRenderItem[] {
-    const { flowdata } = pass;
+    const { sheet } = pass;
     const mergedCells: CellRenderItem[] = [];
 
     for (const item of cells) {
         const { r, c, startY, startX, endY, endX } = item;
 
-        if (flowdata[r] == null) {
+        if (item.merge) {
+            mergedCells.push(item);
+            nullCellRender(pass, r, c, startY, startX, endY, endX, sheet.look(r, c));
             continue;
         }
-
-        if (flowdata[r][c] == null) {
-            // Empty cell
-            nullCellRender(pass, r, c, startY, startX, endY, endX);
+        const cell = textPartsAt(sheet, r, c);
+        if (cell.display === '') {
+            nullCellRender(pass, r, c, startY, startX, endY, endX, cell.look);
         } else {
-            const cell = flowdata[r][c];
-            let value = null;
-
-            if (cell?.mc) {
-                mergedCells.push(item);
-            } else {
-                value = getRealCellValue(r, c, flowdata);
-            }
-
-            if (value == null || value.toString().length === 0) {
-                nullCellRender(pass, r, c, startY, startX, endY, endX);
-            } else {
-                cellRender(pass, r, c, startY, startX, endY, endX, value);
-            }
+            cellRender(pass, r, c, startY, startX, endY, endX, cell);
         }
     }
 
@@ -104,35 +92,22 @@ export function renderCells(pass: RenderPass, cells: CellRenderItem[]): CellRend
 
 // Re-render each merge over its anchor cell's full span.
 export function renderMergedCells(pass: RenderPass, mergedCells: CellRenderItem[]) {
-    const { sheetCtx, flowdata, scrollWidth, scrollHeight } = pass;
+    const { sheetCtx, sheet, scrollWidth, scrollHeight } = pass;
 
-    for (const item of mergedCells) {
-        const cell = flowdata[item.r][item.c];
-        if (!cell) continue;
-
-        const mergeMaindata = cell.mc;
-        if (!mergeMaindata) continue;
-
-        const value = getRealCellValue(mergeMaindata.r, mergeMaindata.c, flowdata);
-
-        const r = mergeMaindata.r;
-        const c = mergeMaindata.c;
-
-        const mainCell = flowdata[r][c];
-
-        if (!mainCell?.mc?.rs || !mainCell.mc?.cs) {
-            continue;
-        }
+    for (const { merge } of mergedCells) {
+        if (!merge) continue;
+        const [r, c, bottom, right] = merge;
+        const cell = textPartsAt(sheet, r, c);
 
         const startX = colStartX(sheetCtx.visibledatacolumn, c, scrollWidth);
         const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);
-        const endY = rowEndY(sheetCtx.visibledatarow, r + mainCell.mc.rs - 1, scrollHeight);
-        const endX = colEndX(sheetCtx.visibledatacolumn, c + mainCell.mc.cs - 1, scrollWidth);
+        const endY = rowEndY(sheetCtx.visibledatarow, bottom, scrollHeight);
+        const endX = colEndX(sheetCtx.visibledatacolumn, right, scrollWidth);
 
-        if (value == null || value.toString().length === 0) {
-            nullCellRender(pass, r, c, startY, startX, endY, endX, true);
+        if (cell.display === '') {
+            nullCellRender(pass, r, c, startY, startX, endY, endX, cell.look, true);
         } else {
-            cellRender(pass, r, c, startY, startX, endY, endX, value, true);
+            cellRender(pass, r, c, startY, startX, endY, endX, cell, true);
         }
     }
 }

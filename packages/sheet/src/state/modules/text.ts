@@ -6,12 +6,12 @@
 
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
-import { isEmpty, isNil } from 'es-toolkit/compat';
-import { cellWrapsText } from '../../engine/format';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import { isNil } from 'es-toolkit/compat';
+import type { Literal } from '../../engine/book/handle';
 import type { Cell, CellStyle } from '../../engine/types';
 import type { Context } from '../context';
 import type { SheetConfig } from '../types';
-import { normalizedCellAttr } from './cell';
 import { isInlineStringCell, runStyleOf } from './inline-string';
 
 type LineSegment = {
@@ -61,8 +61,6 @@ export type CellTextWordGroup = {
 };
 
 export type CellTextInfoOption = {
-    r: number;
-    c: number;
     cellWidth?: number;
     cellHeight?: number;
     space_width?: number;
@@ -173,7 +171,9 @@ export function growRowToFit(ctx: Context, config: SheetConfig, cell: Cell, r: n
     const measuring = measuringContext();
     if (!measuring) return;
     const cellWidth = (config.columnlen?.[c] ?? ctx.defaultcollen) - 2;
-    const textHeight = getCellTextInfo(cell, measuring, { r, c, cellWidth })?.textHeightAll;
+    const runs = isInlineStringCell(cell) ? cell.ct.s.map((run) => ({ ...run, v: run.v ?? '' })) : undefined;
+    const parts = { value: cell.v ?? null, display: String(cell.m ?? cell.v ?? ''), look: cell, runs };
+    const textHeight = getCellTextInfo(parts, measuring, { cellWidth })?.textHeightAll;
     if (textHeight == null) return;
     const height = Math.ceil(textHeight) + 4;
     if (height > (config.rowlen?.[r] ?? ctx.defaultrowlen)) (config.rowlen ??= {})[r] = height;
@@ -291,10 +291,29 @@ export function drawLineInfo(
     }
 }
 
-// Lays out the cell's text for the painter, or returns null when the cell has no value. Without `option.cellWidth`
-// it computes only the totals. Without `option.cellHeight` all wrapped lines are laid out, to fit the row to them.
+// What a cell shows, as the layout reads it: its value, the text it shows, the look it wears and a rich cell's runs.
+// The style keys are lib's, which a book's look and an old cell both hold.
+type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt'>>;
+export type CellTextParts = {
+    value: Literal | null;
+    display: string;
+    look: TextLook;
+    runs?: readonly (CellStyle & { v: string })[];
+};
+
+// A cell's horizontal alignment code, 0 center, 1 left and 2 right: its own, or General's for its value, which puts a
+// number right and a boolean or an error in the center.
+export function horizontalAlign(look: TextLook, value: Literal | null): '0' | '1' | '2' {
+    const own = String(look.ht);
+    if (own === '0' || own === '1' || own === '2') return own;
+    if (typeof value === 'number') return '2';
+    return typeof value === 'boolean' || (typeof value === 'object' && value !== null) ? '0' : '1';
+}
+
+// Lays out the cell's text for the painter, or returns null when the cell shows none. Without `option.cellWidth` it
+// computes only the totals. Without `option.cellHeight` all wrapped lines are laid out, to fit the row to them.
 export function getCellTextInfo(
-    cell: Cell,
+    { value, display, look, runs }: CellTextParts,
     renderCtx: CanvasRenderingContext2D,
     option: CellTextInfoOption,
 ): CellTextInfo | null {
@@ -305,14 +324,15 @@ export function getCellTextInfo(
     const space_height = option.space_height ?? 2;
     const isMode = option.cellWidth == null ? 'onlyWidth' : '';
 
-    const horizonAlign = normalizedCellAttr(cell, 'ht');
-    const verticalAlign = normalizedCellAttr(cell, 'vt');
+    const horizonAlign = horizontalAlign(look, value);
+    const ownVertical = String(look.vt);
+    const verticalAlign = ownVertical === '1' || ownVertical === '2' ? ownVertical : '0';
 
-    const wrap = cellWrapsText(cell);
+    // Wrap breaks text only.
+    const wrap = look.tb === '2' && typeof value !== 'number';
     // Signed degrees in [-90, 90], where positive turns the text up, or 'vertical' for stacked text.
-    const rtRaw = normalizedCellAttr(cell, 'rt');
-    const isVertical = rtRaw === 'vertical';
-    let rt: number = typeof rtRaw === 'number' && rtRaw >= -90 && rtRaw <= 90 ? rtRaw : 0;
+    const isVertical = look.rt === 'vertical';
+    let rt: number = typeof look.rt === 'number' && look.rt >= -90 && look.rt <= 90 ? look.rt : 0;
     const isRotateUp = rt >= 0 ? 1 : 0;
 
     renderCtx.textAlign = 'start';
@@ -320,18 +340,17 @@ export function getCellTextInfo(
     const textContent: CellTextInfo = { values: [] };
 
     let fontset = '';
-    let cancelLine: string | number = '0';
-    let underLine: string | number = '0';
+    let cancelLine = 0;
+    let underLine = 0;
     let fontSize = 11;
-    let isInline = false;
-    let value: string | number | boolean | undefined;
+    const isInline = runs !== undefined && runs.length > 0;
     const inlineStringArr: InlineRun[] = [];
-    if (isInlineStringCell(cell)) {
-        for (const run of cell.ct.s) {
+    if (isInline) {
+        for (const run of runs) {
             const runStyle = runStyleOf(run);
             const { fc, cl, un, fs } = runStyle;
             const style = { fontset: getFontSet(runStyle), fc, cl, un, fs };
-            const lines = (run.v ?? '').split(/\r\n|&#13;&#10;|\r|\n/);
+            const lines = run.v.split(/\r\n|&#13;&#10;|\r|\n/);
             for (const [index, line] of lines.entries()) {
                 const isLast = index === lines.length - 1;
                 if (line !== '' || isLast) {
@@ -341,21 +360,15 @@ export function getCellTextInfo(
                 if (!isLast) inlineStringArr.push({ ...style, wrap: true });
             }
         }
-        isInline = true;
     } else {
-        fontset = getFontSet(cell);
+        fontset = getFontSet(look);
         renderCtx.font = fontset;
 
-        cancelLine = normalizedCellAttr(cell, 'cl');
-        underLine = normalizedCellAttr(cell, 'un');
-        fontSize = cellFontSize(cell.fs);
+        cancelLine = look.cl ?? 0;
+        underLine = look.un ?? 0;
+        fontSize = cellFontSize(look.fs);
 
-        value = cell.m;
-        if (isNil(value)) {
-            value = cell.v;
-        }
-
-        if (isEmpty(value)) {
+        if (display === '') {
             return null;
         }
     }
@@ -434,7 +447,7 @@ export function getCellTextInfo(
                 preShareCell = shareCell;
             }
         } else {
-            const valueStr = String(value);
+            const valueStr = display;
             const measureText = getMeasureText(valueStr, renderCtx, fontset);
             const textHeight = measureText.actualBoundingBoxDescent + measureText.actualBoundingBoxAscent;
 
@@ -682,7 +695,7 @@ export function getCellTextInfo(
                     }
                 }
             } else {
-                const valueStr = String(value);
+                const valueStr = display;
                 let parsedTextHeight = 0;
                 while (i <= valueStr.length) {
                     const str = valueStr.substring(anchor, i);
@@ -1210,7 +1223,7 @@ export function getCellTextInfo(
                 }
             }
         } else {
-            const valueStr = String(value);
+            const valueStr = display;
             const measureText = getMeasureText(valueStr, renderCtx, fontset);
             const textWidth = measureText.width;
             const textHeight = measureText.actualBoundingBoxDescent + measureText.actualBoundingBoxAscent;
