@@ -1,7 +1,7 @@
 // A sheet's cell borders as every reader and writer sees them: what each stored style number draws, the CSS of a
-// cell's sides, and the walks over the `r_c`-keyed border map, such as its extent or a merge's sides folded onto its
-// first cell. Readers and writers such as the editor's canvas, the exports and the xlsx reader and writer share it,
-// so none of them disagrees about a border.
+// cell's sides, the walks over the `r_c`-keyed border map, such as its extent, and a merge's outer sides. Readers and
+// writers such as the editor's canvas, the exports and the xlsx reader and writer share it, so none of them disagrees
+// about a border.
 
 import type { BorderStyleName, CellBorderSides, MergeCell } from './types';
 
@@ -121,62 +121,6 @@ export function borderInfoExtent(borderInfo: Record<string, CellBorderSides>): {
         if (c > maxCol) maxCol = c;
     }
     return { minRow, minCol, maxRow, maxCol };
-}
-
-// Folds each merge's outer sides onto its first cell, for readers that address a merge through one cell, such as an
-// OOXML style or an HTML td. Storage keeps every cell's own sides, so an unmerge gets them back. The range bounds the
-// work: only its cells and the merges crossing it are visited. A crossing merge is expanded only where it meets the
-// range, because a legal A1:A100000 merge would otherwise build about 100,000 entries. A cell of the merge outside the
-// range folds nothing, as nothing there is drawn or copied.
-export function mergedBorderSides(
-    borderInfo: Record<string, CellBorderSides> | undefined,
-    merge: Record<string, MergeCell> | undefined,
-    range: [rowSt: number, rowEd: number, colSt: number, colEd: number],
-): Record<string, CellBorderSides> {
-    const folded: Record<string, CellBorderSides> = {};
-    if (!borderInfo) return folded;
-    // An empty map has nothing to fold, so it skips the walk over the merges.
-    let empty = true;
-    for (const _ in borderInfo) {
-        empty = false;
-        break;
-    }
-    if (empty) return folded;
-    const [rowSt, rowEd, colSt, colEd] = range;
-    const mergeAt = new Map<string, MergeCell>();
-    for (const key in merge) {
-        const m = merge[key];
-        if (m.r > rowEd || m.r + m.rs - 1 < rowSt || m.c > colEd || m.c + m.cs - 1 < colSt) continue;
-        // Clamp to the intersection so a window-crossing merge never expands its full extent.
-        const r0 = Math.max(m.r, rowSt);
-        const r1 = Math.min(m.r + m.rs - 1, rowEd);
-        const c0 = Math.max(m.c, colSt);
-        const c1 = Math.min(m.c + m.cs - 1, colEd);
-        for (let r = r0; r <= r1; r += 1) {
-            for (let c = c0; c <= c1; c += 1) mergeAt.set(`${r}_${c}`, m);
-        }
-    }
-
-    const fold = (key: string, r: number, c: number) => {
-        const sides = borderInfo[key];
-        if (!sides) return;
-        const m = mergeAt.get(key);
-        if (!m) {
-            folded[key] = sides;
-            return;
-        }
-        const edge = mergeEdgeSides(sides, m, r, c);
-        if (edge) Object.assign((folded[`${m.r}_${m.c}`] ??= {}), edge);
-    };
-
-    // Non-merged cells in the rect fold straight through; merge constituents are handled
-    // separately below so their sides collapse onto the master exactly once.
-    forEachInRect(borderInfo, rowSt, rowEd, colSt, colEd, (key, r, c) => {
-        if (!mergeAt.has(key)) fold(key, r, c);
-    });
-    // Every constituent of a crossing merge, inside the rect or not, folds once here.
-    for (const key of mergeAt.keys()) fold(key, ...parseCellKey(key));
-    return folded;
 }
 
 // A constituent's sides on the merge's outer edge; the diagonal belongs to the master alone.
