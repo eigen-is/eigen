@@ -196,7 +196,9 @@ test('sortSelection leaves a range that holds a merged cell as it is', () => {
     ];
     const ctx = contextFactory({
         selections: selectionFactory([0, 1], [0, 1], 0, 0),
-        sheets: [{ name: 'sheet', id: 'id_1', data, order: 0 }],
+        sheets: [
+            { name: 'sheet', id: 'id_1', data, order: 0, config: { merge: { '0_1': { r: 0, c: 1, rs: 2, cs: 1 } } } },
+        ],
     }) as Context;
     sortSelection(ctx, true);
     expect(ctx.sheets[0].data?.map((row) => row[0]?.v)).toEqual(['b', 'a']);

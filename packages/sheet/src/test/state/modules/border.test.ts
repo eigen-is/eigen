@@ -10,7 +10,7 @@ import type { Context } from '../../../state/context';
 import { clearSides, getBorderInfoCompute } from '../../../state/modules/border';
 import { handleBorder } from '../../../state/modules/toolbar';
 import { syncablePaths } from '../factories/collab';
-import { contextFactory } from '../factories/context';
+import { contextFactory, editInPlace, loaded } from '../factories/context';
 
 const SIDE = { style: 1, color: '#000' };
 
@@ -144,7 +144,7 @@ describe('handleBorder bounds a header-click selection to the used extent', () =
         );
         ctx.visibledatarow = Array.from({ length: rows }, (_, r) => (r + 1) * 20);
         ctx.visibledatacolumn = Array.from({ length: 4 }, (_, c) => (c + 1) * 74);
-        return ctx;
+        return loaded(ctx);
     }
 
     test('a whole column stops at the last row that holds data', () => {
@@ -172,11 +172,12 @@ describe('handleBorder bounds a header-click selection to the used extent', () =
         // Data in rows 0-2, borders dragged down to row 20: the column-header click must
         // clip to the bordered extent, not the data extent, or those borders are stuck.
         const ctx = sheetWithRows(500, 2);
+        // Each border is its own commit, so the second reads the borders the first wrote.
         ctx.selections = [{ row: [0, 20], column: [0, 1], row_focus: 0, column_focus: 0 }];
-        handleBorder(ctx, 'border-all');
+        editInPlace(ctx, (draft) => handleBorder(draft, 'border-all'));
         expect(Object.keys(ctx.sheets[0].config!.borderInfo!)).toHaveLength(42);
         ctx.selections = [{ row: [0, 499], column: [0, 1], row_focus: 0, column_focus: 0, column_select: true }];
-        handleBorder(ctx, 'border-none');
+        editInPlace(ctx, (draft) => handleBorder(draft, 'border-none'));
         expect(ctx.sheets[0].config!.borderInfo).toEqual({});
     });
 });

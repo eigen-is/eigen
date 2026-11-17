@@ -10,8 +10,8 @@ import { functionCopy } from '../../engine/formula-shift';
 import type { Cell } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import type { FormulaCell, Selection } from '../types';
+import { textAt } from './cell';
 import { snapshotContext } from './formula-cache';
 import { recomputeCells } from './refresh';
 import { diff, isdatetime, isRealNull, isRealNum } from './validation';
@@ -24,8 +24,8 @@ export function sortSelection(ctx: Context, isAsc: boolean) {
 
 export function sortRange(ctx: Context, range: Selection, isAsc: boolean, columnOffset = 0, hasHeaderRow = false) {
     if (ctx.allowEdit === false) return;
-    const d = getFlowdata(snapshotContext(ctx));
-    if (d == null) return;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (sheet == null) return;
 
     const {
         row: [rangeStart, rangeEnd],
@@ -36,16 +36,14 @@ export function sortRange(ctx: Context, range: Selection, isAsc: boolean, column
     let startRow: number | undefined;
     let endRow: number | undefined;
     for (let r = rangeStart + (hasHeaderRow ? 1 : 0); r <= rangeEnd; r += 1) {
-        const cell = d[r]?.[startColumn];
-        if (cell == null || cell.mc != null || isRealNull(cellValue(cell))) continue;
+        if (sheet.merge(r, startColumn) || isRealNull(textAt(sheet, r, startColumn))) continue;
         startRow ??= r;
         endRow = r;
     }
     if (startRow == null || endRow == null) return;
 
-    const data = d.slice(startRow, endRow + 1).map((row) => row.slice(startColumn, endColumn + 1));
     // A merged cell can't move with its row, so a range that holds one stays as it is.
-    if (data.some((row) => row.some((cell) => cell?.mc != null))) return;
+    if (sheet.touchesMerge([startRow, startColumn, endRow, endColumn])) return;
 
     sortDataRange(ctx, { row: [startRow, endRow], column: [startColumn, endColumn] }, columnOffset, isAsc);
 }

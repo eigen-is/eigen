@@ -15,7 +15,7 @@ import { Window } from 'happy-dom';
 import type { Context } from '../../../state/context';
 import { resetFunctionHTMLIndex } from '../../../state/modules/formula-cache';
 import { rangeSetValue } from '../../../state/modules/formula-range';
-import { contextFactory } from '../factories/context';
+import { contextFactory, loaded } from '../factories/context';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
@@ -43,7 +43,7 @@ function editorContext(name: string) {
     // The formula is being composed on another sheet, so the reference carries the
     // clicked sheet's name — getRangetxt only emits it when the two differ.
     ctx.formulaCache.rangetosheet = 'id_2';
-    return ctx;
+    return loaded(ctx);
 }
 
 function editor(html = '') {

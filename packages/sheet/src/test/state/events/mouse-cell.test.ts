@@ -15,7 +15,7 @@ import type { Context } from '../../../state/context';
 import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
 import { cellTextBox, checkboxAlign, checkboxRect } from '../../../state/modules/data-validation';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
-import { contextFactory } from '../factories/context';
+import { contextFactory, loaded } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
@@ -41,7 +41,7 @@ function tickBoxContext(): Context {
     ];
     ctx.sheets[0].dataValidations = validationsByCell({ '1_0': TICK_BOX });
     ctx.editingCellPosition = [];
-    return ctx;
+    return loaded(ctx);
 }
 
 // A2's painted tick box in sheet pixels, where a press is measured. A2 spans x 0..74, y 20..40, and the painter's
@@ -211,6 +211,7 @@ describe('cell glyphs over the selection drag handles', () => {
     test('the list chevron at the fill corner opens the list, no fill drag', () => {
         const ctx = selectedA1();
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': LIST_RULE });
+        loaded(ctx);
         // Inside the 8px glyph (x 62..70, y 6..14) and inside the fill grab.
         expect(glyphAt(ctx, 68, 13)).toBe('dropdown');
         mouseDownAt(ctx, 68, 13);
@@ -225,6 +226,7 @@ describe('cell glyphs over the selection drag handles', () => {
         ctx.sheets[0].dataValidations = validationsByCell({
             '0_0': { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' },
         });
+        loaded(ctx);
         expect(glyphAt(ctx, 72, 1)).toBeUndefined();
         expect(glyphAt(ctx, 1, 5)).toBeUndefined();
     });
@@ -232,6 +234,7 @@ describe('cell glyphs over the selection drag handles', () => {
     test('outside the cell area nothing answers', () => {
         const ctx = selectedA1();
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': LIST_RULE });
+        loaded(ctx);
         expect(glyphAt(ctx, -1, 13)).toBeUndefined();
     });
 });

@@ -5,10 +5,12 @@
 
 import { numberDisplay } from '@workspace/formula/format';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
-import type { BorderSide, MergeCell } from '@workspace/lib/sheets';
+import type { BorderSide } from '@workspace/lib/sheets';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
+import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { cloneDeep, isNil, isPlainObject, isString } from 'es-toolkit/compat';
 import { sheetRefName } from '../../engine/a1-notation';
+import type { Sheet } from '../../engine/book/handle';
 import type { CellFormatStyle, ComputeMap } from '../../engine/conditional-format';
 import {
     booleanDisplay,
@@ -23,9 +25,9 @@ import { iscelldata, isFormula } from '../../engine/formula-utils';
 import type { Cell, CellMatrix, FormulaDependency } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
-import { getFlowdata, getSheetConfig } from '../context';
-import type { RangeOrWholeAxis, Selection } from '../types';
-import { getSheetIndex, rgbToHex } from '../utils';
+import { getFlowdata } from '../context';
+import type { RangeOrWholeAxis } from '../types';
+import { rgbToHex } from '../utils';
 import { checkCF, getComputeMap } from './condition-format';
 import { describeValidationRule, inputPassesRule } from './data-validation';
 import { functionHTMLGenerate } from './formula-editor';
@@ -238,6 +240,17 @@ export function getRealCellValue(r: number, c: number, data: CellMatrix) {
     return getCellValue(r, c, data, 'm') ?? getCellValue(r, c, data);
 }
 
+// A cell's value with an error as its own text: a number, a boolean or a string stays as it is.
+export function scalarAt(sheet: Sheet, r: number, c: number): string | number | boolean | null {
+    const value = sheet.value(r, c);
+    return value !== null && typeof value === 'object' ? value.text : value;
+}
+
+// A cell's value as text, an error as its own text and an empty cell as empty.
+export function textAt(sheet: Sheet, r: number, c: number): string {
+    return String(scalarAt(sheet, r, c) ?? '');
+}
+
 // A number stored as text (qp === 1) that still reads as a number, which the painter marks in the cell's corner.
 export function isForcedStringNumber(cell: Cell | null | undefined): boolean {
     return cell?.qp === 1 && !Number.isNaN(Number(cell.v));
@@ -322,7 +335,7 @@ export function mergeBorder(ctx: Context, d: CellMatrix, row_index: number, col_
 
 function mergeMove(
     ctx: Context,
-    mc: MergeCell,
+    [row_st, col_st, row_ed, col_ed]: Rect,
     columnSelected: number[],
     rowSelected: number[],
     top: number,
@@ -330,10 +343,6 @@ function mergeMove(
     left: number,
     width: number,
 ): [number[], number[], number, number, number, number] | null {
-    const row_st = mc.r;
-    const row_ed = mc.r + mc.rs - 1;
-    const col_st = mc.c;
-    const col_ed = mc.c + mc.cs - 1;
     let matched = false;
 
     columnSelected[0] = Math.min(columnSelected[0], columnSelected[1]);
@@ -350,7 +359,7 @@ function mergeMove(
         const flowdata = getFlowdata(ctx);
         if (!flowdata) return null;
 
-        const mergeset = mergeBorder(ctx, flowdata, mc.r, mc.c);
+        const mergeset = mergeBorder(ctx, flowdata, row_st, col_st);
         if (mergeset) {
             const row = mergeset.row[1];
             const row_pre = mergeset.row[0];
@@ -395,6 +404,7 @@ function mergeMove(
     return null;
 }
 
+// Grows a selection over every merge it meets, and over the merges those reach in turn.
 export function mergeMoveMain(
     ctx: Context,
     columnSelected: number[],
@@ -404,38 +414,24 @@ export function mergeMoveMain(
     left: number,
     width: number,
 ): [number[], number[], number, number, number, number] | null {
-    const mergesetting = getSheetConfig(ctx)?.merge;
-
-    if (!mergesetting) {
-        return null;
-    }
-
-    const mcset = Object.keys(mergesetting);
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return null;
 
     rowSelected[1] = Math.max(rowSelected[0], rowSelected[1]);
     columnSelected[1] = Math.max(columnSelected[0], columnSelected[1]);
 
+    // The book hands out the rects it holds, so a merge is the same object on every pass.
+    const moved = new Set<Rect>();
     let offloop = true;
-    const mergeMoveData: Record<string, MergeCell> = {};
-
     while (offloop) {
         offloop = false;
-
-        for (let i = 0; i < mcset.length; i += 1) {
-            const key = mcset[i];
-            const mc = mergesetting[key];
-
-            if (key in mergeMoveData) {
-                continue;
-            }
-
-            const changeparam = mergeMove(ctx, mc, columnSelected, rowSelected, top, height, left, width);
-
+        const rect: Rect = [rowSelected[0], columnSelected[0], rowSelected[1], columnSelected[1]];
+        for (const merge of sheet.mergesIn(rect)) {
+            if (moved.has(merge)) continue;
+            const changeparam = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
             if (changeparam != null) {
-                mergeMoveData[key] = mc;
-
+                moved.add(merge);
                 [columnSelected, rowSelected, top, height, left, width] = changeparam;
-
                 offloop = true;
             }
         }
@@ -592,9 +588,9 @@ export function getRangetxt(ctx: Context, sheetId: string, range: RangeOrWholeAx
     }
 
     if (sheetId !== currentId) {
-        const index = getSheetIndex(ctx, sheetId);
-        if (index == null) return '';
-        sheettxt = `${sheetRefName(ctx.sheets[index].name)}!`;
+        const sheet = ctx.book.sheet(sheetId);
+        if (!sheet) return '';
+        sheettxt = `${sheetRefName(sheet.fields.name)}!`;
     }
 
     if (isWholeColumnRef(range)) {
@@ -646,57 +642,40 @@ export function isAllSelectedCellsInStatus(ctx: Context, attr: RunStyleKey, stat
     });
 }
 
-// The font part of a cell's CSS, for the editor box and the copied HTML. The cell is read as its runs are, so the box
-// and the runs typed in it agree, and only the keys the cell sets write CSS.
-function getFontStyleByCell(cell: Cell | null | undefined, checksCF?: CellFormatStyle | null) {
+// The font part of a cell's CSS, for the editor box and the copied HTML. The look is read as a rich cell's runs are, so
+// the box and the runs typed in it agree, and only the keys the look sets write CSS.
+function getFontStyleByCell(look: Readonly<CellAttrs>, checksCF: CellFormatStyle | null) {
     const style: Record<string, string> = {};
-    if (!cell) {
-        return style;
-    }
-    const { bl, it, cl, fs, fc } = runStyleOf(cell);
+    const { bl, it, cl, fs, fc } = runStyleOf(look);
     if (bl) style.fontWeight = 'bold';
     if (it) style.fontStyle = 'italic';
-    const font = cellFontName(cell.ff);
+    const font = cellFontName(look.ff);
     if (font) style.fontFamily = getFontFamily(font);
     if (fs !== SHEET_DEFAULT_FONT_SIZE) style.fontSize = `${fs}pt`;
     const color = hexColor(checksCF?.textColor) ?? fc;
     if (color !== DEFAULT_TEXT_COLOR) style.color = color;
     if (cl) style.textDecoration = 'line-through';
-    const underline = Number(cell.un);
-    if (underline === 1 || underline === 3) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;
+    if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;
     return style;
 }
 
-export function getStyleByCell(ctx: Context, d: CellMatrix, r: number, c: number, cfCompute?: ComputeMap | null) {
+// A cell's CSS on the current sheet: its conditional format over its look. A cell that holds nothing and wears the plain
+// look has none.
+export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: ComputeMap | null) {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    const look = sheet?.look(r, c) ?? {};
+    if (!sheet || (sheet.content(r, c) === null && Object.keys(look).length === 0)) return {};
+    const checksCF = checkCF(r, c, cfCompute ?? getComputeMap(ctx));
+
     const style: Record<string, string> = {};
-
-    const cf_compute = cfCompute ?? getComputeMap(ctx);
-    const checksCF = checkCF(r, c, cf_compute);
-
-    const cell = d?.[r]?.[c];
-    if (!cell) return {};
-
-    const background = hexColor(checksCF?.cellColor) ?? hexColor(cell.bg);
+    const background = hexColor(checksCF?.cellColor) ?? hexColor(look.bg);
     if (background) style.background = background;
-    if ('ht' in cell) {
-        const value = normalizedCellAttr(cell, 'ht');
-        if (Number(value) === 0) {
-            style.textAlign = 'center';
-        } else if (Number(value) === 2) {
-            style.textAlign = 'right';
-        }
-    }
-
-    if ('vt' in cell) {
-        const value = normalizedCellAttr(cell, 'vt');
-        if (Number(value) === 0) {
-            style.alignItems = 'center';
-        } else if (Number(value) === 2) {
-            style.alignItems = 'flex-end';
-        }
-    }
+    if (look.ht === 0) style.textAlign = 'center';
+    else if (look.ht === 2) style.textAlign = 'right';
+    if (look.vt === 2) style.alignItems = 'flex-end';
+    else if (look.vt !== undefined && look.vt !== 1) style.alignItems = 'center';
     // A rich cell's box shows its own style too: its spans state only where a run differs from it.
-    return Object.assign(style, getFontStyleByCell(cell, checksCF));
+    return Object.assign(style, getFontStyleByCell(look, checksCF));
 }
 
 // The formula as the colored spans the formula bar and the in-cell editor show. Null on a cell with no formula: the
@@ -747,32 +726,4 @@ export function getQKBorder(width: string, type: string, color: string): BorderS
     }
 
     return { style, color };
-}
-
-export function getDataBySelectionNoCopy(ctx: Context, range: Selection) {
-    if (!range?.row || range.row.length === 0) return [];
-    const data = [];
-    const flowData = getFlowdata(ctx);
-    if (!flowData) return [];
-    const cfg = getSheetConfig(ctx);
-    for (let r = range.row[0]; r <= range.row[1]; r += 1) {
-        const row = [];
-        if (cfg?.rowhidden?.[r] != null) {
-            continue;
-        }
-        for (let c = range.column[0]; c <= range.column[1]; c += 1) {
-            let value = null;
-            if (cfg?.colhidden?.[c] != null) {
-                continue;
-            }
-            if (flowData[r] != null && flowData[r][c] != null) {
-                value = flowData[r][c];
-            }
-
-            row.push(value);
-        }
-
-        data.push(row);
-    }
-    return data;
 }

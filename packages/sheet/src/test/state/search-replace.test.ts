@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { Context } from '../../index';
 import { getFlowdata } from '../../state/context';
 import { collectMatches, replaceAllMatches, replaceSearchMatch } from '../../state/modules/search-replace';
-import { contextFactory } from './factories/context';
+import { contextFactory, editInPlace } from './factories/context';
 
 const OPTS = { matchCase: false, wholeWord: false, regex: false };
 
@@ -100,7 +100,10 @@ describe('collectMatches', () => {
 describe('replaceAllMatches', () => {
     it('rewrites every occurrence in every matching cell across tabs and returns the count', () => {
         const ctx = fixture();
-        const replaced = replaceAllMatches(ctx, 'cat', 'dog', OPTS, false);
+        let replaced = 0;
+        editInPlace(ctx, (draft) => {
+            replaced = replaceAllMatches(draft, 'cat', 'dog', OPTS, false);
+        });
         expect(replaced).toBe(6);
         expect(cellV(ctx, 'id_1', 0, 0)).toBe('dog'); // "cat"
         expect(cellV(ctx, 'id_1', 0, 1)).toBe('dogegory'); // "Category" → "Cat" replaced literally with "dog"

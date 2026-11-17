@@ -5,7 +5,6 @@ export {
     borderSidesToCss,
     cloneSides,
     forEachInRect,
-    mergedBorderSides,
     mergeEdgeSides,
     parseCellKey,
 } from './borders';

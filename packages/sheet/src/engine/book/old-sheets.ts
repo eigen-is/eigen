@@ -35,6 +35,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
     for (const sheet of sheets.toSorted((a, b) => (a.id < b.id ? -1 : 1))) {
         const own: Record<string, Records['comment']> = {};
         comments.set(sheet.id, own);
+        // A peer's added sheet or matrix may hold a null row, which the replay keeps, as a tab does.
         for (const [row, cells] of (sheet.data ?? []).entries()) {
             for (const [column, cell] of (cells ?? []).entries()) {
                 for (const card of cell?.commentCardIds ?? []) {
@@ -77,6 +78,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                 const runs: number[] = [];
                 let last = 0;
                 for (let row = 0; row < rowCount; row += 1) {
+                    // A null row, as the comments' walk meets, or a short one holds no cell here.
                     const cell = data[row]?.[column] ?? null;
                     const look = lookOf(cell, borders.get(row * columnCount + column));
                     let id = 0;
@@ -228,7 +230,8 @@ function recordOf(
         record.v = v;
         if (typeof v === 'string' && !qp && valueIsError(v)) record.e = 1;
     }
-    if (f) record.f = storedText(f, row, column, findSheet);
+    // A peer's old op can store any `f`, and the old engine reads only text.
+    if (typeof f === 'string' && f) record.f = storedText(f, row, column, findSheet);
     if (link) record.link = link;
     if (qp) record.qp = 1;
     return Object.keys(record).length > 0 ? record : undefined;

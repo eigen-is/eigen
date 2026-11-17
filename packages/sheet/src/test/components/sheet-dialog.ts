@@ -11,7 +11,7 @@ import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import { useDialog } from '../../hooks/useDialog';
 import type { Context, RefValues, SheetConfig } from '../../state';
-import { bookOf } from '../../state/context';
+import { deriveView } from '../../state/modules/sheet';
 import { workbookContextFactory } from '../state/factories/context';
 
 // The workbook's refs, fresh for each render.
@@ -53,11 +53,7 @@ function Opener({ harness }: { harness: Harness }) {
 function Workbook({ harness }: { harness: Harness }) {
     const [rendered, setRendered] = useState(harness.context);
     harness.setContext = (recipe: (ctx: Context) => void) => {
-        const was = harness.context;
-        const next = produce(was, recipe);
-        // A test that hands in a book of its sheets has it rebuilt after a write to them, as a commit rebuilds it.
-        const rebuilt = next.sheets !== was.sheets && was.book.sheets().length > 0;
-        harness.context = rebuilt ? { ...next, book: bookOf(next.sheets) } : next;
+        harness.context = deriveView(harness.context, produce(harness.context, recipe));
         setRendered(harness.context);
     };
     const value = {

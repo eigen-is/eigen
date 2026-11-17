@@ -68,7 +68,7 @@ function richContext(): Context {
                 column: 4,
             },
             {
-                name: 'sheet',
+                name: 'sheet2',
                 id: 'id_2',
                 data: [
                     [null, { v: 7, f: '=A3' }, null, null],
@@ -707,23 +707,22 @@ describe("an insert that grows a merge, after a peer's row or column op", () => 
     });
 });
 
-// A workbook can hold two names that differ only in case, such as one stored before a rename refused that. A ref reads
-// the sheet of exactly its name first, so a row op on one of the two moves only that sheet's refs, in the editor and
-// in the replay alike.
-test('a row insert on Data moves =Data!A1 and leaves =data!A1 alone', () => {
-    const cell = { v: 0, f: '=Data!A1+data!A1' };
+// A ref reads the sheet of its name, so a row op on one sheet moves only that sheet's refs, in the editor and in the
+// replay alike. Two names that differ only in case are refused, so the other sheet has a name of its own.
+test('a row insert on Data moves =Data!A1 and leaves =Other!A1 alone', () => {
+    const cell = { v: 0, f: '=Data!A1+Other!A1' };
     const base = contextFactory({
         sheets: [
             { name: 'Data', id: 'id_1', order: 0, data: [[null, cell]] },
-            { name: 'data', id: 'id_2', order: 1, data: [[null, cell]] },
+            { name: 'Other', id: 'id_2', order: 1, data: [[null, cell]] },
         ],
     }) as Context;
     const inserted = { type: 'row', index: 0, count: 1, direction: 'lefttop', id: 'id_1' } as const;
     const { next, ops } = author(base, (ctx) => insertRowCol(ctx, inserted), { insertRowColOp: inserted });
-    const [onData, ondata] = join(base, [ops]).map(withMaterializedData);
-    for (const [data, other] of [next.sheets, [onData, ondata]]) {
-        expect(data.data?.[1]?.[1]?.f).toBe('=Data!A2+data!A1');
-        expect(other.data?.[0]?.[1]?.f).toBe('=Data!A2+data!A1');
+    const [onData, onOther] = join(base, [ops]).map(withMaterializedData);
+    for (const [data, other] of [next.sheets, [onData, onOther]]) {
+        expect(data.data?.[1]?.[1]?.f).toBe('=Data!A2+Other!A1');
+        expect(other.data?.[0]?.[1]?.f).toBe('=Data!A2+Other!A1');
     }
 });
 

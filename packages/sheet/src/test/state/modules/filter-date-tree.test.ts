@@ -57,7 +57,7 @@ function leaf(text: string): LabelTree {
 
 describe('getFilterColumnValues date tree', () => {
     test('labels read as year > full month name > bare day', () => {
-        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4, 0);
+        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4);
         expect(dates.map(labels)).toEqual([
             {
                 text: '2024',
@@ -71,7 +71,7 @@ describe('getFilterColumnValues date tree', () => {
     });
 
     test('keys and values keep the padded ISO parts the check state is tracked by', () => {
-        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4, 0);
+        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4);
         const [year] = dates;
         expect([year.key, year.value]).toEqual(['2024', '2024']);
         const [august] = year.children;

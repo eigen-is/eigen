@@ -319,7 +319,8 @@ describe("a peer's batch and the view", () => {
                 value: { type: 'row', index: 0, count: 1, direction: 'lefttop' },
             },
         ]);
-        expect(t.ctx.selections).toEqual(selectionFactory([8, 8], [1, 1], 8, 1));
+        // The commit gives the selection its place on the screen besides.
+        expect(t.ctx.selections).toMatchObject(selectionFactory([8, 8], [1, 1], 8, 1));
     });
 
     test('a delete of the current sheet moves the tab to the first visible one', () => {

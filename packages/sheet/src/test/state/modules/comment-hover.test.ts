@@ -7,7 +7,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
-const { workbookContextFactory } = await import('../factories/context');
+const { loaded, workbookContextFactory } = await import('../factories/context');
 const { commentHoverAt } = await import('../../../state/modules/comment-hover');
 type Context = import('../../../state').Context;
 type Sheet = import('../../../state').Sheet;
@@ -32,7 +32,7 @@ function grid(cardsAt: [number, number][] = [], frozen?: Sheet['frozen']): Conte
     for (const [r, c] of cardsAt) data[r][c] = { commentCardIds: ['c1'] };
     ctx.sheets[0].data = data;
     ctx.sheets[0].frozen = frozen;
-    return ctx;
+    return loaded(ctx);
 }
 
 // Rows 3 to 5 of columns B and C, with the card on the merge's first cell as the grid stores it.
@@ -44,7 +44,7 @@ function mergedGrid(firstRow = 2): Context {
         for (let c = 1; c < 3; c++) data[r][c] = { mc: { r: firstRow, c: 1 } };
     }
     data[firstRow][1] = { mc: { r: firstRow, c: 1, rs: 3, cs: 2 }, commentCardIds: ['c1'] };
-    return ctx;
+    return loaded(ctx);
 }
 
 function cellArea(scrollLeft = 0, scrollTop = 0) {

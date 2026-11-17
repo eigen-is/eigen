@@ -2,9 +2,7 @@
 // the freeze bars starts freezing rows or columns, and the overlay's mousemove and mouseup handlers finish the
 // drag. A double-click on a column edge fits the column to its widest text (autoFitColumnWidth).
 
-import { cellDisplay } from '../../engine/format';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import { caretTakesRange, deselectFloatingObject } from '../modules';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { getFontSet, measuringContext } from '../modules/text';
@@ -142,28 +140,22 @@ export function handleRowFreezeHandleMouseDown(
 }
 
 export function autoFitColumnWidth(ctx: Context, colIndex: number) {
-    const flowdata = getFlowdata(ctx);
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
     const measuring = measuringContext();
-    if (!flowdata || !measuring) return;
+    if (!sheet || !measuring) return;
 
     const padding = 14;
     let maxWidth = 10;
 
-    for (let r = 0; r < flowdata.length; r += 1) {
-        const cell = flowdata[r]?.[colIndex];
-        if (!cell) continue;
+    for (const { r } of sheet.values([0, colIndex, ctx.visibledatarow.length - 1, colIndex])) {
+        // A merge across columns lays its text over all of them, so it fits none.
+        const merge = sheet.merge(r, colIndex);
+        if (merge && merge[3] > merge[1]) continue;
 
-        if (cell.mc) {
-            if (cell.mc.cs != null && cell.mc.cs > 1) continue;
-            if (cell.mc.c !== colIndex) continue;
-        }
-
-        const display = cellDisplay(cell);
-        if (display == null) continue;
-        const text = String(display);
+        const text = sheet.display(r, colIndex);
         if (!text) continue;
 
-        measuring.font = getFontSet(cell);
+        measuring.font = getFontSet(sheet.look(r, colIndex));
         const width = measuring.measureText(text).width + padding;
         if (width > maxWidth) maxWidth = width;
     }

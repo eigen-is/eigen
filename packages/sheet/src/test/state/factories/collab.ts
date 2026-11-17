@@ -9,6 +9,7 @@ import { replaySheetsOps } from '../../../engine';
 import type { Context } from '../../../state/context';
 import { FormulaCache } from '../../../state/modules/formula-cache';
 import { pushEntry, recordEntry, redoEntry, stepNewestEntry, undoEntry } from '../../../state/modules/history';
+import { deriveView } from '../../../state/modules/sheet';
 import type { History, Op } from '../../../state/types';
 import type { PatchOptions } from '../../../state/utils/patch';
 import { filterPatch, patchToOp } from '../../../state/utils/patch';
@@ -23,7 +24,7 @@ export function emitOps(base: Context, recipe: (ctx: Context) => void): Op[] {
 // One client's view after a concurrent round: apply your own edit locally, then take the
 // peer's ops. Both clients branch from the same base, which is what makes them disagree.
 export function clientAfterExchange(base: Context, mine: (ctx: Context) => void, theirs: Op[]): Context {
-    return receive(produce(base, mine), theirs);
+    return receive(deriveView(base, produce(base, mine)), theirs);
 }
 
 export function syncablePaths(base: Context, recipe: (ctx: Context) => void) {
@@ -33,7 +34,8 @@ export function syncablePaths(base: Context, recipe: (ctx: Context) => void) {
 
 // One edit as setContextWithProduce records it: the new state, its ops and its undo entry.
 export function author(base: Context, recipe: (ctx: Context) => void, options: PatchOptions = {}) {
-    const [next, patches, inverse] = produceWithPatches(base, recipe);
+    const [produced, patches, inverse] = produceWithPatches(base, recipe);
+    const next = deriveView(base, produced);
     const entry = recordEntry(base, next, filterPatch(patches), filterPatch(inverse), options);
     return {
         next,
@@ -49,7 +51,7 @@ export function author(base: Context, recipe: (ctx: Context) => void, options: P
 export function receive(ctx: Context, ops: Op[], history: Tab['history'] = { undoList: [], redoList: [] }): Context {
     let next = ctx;
     const setContext = (recipe: (draft: Context) => void) => {
-        next = produce(next, recipe);
+        next = deriveView(next, produce(next, recipe));
     };
     generateAPIs(
         () => next,

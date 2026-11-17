@@ -2,16 +2,15 @@
 // tab order, and the highlight, reveal and replace calls act on those matches. The Workbook's imperative API exposes
 // them to the shared find bar, the same bar Docs uses.
 
+import { isDateFormat } from '@workspace/formula/format';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
-import { sortBy } from 'es-toolkit/compat';
 import { valueShowEs } from '../../engine/format';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { FormulaCell, SearchHighlight, SearchResult } from '../types';
-import { sheetOrder } from '../utils';
-import { setCellValue as setCellValueInternal } from './cell';
+import { setCellValue as setCellValueInternal, textAt } from './cell';
 import { execFunctionGroup } from './formula-exec';
 import { normalizeSelection } from './selection';
 import { changeSheet } from './sheet';
@@ -27,39 +26,36 @@ function matches(value: string, regex: RegExp): boolean {
     return regex.test(value);
 }
 
-// PURE: scan every non-hidden sheet (display order, row-major) for cells whose shown value
-// matches. No ctx mutation — this drives the side-effect-free contract search(); highlight and
-// reveal are the side-effecting calls. Match unit = cell (the Excel/Sheets convention).
+// PURE: scan every non-hidden sheet (tab order, row-major) for cells whose value matches as a person would type it:
+// a date, a boolean and a percent as they show, any other value as it is. No ctx mutation — this drives the
+// side-effect-free contract search(); highlight and reveal are the side-effecting calls. Match unit = cell (the
+// Excel/Sheets convention).
 export function collectMatches(ctx: Context, query: string, opts: DocSearchOptions): SearchResult[] {
     const regex = buildSearchRegex(query, opts);
     if (regex == null) return [];
 
     const out: SearchResult[] = [];
-    const ordered = sortBy(
-        ctx.sheets.filter((s) => s.hide !== 1),
-        sheetOrder,
-    );
-    for (const sheet of ordered) {
-        const sheetId = sheet.id;
-        if (sheetId == null) continue;
-        const flowdata = getFlowdata(ctx, sheetId);
-        if (!flowdata) continue;
-        for (let r = 0; r < flowdata.length; r += 1) {
-            const row = flowdata[r];
-            for (let c = 0; c < row.length; c += 1) {
-                if (row[c] == null) continue;
-                const value = cellText(r, c, flowdata);
-                if (value === '' || !matches(value, regex)) continue;
-                out.push({
-                    r,
-                    c,
-                    sheetId,
-                    sheetName: sheet.name ?? '',
-                    cellPosition: `${columnIndexToLabel(c)}${r + 1}`,
-                    value,
-                });
-            }
+    for (const sheet of ctx.book.sheets()) {
+        if (sheet.fields.hide === 1) continue;
+        const found: SearchResult[] = [];
+        for (const { r, c } of sheet.values()) {
+            const value = sheet.value(r, c);
+            const shown = sheet.display(r, c);
+            const typed =
+                typeof value === 'boolean' ||
+                (typeof value === 'number' && (isDateFormat(sheet.look(r, c).fa ?? 'General') || shown.includes('%')));
+            const text = typed ? shown : textAt(sheet, r, c);
+            if (text === '' || !matches(text, regex)) continue;
+            found.push({
+                r,
+                c,
+                sheetId: sheet.id,
+                sheetName: sheet.fields.name,
+                cellPosition: `${columnIndexToLabel(c)}${r + 1}`,
+                value: text,
+            });
         }
+        out.push(...found.sort((a, b) => a.r - b.r || a.c - b.c));
     }
     return out;
 }

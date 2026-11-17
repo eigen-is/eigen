@@ -110,6 +110,9 @@ test('Enter commits the text, grows the row and selects the cell below', async (
     const root = createRoot(container);
     const context = contextShowing({}, true);
     context.sheets[0].data = [[{ v: 'x', m: 'x', ct: { fa: 'General', t: 'g' } }], [null]];
+    // The view's grid, as the sheet's first view lays it out.
+    context.visibledatarow = [20, 40];
+    context.visibledatacolumn = [100];
 
     await render(root, context, (recipe) => recipe(context));
     const box = container.querySelector('#sheet-functionbox-cell');

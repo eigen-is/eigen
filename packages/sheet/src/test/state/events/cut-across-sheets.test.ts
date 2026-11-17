@@ -7,7 +7,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 installHappyDom();
 
 const { dataToCelldata } = await import('../../../engine/celldata');
-const { defaultContext } = await import('../../../state/context');
+const { bookOf, defaultContext } = await import('../../../state/context');
 const { updateCell } = await import('../../../state/modules/cell');
 const { copy } = await import('../../../state/modules/clipboard');
 const { pasteCopy } = await import('../factories/clipboard');
@@ -28,6 +28,10 @@ function base(sourceName = 'One'): Context {
     const two = grid();
     two[0][0] = { v: 100, m: '100' };
     const ref = <T>(): { current: T | null } => ({ current: null });
+    const sheets: Sheet[] = [
+        { name: sourceName, id: 'id_1', order: 0, data: one, config: {} },
+        { name: 'Two', id: 'id_2', order: 1, data: two, config: {} },
+    ];
     return {
         ...defaultContext({
             globalCache: { undoList: [], redoList: [], scrollLeft: 0, scrollTop: 0, scrollListeners: new Set() },
@@ -41,10 +45,8 @@ function base(sourceName = 'One'): Context {
         currentSheetId: 'id_1',
         selections: single(0, 0),
         allowEdit: true,
-        sheets: [
-            { name: sourceName, id: 'id_1', order: 0, data: one, config: {} },
-            { name: 'Two', id: 'id_2', order: 1, data: two, config: {} },
-        ],
+        sheets,
+        book: bookOf(sheets),
     };
 }
 

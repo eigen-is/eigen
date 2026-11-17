@@ -7,7 +7,7 @@ import type { Context } from '../../../state/context';
 import { cellGlyphAt } from '../../../state/modules/cell-glyph';
 import { cellTextBox, dropdownChevronRect } from '../../../state/modules/data-validation';
 import type { DataValidationRule } from '../../../state/types';
-import { contextFactory } from '../factories/context';
+import { contextFactory, loaded } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
 const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
@@ -21,6 +21,7 @@ describe('cellGlyphAt', () => {
     test('the list chevron, on the same rect the painter uses', () => {
         const ctx = contextFactory({ selections: [] }) as Context;
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': LIST_RULE });
+        loaded(ctx);
         const glyph = dropdownChevronRect(A1_BOX)!;
         expect(cellGlyphAt(ctx, glyph.x + glyph.size - 1, glyph.y + glyph.size - 1)).toBe('dropdown');
         // Left of the finger-sized hit box: plain cell.
@@ -31,6 +32,7 @@ describe('cellGlyphAt', () => {
         const ctx = contextFactory({ selections: [] }) as Context;
         ctx.sheets[0].data![0][0] = { v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } };
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': TICK_BOX });
+        loaded(ctx);
         expect(cellGlyphAt(ctx, 36, 10)).toBe('checkbox');
         expect(cellGlyphAt(ctx, 5, 10)).toBeUndefined();
     });
@@ -39,20 +41,24 @@ describe('cellGlyphAt', () => {
         const ctx = contextFactory({ selections: [] }) as Context;
         ctx.sheets[0].data![0][0] = { v: 'Maybe', m: 'Maybe' };
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': TICK_BOX });
+        loaded(ctx);
         expect(cellGlyphAt(ctx, 36, 10)).toBeUndefined();
     });
 
     test('a corner mark is no glyph: a comment, an invalid value and a number stored as text', () => {
         const ctx = contextFactory({ selections: [] }) as Context;
         ctx.sheets[0].data![0][0] = { v: 'hi', m: 'hi', commentCardIds: ['card'] };
+        loaded(ctx);
         expect(cellGlyphAt(ctx, 72, 1)).toBeUndefined();
 
         ctx.sheets[0].data![0][0] = { v: 1, m: '1' };
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': NUMBER_RULE });
+        loaded(ctx);
         expect(cellGlyphAt(ctx, 1, 5)).toBeUndefined();
 
         ctx.sheets[0].dataValidations = {};
         ctx.sheets[0].data![0][0] = { v: '00123', m: '00123', qp: 1 };
+        loaded(ctx);
         expect(cellGlyphAt(ctx, 1, 5)).toBeUndefined();
     });
 });

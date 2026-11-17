@@ -3,6 +3,7 @@ import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
 import { bookOf, defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
+import { deriveView } from '../../../state/modules/sheet';
 
 // The formula graph the editor holds, built as the first recompute builds it.
 export function heldGraph(ctx: Context): FormulaGraph {
@@ -12,9 +13,18 @@ export function heldGraph(ctx: Context): FormulaGraph {
     return graph;
 }
 
-// Runs an edit as the app runs it, in a recipe, and leaves the next state in ctx for the test to read.
+// The book of the sheets as they stand, as the editor loads it: a test that sets its sheets up in place loads it
+// before it reads them through the book.
+export function loaded<T extends Partial<Context>>(ctx: T): T {
+    ctx.book = bookOf(ctx.sheets ?? []);
+    return ctx;
+}
+
+// Runs an edit as the app runs it, in a recipe and its commit, and leaves the next state in ctx for the test to read.
 export function editInPlace(ctx: Context, recipe: (draft: Context) => void) {
-    Object.assign(ctx, produce(ctx, recipe));
+    const next = deriveView(ctx, produce(ctx, recipe));
+    // A recipe that changes nothing hands back ctx itself, which immer has frozen.
+    if (next !== ctx) Object.assign(ctx, next);
 }
 
 export function selectionFactory(row: number[], column: number[], row_focus: number, column_focus: number) {
@@ -46,15 +56,15 @@ function refsFactory() {
     };
 }
 
-// `config` seeds the first sheet's config — the one place a sheet config lives.
+// `config` seeds the first sheet's config — the one place a sheet config lives. The book is the book of the sheets, as
+// the editor loads it; a test that writes the sheets afterwards commits, as the editor does.
 export function contextFactory({
     config = {},
     ...params
 }: Partial<Context> & { config?: SheetConfig } = {}): Partial<Context> {
     const refs = refsFactory();
-    return {
-        getRefs: () => refs,
-        sheets: [
+    const {
+        sheets = [
             {
                 name: 'sheet',
                 id: 'id_1',
@@ -68,7 +78,7 @@ export function contextFactory({
                 order: 0,
             },
             {
-                name: 'sheet',
+                name: 'sheet2',
                 id: 'id_2',
                 data: [
                     [null, null, null, null],
@@ -79,8 +89,12 @@ export function contextFactory({
                 order: 1,
             },
         ],
-        // No sheets: a reader of the book sees none, and a test of one hands in the book of its sheets.
-        book: bookOf([]),
+        ...rest
+    } = params;
+    return {
+        getRefs: () => refs,
+        sheets,
+        book: bookOf(sheets),
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [
@@ -99,7 +113,7 @@ export function contextFactory({
         sheetViewRecord: {},
         shiftKeyDown: false,
         formulaCache: new FormulaCache(),
-        ...params,
+        ...rest,
     };
 }
 

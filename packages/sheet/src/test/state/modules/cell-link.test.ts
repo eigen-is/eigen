@@ -17,7 +17,7 @@ import { mergeCells } from '../../../state/modules/merge';
 import { deleteSheet } from '../../../state/modules/sheet';
 import { handleClearFormat } from '../../../state/modules/toolbar';
 import { author, tab, tabEdit, tabUndo } from '../factories/collab';
-import { contextFactory } from '../factories/context';
+import { contextFactory, editInPlace } from '../factories/context';
 import { cellLinks } from '../factories/links';
 
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
@@ -47,9 +47,8 @@ function linkedGrid(): Context {
 }
 
 test('a web address is saved without the spaces around it', () => {
-    const ctx = grid();
-    saveHyperlink(ctx, 0, 0, 'a', 'webpage', '  eigen.is  ');
-    expect(getCellHyperlink(ctx, 0, 0)).toEqual({ type: 'webpage', address: 'eigen.is' });
+    const { next } = author(grid(), (ctx) => saveHyperlink(ctx, 0, 0, 'a', 'webpage', '  eigen.is  '));
+    expect(getCellHyperlink(next, 0, 0)).toEqual({ type: 'webpage', address: 'eigen.is' });
 });
 
 describe('the writers of a cell', () => {
@@ -120,10 +119,11 @@ describe('a link to a sheet', () => {
     });
 
     test('a tab delete leaves it naming no sheet, and following it stays where it is', () => {
+        // Each step is its own commit.
         const ctx = grid();
-        saveHyperlink(ctx, 0, 0, 'a', toOther.type, toOther.address);
-        deleteSheet(ctx, 'id_2');
-        goToLink(ctx, 0, 0);
+        editInPlace(ctx, (draft) => saveHyperlink(draft, 0, 0, 'a', toOther.type, toOther.address));
+        editInPlace(ctx, (draft) => deleteSheet(draft, 'id_2'));
+        editInPlace(ctx, (draft) => goToLink(draft, 0, 0));
         expect(ctx.currentSheetId).toBe('id_1');
         expect(getCellHyperlink(ctx, 0, 0)).toEqual({ ...toOther, address: '#REF!' });
     });

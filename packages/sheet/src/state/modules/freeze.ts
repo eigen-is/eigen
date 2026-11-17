@@ -9,22 +9,12 @@ import { getSheetIndex } from '../utils';
 import { colLocationByIndex, rowLocationByIndex } from './location';
 
 export function freezeOf(ctx: Context): Freeze | undefined {
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    const frozen = idx == null ? undefined : ctx.sheets[idx].frozen;
-    if (frozen == null) return undefined;
+    const { frozenRows, frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
+    if (!frozenRows && !frozenColumns) return undefined;
 
     const freeze: Freeze = {};
-    const range = frozen.range ?? { row_focus: 0, column_focus: 0 };
-
-    if (freezesRows(frozen)) {
-        const row = Math.max(range.row_focus, 0);
-        freeze.rows = { pos: ctx.visibledatarow[row], boundary: row + 1 };
-    }
-    if (freezesColumns(frozen)) {
-        const column = Math.max(range.column_focus, 0);
-        freeze.columns = { pos: ctx.visibledatacolumn[column], boundary: column + 1 };
-    }
-
+    if (frozenRows) freeze.rows = { pos: ctx.visibledatarow[frozenRows - 1], boundary: frozenRows };
+    if (frozenColumns) freeze.columns = { pos: ctx.visibledatacolumn[frozenColumns - 1], boundary: frozenColumns };
     return freeze;
 }
 
@@ -199,6 +189,7 @@ function farEnd([first, last]: readonly number[], focus: number | undefined) {
     return focus === last ? first : undefined;
 }
 
+// The handles read the old frozen pane, as dropFreeze places one right after it writes the pane, in the same recipe.
 export function getFrozenHandleTop(ctx: Context) {
     const idx = getSheetIndex(ctx, ctx.currentSheetId);
     const frozen = idx == null ? undefined : ctx.sheets[idx].frozen;

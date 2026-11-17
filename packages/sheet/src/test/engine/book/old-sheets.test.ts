@@ -366,4 +366,16 @@ describe('engine/book/old-sheets', () => {
         expect([...(sheet?.records('image') ?? [])]).toEqual([['i', image]]);
         expect(sheet?.records('image').get('i')).toBe(image);
     });
+
+    // The replay keeps a null row of a sheet a peer added, and the API's exports bridge what it replays.
+    test("a null row of a peer's added sheet holds no cell, and the rows past it keep theirs", () => {
+        const base: Sheet[] = [{ id: 'a', name: 'A', order: 0, data: [[null]] }];
+        const data = JSON.parse('[[{"v":1,"commentCardIds":["c"]},null],null,[null,{"v":2}]]');
+        const added = { id: 'b', name: 'B', order: 1, data };
+        const sheets = replaySheetsOps(base, [[{ op: 'addSheet', id: 'b', path: [], value: added }]]);
+        expect(sheets[1].data?.[1]).toBeNull();
+        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('b');
+        expect([sheet?.value(0, 0), sheet?.value(1, 0), sheet?.value(2, 1)]).toEqual([1, null, 2]);
+        expect([...(sheet?.records('comment').keys() ?? [])]).toEqual(['c']);
+    });
 });
