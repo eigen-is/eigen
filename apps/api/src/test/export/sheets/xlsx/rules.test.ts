@@ -121,7 +121,7 @@ describe('a conditional format', () => {
         const { xml } = roundTrip({
             conditionalFormats: formatsOf([
                 condition('textContains', ['a"b'], RED, [
-                    { row: [2, 8], column: [2, 2] },
+                    { row: [2, 8], column: [3, 3] },
                     { row: [0, 0], column: [0, 0] },
                 ]),
                 condition('equal', ['say "hi"']),
@@ -133,8 +133,8 @@ describe('a conditional format', () => {
             ]),
         });
         expect(xml).toBe(
-            '<conditionalFormatting sqref="C3:C9 A1">' +
-                '<cfRule type="containsText" dxfId="0" priority="7" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,C3)))</formula></cfRule>' +
+            '<conditionalFormatting sqref="D3:D9 A1">' +
+                '<cfRule type="containsText" dxfId="0" priority="7" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,D3)))</formula></cfRule>' +
                 '</conditionalFormatting>' +
                 '<conditionalFormatting sqref="B1:B5">' +
                 '<cfRule type="cellIs" dxfId="0" priority="6" operator="equal"><formula>&quot;say &quot;&quot;hi&quot;&quot;&quot;</formula></cfRule>' +

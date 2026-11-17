@@ -33,7 +33,7 @@ describe('a worksheet part', () => {
                 fields: { color: '#FF0000', frozenRows: 1 },
                 cells: { A1: linked('x', { type: 'webpage', address: 'https://example.com' }) },
                 columns: [[[0, 0], { size: 90 }]],
-                merges: ['A1:B1'],
+                merges: ['A1:B1', 'D4'],
                 records: { filter: { f: { rect: [0, 0, 4, 1] } } },
             },
             { drawing: '../drawings/drawing1.xml' },
