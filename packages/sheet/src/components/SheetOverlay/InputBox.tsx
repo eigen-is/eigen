@@ -55,9 +55,7 @@ export const InputBox: React.FC = () => {
     // biome-ignore lint/correctness/useExhaustiveDependencies: cell-style memo keyed on sheet/file/cellUpdate; reads helpers off `context` directly
     const inputBoxStyle = useMemo(() => {
         if (focusRow != null && focusColumn != null && context.editingCellPosition.length > 0) {
-            const flowdata = getFlowdata(context);
-            if (!flowdata) return {};
-            return getStyleByCell(context, flowdata, focusRow, focusColumn);
+            return getStyleByCell(context, focusRow, focusColumn);
         }
         return {};
     }, [context.sheets, context.currentSheetId, context.editingCellPosition, selection]);

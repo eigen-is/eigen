@@ -1,7 +1,7 @@
 import { produce } from 'immer';
 import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
-import { defaultContext, FormulaCache } from '../../../state/index';
+import { bookOf, defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
 
 // The formula graph the editor holds, built as the first recompute builds it.
@@ -10,6 +10,11 @@ export function heldGraph(ctx: Context): FormulaGraph {
     const { graph } = ctx.formulaCache;
     if (graph == null) throw new Error('no formula graph');
     return graph;
+}
+
+// The book a commit rebuilds whenever the sheets change, as Workbook's deriveView does.
+export function committed(base: Context, next: Context): Context {
+    return next.sheets === base.sheets ? next : { ...next, book: bookOf(next.sheets) };
 }
 
 // Runs an edit as the app runs it, in a recipe, and leaves the next state in ctx for the test to read.
@@ -46,13 +51,26 @@ function refsFactory() {
     };
 }
 
+// The book follows the sheets, as the editor's commit rebuilds it, so a test that sets the sheets up in place reads
+// them back through the book. A recipe's draft copies it once, the base context's, as in the editor.
+function withLiveBook<T extends Partial<Context>>(ctx: T): T {
+    return Object.defineProperty(ctx, 'book', {
+        get(this: T) {
+            return bookOf(this.sheets ?? []);
+        },
+        set() {},
+        enumerable: true,
+        configurable: true,
+    });
+}
+
 // `config` seeds the first sheet's config — the one place a sheet config lives.
 export function contextFactory({
     config = {},
     ...params
 }: Partial<Context> & { config?: SheetConfig } = {}): Partial<Context> {
     const refs = refsFactory();
-    return {
+    return withLiveBook({
         getRefs: () => refs,
         sheets: [
             {
@@ -68,7 +86,7 @@ export function contextFactory({
                 order: 0,
             },
             {
-                name: 'sheet',
+                name: 'sheet2',
                 id: 'id_2',
                 data: [
                     [null, null, null, null],
@@ -98,11 +116,12 @@ export function contextFactory({
         shiftKeyDown: false,
         formulaCache: new FormulaCache(),
         ...params,
-    };
+    });
 }
 
 // A whole context, for code typed to take one: the editor's defaults under contextFactory's fields.
 export function workbookContextFactory(params: Partial<Context> & { config?: SheetConfig } = {}): Context {
     const refs = refsFactory();
-    return { ...defaultContext(refs), ...contextFactory({ getRefs: () => refs, ...params }) };
+    const { book: _book, ...fields } = contextFactory({ getRefs: () => refs, ...params });
+    return withLiveBook({ ...defaultContext(refs), ...fields });
 }

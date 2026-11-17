@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { CellFormatStyle } from '../../../engine/conditional-format';
 import type { Cell } from '../../../engine/types';
@@ -28,11 +29,20 @@ import {
     handleTextSize,
     handleUnderline,
 } from '../../../state/modules/toolbar';
+import { workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
 import { selectionFactory, workbookContextFactory } from '../factories/context';
 
-// The font part of a cell's CSS, as the editor box and the copied HTML get it, under a conditional format's style.
-const getFontStyleByCell = (cell: Cell, rule: CellFormatStyle = {}) =>
-    getStyleByCell(workbookContextFactory(), [[cell]], 0, 0, { '0_0': rule });
+// A cell's CSS, as the editor box and the copied HTML get it, of a cell holding x in a look, under a conditional
+// format's style.
+const styleOf = (look: CellAttrs, rule?: CellFormatStyle) =>
+    getStyleByCell(
+        bookContext(workbookOf({ cells: { A1: 'x' }, looks: [['A1', look]] })),
+        0,
+        0,
+        rule && { '0_0': rule },
+    );
+const getFontStyleByCell = (look: CellAttrs, rule: CellFormatStyle = {}) => styleOf(look, rule);
 
 installHappyDom();
 
@@ -128,24 +138,23 @@ describe('a format on selected characters', () => {
 
     // A rule's fill shows in the editor box and the copied HTML on a cell without a fill of its own.
     test("a rule's fill reaches a cell without its own fill", () => {
-        const data = [[{ v: 'x' }]];
-        expect(getStyleByCell(workbookContextFactory(), data, 0, 0, { '0_0': { cellColor: '#00ff00' } })).toEqual({
+        expect(styleOf({}, { cellColor: '#00ff00' })).toEqual({
             background: '#00ff00',
         });
     });
 
     // An older or imported cell may hold a flag as a string and a color as rgba().
     test("a legacy cell's string flags and rgba color read as the values they mean", () => {
-        const legacy: Cell = JSON.parse('{"bl":"0","it":"0","cl":"0","un":"0","fc":"rgba(255, 0, 0, 1)"}');
+        const legacy: CellAttrs = JSON.parse('{"bl":"0","it":"0","cl":"0","un":"0","fc":"rgba(255, 0, 0, 1)"}');
         expect(getFontStyleByCell(legacy)).toEqual({ color: '#ff0000' });
-        const bold: Cell = JSON.parse('{"bl":"1"}');
+        const bold: CellAttrs = JSON.parse('{"bl":"1"}');
         expect(getFontStyleByCell(bold)).toEqual({ fontWeight: 'bold' });
     });
 
     // The editor box and its runs read a size the same way, so a cell's own text commits at its size.
     test("a legacy cell's string size reads as its number in the box and in its runs", () => {
         const cell: Cell = JSON.parse('{"fs":"14"}');
-        expect(getFontStyleByCell(cell)).toEqual({ fontSize: '14pt' });
+        expect(getFontStyleByCell(JSON.parse('{"fs":"14"}'))).toEqual({ fontSize: '14pt' });
         const edit = editing('hello big', cell);
         select(edit.input, 6, 9);
         handleBold(edit.ctx, edit.input);
@@ -263,19 +272,14 @@ describe('a stored run is checked before the editor writes it as CSS', () => {
     test("a cell's fill and a rule's colors that are not plain values give the editor box no CSS", () => {
         const forged = ['#fff;background-image:url(//x)', 'url(//x)'];
         for (const color of forged) {
-            const ctx = workbookContextFactory();
-            const data = [[JSON.parse(JSON.stringify({ v: 'x', bg: color }))]];
-            const fill = Object.values(getStyleByCell(ctx, data, 0, 0, {})).join(';');
-            const rule = Object.values(
-                getStyleByCell(ctx, data, 0, 0, { '0_0': { cellColor: color, textColor: color } }),
-            ).join(';');
+            const look: CellAttrs = JSON.parse(JSON.stringify({ bg: color }));
+            const fill = Object.values(styleOf(look, {})).join(';');
+            const rule = Object.values(styleOf(look, { cellColor: color, textColor: color })).join(';');
             expect(fill).not.toMatch(/url/);
             expect(rule).not.toMatch(/url/);
         }
-        const ctx = workbookContextFactory();
-        const data = [[{ v: 'x', bg: '#FFEE00' }]];
-        expect(getStyleByCell(ctx, data, 0, 0, {})).toEqual({ background: '#ffee00' });
-        expect(getStyleByCell(ctx, data, 0, 0, { '0_0': { cellColor: 'rgb(1, 2, 3)', textColor: '#f00' } })).toEqual({
+        expect(styleOf({ bg: '#FFEE00' }, {})).toEqual({ background: '#ffee00' });
+        expect(styleOf({ bg: '#FFEE00' }, { cellColor: 'rgb(1, 2, 3)', textColor: '#f00' })).toEqual({
             background: '#010203',
             color: '#f00',
         });
@@ -295,9 +299,8 @@ describe('a stored run is checked before the editor writes it as CSS', () => {
 
 // A run's color, a cell's fill and a rule's colors read through one check.
 describe('a stored color', () => {
-    const fill = (bg: string) => getStyleByCell(workbookContextFactory(), [[{ v: 'x', bg }]], 0, 0, {})['background'];
-    const rule = (cellColor: string) =>
-        getStyleByCell(workbookContextFactory(), [[{ v: 'x' }]], 0, 0, { '0_0': { cellColor, textColor: cellColor } });
+    const fill = (bg: string) => styleOf({ bg }, {}).background;
+    const rule = (cellColor: string) => styleOf({}, { cellColor, textColor: cellColor });
 
     test.each([
         ['#ABC', '#abc'],

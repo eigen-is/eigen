@@ -2,16 +2,17 @@
 // select all, clearing the selected cells' contents, the status bar's sum and count, and the format painter's
 // paste. The keyboard and mouse handlers call it on the context they are changing.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, numberDisplay } from '@workspace/formula/format';
 import { cloneDeep, isEmpty, isNil, isNumber } from 'es-toolkit/compat';
-import { cellDisplay, writeFormulaResult } from '../../engine/format';
+import { writeFormulaResult } from '../../engine/format';
 import type { Context } from '../context';
-import { getFlowdata, getSheetConfig } from '../context';
+import { getFlowdata } from '../context';
 import type { FormulaCell, Range, Selection } from '../types';
 import { getSheetIndex } from '../utils';
 import type { CarryTile } from './carry';
 import { carriedLines, carryCells } from './carry';
-import { getDataBySelectionNoCopy, mergeBorder, mergeMoveMain } from './cell';
+import { mergeBorder, mergeMoveMain } from './cell';
+import { freezeOf } from './freeze';
 import { hasPartMC } from './validation';
 
 function scrollToHighlightCell(ctx: Context, r: number, c: number) {
@@ -19,19 +20,14 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     const winH = ctx.cellmainHeight;
     const winW = ctx.cellmainWidth;
 
-    const sheetIndex = getSheetIndex(ctx, ctx.currentSheetId);
-    const sheet = sheetIndex == null ? null : ctx.sheets[sheetIndex];
-
-    if (!sheet) return;
-
-    const frozen = sheet?.frozen;
+    if (!ctx.book.sheet(ctx.currentSheetId)) return;
+    const freeze = freezeOf(ctx);
 
     // Both axes go into one request, so a keyboard follow scrolls once.
     const request: { left?: number; top?: number } = {};
 
     if (r >= 0) {
-        const row_focus = sheet?.frozen?.range?.row_focus || 0;
-        const freezeH = frozen && r > row_focus ? ctx.visibledatarow[row_focus] : 0;
+        const freezeH = freeze?.rows && r >= freeze.rows.boundary ? freeze.rows.pos : 0;
         const row = ctx.visibledatarow[r];
         const row_pre = r - 1 === -1 ? 0 : ctx.visibledatarow[r - 1];
 
@@ -44,8 +40,7 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     }
 
     if (c >= 0) {
-        const column_focus = sheet?.frozen?.range?.column_focus || 0;
-        const freezeW = frozen && c > column_focus ? ctx.visibledatacolumn[column_focus] : 0;
+        const freezeW = freeze?.columns && c >= freeze.columns.boundary ? freeze.columns.pos : 0;
         const col = ctx.visibledatacolumn[c];
         const col_pre = c - 1 === -1 ? 0 : ctx.visibledatacolumn[c - 1];
 
@@ -272,52 +267,25 @@ export function pasteHandlerOfPaintModel(
     });
 }
 
+// The merges a row's or a column's stretch of cells meets, on the current sheet.
 function rowHasMerged(ctx: Context, r: number, c1: number, c2: number) {
-    let hasMerged = false;
-    const flowData = getFlowdata(ctx);
-    if (isNil(flowData) || isNil(flowData[r])) return false;
-    for (let c = c1; c <= c2; c += 1) {
-        const cell = flowData[r][c];
-        if (!isNil(cell) && 'mc' in cell) {
-            hasMerged = true;
-            break;
-        }
-    }
-
-    return hasMerged;
+    return ctx.book.sheet(ctx.currentSheetId)?.touchesMerge([r, c1, r, c2]) ?? false;
 }
 
 function colHasMerged(ctx: Context, c: number, r1: number, r2: number) {
-    let hasMerged = false;
-    const flowData = getFlowdata(ctx);
-    if (isNil(flowData)) return false;
-    const merge = getSheetConfig(ctx)?.merge;
-    for (let r = r1; r <= r2; r += 1) {
-        const cell = flowData[r]?.[c];
-        if (!isNil(merge) && !isNil(cell) && 'mc' in cell && !isNil(cell.mc)) {
-            hasMerged = true;
-            break;
-        }
-    }
-    return hasMerged;
+    return ctx.book.sheet(ctx.currentSheetId)?.touchesMerge([r1, c, r2, c]) ?? false;
 }
 
+// The first and last row of the merges that run on from row rIndex over columns c1 to c2, upward and downward.
 function getRowMerge(ctx: Context, rIndex: number, c1: number, c2: number) {
-    const flowData = getFlowdata(ctx);
-    if (isNil(flowData)) return [null, null];
-    const merge = getSheetConfig(ctx)?.merge;
-    const r2 = flowData.length - 1;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return [null, null];
+    const r2 = ctx.visibledatarow.length - 1;
     let str = null;
     if (rIndex > 0) {
         for (let r = rIndex; r >= 0; r -= 1) {
-            for (let c = c1; c <= c2; c += 1) {
-                const cell = flowData[r][c];
-                if (!isNil(cell) && !isNil(cell.mc) && 'mc' in cell && !isNil(merge)) {
-                    const mc = merge[`${cell.mc.r}_${cell.mc.c}`];
-                    if (isNil(str) || mc.r < str) {
-                        str = mc.r;
-                    }
-                }
+            for (const [top] of sheet.mergesIn([r, c1, r, c2])) {
+                if (isNil(str) || top < str) str = top;
             }
             if (!isNil(str) && rowHasMerged(ctx, str - 1, c1, c2) && str > 0) {
                 r = str;
@@ -331,14 +299,8 @@ function getRowMerge(ctx: Context, rIndex: number, c1: number, c2: number) {
     let end = null;
     if (rIndex < r2) {
         for (let r = rIndex; r <= r2; r += 1) {
-            for (let c = c1; c <= c2; c += 1) {
-                const cell = flowData[r][c];
-                if (!isNil(cell) && !isNil(cell.mc) && 'mc' in cell && !isNil(merge)) {
-                    const mc = merge[`${cell.mc.r}_${cell.mc.c}`];
-                    if (isNil(end) || mc.r + mc.rs - 1 > end) {
-                        end = mc.r + mc.rs - 1;
-                    }
-                }
+            for (const [, , bottom] of sheet.mergesIn([r, c1, r, c2])) {
+                if (isNil(end) || bottom > end) end = bottom;
             }
             if (!isNil(end) && rowHasMerged(ctx, end + 1, c1, c2) && end < r2) {
                 r = end;
@@ -353,23 +315,14 @@ function getRowMerge(ctx: Context, rIndex: number, c1: number, c2: number) {
 }
 
 function getColMerge(ctx: Context, cIndex: number, r1: number, r2: number) {
-    const flowData = getFlowdata(ctx);
-    if (isNil(flowData)) {
-        return [null, null];
-    }
-    const merge = getSheetConfig(ctx)?.merge;
-    const c2 = flowData[0].length - 1;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return [null, null];
+    const c2 = ctx.visibledatacolumn.length - 1;
     let str = null;
     if (cIndex > 0) {
         for (let c = cIndex; c >= 0; c -= 1) {
-            for (let r = r1; r <= r2; r += 1) {
-                const cell = flowData[r][c];
-                if (!isNil(merge) && !isNil(cell) && 'mc' in cell && !isNil(cell.mc)) {
-                    const mc = merge[`${cell.mc.r}_${cell.mc.c}`];
-                    if (isNil(str) || mc.c < str) {
-                        str = mc.c;
-                    }
-                }
+            for (const [, left] of sheet.mergesIn([r1, c, r2, c])) {
+                if (isNil(str) || left < str) str = left;
             }
             if (!isNil(str) && colHasMerged(ctx, str - 1, r1, r2) && str > 0) {
                 c = str;
@@ -383,16 +336,9 @@ function getColMerge(ctx: Context, cIndex: number, r1: number, r2: number) {
     let end = null;
     if (cIndex < c2) {
         for (let c = cIndex; c <= c2; c += 1) {
-            for (let r = r1; r <= r2; r += 1) {
-                const cell = flowData[r][c];
-                if (!isNil(merge) && !isNil(cell) && 'mc' in cell && !isNil(cell.mc)) {
-                    const mc = merge[`${cell.mc.r}_${cell.mc.c}`];
-                    if (isNil(end) || mc.c + mc.cs - 1 > end) {
-                        end = mc.c + mc.cs - 1;
-                    }
-                }
+            for (const [, , , right] of sheet.mergesIn([r1, c, r2, c])) {
+                if (isNil(end) || right > end) end = right;
             }
-
             if (!isNil(end) && colHasMerged(ctx, end + 1, r1, r2) && end < c2) {
                 c = end;
             } else {
@@ -428,8 +374,8 @@ function computeMoveHighlightCell(
     index: number,
     indexFromMove: boolean,
 ): HighlightCellWalk {
-    const datarowlen = flowdata.length;
-    const datacolumnlen = flowdata[0].length;
+    const datarowlen = ctx.visibledatarow.length;
+    const datacolumnlen = ctx.visibledatacolumn.length;
 
     let curR = last.row_focus ?? last.row[0];
     let curC = last.column_focus ?? last.column[0];
@@ -595,9 +541,7 @@ export function moveHighlightRange(
     let row_pre: number;
     let col: number;
     let col_pre: number;
-    const flowData = getFlowdata(ctx);
-    if (isNil(flowData)) return;
-    if (isNil(ctx.selections)) return;
+    if (!ctx.book.sheet(ctx.currentSheetId) || isNil(ctx.selections)) return;
     if (type === 'rangeOfSelect') {
         const last = ctx.selections[ctx.selections.length - 1];
         let curR = last.row[0];
@@ -607,8 +551,8 @@ export function moveHighlightRange(
         const rf = last.row_focus;
         const cf = last.column_focus;
         if (isNil(rf) || isNil(cf)) return;
-        const datarowlen = flowData.length;
-        const datacolumnlen = flowData[0].length;
+        const datarowlen = ctx.visibledatarow.length;
+        const datacolumnlen = ctx.visibledatacolumn.length;
         if (position === 'down') {
             if (rowHasMerged(ctx, rf, curC, endC)) {
                 const rfMerge = getRowMerge(ctx, rf, curC, endC);
@@ -779,8 +723,8 @@ export function moveHighlightRange(
         const rf = last.row_focus;
         const cf = last.column_focus;
 
-        const datarowlen = flowData.length;
-        const datacolumnlen = flowData[0].length;
+        const datarowlen = ctx.visibledatarow.length;
+        const datacolumnlen = ctx.visibledatacolumn.length;
 
         if (position === 'down') {
             if (!isNil(rf) && rowHasMerged(ctx, rf, curC, endC)) {
@@ -1025,15 +969,14 @@ export function selectIsOverlap(ctx: Context, range?: Range) {
 }
 
 export function selectAll(ctx: Context) {
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
+    if (!ctx.book.sheet(ctx.currentSheetId)) return;
 
     ctx.selectionActive = false;
 
     ctx.selections = [
         {
-            row: [0, flowdata.length - 1],
-            column: [0, flowdata[0].length - 1],
+            row: [0, ctx.visibledatarow.length - 1],
+            column: [0, ctx.visibledatacolumn.length - 1],
             row_focus: 0,
             column_focus: 0,
             row_select: true,
@@ -1044,31 +987,27 @@ export function selectAll(ctx: Context) {
     normalizeSelection(ctx, ctx.selections);
 }
 
+// The status bar's figures over the shown cells of the selection: every value counts, and a number that is not a date
+// sums.
 export function calcSelectionInfo(ctx: Context) {
-    const selection = ctx.selections ?? [];
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
     let numberC = 0;
     let count = 0;
     let sum = 0;
     let max = -Infinity;
     let min = Infinity;
-    for (let s = 0; s < selection.length; s += 1) {
-        const data = getDataBySelectionNoCopy(ctx, selection[s]);
-        for (let r = 0; r < data.length; r += 1) {
-            for (let c = 0; c < data[0].length; c += 1) {
-                const cell = data[r][c];
-                const ct = cell?.ct?.t;
-                const value = cellDisplay(cell);
-                // Numeric cells read v, as parseFloat cannot read m's currency symbols and separators. A nil v is NaN, not 0.
-                const valueNumber = ct === 'n' ? Number(cell?.v ?? Number.NaN) : parseFloat(String(value));
-                if ((ct === 'n' || ct === 'g') && !Number.isNaN(valueNumber)) {
-                    count += 1;
-                    sum += valueNumber;
-                    max = Math.max(valueNumber, max);
-                    min = Math.min(valueNumber, min);
-                    numberC += 1;
-                } else if (value != null) {
-                    count += 1;
-                }
+    if (sheet) {
+        for (const { row, column } of ctx.selections ?? []) {
+            for (const { r, c } of sheet.values([row[0], column[0], row[1], column[1]])) {
+                const { hidden, filtered } = sheet.row(r);
+                const value = sheet.value(r, c);
+                if (hidden || filtered || sheet.column(c).hidden || value === null) continue;
+                count += 1;
+                if (typeof value !== 'number' || isDateFormat(sheet.look(r, c).fa ?? 'General')) continue;
+                sum += value;
+                max = Math.max(value, max);
+                min = Math.min(value, min);
+                numberC += 1;
             }
         }
     }

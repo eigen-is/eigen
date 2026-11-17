@@ -52,22 +52,22 @@ describe('clipToUsedExtent detects whole-axis from the header-select flags, not 
 
 describe('clipToUsedExtent respects the selection fixed axis', () => {
     test('a border in another column does not stretch a whole-column selection', () => {
-        const ctx = sheet(4, 2, { '400_3': SIDE });
+        const ctx = sheet(4, 2, { '400_3': { b: SIDE } });
         expect(clipToUsedExtent(ctx, [wholeColumn(2)])[0].row).toEqual([0, 4]);
     });
 
     test('a border in the selected column does stretch it', () => {
-        const ctx = sheet(4, 2, { '400_2': SIDE });
+        const ctx = sheet(4, 2, { '400_2': { b: SIDE } });
         expect(clipToUsedExtent(ctx, [wholeColumn(2)])[0].row).toEqual([0, 400]);
     });
 
     test('a border in another row does not stretch a whole-row selection', () => {
-        const ctx = sheet(4, 0, { '400_3': SIDE });
+        const ctx = sheet(4, 0, { '400_3': { b: SIDE } });
         expect(clipToUsedExtent(ctx, [wholeRow(7)])[0].column).toEqual([0, 0]);
     });
 
     test('a border in the selected row does stretch it', () => {
-        const ctx = sheet(4, 0, { '7_3': SIDE });
+        const ctx = sheet(4, 0, { '7_3': { b: SIDE } });
         expect(clipToUsedExtent(ctx, [wholeRow(7)])[0].column).toEqual([0, 3]);
     });
 });

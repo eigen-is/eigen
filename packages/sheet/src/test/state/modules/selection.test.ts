@@ -63,6 +63,7 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
             borderInfo: { '0_0': { b: { style: 8, color: 'rgb(255, 0, 0)' } } },
             rowlen: { 0: 30 },
             columnlen: { 0: 50, 1: 60 },
+            merge: { '0_0': { r: 0, c: 0, rs: 1, cs: 2 } },
         };
         const html = copied(ctx, [{ row: [0, 0], column: [0, 1] }])?.html ?? '';
         expect(html).toContain('<colgroup width="50px"></colgroup><colgroup width="60px"></colgroup>');

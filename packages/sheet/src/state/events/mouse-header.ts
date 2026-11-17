@@ -5,7 +5,6 @@
 
 import { cloneDeep, isEmpty, isNil, last } from 'es-toolkit/compat';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import {
     caretTakesRange,
     createFormulaRangeSelect,
@@ -39,14 +38,13 @@ export function handleRowHeaderMouseDown(
 
     if (e.button === 2) {
         // A right-click inside the selection keeps it, for the menu it opens.
-        const flowdata = getFlowdata(ctx);
         const isInSelection = ctx.selections?.some(
             (obj_s) =>
                 obj_s.row != null &&
                 row_index >= obj_s.row[0] &&
                 row_index <= obj_s.row[1] &&
                 obj_s.column[0] === 0 &&
-                obj_s.column[1] === (flowdata?.[0]?.length ?? 0) - 1,
+                obj_s.column[1] === col_index,
         );
         if (isInSelection) return;
     }
@@ -299,14 +297,13 @@ export function handleColumnHeaderMouseDown(
     const [col_pre, col, col_index] = colLocation(sheetPoint(ctx, e, cellArea).x, ctx.visibledatacolumn);
 
     if (e.button === 2) {
-        const flowdata = getFlowdata(ctx);
         const isInSelection = ctx.selections?.some(
             (obj_s) =>
                 obj_s.column != null &&
                 col_index >= obj_s.column[0] &&
                 col_index <= obj_s.column[1] &&
                 obj_s.row[0] === 0 &&
-                obj_s.row[1] === (flowdata?.length ?? 0) - 1,
+                obj_s.row[1] === row_index,
         );
         if (isInSelection) return;
     }

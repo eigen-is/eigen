@@ -492,8 +492,8 @@ export function handleContextMenu(
     if (!ctx.allowEdit) {
         return;
     }
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return;
 
     const { x, y } = sheetPoint(ctx, point, cellArea);
 
@@ -503,7 +503,7 @@ export function handleContextMenu(
         // A right-click inside the selection keeps it for the menu.
         const isInSelection = inSelection(ctx, row_index, col_index);
         if (!isInSelection && (point.metaKey || point.ctrlKey)) {
-            if (flowdata[row_index][col_index]?.mc) {
+            if (sheet.merge(row_index, col_index)) {
                 const changeparam = mergeMoveMain(
                     ctx,
                     [col_index, col_index],
@@ -551,7 +551,7 @@ export function handleContextMenu(
         if (isInSelection) return;
         const row_index_ed = row_index;
         const col_index_ed = col_index;
-        if (flowdata[row_index][col_index]?.mc) {
+        if (sheet.merge(row_index, col_index)) {
             const changeparam = mergeMoveMain(
                 ctx,
                 [col_index, col_index],

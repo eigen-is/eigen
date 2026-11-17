@@ -17,8 +17,7 @@ import {
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
 import { cloneDeep, isEmpty, isNil } from 'es-toolkit/compat';
-import { cellValue } from '../../engine/format';
-import type { CellMatrix } from '../../engine/types';
+import type { Sheet } from '../../engine/book/handle';
 import { moveCountPastHiddenRowCol } from '..';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
@@ -28,7 +27,6 @@ import { cellFocus, checkboxChange, getCellDataValidation } from '../modules/dat
 import { fillFromEdge } from '../modules/drop-cell';
 import { moveHighlightCell, moveHighlightRange, normalizeSelection, selectAll } from '../modules/selection';
 import { handleBold, handleClearFormat, handleItalic, handleUnderline } from '../modules/toolbar';
-import { getSheetIndex } from '../utils';
 import { clearSelectedContents } from './clear';
 import { handleCopy, handleCut } from './copy';
 
@@ -89,7 +87,7 @@ export function handleGlobalEnter(ctx: Context, cellInput: HTMLDivElement, e: Ke
 }
 
 function moveToEdge(
-    sheetData: CellMatrix,
+    sheet: Sheet,
     key: string,
     curr: number,
     rowDelta: 0 | 1 | -1,
@@ -113,9 +111,8 @@ function moveToEdge(
 
     while (r >= 0 && c >= 0 && (colDelta === 0 ? r : c) < maxRowCol - 1) {
         if (
-            !isNil(cellValue(sheetData[r]?.[c])) &&
-            (isNil(cellValue(sheetData[r - rowDelta]?.[c - colDelta])) ||
-                isNil(cellValue(sheetData[r + rowDelta]?.[c + colDelta])))
+            sheet.value(r, c) !== null &&
+            (sheet.value(r - rowDelta, c - colDelta) === null || sheet.value(r + rowDelta, c + colDelta) === null)
         ) {
             break;
         }
@@ -128,14 +125,11 @@ function moveToEdge(
 function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed: boolean) {
     if (ctx.editingCellPosition.length > 0) return;
 
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    if (isNil(idx)) return;
-
-    // The grid's own size: a sheet's `row` and `column` are set only once a row or column is inserted.
-    const sheetData = ctx.sheets[idx]?.data;
-    if (!sheetData?.length) return;
-    const maxRow = sheetData.length;
-    const maxCol = sheetData[0]?.length ?? 0;
+    // The grid's own size is the view's, as a sheet's `row` and `column` are set only once a row or column is inserted.
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    const maxRow = ctx.visibledatarow.length;
+    const maxCol = ctx.visibledatacolumn.length;
+    if (!sheet || maxRow === 0) return;
     const last = ctx.selections?.at(-1);
     if (!last) return;
 
@@ -153,8 +147,8 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed:
     const direction = vertical ? 'down' : 'right';
     const curr = vertical ? currR : currC;
     const limit = vertical
-        ? moveToEdge(sheetData, e.key, currC, delta, 0, startR, endR, startC, endC, maxRow, maxCol)
-        : moveToEdge(sheetData, e.key, currR, 0, delta, startR, endR, startC, endC, maxRow, maxCol);
+        ? moveToEdge(sheet, e.key, currC, delta, 0, startR, endR, startC, endC, maxRow, maxCol)
+        : moveToEdge(sheet, e.key, currR, 0, delta, startR, endR, startC, endC, maxRow, maxCol);
     if (shiftPressed) {
         const offset = vertical ? currR - endR || currR - startR : currC - endC || currC - startC;
         moveHighlightRange(ctx, direction, offset, 'rangeOfSelect');

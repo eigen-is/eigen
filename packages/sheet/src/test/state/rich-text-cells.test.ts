@@ -4,6 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { produce } from 'immer';
+import { cellsOf } from '../../engine/book/handle';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
 import { cellDisplay, cellValue } from '../../engine/format';
 import type { Cell, CellMatrix } from '../../engine/types';
@@ -16,6 +17,7 @@ import { removeHyperlink, saveHyperlink, showLinkCard } from '../../state/module
 import { calcSelectionInfo } from '../../state/modules/selection';
 import { sortSelection } from '../../state/modules/sort';
 import { handleMerge } from '../../state/modules/toolbar';
+import { workbookOf } from '../book';
 import { contextFactory, selectionFactory } from './factories/context';
 import { formatsOf } from './factories/validations';
 
@@ -113,16 +115,19 @@ describe('readers of a rich cell', () => {
     });
 
     test('filter conditions and the value list read the text', () => {
-        expect(buildFilterConditionMatcher({ conditionName: 'textContains', values: ['ell'] })(rich('Hello'))).toBe(
-            true,
-        );
-        expect(buildFilterConditionMatcher({ conditionName: 'isEmpty', values: [] })(rich('Hello'))).toBe(false);
+        const sheet = cellsOf(
+            workbookOf({
+                cells: { A1: { s: [{ v: 'Hel', bl: 1 }, { v: 'lo' }] }, A2: 5 },
+                looks: [['A2', { fa: '0.00' }]],
+            }),
+        ).sheet('s1');
+        if (!sheet) throw new Error('no sheet');
+        expect(buildFilterConditionMatcher({ conditionName: 'textContains', values: ['ell'] })(sheet, 0, 0)).toBe(true);
+        expect(buildFilterConditionMatcher({ conditionName: 'isEmpty', values: [] })(sheet, 0, 0)).toBe(false);
+        expect(buildFilterConditionMatcher({ conditionName: 'textContains', values: ['5.0'] })(sheet, 1, 0)).toBe(true);
         const ctx = sheetContext([[plain('Head')], [rich('Hello')], [plain('x')]]);
-        const { values } = getFilterColumnValues(ctx, 0, 0, 2, 0);
+        const { values } = getFilterColumnValues(ctx, 0, 0, 2);
         expect(values.map((value) => value.text)).toEqual(['Hello', 'x']);
-        expect(
-            buildFilterConditionMatcher({ conditionName: 'textContains', values: ['5.0'] })({ v: 5, m: '5.00' }),
-        ).toBe(true);
     });
 
     test('the status bar counts rich cells', () => {

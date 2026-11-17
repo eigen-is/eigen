@@ -103,7 +103,7 @@ describe('sheetPoint', () => {
 
     test('a sheet frozen elsewhere reads as the sheet the pointer is on', () => {
         const ctx = grid();
-        ctx.sheets.push({ ...ctx.sheets[0], id: 'other_sheet', frozen: FROZEN });
+        ctx.sheets.push({ ...ctx.sheets[0], id: 'other_sheet', name: 'other', frozen: FROZEN });
         expect(sheetPoint(ctx, at(30, 30), cellAreaAt(148, 400)).pane).toBe('main');
     });
 

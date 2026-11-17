@@ -11,7 +11,7 @@ import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import { useDialog } from '../../hooks/useDialog';
 import type { Context, RefValues, SheetConfig } from '../../state';
-import { workbookContextFactory } from '../state/factories/context';
+import { committed, workbookContextFactory } from '../state/factories/context';
 
 // The workbook's refs, fresh for each render.
 function workbookRefs(): RefValues {
@@ -52,7 +52,7 @@ function Opener({ harness }: { harness: Harness }) {
 function Workbook({ harness }: { harness: Harness }) {
     const [rendered, setRendered] = useState(harness.context);
     harness.setContext = (recipe: (ctx: Context) => void) => {
-        harness.context = produce(harness.context, recipe);
+        harness.context = committed(harness.context, produce(harness.context, recipe));
         setRendered(harness.context);
     };
     const value = {

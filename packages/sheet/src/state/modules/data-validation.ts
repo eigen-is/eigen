@@ -5,6 +5,7 @@
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { cloneDeep } from 'es-toolkit/compat';
+import type { Sheet } from '../../engine/book/handle';
 import { booleanDisplay, cellDisplay, cellValue } from '../../engine/format';
 import { iscelldata, matrixWidth } from '../../engine/formula-utils';
 import { dateToSerial } from '../../engine/parser/helper/number';
@@ -13,20 +14,13 @@ import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { CellMatrix, CellRect, DataValidationDraft, DataValidationRule, Rect, SingleRange } from '../types';
-import { clipToUsedExtent, getSheetIndex, replaceHtml } from '../utils';
-import {
-    getCellValue,
-    getRangeByTxt,
-    getRealCellValue,
-    normalizedAttr,
-    normalizedCellAttr,
-    setCellValue,
-} from './cell';
+import { clipToUsedExtent, replaceHtml } from '../utils';
+import { getRangeByTxt, getRealCellValue, setCellValue, textAt } from './cell';
 import { getcellrange } from './formula-exec';
 import { cellRectAt } from './location';
 import { jfrefreshgrid } from './refresh';
 import { diff, isdatetime, isRealNull, isRealNum } from './validation';
-import { addValidation, validationAt } from './validation-rules';
+import { addValidation } from './validation-rules';
 
 // The words a hint sentence puts in for its rule type and its condition, keyed loosely because both are free-form. Text
 // rules have sentences of their own, because "Text must equal to ACME" reads wrong.
@@ -187,9 +181,11 @@ export function isCheckboxChecked(item: DataValidationRule, cellValue: CellValue
     return String(cellValue).toUpperCase() === item.value1.toUpperCase();
 }
 
-// A tick box sits where the cell's own alignment puts it, and in the center without one, as in Google Sheets.
-export function checkboxAlign(cell: Cell | null | undefined): number {
-    return cell?.ht != null ? Number(normalizedCellAttr(cell, 'ht')) : 0;
+// A tick box sits where the cell's own alignment puts it, and in the center without one or with one that is no code of
+// the three, as in Google Sheets.
+export function checkboxAlign(style: { ht?: number } | null | undefined): number {
+    const ht = style?.ht;
+    return ht === 1 || ht === 2 ? ht : 0;
 }
 
 // The alignments are the cell's codes: horizontally 0 is center, 1 left and 2 right, vertically 0 is middle, 1 top and
@@ -214,9 +210,14 @@ export function checkboxRect(box: Rect, horizonAlign: number, verticalAlign: num
 
 // The rule that governs one cell on the current sheet, as getCellHyperlink finds a cell's link.
 export function getCellDataValidation(ctx: Context, r: number, c: number) {
-    const index = getSheetIndex(ctx, ctx.currentSheetId);
-    if (index == null) return undefined;
-    return validationAt(ctx.sheets[index].dataValidations, r, c);
+    return ctx.book.sheet(ctx.currentSheetId)?.validation(r, c)?.rule;
+}
+
+// A cell of the book against its rule, as cellPassesRule checks a cell of the matrix.
+function sheetCellPassesRule(ctx: Context, rule: DataValidationRule, sheet: Sheet, r: number, c: number) {
+    if (rule.type === 'dropdown') return validateCellData(ctx, rule, sheet.display(r, c));
+    const value = sheet.value(r, c);
+    return validateCellData(ctx, rule, value !== null && typeof value === 'object' ? value.text : value);
 }
 
 // Only a click on the box toggles it. A click anywhere else in the cell just selects the cell, so a tick box can be
@@ -224,9 +225,10 @@ export function getCellDataValidation(ctx: Context, r: number, c: number) {
 export function isCheckboxClick(ctx: Context, r: number, c: number, box: Rect, x: number, y: number) {
     const rule = getCellDataValidation(ctx, r, c);
     if (rule?.type !== 'checkbox') return false;
-    const d = getFlowdata(ctx);
-    if (!d || !cellPassesRule(ctx, rule, d[r]?.[c])) return false;
-    const rect = checkboxRect(box, checkboxAlign(d[r]?.[c]), Number(normalizedAttr(d, r, c, 'vt')));
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet || !sheetCellPassesRule(ctx, rule, sheet, r, c)) return false;
+    const look = sheet.look(r, c);
+    const rect = checkboxRect(box, checkboxAlign(look), look.vt ?? 0);
     return x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size;
 }
 
@@ -404,12 +406,13 @@ export function getValidationHint(ctx: Context, r: number, c: number): Validatio
     const item = getCellDataValidation(ctx, r, c);
     if (!item) return undefined;
     const d = getFlowdata(ctx);
-    if (!d) return undefined;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!d || !sheet) return undefined;
 
     let kind: ValidationHint['kind'] | undefined;
     let text = '';
     // One card serves both, and a rejection wins because it is more urgent than the prompt.
-    if (!isRealNull(getCellValue(r, c, d)) && !cellPassesRule(ctx, item, d[r]?.[c])) {
+    if (!isRealNull(textAt(sheet, r, c)) && !sheetCellPassesRule(ctx, item, sheet, r, c)) {
         kind = 'invalid';
         text = describeValidationRule(item, 'invalid');
     } else if (item.hintShow) {

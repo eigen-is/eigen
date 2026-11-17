@@ -275,7 +275,7 @@ export const FilterMenu: React.FC = () => {
         const menu = filterContextMenu;
         const saved = api.getSheet(contextRef.current).filter?.[menu.col - menu.startCol];
         hiddenRows.current = Object.keys(saved?.rowhidden ?? {}).map(Number);
-        const res = getFilterColumnValues(contextRef.current, menu.col, menu.startRow, menu.endRow, menu.startCol);
+        const res = getFilterColumnValues(contextRef.current, menu.col, menu.startRow, menu.endRow);
         setData(omit(res, ['datesUncheck', 'valuesUncheck']));
         setDatesUncheck(res.datesUncheck);
         setValuesUncheck(res.valuesUncheck);
@@ -631,14 +631,7 @@ export const FilterMenu: React.FC = () => {
                                                   values: conditionValues.slice(0, filterConditionArity(conditionName)),
                                               };
                                     const rowHidden = byCondition
-                                        ? getFilterConditionHiddenRows(
-                                              draftCtx,
-                                              col,
-                                              startRow,
-                                              endRow,
-                                              startCol,
-                                              byCondition,
-                                          )
+                                        ? getFilterConditionHiddenRows(draftCtx, col, startRow, endRow, byCondition)
                                         : rowMap(hiddenRows.current);
                                     saveFilter(
                                         draftCtx,

@@ -16,12 +16,13 @@ export function commentHoverAt(ctx: Context, e: MouseEvent, cellArea: HTMLDivEle
     if (ctx.selectionActive || ctx.scrolling || ctx.editingCellPosition.length > 0) return null;
     if (!(e.target instanceof Element) || !e.target.closest(CELL_SURFACE)) return null;
     const flowdata = getFlowdata(ctx);
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
     const cell = getCellRowColumn(ctx, e, cellArea);
-    if (!flowdata || !cell) return null;
+    if (!flowdata || !sheet || !cell) return null;
     const { r, c } = cell;
     const { linkCard } = ctx;
     if (linkCard?.sheetId === ctx.currentSheetId && linkCard.r === r && linkCard.c === c) return null;
-    const cardId = flowdata[r]?.[c]?.commentCardIds?.[0];
+    const cardId = sheet.comments(r, c)[0];
     if (!cardId || !ctx.commentCards?.[cardId]) return null;
 
     // By index, as a merge's first bound from mergeBorder sits a pixel above its row.

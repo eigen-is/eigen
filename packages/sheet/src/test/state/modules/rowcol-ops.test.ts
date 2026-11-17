@@ -68,7 +68,7 @@ function richContext(): Context {
                 column: 4,
             },
             {
-                name: 'sheet',
+                name: 'sheet2',
                 id: 'id_2',
                 data: [
                     [null, { v: 7, f: '=A3' }, null, null],

@@ -4,7 +4,6 @@
 
 import type { SingleRange } from '../../engine/types';
 import { cancelPaintModel, checkCF, getComputeMap } from '..';
-import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import { movedLines } from '../modules/carry';
 import { copy } from '../modules/clipboard';
@@ -28,7 +27,7 @@ export function handleCut(ctx: Context) {
 }
 
 function holdsConditionalFormat(ctx: Context, ranges: readonly SingleRange[]): boolean {
-    if (Object.keys(getSheet(ctx).conditionalFormats ?? {}).length === 0) return false;
+    if (!ctx.book.sheet(ctx.currentSheetId)?.records('conditionalFormat').size) return false;
     const computed = getComputeMap(ctx);
     return ranges.some(({ row, column }) => {
         for (let r = row[0]; r <= row[1]; r += 1) {

@@ -458,10 +458,16 @@ describe('isCheckboxClick', () => {
     };
 
     test('a tick box is centred, as in Google Sheets, unless its cell is aligned', () => {
-        const unaligned = [ticked, { ...ticked, v: false, m: 'FALSE' }, null, {}, { v: 'Yes', m: 'Yes' }];
+        const unaligned: (Cell | null)[] = [
+            ticked,
+            { ...ticked, v: false, m: 'FALSE' },
+            null,
+            {},
+            { v: 'Yes', m: 'Yes' },
+        ];
         expect(unaligned.map((cell) => checkboxAlign(cell))).toEqual([0, 0, 0, 0, 0]);
         expect([1, 2, 0].map((ht) => checkboxAlign({ ...ticked, ht }))).toEqual([1, 2, 0]);
-        expect([1, 2, 0].map((ht) => checkboxAlign({ v: 'Yes', m: 'Yes', ht }))).toEqual([1, 2, 0]);
+        expect([1, 2, 0, 7].map((ht) => checkboxAlign({ ht }))).toEqual([1, 2, 0, 0]);
     });
 
     test('a click finds the box of a rule with its own values in the centre, where the painter draws it', () => {

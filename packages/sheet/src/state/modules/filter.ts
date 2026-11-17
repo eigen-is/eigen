@@ -3,17 +3,17 @@
 // clears the filter, and sorts its rows. It also gives the filter menu what it shows, such as a
 // column's values, dates and colors and the conditions it offers, and saves the rows a choice hides.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, numberDisplay } from '@workspace/formula/format';
 import { cloneDeep } from 'es-toolkit/compat';
-import { cellDisplay, cellValue, parseCellInput } from '../../engine/format';
+import type { Sheet } from '../../engine/book/handle';
+import { parseCellInput } from '../../engine/format';
 import { showFilterRows } from '../../engine/rowcol';
 import type { Cell } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
-import { getFlowdata, getSheetConfig } from '../context';
 import type { FilterCondition, FilterConditionName, FilterOptions, Selection } from '../types';
 import { rgbToHex } from '../utils';
-import { normalizedAttr } from './cell';
+import { textAt } from './cell';
 import { checkCF, getComputeMap } from './condition-format';
 import { normalizeSelection } from './selection';
 import { sortDataRange } from './sort';
@@ -29,15 +29,10 @@ export function sortFilterRange(
     col: number,
     asc: boolean,
 ) {
-    const d = getFlowdata(ctx);
-    if (d == null) return null;
-
-    for (let r = startRow + 1; r <= endRow; r += 1) {
-        for (let c = startCol; c <= endCol; c += 1) {
-            if (d[r][c]?.mc != null) {
-                return 'There are merged cells in the filter selection, this operation cannot be performed!';
-            }
-        }
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return null;
+    if (sheet.touchesMerge([startRow + 1, startCol, endRow, endCol])) {
+        return 'There are merged cells in the filter selection, this operation cannot be performed!';
     }
 
     sortDataRange(ctx, { row: [startRow + 1, endRow], column: [startCol, endCol] }, col - startCol, asc);
@@ -126,23 +121,24 @@ export function createFilter(ctx: Context) {
     }
 
     const last = ctx.selections?.[0];
-    const flowdata = getFlowdata(ctx);
+    const shown = ctx.book.sheet(ctx.currentSheetId);
     let filterSave: Selection[] | undefined;
-    if (last == null || flowdata == null) return;
+    if (last == null || shown == null) return;
     if (last.row[0] === last.row[1] && last.column[0] === last.column[1]) {
         let startCol: number | undefined;
         let endCol: number | undefined;
         const curR = last.row[1];
+        const columns = ctx.visibledatacolumn.length;
 
-        for (let c = 0; c < flowdata[curR].length; c += 1) {
-            if (!isRealNull(cellValue(flowdata[curR][c]))) {
+        for (let c = 0; c < columns; c += 1) {
+            if (!isRealNull(textAt(shown, curR, c))) {
                 startCol ??= c;
             } else if (startCol != null) {
                 endCol = c - 1;
                 break;
             }
         }
-        endCol ??= flowdata[curR].length - 1;
+        endCol ??= columns - 1;
 
         filterSave = normalizeSelection(ctx, [{ row: [curR, curR], column: [startCol ?? 0, endCol] }]);
         ctx.selections = filterSave;
@@ -173,13 +169,17 @@ export type FilterValue = {
     rows: number[];
 };
 
-function getFilterHiddenRows(ctx: Context, col: number, startCol: number) {
-    const filter = getSheet(ctx).filter ?? {};
-    const otherHiddenRows: Record<string, number> = {};
-    for (const entry of Object.values(filter)) {
-        if (entry.cindex !== col) Object.assign(otherHiddenRows, entry.rowhidden);
+// The rows the other columns' filters hide, and the rows this column's filter hides.
+function getFilterHiddenRows(sheet: Sheet, col: number) {
+    const otherHiddenRows = new Set<number>();
+    const hiddenRows = new Set<number>();
+    for (const { column, rows } of sheet.records('filterColumn').values()) {
+        const hidden = column === col ? hiddenRows : otherHiddenRows;
+        for (const [first, last] of rows) {
+            for (let r = first; r <= last; r += 1) hidden.add(r);
+        }
     }
-    return { otherHiddenRows, hiddenRows: filter[col - startCol]?.rowhidden ?? {} };
+    return { otherHiddenRows, hiddenRows };
 }
 
 // The filter menu's conditions in menu order; arity is the number of operand inputs a condition needs.
@@ -231,9 +231,17 @@ function toIsoDay(input: string): string | null {
     return numberDisplay(v, 'YYYY-MM-DD');
 }
 
+// The serial of a cell that shows a date: a number in a date format.
+function dateAt(sheet: Sheet, r: number, c: number): number | null {
+    const value = sheet.value(r, c);
+    return typeof value === 'number' && isDateFormat(sheet.look(r, c).fa ?? 'General') ? value : null;
+}
+
 // A blank cell matches only isEmpty and the negative conditions, as each negative is its positive's complement.
 // An incomplete condition, such as a blank operand or an unparseable date, filters nothing.
-export function buildFilterConditionMatcher(condition: FilterCondition): (cell: Cell | null | undefined) => boolean {
+export function buildFilterConditionMatcher(
+    condition: FilterCondition,
+): (sheet: Sheet, r: number, c: number) => boolean {
     const { conditionName, values } = condition;
     const arity = filterConditionArity(conditionName);
     for (let i = 0; i < arity; i += 1) {
@@ -245,20 +253,20 @@ export function buildFilterConditionMatcher(condition: FilterCondition): (cell: 
     if (conditionName === 'dateEqual' || conditionName === 'dateBefore' || conditionName === 'dateAfter') {
         const day = toIsoDay(values[0]);
         if (day == null) return () => true;
-        return (cell) => {
-            if (cell == null || cell.ct?.t !== 'd' || isRealNull(cell.v)) return false;
-            const cellDay = numberDisplay(cell.v, 'YYYY-MM-DD');
+        return (sheet, r, c) => {
+            const value = dateAt(sheet, r, c);
+            if (value == null) return false;
+            const cellDay = numberDisplay(value, 'YYYY-MM-DD');
             if (conditionName === 'dateEqual') return cellDay === day;
             if (conditionName === 'dateBefore') return cellDay < day;
             return cellDay > day;
         };
     }
 
-    return (cell) => {
-        const value = cellValue(cell);
-        const blank = cell == null || isRealNull(value);
-        const display = blank ? '' : `${cellDisplay(cell)}`.toLowerCase();
-        const raw = blank ? '' : `${value}`;
+    return (sheet, r, c) => {
+        const raw = textAt(sheet, r, c);
+        const blank = isRealNull(raw);
+        const display = blank ? '' : sheet.display(r, c).toLowerCase();
 
         switch (conditionName) {
             case 'isEmpty':
@@ -310,23 +318,21 @@ export function getFilterConditionHiddenRows(
     col: number,
     startRow: number,
     endRow: number,
-    startCol: number,
     condition: FilterCondition,
 ): Record<string, number> {
-    const { otherHiddenRows } = getFilterHiddenRows(ctx, col, startCol);
     const rowhidden: Record<string, number> = {};
-    const flowdata = getFlowdata(ctx);
-    if (flowdata == null) return rowhidden;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (sheet == null) return rowhidden;
+    const { otherHiddenRows } = getFilterHiddenRows(sheet, col);
     const matches = buildFilterConditionMatcher(condition);
     for (let r = startRow + 1; r <= endRow; r += 1) {
-        if (r in otherHiddenRows) continue;
-        if (!matches(flowdata[r][col])) rowhidden[r] = 0;
+        if (otherHiddenRows.has(r)) continue;
+        if (!matches(sheet, r, col)) rowhidden[r] = 0;
     }
     return rowhidden;
 }
 
-export function getFilterColumnValues(ctx: Context, col: number, startRow: number, endRow: number, startCol: number) {
-    const { otherHiddenRows, hiddenRows } = getFilterHiddenRows(ctx, col, startCol);
+export function getFilterColumnValues(ctx: Context, col: number, startRow: number, endRow: number) {
     const visibleRows: number[] = [];
     const flattenValues: string[] = [];
     const dates: FilterDate[] = [];
@@ -339,8 +345,8 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
     const valuesUncheckSet = new Set<string>();
     const valueRowMap: Record<string, number[]> = {};
 
-    const flowdata = getFlowdata(ctx);
-    if (flowdata == null)
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (sheet == null)
         return {
             dates,
             datesUncheck,
@@ -352,14 +358,14 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
             flattenValues,
         };
 
+    const { otherHiddenRows, hiddenRows } = getFilterHiddenRows(sheet, col);
     for (let r = startRow + 1; r <= endRow; r += 1) {
-        if (r in otherHiddenRows) continue;
+        if (otherHiddenRows.has(r)) continue;
         visibleRows.push(r);
 
-        const cell = flowdata[r][col];
-
-        if (cell != null && !isRealNull(cell.v) && cell.ct?.t === 'd') {
-            const dateStr: string = numberDisplay(cell.v, 'YYYY-MM-DD');
+        const date = dateAt(sheet, r, col);
+        if (date != null) {
+            const dateStr: string = numberDisplay(date, 'YYYY-MM-DD');
             const [y, m, d] = dateStr.split('-');
 
             let yearValue = dates.find((v) => v.value === y);
@@ -384,7 +390,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
                     type: 'month',
                     value: m,
                     // Excel's tree reads 2024 > August > 5.
-                    text: numberDisplay(cell.v, 'MMMM'),
+                    text: numberDisplay(date, 'MMMM'),
                     children: [],
                     rows: [],
                     dateValues: [],
@@ -414,20 +420,15 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
             dayValue.dateValues.push(dateStr);
             (dateRowMap[dateStr] ||= []).push(r);
 
-            if (r in hiddenRows && !datesUncheckSet.has(dateStr)) {
+            if (hiddenRows.has(r) && !datesUncheckSet.has(dateStr)) {
                 datesUncheckSet.add(dateStr);
                 datesUncheck.push(dateStr);
             }
         } else {
-            let v: Cell['v'] | null;
-            let m: Cell['v'] | null;
-            if (cell == null || isRealNull(cellValue(cell))) {
-                v = null;
-                m = null;
-            } else {
-                v = cellValue(cell);
-                m = cellDisplay(cell);
-            }
+            const value = sheet.value(r, col);
+            const blank = isRealNull(textAt(sheet, r, col));
+            const v = blank ? null : value !== null && typeof value === 'object' ? value.text : value;
+            const m = blank ? null : sheet.display(r, col);
 
             const data = valuesMap.get(`${v}`);
             const text = m == null ? '(Null)' : `${m}`;
@@ -451,7 +452,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
                 flattenValues.push(text);
             }
 
-            if (r in hiddenRows && !valuesUncheckSet.has(key)) {
+            if (hiddenRows.has(r) && !valuesUncheckSet.has(key)) {
                 valuesUncheckSet.add(key);
                 valuesUncheck.push(key);
             }
@@ -482,18 +483,18 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
     const fcMap: Map<string, FilterColor> = new Map();
 
     const cfCompute = getComputeMap(ctx);
-    const flowdata = getFlowdata(ctx);
-    if (flowdata == null) return { bgColors: [], fcColors: [] };
-    const rowhidden = getSheetConfig(ctx)?.rowhidden || {};
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (sheet == null) return { bgColors: [], fcColors: [] };
 
     for (let r = startRow + 1; r <= endRow; r += 1) {
-        const cell = flowdata[r][col];
+        const look = sheet.look(r, col);
         const checksCF = checkCF(r, col, cfCompute);
-        const bg = toHexColor(checksCF?.cellColor ?? normalizedAttr(flowdata, r, col, 'bg') ?? '#ffffff');
-        const textColor = checksCF?.textColor ?? normalizedAttr(flowdata, r, col, 'fc');
-        const fc = textColor == null ? undefined : toHexColor(textColor);
+        const bg = toHexColor(checksCF?.cellColor ?? look.bg ?? '#ffffff');
+        const fc = toHexColor(checksCF?.textColor ?? (look.fc || '#000000'));
 
-        const isRowHidden = r in rowhidden;
+        // A row hidden by hand counts as one a filter hides, as both leave it out of view.
+        const { hidden, filtered } = sheet.row(r);
+        const isRowHidden = hidden === 1 || filtered === 1;
         const bgData = bgMap.get(bg);
         if (bgData != null) {
             bgData.rows.push(r);
@@ -501,7 +502,7 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
         } else {
             bgMap.set(bg, { color: bg, checked: !isRowHidden, rows: [r] });
         }
-        if (fc != null && !isRealNull(cellValue(cell))) {
+        if (!isRealNull(textAt(sheet, r, col))) {
             const fcData = fcMap.get(fc);
             if (fcData != null) {
                 fcData.rows.push(r);
@@ -538,7 +539,10 @@ export function saveFilter(
     startCol: number,
     endCol: number,
 ) {
-    const { otherHiddenRows, hiddenRows: hiddenBefore } = getFilterHiddenRows(ctx, col, startCol);
+    const book = ctx.book.sheet(ctx.currentSheetId);
+    const { otherHiddenRows, hiddenRows: hiddenBefore } = book
+        ? getFilterHiddenRows(book, col)
+        : { otherHiddenRows: new Set<number>(), hiddenRows: new Set<number>() };
     const sheet = getSheet(ctx);
     sheet.filter ??= {};
     if (optionState) {
@@ -559,8 +563,8 @@ export function saveFilter(
     // Reconcile in place and write only this column's rows. A fresh object or another column's rows on the wire would
     // undo a row a peer hid or showed by hand.
     const rowhidden = ((sheet.config ??= {}).rowhidden ??= {});
-    for (const r of Object.keys(hiddenBefore)) {
-        if (!(r in otherHiddenRows) && !(r in hiddenRows)) delete rowhidden[r];
+    for (const r of hiddenBefore) {
+        if (!otherHiddenRows.has(r) && !(r in hiddenRows)) delete rowhidden[r];
     }
     Object.assign(rowhidden, hiddenRows);
 }

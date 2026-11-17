@@ -11,7 +11,7 @@ import { cellValue, dropRuns } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
-import { mergeBorder } from './cell';
+import { mergeBorder, textAt } from './cell';
 import { getcellrange } from './formula-exec';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
 import { recomputeCells } from './refresh';
@@ -37,7 +37,7 @@ export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
 }
 
 export function getCellHyperlink(ctx: Context, r: number, c: number) {
-    return getFlowdata(ctx)?.[r]?.[c]?.link;
+    return ctx.book.sheet(ctx.currentSheetId)?.content(r, c)?.link;
 }
 
 export function saveHyperlink(
@@ -82,9 +82,9 @@ export function removeHyperlink(ctx: Context, r: number, c: number) {
 
 export function showLinkCard(ctx: Context, r: number, c: number, isEditing = false, isMouseDown = false) {
     const d = getFlowdata(ctx);
-    if (d == null || `${r}_${c}` === ctx.linkCard?.rc) return;
-    const cell = d[r]?.[c];
-    const link = cell?.link;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (d == null || sheet == null || `${r}_${c}` === ctx.linkCard?.rc) return;
+    const link = sheet.content(r, c)?.link;
     if (
         !isEditing &&
         link == null &&
@@ -103,7 +103,7 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
             r,
             c,
             rc: `${r}_${c}`,
-            originText: `${cellValue(cell) ?? ''}`,
+            originText: textAt(sheet, r, c),
             originType: link?.type ?? 'webpage',
             originAddress: link?.address ?? '',
             position: cellRectAt(ctx, d, r, c),
@@ -119,7 +119,10 @@ export function goToLink(ctx: Context, r: number, c: number) {
         const address = resolveWebLink(link.address);
         if (address != null) window.open(address, '_blank', 'noopener,noreferrer');
     } else if (link.type === 'sheet') {
-        const sheetId = findSheetByName(ctx.sheets, link.address)?.id;
+        const sheetId = findSheetByName(
+            ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name })),
+            link.address,
+        )?.id;
         if (sheetId != null) changeSheet(ctx, sheetId);
     } else {
         const range = cloneDeep(getcellrange(ctx, link.address));

@@ -12,6 +12,7 @@ import { pushEntry, recordEntry, redoEntry, stepNewestEntry, undoEntry } from '.
 import type { History, Op } from '../../../state/types';
 import type { PatchOptions } from '../../../state/utils/patch';
 import { filterPatch, patchToOp } from '../../../state/utils/patch';
+import { committed } from './context';
 
 enablePatches();
 
@@ -33,7 +34,8 @@ export function syncablePaths(base: Context, recipe: (ctx: Context) => void) {
 
 // One edit as setContextWithProduce records it: the new state, its ops and its undo entry.
 export function author(base: Context, recipe: (ctx: Context) => void, options: PatchOptions = {}) {
-    const [next, patches, inverse] = produceWithPatches(base, recipe);
+    const [produced, patches, inverse] = produceWithPatches(base, recipe);
+    const next = committed(base, produced);
     const entry = recordEntry(base, next, filterPatch(patches), filterPatch(inverse), options);
     return {
         next,
@@ -49,7 +51,7 @@ export function author(base: Context, recipe: (ctx: Context) => void, options: P
 export function receive(ctx: Context, ops: Op[], history: Tab['history'] = { undoList: [], redoList: [] }): Context {
     let next = ctx;
     const setContext = (recipe: (draft: Context) => void) => {
-        next = produce(next, recipe);
+        next = committed(next, produce(next, recipe));
     };
     generateAPIs(
         () => next,
