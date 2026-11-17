@@ -188,9 +188,12 @@ describe("a sheet's grid", () => {
 });
 
 describe("a sheet's cell list", () => {
-    test('holds each cell with a value, a formula or a look once, in row order', () => {
-        const [sheet] = cellsOf(workbookOf({ cells: { B2: 1, A3: '=B2' }, looks: [['A1:B2', { bl: 1 }]] })).sheets();
+    test('holds each cell with a value, a formula, a link or a look once, in row order', () => {
+        const link = { type: 'webpage', address: 'https://example.com' } as const;
+        const [sheet] = cellsOf(
+            workbookOf({ cells: { B2: 1, A3: '=B2', B1: { link }, E9: { link } }, looks: [['A1:B2', { bl: 1 }]] }),
+        ).sheets();
         const columns = 16_384;
-        expect([...cellKeys(sheet)]).toEqual([0, 1, columns, columns + 1, 2 * columns]);
+        expect([...cellKeys(sheet)]).toEqual([0, 1, columns, columns + 1, 2 * columns, 8 * columns + 4]);
     });
 });
