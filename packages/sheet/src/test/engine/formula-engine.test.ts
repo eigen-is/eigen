@@ -6,6 +6,7 @@ import { FormulaEngine } from '../../engine/formula-engine';
 import { functionCopy } from '../../engine/formula-shift';
 import { isFormula } from '../../engine/formula-utils';
 import type { ConditionalFormatRule } from '../../engine/types';
+import { bookOf } from '../../state/context';
 
 const sheets: SheetData[] = [
     {
@@ -415,7 +416,9 @@ describe('engine/formula-engine — a formula rule with an operator over a range
             createArrayResolver([{ id: 's', name: 'S', data }]),
             's',
         );
-        return Object.keys(evaluateConditionalFormat({ f1: rule }, data, { evaluateFormula })).sort();
+        const [sheet] = bookOf([{ id: 's', name: 'S', data, conditionalFormats: { f1: rule } }]).sheets();
+        const end = { lastRow: data.length - 1, lastColumn: 0 };
+        return Object.keys(evaluateConditionalFormat(sheet, { evaluate: evaluateFormula, end })).sort();
     };
 
     test('colors nothing, as the 0 it computed before colored nothing', () => {

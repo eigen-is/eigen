@@ -3,6 +3,7 @@
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { bookOf } from '../../../state/context';
 import { formatList, formatsOf } from '../../state/factories/validations';
 
 installHappyDom();
@@ -28,10 +29,13 @@ const COLOR_SCALE: Rule = {
     format: ['#f8696b', '#ffffff'],
 };
 
-const openManageRules = (rules: Rule[], config: SheetConfig = {}) =>
-    renderSheetDialog((d) => d.showDialog(createElement(ManageRules)), {
-        sheets: [{ name: 'sheet', id: 'id_1', order: 0, config, data: [[null]], conditionalFormats: formatsOf(rules) }],
-    });
+// The rules are the old sheet's, and the book holds them as the bridge scopes them, `id_1/f1`.
+const openManageRules = (rules: Rule[], config: SheetConfig = {}) => {
+    const sheets = [
+        { name: 'sheet', id: 'id_1', order: 0, config, data: [[null]], conditionalFormats: formatsOf(rules) },
+    ];
+    return renderSheetDialog((d) => d.showDialog(createElement(ManageRules)), { sheets, book: bookOf(sheets) });
+};
 
 const deleteButtons = () => [
     ...document.querySelectorAll<HTMLElement>('[role="dialog"] button[aria-label="Delete rule"]'),
@@ -65,6 +69,8 @@ test('each rule has a named delete button that removes it at once', async () => 
     await act(async () => deleteButtons()[0]?.click());
     expect(formatList(dialog.context().sheets[0]?.conditionalFormats)).toEqual([COLOR_SCALE]);
     expect(dialog.dialogs()).toHaveLength(1);
+    expect(deleteButtons()).toHaveLength(1);
+    expect(dialog.dialogs()[0]?.textContent).not.toContain('Greater than 3');
 });
 
 test('a formula rule, such as one whose value reads a cell, shows its formula', async () => {

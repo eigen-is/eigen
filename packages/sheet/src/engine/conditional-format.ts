@@ -1,16 +1,16 @@
-// Conditional formats as the canvas and the HTML export draw them: a sheet's rules evaluated into each cell's colors
-// and data bars, the rules applied first to last by their order keys. Beside the evaluator sit the range edits a row
-// op, a move or a paste makes to a rule, which keep a formula rule's anchor.
+// Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, evaluated into
+// each cell's colors and data bars, the rules applied first to last by their order keys. Beside the evaluator sit the
+// range edits a row op, a move or a paste makes to an old rule, which keep a formula rule's anchor.
 
+import { isDateFormat } from '@workspace/formula/format';
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
-import type { Sheet } from '@workspace/lib/sheets';
-import { orderedRules } from '@workspace/lib/sheets';
-import { isNil } from 'es-toolkit/compat';
-import { cellValue, parseCellInput } from './format';
+import { compareRules } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Sheet } from './book/handle';
+import { parseCellInput } from './format';
 import type { FormulaEngine } from './formula-engine';
 import { functionCopy } from './formula-shift';
-import { matrixWidth } from './formula-utils';
-import type { CellMatrix, CellResolver, CompiledFormula, ConditionalFormatRule, SingleRange } from './types';
+import type { CellResolver, CompiledFormula, ConditionalFormatRule, SingleRange } from './types';
 import { isRealNull } from './validation';
 
 export type DataBar =
@@ -33,8 +33,11 @@ export type ConditionalFormatFormulaEvaluator = (
     targetCol: number,
 ) => unknown;
 
-export type EvaluateConditionalFormatOptions = {
-    evaluateFormula?: ConditionalFormatFormulaEvaluator;
+// A formula rule runs at every cell of its ranges up to `end`, the last row and column of the grid `evaluate` reads,
+// since Excel writes a whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
+export type CfFormulaRules = {
+    evaluate: ConditionalFormatFormulaEvaluator;
+    end: { lastRow: number; lastColumn: number };
 };
 
 // A rule runs at every cell of its ranges, so each formula parses once and resolves its relative refs at the cell's
@@ -56,10 +59,6 @@ export function createCfFormulaEvaluator(
     };
 }
 
-function cellValueAt(data: CellMatrix, r: number, c: number) {
-    return cellValue(data[r]?.[c]) ?? null;
-}
-
 // Excel resolves each style property by rule precedence, so a later rule that sets only a fill keeps the text color an
 // earlier rule gave the cell. The xlsx importer emits rules in ascending precedence for this.
 function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormatStyle) {
@@ -70,23 +69,43 @@ function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormat
     if (style.dataBar != null) entry.dataBar = style.dataBar;
 }
 
-type GridEnd = { lastRow: number; lastColumn: number };
+type Held = { r: number; c: number; v: number | string | boolean };
 
-// Clamped to the matrix because Excel writes a whole-column rule as A1:A1048576, and every visit costs a map entry.
-function forEachCellInRanges(
-    { lastRow, lastColumn }: GridEnd,
-    ranges: SingleRange[],
-    cb: (r: number, c: number) => void,
-) {
+// The cells of a range that hold a value, an error as its text, in column order then row order. A cell that holds
+// none is blank to every rule but a formula's.
+function* valuesIn(sheet: Sheet, range: Rect): Generator<Held> {
+    for (const { r, c } of sheet.values(range)) {
+        const value = sheet.value(r, c);
+        if (value !== null) yield { r, c, v: typeof value === 'object' ? value.text : value };
+    }
+}
+
+// The numbers the scales, the bars and the rankings count, over all of `ranges`. A date is a number under a date
+// format, and counts as a date only.
+function numbersIn(sheet: Sheet, ranges: readonly Rect[]): { r: number; c: number; n: number }[] {
+    const numbers: { r: number; c: number; n: number }[] = [];
     for (const range of ranges) {
-        const rowEnd = Math.min(range.row[1], lastRow);
-        const columnEnd = Math.min(range.column[1], lastColumn);
-        for (let r = range.row[0]; r <= rowEnd; r += 1) {
-            for (let c = range.column[0]; c <= columnEnd; c += 1) {
-                cb(r, c);
-            }
+        for (const { r, c, v } of valuesIn(sheet, range)) {
+            if (typeof v === 'number' && !isDate(sheet, r, c)) numbers.push({ r, c, n: v });
         }
     }
+    return numbers;
+}
+
+function isDate(sheet: Sheet, r: number, c: number): boolean {
+    const { fa } = sheet.look(r, c);
+    return fa !== undefined && isDateFormat(fa);
+}
+
+function extremes(numbers: readonly { n: number }[]): { min: number; max: number } | null {
+    if (numbers.length === 0) return null;
+    let min = numbers[0].n;
+    let max = min;
+    for (const { n } of numbers) {
+        if (n < min) min = n;
+        if (n > max) max = n;
+    }
+    return { min, max };
 }
 
 // A stop's red, green and blue, read from a hex or an rgb(). Its alpha is dropped. A stored stop may be any text that
@@ -110,137 +129,77 @@ function getColorGradation(color1: string, color2: string, value1: number, value
     return `rgb(${r}, ${g}, ${b})`;
 }
 
-// Each cell's colors and data bar, keyed by `${r}_${c}`. Without options.evaluateFormula a formula rule is skipped.
-export function evaluateConditionalFormat(
-    rules: Readonly<Sheet['conditionalFormats']>,
-    data: CellMatrix,
-    options?: EvaluateConditionalFormatOptions,
-): ComputeMap {
+// Each cell's colors and data bar, keyed by `${r}_${c}`. Without `formulas` a formula rule is skipped.
+export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRules): ComputeMap {
     const computeMap: ComputeMap = {};
-    // Once per evaluation: finding the width walks every row, and a rule can hold thousands of ranges.
-    const end = { lastRow: data.length - 1, lastColumn: matrixWidth(data) - 1 };
+    const rules = [...sheet.records('conditionalFormat')].sort(([idA, a], [idB, b]) =>
+        compareRules(a.order, idA, b.order, idB),
+    );
 
-    for (const [, rule] of orderedRules(rules)) {
+    for (const [, rule] of rules) {
         if (rule.type === 'dataBar') {
-            const { ranges, format } = rule;
-            let max: number | null = null;
-            let min: number | null = null;
-            forEachCellInRanges(end, ranges, (r, c) => {
-                const cell = data[r]?.[c];
-                if (isNil(cell) || isNil(cell.ct) || cell.ct.t !== 'n' || isNil(cell.v)) {
-                    return;
-                }
-                const numVal = Number(cell.v);
-                if (isNil(max) || numVal > max) {
-                    max = numVal;
-                }
-
-                if (isNil(min) || numVal < min) {
-                    min = numVal;
-                }
-            });
-            if (!isNil(max) && !isNil(min)) {
-                const maxNum = max;
-                const minNum = min;
-                if (minNum < 0) {
-                    const plusLen = Math.round((maxNum / (maxNum - minNum)) * 10) / 10;
-                    const minusLen = Math.round((Math.abs(minNum) / (maxNum - minNum)) * 10) / 10;
-
-                    forEachCellInRanges(end, ranges, (r, c) => {
-                        const cell = data[r]?.[c];
-                        if (isNil(cell) || isNil(cell.ct) || cell.ct.t !== 'n' || isNil(cell.v)) {
-                            return;
-                        }
-
-                        if (Number(cell.v) < 0) {
-                            const valueLen = Math.round((Math.abs(Number(cell.v)) / Math.abs(minNum)) * 100) / 100;
-                            applyCellStyle(computeMap, r, c, {
-                                dataBar: { valueType: 'minus', minusLen, valueLen, format },
-                            });
-                        }
-
-                        if (Number(cell.v) > 0) {
-                            const valueLen = Math.round((Number(cell.v) / maxNum) * 100) / 100;
-                            applyCellStyle(computeMap, r, c, {
-                                dataBar: { valueType: 'plus', plusLen, minusLen, valueLen, format },
-                            });
-                        }
-                    });
-                } else {
-                    const plusLen = 1;
-
-                    forEachCellInRanges(end, ranges, (r, c) => {
-                        const cell = data[r]?.[c];
-                        if (isNil(cell) || isNil(cell.ct) || cell.ct.t !== 'n' || isNil(cell.v)) {
-                            return;
-                        }
-
-                        const valueLen = maxNum === 0 ? 1 : Math.round((Number(cell.v) / maxNum) * 100) / 100;
+            const { format } = rule;
+            const numbers = numbersIn(sheet, rule.ranges);
+            const bounds = extremes(numbers);
+            if (!bounds) continue;
+            const { min, max } = bounds;
+            if (min < 0) {
+                const plusLen = Math.round((max / (max - min)) * 10) / 10;
+                const minusLen = Math.round((Math.abs(min) / (max - min)) * 10) / 10;
+                for (const { r, c, n } of numbers) {
+                    if (n < 0) {
+                        const valueLen = Math.round((Math.abs(n) / Math.abs(min)) * 100) / 100;
                         applyCellStyle(computeMap, r, c, {
-                            dataBar: { valueType: 'plus', plusLen, minusLen: 0, valueLen, format },
+                            dataBar: { valueType: 'minus', minusLen, valueLen, format },
                         });
+                    }
+                    if (n > 0) {
+                        const valueLen = Math.round((n / max) * 100) / 100;
+                        applyCellStyle(computeMap, r, c, {
+                            dataBar: { valueType: 'plus', plusLen, minusLen, valueLen, format },
+                        });
+                    }
+                }
+            } else {
+                for (const { r, c, n } of numbers) {
+                    const valueLen = max === 0 ? 1 : Math.round((n / max) * 100) / 100;
+                    applyCellStyle(computeMap, r, c, {
+                        dataBar: { valueType: 'plus', plusLen: 1, minusLen: 0, valueLen, format },
                     });
                 }
             }
         } else if (rule.type === 'colorGradation') {
-            const { ranges, format } = rule;
-            let max: number | null = null;
-            let min: number | null = null;
-            let sum = 0;
-            let count = 0;
-            forEachCellInRanges(end, ranges, (r, c) => {
-                const cell = data[r]?.[c];
-                if (isNil(cell) || isNil(cell.ct) || cell.ct.t !== 'n' || isNil(cell.v)) {
-                    return;
-                }
-
-                const numVal = Number(cell.v);
-                count += 1;
-                sum += numVal;
-
-                if (isNil(max) || numVal > max) {
-                    max = numVal;
-                }
-
-                if (isNil(min) || numVal < min) {
-                    min = numVal;
-                }
-            });
-            if (!isNil(max) && !isNil(min) && (format.length === 2 || format.length === 3)) {
-                const maxNum = max;
-                const minNum = min;
-                const avg = format.length === 3 ? Math.floor(sum / count) : 0;
-                const stopFor = (numVal: number): string | null => {
-                    if (format.length === 3) {
-                        if (numVal === minNum) return format[2];
-                        if (numVal < avg) return getColorGradation(format[2], format[1], minNum, avg, numVal);
-                        if (numVal === avg) return format[1];
-                        if (numVal < maxNum) return getColorGradation(format[1], format[0], avg, maxNum, numVal);
-                        if (numVal === maxNum) return format[0];
-                        return null;
-                    }
-                    if (numVal === minNum) return format[1];
-                    if (numVal < maxNum) return getColorGradation(format[1], format[0], minNum, maxNum, numVal);
-                    if (numVal === maxNum) return format[0];
+            const { format } = rule;
+            const numbers = numbersIn(sheet, rule.ranges);
+            const bounds = extremes(numbers);
+            if (!bounds || (format.length !== 2 && format.length !== 3)) continue;
+            const { min, max } = bounds;
+            const avg =
+                format.length === 3 ? Math.floor(numbers.reduce((sum, { n }) => sum + n, 0) / numbers.length) : 0;
+            const stopFor = (n: number): string | null => {
+                if (format.length === 3) {
+                    if (n === min) return format[2];
+                    if (n < avg) return getColorGradation(format[2], format[1], min, avg, n);
+                    if (n === avg) return format[1];
+                    if (n < max) return getColorGradation(format[1], format[0], avg, max, n);
+                    if (n === max) return format[0];
                     return null;
-                };
-
-                forEachCellInRanges(end, ranges, (r, c) => {
-                    const cell = data[r]?.[c];
-                    if (isNil(cell) || isNil(cell.ct) || cell.ct.t !== 'n' || isNil(cell.v)) {
-                        return;
-                    }
-                    const cellColor = stopFor(Number(cell.v));
-                    if (cellColor !== null) {
-                        applyCellStyle(computeMap, r, c, { cellColor });
-                    }
-                });
+                }
+                if (n === min) return format[1];
+                if (n < max) return getColorGradation(format[1], format[0], min, max, n);
+                if (n === max) return format[0];
+                return null;
+            };
+            for (const { r, c, n } of numbers) {
+                const cellColor = stopFor(n);
+                if (cellColor !== null) applyCellStyle(computeMap, r, c, { cellColor });
             }
         } else {
             const { ranges, format, conditionName, conditionValue } = rule;
             const conditionValue0 = conditionValue[0];
             const conditionValue1 = conditionValue[1];
             const { textColor, cellColor } = format;
+            const style = { textColor, cellColor };
             // duplicateValue, top10 and the averages look at one range at a time.
             for (const range of ranges) {
                 if (
@@ -255,11 +214,8 @@ export function evaluateConditionalFormat(
                     // A dialog's threshold is a string. As in Excel, greater and less match only numbers, and equal
                     // compares numbers when both sides are numeric, else the exact text.
                     const threshold = Number(conditionValue0);
-                    forEachCellInRanges(end, [range], (r, c) => {
-                        const v = cellValue(data[r]?.[c]);
-                        if (isNil(v) || isRealNull(v)) {
-                            return;
-                        }
+                    for (const { r, c, v } of valuesIn(sheet, range)) {
+                        if (isRealNull(v)) continue;
                         let matches = false;
                         if (conditionName === 'greaterThan') {
                             matches = typeof v === 'number' && v > threshold;
@@ -282,76 +238,44 @@ export function evaluateConditionalFormat(
                         } else if (conditionName === 'textContains') {
                             matches = v.toString().toLowerCase().indexOf(String(conditionValue0).toLowerCase()) !== -1;
                         }
-                        if (matches) {
-                            applyCellStyle(computeMap, r, c, { textColor, cellColor });
-                        }
-                    });
+                        if (matches) applyCellStyle(computeMap, r, c, style);
+                    }
                 } else if (conditionName === 'between' || conditionName === 'notBetween') {
                     const v0 = Number(conditionValue0);
                     const v1 = Number(conditionValue1);
                     const vBig = Math.max(v0, v1);
                     const vSmall = Math.min(v0, v1);
-                    forEachCellInRanges(end, [range], (r, c) => {
-                        const cell = data[r]?.[c];
-                        if (isNil(cell) || isNil(cell.v) || isRealNull(cell.v) || typeof cell.v !== 'number') {
-                            return;
-                        }
-                        const within = cell.v >= vSmall && cell.v <= vBig;
-                        if (conditionName === 'between' ? within : !within) {
-                            applyCellStyle(computeMap, r, c, { textColor, cellColor });
-                        }
-                    });
+                    for (const { r, c, v } of valuesIn(sheet, range)) {
+                        if (typeof v !== 'number') continue;
+                        const within = v >= vSmall && v <= vBig;
+                        if (conditionName === 'between' ? within : !within) applyCellStyle(computeMap, r, c, style);
+                    }
                 } else if (conditionName === 'occurrenceDate') {
                     // A rule that takes no value stores an empty list.
                     const dates = String(conditionValue0);
-                    let dBig: string;
-                    let dSmall: string;
-                    if (dates.indexOf('-') === -1) {
-                        dBig = parseCellInput(dates)[2].toString();
-                        dSmall = parseCellInput(dates)[2].toString();
-                    } else {
-                        const str = dates.split('-');
-                        dBig = parseCellInput(str[1].trim())[2].toString();
-                        dSmall = parseCellInput(str[0].trim())[2].toString();
+                    const [first, last] =
+                        dates.indexOf('-') === -1 ? [dates, dates] : dates.split('-').map((part) => part.trim());
+                    const dSmall = Number(parseCellInput(first)[2]);
+                    const dBig = Number(parseCellInput(last)[2]);
+                    for (const { r, c, v } of valuesIn(sheet, range)) {
+                        if (typeof v === 'number' && isDate(sheet, r, c) && v >= dSmall && v <= dBig) {
+                            applyCellStyle(computeMap, r, c, style);
+                        }
                     }
-                    forEachCellInRanges(end, [range], (r, c) => {
-                        const cell = data[r]?.[c];
-                        if (isNil(cell) || isNil(cell.ct) || cell.ct.t !== 'd') {
-                            return;
-                        }
-                        const cellVal = cellValueAt(data, r, c);
-                        if (cellVal != null && cellVal >= dSmall && cellVal <= dBig) {
-                            applyCellStyle(computeMap, r, c, { textColor, cellColor });
-                        }
-                    });
                 } else if (conditionName === 'duplicateValue') {
-                    const dmap: Record<string, { r: number; c: number }[]> = {};
-                    forEachCellInRanges(end, [range], (r, c) => {
-                        const value = cellValueAt(data, r, c);
+                    const seen = new Map<string, { r: number; c: number }[]>();
+                    for (const { r, c, v } of valuesIn(sheet, range)) {
                         // Excel never highlights blanks, and these rules usually span a mostly empty column.
-                        if (isRealNull(value)) {
-                            return;
-                        }
-                        const item = String(value);
-                        if (!(item in dmap)) {
-                            dmap[item] = [];
-                        }
-                        dmap[item].push({ r, c });
-                    });
-                    if (conditionValue0 === '0') {
-                        for (const cells of Object.values(dmap)) {
-                            if (cells.length > 1) {
-                                for (const { r, c } of cells) {
-                                    applyCellStyle(computeMap, r, c, { textColor, cellColor });
-                                }
-                            }
-                        }
-                    } else if (conditionValue0 === '1') {
-                        for (const cells of Object.values(dmap)) {
-                            if (cells.length === 1) {
-                                applyCellStyle(computeMap, cells[0].r, cells[0].c, { textColor, cellColor });
-                            }
-                        }
+                        if (isRealNull(v)) continue;
+                        const item = String(v);
+                        const cells = seen.get(item);
+                        if (cells) cells.push({ r, c });
+                        else seen.set(item, [{ r, c }]);
+                    }
+                    for (const cells of seen.values()) {
+                        const styled =
+                            conditionValue0 === '0' ? cells.length > 1 : conditionValue0 === '1' && cells.length === 1;
+                        if (styled) for (const { r, c } of cells) applyCellStyle(computeMap, r, c, style);
                     }
                 } else if (
                     conditionName === 'top10' ||
@@ -361,71 +285,44 @@ export function evaluateConditionalFormat(
                     conditionName === 'aboveAverage' ||
                     conditionName === 'belowAverage'
                 ) {
-                    const dArr: number[] = [];
-                    forEachCellInRanges(end, [range], (r, c) => {
-                        const cell = data[r]?.[c];
-                        if (isNil(cell) || isNil(cell.ct) || cell.ct.t !== 'n') {
-                            return;
-                        }
-                        dArr.push(Number(cellValueAt(data, r, c)));
-                    });
-                    if (
-                        conditionName === 'top10' ||
-                        conditionName === 'top10_percent' ||
-                        conditionName === 'last10' ||
-                        conditionName === 'last10_percent'
-                    ) {
-                        dArr.sort((a, b) => b - a);
-
+                    // Counted over the numbers, but a text that reads as a number, such as "30", matches too.
+                    const counted = numbersIn(sheet, [range]).map(({ n }) => n);
+                    let matches: (n: number) => boolean;
+                    if (conditionName === 'aboveAverage' || conditionName === 'belowAverage') {
+                        const average = counted.reduce((sum, n) => sum + n, 0) / counted.length;
+                        matches = conditionName === 'aboveAverage' ? (n) => n > average : (n) => n < average;
+                    } else {
+                        counted.sort((a, b) => b - a);
                         const n = Number(conditionValue0);
-                        let cArr: number[] = [];
-                        if (conditionName === 'top10') {
-                            cArr = dArr.slice(0, n);
-                        } else if (conditionName === 'top10_percent') {
-                            cArr = dArr.slice(0, Math.floor((n * dArr.length) / 100));
-                        } else if (conditionName === 'last10') {
-                            cArr = dArr.slice(dArr.length - n, dArr.length);
-                        } else if (conditionName === 'last10_percent') {
-                            cArr = dArr.slice(dArr.length - Math.floor((n * dArr.length) / 100), dArr.length);
-                        }
-                        const cSet = new Set(cArr);
-                        forEachCellInRanges(end, [range], (r, c) => {
-                            if (isNil(data[r]?.[c])) {
-                                return;
-                            }
-
-                            const cellVal = Number(cellValueAt(data, r, c));
-                            if (cSet.has(cellVal)) {
-                                applyCellStyle(computeMap, r, c, { textColor, cellColor });
-                            }
-                        });
-                    } else if (conditionName === 'aboveAverage' || conditionName === 'belowAverage') {
-                        const averageNum = dArr.reduce((acc, n) => acc + n, 0) / dArr.length;
-                        const matches = (n: number) =>
-                            conditionName === 'aboveAverage' ? n > averageNum : n < averageNum;
-                        forEachCellInRanges(end, [range], (r, c) => {
-                            if (isNil(data[r]?.[c])) {
-                                return;
-                            }
-                            if (matches(Number(cellValueAt(data, r, c)))) {
-                                applyCellStyle(computeMap, r, c, { textColor, cellColor });
-                            }
-                        });
+                        const percent = Math.floor((n * counted.length) / 100);
+                        const winners =
+                            conditionName === 'top10'
+                                ? counted.slice(0, n)
+                                : conditionName === 'top10_percent'
+                                  ? counted.slice(0, percent)
+                                  : conditionName === 'last10'
+                                    ? counted.slice(counted.length - n, counted.length)
+                                    : counted.slice(counted.length - percent, counted.length);
+                        const set = new Set(winners);
+                        matches = (value) => set.has(value);
                     }
-                } else if (conditionName === 'formula' && options?.evaluateFormula) {
-                    const { evaluateFormula } = options;
-                    const anchorRow = ranges[0].row[0];
-                    const anchorCol = ranges[0].column[0];
-
+                    for (const { r, c, v } of valuesIn(sheet, range)) {
+                        if (matches(Number(v))) applyCellStyle(computeMap, r, c, style);
+                    }
+                } else if (conditionName === 'formula' && formulas) {
+                    const { evaluate, end } = formulas;
+                    const [anchorRow, anchorCol] = ranges[0];
                     const formulaSrc = String(conditionValue0);
                     const formulaTxt = formulaSrc.startsWith('=') ? formulaSrc : `=${formulaSrc}`;
-                    forEachCellInRanges(end, [range], (r, c) => {
-                        const raw = evaluateFormula(formulaTxt, anchorRow, anchorCol, r, c);
-                        const v = typeof raw === 'boolean' ? raw : !!Number(raw);
-                        if (v) {
-                            applyCellStyle(computeMap, r, c, { textColor, cellColor });
+                    const [top, left, bottom, right] = range;
+                    const lastRow = Math.min(bottom, end.lastRow);
+                    const lastColumn = Math.min(right, end.lastColumn);
+                    for (let r = top; r <= lastRow; r += 1) {
+                        for (let c = left; c <= lastColumn; c += 1) {
+                            const raw = evaluate(formulaTxt, anchorRow, anchorCol, r, c);
+                            if (typeof raw === 'boolean' ? raw : !!Number(raw)) applyCellStyle(computeMap, r, c, style);
                         }
-                    });
+                    }
                 }
             }
         }

@@ -1,7 +1,7 @@
 import { produce } from 'immer';
 import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
-import { defaultContext, FormulaCache } from '../../../state/index';
+import { bookOf, defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
 
 // The formula graph the editor holds, built as the first recompute builds it.
@@ -79,6 +79,8 @@ export function contextFactory({
                 order: 1,
             },
         ],
+        // No sheets: a reader of the book sees none, and a test of one hands in the book of its sheets.
+        book: bookOf([]),
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [

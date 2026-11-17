@@ -265,9 +265,9 @@ function isSheetRecords(value: unknown): boolean {
             count += 1;
             const record = records[id];
             if (count > MAX_RECORDS_PER_TYPE || !isId(id) || !RECORD_KINDS[type].whole(record)) return false;
-            if (type === 'merge' && isRecord(record) && isRect(record.rect)) merges.push(record.rect);
+            if (type === 'merge' && isRecord(record) && isRect(record['rect'])) merges.push(record['rect']);
             if (type === 'filter') filters.add(id);
-            if (type === 'filterColumn' && isRecord(record) && isId(record.filter)) named.add(record.filter);
+            if (type === 'filterColumn' && isRecord(record) && isId(record['filter'])) named.add(record['filter']);
         }
     }
     return disjoint(merges) && filters.size <= 1 && [...named].every((filter) => filters.has(filter));

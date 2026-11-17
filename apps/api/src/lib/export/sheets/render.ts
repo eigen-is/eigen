@@ -14,12 +14,16 @@ import {
     sheetRowsHeight,
 } from '@workspace/lib/sheets';
 import { resolveWebLink } from '@workspace/lib/validation';
-import type { CellResolver, ComputeMap } from '@workspace/sheet/engine';
+import type { Book, CellResolver, ComputeMap } from '@workspace/sheet/engine';
 import {
+    bookContentOf,
+    cellsOf,
     createCfFormulaEvaluator,
     evaluateConditionalFormat,
     FormulaEngine,
+    readSheetChart,
     renderSheetChartSvg,
+    Workbook,
 } from '@workspace/sheet/engine';
 import { FONT_STACK_SANS, SANS_FONT_NAME } from '../../document/font-stacks';
 import type { HtmlExportMode, LossCounter } from '../../document/transform/protocol';
@@ -121,10 +125,16 @@ export function renderSheetsPreviewHtml(sheets: Sheet[], mediaUrls: MediaUrls): 
             bounds.maxY > offset.top,
     );
     const floating = inClip.slice(0, MAX_PREVIEW_FLOATING);
-    const first = renderSheet({ ...windowed, floating }, new FormulaEngine(), sheetsResolver(sheets), {
-        clip,
-        mediaUrls,
-    });
+    const first = renderSheet(
+        { ...windowed, floating },
+        new FormulaEngine(),
+        sheetsResolver(sheets),
+        bookOnce(sheets),
+        {
+            clip,
+            mediaUrls,
+        },
+    );
     const leftOut = floating.length < windowed.floating.length;
     const truncated = windowed.truncated || leftOut || shown.length > 1;
     return { html: `<div class="sheet">\n${first.html}\n</div>`, truncated };
@@ -146,6 +156,7 @@ export function renderSheetsHtml(
 } {
     const engine = new FormulaEngine();
     const resolver = sheetsResolver(sheets);
+    const book = bookOnce(sheets);
     const styles: StyleRegistry = new Map();
     const cut: Sheet[] = [];
     const leftOut: Sheet[] = [];
@@ -173,7 +184,10 @@ export function renderSheetsHtml(
         if (!draws) continue;
         const floating = capFloating(windowed.floating, mediaUrls, floatingLeft);
         floatingLeftOut.push(...floating.leftOut);
-        const rendered = renderSheet({ ...windowed, floating: floating.kept }, engine, resolver, { styles, mediaUrls });
+        const rendered = renderSheet({ ...windowed, floating: floating.kept }, engine, resolver, book, {
+            styles,
+            mediaUrls,
+        });
         size.width = Math.max(size.width, rendered.size.width);
         size.height = Math.max(size.height, rendered.size.height);
         // Images whose media resolves to nothing draw nothing.
@@ -188,6 +202,14 @@ export function renderSheetsHtml(
         })
         .join('\n');
     return { html, css: serializeStyleRules(styles), cut, leftOut, floatingLeftOut, size };
+}
+
+// The book a chart reads its cells through, built once and only when a chart draws. Of two sheets under one id it
+// holds the first, as the resolver reads them.
+function bookOnce(sheets: Sheet[]): () => Book {
+    let book: Book | undefined;
+    const first = sheets.filter((sheet, at) => sheets.findIndex(({ id }) => id === sheet.id) === at);
+    return () => (book ??= cellsOf(new Workbook(bookContentOf(first))));
 }
 
 // The sheets the tabs show, as Excel prints them. The resolver still spans every sheet, the hidden ones too.
@@ -245,13 +267,14 @@ function renderSheet(
     { sheet, rows, cols, range, offset, floating }: WindowedSheet,
     engine: FormulaEngine,
     resolver: CellResolver,
+    book: () => Book,
     { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: StyleRegistry; mediaUrls: MediaUrls },
 ): { html: string; size: ContentSize } {
     const forStylesheet = styles !== undefined;
     const config = sheet.config ?? {};
     const showGrid = sheet.showGridLines !== false && sheet.showGridLines !== 0;
     const extent = floatingExtent(floating, offset);
-    const overlay = { floating, extent, styles, mediaUrls, resolver };
+    const overlay = { floating, extent, styles, mediaUrls, book };
     if (!range) {
         // An image or chart on an otherwise blank sheet is all there is to render.
         return { html: withFloatingOverlay('', 0, offset, clip, overlay), size: extent };
@@ -313,9 +336,13 @@ function renderSheet(
     // The rules need the dense `data` matrix, and a sheet without it draws none, as the canvas does.
     const rules = sheet.conditionalFormats;
     const cfMap: ComputeMap | null =
-        rules && sheet.data
-            ? evaluateConditionalFormat(rules, sheet.data, {
-                  evaluateFormula: createCfFormulaEvaluator(engine, resolver, sheet.id),
+        rules && Object.keys(rules).length > 0 && sheet.data
+            ? evaluateConditionalFormat(cellsOf(new Workbook(bookContentOf([sheet]))).sheets()[0], {
+                  evaluate: createCfFormulaEvaluator(engine, resolver, sheet.id),
+                  end: {
+                      lastRow: sheet.data.length - 1,
+                      lastColumn: sheet.data.reduce((width, row) => Math.max(width, row?.length ?? 0), 0) - 1,
+                  },
               })
             : null;
 
@@ -428,16 +455,16 @@ function withFloatingOverlay(
         extent,
         styles,
         mediaUrls,
-        resolver,
+        book,
     }: {
         floating: FloatingObject[];
         extent: ContentSize;
         styles?: StyleRegistry;
         mediaUrls: MediaUrls;
-        resolver: CellResolver;
+        book: () => Book;
     },
 ): string {
-    const overlay = renderFloatingObjects(floating, mediaUrls, resolver, offset, styles);
+    const overlay = renderFloatingObjects(floating, mediaUrls, book, offset, styles);
     if (!overlay) return table;
     const width = Math.max(tableWidth, clip ? Math.min(extent.width, clip.width) : extent.width);
     const height = clip ? Math.min(extent.height, clip.height) : extent.height;
@@ -450,7 +477,7 @@ function withFloatingOverlay(
 function renderFloatingObjects(
     floating: FloatingObject[],
     mediaUrls: MediaUrls,
-    resolver: CellResolver,
+    book: () => Book,
     offset: { left: number; top: number },
     styles?: StyleRegistry,
 ): string {
@@ -466,7 +493,8 @@ function renderFloatingObjects(
             const src = mediaUrls.get(item.object.mediaName);
             if (src !== undefined) parts.push(`<img ${place()} src="${escapeHtml(src)}" alt="">`);
         } else {
-            const svg = renderSheetChartSvg({ ...item.object, width: box.width, height: box.height }, resolver);
+            const chart = { ...item.object, width: box.width, height: box.height };
+            const svg = renderSheetChartSvg(chart, readSheetChart(chart, book()));
             parts.push(`<div ${place(';background:#fff')}>${svg}</div>`);
         }
     }

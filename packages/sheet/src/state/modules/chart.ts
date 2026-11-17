@@ -17,11 +17,10 @@ import type { CellRangeRef, ChartLook, ChartSpec, ChartSpecChange, ChartSpecPart
 import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
 import type { Box } from '@workspace/lib/vector';
 import { randomSeed } from '@workspace/lib/vector';
-import { createArrayResolver } from '../../engine/cell-resolver';
-import { inlineChartSpec, renderSheetChartSvg } from '../../engine/chart-data';
+import type { Book } from '../../engine/book/handle';
+import { inlineChartSpec, readSheetChart, renderSheetChartSvg } from '../../engine/chart-data';
 import type { ChartRangeRefusal } from '../../engine/chart-range';
 import { chartRangeChange, currentRegion, setUpChartRange, suggestChartSpec } from '../../engine/chart-range';
-import type { CellMatrix } from '../../engine/types';
 import type { Context } from '../context';
 import { clipToUsedExtent } from '../utils';
 import { editableCurrentSheet, selectFloatingObject } from './floating';
@@ -80,12 +79,11 @@ export function insertChartFromSelection(ctx: Context, id: string): ChartRangeRe
     const selection = ctx.selections?.at(-1);
     if (!selection || ctx.allowEdit === false) return;
     const [{ row, column }] = clipToUsedExtent(ctx, [selection]);
-    const resolver = createArrayResolver(ctx.sheets);
     const ref = currentRegion(
         { sheetId: ctx.currentSheetId, row: [row[0], row[1]], column: [column[0], column[1]] },
-        resolver,
+        ctx.book,
     );
-    const spec = suggestChartSpec(ref, resolver);
+    const spec = suggestChartSpec(ref, ctx.book);
     if (typeof spec === 'string') return spec;
     const x = ref.column[0] === 0 ? 0 : ctx.visibledatacolumn[ref.column[0] - 1];
     insertChart(ctx, id, { x, y: ctx.visibledatarow[ref.row[1]], ...CHART_DEFAULT_SIZE }, spec);
@@ -99,32 +97,29 @@ export function setChartDataRange(ctx: Context, id: string, ref: CellRangeRef) {
     if (!chart) return;
     const { stored, spec } = readChartSpec(chart);
     if (!spec || holdsUnknownChartData(stored, spec)) return;
-    const setup = setUpChartRange(ref, createArrayResolver(ctx.sheets), spec.data);
+    const setup = setUpChartRange(ref, ctx.book, spec.data);
     if (typeof setup !== 'string') setChartSpec(ctx, id, chartRangeChange(setup.data));
 }
 
-// One drawing per chart record and the cell matrices its ranges read. immer replaces the matrix of a sheet an edit
-// touched, so only an edit that feeds a chart redraws it, not a selection or a cell on another sheet.
-const drawings = new WeakMap<
-    Readonly<ChartRecord>,
-    { sheetIds: string[]; reads: (CellMatrix | undefined)[]; svg: string }
->();
+// One drawing per chart record, with the book it was read from and what it read. A render on the same book draws
+// nothing, and a new book redraws only when the chart reads other cells from it: an edit that feeds the chart, not a
+// cell on another sheet.
+const drawings = new WeakMap<Readonly<ChartRecord>, { book: Book; reads: string; svg: string }>();
 
 export function sheetChartSvg(ctx: Context, id: string, chart: Readonly<ChartRecord>): string {
-    const cellsOf = (sheetId: string) => ctx.sheets.find((sheet) => sheet.id === sheetId)?.data;
+    const { book } = ctx;
     const drawn = drawings.get(chart);
-    if (drawn?.sheetIds.every((sheetId, i) => cellsOf(sheetId) === drawn.reads[i])) return drawn.svg;
-    const data = readChartSpec(chart).spec?.data;
-    const refs = data?.source === 'range' ? [data.categories, ...data.series.flatMap((s) => [s.name, s.values])] : [];
-    const sheetIds = [...new Set(refs.flatMap((ref) => (ref && typeof ref !== 'string' ? [ref.sheetId] : [])))];
-    const svg = renderSheetChartSvg({ ...chart, id }, createArrayResolver(ctx.sheets));
-    drawings.set(chart, { sheetIds, reads: sheetIds.map(cellsOf), svg });
+    if (drawn?.book === book) return drawn.svg;
+    const read = readSheetChart(chart, book);
+    const reads = JSON.stringify(read);
+    const svg = drawn?.reads === reads ? drawn.svg : renderSheetChartSvg({ ...chart, id }, read);
+    drawings.set(chart, { book, reads, svg });
     return svg;
 }
 
 // The chart as another app reads it, its ranges read into inline data and its look carried: what a copy writes and
 // Download image draws. Null for a chart inlineChartSpec can't inline.
 export function sheetChartClipboardItem(ctx: Context, chart: Readonly<ChartRecord>): EigenClipboardChartItem | null {
-    const inline = inlineChartSpec(chart, createArrayResolver(ctx.sheets));
+    const inline = inlineChartSpec(chart, ctx.book);
     return inline ? buildChartClipboardItem({ chart: inline, box: chart, look: readChartLook(chart) }) : null;
 }

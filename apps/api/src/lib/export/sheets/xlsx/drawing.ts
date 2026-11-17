@@ -5,8 +5,8 @@
 import { readChartLook, readChartSpec } from '@workspace/lib/charts';
 import type { Sheet, SheetFloatingObject } from '@workspace/lib/sheets';
 import { floatingItems, sheetFloatingBox, sheetTrackAt } from '@workspace/lib/sheets';
-import type { CellResolver } from '@workspace/sheet/engine';
-import { resolveRangeChartData } from '@workspace/sheet/engine';
+import type { Book } from '@workspace/sheet/engine';
+import { bookContentOf, cellsOf, resolveRangeChartData, Workbook } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { anchoredBox, blipXml, drawingAngle } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, pxToEmu, R_NS, XDR_NS } from '../../../ooxml/ooxml';
@@ -16,7 +16,6 @@ import { partRelationships, relationshipsXml, relsPathOf } from '../../../ooxml/
 import { DRAWING_CONTENT_TYPE } from '../../../ooxml/spreadsheetml';
 import type { OfficeImages } from '../../export-image';
 import { addOfficeChart, officeCharts } from '../../office-chart';
-import { sheetsResolver } from '../cell-style';
 
 // A sheet's floating charts and pictures as its drawing part: the path its <drawing> relationship targets, and the parts
 // the drawing adds to the package (itself, its relationships and its charts).
@@ -37,7 +36,7 @@ export function drawingOf(
     const names = new Map<string, string>();
     for (const { id, name } of sheets) if (!names.has(id ?? name)) names.set(id ?? name, name);
     const ranges = (sheetId: string) => names.get(sheetId);
-    let resolver: CellResolver | undefined;
+    let book: Book | undefined;
     const anchors: string[] = [];
     const { relationships, relate } = partRelationships();
     const charts = officeCharts('xl', `chart${number}_`);
@@ -61,7 +60,7 @@ export function drawingOf(
         const { spec } = readChartSpec(chart);
         const data =
             spec?.data.source === 'range'
-                ? resolveRangeChartData(spec.data, (resolver ??= sheetsResolver(sheets)))
+                ? resolveRangeChartData(spec.data, (book ??= cellsOf(new Workbook(bookContentOf(sheets)))))
                 : undefined;
         const placed = placedBox({ ...chart, angle: 0 });
         const rId = addOfficeChart(

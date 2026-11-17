@@ -6,6 +6,7 @@ import { produce } from 'immer';
 import type { ChartRangeRefusal } from '../../../engine/chart-range';
 import type { Cell } from '../../../engine/types';
 import type { Context } from '../../../state/context';
+import { bookOf } from '../../../state/context';
 import { insertChartFromSelection, setChartDataRange } from '../../../state/modules/chart';
 import { contextFactory } from '../factories/context';
 
@@ -34,8 +35,12 @@ function workbook(
     data = months,
 ): Context {
     const base = contextFactory({ allowEdit, selections: [{ ...selection, row_focus: 0, column_focus: 0 }] });
-    const [first, ...rest] = base.sheets ?? [];
-    return { ...base, sheets: [{ ...first, data, charts: {} }, ...rest] } as Context;
+    const [first, second] = base.sheets ?? [];
+    const sheets = [
+        { ...first, name: 'Sheet1', data, charts: {} },
+        { ...second, name: 'Sheet2' },
+    ];
+    return { ...base, sheets, book: bookOf(sheets) } as Context;
 }
 
 // A header row over `rows` rows of `columns` numbers.
