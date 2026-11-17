@@ -391,6 +391,22 @@ describe('the export keeps what a plain writer loses', () => {
         expect(warnings).toEqual([]);
     });
 
+    // The bridge drops what the book cannot hold; a line key that is no line once spun the row walk forever.
+    test('a line key a peer forged as no line is left out, rather than hanging the export', () => {
+        const forged: unknown[] = [
+            {
+                id: 'sheet-1',
+                name: 'Sheet1',
+                celldata: [{ r: 2, c: 0, v: { v: 3, m: '3' } }],
+                config: { rowlen: { abc: 40, '1.5': 40, 1: 30 } },
+            },
+        ];
+        const sheets: Sheet[] = JSON.parse(JSON.stringify(forged));
+        const xml = entry(exportXlsx(sheets), 'xl/worksheets/sheet1.xml');
+        expect([...xml.matchAll(/<row r="([^"]*)"/g)].map(([, row]) => row)).toEqual(['2', '3']);
+        expect(cellAt(xlsxToSheets(exportXlsx(sheets))[0], 2, 0)?.v).toBe(3);
+    });
+
     test('one workbook is always the same bytes', async () => {
         const sheets: Sheet[] = [
             {

@@ -303,11 +303,13 @@ function recordsDiffer(old: ShiftedSheet, sheet: BookSheet, differ: Differ, firs
     }
 }
 
-// What the old grid holds as the value: a rich cell's text, an error's text as the error.
+// What the old grid holds as the value: a rich cell's text, and as the error the text of a formula's error result or
+// of a value marked as an error, as base's xlsx export read it.
 function oldValue(cell: Cell | null): unknown {
     const value = cellValue(cell);
     if (value === undefined || value === null) return null;
-    return typeof value === 'string' && !cell?.qp && valueIsError(value) ? { error: value } : value;
+    const marked = Boolean(cell?.f) || cell?.ct?.t === 'e';
+    return typeof value === 'string' && marked && valueIsError(value) ? { error: value } : value;
 }
 
 function literal(value: ReturnType<BookSheet['value']>): unknown {

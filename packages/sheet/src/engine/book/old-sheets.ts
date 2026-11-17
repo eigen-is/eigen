@@ -1,8 +1,9 @@
 // The old state's sheets, as the editor's context holds them, as the content a workbook loads, so the editor reads a
 // real book that shows what the old state shows while the old writers write the old state. Every value is the old
 // engine's, so the content says it is computed. The context rebuilds its book through this whenever its sheets change.
+// A peer's op or a stored snapshot can hold what no writer of ours does: what a book cannot hold is dropped here, once.
 
-import { sheetFinder, storedText } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
 import { BORDER_LOOK_KEYS, freezesColumns, freezesRows, parseCellKey } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
@@ -81,7 +82,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     const cell = data[row]?.[column] ?? null;
                     // A flag stored as 0 is off.
                     const look: CellAttrs = { ...runStyleOf(cell ?? {}) };
-                    if (cell?.ct?.fa != null) look.fa = cell.ct.fa;
+                    if (typeof cell?.ct?.fa === 'string') look.fa = cell.ct.fa;
                     if (cell?.ht != null) look.ht = cell.ht;
                     if (cell?.vt != null) look.vt = cell.vt;
                     if (cell?.tb != null) look.tb = cell.tb;
@@ -103,17 +104,21 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     if (!cell) continue;
 
                     // A rich cell's runs stand in place of its value, and a formula is the engine's stored text
-                    // beside the old engine's value.
+                    // beside the old engine's value. A run or a value a peer stored as no object or no scalar is none.
                     const record: CellRecord = {};
                     const { v, f, ct, link, qp } = cell;
-                    if (ct?.t === 'inlineStr' && ct.s?.length) {
-                        record.s = ct.s.map((segment) => ({ ...runStyleOf(segment), v: segment.v ?? '' }));
-                    } else if (v != null) {
+                    const segments = (ct?.t === 'inlineStr' ? (ct.s ?? []) : []).filter(
+                        (segment) => typeof segment === 'object' && segment !== null,
+                    );
+                    if (segments.length > 0) {
+                        record.s = segments.map((segment) => ({ ...runStyleOf(segment), v: segment.v ?? '' }));
+                    } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
                         record.v = v;
-                        if (typeof v === 'string' && !qp && valueIsError(v)) record.e = 1;
                     }
                     // A peer's old op can store any `f`, and the old engine reads only text.
                     if (typeof f === 'string' && f) record.f = storedText(f, row, column, findSheet);
+                    // An error is a formula's error result or a value the old state marks as one: a text `#N/A` is text.
+                    if (typeof v === 'string' && (record.f || ct?.t === 'e') && valueIsError(v)) record.e = 1;
                     if (link) record.link = link;
                     if (qp) record.qp = 1;
                     if (Object.keys(record).length > 0) cells.push([row, column, record]);
@@ -130,17 +135,22 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             if (sheet.defaultRowHeight !== undefined) fields.defaultRowHeight = sheet.defaultRowHeight;
             if (sheet.defaultColWidth !== undefined) fields.defaultColWidth = sheet.defaultColWidth;
             const focus = sheet.frozen?.range ?? { row_focus: 0, column_focus: 0 };
-            if (freezesRows(sheet.frozen)) fields.frozenRows = Math.max(focus.row_focus, 0) + 1;
-            if (freezesColumns(sheet.frozen)) fields.frozenColumns = Math.max(focus.column_focus, 0) + 1;
+            const frozenRows = Math.max(focus.row_focus, 0);
+            const frozenColumns = Math.max(focus.column_focus, 0);
+            if (freezesRows(sheet.frozen) && isLine(frozenRows, GRID_ROWS)) fields.frozenRows = frozenRows + 1;
+            if (freezesColumns(sheet.frozen) && isLine(frozenColumns, GRID_COLUMNS))
+                fields.frozenColumns = frozenColumns + 1;
 
             const merge: Record<string, Records['merge']> = {};
             for (const [key, { r, c, rs, cs }] of Object.entries(config.merge ?? {})) {
-                merge[scopedId(sheet.id, key)] = { rect: [r, c, r + rs - 1, c + cs - 1] };
+                const rect: Rect = [r, c, r + rs - 1, c + cs - 1];
+                if (isGridRect(rect)) merge[scopedId(sheet.id, key)] = { rect };
             }
             const filter: Record<string, Records['filter']> = {};
             const filterColumn: Record<string, Records['filterColumn']> = {};
-            if (sheet.filterRange) {
-                filter[sheet.id] = { rect: rectOf(sheet.filterRange) };
+            const filterRect = sheet.filterRange && rectOf(sheet.filterRange);
+            if (filterRect && isGridRect(filterRect)) {
+                filter[sheet.id] = { rect: filterRect };
                 for (const [key, entry] of Object.entries(sheet.filter ?? {})) {
                     const { byCondition } = entry;
                     filterColumn[scopedId(sheet.id, key)] = {
@@ -190,8 +200,8 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                 cells,
                 looks,
                 bands,
-                rows: linesOf(config.rowlen, config.customHeight, config.rowhidden),
-                columns: linesOf(config.columnlen, config.customWidth, config.colhidden),
+                rows: linesOf(GRID_ROWS, config.rowlen, config.customHeight, config.rowhidden),
+                columns: linesOf(GRID_COLUMNS, config.columnlen, config.customWidth, config.colhidden),
                 records: {
                     merge,
                     filter,
@@ -232,9 +242,26 @@ function rectOf({ row, column }: SingleRange): Rect {
     return [row[0], column[0], row[1], column[1]];
 }
 
-// A line's keys from the old maps by line: a size a peer stored as no finite number past 0 is the default, and a
-// hidden line is one with any entry.
+// A whole line of a grid of `count` lines. A peer or a stored snapshot can hold any number or text where a line goes.
+function isLine(line: number, count: number): boolean {
+    return Number.isInteger(line) && line >= 0 && line < count;
+}
+
+function isGridRect([top, left, bottom, right]: Rect): boolean {
+    return (
+        isLine(top, GRID_ROWS) &&
+        isLine(bottom, GRID_ROWS) &&
+        isLine(left, GRID_COLUMNS) &&
+        isLine(right, GRID_COLUMNS) &&
+        top <= bottom &&
+        left <= right
+    );
+}
+
+// A line's keys from the old maps by line: a key that is no line of the grid is dropped, a size a peer stored as no
+// finite number past 0 is the default, and a hidden line is one with any entry.
 function linesOf(
+    count: number,
     sizes: Record<string, number> | undefined,
     custom: Record<string, number> | undefined,
     hidden: Record<string, number> | undefined,
@@ -243,7 +270,7 @@ function linesOf(
     const at = (key: string) => {
         const line = Number(key);
         const attrs = lines.get(line) ?? {};
-        lines.set(line, attrs);
+        if (isLine(line, count)) lines.set(line, attrs);
         return attrs;
     };
     for (const [key, size] of Object.entries(sizes ?? {})) {
