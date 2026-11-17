@@ -10,6 +10,7 @@ import type { CellAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isSheetContent } from '@workspace/lib/sheets/ops-validate';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { Book, Sheet as BookSheet } from '../../../engine/book/handle';
+import { oldId } from '../../../engine/book/old-sheets';
 import { cellDisplay, cellValue } from '../../../engine/format';
 import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../../../engine/types';
 import { valueIsError } from '../../../engine/validation';
@@ -159,7 +160,7 @@ export function differences(
 function refusedParts(sheet: SheetContent): string[] {
     const { image, chart, filter, filterColumn, conditionalFormat, validation, ...rest } = sheet.records;
     const old = (of: Record<string, object> | undefined) =>
-        Object.fromEntries(Object.entries(of ?? {}).map(([id, rule]) => [id.slice(id.indexOf('/') + 1), rule]));
+        Object.fromEntries(Object.entries(of ?? {}).map(([id, rule]) => [oldId(id), rule]));
     const records = { ...rest, conditionalFormat: old(conditionalFormat), validation: old(validation) };
     const withoutId = (of: Record<string, object> | undefined) =>
         Object.fromEntries(

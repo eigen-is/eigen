@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { readEigenClipboard } from '@workspace/lib/clipboard';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
-import type { SheetChart, SheetFloatingItem, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem, SheetChart, SheetFloatingItem, SheetImage } from '@workspace/lib/sheets';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
@@ -59,7 +59,7 @@ async function mount({
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const reported: (SheetFloatingItem | null)[] = [];
+    const reported: (FloatingRecordItem | null)[] = [];
     const ops: Op[][] = [];
     const data: Sheet[] = [
         {
@@ -205,7 +205,7 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         await click(content(id));
         expect(frame(id)?.getAttribute('data-active')).toBe('true');
         expect(document.activeElement).toBe(frame(id));
-        expect(reported.at(-1)).toEqual(item);
+        expect(reported.at(-1)).toEqual({ ...item, id });
     });
 
     test('a drag moves it in one write, one undo step', async () => {

@@ -11,10 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { toA1 } from '../../engine/a1-notation';
-import { cellDisplay } from '../../engine/format';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { Selection } from '../../state';
-import { clipToUsedExtent, getFlowdata, sortRange } from '../../state';
+import { clipToUsedExtent, sortRange, textAt } from '../../state';
 
 // `selection` is the one range selected as the dialog opened, which the sort sorts.
 export function CustomSort({ selection }: { selection: Selection }) {
@@ -33,14 +32,14 @@ export function CustomSort({ selection }: { selection: Selection }) {
         column: [columnStart, columnEnd],
     } = range;
 
-    const data = getFlowdata(context);
+    const sheet = context.book.sheet(context.currentSheetId);
     const columns: { offset: number; label: string }[] = [];
     for (let c = columnStart; c <= columnEnd; c += 1) {
         const letter = columnIndexToLabel(c);
-        const cell = data?.[rowStart]?.[c];
-        const header = cellDisplay(cell) || cell?.v;
+        // A format that shows nothing, such as ;;;, leaves the header its value.
+        const header = sheet && (sheet.display(rowStart, c) || textAt(sheet, rowStart, c));
         let label = letter;
-        if (hasHeaderRow) label = header ? String(header) : `Column ${letter}`;
+        if (hasHeaderRow) label = header || `Column ${letter}`;
         columns.push({ offset: c - columnStart, label });
     }
 

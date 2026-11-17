@@ -62,11 +62,15 @@ async function mountWorkbook(data = sheets()): Promise<WorkbookInstance> {
 const idsAt = (workbook: WorkbookInstance, sheetId: string, r: number, c: number) =>
     workbook.getFlowdata(sheetId)?.[r]?.[c]?.commentCardIds;
 
+// The cards of the book the workbook holds now.
+const anchored = (workbook: WorkbookInstance, currentSheetId: string) =>
+    anchoredComments(workbook.book().sheets(), currentSheetId);
+
 describe('anchoredComments', () => {
     test('a jump to a card on a hidden tab stays on the open tab', async () => {
         const [first, second] = sheets();
         const workbook = await mountWorkbook([first, { ...second, hide: 1 }]);
-        const cell = anchoredComments(workbook.getAllSheets(), 's1').firstCells.get('c3');
+        const cell = anchored(workbook, 's1').firstCells.get('c3');
         expect(cell?.sheetId).toBe('s2');
         await act(async () => {
             if (cell) workbook.revealSearchMatch(cell);
@@ -76,50 +80,54 @@ describe('anchoredComments', () => {
 
     test('a card anchored only on a tab that is not open is in use, prefixed with its tab', async () => {
         const workbook = await mountWorkbook();
-        const active = anchoredComments(workbook.getAllSheets(), 's1');
+        const active = anchored(workbook, 's1');
         expect([...active.ids].sort()).toEqual(['c1', 'c2', 'c3']);
         expect([...active.titlePrefixes.entries()]).toEqual([['c3', 'Two']]);
     });
 
     test('a card on several tabs takes its prefix from the same first cell a jump goes to', async () => {
         const workbook = await mountWorkbook();
-        const onSecondTab = anchoredComments(workbook.getAllSheets(), 's2');
+        const onSecondTab = anchored(workbook, 's2');
         expect(onSecondTab.firstCells.get('c1')?.sheetId).toBe('s1');
         expect(onSecondTab.titlePrefixes.get('c1')).toBe('One');
     });
 
     test('the prefixes follow the open tab, a renamed tab and an edited cell', async () => {
         const workbook = await mountWorkbook();
-        expect(anchoredComments(workbook.getAllSheets(), 's2').titlePrefixes.get('c2')).toBe('One');
-        expect(anchoredComments(workbook.getAllSheets(), 's2').titlePrefixes.has('c3')).toBe(false);
+        expect(anchored(workbook, 's2').titlePrefixes.get('c2')).toBe('One');
+        expect(anchored(workbook, 's2').titlePrefixes.has('c3')).toBe(false);
 
-        const renamed = workbook
-            .getAllSheets()
-            .map((sheet) => (sheet.id === 's1' ? { ...sheet, name: 'First' } : sheet));
-        expect(anchoredComments(renamed, 's2').titlePrefixes.get('c2')).toBe('First');
+        await act(async () => workbook.applyOp([{ op: 'renameSheet', id: 's1', path: [], value: { name: 'First' } }]));
+        expect(anchored(workbook, 's2').titlePrefixes.get('c2')).toBe('First');
 
         await act(async () => workbook.setCellFormat(4, 4, 'commentCardIds', ['c4'], { id: 's2' }));
-        const edited = anchoredComments(workbook.getAllSheets(), 's1');
+        const edited = anchored(workbook, 's1');
         expect(edited.ids.has('c4')).toBe(true);
         expect(edited.titlePrefixes.get('c4')).toBe('Two');
     });
 
-    test('each card names its first cell, top to bottom and then left to right', async () => {
+    test('a card on several cells of a sheet names its first, top to bottom and then left to right', async () => {
         const workbook = await mountWorkbook();
         await act(async () => workbook.setCellFormat(0, 4, 'commentCardIds', ['c2'], { id: 's1' }));
-        const { firstCells } = anchoredComments(workbook.getAllSheets(), 's1');
+        const { firstCells } = anchored(workbook, 's1');
         expect(firstCells.get('c1')).toEqual({ sheetId: 's1', r: 1, c: 1 });
         expect(firstCells.get('c2')).toEqual({ sheetId: 's1', r: 0, c: 4 });
         expect(firstCells.get('c3')).toEqual({ sheetId: 's2', r: 0, c: 0 });
     });
 
-    // Dragging a tab rewrites its order and leaves the workbook's array of sheets as it was.
-    test('the first cell follows the order of the tabs, not the order of the array', async () => {
+    // The book holds a card on one cell, so the anchors are its, and a dragged tab moves no card.
+    test('the cards follow the book, whatever the order of the tabs', async () => {
         const workbook = await mountWorkbook();
-        const dragged = workbook.getAllSheets().map((sheet) => ({ ...sheet, order: sheet.id === 's1' ? 1 : 0 }));
-        const active = anchoredComments(dragged, 's1');
-        expect(active.firstCells.get('c1')).toEqual({ sheetId: 's2', r: 2, c: 2 });
-        expect(active.titlePrefixes.get('c1')).toBe('Two');
+        await act(async () => workbook.applyOp([{ op: 'replace', id: 's1', path: ['order'], value: 2 }]));
+        const active = anchored(workbook, 's2');
+        expect(
+            workbook
+                .book()
+                .sheets()
+                .map(({ id }) => id),
+        ).toEqual(['s2', 's1']);
+        expect(active.firstCells.get('c1')).toEqual({ sheetId: 's1', r: 1, c: 1 });
+        expect(active.titlePrefixes.get('c1')).toBe('One');
     });
 });
 
@@ -129,7 +137,7 @@ describe('stripCommentCard', () => {
         await act(async () => stripCommentCard(workbook, 'c1'));
         expect(idsAt(workbook, 's1', 1, 1)).toEqual(['c2']);
         expect(idsAt(workbook, 's2', 2, 2)).toEqual([]);
-        expect(anchoredComments(workbook.getAllSheets(), 's1').ids.has('c1')).toBe(false);
+        expect(anchored(workbook, 's1').ids.has('c1')).toBe(false);
 
         await act(async () => workbook.undo());
         expect(idsAt(workbook, 's1', 1, 1)).toEqual(['c1', 'c2']);

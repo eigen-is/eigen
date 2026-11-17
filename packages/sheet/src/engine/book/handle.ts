@@ -4,7 +4,8 @@
 // returns, so a screen of reads stays cheap.
 
 import type { Literal } from '@workspace/formula';
-import { numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { compareRules } from '@workspace/lib/sheets';
 import type {
     CellAttrs,
     CellContent,
@@ -12,6 +13,7 @@ import type {
     Records,
     RecordType,
     Rect,
+    Scalar,
     SheetFields,
     Span,
     ValidationRecord,
@@ -57,6 +59,18 @@ export class Sheet {
 
     public value(row: number, column: number): Literal | null {
         return this.book.engine.valueOf(this.id, row, column);
+    }
+
+    // The value a rule, a filter or a sum compares, an error as its own text.
+    public scalar(row: number, column: number): Scalar | null {
+        const value = this.value(row, column);
+        return value !== null && typeof value === 'object' ? value.text : value;
+    }
+
+    // The serial of a cell that shows a date: a number in a date format.
+    public date(row: number, column: number): number | null {
+        const value = this.value(row, column);
+        return typeof value === 'number' && isDateFormat(this.look(row, column).fa ?? 'General') ? value : null;
     }
 
     // What an input op would say to put the cell back.
@@ -164,6 +178,11 @@ export class Sheet {
         rect: Rect,
     ): readonly { id: string; rule: Readonly<Records[T]>; ranges: readonly Rect[] }[] {
         return this.book.records.rulesIn(this.id, type, rect);
+    }
+
+    // Every rule of a type with its id, first to last: the last rule over a cell wins it.
+    public rules<T extends 'conditionalFormat' | 'validation'>(type: T): readonly [string, Readonly<Records[T]>][] {
+        return [...this.records(type)].sort(([idA, a], [idB, b]) => compareRules(a.order, idA, b.order, idB));
     }
 
     public records<T extends Exclude<RecordType, 'sheet'>>(type: T): ReadonlyMap<string, Readonly<Records[T]>> {

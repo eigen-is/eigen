@@ -19,7 +19,7 @@ export function ViewMenu() {
 
     const dispatch = (fn: (ctx: Context) => void) => () => setContext(fn);
 
-    const hidden = context.sheets.filter((s) => s.hide === 1);
+    const hidden = context.book.sheets().filter(({ fields }) => fields.hide === 1);
 
     return (
         <>
@@ -57,7 +57,7 @@ export function ViewMenu() {
                                     key={sheet.id}
                                     onClick={() => setContext((draftCtx) => api.showSheet(draftCtx, sheet.id))}
                                 >
-                                    {sheet.name}
+                                    {sheet.fields.name}
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuSubContent>

@@ -74,9 +74,8 @@ export function applySheetView(ctx: Context) {
 const GEOMETRY_MAPS = ['rowlen', 'columnlen', 'rowhidden', 'colhidden', 'merge'] as const;
 const VIEW_FIELDS = ['filterRange', 'showGridLines', 'defaultRowHeight', 'defaultColWidth'] as const;
 
-// Immer gives a changed map a new identity, so a cell edit and a drag frame cost a few comparisons here. A write
-// outside sheets stays off the wire and out of the undo entry, which are built from the commit's own patches. Every
-// change of the sheets rebuilds the book, whichever sheet it was on.
+// Immer gives a changed map a new identity, so a cell edit or a drag frame costs a few comparisons here, and every
+// change of the sheets rebuilds the book. A write outside sheets stays off the wire and out of the undo entry.
 export function deriveView(base: Context, next: Context): Context {
     const withBook = next.sheets === base.sheets ? next : { ...next, book: bookOf(next.sheets) };
     if (withBook.currentSheetId !== base.currentSheetId) return withBook;

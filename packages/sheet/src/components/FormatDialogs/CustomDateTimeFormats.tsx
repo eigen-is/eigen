@@ -72,8 +72,7 @@ function TokenChip({
 }
 
 export function CustomDateTimeFormats() {
-    const anchor = useAnchorCell();
-    const anchorFa = anchor?.ct?.fa;
+    const anchorFa = useAnchorCell()?.look.fa;
     const [segments, setSegments] = useState<FormatSegment[]>(() =>
         tokenizePattern(anchorFa && is_date(anchorFa) ? anchorFa : 'dd/MM/yyyy'),
     );

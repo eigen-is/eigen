@@ -15,7 +15,6 @@
     "packages/lib/src/core/mail/hooks/use-emails.ts": 1,
     "packages/lib/src/core/search/pagefind.ts": 1,
     "packages/lib/src/sheets/snapshot-codec.ts": 4,
-    "packages/sheet/src/components/ContextMenu/FilterMenu.tsx": 1,
     "packages/sheet/src/components/SheetOverlay/FormulaHint/index.tsx": 1,
     "packages/sheet/src/engine/parser/evaluate-by-operator/operator/formula-function.ts": 1,
     "packages/ui/src/components/collab/use-awareness-peers.ts": 1,
@@ -36,7 +35,7 @@
     "packages/ui/src/lib/eigenAppRouter.tsx": 1
   },
   "interface-decls": 1,
-  "biome-ignore": 31,
+  "biome-ignore": 30,
   "jsdoc-blocks": 0,
   "raw-colors": 0,
   "unused-primitive-types": 0

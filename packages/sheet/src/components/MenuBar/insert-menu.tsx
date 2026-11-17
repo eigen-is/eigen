@@ -28,7 +28,6 @@ import { useDialog } from '../../hooks/useDialog';
 import {
     addSheet,
     autoSelectionFormula,
-    getFlowdata,
     handleLink,
     insertChartFromSelection,
     insertCheckbox,
@@ -56,8 +55,7 @@ export function InsertMenu() {
     const last = context.selections?.at(-1);
     const commentRow = last?.row_focus ?? last?.row[0] ?? 0;
     const commentCol = last?.column_focus ?? last?.column[0] ?? 0;
-    const commentCell = getFlowdata(context)?.[commentRow]?.[commentCol];
-    const hasComment = (commentCell?.commentCardIds?.length ?? 0) > 0;
+    const hasComment = (context.book.sheet(context.currentSheetId)?.comments(commentRow, commentCol).length ?? 0) > 0;
 
     const insertHandler = (type: 'row' | 'column', direction: 'lefttop' | 'rightbottom') => {
         const { selections, currentSheetId } = getContext();

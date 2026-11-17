@@ -27,6 +27,7 @@ const { WorkbookContext } = await import('../../../context');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { FxEditor } = await import('../../../components/FxEditor');
 const { defaultContext, FormulaCache, getFontSet } = await import('../../../state');
+const { loaded } = await import('../../state/factories/context');
 type Context = import('../../../state').Context;
 
 const refs = {
@@ -56,7 +57,7 @@ afterEach(async () => {
 
 // Opens A1 for editing in `editor` and returns its editable box.
 async function openEditor(editor: typeof InputBox | typeof FxEditor, id: string) {
-    const context: Context = {
+    const context: Context = loaded({
         ...defaultContext(refs),
         sheets: [{ id: 'id_1', name: 'sheet', order: 0, config: {}, data: [[CELL]] }],
         currentSheetId: 'id_1',
@@ -64,7 +65,7 @@ async function openEditor(editor: typeof InputBox | typeof FxEditor, id: string)
         selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
         editingCellPosition: [0, 0],
         formulaCache: new FormulaCache(),
-    };
+    });
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);

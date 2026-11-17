@@ -4,7 +4,8 @@
 // where they live.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
-import type { Sheet } from '@workspace/sheet';
+import type { Book } from '@workspace/sheet/engine';
+import { cellsOf, Workbook } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -16,8 +17,11 @@ type Props = Record<string, unknown>;
 type GridProps = {
     ref: { current: unknown };
     toolbarRightItems: ReactNode;
-    onChange: (sheets: readonly Sheet[], shown: string) => void;
-    hooks: { onCommentHover: (target: CommentHoverTarget | null) => void };
+    onChange: (book: Book, shown: string) => void;
+    hooks: {
+        onCommentHover: (target: CommentHoverTarget | null) => void;
+        getCommentInfo: (row: number, column: number) => { card: unknown } | null;
+    };
 };
 type HoverCardProps = Props & { onOpenCard: (cardId: string) => void };
 type PanelProps = { onOpenCard: (cardId: string) => void; onOpenChat: (chatName: string) => boolean };
@@ -30,6 +34,7 @@ const seen: {
 } = {};
 const opened: unknown[] = [];
 const workbook = {
+    book: () => book,
     revealSearchMatch: (cell: unknown) => opened.push(['reveal', cell]),
     focusGrid: () => opened.push(['focus grid']),
 };
@@ -158,10 +163,25 @@ const path = drivePath({ id: 'x1', mountId: 'm1', name: 'Book.eigensheet', mimeT
 
 // The card sits on the second tab, which is not the open one.
 const FIRST_CELL = { sheetId: 's2', r: 1, c: 1 };
-const tabs: Sheet[] = [
-    { id: 's1', name: 'One', order: 0, data: [[null]] },
-    { id: 's2', name: 'Two', order: 1, data: [[null], [null, { commentCardIds: ['c1'] }]] },
-];
+const tab = (id: string, name: string, order: string, comment: Record<string, { row: number; column: number }>) => ({
+    id,
+    fields: { name, order },
+    cells: [],
+    looks: [],
+    bands: [0, 0],
+    rows: [],
+    columns: [],
+    records: { comment },
+});
+const book = cellsOf(
+    new Workbook({
+        g: 0,
+        now: 0,
+        seed: 0,
+        computed: false,
+        sheets: [tab('s1', 'One', 'a0', {}), tab('s2', 'Two', 'a1', { c1: { row: 1, column: 1 } })],
+    }),
+);
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -185,7 +205,7 @@ async function renderEditor() {
     const { grid, hoverCard, toggleComments } = seen;
     if (!grid || !hoverCard || !toggleComments) throw new Error('the editor did not render');
     await act(async () => {
-        grid.onChange(tabs, 's1');
+        grid.onChange(book, 's1');
         toggleComments();
     });
     if (!seen.hoverCard || !seen.panel) throw new Error('the pane did not open');
@@ -241,4 +261,13 @@ test('on a phone, where the pane hides the grid, a row and a chat name only open
         ['open', 'c1'],
         ['open', 'c1'],
     ]);
+});
+
+// The grid asks for the card on a cell of the open tab, which the host finds in the book.
+test("the grid's comment lookup reads the open tab's cell in the book", async () => {
+    const { grid } = await renderEditor();
+    expect(grid.hooks.getCommentInfo(1, 1)).toBeNull();
+    await act(async () => grid.onChange(book, 's2'));
+    expect(seen.grid?.hooks.getCommentInfo(1, 1)?.card).toBe(cards.c1);
+    expect(seen.grid?.hooks.getCommentInfo(0, 0)).toBeNull();
 });

@@ -3,6 +3,7 @@
 // of op batches commute live beside them and are re-exported here.
 
 import { parseRgb } from '@workspace/lib/constants/colors';
+import { BORDER_LOOK_KEYS } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { isNumber, kebabCase, map } from 'es-toolkit/compat';
 import { findSheetByName } from '../../engine/a1-notation';
@@ -57,7 +58,7 @@ export function replaceHtml(template: string, values: Record<string, string | nu
     return template.replace(/\$\{(\w+)\}/g, (slot, name) => (values[name] === undefined ? slot : String(values[name])));
 }
 
-const BORDER_KEYS = new Set<string>(['bdt', 'bdb', 'bdl', 'bdr', 'bdd']);
+const BORDER_KEYS = new Set<string>(BORDER_LOOK_KEYS.map(([, key]) => key));
 
 // A whole row or column stops at the sheet's last used row or column, or writing it would ship a patch per cell. A cell
 // is used when it holds a value, a look other than a border, or a merge. A dragged range stays as selected.

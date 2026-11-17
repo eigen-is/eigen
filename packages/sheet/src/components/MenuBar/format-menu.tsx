@@ -139,7 +139,7 @@ function setCellProperty(ctx: Context, input: HTMLDivElement, attr: 'tb' | 'rt',
 function NumberFormatSubmenu() {
     const format = useFormatCells();
     const { showDialog } = useDialog();
-    const activeFa = useAnchorCell()?.ct?.fa ?? 'General';
+    const activeFa = useAnchorCell()?.look.fa ?? 'General';
 
     const customItems = [
         { text: 'Custom currency', dialog: <CustomCurrencies /> },
@@ -184,7 +184,7 @@ function NumberFormatSubmenu() {
 
 function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
     const format = useFormatCells();
-    const anchorColor = useAnchorCell()?.fc;
+    const anchorColor = useAnchorCell()?.look.fc;
 
     return (
         <DropdownMenuSub>
@@ -242,7 +242,7 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
 // The anchor cell's alignment is checked, as Docs' Format › Align and indent checks the paragraph's.
 function AlignmentSubmenu() {
     const format = useFormatCells();
-    const cell = useAnchorCell();
+    const look = useAnchorCell()?.look;
 
     return (
         <DropdownMenuSub>
@@ -251,7 +251,7 @@ function AlignmentSubmenu() {
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="sheet-mousedown-cancel">
                 <ChoiceMenuItems
-                    value={cell?.ht == null ? undefined : HORIZONTAL_ALIGNS[cell.ht]}
+                    value={look?.ht == null ? undefined : HORIZONTAL_ALIGNS[look.ht]}
                     options={HORIZONTAL_ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => ({
                         value,
                         label: (
@@ -264,7 +264,7 @@ function AlignmentSubmenu() {
                 />
                 <DropdownMenuSeparator />
                 <ChoiceMenuItems
-                    value={cell?.vt == null ? undefined : VERTICAL_ALIGNS[cell.vt]}
+                    value={look?.vt == null ? undefined : VERTICAL_ALIGNS[look.vt]}
                     options={VERTICAL_ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => ({
                         value,
                         label: (
@@ -348,7 +348,7 @@ function FontSizeSubmenu() {
 
 function FillColorItem() {
     const format = useFormatCells();
-    const fillColor = useAnchorCell()?.bg ?? '';
+    const fillColor = useAnchorCell()?.look.bg ?? '';
 
     return (
         <ColorPickerMenuItem

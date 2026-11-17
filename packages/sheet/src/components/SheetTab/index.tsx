@@ -19,7 +19,6 @@ import {
     cancelNormalSelected,
     changeSheet,
     deselectFloatingObject,
-    sheetOrder,
     updateCell,
 } from '../../state';
 import { SheetItem } from './SheetItem';
@@ -53,7 +52,7 @@ export const SheetTab: React.FC = () => {
     useEffect(() => {
         const info = calcSelectionInfo(context);
         setCalInfo((shown) => (isEqual(shown, info) ? shown : info));
-    }, [context.selections, context.sheets]);
+    }, [context.selections, context.book]);
 
     const scrollDelta = 150;
 
@@ -76,7 +75,7 @@ export const SheetTab: React.FC = () => {
         const tabCurrent = tabContainerRef.current;
         if (!tabCurrent) return;
         setIsShowScrollBtn(tabCurrent.scrollWidth - 2 > tabCurrent.clientWidth);
-    }, [context.sheets]);
+    }, [context.book]);
 
     const onAddSheetClick = useCallback(
         () =>
@@ -134,21 +133,21 @@ export const SheetTab: React.FC = () => {
                 <DropdownMenuContent side="top" align="start" collisionPadding={8}>
                     <ChoiceMenuItems
                         value={context.currentSheetId}
-                        options={context.sheets
-                            .filter((s) => s.hide !== 1)
-                            .sort((s1, s2) => sheetOrder(s1) - sheetOrder(s2))
-                            .map((singleSheet) => ({
-                                value: singleSheet.id,
+                        options={context.book
+                            .sheets()
+                            .filter(({ fields }) => fields.hide !== 1)
+                            .map(({ id, fields }) => ({
+                                value: id,
                                 label: (
                                     <>
-                                        {!!singleSheet.color && (
+                                        {!!fields.color && (
                                             <span
                                                 className="size-2.5 shrink-0 rounded-full"
-                                                style={{ backgroundColor: singleSheet.color }}
+                                                style={{ backgroundColor: fields.color }}
                                                 aria-hidden="true"
                                             />
                                         )}
-                                        {singleSheet.name}
+                                        {fields.name}
                                     </>
                                 ),
                             }))}
@@ -169,11 +168,9 @@ export const SheetTab: React.FC = () => {
                         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 bg-gradient-to-r from-muted to-transparent" />
                     )}
                     <div ref={tabContainerRef} className="flex min-w-0 flex-1 overflow-hidden">
-                        {[...context.sheets]
-                            .sort((a, b) => sheetOrder(a) - sheetOrder(b))
-                            .map((sheet) => (
-                                <SheetItem key={sheet.id} id={sheet.id} sheet={sheet} />
-                            ))}
+                        {context.book.sheets().map((sheet) => (
+                            <SheetItem key={sheet.id} id={sheet.id} sheet={sheet} />
+                        ))}
                     </div>
                     {isShowBoundary && isShowScrollBtn && (
                         <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-2 bg-gradient-to-l from-muted to-transparent" />

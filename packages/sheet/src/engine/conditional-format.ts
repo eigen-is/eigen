@@ -2,9 +2,7 @@
 // each cell's colors and data bars, the rules applied first to last by their order keys. Beside the evaluator sit the
 // range edits a row op, a move or a paste makes to an old rule, which keep a formula rule's anchor.
 
-import { isDateFormat } from '@workspace/formula/format';
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
-import { compareRules } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from './book/handle';
 import { parseCellInput } from './format';
@@ -35,7 +33,7 @@ export type ConditionalFormatFormulaEvaluator = (
 
 // A formula rule runs at every cell of its ranges up to `end`, the last row and column of the grid `evaluate` reads,
 // since Excel writes a whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
-export type CfFormulaRules = {
+type CfFormulaRules = {
     evaluate: ConditionalFormatFormulaEvaluator;
     end: { lastRow: number; lastColumn: number };
 };
@@ -75,8 +73,8 @@ type Held = { r: number; c: number; v: number | string | boolean };
 // none is blank to every rule but a formula's.
 function* valuesIn(sheet: Sheet, range: Rect): Generator<Held> {
     for (const { r, c } of sheet.values(range)) {
-        const value = sheet.value(r, c);
-        if (value !== null) yield { r, c, v: typeof value === 'object' ? value.text : value };
+        const v = sheet.scalar(r, c);
+        if (v !== null) yield { r, c, v };
     }
 }
 
@@ -86,15 +84,10 @@ function numbersIn(sheet: Sheet, ranges: readonly Rect[]): { r: number; c: numbe
     const numbers: { r: number; c: number; n: number }[] = [];
     for (const range of ranges) {
         for (const { r, c, v } of valuesIn(sheet, range)) {
-            if (typeof v === 'number' && !isDate(sheet, r, c)) numbers.push({ r, c, n: v });
+            if (typeof v === 'number' && sheet.date(r, c) === null) numbers.push({ r, c, n: v });
         }
     }
     return numbers;
-}
-
-function isDate(sheet: Sheet, r: number, c: number): boolean {
-    const { fa } = sheet.look(r, c);
-    return fa !== undefined && isDateFormat(fa);
 }
 
 function extremes(numbers: readonly { n: number }[]): { min: number; max: number } | null {
@@ -132,11 +125,7 @@ function getColorGradation(color1: string, color2: string, value1: number, value
 // Each cell's colors and data bar, keyed by `${r}_${c}`. Without `formulas` a formula rule is skipped.
 export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRules): ComputeMap {
     const computeMap: ComputeMap = {};
-    const rules = [...sheet.records('conditionalFormat')].sort(([idA, a], [idB, b]) =>
-        compareRules(a.order, idA, b.order, idB),
-    );
-
-    for (const [, rule] of rules) {
+    for (const [, rule] of sheet.rules('conditionalFormat')) {
         if (rule.type === 'dataBar') {
             const { format } = rule;
             const numbers = numbersIn(sheet, rule.ranges);
@@ -257,10 +246,9 @@ export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRule
                         dates.indexOf('-') === -1 ? [dates, dates] : dates.split('-').map((part) => part.trim());
                     const dSmall = Number(parseCellInput(first)[2]);
                     const dBig = Number(parseCellInput(last)[2]);
-                    for (const { r, c, v } of valuesIn(sheet, range)) {
-                        if (typeof v === 'number' && isDate(sheet, r, c) && v >= dSmall && v <= dBig) {
-                            applyCellStyle(computeMap, r, c, style);
-                        }
+                    for (const { r, c } of valuesIn(sheet, range)) {
+                        const date = sheet.date(r, c);
+                        if (date !== null && date >= dSmall && date <= dBig) applyCellStyle(computeMap, r, c, style);
                     }
                 } else if (conditionName === 'duplicateValue') {
                     const seen = new Map<string, { r: number; c: number }[]>();

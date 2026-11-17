@@ -10,8 +10,8 @@ import { useAnchorCell } from './useAnchorCell';
 
 export function CustomNumberFormats() {
     const anchor = useAnchorCell();
-    const anchorFa = anchor?.ct?.fa;
-    const sampleValue = typeof anchor?.v === 'number' ? anchor.v : 1234.56;
+    const anchorFa = anchor?.look.fa;
+    const sampleValue = typeof anchor?.value === 'number' ? anchor.value : 1234.56;
     const [pattern, setPattern] = useState(
         anchorFa && anchorFa !== 'General' && anchorFa !== '@' ? anchorFa : '#,##0.00',
     );

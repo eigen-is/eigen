@@ -14,11 +14,9 @@ export { cellsOf } from './book/handle';
 export { bookContentOf } from './book/old-sheets';
 export { Workbook } from './book/workbook';
 export { createArrayResolver } from './cell-resolver';
-export type { SheetChartReads } from './chart-data';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';
 export type {
     CellFormatStyle,
-    CfFormulaRules,
     ComputeMap,
     ConditionalFormatFormulaEvaluator,
     DataBar,

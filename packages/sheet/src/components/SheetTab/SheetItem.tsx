@@ -14,9 +14,10 @@ import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
+import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog } from '../../hooks/useDialog';
-import type { Sheet } from '../../state';
+import type { Sheet as OldSheet } from '../../state';
 import {
     api,
     cancelNormalSelected,
@@ -111,8 +112,8 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
             if (context.allowEdit === false) return;
             const draggingId = e.dataTransfer.getData('sheetId');
             setContext((draftCtx) => {
-                let draggingSheet: Sheet | undefined;
-                let droppingSheet: Sheet | undefined;
+                let draggingSheet: OldSheet | undefined;
+                let droppingSheet: OldSheet | undefined;
                 const sorted = [...draftCtx.sheets].sort((a, b) => sheetOrder(a) - sheetOrder(b));
                 for (const [i, f] of sorted.entries()) {
                     f.order = i;
@@ -181,7 +182,7 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                 <>
                     <ColorPickerMenuItem
                         label="Change color"
-                        value={sheet.color ?? ''}
+                        value={sheet.fields.color ?? ''}
                         resetLabel="Reset color"
                         contentClassName="sheet-mousedown-cancel"
                         onChange={(color) => {
@@ -212,7 +213,7 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                             showNotice(refusal);
                             return;
                         }
-                        showNotice(`Delete the sheet "${sheet.name}"?`, 'yesno', () => {
+                        showNotice(`Delete the sheet "${sheet.fields.name}"?`, 'yesno', () => {
                             setContext((ctx) => deleteSheet(ctx, id), { deleteSheetOp: { id } });
                         });
                     }}
@@ -278,7 +279,7 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                         ? 'bg-background text-foreground'
                         : 'text-muted-foreground hover:bg-background hover:text-foreground'),
                 dragOver && 'border-l-2 border-primary',
-                sheet.hide === 1 && 'hidden',
+                sheet.fields.hide === 1 && 'hidden',
             )}
             onClick={selectSheet}
             onKeyDown={onRootKeyDown}
@@ -308,7 +309,7 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                 ref={editable}
                 style={dragOver ? { pointerEvents: 'none' } : undefined}
             >
-                {sheet.name}
+                {sheet.fields.name}
             </span>
             {context.allowEdit && !isDropPlaceholder && (
                 <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -337,10 +338,10 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                     </DropdownMenuContent>
                 </DropdownMenu>
             )}
-            {!!sheet.color && (
+            {!!sheet.fields.color && (
                 <span
                     className="absolute inset-x-0 bottom-0 h-1"
-                    style={{ backgroundColor: sheet.color }}
+                    style={{ backgroundColor: sheet.fields.color }}
                     aria-hidden="true"
                 />
             )}

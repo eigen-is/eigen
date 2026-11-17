@@ -1,4 +1,9 @@
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
+// The right-side panel for the selected image or chart, in the canvas panel's order: X/Y/W/H/° and Keep aspect ratio
+// (the checkbox the corner grips follow), a chart's own sections, then Arrange. It shows the record the workbook hands
+// the editor, and every edit is one op through the workbook's writers. Delete is the menu's and the keyboard's, as on a
+// canvas, and a viewer gets a disabled read-out.
+
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { ZOp } from '@workspace/lib/vector';
 import type { BeginGesture, PropertyHistory, TransformFields } from '@workspace/ui/components/properties-panel';
 import {
@@ -12,7 +17,7 @@ import {
 import type { ReactNode } from 'react';
 
 type FloatingObjectPanelProps = {
-    item: SheetFloatingItem;
+    item: FloatingRecordItem;
     canWrite: boolean;
     aspectLocked: boolean;
     onAspectLockChange: (locked: boolean) => void;
@@ -26,9 +31,6 @@ type FloatingObjectPanelProps = {
     children?: ReactNode;
 };
 
-// Right-side panel for the selected image or chart, in the canvas panel's order: X/Y/W/H/° and Keep aspect
-// ratio (the checkbox the corner grips follow), a chart's own sections, then Arrange. Delete is the menu's and the
-// keyboard's, as on a canvas. Every edit is one op through the workbook's writers. A viewer gets a disabled read-out.
 export function FloatingObjectPanel({
     item: { kind, object },
     canWrite,

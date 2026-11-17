@@ -35,7 +35,6 @@ import {
     clearSelectedContents,
     createFilter,
     flushPendingCopy,
-    getFlowdata,
     handleContextMenu,
     handleCopy,
     handleCut,
@@ -269,8 +268,7 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const last = context.selections?.[context.selections.length - 1];
     const row = last ? (last.row_focus ?? last.row[0]) : 0;
     const col = last ? (last.column_focus ?? last.column[0]) : 0;
-    const cell = getFlowdata(context)?.[row]?.[col];
-    const hasComment = (cell?.commentCardIds?.length ?? 0) > 0;
+    const hasComment = (context.book.sheet(context.currentSheetId)?.comments(row, col).length ?? 0) > 0;
     const info = hasComment ? getCommentInfo?.(row, col) : null;
 
     if (!commentLifecycle) return null;

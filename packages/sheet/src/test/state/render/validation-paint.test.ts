@@ -185,12 +185,14 @@ describe('the painter and a tick box with its own values', () => {
         expect(ticked.map(({ args }) => args[1])).toEqual([5]);
     });
 
-    test("the cell's own alignment moves the box to that side", () => {
+    test("the cell's own alignment moves the box to that side, and a code of none of the three centres it", () => {
         const calls = paint([
             { v: 'Yes', m: 'Yes', ht: 1 },
             { v: 'No', m: 'No', ht: 2 },
+            { v: 'No', m: 'No', ht: 7 },
+            { ht: 7 },
         ]);
-        expect(boxesAt(calls).map(([x]) => x)).toEqual([76.5, 134.5]);
+        expect(boxesAt(calls).map(([x]) => x)).toEqual([76.5, 134.5, 105.5, 105.5]);
         expect(texts(calls)).toEqual([]);
     });
 
@@ -211,9 +213,10 @@ describe('the painter and a tick box with its own values', () => {
             { v: 'Yes', m: 'Yes' },
             { v: 'No', m: 'No', ht: 1, vt: 1 },
             { v: 'Yes', m: 'Yes', ht: 2, vt: 2 },
+            { v: 'No', m: 'No', ht: 7 },
         ]);
         const boxes = tickBoxes(paintSheet(ctx, SHEET_ROW_HEADER_WIDTH, SHEET_COLUMN_HEADER_HEIGHT));
-        expect(boxes).toHaveLength(3);
+        expect(boxes).toHaveLength(4);
         const pressed = (x: number, y: number) =>
             cellGlyphAt(ctx, x - (SHEET_ROW_HEADER_WIDTH - 1.5), y - (SHEET_COLUMN_HEADER_HEIGHT - 1.5)) === 'checkbox';
         for (const { args } of boxes) {
@@ -231,5 +234,29 @@ describe('the painter and a tick box with its own values', () => {
             }
             expect(wrong).toEqual([]);
         }
+    });
+});
+
+// A list rule checks the text a cell shows, so a number under a format matches the item that reads as it shows.
+describe('the painter and a list rule', () => {
+    test('marks a cell whose shown text is no item of the list, and only that one', () => {
+        const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: '1.00,2.00', value2: '' };
+        const ctx = contextFactory({
+            visibledatarow: [ROW_HEIGHT, 2 * ROW_HEIGHT],
+            visibledatacolumn: [74, 148, 222],
+            devicePixelRatio: 1,
+        }) as Context;
+        ctx.book = bookOf(ctx, LIST, [[0, 1, 1, 1]], { cells: { B1: 1, B2: 3 }, looks: [['B1:B2', { fa: '0.00' }]] });
+        const canvas = recordingCanvas();
+        new Canvas(canvas.element, ctx).drawMain({
+            scrollWidth: 0,
+            scrollHeight: 0,
+            drawWidth: 222,
+            drawHeight: 2 * ROW_HEIGHT - 1,
+            offsetLeft: 0,
+            offsetTop: 0,
+        });
+        const marks = canvas.calls.filter((call) => call.name === 'fill' && call.fillStyle === INDICATOR_RED);
+        expect(marks).toHaveLength(1);
     });
 });
