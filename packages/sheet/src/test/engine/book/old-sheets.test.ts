@@ -262,19 +262,46 @@ describe('engine/book/old-sheets', () => {
             id,
             name: id,
             order,
-            data: [
-                [
-                    { v: 1, commentCardIds: ['card'] },
-                    { v: 2, commentCardIds: ['card'] },
-                ],
-            ],
+            data: [[{ v: 1 }]],
             conditionalFormats: { 'format-1': rule },
         }));
         const book = cellsOf(new Workbook(bookContentOf(sheets)));
         expect([...(book.sheet('a')?.records('conditionalFormat').keys() ?? [])]).toEqual(['format-1']);
         expect([...(book.sheet('b')?.records('conditionalFormat').keys() ?? [])]).toEqual(['b/format-1']);
-        expect([book.sheet('a')?.comments(0, 0), book.sheet('a')?.comments(0, 1)]).toEqual([['card'], ['a/0_1/card']]);
-        expect(book.sheet('b')?.comments(0, 0)).toEqual(['b/0_0/card']);
+    });
+
+    // An old paste leaves a card on every cell it carried. A comment is one record on one cell, as after the switch.
+    test('a card on several cells is one comment, on its first cell by sheet id, row and column', () => {
+        const card = crypto.randomUUID();
+        const other = crypto.randomUUID();
+        const sheets: Sheet[] = [
+            { id: 'b', name: 'B', order: 0, data: [[{ v: 1, commentCardIds: [card, other] }]] },
+            {
+                id: 'a',
+                name: 'A',
+                order: 1,
+                data: [
+                    [null, { v: 2, commentCardIds: [card, card] }],
+                    [{ v: 3, commentCardIds: [other, card] }, null],
+                ],
+            },
+        ];
+        const content = bookContentOf(sheets);
+        const book = cellsOf(new Workbook(content));
+        const a = book.sheet('a');
+        expect([...(a?.records('comment') ?? [])]).toEqual([
+            [card, { row: 0, column: 1 }],
+            [other, { row: 1, column: 0 }],
+        ]);
+        expect([a?.comments(0, 1), a?.comments(1, 0), book.sheet('b')?.comments(0, 0)]).toEqual([[card], [other], []]);
+        const found = differences(sheets, book, content.sheets);
+        expect(found.filter(({ allowed }) => !allowed)).toEqual([]);
+        expect(found.map(({ sheet, at, allowed }) => [sheet, at, allowed])).toEqual([
+            ['b', '0,0', 'a card on several cells: only its first cell'],
+            ['b', '', 'a card on several cells: only its first cell'],
+            ['a', '1,0', 'a card on several cells: only its first cell'],
+            ['a', '', 'a card on several cells: only its first cell'],
+        ]);
     });
 
     test('an image or a chart is the old object itself, and an entry a peer stored as no object is none', () => {

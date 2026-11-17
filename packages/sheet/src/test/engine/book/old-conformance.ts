@@ -39,6 +39,10 @@ const DISPLAY_CLASSES: readonly [string, (cell: Cell, shown: string) => boolean]
     ['no m', (cell) => typeof cell.v === 'number' && cell.m === undefined],
 ];
 
+// A card an old paste left on several cells is one comment, on the first of them by sheet id, row and column: a
+// comment is its own record on one cell, so the switch shows the others without it.
+const SEVERAL_CELLS = 'a card on several cells: only its first cell';
+
 function textSection(format: string | undefined): boolean {
     return format !== undefined && (format.includes('@') || format.split(';').length > 3);
 }
@@ -56,6 +60,15 @@ export function differences(
     for (const sheet of content ?? []) {
         const parts = refusedParts(sheet);
         if (parts.length > 0) found.push(at(sheet.id, '', 'guard', [], parts));
+    }
+    const firstCell = new Map<string, string>();
+    for (const old of sheets.toSorted((a, b) => (a.id < b.id ? -1 : 1))) {
+        for (const [r, row] of (old.data ?? []).entries()) {
+            for (const [c, cell] of (row ?? []).entries()) {
+                for (const card of cell?.commentCardIds ?? [])
+                    if (!firstCell.has(card)) firstCell.set(card, `${old.id} ${r},${c}`);
+            }
+        }
     }
     const names = sheetFinder(sheets);
     const nameOf = (id: string) => sheets.find((sheet) => sheet.id === id)?.name;
@@ -92,8 +105,10 @@ export function differences(
                 const inside = r < data.length && c < (data[0]?.length ?? 0);
                 const sides = inside ? config.borderInfo?.[`${r}_${c}`] : undefined;
                 differ(place, 'look', lookOf(cell, sides), canonical(sheet.look(r, c)));
-                const cards = sheet.comments(r, c).map(unscoped(old.id, differ, `${r}_${c}/`));
-                differ(place, 'comments', [...new Set(cell?.commentCardIds ?? [])].sort(), cards.sort());
+                const cards = [...new Set(cell?.commentCardIds ?? [])].sort();
+                const first = cards.filter((card) => firstCell.get(card) === `${old.id} ${place}`);
+                const read = sheet.comments(r, c).toSorted();
+                differ(place, 'comments', cards, read, same(first, read) ? SEVERAL_CELLS : undefined);
                 differ(place, 'merge', mergeAt(old, r, c), sheet.merge(r, c));
                 differ(place, 'validation', validationAt(old, r, c), sheet.validation(r, c)?.rule);
             }
@@ -116,7 +131,7 @@ export function differences(
             const line = lineOf(config.columnlen?.[c], config.customWidth?.[c], config.colhidden?.[c]);
             differ(`column ${c}`, 'column', line, { ...sheet.column(c) });
         }
-        recordsDiffer(old, sheet, differ);
+        recordsDiffer(old, sheet, differ, firstCell);
     }
     return found;
 }
@@ -181,18 +196,18 @@ function fieldsDiffer(old: ShiftedSheet, sheet: BookSheet, differ: Differ): void
     );
 }
 
-// An id another sheet holds for its type is scoped by the sheet, and for a comment by its cell too: the id read
-// without its scope, the scoping listed as allowed.
-function unscoped(sheet: string, differ: Differ, cell = ''): (id: string) => string {
+// An id another sheet holds for its type is scoped by the sheet: the id read without its scope, the scoping listed as
+// allowed.
+function unscoped(sheet: string, differ: Differ): (id: string) => string {
     return (id) => {
-        const scope = `${sheet}/${cell}`;
+        const scope = `${sheet}/`;
         if (!id.startsWith(scope)) return id;
         differ(id, 'id', 'unscoped', 'scoped', 'id scoped by its sheet');
         return id.slice(scope.length);
     };
 }
 
-function recordsDiffer(old: ShiftedSheet, sheet: BookSheet, differ: Differ): void {
+function recordsDiffer(old: ShiftedSheet, sheet: BookSheet, differ: Differ, firstCell: Map<string, string>): void {
     const own = unscoped(old.id, differ);
     const merges = Object.values(old.config?.merge ?? {}).map(
         ({ r, c, rs, cs }): Rect => [r, c, r + rs - 1, c + cs - 1],
@@ -224,14 +239,12 @@ function recordsDiffer(old: ShiftedSheet, sheet: BookSheet, differ: Differ): voi
     }));
     differ('', 'filterColumns', sorted(columns), sorted(read));
     const comments = (old.data ?? []).flatMap((row, r) =>
-        (row ?? []).flatMap((cell, c) => [...new Set(cell?.commentCardIds ?? [])].map((id) => [id, r, c])),
+        (row ?? []).flatMap((cell, c) => [...new Set(cell?.commentCardIds ?? [])].map((id) => [id, r, c] as const)),
     );
-    const readComments = [...sheet.records('comment')].map(([id, { row, column }]) => [
-        unscoped(old.id, () => {}, `${row}_${column}/`)(id),
-        row,
-        column,
-    ]);
-    differ('', 'commentRecords', sorted(comments), sorted(readComments));
+    const first = comments.filter(([id, r, c]) => firstCell.get(id) === `${old.id} ${r},${c}`);
+    const readComments = sorted([...sheet.records('comment')].map(([id, { row, column }]) => [id, row, column]));
+    const several = same(sorted(first), readComments) ? SEVERAL_CELLS : undefined;
+    differ('', 'commentRecords', sorted(comments), readComments, several);
     const formats = orderedRules(old.conditionalFormats).map(([id, rule]) => [
         id,
         {
@@ -370,6 +383,10 @@ function canonical<T>(value: T): T {
                 : held,
         ),
     );
+}
+
+function same(a: unknown, b: unknown): boolean {
+    return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function sorted<T>(list: readonly T[]): T[] {

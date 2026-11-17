@@ -28,6 +28,22 @@ import { valueIsError } from '../validation';
 // The old state's sheets, in any order: the book lists them by their `order`, ties in the order given.
 export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
     const findSheet = sheetFinder(sheets);
+    // A comment is one record on one cell, so a card an old paste left on several cells sits on the first of them, by
+    // sheet id, row and column.
+    const comments = new Map<string, Record<string, Records['comment']>>();
+    const placed = new Set<string>();
+    for (const sheet of sheets.toSorted((a, b) => (a.id < b.id ? -1 : 1))) {
+        const own: Record<string, Records['comment']> = {};
+        comments.set(sheet.id, own);
+        for (const [row, cells] of (sheet.data ?? []).entries()) {
+            for (const [column, cell] of cells.entries()) {
+                for (const card of cell?.commentCardIds ?? []) {
+                    if (!placed.has(card)) own[card] = { row, column };
+                    placed.add(card);
+                }
+            }
+        }
+    }
     // An id names one record of its type in the whole book, where the old state keeps ids per sheet. A type's name
     // holds no space, so the first one ends it.
     const used = new Set<string>();
@@ -57,7 +73,6 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             const looks: CellAttrs[] = [];
             const lookIds = new Map<string, number>();
             const bands: number[] = [];
-            const comments: Record<string, Records['comment']> = {};
             for (let column = 0; column < columnCount; column += 1) {
                 const runs: number[] = [];
                 let last = 0;
@@ -75,9 +90,6 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     if (!cell) continue;
                     const record = recordOf(cell, row, column, findSheet);
                     if (record) cells.push([row, column, record]);
-                    for (const card of new Set(cell.commentCardIds)) {
-                        comments[unique('comment', card, `${sheet.id}/${row}_${column}`)] = { row, column };
-                    }
                 }
                 if (last !== 0) runs.push(rowCount, 0);
                 bands.push(column, runs.length / 2, ...runs);
@@ -159,7 +171,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     merge,
                     filter,
                     filterColumn,
-                    comment: comments,
+                    comment: comments.get(sheet.id),
                     conditionalFormat,
                     validation,
                     image,
