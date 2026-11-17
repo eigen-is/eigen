@@ -15,7 +15,7 @@ import {
     writeEigenClipboard,
 } from '@workspace/lib/clipboard';
 import { useMediaResolver } from '@workspace/lib/drive';
-import type { SheetChart, SheetFloatingItem, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem, SheetChart, SheetImage } from '@workspace/lib/sheets';
 import type {
     EigenClipboardChartItem,
     EigenClipboardData,
@@ -29,17 +29,9 @@ import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, us
 import type { SetContextOptions } from '../../context';
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
+import type { Book } from '../../engine/book/handle';
 import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
-import type {
-    ChartPanelState,
-    Context,
-    GlobalCache,
-    Hooks,
-    Op,
-    RefValues,
-    Settings,
-    Sheet as SheetType,
-} from '../../state';
+import type { ChartPanelState, Context, GlobalCache, Hooks, Op, RefValues, Settings } from '../../state';
 import {
     applySheetView,
     bookOf,
@@ -79,8 +71,8 @@ enablePatches();
 export type WorkbookInstance = ReturnType<typeof generateAPIs>;
 
 type AdditionalProps = {
-    // The sheets after each change, with the sheet the tab shows.
-    onChange?: (data: SheetType[], currentSheetId: string) => void;
+    // The book after each change, with the sheet the tab shows.
+    onChange?: (book: Book, currentSheetId: string) => void;
     onOp?: (op: Op[]) => void;
     toolbarLeftItems?: React.ReactNode;
     toolbarRightItems?: React.ReactNode;
@@ -106,8 +98,8 @@ function buildCellRangeClipboardItem(ctx: Context, text: string): EigenClipboard
     });
 }
 
-// The image or chart the person selected on the current sheet. It is read from ctx.sheets, not from the editable
-// current sheet, so a viewer's panel and copy see it too.
+// The image or chart the person selected on the current sheet, as the old state holds it, for the chart panel and the
+// copy. It is read from ctx.sheets, not from the editable current sheet, so a viewer's panel and copy see it too.
 function activeFloating(ctx: Context): { image?: SheetImage; chart?: SheetChart } {
     const sheet = ctx.sheets.find(({ id }) => id === ctx.currentSheetId);
     const { activeObject } = ctx;
@@ -291,17 +283,25 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         }, [context.currentSheetId, context.selections]);
 
         // Tells the app which image or chart is selected, for its properties panel. The item is memoized on the record,
-        // whose reference immer keeps while it is unchanged, so the app's setState bails out when nothing moved.
-        const { image: activeImage, chart: activeChart } = activeFloating(context);
-        const activeItem = useMemo((): SheetFloatingItem | null => {
-            if (activeImage) return { kind: 'image', object: activeImage };
-            if (activeChart) return { kind: 'chart', object: activeChart };
+        // which keeps its reference while it is unchanged, so the app's setState bails out when nothing moved.
+        const { activeObject } = context;
+        const shownSheet = context.book.sheet(context.currentSheetId);
+        const imageRecord =
+            activeObject?.kind === 'image' ? shownSheet?.records('image').get(activeObject.id) : undefined;
+        const chartRecord =
+            activeObject?.kind === 'chart' ? shownSheet?.records('chart').get(activeObject.id) : undefined;
+        const activeId = activeObject?.id;
+        const activeItem = useMemo((): FloatingRecordItem | null => {
+            if (activeId === undefined) return null;
+            if (imageRecord) return { kind: 'image', id: activeId, object: imageRecord };
+            if (chartRecord) return { kind: 'chart', id: activeId, object: chartRecord };
             return null;
-        }, [activeImage, activeChart]);
+        }, [activeId, imageRecord, chartRecord]);
         useEffect(() => {
             hooksRef.current.onActiveObjectChange?.(activeItem);
         }, [activeItem]);
 
+        const { chart: activeChart } = activeFloating(context);
         // Rebuilt on every sheet change while a chart is selected: a renamed sheet renames its data range,
         // and an edited cell its slices. Memoized, so the app's setState bails out when nothing changed.
         const chartPanel = useMemo((): ChartPanelState | null => {
@@ -412,10 +412,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         );
 
         useEffect(() => {
-            if (context.sheets.length > 0) {
-                onChange?.(context.sheets, context.currentSheetId);
+            if (context.book.sheets().length > 0) {
+                onChange?.(context.book, context.currentSheetId);
             }
-        }, [context.sheets, context.currentSheetId, onChange]);
+        }, [context.book, context.currentSheetId, onChange]);
 
         const onKeyDown = useCallback(
             (e: React.KeyboardEvent<HTMLDivElement>) => {

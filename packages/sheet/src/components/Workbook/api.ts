@@ -1,13 +1,14 @@
-// The Workbook's imperative API, what a host app calls through the Workbook's ref: a peer's ops and a replay of the op
-// log, undo and redo, the floating images and charts, search and replace. Its writes run as recipes on the workbook's
-// context, as the editor's own edits do. A write applies at its call, so a read right after it, such as getFlowdata,
-// sees it.
+// The Workbook's imperative API, what a host app calls through the Workbook's ref: the book it reads, a peer's ops and a
+// replay of the op log, undo and redo, the floating images and charts, search and replace. Its writes run as recipes on
+// the workbook's context, as the editor's own edits do. A write applies at its call, so a read of the book right after
+// it sees it.
 
 import type { CellRangeRef, ChartLook, ChartSpec, ChartSpecChange } from '@workspace/lib/types/chart';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import type { Box, ZOp } from '@workspace/lib/vector';
 import { current } from 'immer';
 import type { SetContextOptions } from '../../context';
+import type { Book } from '../../engine/book/handle';
 import type { ChartRangeRefusal } from '../../engine/chart-range';
 import { setUpChartRange } from '../../engine/chart-range';
 import { isRowColOp } from '../../engine/replay-ops';
@@ -156,6 +157,9 @@ export function generateAPIs(
             value: Cell[K],
             options: api.SheetLookup = {},
         ) => setContext((draftCtx) => api.setCellFormat(draftCtx, row, column, attr, value, options)),
+
+        // The workbook as it is now. A write makes a new book, so a read after one asks again.
+        book: (): Book => getContext().book,
 
         getAllSheets: () => getContext().sheets,
 

@@ -14,7 +14,6 @@ import './index.css';
 import { debounce } from 'es-toolkit/compat';
 import type { SetContextOptions } from '../../context';
 import { WorkbookContext } from '../../context';
-import { cellDisplay } from '../../engine/format';
 import { useDialog } from '../../hooks/useDialog';
 import type { Context, GlobalCache } from '../../state';
 import {
@@ -23,10 +22,7 @@ import {
     freezeOf,
     getCellHyperlink,
     getCellRowColumn,
-    getFlowdata,
     getRangetxt,
-    getSheetConfig,
-    getSheetIndex,
     handleCellAreaDoubleClick,
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
@@ -246,11 +242,9 @@ export const SheetOverlay: React.FC = () => {
         const valueStr = bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS.toString();
         const value = parseInt(valueStr, 10);
         if (Number.isNaN(value) || value < 1) return;
-        const data = getFlowdata(ctx);
-        if (!data) return;
         const insertRowColOp: SetContextOptions['insertRowColOp'] = {
             type: 'row',
-            index: data.length - 1,
+            index: ctx.visibledatarow.length - 1,
             count: value,
             direction: 'rightbottom',
             id: ctx.currentSheetId,
@@ -309,14 +303,14 @@ export const SheetOverlay: React.FC = () => {
         };
     }, [onMouseUp]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: range text recomputed on selection/sheet changes; the sheet's merge config is read but stable per sheet
+    // biome-ignore lint/correctness/useExhaustiveDependencies: range text recomputed on selection/sheet changes; a merge changes the book
     const rangeText = useMemo(() => {
         const lastSelection = context.selections?.at(-1);
         if (!(lastSelection && lastSelection.row_focus != null && lastSelection.column_focus != null)) return '';
         const rf = lastSelection.row_focus;
         const cf = lastSelection.column_focus;
-        const merge = getSheetConfig(context)?.merge;
-        if (merge != null && `${rf}_${cf}` in merge) {
+        const merge = context.book.sheet(context.currentSheetId)?.merge(rf, cf);
+        if (merge?.[0] === rf && merge[1] === cf) {
             return getRangetxt(context, context.currentSheetId, {
                 column: [cf, cf],
                 row: [rf, rf],
@@ -326,23 +320,15 @@ export const SheetOverlay: React.FC = () => {
         const rawRangeTxt = getRangetxt(context, context.currentSheetId, lastSelection);
         // "A1:BB100" becomes "A. 1: BB. 100", which a screen reader reads better.
         return rawRangeTxt.replace(/([A-Z]+)(\d+)/g, '$1. $2');
-    }, [context.currentSheetId, context.selections]);
-
-    const cellValue = () => {
-        const selection = context.selections?.at(-1);
-        const sheetIndex = getSheetIndex(context, context.currentSheetId);
-        if (!selection || sheetIndex == null) return '';
-        const cell = context.sheets[sheetIndex].data?.[selection.row_focus ?? 0]?.[selection.column_focus ?? 0];
-        return cellDisplay(cell) ?? '';
-    };
-
-    const computedCellValue = cellValue();
+    }, [context.book, context.currentSheetId, context.selections]);
 
     // One overlay region per frozen pane. Passive visuals render into every region, and its clip shows its portion.
     // A stateful singleton renders into the one region that holds its anchor cell.
     const freeze = freezeOf(context);
     const regions = computeOverlayRegions(freeze, context.cellmainWidth, context.cellmainHeight);
     const lastSel = context.selections?.at(-1);
+    const shown = context.book.sheet(context.currentSheetId);
+    const computedCellValue = lastSel && shown ? shown.display(lastSel.row_focus ?? 0, lastSel.column_focus ?? 0) : '';
     const focusRegion = overlayRegionForCell(regions, freeze, lastSel?.row_focus ?? 0, lastSel?.column_focus ?? 0);
     const linkRegion = context.linkCard
         ? overlayRegionForCell(regions, freeze, context.linkCard.r, context.linkCard.c)
@@ -352,7 +338,7 @@ export const SheetOverlay: React.FC = () => {
     useEffect(() => {
         if (context.sheetFocused) {
             setLastRangeText(String(rangeText));
-            setLastCellValue(String(cellValue()));
+            setLastCellValue(computedCellValue);
         }
     }, [context.sheetFocused]);
 

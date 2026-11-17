@@ -14,7 +14,6 @@ import {
     cancelNormalSelected,
     caretTakesRange,
     forgetEditorSelection,
-    getFlowdata,
     getStyleByCell,
     handleBold,
     handleFormulaInput,
@@ -52,13 +51,13 @@ export const InputBox: React.FC = () => {
     const focusColumn = selection?.column_focus;
     const preText = useRef('');
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: cell-style memo keyed on sheet/file/cellUpdate; reads helpers off `context` directly
+    // biome-ignore lint/correctness/useExhaustiveDependencies: cell-style memo keyed on the book and the open cell; reads helpers off `context` directly
     const inputBoxStyle = useMemo(() => {
         if (focusRow != null && focusColumn != null && context.editingCellPosition.length > 0) {
             return getStyleByCell(context, focusRow, focusColumn);
         }
         return {};
-    }, [context.sheets, context.currentSheetId, context.editingCellPosition, selection]);
+    }, [context.book, context.currentSheetId, context.editingCellPosition, selection]);
 
     // Here and not in cancelNormalSelected, because a peer's batch that fails rolls its close back, and the typed text
     // must survive that. A layout effect, so it can't run after the write of the next opener.
@@ -87,18 +86,21 @@ export const InputBox: React.FC = () => {
     // Text typed where a format left a pending style, or over a styled selection, is inserted in its style,
     // so the browser's own insert is replaced by one that goes through the same input event.
     const [editingRow, editingColumn] = context.editingCellPosition;
-    const editingCell = getFlowdata(context)?.[editingRow]?.[editingColumn];
+    const editingLook =
+        context.editingCellPosition.length > 0
+            ? context.book.sheet(context.currentSheetId)?.look(editingRow, editingColumn)
+            : undefined;
     useEffect(() => {
         const input = inputRef.current;
         if (!input) return;
         const typeStyled = (e: InputEvent) => {
-            if (e.inputType !== 'insertText' || !e.data || !typeStyledText(input, editingCell, e.data)) return;
+            if (e.inputType !== 'insertText' || !e.data || !typeStyledText(input, editingLook, e.data)) return;
             e.preventDefault();
             input.dispatchEvent(new Event('input', { bubbles: true }));
         };
         input.addEventListener('beforeinput', typeStyled);
         return () => input.removeEventListener('beforeinput', typeStyled);
-    }, [editingCell]);
+    }, [editingLook]);
 
     const [inputFocused, setInputFocused] = useState(false);
     const formulaAutocomplete = useFormulaAutocomplete({ targetRef: inputRef, enabled: inputFocused });
@@ -152,7 +154,7 @@ export const InputBox: React.FC = () => {
 
     const onChange = useCallback(
         (__: unknown, isBlur?: boolean) => {
-            if (inputRef.current) loadCellFont(editingCell, inputRef.current.innerText);
+            if (inputRef.current) loadCellFont(editingLook, inputRef.current.innerText);
             const e = lastKeyDownEventRef.current;
             if (!e?.keyCode || !typesIntoEditor(e)) return;
 
@@ -172,7 +174,7 @@ export const InputBox: React.FC = () => {
                 handleFormulaInput(draftCtx, refs.fxInput.current, input, e.keyCode, preText.current);
             });
         },
-        [editingCell, refs.cellInput, refs.fxInput, setContext],
+        [editingLook, refs.cellInput, refs.fxInput, setContext],
     );
 
     // A paste into the open editor is its plain text, as in Google Sheets: it types as typed text would,
@@ -183,10 +185,10 @@ export const InputBox: React.FC = () => {
             const input = inputRef.current;
             if (context.editingCellPosition.length === 0 || !input) return;
             const text = e.clipboardData.getData('text/plain');
-            if (typeStyledText(input, editingCell, text)) input.dispatchEvent(new Event('input', { bubbles: true }));
+            if (typeStyledText(input, editingLook, text)) input.dispatchEvent(new Event('input', { bubbles: true }));
             else document.execCommand('insertText', false, text);
         },
-        [context.editingCellPosition, editingCell],
+        [context.editingCellPosition, editingLook],
     );
 
     return (

@@ -2,7 +2,7 @@
 // hooks it calls back on a selection, a comment or a chart.
 
 import type { useCommentLifecycle } from '@workspace/lib/comments';
-import type { Sheet as LibSheet, SheetChart, SheetFloatingItem } from '@workspace/lib/sheets';
+import type { FloatingRecordItem, Sheet as LibSheet, SheetChart } from '@workspace/lib/sheets';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
@@ -36,7 +36,7 @@ export type Hooks = {
     // A pasted svg with no image items comes through onPasteImageFile instead.
     onPasteSvgFile?: (svg: string, imageItems: EigenClipboardImageItem[]) => void;
     // The item is one reference per record, so the app's setState bails while nothing changed.
-    onActiveObjectChange?: (item: SheetFloatingItem | null) => void;
+    onActiveObjectChange?: (item: FloatingRecordItem | null) => void;
     onChartPanelChange?: (panel: ChartPanelState | null) => void;
 };
 
