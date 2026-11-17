@@ -95,6 +95,25 @@ describe('the selection reads the book', () => {
         ]);
     });
 
+    test('Shift+Up runs to the highest first row of the merges a row meets, and Shift+Right to the last column', () => {
+        const ctx = withOldMerge(
+            withOldMerge(bookContext(workbookOf({ merges: ['A2:A3', 'B1:B3'] })), [1, 0, 2, 0]),
+            [0, 1, 2, 1],
+        );
+        ctx.selections = [{ row: [2, 3], column: [0, 1], row_focus: 3, column_focus: 0 }];
+        moveHighlightRange(ctx, 'down', -1, 'rangeOfSelect');
+        expect(ctx.selections?.[0].row).toEqual([0, 3]);
+
+        const wide = withOldMerge(bookContext(workbookOf({ merges: ['I1:J1'] }), { rows: 5 }), [0, 8, 0, 9]);
+        select(wide, [0, 0], [7, 7]);
+        moveHighlightRange(wide, 'right', 1, 'rangeOfSelect');
+        expect(wide.selections?.[0].column).toEqual([7, 9]);
+        // From the merge's last column, Shift+Left grows the range over the column before it.
+        wide.selections = [{ row: [0, 0], column: [8, 9], row_focus: 0, column_focus: 9 }];
+        moveHighlightRange(wide, 'right', -1, 'rangeOfSelect');
+        expect(wide.selections?.[0].column).toEqual([7, 9]);
+    });
+
     test('a selection grows over every merge it meets, and over those they reach', () => {
         const ctx = withOldMerge(
             withOldMerge(bookContext(workbookOf({ merges: ['B2:C3', 'C4:D5'] })), [1, 1, 2, 2]),
@@ -120,5 +139,11 @@ describe('the selection reads the book', () => {
         moveHighlightCell(ctx, 'down', -1, 'rangeOfSelect');
         // Row 11 starts at 220, under the 40 px band, so the view scrolls to show it below the band.
         expect(ctx.scrollRequest).toEqual({ top: 180 });
+        // The first row below the band scrolls the same way.
+        ctx.scrollTop = 40;
+        ctx.scrollRequest = undefined;
+        select(ctx, [3, 3], [0, 0]);
+        moveHighlightCell(ctx, 'down', -1, 'rangeOfSelect');
+        expect(ctx.scrollRequest).toEqual({ top: 0 });
     });
 });

@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { handleCopy } from '../../../state/events/copy';
+import { getStyleByCell } from '../../../state/modules/cell';
 import { consumePendingCopy } from '../../../state/modules/clipboard';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -36,7 +37,7 @@ function sample() {
             ['B1', { fa: '0%' }],
             ['C1', { fa: 'w0' }],
             ['D3', { fa: 'yyyy-mm-dd' }],
-            ['A3', { bl: 1, bg: '#00ff00', ht: 2, bdt: SIDE }],
+            ['A3', { bl: 1, bg: '#00ff00', ht: 2, bdt: SIDE, bdl: { style: 1, color: '#00ff00' } }],
             ['B4', { bdb: SIDE, bdr: SIDE }],
             ['A4', { bdl: SIDE, bdb: { style: 8, color: '#0000ff' } }],
             ['C2', { fc: '#ff0000', it: 1, vt: 2, un: 1 }],
@@ -66,7 +67,7 @@ describe('a copy of the book', () => {
     test('a merge copied in part takes the sides of the part only', () => {
         const { html } = copied({ row: [2, 2], column: [0, 1] });
         expect(html).toContain(
-            'style="height:19px;background:#00ff00;text-align:right;font-weight:bold;border-top:1px solid #ff0000;">merged',
+            'style="height:19px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #00ff00;border-top:1px solid #ff0000;">merged',
         );
     });
 
@@ -77,6 +78,13 @@ describe('a copy of the book', () => {
         expect(html).toContain(
             '<td  style="align-items:flex-end;font-style:italic;color:#ff0000;border-bottom:1px solid #ff0000;">text &lt;b&gt;</td>',
         );
+    });
+
+    test('a conditional format colors a cell the book holds something for, and no empty cell', () => {
+        const ctx = bookContext(sample());
+        const rule = { '0_0': { cellColor: '#0000ff' }, '9_9': { cellColor: '#0000ff' } };
+        expect(getStyleByCell(ctx, 0, 0, rule)).toEqual({ background: '#0000ff' });
+        expect(getStyleByCell(ctx, 9, 9, rule)).toEqual({});
     });
 
     test('a cell that holds nothing and wears the plain look writes an empty td without CSS', () => {
