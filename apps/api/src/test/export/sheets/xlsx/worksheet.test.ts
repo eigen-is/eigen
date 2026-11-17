@@ -117,6 +117,10 @@ describe('a worksheet part', () => {
         expect(view({ frozenColumns: 1 })).toContain(
             '<pane xSplit="1" topLeftCell="B1" activePane="topRight" state="frozen"/><selection pane="topRight"/>',
         );
+        // A book may freeze every line, and the first cell after the pane must still be a cell of the grid.
+        expect(view({ frozenRows: 1_048_576, frozenColumns: 16_384 })).toContain(
+            '<pane xSplit="16383" ySplit="1048575" topLeftCell="XFD1048576" activePane="bottomRight" state="frozen"/>',
+        );
     });
 
     test('links are a block of their own: web links by relationship, places in the workbook by location, the whole range kept; one it cannot write is counted', () => {
