@@ -11,6 +11,7 @@ import {
     sheetDefaultRowHeight,
 } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
@@ -20,7 +21,7 @@ import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
 import type { GridContext } from './cells';
-import { cellKeys, rectToA1, sheetGrid } from './cells';
+import { rectToA1, sheetGrid } from './cells';
 import { rulesXml } from './rules';
 import { argbOf } from './styles';
 
@@ -50,10 +51,9 @@ export function worksheetPart(
     const relationships: Relationship[] = [];
     const drawingId =
         context.drawing && `rId${relationships.push({ type: `${R_NS}/drawing`, target: context.drawing })}`;
-    const cells = cellKeys(sheet);
-    const links = linksXml(sheet, cells, context, relationships);
+    const links = linksXml(sheet, context, relationships);
     function* xml(): Generator<string> {
-        const grid = sheetGrid(sheet, cells, context);
+        const grid = sheetGrid(sheet, context);
         const { fields } = sheet;
         const tabColor = argbOf(fields.color);
         yield [
@@ -118,13 +118,9 @@ function mergesXml(sheet: Sheet): string {
 // A link is independent of its cell's value: a web address is an external relationship, a place in the workbook a
 // location, labeled by the cell's text as Excel and Google label one. A sheet the workbook renamed is named as written;
 // a `sheet` link to a name no sheet holds is a defined name's, as the import reads a location without a cell.
-function linksXml(sheet: Sheet, cells: Float64Array, context: WorksheetContext, relationships: Relationship[]): string {
+function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relationship[]): string {
     const items: string[] = [];
-    for (const key of cells) {
-        const r = Math.floor(key / REFERENCE_COLUMN_COUNT);
-        const c = key % REFERENCE_COLUMN_COUNT;
-        const link = sheet.content(r, c)?.link;
-        if (!link) continue;
+    for (const { row: r, column: c, link } of sheet.links(WHOLE_GRID)) {
         const { type, address } = link;
         const ref = toA1(r, c);
         const sheetName = type === 'sheet' ? context.writtenName(address) : undefined;

@@ -7,7 +7,6 @@ import { parseStored, printA1 } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
-import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import { rangeToA1 } from '@workspace/sheet/engine';
@@ -40,13 +39,12 @@ export function rectToA1([top, left, bottom, right]: Rect, absolute = false): st
     return rangeToA1({ row: [top, bottom], column: [left, right] }, absolute);
 }
 
-// The cells that hold a value, a formula or a link or wear a look, each once as row * REFERENCE_COLUMN_COUNT + column,
-// ascending. A cell of a link alone shows nothing, but it holds the link.
-export function cellKeys(sheet: Sheet): Float64Array {
+// The cells that hold a value or a formula or wear a look, each once as row * REFERENCE_COLUMN_COUNT + column,
+// ascending.
+function cellKeys(sheet: Sheet): Float64Array {
     const { lastRow, lastColumn } = sheet.extent();
     const keys: number[] = [];
     for (const { r, c } of sheet.values()) keys.push(r * REFERENCE_COLUMN_COUNT + c);
-    for (const { row, column } of sheet.links(WHOLE_GRID)) keys.push(row * REFERENCE_COLUMN_COUNT + column);
     if (lastRow >= 0) {
         for (const { r0, r1, c0, c1, look } of sheet.lookSpans([0, 0, lastRow, lastColumn])) {
             if (Object.keys(look).length === 0) continue;
@@ -61,7 +59,8 @@ export function cellKeys(sheet: Sheet): Float64Array {
     return sorted.subarray(0, length);
 }
 
-export function sheetGrid(sheet: Sheet, cells: Float64Array, context: GridContext): Grid {
+export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
+    const cells = cellKeys(sheet);
     const rowOf = (key: number) => Math.floor(key / REFERENCE_COLUMN_COUNT);
     let left = Number.POSITIVE_INFINITY;
     let right = -1;

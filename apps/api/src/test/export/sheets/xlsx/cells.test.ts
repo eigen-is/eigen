@@ -3,7 +3,7 @@ import { cellsOf } from '@workspace/sheet/engine';
 import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
 import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
-import { cellKeys, sheetGrid } from '../../../../lib/export/sheets/xlsx/cells';
+import { sheetGrid } from '../../../../lib/export/sheets/xlsx/cells';
 import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
 
@@ -13,7 +13,7 @@ function gridOf(...specs: SheetSpec[]) {
     const strings = sharedStringTable(record);
     const book = cellsOf(workbookOf(...specs));
     const [sheet] = book.sheets();
-    const grid = sheetGrid(sheet, cellKeys(sheet), {
+    const grid = sheetGrid(sheet, {
         styles: styleRegistry(record),
         strings,
         lost: record,
@@ -188,12 +188,14 @@ describe("a sheet's grid", () => {
 });
 
 describe("a sheet's cell list", () => {
-    test('holds each cell with a value, a formula, a link or a look once, in row order', () => {
+    // A cell of a link alone shows nothing: its link is the sheet's hyperlinks' own.
+    test('holds each cell with a value, a formula or a look once, in row order, and no cell of a link alone', () => {
         const link = { type: 'webpage', address: 'https://example.com' } as const;
-        const [sheet] = cellsOf(
-            workbookOf({ cells: { B2: 1, A3: '=B2', B1: { link }, E9: { link } }, looks: [['A1:B2', { bl: 1 }]] }),
-        ).sheets();
-        const columns = 16_384;
-        expect([...cellKeys(sheet)]).toEqual([0, 1, columns, columns + 1, 2 * columns, 8 * columns + 4]);
+        const { dimension, xml } = gridOf({
+            cells: { B2: 1, A3: '=B2', B1: { link }, E9: { link } },
+            looks: [['A1:B2', { bl: 1 }]],
+        });
+        expect([...xml.matchAll(/<c r="([A-Z]+\d+)"/g)].map(([, ref]) => ref)).toEqual(['A1', 'B1', 'A2', 'B2', 'A3']);
+        expect(dimension).toBe('A1:B3');
     });
 });
