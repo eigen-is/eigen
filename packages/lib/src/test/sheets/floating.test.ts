@@ -6,7 +6,7 @@ import {
     SHEET_DEFAULT_COL_WIDTH,
     SHEET_DEFAULT_ROW_HEIGHT,
 } from '../../sheets/defaults';
-import { floatingItems, nextFloatingIndex, sheetFloatingBox } from '../../sheets/floating';
+import { floatingItems, floatingOf, nextFloatingIndex, sheetFloatingBox } from '../../sheets/floating';
 import type { Sheet, SheetChart, SheetImage } from '../../sheets/types';
 
 const BOX = { x: 10, y: 20, width: 40, height: 30 };
@@ -80,6 +80,25 @@ describe('floatingItems', () => {
             JSON.stringify({ name: 'S', images: { a: null, i1: image('i1', 'a0') }, charts: { b: 7, c: 'x' } }),
         );
         expect(floatingItems(sheet).map(({ object }) => object.id)).toEqual(['i1']);
+    });
+});
+
+describe('floatingOf', () => {
+    test('orders a book sheet’s records as floatingItems orders the old sheet, ties by id', () => {
+        const indexes = ['a0', 'a1', 'a1', 'Zz', 'a0V'];
+        for (let seed = 0; seed < 50; seed += 1) {
+            const at = (i: number) => indexes[(seed * 7 + i * 3) % indexes.length];
+            const images = Object.fromEntries([0, 1, 2].slice(seed % 3).map((i) => [`i${i}`, image(`i${i}`, at(i))]));
+            const charts = Object.fromEntries([3, 4].slice(seed % 2).map((i) => [`c${i}`, chart(`c${i}`, at(i))]));
+            const sheet: Sheet = { id: 'fixture-9', name: 'S', images, charts };
+            const old = floatingItems(sheet).map(({ kind, object }) => [kind, object.id, object]);
+            const book = floatingOf(new Map(Object.entries(images)), new Map(Object.entries(charts)));
+            expect(book.map(({ kind, id, object }) => [kind, id, object])).toEqual(old);
+        }
+    });
+
+    test('a book sheet without images or charts has none', () => {
+        expect(floatingOf(new Map(), new Map())).toEqual([]);
     });
 });
 

@@ -43,6 +43,7 @@ import type {
 } from '../../state';
 import {
     applySheetView,
+    bookOf,
     COPY_ACTION_TABLE_MARKER,
     defaultContext,
     deleteActiveObject,
@@ -170,6 +171,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             ctx.commentCards = commentCards;
             ctx.sheets = data.map((sheet) => ({ ...sheet }));
             for (const sheet of ctx.sheets) initSheetData(sheet);
+            ctx.book = bookOf(ctx.sheets);
             ctx.currentSheetId = firstVisibleSheetId(ctx) ?? '';
             applySheetView(ctx);
             return ctx;

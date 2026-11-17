@@ -11,10 +11,15 @@ import {
     SHEET_DEFAULT_COL_WIDTH,
     SHEET_DEFAULT_ROW_HEIGHT,
 } from './defaults';
+import type { ChartRecord, ImageRecord } from './ops';
 import type { Sheet, SheetChart, SheetFloatingObject, SheetImage } from './types';
 
 export type SheetFloatingItem = { kind: 'image'; object: SheetImage } | { kind: 'chart'; object: SheetChart };
 export type SheetFloatingKind = SheetFloatingItem['kind'];
+// A book's image or chart under the id its record is stored by, which the record itself does not hold.
+export type FloatingRecordItem =
+    | { kind: 'image'; id: string; object: Readonly<ImageRecord> }
+    | { kind: 'chart'; id: string; object: Readonly<ChartRecord> };
 
 // A sheet's images and charts in one paint order, bottom first: the editor's overlay, the export and a z-order move read it.
 // A peer can store anything under an id, so an entry that is no object is no image or chart.
@@ -28,6 +33,20 @@ export function floatingItems(sheet: Sheet): SheetFloatingItem[] {
             .map((object) => ({ kind: 'chart' as const, object })),
     ];
     return orderByFractionalIndex(items.map((item) => ({ id: item.object.id, index: item.object.index, item }))).map(
+        ({ item }) => item,
+    );
+}
+
+// A book sheet's images and charts in the same paint order as floatingItems gives the old sheet's.
+export function floatingOf(
+    images: ReadonlyMap<string, Readonly<ImageRecord>>,
+    charts: ReadonlyMap<string, Readonly<ChartRecord>>,
+): FloatingRecordItem[] {
+    const items: FloatingRecordItem[] = [
+        ...[...images].map(([id, object]) => ({ kind: 'image' as const, id, object })),
+        ...[...charts].map(([id, object]) => ({ kind: 'chart' as const, id, object })),
+    ];
+    return orderByFractionalIndex(items.map((item) => ({ id: item.id, index: item.object.index, item }))).map(
         ({ item }) => item,
     );
 }

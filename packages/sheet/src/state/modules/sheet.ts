@@ -11,7 +11,7 @@ import { normalizeSheetConfig } from '../../engine/sheet-config';
 import type { RenameSheetOp } from '../../engine/sheet-name';
 import { sheetNameRefusal } from '../../engine/sheet-name';
 import type { Context } from '../context';
-import { firstVisibleSheetId, updateContextWithSheetData } from '../context';
+import { bookOf, firstVisibleSheetId, updateContextWithSheetData } from '../context';
 import type { Sheet } from '../types';
 import { getSheetIndex, nextSheetName, renameSheetOps, sheetOrder } from '../utils';
 import { applyBatch } from './apply-ops';
@@ -75,19 +75,21 @@ const GEOMETRY_MAPS = ['rowlen', 'columnlen', 'rowhidden', 'colhidden', 'merge']
 const VIEW_FIELDS = ['filterRange', 'showGridLines', 'defaultRowHeight', 'defaultColWidth'] as const;
 
 // Immer gives a changed map a new identity, so a cell edit and a drag frame cost a few comparisons here. A write
-// outside sheets stays off the wire and out of the undo entry, which are built from the commit's own patches.
+// outside sheets stays off the wire and out of the undo entry, which are built from the commit's own patches. Every
+// change of the sheets rebuilds the book, whichever sheet it was on.
 export function deriveView(base: Context, next: Context): Context {
-    if (next.currentSheetId !== base.currentSheetId) return next;
+    const withBook = next.sheets === base.sheets ? next : { ...next, book: bookOf(next.sheets) };
+    if (withBook.currentSheetId !== base.currentSheetId) return withBook;
     const before = base.sheets.find(({ id }) => id === base.currentSheetId);
-    const after = next.sheets.find(({ id }) => id === next.currentSheetId);
-    if (!after || (before === after && base.allowEdit === next.allowEdit)) return next;
+    const after = withBook.sheets.find(({ id }) => id === withBook.currentSheetId);
+    if (!after || (before === after && base.allowEdit === withBook.allowEdit)) return withBook;
     const changed =
-        base.allowEdit !== next.allowEdit ||
+        base.allowEdit !== withBook.allowEdit ||
         before?.data?.length !== after.data?.length ||
         before?.data?.[0] !== after.data?.[0] ||
         VIEW_FIELDS.some((field) => before?.[field] !== after[field]) ||
         GEOMETRY_MAPS.some((map) => before?.config?.[map] !== after.config?.[map]);
-    return changed ? produce(next, (draft: Context) => deriveSheetView(draft, after)) : next;
+    return changed ? produce(withBook, (draft: Context) => deriveSheetView(draft, after)) : withBook;
 }
 
 function deriveSheetView(ctx: Context, sheet: Sheet) {

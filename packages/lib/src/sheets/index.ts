@@ -26,7 +26,9 @@ export {
     sheetTrackAt,
 } from './defaults';
 export {
+    type FloatingRecordItem,
     floatingItems,
+    floatingOf,
     nextFloatingIndex,
     type SheetFloatingItem,
     type SheetFloatingKind,

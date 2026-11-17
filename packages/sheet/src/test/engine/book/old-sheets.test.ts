@@ -1,0 +1,369 @@
+import { describe, expect, test } from 'bun:test';
+import { numberDisplay } from '@workspace/formula/format';
+import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import type { Cell, CellBorderSides, SheetChart, SheetImage } from '@workspace/lib/sheets';
+import { generateKeyBetween } from '@workspace/lib/vector';
+import { cellsOf } from '../../../engine/book/handle';
+import { bookContentOf } from '../../../engine/book/old-sheets';
+import { Workbook } from '../../../engine/book/workbook';
+import { createDefaultSheets } from '../../../engine/defaults';
+import { booleanDisplay } from '../../../engine/format';
+import { replaySheetsOps } from '../../../engine/replay-ops';
+import type { Sheet } from '../../../state';
+import { initSheetData } from '../../../state/modules/sheet';
+import type { Random } from '../../state/factories/workbook-fuzz';
+import { fresh, nextBatch, random, workbook } from '../../state/factories/workbook-fuzz';
+import type { Difference } from './old-conformance';
+import { differences } from './old-conformance';
+
+function conform(sheets: readonly Sheet[]): Difference[] {
+    const content = bookContentOf(sheets);
+    return differences(sheets, cellsOf(new Workbook(content)), content.sheets).filter(({ allowed }) => !allowed);
+}
+
+const FORMATS = ['General', '0.00', '#,##0', '0%', 'yyyy-mm-dd', '"$"#,##0.00', '0.0E+00'];
+const COLORS = ['#ff0000', 'rgb(51, 51, 51)', '#00ff00'];
+const SIDE = { style: 1, color: '#000000' };
+const ERRORS = ['#DIV/0!', '#N/A', '#VALUE!', '#REF!'];
+
+// A cell as the old writers leave one: a value with the display its writer stores, a formula with the old engine's
+// value, a rich text, a link or only a look, with style keys, a stray 0 flag and comment cards among them.
+function randomCell(rnd: Random, names: readonly string[], cards: () => string): Cell | null {
+    if (rnd.chance(0.25)) return null;
+    const cell: Cell = {};
+    const fa = rnd.chance(0.5) ? rnd.pick(FORMATS) : undefined;
+    const kind = rnd.int(8);
+    if (kind === 0) {
+        cell.v = rnd.int(2000) / (rnd.chance(0.5) ? 1 : 8);
+        cell.m = numberDisplay(cell.v, fa ?? 'General');
+    } else if (kind === 1) {
+        cell.v = rnd.pick(['text', 'Ajax', '', ' spaced ', '#N/A text']);
+        cell.m = cell.v;
+    } else if (kind === 2) {
+        cell.v = rnd.chance(0.5);
+        cell.m = booleanDisplay(cell.v);
+    } else if (kind === 3) {
+        cell.v = rnd.pick(ERRORS);
+        cell.m = cell.v;
+        cell.ct = { t: 'e' };
+    } else if (kind === 4) {
+        const other = rnd.pick(names);
+        cell.f = rnd.pick(['=A1+1', '=SUM(A1:B3)', `='${other}'!B2*2`, '=1/0', '=SUM(', '=NOW()', '=$A$1&"x"']);
+        cell.v = cell.f === '=1/0' ? '#DIV/0!' : rnd.int(90);
+        cell.m = typeof cell.v === 'number' ? numberDisplay(cell.v, fa ?? 'General') : cell.v;
+    } else if (kind === 5) {
+        cell.ct = {
+            t: 'inlineStr',
+            s: [
+                { v: 'bold ', bl: 1, fc: rnd.pick(COLORS) },
+                { v: 'plain', bl: 0, fs: 14 },
+                { it: 1, ff: 'Inter' },
+            ],
+        };
+    } else if (kind === 6) {
+        cell.v = "'005";
+        cell.qp = 1;
+        cell.m = cell.v;
+        cell.ct = { fa: '@', t: 's' };
+    }
+    if (rnd.chance(0.15)) cell.link = { type: 'webpage', address: 'https://eigen.is' };
+    if (fa) cell.ct = { ...cell.ct, fa };
+    if (rnd.chance(0.3)) cell.bl = rnd.int(2);
+    if (rnd.chance(0.2)) cell.it = 1;
+    if (rnd.chance(0.1)) cell.cl = 1;
+    if (rnd.chance(0.1)) cell.un = 1;
+    if (rnd.chance(0.2)) cell.fs = rnd.pick([9, 11, 14]);
+    if (rnd.chance(0.2)) cell.ff = rnd.pick([0, 'Inter', 'Arial']);
+    if (rnd.chance(0.3)) cell.fc = rnd.pick(COLORS);
+    if (rnd.chance(0.3)) cell.bg = rnd.pick(COLORS);
+    if (rnd.chance(0.2)) cell.ht = rnd.int(3);
+    if (rnd.chance(0.2)) cell.vt = rnd.int(3);
+    if (rnd.chance(0.1)) cell.tb = String(rnd.int(3));
+    if (rnd.chance(0.1)) cell.rt = rnd.chance(0.5) ? 'vertical' : 45;
+    if (rnd.chance(0.1)) cell.commentCardIds = [cards(), ...(rnd.chance(0.3) ? [cards()] : [])];
+    return cell;
+}
+
+function randomMap(rnd: Random, count: number, value: () => number): Record<string, number> {
+    const map: Record<string, number> = {};
+    for (let i = 0; i < rnd.int(4); i += 1) map[rnd.int(count)] = value();
+    return map;
+}
+
+// A whole old state: sheets in any order, ties included, with every config map, the frozen pane, a filter with its
+// columns, rules, floating objects and the sheet fields, as the old writers and the old decoder leave them.
+function randomState(seed: number): Sheet[] {
+    const rnd = random(seed);
+    const count = 1 + rnd.int(3);
+    const names = ['One', 'Two sheet', "It's"].slice(0, count);
+    let card = 0;
+    const cards = () => `card-${seed}-${card++}`;
+    return names.map((name, at) => {
+        const id = `s${at}`;
+        const rows = 1 + rnd.int(10);
+        const columns = 1 + rnd.int(7);
+        const data = Array.from({ length: rows }, () =>
+            Array.from({ length: columns }, () => randomCell(rnd, names, cards)),
+        );
+        const merge: Record<string, { r: number; c: number; rs: number; cs: number }> = {};
+        if (rows > 2 && columns > 2 && rnd.chance(0.5)) merge['0_0'] = { r: 0, c: 0, rs: 2, cs: 1 + rnd.int(2) };
+        if (rnd.chance(0.3)) merge[`${rows}_${columns}`] = { r: rows, c: columns, rs: 1, cs: 1 };
+        const borderInfo: Record<string, CellBorderSides> = {};
+        for (let i = 0; i < rnd.int(5); i += 1) {
+            const sides: CellBorderSides = {};
+            for (const side of ['t', 'b', 'l', 'r', 's'] as const) if (rnd.chance(0.4)) sides[side] = SIDE;
+            borderInfo[`${rnd.int(rows + 1)}_${rnd.int(columns + 1)}`] = sides;
+        }
+        const sheet: Sheet = {
+            id,
+            name,
+            order: rnd.int(3),
+            data,
+            config: {
+                merge,
+                borderInfo,
+                rowlen: randomMap(rnd, rows + 1, () => rnd.pick([0, 20, 33.5])),
+                columnlen: randomMap(rnd, columns + 1, () => rnd.pick([0, 120])),
+                rowhidden: randomMap(rnd, rows + 1, () => 0),
+                colhidden: randomMap(rnd, columns + 1, () => 0),
+                customHeight: randomMap(rnd, rows + 1, () => 1),
+                customWidth: randomMap(rnd, columns + 1, () => rnd.int(2)),
+            },
+        };
+        if (rnd.chance(0.3)) sheet.hide = 1;
+        if (rnd.chance(0.3)) sheet.color = rnd.pick(COLORS);
+        if (rnd.chance(0.3)) sheet.showGridLines = rnd.pick([0, false, 1, true]);
+        if (rnd.chance(0.2)) sheet.defaultRowHeight = 24;
+        if (rnd.chance(0.2)) sheet.defaultColWidth = 90;
+        if (rnd.chance(0.4)) {
+            const type = rnd.pick(['row', 'column', 'both', 'rangeRow', 'rangeColumn', 'rangeBoth'] as const);
+            sheet.frozen = rnd.chance(0.3)
+                ? { type }
+                : { type, range: { row_focus: rnd.int(4) - 1, column_focus: rnd.int(3) } };
+        }
+        if (rnd.chance(0.4)) {
+            sheet.filterRange = { row: [0, rows - 1], column: [0, columns - 1] };
+            sheet.filter = {
+                0: {
+                    optionstate: true,
+                    str: 0,
+                    edr: rows - 1,
+                    cindex: 0,
+                    stc: 0,
+                    edc: columns - 1,
+                    rowhidden: { 1: 0, 2: 0, 4: 0 },
+                },
+            };
+            if (rnd.chance(0.5)) {
+                const byCondition = { conditionName: 'greaterThan' as const, values: ['3'] };
+                sheet.filter[1] = {
+                    byCondition,
+                    optionstate: true,
+                    str: 0,
+                    edr: rows - 1,
+                    cindex: 1,
+                    stc: 0,
+                    edc: columns - 1,
+                };
+            }
+        }
+        let order: string | null = null;
+        const nextOrder = () => {
+            order = generateKeyBetween(order, null);
+            return order;
+        };
+        const range = () => ({ row: [rnd.int(3), 3 + rnd.int(3)], column: [0, rnd.int(3)] });
+        sheet.conditionalFormats = {};
+        if (rnd.chance(0.5))
+            sheet.conditionalFormats[`${id}-bar`] = {
+                type: 'dataBar',
+                ranges: [range()],
+                order: nextOrder(),
+                format: ['#ff0000'],
+            };
+        if (rnd.chance(0.5)) {
+            sheet.conditionalFormats[`${id}-gt`] = {
+                type: 'default',
+                ranges: [range(), range()],
+                order: nextOrder(),
+                format: { textColor: '#ff0000', cellColor: null },
+                conditionName: 'greaterThan',
+                conditionRange: [],
+                conditionValue: [rnd.int(50)],
+            };
+        }
+        sheet.dataValidations = {};
+        if (rnd.chance(0.5)) {
+            const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+            sheet.dataValidations[`${id}-list`] = { ranges: [range()], order: nextOrder(), rule };
+            sheet.dataValidations[`${id}-box`] = {
+                ranges: [range()],
+                order: nextOrder(),
+                rule: { ...rule, type: 'checkbox' },
+            };
+        }
+        const box = { x: rnd.int(300), y: rnd.int(300), width: 40, height: 30 };
+        const image: SheetImage = { id: `${id}-i`, index: nextOrder(), ...box, mediaName: `${id}.png` };
+        const chart: SheetChart = {
+            id: `${id}-c`,
+            index: nextOrder(),
+            ...box,
+            ...newChartSpecParts(sampleChartSpec('column')),
+        };
+        sheet.images = rnd.chance(0.5) ? { [image.id]: image } : {};
+        sheet.charts = rnd.chance(0.5) ? { [chart.id]: chart } : {};
+        return sheet;
+    });
+}
+
+describe('engine/book/old-sheets', () => {
+    test('every read of 300 random old states equals what the old state shows', () => {
+        for (let seed = 1; seed <= 300; seed += 1) {
+            expect({ seed, differences: conform(randomState(seed)) }).toEqual({ seed, differences: [] });
+        }
+    });
+
+    test('the fuzz workbooks, their formulas computed by the old engine, read alike after every batch', () => {
+        for (let seed = 1; seed <= 20; seed += 1) {
+            const rnd = random(seed);
+            let sheets = fresh(workbook(rnd));
+            for (let step = 0; step < 8; step += 1) {
+                expect({ seed, step, differences: conform(sheets) }).toEqual({ seed, step, differences: [] });
+                sheets = fresh(replaySheetsOps(sheets, [nextBatch(rnd, sheets, step)]));
+            }
+        }
+    });
+
+    test('the default sheets read as one plain sheet', () => {
+        const sheets = createDefaultSheets();
+        for (const sheet of sheets) initSheetData(sheet);
+        expect(conform(sheets)).toEqual([]);
+    });
+
+    test('a formula keeps the old value, an unparsed text its own, and the load says it is computed', () => {
+        const sheets: Sheet[] = [
+            { id: 'a', name: 'A', data: [[{ v: 2 }, { f: '=A1*100', v: 3 }, { f: '=SUM(', v: 'old' }]] },
+        ];
+        const content = bookContentOf(sheets);
+        const sheet = cellsOf(new Workbook(content)).sheet('a');
+        expect(content.computed).toBe(true);
+        expect([sheet?.value(0, 1), sheet?.value(0, 2)]).toEqual([3, 'old']);
+        expect(sheet?.content(0, 2)?.f).toBe('==SUM(');
+    });
+
+    // The importer numbers rules per sheet, so three sheets each hold `format-1`; a tab move must not rename one.
+    test('a rule id is scoped by its sheet on every sheet, whatever the tab order', () => {
+        const rule = { type: 'dataBar' as const, ranges: [{ row: [0, 0], column: [0, 0] }], format: ['#f00'] };
+        const state = (orders: number[]): Sheet[] =>
+            ['a', 'b', 'c'].map((id, at) => ({
+                id,
+                name: id,
+                order: orders[at],
+                data: [[{ v: 1 }]],
+                conditionalFormats: { 'format-1': { ...rule, order: 'a0' } },
+                dataValidations: {
+                    'validation-1': {
+                        ranges: rule.ranges,
+                        order: 'a0',
+                        rule: { type: 'checkbox', type2: '', value1: '', value2: '' },
+                    },
+                },
+            }));
+        const ids = (sheets: Sheet[]) => {
+            const book = cellsOf(new Workbook(bookContentOf(sheets)));
+            return ['a', 'b', 'c'].map((id) => [
+                ...(book.sheet(id)?.records('conditionalFormat').keys() ?? []),
+                ...(book.sheet(id)?.records('validation').keys() ?? []),
+            ]);
+        };
+        const scoped = ['a', 'b', 'c'].map((id) => [`${id}/format-1`, `${id}/validation-1`]);
+        expect(ids(state([0, 1, 2]))).toEqual(scoped);
+        expect(ids(state([1, 2, 0]))).toEqual(scoped);
+    });
+
+    // A rule made in the editor on a sheet added there: two UUIDs, past the id limit, which only the judge's guard reads.
+    test('a UUID rule on a UUID sheet reads its own id after the first slash, the length named', () => {
+        const sheet = crypto.randomUUID();
+        const id = crypto.randomUUID();
+        const rule = {
+            type: 'dataBar' as const,
+            ranges: [{ row: [0, 0], column: [0, 0] }],
+            order: 'a0',
+            format: ['#f00'],
+        };
+        const sheets: Sheet[] = [{ id: sheet, name: 'A', data: [[{ v: 1 }]], conditionalFormats: { [id]: rule } }];
+        const content = bookContentOf(sheets);
+        const book = cellsOf(new Workbook(content));
+        const [held] = book.sheet(sheet)?.records('conditionalFormat').keys() ?? [];
+        expect([held, held?.slice(held.indexOf('/') + 1)]).toEqual([`${sheet}/${id}`, id]);
+        const found = differences(sheets, book, content.sheets);
+        expect(found.filter(({ allowed }) => !allowed)).toEqual([]);
+        expect(found.map(({ read, allowed }) => [read, allowed])).toContainEqual([
+            'guard',
+            'a bridge-scoped rule id may pass MAX_ID_LENGTH: bridge-only, dies at S1',
+        ]);
+    });
+
+    // An old paste leaves a card on every cell it carried. A comment is one record on one cell, as after the switch.
+    test('a card on several cells is one comment, on its first cell by sheet id, row and column', () => {
+        const card = crypto.randomUUID();
+        const other = crypto.randomUUID();
+        const sheets: Sheet[] = [
+            { id: 'b', name: 'B', order: 0, data: [[{ v: 1, commentCardIds: [card, other] }]] },
+            {
+                id: 'a',
+                name: 'A',
+                order: 1,
+                data: [
+                    [null, { v: 2, commentCardIds: [card, card] }],
+                    [{ v: 3, commentCardIds: [other, card] }, null],
+                ],
+            },
+        ];
+        const content = bookContentOf(sheets);
+        const book = cellsOf(new Workbook(content));
+        const a = book.sheet('a');
+        expect([...(a?.records('comment') ?? [])]).toEqual([
+            [card, { row: 0, column: 1 }],
+            [other, { row: 1, column: 0 }],
+        ]);
+        expect([a?.comments(0, 1), a?.comments(1, 0), book.sheet('b')?.comments(0, 0)]).toEqual([[card], [other], []]);
+        const found = differences(sheets, book, content.sheets);
+        expect(found.filter(({ allowed }) => !allowed)).toEqual([]);
+        expect(found.map(({ sheet, at, allowed }) => [sheet, at, allowed])).toEqual([
+            ['b', '0,0', 'a card on several cells: only its first cell'],
+            ['b', '', 'a card on several cells: only its first cell'],
+            ['a', '1,0', 'a card on several cells: only its first cell'],
+            ['a', '', 'a card on several cells: only its first cell'],
+        ]);
+    });
+
+    test('a filter row hidden outside the filter range and a display with no value differ only as named', () => {
+        const entry = { optionstate: true, str: 0, edr: 3, cindex: 0, stc: 0, edc: 1, rowhidden: { 1: 0, 6: 0 } };
+        const sheets: Sheet[] = [
+            {
+                id: 'a',
+                name: 'A',
+                data: Array.from({ length: 8 }, (_, row) => [row === 2 ? { m: 'shown' } : { v: row }, null]),
+                config: { rowhidden: { 1: 0, 6: 0 } },
+                filterRange: { row: [0, 3], column: [0, 1] },
+                filter: { 0: entry },
+            },
+        ];
+        const content = bookContentOf(sheets);
+        const found = differences(sheets, cellsOf(new Workbook(content)), content.sheets);
+        expect(found.map(({ at, read, allowed }) => [at, read, allowed])).toEqual([
+            ['2,0', 'display', 'G m without v'],
+            ['row 6', 'row', 'a row a filter column hides outside the filter range'],
+        ]);
+    });
+
+    test('an image or a chart is the old object itself, and an entry a peer stored as no object is none', () => {
+        const image: SheetImage = { id: 'i', index: 'a0', x: 0, y: 0, width: 1, height: 1, mediaName: 'i.png' };
+        const images = JSON.parse(JSON.stringify({ bad: 7 }));
+        const sheets: Sheet[] = [{ id: 'a', name: 'A', data: [], images: { ...images, i: image } }];
+        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
+        expect([...(sheet?.records('image') ?? [])]).toEqual([['i', image]]);
+        expect(sheet?.records('image').get('i')).toBe(image);
+    });
+});

@@ -1,7 +1,7 @@
 // One image or chart on the grid: select, move, resize, rotate, Escape and the menu, the same for both kinds. The kind
 // draws only its content. Each gesture previews locally and writes once at its end, only the fields it changed.
 
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
 import type { Box } from '@workspace/lib/vector';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
@@ -20,11 +20,11 @@ const MIN_SIZE = { image: 20, chart: 40 };
 const FRAME_Z = 19;
 
 type FloatingObjectFrameProps = {
-    item: SheetFloatingItem;
+    item: FloatingRecordItem;
     active: boolean;
     // Where the selected object's ring renders: after every frame, so it draws above them all.
     ringLayer: HTMLElement | null;
-    longPress: ReturnType<ReturnType<typeof useLongPress<SheetFloatingItem>>['bind']>;
+    longPress: ReturnType<ReturnType<typeof useLongPress<FloatingRecordItem>>['bind']>;
     onContextMenu: (e: React.MouseEvent) => void;
     children: (box: Box) => ReactNode;
 };
@@ -38,8 +38,8 @@ export function FloatingObjectFrame({
     children,
 }: FloatingObjectFrameProps) {
     const { context, setContext, aspectLocked } = useContext(WorkbookContext);
-    const { kind, object } = item;
-    const ref = { kind, id: object.id };
+    const { kind, id, object } = item;
+    const ref = { kind, id };
     const canEdit = context.allowEdit !== false;
     const stored = sheetFloatingBox(object);
     const [preview, setPreview] = useState<Box | null>(null);
@@ -98,7 +98,7 @@ export function FloatingObjectFrame({
         // follows the turned shape, and the ring turns about the same center.
         <div
             ref={container}
-            data-floating-id={object.id}
+            data-floating-id={id}
             data-active={active || undefined}
             tabIndex={-1}
             className="absolute outline-none"

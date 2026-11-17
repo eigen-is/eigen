@@ -599,7 +599,7 @@ describe('a sheet chart stores each part as one string', () => {
             series: defaults.series,
             points: {},
         });
-        const svg = sheetChartSvg(base, c3(base.sheets));
+        const svg = sheetChartSvg(base, 'c3', c3(base.sheets));
         expect(svg).toContain('Hot star');
         expect(svg).not.toContain('Old axis');
         expect(svg).not.toContain("can't be shown");
@@ -612,6 +612,14 @@ describe('a sheet chart stores each part as one string', () => {
                 value: JSON.stringify({ y: { title: { text: 'New' } } }),
             },
         ]);
+    });
+
+    // A record holds no id, so the drawing takes the one it is stored by: two charts' fills never meet on one page.
+    test("the drawing names a gradient fill by the chart's id", () => {
+        const base = withChart({
+            fill: JSON.stringify({ type: 'gradient', from: '#ff0000', to: '#0000ff', angle: 0 }),
+        });
+        expect(sheetChartSvg(base, 'c3', c3(base.sheets))).toContain('url(#fill-c3_3a_background)');
     });
 
     test('a copy to another app carries the eight parts as stored, and no ninth key', () => {
