@@ -4,11 +4,15 @@
 import { describe, expect, test } from 'bun:test';
 import { INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import { REFERENCE_ROW_COUNT, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
+import { cellsOf } from '../../../engine/book/handle';
 import { Canvas } from '../../../state/canvas';
 import type { Context } from '../../../state/context';
 import { cellGlyphAt } from '../../../state/modules/cell-glyph';
 import { checkboxChange } from '../../../state/modules/data-validation';
 import type { Cell, DataValidationRule } from '../../../state/types';
+import type { SheetSpec } from '../../book';
+import { workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
@@ -49,6 +53,12 @@ function recordingCanvas() {
     return { element, calls };
 }
 
+// The context's own sheet, as the book the painter reads holds it, with one rule over `ranges`.
+function bookOf(ctx: Context, rule: DataValidationRule, ranges: Rect[], spec: SheetSpec = {}) {
+    const validation = { ticks: { ranges, order: 'a0', rule } };
+    return cellsOf(workbookOf({ id: ctx.currentSheetId, ...spec, records: { validation } }));
+}
+
 function sheetContext(): Context {
     const data: (Cell | null)[][] = Array.from({ length: ROWS }, () => [null, null, null]);
     data[5000][1] = { v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } };
@@ -61,6 +71,7 @@ function sheetContext(): Context {
     ctx.sheets[0].dataValidations = {
         ticks: { ranges: [{ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }], order: 'a0', rule: TICK_BOX },
     };
+    ctx.book = bookOf(ctx, TICK_BOX, [[0, 1, REFERENCE_ROW_COUNT - 1, 1]], { cells: { B5001: true } });
     return ctx;
 }
 
@@ -97,9 +108,7 @@ describe('the painter and a whole-column tick box', () => {
 
     test('draws none where the rule does not reach', () => {
         const ctx = sheetContext();
-        ctx.sheets[0].dataValidations = {
-            ticks: { ranges: [{ row: [0, 999], column: [1, 1] }], order: 'a0', rule: TICK_BOX },
-        };
+        ctx.book = bookOf(ctx, TICK_BOX, [[0, 1, 999, 1]], { cells: { B5001: true } });
         expect(tickBoxes(paintAround5000(ctx))).toHaveLength(0);
     });
 
@@ -128,6 +137,17 @@ describe('the painter and a tick box with its own values', () => {
         ctx.sheets[0].dataValidations = {
             ticks: { ranges: [{ row: [0, cells.length - 1], column: [1, 1] }], order: 'a0', rule: YES_NO },
         };
+        const spec: SheetSpec = {
+            cells: Object.fromEntries(
+                cells.flatMap((cell, r) => (cell?.v === undefined ? [] : [[`B${r + 1}`, cell.v]])),
+            ),
+            looks: cells.flatMap((cell, r) =>
+                cell?.ht === undefined && cell?.vt === undefined
+                    ? []
+                    : [[`B${r + 1}`, { ht: cell.ht, vt: cell.vt }] as const],
+            ),
+        };
+        ctx.book = bookOf(ctx, YES_NO, [[0, 1, cells.length - 1, 1]], spec);
         return ctx;
     }
     function paintSheet(ctx: Context, offsetLeft: number, offsetTop: number) {
@@ -157,6 +177,12 @@ describe('the painter and a tick box with its own values', () => {
         ]);
         expect(texts(calls)).toEqual([]);
         expect(redMarks(calls)).toHaveLength(0);
+        // Only the Yes box carries a tick, drawn as a path after its stroke.
+        const ticked = calls.filter(
+            ({ name, args }, i) =>
+                name === 'strokeRect' && args[2] === BOX_STROKE && calls[i + 1]?.name === 'beginPath',
+        );
+        expect(ticked.map(({ args }) => args[1])).toEqual([5]);
     });
 
     test("the cell's own alignment moves the box to that side", () => {

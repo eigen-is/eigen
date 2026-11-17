@@ -21,6 +21,9 @@ import { cellAt } from './apply-input';
 import type { LookSpan } from './bands';
 import type { BookSheet, Workbook } from './workbook';
 
+// What a cell holds, for a reader outside the engine's folder, which cannot import the engine.
+export type { Literal };
+
 export type Book = {
     readonly sheets: () => readonly Sheet[];
     readonly sheet: (id: string) => Sheet | undefined;
@@ -64,8 +67,10 @@ export class Sheet {
         return this.book.engine.formulaOf(this.id, row, column) !== null;
     }
 
+    // An empty cell shows nothing whatever its format, so a screen of them formats nothing.
     public display(row: number, column: number): string {
-        return numberDisplay(this.value(row, column), this.look(row, column).fa);
+        const value = this.value(row, column);
+        return value === null ? '' : numberDisplay(value, this.look(row, column).fa);
     }
 
     public look(row: number, column: number): Readonly<CellAttrs> {
@@ -144,6 +149,14 @@ export class Sheet {
         return this.book.records.mergesIn(this.id, rect);
     }
 
+    // The rules of a type with a range in the rectangle, in rule order, each with those ranges: read once a paint.
+    public rulesIn<T extends 'conditionalFormat' | 'validation'>(
+        type: T,
+        rect: Rect,
+    ): readonly { id: string; rule: Readonly<Records[T]>; ranges: readonly Rect[] }[] {
+        return this.book.records.rulesIn(this.id, type, rect);
+    }
+
     public records<T extends Exclude<RecordType, 'sheet'>>(type: T): ReadonlyMap<string, Readonly<Records[T]>> {
         return this.book.records.records(this.id, type);
     }
@@ -155,5 +168,10 @@ export class Sheet {
     // The ids of the cell's comments, in order.
     public comments(row: number, column: number): readonly string[] {
         return this.book.records.comments(this.id, row, column);
+    }
+
+    // The comments on the rectangle's cells, by row, then column, then id.
+    public commentsIn(rect: Rect): readonly { id: string; row: number; column: number }[] {
+        return this.book.records.commentsIn(this.id, rect);
     }
 }

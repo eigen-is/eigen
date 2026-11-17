@@ -22,13 +22,14 @@ function getFilterGlyphs() {
 }
 
 export function drawFilterUI(pass: RenderPass) {
-    const { sheetCtx, renderCtx, scrollWidth, scrollHeight, drawWidth, drawHeight, offsetLeft, offsetTop } = pass;
+    const { sheetCtx, sheet, renderCtx, scrollWidth, scrollHeight, drawWidth, drawHeight, offsetLeft, offsetTop } =
+        pass;
     const options = sheetCtx.filterOptions;
     if (options == null) return;
 
     const { appColor, mutedForeground, background, selectionHandle } = canvasColors(renderCtx.canvas);
     const glyphs = getFilterGlyphs();
-    const filter = sheetCtx.sheets.find(({ id }) => id === sheetCtx.currentSheetId)?.filter;
+    const filtered = new Set([...sheet.records('filterColumn').values()].map(({ column }) => column));
 
     renderCtx.save();
     renderCtx.beginPath();
@@ -56,7 +57,7 @@ export function drawFilterUI(pass: RenderPass) {
 
         const bx = sheetToCanvasX(item.left, scrollWidth, offsetLeft);
         const by = sheetToCanvasY(item.top, scrollHeight, offsetTop);
-        const active = filter?.[item.col - options.startCol] != null;
+        const active = filtered.has(item.col);
         const hovered = sheetCtx.filterButtonHover === item.col;
 
         if (active) {

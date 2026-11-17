@@ -4,10 +4,13 @@
 
 import { describe, expect, test } from 'bun:test';
 import { CELL_INDICATOR_SIZE, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
+import type { CellContent } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import type { Cell } from '../../../engine/types';
+import { cellsOf } from '../../../engine/book/handle';
 import { Canvas } from '../../../state/canvas';
 import type { Context } from '../../../state/context';
+import type { SheetSpec } from '../../book';
+import { workbookOf } from '../../book';
 import { workbookContextFactory } from '../factories/context';
 
 installHappyDom();
@@ -63,32 +66,18 @@ function paintedTriangles(ctx: Context): Triangle[] {
 const paintedFills = (ctx: Context) => paintedTriangles(ctx).map(({ colour }) => colour);
 
 // A1 spans x 0..74 and y 0..20, and a sheet pixel paints one to the left and one up.
-const grid = (a1: Cell) => {
+const grid = (spec: SheetSpec) => {
     const ctx = workbookContextFactory({ visibledatarow: [20, 40], visibledatacolumn: [74, 148], devicePixelRatio: 1 });
-    ctx.sheets[0].data = [
-        [a1, null],
-        [null, null],
-    ];
+    ctx.book = cellsOf(workbookOf({ id: ctx.currentSheetId, ...spec }));
     return ctx;
 };
+const commented = (card: string, a1?: CellContent) =>
+    grid({ cells: a1 ? { A1: a1 } : {}, records: { comment: { [card]: { row: 0, column: 0 } } } });
 
 describe('a comment mark', () => {
     // An empty cell and a filled one reach the painter by different paths.
-    const commented = (card: string, value?: string) => {
-        const ctx = workbookContextFactory({
-            visibledatarow: [20, 40],
-            visibledatacolumn: [74, 148],
-            devicePixelRatio: 1,
-        });
-        ctx.sheets[0].data = [
-            [{ commentCardIds: [card], ...(value ? { v: value, m: value } : {}) }, null],
-            [null, null],
-        ];
-        return ctx;
-    };
-
-    test.each([[undefined], ['x']])('takes the colour of its card, on a cell holding %s', (value) => {
-        const ctx = commented('card', value);
+    test.each([[undefined], [{ v: 'x' }]])('takes the colour of its card, on a cell holding %p', (a1) => {
+        const ctx = commented('card', a1);
         ctx.commentCards = { card: { id: 'card', title: '', description: '', color: '#123456' } };
         expect(paintedFills(ctx)).toEqual(['#123456']);
     });
@@ -96,11 +85,23 @@ describe('a comment mark', () => {
     test('is red for a card this tab has not read', () => {
         expect(paintedFills(commented('unknown'))).toEqual([INDICATOR_RED]);
     });
+
+    test('of two cards on one cell, the first by id has the mark, and a cell past the window has none', () => {
+        const ctx = grid({
+            records: { comment: { b: { row: 0, column: 0 }, a: { row: 0, column: 0 }, far: { row: 5, column: 5 } } },
+        });
+        ctx.commentCards = {
+            a: { id: 'a', title: '', description: '', color: '#aaaaaa' },
+            b: { id: 'b', title: '', description: '', color: '#bbbbbb' },
+            far: { id: 'far', title: '', description: '', color: '#cccccc' },
+        };
+        expect(paintedFills(ctx)).toEqual(['#aaaaaa']);
+    });
 });
 
 describe('a corner mark', () => {
     test("a comment's runs left and down from the cell's top-right corner", () => {
-        const [{ points }] = paintedTriangles(grid({ commentCardIds: ['card'] }));
+        const [{ points }] = paintedTriangles(commented('card'));
         expect(points).toEqual([
             [73, -1],
             [73 - CELL_INDICATOR_SIZE, -1],
@@ -109,12 +110,18 @@ describe('a corner mark', () => {
     });
 
     test("a forced string's mirrors it from the top-left corner, same legs", () => {
-        const [{ colour, points }] = paintedTriangles(grid({ v: '12', m: '12', qp: 1 }));
+        const [{ colour, points }] = paintedTriangles(grid({ cells: { A1: { v: '12', qp: 1 } } }));
         expect(points).toEqual([
             [-1, -1],
             [-1 + CELL_INDICATOR_SIZE, -1],
             [-1, -1 + CELL_INDICATOR_SIZE],
         ]);
         expect(colour).toBe('#487f1e');
+    });
+
+    test('a number that is not kept as text has no mark, and a hidden row paints none', () => {
+        expect(paintedTriangles(grid({ cells: { A1: 12 } }))).toEqual([]);
+        const hidden = grid({ rows: [[[0, 0], { hidden: 1 }]], records: { comment: { card: { row: 0, column: 0 } } } });
+        expect(paintedTriangles(hidden)).toEqual([]);
     });
 });

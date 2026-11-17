@@ -3,7 +3,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { setCellValue } from '../../../state/modules/cell';
+import { cellsOf } from '../../../engine/book/handle';
+import type { CellTextParts } from '../../../state/modules/text';
 import {
     clearMeasureTextCache,
     defaultFont,
@@ -11,8 +12,7 @@ import {
     getFontSet,
     getMeasureText,
 } from '../../../state/modules/text';
-import type { Cell } from '../../../state/types';
-import { workbookContextFactory } from '../factories/context';
+import { workbookOf } from '../../book';
 
 installHappyDom();
 
@@ -33,13 +33,8 @@ function measuringCanvas(measure = fixedGlyphs): CanvasRenderingContext2D {
     return canvas as unknown as CanvasRenderingContext2D;
 }
 
-function layout(cell: Cell) {
-    return getCellTextInfo(cell, measuringCanvas(), {
-        cellWidth: 40,
-        cellHeight: 60,
-        r: 0,
-        c: 0,
-    });
+function layout(parts: CellTextParts) {
+    return getCellTextInfo(parts, measuringCanvas(), { cellWidth: 40, cellHeight: 60 });
 }
 
 describe('state/modules/text — getCellTextInfo wrap', () => {
@@ -48,29 +43,25 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
     });
 
     test('a wrapped number too wide for its column stays on one line', () => {
-        const info = layout({ v: 28254.75, m: '28254.75', ct: { fa: 'General', t: 'n' }, tb: '2' });
+        const info = layout({ value: 28254.75, display: '28254.75', look: { tb: '2' } });
         expect(info?.values.map((word) => word.content)).toEqual(['28254.75']);
     });
 
     test('wrapped text in the same column still breaks across lines', () => {
-        const info = layout({ v: 'abc defgh ij', m: 'abc defgh ij', ct: { fa: 'General', t: 'g' }, tb: '2' });
+        const info = layout({ value: 'abc defgh ij', display: 'abc defgh ij', look: { tb: '2' } });
         expect(info?.values.length).toBeGreaterThan(1);
     });
 
-    test('a formula typed into a text cell produces a number that stays on one line', () => {
-        // ct.t keeps the text cell's 'g'; the value is what decides.
-        const info = layout({ v: 28254.75, m: '28254.75', f: '=A2*3', ct: { fa: 'General', t: 'g' }, tb: '2' });
-        expect(info?.values.map((word) => word.content)).toEqual(['28254.75']);
-    });
-
-    test('a number stored as a string in a numeric cell stays on one line', () => {
-        const info = layout({ v: '28254.75', m: '28254.75', ct: { fa: 'General', t: 'n' }, tb: '2' });
-        expect(info?.values.map((word) => word.content)).toEqual(['28254.75']);
-    });
-
     test('a wrapped date stays on one line', () => {
-        const info = layout({ v: 45000, m: '2023-03-15', ct: { fa: 'yyyy-MM-dd', t: 'd' }, tb: '2' });
+        const info = layout({ value: 45000, display: '2023-03-15', look: { tb: '2' } });
         expect(info?.values.map((word) => word.content)).toEqual(['2023-03-15']);
+    });
+
+    test('the text drawn is the display, and a cell that shows none lays out nothing', () => {
+        const info = layout({ value: 0.5, display: '50%', look: {} });
+        expect(info?.values.map((word) => word.content)).toEqual(['50%']);
+        expect(layout({ value: '', display: '', look: { tb: '2' } })).toBeNull();
+        expect(layout({ value: null, display: '', look: {} })).toBeNull();
     });
 });
 
@@ -80,21 +71,26 @@ describe('state/modules/text — getCellTextInfo General alignment', () => {
         clearMeasureTextCache();
     });
 
-    function typed(text: string): Cell {
-        const data: (Cell | null)[][] = [[null]];
-        setCellValue(workbookContextFactory(), 0, 0, data, text);
-        return data[0][0] ?? {};
-    }
-
     // The gap left of the text in a 40 px cell: 2 px of padding drawn left, the rest drawn right.
-    const leftOf = (cell: Cell) => layout(cell)?.textLeftAll;
+    const leftOf = (parts: CellTextParts) => layout(parts)?.textLeftAll;
 
-    test('a typed number and an imported one draw right, text left', () => {
-        const imported = { v: 42, m: '42', ct: { fa: 'General', t: 'n' } };
-        expect(leftOf(typed('42'))).toBe(40 - 14 - 2);
-        expect(leftOf(imported)).toBe(40 - 14 - 2);
-        expect(leftOf(typed('ab'))).toBe(2);
-        expect(leftOf({ ...imported, ht: 1 })).toBe(2);
+    test('a number draws right, text left, and a boolean and an error in the center, unless the look aligns it', () => {
+        expect(leftOf({ value: 42, display: '42', look: {} })).toBe(40 - 14 - 2);
+        expect(leftOf({ value: 'ab', display: 'ab', look: {} })).toBe(2);
+        expect(leftOf({ value: 42, display: '42', look: { ht: 1 } })).toBe(2);
+        expect(leftOf({ value: 'ab', display: 'ab', look: { ht: 2 } })).toBe(40 - 14 - 2);
+        expect(leftOf({ value: true, display: 'TRUE', look: {} })).toBe(
+            layout({ value: 'x', display: 'TRUE', look: { ht: 0 } })?.textLeftAll,
+        );
+        const error =
+            cellsOf(workbookOf({ cells: { A1: { v: '#DIV/0!', e: 1 } } }))
+                .sheet('s1')
+                ?.value(0, 0) ?? null;
+        expect(typeof error).toBe('object');
+        expect(leftOf({ value: error, display: '#DIV/0!', look: {} })).toBe(
+            layout({ value: 'x', display: '#DIV/0!', look: { ht: 0 } })?.textLeftAll,
+        );
+        expect(leftOf({ value: true, display: 'TRUE', look: {} })).not.toBe(2);
     });
 });
 
@@ -189,12 +185,10 @@ describe('state/modules/text — rich text wrap', () => {
         });
 
     function lines(runs: { v: string; fs: number }[], cellWidth: number) {
-        const cell: Cell = { tb: '2', ct: { fa: 'General', t: 'inlineStr', s: runs } };
-        const info = getCellTextInfo(cell, sizedCanvas(), {
+        const display = runs.map(({ v }) => v).join('');
+        const info = getCellTextInfo({ value: display, display, look: { tb: '2' }, runs }, sizedCanvas(), {
             cellWidth,
             cellHeight: 200,
-            r: 0,
-            c: 0,
         });
         const byLine = new Map<number, { text: string; tops: Set<number> }>();
         for (const word of info?.values ?? []) {
@@ -224,12 +218,10 @@ describe('state/modules/text — rich text wrap', () => {
     });
 
     function pieces(runs: { v: string; fs: number }[], tb: string | undefined, cellWidth = 1000) {
-        const cell: Cell = { tb, ct: { fa: 'General', t: 'inlineStr', s: runs } };
-        const info = getCellTextInfo(cell, sizedCanvas(), {
+        const display = runs.map(({ v }) => v).join('');
+        const info = getCellTextInfo({ value: display, display, look: { tb }, runs }, sizedCanvas(), {
             cellWidth,
             cellHeight: 200,
-            r: 0,
-            c: 0,
         });
         return info?.values.map((word) => word.content);
     }
@@ -252,13 +244,9 @@ describe('state/modules/text — rich text wrap', () => {
     // A run that leaves a key out draws at its default, as the editor and the toolbar read it, so its
     // underline is as thick as its glyphs are large.
     test('a run without a size or a color draws at 10 pt in black', () => {
-        const cell: Cell = { ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'plain', un: 1 }] } };
-        const info = getCellTextInfo(cell, sizedCanvas(), {
-            cellWidth: 1000,
-            cellHeight: 200,
-            r: 0,
-            c: 0,
-        });
+        const runs = [{ v: 'plain', un: 1 }];
+        const parts = { value: 'plain', display: 'plain', look: {}, runs };
+        const info = getCellTextInfo(parts, sizedCanvas(), { cellWidth: 1000, cellHeight: 200 });
         const style = info?.values[0]?.style;
         expect(typeof style === 'string' ? style : style?.fontset).toStartWith('normal normal normal 10pt');
         expect(typeof style === 'string' ? undefined : { fc: style?.fc, fs: style?.fs }).toEqual({
