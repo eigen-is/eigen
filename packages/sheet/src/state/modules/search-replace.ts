@@ -2,7 +2,6 @@
 // tab order, and the highlight, reveal and replace calls act on those matches. The Workbook's imperative API exposes
 // them to the shared find bar, the same bar Docs uses.
 
-import { isDateFormat } from '@workspace/formula/format';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
@@ -43,7 +42,7 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
             const shown = sheet.display(r, c);
             const typed =
                 typeof value === 'boolean' ||
-                (typeof value === 'number' && (isDateFormat(sheet.look(r, c).fa ?? 'General') || shown.includes('%')));
+                (typeof value === 'number' && (sheet.date(r, c) !== null || shown.includes('%')));
             const text = typed ? shown : textAt(sheet, r, c);
             if (text === '' || !matches(text, regex)) continue;
             found.push({

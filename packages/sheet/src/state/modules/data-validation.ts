@@ -15,7 +15,7 @@ import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { CellMatrix, CellRect, DataValidationDraft, DataValidationRule, Rect, SingleRange } from '../types';
 import { clipToUsedExtent, replaceHtml } from '../utils';
-import { getRangeByTxt, getRealCellValue, scalarAt, setCellValue, textAt } from './cell';
+import { getRangeByTxt, getRealCellValue, setCellValue, textAt } from './cell';
 import { getcellrange } from './formula-exec';
 import { cellRectAt } from './location';
 import { jfrefreshgrid } from './refresh';
@@ -213,10 +213,11 @@ export function getCellDataValidation(ctx: Context, r: number, c: number) {
     return ctx.book.sheet(ctx.currentSheetId)?.validation(r, c)?.rule;
 }
 
-// A cell of the book against its rule, as cellPassesRule checks a cell of the matrix.
-function sheetCellPassesRule(ctx: Context, rule: DataValidationRule, sheet: Sheet, r: number, c: number) {
+// A cell of the book against its rule, as cellPassesRule checks a cell of the matrix: a list rule checks the text the
+// cell shows, any other rule its value.
+export function sheetCellPassesRule(ctx: Context, rule: DataValidationRule, sheet: Sheet, r: number, c: number) {
     if (rule.type === 'dropdown') return validateCellData(ctx, rule, sheet.display(r, c));
-    return validateCellData(ctx, rule, scalarAt(sheet, r, c));
+    return validateCellData(ctx, rule, sheet.scalar(r, c));
 }
 
 // Only a click on the box toggles it. A click anywhere else in the cell just selects the cell, so a tick box can be

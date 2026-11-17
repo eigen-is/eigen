@@ -2,7 +2,7 @@
 // select all, clearing the selected cells' contents, the status bar's sum and count, and the format painter's
 // paste. The keyboard and mouse handlers call it on the context they are changing.
 
-import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { numberDisplay } from '@workspace/formula/format';
 import { cloneDeep, isEmpty, isNil, isNumber } from 'es-toolkit/compat';
 import { writeFormulaResult } from '../../engine/format';
 import type { Context } from '../context';
@@ -1003,7 +1003,7 @@ export function calcSelectionInfo(ctx: Context) {
                 const value = sheet.value(r, c);
                 if (hidden || filtered || sheet.column(c).hidden || value === null) continue;
                 count += 1;
-                if (typeof value !== 'number' || isDateFormat(sheet.look(r, c).fa ?? 'General')) continue;
+                if (typeof value !== 'number' || sheet.date(r, c) !== null) continue;
                 sum += value;
                 max = Math.max(value, max);
                 min = Math.min(value, min);

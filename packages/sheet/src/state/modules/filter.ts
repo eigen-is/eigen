@@ -3,7 +3,7 @@
 // clears the filter, and sorts its rows. It also gives the filter menu what it shows, such as a
 // column's values, dates and colors and the conditions it offers, and saves the rows a choice hides.
 
-import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { numberDisplay } from '@workspace/formula/format';
 import { cloneDeep } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
@@ -13,7 +13,7 @@ import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { FilterCondition, FilterConditionName, FilterOptions, Selection } from '../types';
 import { rgbToHex } from '../utils';
-import { scalarAt, textAt } from './cell';
+import { textAt } from './cell';
 import { checkCF, getComputeMap } from './condition-format';
 import { normalizeSelection } from './selection';
 import { sortDataRange } from './sort';
@@ -231,12 +231,6 @@ function toIsoDay(input: string): string | null {
     return numberDisplay(v, 'YYYY-MM-DD');
 }
 
-// The serial of a cell that shows a date: a number in a date format.
-function dateAt(sheet: Sheet, r: number, c: number): number | null {
-    const value = sheet.value(r, c);
-    return typeof value === 'number' && isDateFormat(sheet.look(r, c).fa ?? 'General') ? value : null;
-}
-
 // A blank cell matches only isEmpty and the negative conditions, as each negative is its positive's complement.
 // An incomplete condition, such as a blank operand or an unparseable date, filters nothing.
 export function buildFilterConditionMatcher(
@@ -254,7 +248,7 @@ export function buildFilterConditionMatcher(
         const day = toIsoDay(values[0]);
         if (day == null) return () => true;
         return (sheet, r, c) => {
-            const value = dateAt(sheet, r, c);
+            const value = sheet.date(r, c);
             if (value == null) return false;
             const cellDay = numberDisplay(value, 'YYYY-MM-DD');
             if (conditionName === 'dateEqual') return cellDay === day;
@@ -363,7 +357,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
         if (otherHiddenRows.has(r)) continue;
         visibleRows.push(r);
 
-        const date = dateAt(sheet, r, col);
+        const date = sheet.date(r, col);
         if (date != null) {
             const dateStr: string = numberDisplay(date, 'YYYY-MM-DD');
             const [y, m, d] = dateStr.split('-');
@@ -426,7 +420,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
             }
         } else {
             const blank = isRealNull(textAt(sheet, r, col));
-            const v = blank ? null : scalarAt(sheet, r, col);
+            const v = blank ? null : sheet.scalar(r, col);
             const m = blank ? null : sheet.display(r, col);
 
             const data = valuesMap.get(`${v}`);

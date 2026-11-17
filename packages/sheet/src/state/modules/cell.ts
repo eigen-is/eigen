@@ -240,15 +240,9 @@ export function getRealCellValue(r: number, c: number, data: CellMatrix) {
     return getCellValue(r, c, data, 'm') ?? getCellValue(r, c, data);
 }
 
-// A cell's value with an error as its own text: a number, a boolean or a string stays as it is.
-export function scalarAt(sheet: Sheet, r: number, c: number): string | number | boolean | null {
-    const value = sheet.value(r, c);
-    return value !== null && typeof value === 'object' ? value.text : value;
-}
-
 // A cell's value as text, an error as its own text and an empty cell as empty.
 export function textAt(sheet: Sheet, r: number, c: number): string {
-    return String(scalarAt(sheet, r, c) ?? '');
+    return String(sheet.scalar(r, c) ?? '');
 }
 
 // A number stored as text (qp === 1) that still reads as a number, which the painter marks in the cell's corner.
