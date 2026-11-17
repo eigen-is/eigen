@@ -2,8 +2,8 @@
 // right-click and long-press menu and the z-order keys for the selected one. The overlay renders it.
 
 import { useMediaResolver } from '@workspace/lib/drive';
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
-import { floatingItems } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { floatingOf } from '@workspace/lib/sheets';
 import type { ZOp } from '@workspace/lib/vector';
 import { downloadChartImage } from '@workspace/ui/components/charts';
 import { ObjectContextMenu, useContextMenu } from '@workspace/ui/components/context-menu';
@@ -16,7 +16,6 @@ import {
     deleteFloatingObject,
     deselectFloatingObject,
     duplicateFloatingObject,
-    getSheetIndex,
     reorderFloatingObject,
     selectFloatingObject,
     sheetChartClipboardItem,
@@ -25,21 +24,21 @@ import { ChartContent } from './ChartContent';
 import { FloatingObjectFrame } from './FloatingObjectFrame';
 import { ImageContent } from './ImageContent';
 
-const refOf = ({ kind, object }: SheetFloatingItem) => ({ kind, id: object.id });
+const refOf = ({ kind, id }: FloatingRecordItem) => ({ kind, id });
 
 export function FloatingObjects() {
     const { context, setContext } = useContext(WorkbookContext);
     const { resolveMediaPath } = useMediaResolver();
-    const index = getSheetIndex(context, context.currentSheetId);
-    const items = index == null ? [] : floatingItems(context.sheets[index]);
+    const sheet = context.book.sheet(context.currentSheetId);
+    const items = sheet ? floatingOf(sheet.records('image'), sheet.records('chart')) : [];
     const { activeObject } = context;
     const canEdit = context.allowEdit !== false;
     const [ringLayer, setRingLayer] = useState<HTMLDivElement | null>(null);
 
     // The menu acts on the object it opened on, which it selects, so Cut and Copy reach the Workbook's listener.
-    const contextMenu = useContextMenu<SheetFloatingItem>();
-    const select = (item: SheetFloatingItem) => setContext((ctx) => selectFloatingObject(ctx, refOf(item)));
-    const longPress = useLongPress<SheetFloatingItem>((item, x, y) => {
+    const contextMenu = useContextMenu<FloatingRecordItem>();
+    const select = (item: FloatingRecordItem) => setContext((ctx) => selectFloatingObject(ctx, refOf(item)));
+    const longPress = useLongPress<FloatingRecordItem>((item, x, y) => {
         select(item);
         contextMenu.openAt(item, x, y);
     });
@@ -57,9 +56,9 @@ export function FloatingObjects() {
         <div id="sheet-floating-objects">
             {items.map((item) => (
                 <FloatingObjectFrame
-                    key={item.object.id}
+                    key={item.id}
                     item={item}
-                    active={activeObject?.kind === item.kind && activeObject.id === item.object.id}
+                    active={activeObject?.kind === item.kind && activeObject.id === item.id}
                     ringLayer={ringLayer}
                     longPress={longPress.bind(item)}
                     onContextMenu={(e) => {
@@ -71,7 +70,7 @@ export function FloatingObjects() {
                         item.kind === 'image' ? (
                             <ImageContent image={item.object} />
                         ) : (
-                            <ChartContent chart={item.object} box={box} />
+                            <ChartContent id={item.id} chart={item.object} box={box} />
                         )
                     }
                 </FloatingObjectFrame>

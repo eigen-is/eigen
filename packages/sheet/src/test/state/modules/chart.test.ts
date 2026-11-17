@@ -599,7 +599,7 @@ describe('a sheet chart stores each part as one string', () => {
             series: defaults.series,
             points: {},
         });
-        const svg = sheetChartSvg(base, c3(base.sheets));
+        const svg = sheetChartSvg(base, 'c3', c3(base.sheets));
         expect(svg).toContain('Hot star');
         expect(svg).not.toContain('Old axis');
         expect(svg).not.toContain("can't be shown");

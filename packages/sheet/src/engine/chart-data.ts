@@ -16,6 +16,7 @@ import {
 import { isRecord } from '@workspace/lib/guards';
 import type { SheetChart } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type {
     CellRangeRef,
     ChartData,
@@ -95,7 +96,7 @@ export function renderSheetChartSvg(chart: SheetChart, resolver: CellResolver): 
 
 // The chart as a copy carries it to a host with no cells: its parts as text, its ranges read into inline data. Null for
 // a chart that draws #REF!, too much data or nothing, or whose numbers pass the spec's size limit.
-export function inlineChartSpec(chart: SheetChart, resolver: CellResolver): ChartSpecTexts | null {
+export function inlineChartSpec(chart: Readonly<ChartRecord>, resolver: CellResolver): ChartSpecTexts | null {
     const { stored, spec } = readChartSpec(chart);
     const texts = chartSpecTexts(chart);
     if (!spec || !texts) return null;

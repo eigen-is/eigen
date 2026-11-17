@@ -46,7 +46,15 @@ afterEach(async () => {
     cleanups = [];
 });
 
-async function mount({ allowEdit = true, aspectLocked = false, images = { i1: image } } = {}) {
+async function mount({
+    allowEdit = true,
+    aspectLocked = false,
+    images = { i1: image },
+}: {
+    allowEdit?: boolean;
+    aspectLocked?: boolean;
+    images?: Record<string, SheetImage>;
+} = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -107,7 +115,7 @@ async function mount({ allowEdit = true, aspectLocked = false, images = { i1: im
     const order = () =>
         [...container.querySelectorAll('[data-floating-id]')].map((el) => el.getAttribute('data-floating-id'));
     const undo = () => act(async () => workbook.current?.undo());
-    return { container, frame, content, record, order, undo, reported, ops };
+    return { container, frame, content, record, order, undo, reported, ops, workbook, data };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -438,4 +446,29 @@ test('a selected lower object stays under the one above it, its ring above both'
     if (!ring || !frame('c1')) throw new Error('no ring');
     expect(frame('c1')?.compareDocumentPosition(ring)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(frame('i1')?.contains(ring)).toBe(false);
+});
+
+// The overlay reads the book the Workbook builds from its sheets as it mounts and again at every commit.
+test('the overlay follows an insert, its undo and redo, a peer’s batch and a replay', async () => {
+    const { order, undo, workbook, data } = await mount({ images: {} });
+    const call = (run: (w: WorkbookInstance) => void) =>
+        act(async () => {
+            if (workbook.current) run(workbook.current);
+        });
+    expect(order()).toEqual(['c1']);
+    await call((w) => w.insertImage('dog.png', 40, 40));
+    expect(order()).toHaveLength(2);
+    await undo();
+    expect(order()).toEqual(['c1']);
+    await call((w) => w.redo());
+    expect(order()).toHaveLength(2);
+    await call((w) => w.applyOp([{ op: 'remove', id: 's1', path: ['charts', 'c1'] }]));
+    expect(order()).toHaveLength(1);
+    const peer = { ...image, id: 'i9', index: 'Zz' };
+    await call((w) => w.replayOps(data, [[{ op: 'add', id: 's1', path: ['images', 'i9'], value: peer }]], new Set()));
+    expect(order()).toEqual(['i9', 'c1']);
+    // A hidden first tab's objects are not the sheet on screen's.
+    const hidden: Sheet = { id: 's0', name: 'Zero', order: -1, hide: 1, celldata: [], images: { i0: image } };
+    await call((w) => w.replayOps([hidden, ...data], [], new Set()));
+    expect(order()).toEqual(['c1']);
 });
