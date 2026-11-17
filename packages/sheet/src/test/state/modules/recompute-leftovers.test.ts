@@ -8,7 +8,7 @@ import { updateCell } from '../../../state/modules/cell';
 import { replaceSearchMatch } from '../../../state/modules/search-replace';
 import { sortRange } from '../../../state/modules/sort';
 import { tab, tabEdit, tabUndo } from '../factories/collab';
-import { contextFactory, heldGraph, selectionFactory } from '../factories/context';
+import { contextFactory, heldGraph, loaded, selectionFactory } from '../factories/context';
 
 function withDependent(a1: number | string, selections = selectionFactory([0, 0], [0, 0], 0, 0)): Context {
     const ctx = contextFactory({
@@ -77,7 +77,7 @@ describe('a writer recomputes after it writes', () => {
         const data = ctx.sheets[0].data;
         if (!data) throw new Error('no data');
         data[1][0] = { v: 1, m: '1' };
-        const next = produce(ctx, (draft: Context) =>
+        const next = produce(loaded(ctx), (draft: Context) =>
             sortRange(draft, selectionFactory([0, 1], [0, 0], 0, 0)[0], true),
         );
         expect(next.sheets[0].data?.[0][0]?.v).toBe(1);

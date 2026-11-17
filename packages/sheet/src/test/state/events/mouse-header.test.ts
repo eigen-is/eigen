@@ -8,7 +8,7 @@ import type { Context } from '../../../state/context';
 import { handleColumnHeaderMouseDown, handleRowHeaderMouseDown } from '../../../state/events/mouse-header';
 import { autoFitColumnWidth } from '../../../state/events/mouse-resize';
 import type { GlobalCache } from '../../../state/types';
-import { workbookContextFactory } from '../factories/context';
+import { loaded, workbookContextFactory } from '../factories/context';
 import { stubMeasuringCanvas } from '../factories/measuring-canvas';
 
 stubMeasuringCanvas(installHappyDom());
@@ -49,7 +49,7 @@ function press(
 test('a double-click on a column edge fits the column to its widest text', () => {
     const ctx = workbookContextFactory();
     ctx.sheets[0].data = [[{ v: 'abc', m: 'abc' }], [{ v: 'abcdefgh', m: 'abcdefgh' }]];
-    autoFitColumnWidth(ctx, 0);
+    autoFitColumnWidth(loaded(ctx), 0);
     // The stub draws a glyph 7 px wide, and the fit pads the text by 14.
     expect(ctx.sheets[0].config?.columnlen?.[0]).toBe(8 * 7 + 14);
 });

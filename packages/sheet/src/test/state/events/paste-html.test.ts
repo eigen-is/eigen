@@ -18,7 +18,7 @@ import { COPY_ACTION_TABLE_MARKER, consumePendingCopy, copy } from '../../../sta
 import { filterPatch } from '../../../state/utils';
 import { clipboardWith, copied } from '../factories/clipboard';
 import { syncablePaths } from '../factories/collab';
-import { contextFactory, editInPlace } from '../factories/context';
+import { contextFactory, editInPlace, loaded } from '../factories/context';
 import { pastedHtmlFactory } from '../factories/pasted-html';
 
 // The branch reads the *global* `document` (not a passed-in window). Install a real
@@ -704,7 +704,7 @@ describe('Copy HTML — numeric cells carry their full value', () => {
     function copiedHtml(cell: Cell): string {
         const ctx = makeCtx();
         ctx.sheets[0].data![0][0] = cell;
-        return copied(ctx, [{ row: [0, 0], column: [0, 0] }])?.html ?? '';
+        return copied(loaded(ctx), [{ row: [0, 0], column: [0, 0] }])?.html ?? '';
     }
 
     it('a General number too long for General pastes back whole', () => {
@@ -728,7 +728,7 @@ describe('Copy HTML — numeric cells carry their full value', () => {
         const ctx = makeCtx();
         ctx.sheets[0].data![0][0] = { v: 123456789012, m: '1.23457E+11', f: '=A2', ct: { fa: 'General', t: 'n' } };
         ctx.selections = single(0, 0);
-        copy(ctx);
+        copy(loaded(ctx));
         const html = consumePendingCopy()?.html ?? '';
         ctx.selections = single(0, 1);
         pasteHtml(ctx, html);
@@ -752,7 +752,7 @@ describe('HTML-table paste — the copy of this tab', () => {
             }
         }
         ctx.selections = rangeSel(0, rows - 1, 0, cols - 1);
-        handleCopy(ctx, { cut });
+        handleCopy(loaded(ctx), { cut });
         return consumePendingCopy()?.html ?? '';
     }
 
@@ -771,7 +771,7 @@ describe('HTML-table paste — the copy of this tab', () => {
         d[1][1] = { v: 1, m: '1', f: '=1' };
         ctx.sheets[0].config = { merge: { '0_0': { r: 0, c: 0, rs: 1, cs: 2 } } };
         ctx.selections = rangeSel(0, 1, 0, 1);
-        handleCopy(ctx);
+        handleCopy(loaded(ctx));
         pasteAt(ctx, consumePendingCopy()?.html ?? '', 4, 4);
         expect(ctx.sheets[0].data?.[5][5]?.f).toBe('=1');
         expect(ctx.sheets[0].config?.merge?.['4_4']).toEqual({ r: 4, c: 4, rs: 1, cs: 2 });

@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { Context } from '../../../state/context';
 import { goToLink, isLinkValid } from '../../../state/modules/hyperlink';
-import { contextFactory } from '../factories/context';
+import { contextFactory, loaded } from '../factories/context';
 
 // Bun's test runtime has no DOM; goToLink's webpage branch only touches
 // window.open, so a single-method stub scoped to this file suffices.
@@ -34,7 +34,7 @@ function openedUrls(): string[] {
 function webpageContext(address: string): Context {
     const ctx = contextFactory() as Context;
     ctx.sheets[0].data = [[{ link: { type: 'webpage', address } }]];
-    return ctx;
+    return loaded(ctx);
 }
 
 describe('goToLink scheme allowlist', () => {
@@ -106,7 +106,7 @@ describe('goToLink cell-range links', () => {
         const ctx = contextFactory({ sheetViewRecord: {} }) as Context;
         ctx.sheets[1].name = 'Other';
         ctx.sheets[0].data = [[{ link: { type: 'cellrange', address: 'Other!C3' } }]];
-        return ctx;
+        return loaded(ctx);
     }
 
     test('switches to the target sheet and selects the range there', () => {
@@ -119,6 +119,7 @@ describe('goToLink cell-range links', () => {
     test('a hidden target sheet leaves the current view alone', () => {
         const ctx = rangeLinkContext();
         ctx.sheets[1].hide = 1;
+        loaded(ctx);
         const selections = ctx.selections;
         goToLink(ctx, 0, 0);
         expect(ctx.currentSheetId).toBe('id_1');

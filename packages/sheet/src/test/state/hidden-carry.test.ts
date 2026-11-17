@@ -25,7 +25,7 @@ import { validationAt } from '../../state/modules/validation-rules';
 import type { Cell, GlobalCache, Op, Selection } from '../../state/types';
 import { clipboardWith, copied, pasteCopy } from './factories/clipboard';
 import { author, join, receive } from './factories/collab';
-import { contextFactory, editInPlace, workbookContextFactory } from './factories/context';
+import { contextFactory, editInPlace, loaded, workbookContextFactory } from './factories/context';
 import { gridElements, withGridGeometry } from './factories/grid-dom';
 import { cellLinks } from './factories/links';
 import { validationsByCell } from './factories/validations';
@@ -390,7 +390,7 @@ describe('a range with a row an active filter hides', () => {
         mergeColumnA(ctx, 1, 2);
         const s = sheet(ctx);
         for (const hidden of [s.config?.rowhidden, s.filter?.[0].rowhidden]) if (hidden) hidden[2] = 0;
-        expect(tableGrid(copied(ctx, source())?.html ?? '')).toEqual([
+        expect(tableGrid(copied(loaded(ctx), source())?.html ?? '')).toEqual([
             ['r0c0', 'r0c1', 'r0c2', ''],
             ['r3c0', 'r3c1', 'r3c2', 'r3c3'],
         ]);
@@ -761,6 +761,7 @@ function mergeColumnA(ctx: Context, first: number, last: number) {
         else if (r > first && r <= last) row[0] = { mc: { r: first, c: 0 } };
         else row[0] = cellAt(r, 0);
     }
+    loaded(ctx);
 }
 
 // The grid a browser lays the clipboard table out on: each td's text at its first slot, and '' where a span covers.

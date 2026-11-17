@@ -20,7 +20,7 @@ import {
 } from '../../../state/modules/filter';
 import type { Cell, FilterCondition, FilterConditionName } from '../../../state/types';
 import { workbookOf } from '../../book';
-import { contextFactory } from '../factories/context';
+import { contextFactory, editInPlace, loaded } from '../factories/context';
 
 function text(v: string): Cell {
     return { v, m: v, ct: { fa: 'General', t: 's' } };
@@ -312,22 +312,23 @@ describe('saveFilter and a row hidden by hand', () => {
     function handHiddenContext() {
         const ctx = filterContext();
         ctx.sheets[0].config = { rowhidden: { 4: 0 } };
-        return ctx;
+        return loaded(ctx);
     }
 
     test('a filter keeps the row hidden, and so does clearing the filter', () => {
         const ctx = handHiddenContext();
-        saveFilter(ctx, true, { 1: 0 }, undefined, 0, 4, 1, 0, 1);
+        editInPlace(ctx, (draft) => saveFilter(draft, true, { 1: 0 }, undefined, 0, 4, 1, 0, 1));
         expect(ctx.sheets[0].config?.rowhidden).toEqual({ 1: 0, 4: 0 });
 
-        clearFilter(ctx);
+        editInPlace(ctx, (draft) => clearFilter(draft));
         expect(ctx.sheets[0].config?.rowhidden).toEqual({ 4: 0 });
     });
 
     test('a filter that shows its own rows again leaves the row hidden', () => {
+        // Each save is its own commit, so the second reads the rows the first hid.
         const ctx = handHiddenContext();
-        saveFilter(ctx, true, { 1: 0 }, undefined, 0, 4, 1, 0, 1);
-        saveFilter(ctx, false, {}, undefined, 0, 4, 1, 0, 1);
+        editInPlace(ctx, (draft) => saveFilter(draft, true, { 1: 0 }, undefined, 0, 4, 1, 0, 1));
+        editInPlace(ctx, (draft) => saveFilter(draft, false, {}, undefined, 0, 4, 1, 0, 1));
         expect(ctx.sheets[0].config?.rowhidden).toEqual({ 4: 0 });
     });
 });

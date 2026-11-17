@@ -11,7 +11,7 @@ import { Window } from 'happy-dom';
 import type { Context } from '../../../state/context';
 import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyboard';
 import type { Cell, DataValidationRule, SingleRange } from '../../../state/types';
-import { contextFactory, selectionFactory } from '../factories/context';
+import { contextFactory, loaded, selectionFactory } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
@@ -32,7 +32,7 @@ function listContext(rule: DataValidationRule | null = LIST) {
     ctx.editingCellPosition = [];
     ctx.selections = [{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }];
     if (rule) ctx.sheets[0].dataValidations = validationsByCell({ '1_1': rule });
-    return ctx;
+    return loaded(ctx);
 }
 
 // The shortcut modifier: ⌘ on a Mac, Ctrl elsewhere, as the hotkey matcher reads the platform.

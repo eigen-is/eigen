@@ -33,7 +33,7 @@ import {
     validationLookup,
 } from '../../../state/modules/validation-rules';
 import type { Cell, DataValidationDraft, DataValidationRule, Sheet } from '../../../state/types';
-import { contextFactory, workbookContextFactory } from '../factories/context';
+import { contextFactory, editInPlace, loaded, workbookContextFactory } from '../factories/context';
 import { cellsWithRules, validationsByCell } from '../factories/validations';
 
 describe('getDropdownList', () => {
@@ -89,7 +89,7 @@ function tickBoxContext(data: Context['sheets'][number]['data']) {
     const ctx = contextFactory() as Context;
     ctx.sheets[0].data = data;
     ctx.sheets[0].dataValidations = validationsByCell({ '0_0': TICK_BOX, '1_0': TICK_BOX, '2_0': TICK_BOX });
-    return ctx;
+    return loaded(ctx);
 }
 
 describe('isCheckboxChecked', () => {
@@ -159,9 +159,17 @@ describe('checkboxChange', () => {
             [null, null, null, null],
             [null, null, null, null],
         ]);
-        expect(checkboxChange(ctx, 0, 0)).toBe(true);
+        // Each click is its own commit.
+        const click = () => {
+            let toggled = false;
+            editInPlace(ctx, (draft) => {
+                toggled = checkboxChange(draft, 0, 0);
+            });
+            return toggled;
+        };
+        expect(click()).toBe(true);
         expect(ctx.sheets[0].data![0][0]).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
-        expect(checkboxChange(ctx, 0, 0)).toBe(true);
+        expect(click()).toBe(true);
         expect(ctx.sheets[0].data![0][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
     });
 
@@ -249,7 +257,7 @@ describe('applyDataValidation', () => {
             wide: { ranges: [{ row: [0, 3], column: [0, 1] }], order: 'a0', rule: TICK_BOX },
             inside: { ranges: [{ row: [1, 1], column: [0, 0] }], order: 'a0', rule: TICK_BOX },
         };
-        applyDataValidation(ctx, { row: [1, 2], column: [0, 0] }, LIST_RULE);
+        editInPlace(loaded(ctx), (draft) => applyDataValidation(draft, { row: [1, 2], column: [0, 0] }, LIST_RULE));
         const { wide, inside, ...added } = ctx.sheets[0].dataValidations;
         expect(inside).toBeUndefined();
         expect(wide.ranges).toEqual([
@@ -279,6 +287,7 @@ describe('the rule over a cell', () => {
         ctx.sheets[0].dataValidations = {
             v: { ranges: [{ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }], order: 'a0', rule: LIST_RULE },
         };
+        loaded(ctx);
         expect(getCellDataValidation(ctx, 4999, 1)).toEqual(LIST_RULE);
         expect(getCellDataValidation(ctx, 4999, 0)).toBeUndefined();
     });
@@ -414,7 +423,7 @@ describe('insertCheckbox', () => {
             Array.from({ length: 4 }, (_, c) => (r <= usedThrough && c === 0 ? { v: 'x', m: 'x' } : null)),
         ) as Context['sheets'][number]['data'];
         ctx.visibledatarow = Array.from({ length: rows }, (_, r) => (r + 1) * 20);
-        return ctx;
+        return loaded(ctx);
     }
 
     test('bounds a whole-column selection to the last row that holds data', () => {
@@ -454,7 +463,7 @@ describe('isCheckboxClick', () => {
     const oneCell = (cell: Cell, rule: DataValidationRule) => {
         const ctx = tickBoxContext([[cell, null, null, null]]);
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': rule });
-        return ctx;
+        return loaded(ctx);
     };
 
     test('a tick box is centred, as in Google Sheets, unless its cell is aligned', () => {
@@ -553,7 +562,7 @@ function listContext() {
         '1_0': TICK_BOX,
         '2_0': { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' },
     });
-    return ctx;
+    return loaded(ctx);
 }
 
 describe('dropdownChevronRect', () => {
@@ -661,7 +670,7 @@ function hintContext(rule: DataValidationRule, value?: Cell) {
         [null, null, null, null],
     ];
     ctx.sheets[0].dataValidations = validationsByCell({ '1_1': rule });
-    return ctx;
+    return loaded(ctx);
 }
 
 describe('getValidationHint', () => {

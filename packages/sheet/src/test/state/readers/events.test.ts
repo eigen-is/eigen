@@ -79,7 +79,7 @@ describe('the handlers read the book', () => {
     test('a copy of several ranges over a conditional format is refused', () => {
         const rule = {
             type: 'default' as const,
-            ranges: [[5, 5, 5, 5] as const],
+            ranges: [[0, 0, 0, 1] as const],
             order: 'a0',
             format: { cellColor: '#ff0000' },
             conditionName: 'greaterThan' as const,
@@ -95,15 +95,8 @@ describe('the handlers read the book', () => {
         expect(consumePendingCopy()?.cellText).toBe('1\t2');
         const ruled = bookContext(
             workbookOf({ cells: { A1: 1, B1: 2 }, records: { conditionalFormat: { r: rule } } }),
-            {
-                selections: ranges,
-            },
+            { selections: ranges },
         );
-        // The conditional formats still compute over the old state.
-        ruled.sheets[0].conditionalFormats = { r: { ...rule, ranges: [{ row: [0, 0], column: [0, 1] }] } };
-        const data = ruled.sheets[0].data ?? [];
-        data[0][0] = { v: 1, ct: { fa: 'General', t: 'n' } };
-        data[0][1] = { v: 2, ct: { fa: 'General', t: 'n' } };
         handleCopy(ruled);
         expect(consumePendingCopy()).toBeNull();
     });

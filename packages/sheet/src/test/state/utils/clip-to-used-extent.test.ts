@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Context, Selection } from '../../../state/index';
 import { clipToUsedExtent } from '../../../state/utils';
-import { contextFactory } from '../factories/context';
+import { contextFactory, loaded } from '../factories/context';
 
 const SIDE = { style: 1, color: '#000' };
 
@@ -19,7 +19,7 @@ function sheet(usedThrough: number, dataCol: number, borderInfo: Record<string, 
     );
     ctx.visibledatarow = Array.from({ length: 500 }, (_, r) => (r + 1) * 20);
     ctx.visibledatacolumn = Array.from({ length: 4 }, (_, c) => (c + 1) * 74);
-    return ctx;
+    return loaded(ctx);
 }
 
 // A whole-column header selection carries column_select; a whole-row one carries row_select.

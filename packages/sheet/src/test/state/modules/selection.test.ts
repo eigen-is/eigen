@@ -9,13 +9,13 @@ import { getRangetxt } from '../../../state/modules/cell';
 import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
 import { moveHighlightRange, normalizeSelection } from '../../../state/modules/selection';
 import { copied } from '../factories/clipboard';
-import { contextFactory } from '../factories/context';
+import { contextFactory, loaded } from '../factories/context';
 
 describe('state/modules/selection — what a copy puts on the clipboard', () => {
     function styledContext(fc: string) {
         const ctx = contextFactory() as Context;
         ctx.sheets[0].data = [[{ v: 'x', m: 'x', fc }, null, null, null]];
-        return ctx;
+        return loaded(ctx);
     }
 
     test('a style value cannot close its own attribute', () => {
@@ -48,7 +48,7 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
                     columnlen: { 0: '50" onclick="alert(1)', 1: '60px;background:url(//tracker)' },
                 }),
             );
-            const html = copied(ctx, [{ row: [0, 0], column: [0, 1] }])?.html ?? '';
+            const html = copied(loaded(ctx), [{ row: [0, 0], column: [0, 1] }])?.html ?? '';
             expect(html).not.toMatch(/url|onmouseover|onclick/);
             expect(html).toContain('border-bottom:1px solid transparent;');
             expect(html).toContain('height:19px;');
@@ -65,7 +65,7 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
             columnlen: { 0: 50, 1: 60 },
             merge: { '0_0': { r: 0, c: 0, rs: 1, cs: 2 } },
         };
-        const html = copied(ctx, [{ row: [0, 0], column: [0, 1] }])?.html ?? '';
+        const html = copied(loaded(ctx), [{ row: [0, 0], column: [0, 1] }])?.html ?? '';
         expect(html).toContain('<colgroup width="50px"></colgroup><colgroup width="60px"></colgroup>');
         expect(html).toContain('rowspan="1" colspan="2"');
         expect(html).toContain('height:30px;');
@@ -84,7 +84,7 @@ describe('state/modules/selection — copy', () => {
             [{ v: 'two\nlines', m: 'two\nlines' }, null, null, null],
         ];
         ctx.selections = [{ row: [0, 2], column: [0, 1], row_focus: 0, column_focus: 0 }];
-        copy(ctx);
+        copy(loaded(ctx));
         expect(consumePendingCopy()?.plainText).toBe('Month\tNorth\nJan\t10\n"two\nlines"\t');
     });
 
@@ -97,7 +97,7 @@ describe('state/modules/selection — copy', () => {
             [{ v: 'two\nlines', m: 'two\nlines' }, null, null, null],
         ];
         ctx.selections = [{ row: [0, 1], column: [0, 1], row_focus: 0, column_focus: 0 }];
-        copy(ctx);
+        copy(loaded(ctx));
         const pending = consumePendingCopy();
         expect(pending?.plainText).toBe('12" pizza\t"""Hi"""\n"two\nlines"\t');
         expect(pending?.cellText).toBe('12" pizza\t"Hi"\ntwo\nlines\t');
@@ -120,7 +120,7 @@ describe('state/modules/selection — shift and arrow', () => {
         ctx.visibledatarow = [20, 40];
         ctx.visibledatacolumn = [100, 200, 300, 400, 500, 600];
         ctx.selections = [{ row: [0, 0], column: [0, 3], row_focus: 0, column_focus: 3 }];
-        moveHighlightRange(ctx, 'right', 1, 'rangeOfSelect');
+        moveHighlightRange(loaded(ctx), 'right', 1, 'rangeOfSelect');
         expect(ctx.selections[0].column).toEqual([2, 3]);
     });
 });

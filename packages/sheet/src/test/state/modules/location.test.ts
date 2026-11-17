@@ -18,7 +18,7 @@ import { rangeDrag, rangeDragColumn, rangeDragRow } from '../../../state/modules
 import { getCellRowColumn } from '../../../state/modules/hyperlink';
 import { sheetPoint } from '../../../state/modules/location';
 import { onCellsMove, onCellsMoveEnd, onCellsMoveStart } from '../../../state/modules/move-cells';
-import { workbookContextFactory } from '../factories/context';
+import { loaded, workbookContextFactory } from '../factories/context';
 import { gridElements } from '../factories/grid-dom';
 import { validationsByCell } from '../factories/validations';
 
@@ -50,7 +50,7 @@ function grid(frozen?: Sheet['frozen']): Context {
     });
     ctx.sheets[0].data = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
     ctx.sheets[0].frozen = frozen;
-    return ctx;
+    return loaded(ctx);
 }
 
 const at = (viewX: number, viewY: number) =>
@@ -104,6 +104,7 @@ describe('sheetPoint', () => {
     test('a sheet frozen elsewhere reads as the sheet the pointer is on', () => {
         const ctx = grid();
         ctx.sheets.push({ ...ctx.sheets[0], id: 'other_sheet', name: 'other', frozen: FROZEN });
+        loaded(ctx);
         expect(sheetPoint(ctx, at(30, 30), cellAreaAt(148, 400)).pane).toBe('main');
     });
 
@@ -171,12 +172,14 @@ describe('a formula range drag', () => {
 
     test('over frozen rows picks the frozen row, not the one scrolled under it', () => {
         ctx.sheets[0].frozen = FROZEN;
+        loaded(ctx);
         rangeDragRow(ctx, at(-10, ROW + 5), noInput(), cellAreaAt(0, 10 * ROW), noElements());
         expect(selected()?.row).toEqual([0, 1]);
     });
 
     test('over a frozen column picks the frozen column, not the one scrolled under it', () => {
         ctx.sheets[0].frozen = FROZEN;
+        loaded(ctx);
         rangeDrag(ctx, at(5, 100), noInput(), cellAreaAt(3 * COLUMN), noElements());
         expect(selected()?.column).toEqual([0, 0]);
     });
@@ -391,6 +394,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
         ctx.sheets[0].dataValidations = validationsByCell({
             '12_0': { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' },
         });
+        loaded(ctx);
         ctx.selections = [{ row: [12, 12], column: [0, 0], row_focus: 12, column_focus: 0 }];
         handleCellAreaDoubleClick(ctx, at(5, 2 * ROW + 5), scrolled());
         expect(ctx.editingCellPosition).toEqual([]);

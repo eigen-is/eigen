@@ -3,6 +3,7 @@ import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
 import { bookOf, defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
+import { deriveView } from '../../../state/modules/sheet';
 
 // The formula graph the editor holds, built as the first recompute builds it.
 export function heldGraph(ctx: Context): FormulaGraph {
@@ -12,14 +13,18 @@ export function heldGraph(ctx: Context): FormulaGraph {
     return graph;
 }
 
-// The book a commit rebuilds whenever the sheets change, as Workbook's deriveView does.
-export function committed(base: Context, next: Context): Context {
-    return next.sheets === base.sheets ? next : { ...next, book: bookOf(next.sheets) };
+// The book of the sheets as they stand, as the editor loads it: a test that sets its sheets up in place loads it
+// before it reads them through the book.
+export function loaded<T extends Partial<Context>>(ctx: T): T {
+    ctx.book = bookOf(ctx.sheets ?? []);
+    return ctx;
 }
 
-// Runs an edit as the app runs it, in a recipe, and leaves the next state in ctx for the test to read.
+// Runs an edit as the app runs it, in a recipe and its commit, and leaves the next state in ctx for the test to read.
 export function editInPlace(ctx: Context, recipe: (draft: Context) => void) {
-    Object.assign(ctx, produce(ctx, recipe));
+    const next = deriveView(ctx, produce(ctx, recipe));
+    // A recipe that changes nothing hands back ctx itself, which immer has frozen.
+    if (next !== ctx) Object.assign(ctx, next);
 }
 
 export function selectionFactory(row: number[], column: number[], row_focus: number, column_focus: number) {
@@ -51,28 +56,15 @@ function refsFactory() {
     };
 }
 
-// The book follows the sheets, as the editor's commit rebuilds it, so a test that sets the sheets up in place reads
-// them back through the book. A recipe's draft copies it once, the base context's, as in the editor.
-function withLiveBook<T extends Partial<Context>>(ctx: T): T {
-    return Object.defineProperty(ctx, 'book', {
-        get(this: T) {
-            return bookOf(this.sheets ?? []);
-        },
-        set() {},
-        enumerable: true,
-        configurable: true,
-    });
-}
-
-// `config` seeds the first sheet's config — the one place a sheet config lives.
+// `config` seeds the first sheet's config — the one place a sheet config lives. The book is the book of the sheets, as
+// the editor loads it; a test that writes the sheets afterwards commits, as the editor does.
 export function contextFactory({
     config = {},
     ...params
 }: Partial<Context> & { config?: SheetConfig } = {}): Partial<Context> {
     const refs = refsFactory();
-    return withLiveBook({
-        getRefs: () => refs,
-        sheets: [
+    const {
+        sheets = [
             {
                 name: 'sheet',
                 id: 'id_1',
@@ -97,8 +89,12 @@ export function contextFactory({
                 order: 1,
             },
         ],
-        // No sheets: a reader of the book sees none, and a test of one hands in the book of its sheets.
-        book: bookOf([]),
+        ...rest
+    } = params;
+    return {
+        getRefs: () => refs,
+        sheets,
+        book: bookOf(sheets),
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [
@@ -117,13 +113,12 @@ export function contextFactory({
         sheetViewRecord: {},
         shiftKeyDown: false,
         formulaCache: new FormulaCache(),
-        ...params,
-    });
+        ...rest,
+    };
 }
 
 // A whole context, for code typed to take one: the editor's defaults under contextFactory's fields.
 export function workbookContextFactory(params: Partial<Context> & { config?: SheetConfig } = {}): Context {
     const refs = refsFactory();
-    const { book: _book, ...fields } = contextFactory({ getRefs: () => refs, ...params });
-    return withLiveBook({ ...defaultContext(refs), ...fields });
+    return { ...defaultContext(refs), ...contextFactory({ getRefs: () => refs, ...params }) };
 }
