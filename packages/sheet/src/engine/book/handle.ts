@@ -19,6 +19,7 @@ import type {
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
+import type { CellLink } from '@workspace/lib/sheets/types';
 import { cellAt } from './apply-input';
 import type { LookSpan } from './bands';
 import type { BookSheet, Workbook } from './workbook';
@@ -97,6 +98,14 @@ export class Sheet {
         for (const { c0, c1, r0, r1, look } of this.parts.bands.spans(rect)) {
             yield { c0, c1, r0, r1, look: looks.look(look) };
         }
+    }
+
+    // The cells of a rectangle that hold a link, a cell that holds nothing else among them, in column order then row
+    // order.
+    public links(rect: Rect): readonly { row: number; column: number; link: CellLink }[] {
+        return this.parts.extras
+            .cells(rect)
+            .flatMap(([row, column, { link }]) => (link ? [{ row, column, link }] : []));
     }
 
     // The cells that hold a value or a formula, in column order then row order.

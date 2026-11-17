@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { Run } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
 import { readBudget } from '../../../../lib/import/sheets/package';
@@ -63,10 +64,14 @@ describe('the shared strings', () => {
 
     test('a rich string keeps its runs and their fonts; runs without text are left out, and none is no string', () => {
         const { table } = tableOf();
-        const runs = [{ v: 'Hello ', bl: 1, fc: '#FF0000' }, { v: '' }, { v: 'world', it: 1, ff: 'Georgia', fs: 14 }];
+        const runs: Run[] = [
+            { v: 'Hello ', bl: 1, fc: '#FF0000' },
+            { v: '' },
+            { v: 'world', it: 1, ff: 'Georgia', fs: 14 },
+        ];
         expect(table.runs(runs)).toBe(0);
         expect(table.runs(runs)).toBe(0);
-        expect(table.runs([{ v: '' }, { bl: 1 }])).toBeUndefined();
+        expect(table.runs([{ v: '' }, { v: '', bl: 1 }])).toBeUndefined();
         expect(table.text('Hello world')).toBe(1);
         const [rich] = readBack(partOf(table.xml()));
         expect(rich).toEqual({

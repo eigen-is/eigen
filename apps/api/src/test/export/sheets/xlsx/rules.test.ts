@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import type {
+    ConditionalFormatRule,
     DataValidationRule,
     DefaultConditionalFormatRule,
-    Sheet,
     SheetValidation,
     SingleRange,
 } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES, orderedRules, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { generateNKeysBetween } from '@workspace/lib/vector';
+import { cellsOf } from '@workspace/sheet/engine';
+import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { rulesXml } from '../../../../lib/export/sheets/xlsx/rules';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
@@ -18,13 +21,38 @@ import { formatList, formatsOf, ruleAt, rulesByCell, validationsByCell } from '.
 import { sheetXml } from '../../../fixtures/xlsx';
 
 // A sheet's conditional formats and data validations, written and read back through the reader, with the dxfs the
-// registry wrote.
+// registry wrote. The rules are given as the reader reads them, and the book holds each over its rectangles.
 
-function roundTrip(sheet: Partial<Sheet>) {
+const rectOf = ({ row, column }: SingleRange): Rect => [row[0], column[0], row[1], column[1]];
+
+function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
+    const ranges = rule.ranges.map(rectOf);
+    if (rule.type !== 'default') return { ...rule, ranges };
+    const { conditionRange: _, ...kept } = rule;
+    return { ...kept, ranges };
+}
+
+function roundTrip({
+    conditionalFormats = {},
+    dataValidations = {},
+}: {
+    conditionalFormats?: Record<string, ConditionalFormatRule>;
+    dataValidations?: Record<string, SheetValidation>;
+}) {
     const lost: CountedWarningCode[] = [];
     const styles = styleRegistry((code) => lost.push(code));
+    const conditionalFormat = Object.fromEntries(
+        Object.entries(conditionalFormats).map(([id, rule]) => [id, formatRecord(rule)]),
+    );
+    const validation = Object.fromEntries(
+        Object.entries(dataValidations).map(([id, { ranges, order, rule }]): [string, ValidationRecord] => [
+            id,
+            { ranges: ranges.map(rectOf), order, rule },
+        ]),
+    );
+    const [sheet] = cellsOf(workbookOf({ records: { conditionalFormat, validation } })).sheets();
     const started = performance.now();
-    const xml = rulesXml({ id: 'fixture', name: 'Sheet1', ...sheet }, styles, (code) => lost.push(code));
+    const xml = rulesXml(sheet, styles, (code) => lost.push(code));
     const writeMs = performance.now() - started;
     const looks = readDxfs(parseOoxml(styles.xml()) ?? undefined, []);
     const read = readRules(parseOoxml(sheetXml({ after: xml })) ?? undefined, {
@@ -60,22 +88,6 @@ const condition = (
 });
 
 describe('a conditional format', () => {
-    // The exporter trusts the rule's shape (a malformed rule is dropped where it enters a workbook), but a well-typed
-    // range can still lie outside Excel's grid.
-    test('a range past the grid is cut to it, and a rule with none inside it is dropped and counted', () => {
-        const rules: FormatList = [
-            condition('greaterThan', ['1'], RED, []),
-            condition('textContains', ['x'], RED, [{ row: [2_000_000, 2_000_001], column: [0, 0] }]),
-            condition('greaterThan', ['1'], RED, [{ row: [4, 0], column: [1, 1] }]),
-            condition('lessThan', ['5'], RED, [{ row: [1_048_570, 2_000_000], column: [16_380, 20_000] }]),
-        ];
-        const { xml, lost } = roundTrip({ conditionalFormats: formatsOf(rules) });
-        expect(lost).toEqual(Array(3).fill('conditional-formats-dropped'));
-        expect(xml).toBe(
-            '<conditionalFormatting sqref="XFA1048571:XFD1048576"><cfRule type="cellIs" dxfId="0" priority="1" operator="lessThan"><formula>5</formula></cfRule></conditionalFormatting>',
-        );
-    });
-
     test('every rule kind the engine evaluates reads back as itself, in order', () => {
         const rules: FormatList = [
             condition('greaterThan', ['10']),
@@ -109,7 +121,7 @@ describe('a conditional format', () => {
         const { xml } = roundTrip({
             conditionalFormats: formatsOf([
                 condition('textContains', ['a"b'], RED, [
-                    { row: [2, 8], column: [2, 2] },
+                    { row: [2, 8], column: [3, 3] },
                     { row: [0, 0], column: [0, 0] },
                 ]),
                 condition('equal', ['say "hi"']),
@@ -121,8 +133,8 @@ describe('a conditional format', () => {
             ]),
         });
         expect(xml).toBe(
-            '<conditionalFormatting sqref="C3:C9 A1">' +
-                '<cfRule type="containsText" dxfId="0" priority="7" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,C3)))</formula></cfRule>' +
+            '<conditionalFormatting sqref="D3:D9 A1">' +
+                '<cfRule type="containsText" dxfId="0" priority="7" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,D3)))</formula></cfRule>' +
                 '</conditionalFormatting>' +
                 '<conditionalFormatting sqref="B1:B5">' +
                 '<cfRule type="cellIs" dxfId="0" priority="6" operator="equal"><formula>&quot;say &quot;&quot;hi&quot;&quot;&quot;</formula></cfRule>' +

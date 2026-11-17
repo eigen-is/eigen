@@ -9,6 +9,7 @@ import { textOf } from '../../../engine/book/extras';
 import type { Sheet } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
+import { workbookOf } from '../../book';
 import { batchOf, randomBookContent, randomRecordOp } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -625,5 +626,28 @@ describe('engine/book/handle — reads against the model', () => {
                 model = typeof expected === 'string' ? modelOf(book.content()) : expected;
             }
         }
+    });
+});
+
+describe('engine/book/handle — links', () => {
+    test('lists the cells of a rectangle that hold a link, a cell of a link alone among them and no other extra, in column order', () => {
+        const web = { type: 'webpage', address: 'https://example.com' } as const;
+        const place = { type: 'sheet', address: 'Sheet1' } as const;
+        const [sheet] = cellsOf(
+            workbookOf({
+                cells: {
+                    B3: { link: web },
+                    A2: { v: 'text', link: place },
+                    A1: { s: [{ v: 'rich' }] },
+                    C1: { v: '1', qp: 1 },
+                    C9: { link: web },
+                },
+            }),
+        ).sheets();
+        expect(sheet.links([0, 0, 4, 2])).toEqual([
+            { row: 1, column: 0, link: place },
+            { row: 2, column: 1, link: web },
+        ]);
+        expect(sheet.links([0, 0, 0, 0])).toEqual([]);
     });
 });

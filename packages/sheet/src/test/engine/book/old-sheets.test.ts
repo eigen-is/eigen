@@ -374,20 +374,97 @@ describe('engine/book/old-sheets', () => {
 
     // A peer's old op can store any size: only a finite one past 0 sizes the line.
     test('a line size a peer stored as no positive finite number leaves the line its default size', () => {
-        const sizes = JSON.parse('{"0":"30","1":-5,"2":null,"3":0,"4":25}');
+        const sizes = JSON.parse('{"0":"30","1":-5,"2":null,"3":0,"4":25,"6":"x"}');
         const sheets: Sheet[] = [
             { id: 'a', name: 'A', data: [[null]], config: { rowlen: { ...sizes, 5: Infinity }, columnlen: sizes } },
         ];
         const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
-        expect([0, 1, 2, 3, 4, 5].map((line) => sheet?.row(line).size)).toEqual([
+        expect([0, 1, 2, 3, 4, 5, 6].map((line) => sheet?.row(line).size)).toEqual([
             undefined,
             undefined,
             undefined,
             undefined,
             25,
             undefined,
+            undefined,
         ]);
         expect([0, 1, 4].map((line) => sheet?.column(line).size)).toEqual([undefined, undefined, 25]);
+    });
+
+    // A peer's old op or a stored snapshot can hold any key or shape: what the book cannot hold is dropped, once, here.
+    test('a line key that is no whole line inside the grid is dropped, and the book loads', () => {
+        const lines = { abc: 40, '1.5': 40, '-1': 40, 2000000: 40, 20000: 40, 3: 40 };
+        const sheets: Sheet[] = [
+            {
+                id: 'a',
+                name: 'A',
+                data: [[null]],
+                config: { rowlen: lines, columnlen: lines, rowhidden: lines, colhidden: lines },
+            },
+        ];
+        const content = bookContentOf(sheets);
+        const [sheet] = content.sheets;
+        expect(sheet?.rows).toEqual([
+            [[3, 3], { size: 40, hidden: 1 }],
+            [[20000, 20000], { size: 40, hidden: 1 }],
+        ]);
+        expect(sheet?.columns).toEqual([[[3, 3], { size: 40, hidden: 1 }]]);
+        expect(() => new Workbook(content)).not.toThrow();
+    });
+
+    test('a merge or a filter whose rect is no whole rect inside the grid is dropped', () => {
+        const merges = JSON.parse(
+            '{"ok":{"r":0,"c":0,"rs":2,"cs":2},"rs":{"r":0,"c":0,"cs":2},"neg":{"r":-1,"c":0,"rs":2,"cs":2},' +
+                '"text":{"r":"0","c":0,"rs":2,"cs":2},"off":{"r":1048575,"c":0,"rs":5,"cs":2},' +
+                '"half":{"r":0,"c":0,"rs":1.5,"cs":1}}',
+        );
+        const sheet = (filterRange: unknown): Sheet =>
+            JSON.parse(JSON.stringify({ id: 'a', name: 'A', data: [[null]], config: { merge: merges }, filterRange }));
+        const filterOf = (filterRange: unknown) => bookContentOf([sheet(filterRange)]).sheets[0]?.records.filter;
+        expect(bookContentOf([sheet(undefined)]).sheets[0]?.records.merge).toEqual({ 'a/ok': { rect: [0, 0, 1, 1] } });
+        expect(filterOf({ row: [0, 4], column: [0, 2] })).toEqual({ a: { rect: [0, 0, 4, 2] } });
+        for (const filterRange of [
+            { row: [0, 2000000], column: [0, 2] },
+            { row: [5, 1], column: [0, 2] },
+            { row: [0], column: [0, 2] },
+            { row: ['0', 4], column: [0, 2] },
+        ]) {
+            expect(filterOf(filterRange)).toEqual({});
+        }
+    });
+
+    test('a frozen pane whose focus is no whole line inside the grid freezes nothing', () => {
+        const fieldsOf = (frozen: unknown) => {
+            const sheets: Sheet[] = [JSON.parse(JSON.stringify({ id: 'a', name: 'A', data: [[null]], frozen }))];
+            const { frozenRows, frozenColumns } = bookContentOf(sheets).sheets[0]?.fields ?? {};
+            return [frozenRows, frozenColumns];
+        };
+        expect(fieldsOf({ type: 'rangeBoth', range: { row_focus: 2, column_focus: 1 } })).toEqual([3, 2]);
+        expect(fieldsOf({ type: 'row' })).toEqual([1, undefined]);
+        expect(fieldsOf({ type: 'rangeRow', range: {} })).toEqual([undefined, undefined]);
+        expect(fieldsOf({ type: 'rangeBoth', range: { row_focus: 5000000, column_focus: 2 } })).toEqual([undefined, 3]);
+    });
+
+    test('a value that is no scalar is none, and only an error the old state marks is an error', () => {
+        const data = JSON.parse(
+            '[[{"v":{"a":1},"m":"x"},{"v":"#N/A","ct":{"fa":"@","t":"s"}},{"v":"#N/A","ct":{"fa":"General","t":"e"}},' +
+                '{"f":"=1/0","v":"#DIV/0!"},{"v":"#REF!"}]]',
+        );
+        const sheet = cellsOf(new Workbook(bookContentOf([{ id: 'a', name: 'A', data }]))).sheet('a');
+        const read = (column: number) => {
+            const value = sheet?.value(0, column);
+            return typeof value === 'object' && value !== null ? { error: value.text } : value;
+        };
+        expect([0, 1, 2, 3, 4].map(read)).toEqual([null, '#N/A', { error: '#N/A' }, { error: '#DIV/0!' }, '#REF!']);
+    });
+
+    test('a number format that is no text and a run that is no object are none', () => {
+        const data = JSON.parse(
+            '[[{"v":2,"ct":{"fa":7}},{"ct":{"t":"inlineStr","s":[{"v":"a","bl":1},null]}},{"ct":{"t":"inlineStr","s":[null]}}]]',
+        );
+        const sheet = cellsOf(new Workbook(bookContentOf([{ id: 'a', name: 'A', data }]))).sheet('a');
+        expect([sheet?.look(0, 0).fa, sheet?.value(0, 0)]).toEqual([undefined, 2]);
+        expect([sheet?.content(0, 1)?.s, sheet?.content(0, 2)]).toEqual([[{ v: 'a', bl: 1 }], null]);
     });
 
     // The replay keeps a null row of a sheet a peer added, and the API's exports bridge what it replays.
