@@ -277,6 +277,22 @@ describe('engine/conditional-format — empty and formula rules', () => {
         expect(styles['0_0']?.cellColor).toBe('#ff0000');
         expect(styles['1_0']).toBeUndefined();
     });
+
+    test('formula rules are not evaluated before the start they are given, and keep their anchor', () => {
+        const seen: string[] = [];
+        const anchors = new Set<string>();
+        evaluateConditionalFormat(sheetOf([[1, 2, 3]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
+            evaluate: (_f, ar, ac, r, c) => {
+                seen.push(`${r}_${c}`);
+                anchors.add(`${ar}_${ac}`);
+                return true;
+            },
+            start: { row: 1, column: 1 },
+            end: { lastRow: 2, lastColumn: 2 },
+        });
+        expect(seen).toEqual(['1_1', '1_2', '2_1', '2_2']);
+        expect([...anchors]).toEqual(['0_0']);
+    });
 });
 
 describe('engine/conditional-format — formula rules across several ranges', () => {

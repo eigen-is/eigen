@@ -34,10 +34,12 @@ export type ConditionalFormatFormulaEvaluator = (
 ) => unknown;
 
 // A formula rule runs at every cell of its ranges up to `end`, the last row and column of the grid `evaluate` reads,
-// since Excel writes a whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
+// since Excel writes a whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell. A
+// reader that draws only part of the grid, such as an export's window, starts it at `start` too.
 export type CfFormulaRules = {
     evaluate: ConditionalFormatFormulaEvaluator;
     end: { lastRow: number; lastColumn: number };
+    start?: { row: number; column: number };
 };
 
 // A rule runs at every cell of its ranges, so each formula parses once and resolves its relative refs at the cell's
@@ -310,15 +312,15 @@ export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRule
                         if (matches(Number(v))) applyCellStyle(computeMap, r, c, style);
                     }
                 } else if (conditionName === 'formula' && formulas) {
-                    const { evaluate, end } = formulas;
+                    const { evaluate, end, start } = formulas;
                     const [anchorRow, anchorCol] = ranges[0];
                     const formulaSrc = String(conditionValue0);
                     const formulaTxt = formulaSrc.startsWith('=') ? formulaSrc : `=${formulaSrc}`;
                     const [top, left, bottom, right] = range;
                     const lastRow = Math.min(bottom, end.lastRow);
                     const lastColumn = Math.min(right, end.lastColumn);
-                    for (let r = top; r <= lastRow; r += 1) {
-                        for (let c = left; c <= lastColumn; c += 1) {
+                    for (let r = Math.max(top, start?.row ?? 0); r <= lastRow; r += 1) {
+                        for (let c = Math.max(left, start?.column ?? 0); c <= lastColumn; c += 1) {
                             const raw = evaluate(formulaTxt, anchorRow, anchorCol, r, c);
                             if (typeof raw === 'boolean' ? raw : !!Number(raw)) applyCellStyle(computeMap, r, c, style);
                         }
