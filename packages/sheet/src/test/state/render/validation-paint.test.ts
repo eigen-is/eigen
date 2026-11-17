@@ -236,3 +236,27 @@ describe('the painter and a tick box with its own values', () => {
         }
     });
 });
+
+// A list rule checks the text a cell shows, so a number under a format matches the item that reads as it shows.
+describe('the painter and a list rule', () => {
+    test('marks a cell whose shown text is no item of the list, and only that one', () => {
+        const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: '1.00,2.00', value2: '' };
+        const ctx = contextFactory({
+            visibledatarow: [ROW_HEIGHT, 2 * ROW_HEIGHT],
+            visibledatacolumn: [74, 148, 222],
+            devicePixelRatio: 1,
+        }) as Context;
+        ctx.book = bookOf(ctx, LIST, [[0, 1, 1, 1]], { cells: { B1: 1, B2: 3 }, looks: [['B1:B2', { fa: '0.00' }]] });
+        const canvas = recordingCanvas();
+        new Canvas(canvas.element, ctx).drawMain({
+            scrollWidth: 0,
+            scrollHeight: 0,
+            drawWidth: 222,
+            drawHeight: 2 * ROW_HEIGHT - 1,
+            offsetLeft: 0,
+            offsetTop: 0,
+        });
+        const marks = canvas.calls.filter((call) => call.name === 'fill' && call.fillStyle === INDICATOR_RED);
+        expect(marks).toHaveLength(1);
+    });
+});

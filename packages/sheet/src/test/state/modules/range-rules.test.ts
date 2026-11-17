@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { orderedRules } from '@workspace/lib/sheets';
+import { scopedId } from '../../../engine/book/old-sheets';
 import { normalizeSheetConfig } from '../../../engine/sheet-config';
 import type { Context } from '../../../state/context';
 import {
@@ -143,12 +144,13 @@ describe('conditional formats by id', () => {
         expect(colors(expectAgreed(s))).toEqual(['x', '#ff0000']);
     });
 
+    // Manage rules names a rule by the id its book lists it under.
     test("a delete takes out the rule it named, whatever a peer's add and delete did to the others", () => {
         const stored = { x: format('a1', 'x'), y: format('a2', 'y'), z: format('a3', 'z') };
         const s = session({ conditionalFormats: stored });
         s.atOnce(
-            (ctx) => deleteSheetRule(ctx, 'y'),
-            (ctx) => deleteSheetRule(ctx, 'x'),
+            (ctx) => deleteSheetRule(ctx, scopedId(ONE, 'y')),
+            (ctx) => deleteSheetRule(ctx, scopedId(ONE, 'x')),
         );
         expect(colors(expectAgreed(s))).toEqual(['z']);
         expect(s.batches[0]).toEqual([{ op: 'remove', id: ONE, path: ['conditionalFormats', 'y'], value: undefined }]);
