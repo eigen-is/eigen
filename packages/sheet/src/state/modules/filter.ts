@@ -121,9 +121,9 @@ export function createFilter(ctx: Context) {
     }
 
     const last = ctx.selections?.[0];
-    const shown = ctx.book.sheet(ctx.currentSheetId);
+    const bookSheet = ctx.book.sheet(ctx.currentSheetId);
     let filterSave: Selection[] | undefined;
-    if (last == null || shown == null) return;
+    if (last == null || bookSheet == null) return;
     if (last.row[0] === last.row[1] && last.column[0] === last.column[1]) {
         let startCol: number | undefined;
         let endCol: number | undefined;
@@ -131,7 +131,7 @@ export function createFilter(ctx: Context) {
         const columns = ctx.visibledatacolumn.length;
 
         for (let c = 0; c < columns; c += 1) {
-            if (!isRealNull(textAt(shown, curR, c))) {
+            if (!isRealNull(textAt(bookSheet, curR, c))) {
                 startCol ??= c;
             } else if (startCol != null) {
                 endCol = c - 1;
@@ -532,9 +532,9 @@ export function saveFilter(
     startCol: number,
     endCol: number,
 ) {
-    const shown = ctx.book.sheet(ctx.currentSheetId);
-    if (!shown) return;
-    const { otherHiddenRows, hiddenRows: hiddenBefore } = getFilterHiddenRows(shown, col);
+    const bookSheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!bookSheet) return;
+    const { otherHiddenRows, hiddenRows: hiddenBefore } = getFilterHiddenRows(bookSheet, col);
     const sheet = getSheet(ctx);
     sheet.filter ??= {};
     if (optionState) {

@@ -9,6 +9,7 @@ import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/s
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { isNil } from 'es-toolkit/compat';
 import type { Literal } from '../../engine/book/handle';
+import { wrapsText } from '../../engine/format';
 import type { Cell, CellStyle } from '../../engine/types';
 import type { Context } from '../context';
 import type { SheetConfig } from '../types';
@@ -291,14 +292,15 @@ export function drawLineInfo(
     }
 }
 
-// What a cell shows, as the layout reads it: its value, the text it shows, the look it wears and a rich cell's runs.
-// The style keys are lib's, which a book's look and an old cell both hold.
+// What a cell shows: its value, the text it shows, its look, a rich cell's runs and the mark of a number kept as text.
+// The layout reads lib's style keys, which a book's look and an old cell both hold; the painter reads the whole look.
 type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt'>>;
-export type CellTextParts = {
+export type CellTextParts<Look extends TextLook = TextLook> = {
     value: Literal | null;
     display: string;
-    look: TextLook;
+    look: Look;
     runs?: readonly (CellStyle & { v: string })[];
+    qp?: 1;
 };
 
 // A cell's horizontal alignment code, 0 center, 1 left and 2 right: its own, or General's for its value, which puts a
@@ -328,8 +330,7 @@ export function getCellTextInfo(
     const ownVertical = String(look.vt);
     const verticalAlign = ownVertical === '1' || ownVertical === '2' ? ownVertical : '0';
 
-    // Wrap breaks text only.
-    const wrap = look.tb === '2' && typeof value !== 'number';
+    const wrap = wrapsText(look.tb, value);
     // Signed degrees in [-90, 90], where positive turns the text up, or 'vertical' for stacked text.
     const isVertical = look.rt === 'vertical';
     let rt: number = typeof look.rt === 'number' && look.rt >= -90 && look.rt <= 90 ? look.rt : 0;

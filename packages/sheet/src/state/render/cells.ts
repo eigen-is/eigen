@@ -14,6 +14,7 @@ import {
     isCheckboxChecked,
     sheetCellPassesRule,
 } from '../modules/data-validation';
+import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
 import type { Rect } from '../types';
 import { cellOverflowRender, cellTextRender } from './cell-text';
@@ -21,7 +22,7 @@ import { lookColor } from './colors';
 import { drawDataBar } from './data-bar';
 import { BORDER_FIX, HALF_PIXEL } from './geometry';
 import { overflowColIn } from './overflow';
-import type { PaintedCell, RenderPass } from './types';
+import type { RenderPass } from './types';
 
 // Gray rather than black, the way Google draws the box, and fixed, as the grid is paper and doesn't re-theme.
 const CHECKBOX_STROKE = '#5f6368';
@@ -96,7 +97,7 @@ export function cellRender(
     startX: number,
     endY: number,
     endX: number,
-    cell: PaintedCell,
+    cell: CellTextParts<Readonly<CellAttrs>>,
     isMerge = false,
 ) {
     const {

@@ -3,21 +3,22 @@
 // the text of a cell that spills into its empty neighbors, clipped to the cells it spills over. textPartsAt is what
 // every pass reads of a cell from the book.
 
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { checkCF } from '../modules/condition-format';
 import { cellTextBox } from '../modules/data-validation';
-import type { CellTextInfo } from '../modules/text';
+import type { CellTextInfo, CellTextParts } from '../modules/text';
 import { getCellTextInfo, getFontSet } from '../modules/text';
 import { lookColor } from './colors';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
-import type { PaintedCell, RenderPass } from './types';
+import type { RenderPass } from './types';
 
 // An empty cell is its look alone, and only a text can hold runs or be a number kept as text.
-export function textPartsAt(sheet: Sheet, r: number, c: number): PaintedCell {
+export function textPartsAt(sheet: Sheet, r: number, c: number): CellTextParts<Readonly<CellAttrs>> {
     const value = sheet.value(r, c);
     const look = sheet.look(r, c);
     if (value === null) return { value, display: '', look };
-    const parts: PaintedCell = { value, display: sheet.display(r, c), look };
+    const parts: CellTextParts<Readonly<CellAttrs>> = { value, display: sheet.display(r, c), look };
     if (typeof value !== 'string') return parts;
     const content = sheet.content(r, c);
     if (content?.s) parts.runs = content.s;
