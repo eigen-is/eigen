@@ -275,14 +275,32 @@ describe('extractCollabText', () => {
     // character is not a byte.
     test("eigensheets: a rich-text cell indexes its runs' text", async () => {
         const doc = new Y.Doc();
-        const rich = { ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'Findable', bl: 1 }, { v: ' runs' }] } };
+        // Under a text format too: a rich cell's text is its runs, as the canvas draws them.
+        const rich = { ct: { fa: '"pre "@', t: 'inlineStr', s: [{ v: 'Findable', bl: 1 }, { v: ' runs' }] } };
         seedSheetsDoc(
             doc,
             [{ id: 'sheet-1', name: 'Sheet1', order: 0, config: {}, celldata: [{ r: 0, c: 0, v: rich }] }],
             [],
         );
         const { text } = await extractCollabText('eigensheets', doc);
-        expect(text).toContain('Findable runs');
+        expect(text).toBe('Findable runs');
+        doc.destroy();
+    });
+
+    // The index has always read a sheet row by row; a capped extract keeps the top rows of every column.
+    test('eigensheets: cells index row by row, past the first block of rows', async () => {
+        const doc = new Y.Doc();
+        const cell = (r: number, c: number, v: string | number) => ({ r, c, v: { v } });
+        const celldata = [
+            cell(1500, 1, 'b1501'),
+            cell(0, 1, 'b1'),
+            cell(1, 0, 2.5),
+            cell(0, 0, 'a1'),
+            cell(1500, 0, 'a1501'),
+        ];
+        seedSheetsDoc(doc, [{ id: 'sheet-1', name: 'Sheet1', order: 0, row: 1600, column: 3, celldata }], []);
+        const { text } = await extractCollabText('eigensheets', doc);
+        expect(text).toBe('a1 b1 2.5 a1501 b1501');
         doc.destroy();
     });
 

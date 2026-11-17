@@ -1,6 +1,7 @@
-// A workbook's Yjs doc, read and written on the server. The transform process reads it as Sheet[], for example for an
-// export or a preview, and replays the pending ops over the snapshot as a browser does. It also folds the head of the
-// ops into a new snapshot when the document closes, and builds the addSheet ops an Import… as new tabs pushes.
+// A workbook's Yjs doc, read and written on the server. The transform process reads it as Sheet[], replaying the
+// pending ops over the snapshot as a browser does, and the HTML export, the preview and the search extract read those
+// sheets as one book. It also folds the head of the ops into a new snapshot when the document closes, and builds the
+// addSheet ops an Import… as new tabs pushes.
 
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
@@ -9,9 +10,15 @@ import {
     readSheetsLog,
     readSheetsSnapshotJson,
 } from '@workspace/lib/sheets';
+import type { Book, ConditionalFormatFormulaEvaluator } from '@workspace/sheet/engine';
 import {
+    bookContentOf,
+    cellsOf,
     copySheetName,
+    createArrayResolver,
+    createCfFormulaEvaluator,
     decodeOrDefault,
+    FormulaEngine,
     mapChartRefs,
     recalcSheets,
     renameSheetTexts,
@@ -20,6 +27,7 @@ import {
     SkippedRecompute,
     sheetFinder,
     sheetNameKey,
+    Workbook,
     withMaterializedData,
 } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
@@ -54,8 +62,8 @@ export function readSheetsFromDoc(
     { recalc = true }: { recalc?: boolean } = {},
 ): { sheets: Sheet[]; recalcError: string | null } {
     const { sheets, computed } = decodeOrDefault(readSheetsSnapshotJson(doc));
-    // The snapshot stores cells as a list, but conditional formats and the cross-sheet formula resolver read the dense
-    // `data` matrix. One far-flung cell makes a huge grid, which the transform's deadline bounds.
+    // The snapshot stores cells as a list, but the book is built from the dense `data` matrix, which the formula
+    // resolver reads too. One far-flung cell makes a huge grid, which the transform's deadline bounds.
     const replayed = replaySheetsOps(sheets, readSheetsLog(doc), undefined, SERVER_RECALC_BUDGET).map(
         withMaterializedData,
     );
@@ -71,6 +79,21 @@ export function readSheetsFromDoc(
     } catch (e) {
         return { sheets: replayed, recalcError: e instanceof Error ? e.message : String(e) };
     }
+}
+
+// The replayed sheets as a reader reads them, until the server loads the book itself: the book, and a sheet's
+// conditional-format formulas, which the old engine still evaluates over the old cells.
+export type SheetsBook = { book: Book; formulaRule: (sheetId: string) => ConditionalFormatFormulaEvaluator };
+
+// A workbook the book cannot hold, such as two sheets whose names differ only in case, throws here as an unreadable
+// snapshot does.
+export function sheetsBook(sheets: Sheet[]): SheetsBook {
+    const engine = new FormulaEngine();
+    const resolver = createArrayResolver(sheets);
+    return {
+        book: cellsOf(new Workbook(bookContentOf(sheets))),
+        formulaRule: (sheetId) => createCfFormulaEvaluator(engine, resolver, sheetId),
+    };
 }
 
 // A compaction folds the head of the log, the batches it replays before `deadlineAt`, the wall-clock time its job is

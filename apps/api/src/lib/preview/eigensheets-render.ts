@@ -3,7 +3,7 @@
 // floating images resolve through the URL map the main thread prepared. The renderer stays out of the main process.
 
 import type * as Y from 'yjs';
-import { readSheetsFromDoc } from '../document/sheets';
+import { readSheetsFromDoc, sheetsBook } from '../document/sheets';
 import type { TransformWarning } from '../document/transform/protocol';
 import { sanitizeExportHtml } from '../export/sanitize';
 import { renderSheetsPreviewHtml } from '../export/sheets/render';
@@ -18,7 +18,7 @@ export function renderEigensheetsPreviewBody(
     // the stored values render as they are, and a formula cell with no value is blank.
     const { sheets } = readSheetsFromDoc(doc, { recalc: false });
 
-    const { html, truncated } = renderSheetsPreviewHtml(sheets, mediaUrls);
+    const { html, truncated } = renderSheetsPreviewHtml(sheetsBook(sheets), mediaUrls);
     // Same ref-stripping sanitizer as every preview body: a cell bg `url(http://…)` must not beacon
     // viewers, with the prepared media URLs allow-listed so the floating images survive.
     const sanitized = sanitizeExportHtml(html, { allowedRefs: new Set(mediaUrls.values()) });

@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { Sheet } from '@workspace/lib/sheets';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { SheetsBook } from '../../lib/document/sheets';
 import { sheetsHtmlDocument } from '../../lib/export/sheets/render';
 import { htmlToPdf } from '../../lib/export/weasyprint';
+import type { SheetSpec } from '../fixtures/sheets-book';
+import { bookOf } from '../fixtures/sheets-book';
 import type { Raster } from '../pdf-test-helpers';
 import { pageCount, pixelAt, rasterize, rasterizer, weasyPrintPython } from '../pdf-test-helpers';
 import { NO_MEDIA } from '../setup';
@@ -31,10 +34,10 @@ const weasyPrint = weasyPrintPython !== null;
 const suite = weasyPrint && rasterizer ? describe : describe.skip;
 
 (weasyPrint ? describe : describe.skip)('sheets PDF — rows print at their stored height', () => {
-    const pdfOf = async (sheet: Sheet) => {
+    const pdfOf = async (sheet: SheetSpec) => {
         const html = sheetsHtmlDocument({
             title: 'Rows',
-            sheets: [sheet],
+            read: bookOf(sheet),
             mediaUrls: NO_MEDIA,
             mode: 'pdf',
             lost: () => {},
@@ -45,20 +48,19 @@ const suite = weasyPrint && rasterizer ? describe : describe.skip;
     // The editor clips a cell to its row, so a row as tall as its text would print pages of its own.
     test('a wrapped cell of 600 lines prints on the one page its row takes', async () => {
         const text = Array.from({ length: 600 }, (_, i) => `line ${i}`).join('\n');
-        const sheet: Sheet = { name: 'Tall', id: 's1', celldata: [{ r: 0, c: 0, v: { v: text, m: text, tb: '2' } }] };
-        expect(await pdfOf(sheet)).toBe(1);
+        expect(await pdfOf({ cells: { A1: text }, looks: [['A1', { tb: '2' }]] })).toBe(1);
     });
 
     test('a font too large for its row prints the row at its stored height', async () => {
-        const celldata = Array.from({ length: 200 }, (_, r) => ({ r, c: 0, v: { v: 'X', m: 'X', fs: 409 } }));
-        expect(await pdfOf({ name: 'Large', id: 's1', celldata })).toBe(1);
+        const cells = Object.fromEntries(Array.from({ length: 200 }, (_, r) => [`A${r + 1}`, 'X']));
+        expect(await pdfOf({ cells, looks: [['A1:A200', { fs: 409 }]] })).toBe(1);
     });
 
     // 956 rows of 20 px fill the 19,120 px a page prints, so 2,000 rows take three pages, wrapped or not.
     test('2,000 rows of wrapped text print on the pages their stored heights pack into', async () => {
         const text = 'one\ntwo\nthree';
-        const celldata = Array.from({ length: 2_000 }, (_, r) => ({ r, c: 0, v: { v: text, m: text, tb: '2' } }));
-        expect(await pdfOf({ name: 'Rows', id: 's1', celldata })).toBe(3);
+        const cells = Object.fromEntries(Array.from({ length: 2_000 }, (_, r) => [`A${r + 1}`, text]));
+        expect(await pdfOf({ cells, looks: [['A1:A2000', { tb: '2' }]] })).toBe(3);
     }, 60_000);
 });
 
@@ -80,13 +82,13 @@ suite('sheets PDF — a cell draws its text as the editor does', () => {
     // Each text prints twice: in a default row of 20 px, then wrapped on one line in a row of 60 px that nothing can cut,
     // where it is clipped as a 12 pt line in a default row is. The editor draws all of these whole in the default row, so
     // the PDF must too: the default row's ink is as tall as the tall row's.
-    const texts = [
-        { v: 'gjpqy Ag', fs: 10 },
-        { v: 'gjpqy Ag', fs: 12 },
-        { v: 'gjpqy Ag', fs: 14 },
-        { v: 'under 12', fs: 12, un: 1 },
-        { v: 'top gjpqy Ag', fs: 14, vt: 1 },
-        { v: 'bottom gjpqy Ag', fs: 14, vt: 2 },
+    const texts: { v: string; look: CellAttrs }[] = [
+        { v: 'gjpqy Ag', look: { fs: 10 } },
+        { v: 'gjpqy Ag', look: { fs: 12 } },
+        { v: 'gjpqy Ag', look: { fs: 14 } },
+        { v: 'under 12', look: { fs: 12, un: 1 } },
+        { v: 'top gjpqy Ag', look: { fs: 14, vt: 1 } },
+        { v: 'bottom gjpqy Ag', look: { fs: 14, vt: 2 } },
     ];
     const DEFAULT_ROW = 20;
     const TALL_ROW = 60;
@@ -101,19 +103,18 @@ suite('sheets PDF — a cell draws its text as the editor does', () => {
     };
 
     beforeAll(async () => {
-        const wrapped = texts.map((text) => ({ ...text, tb: '2' }));
-        const celldata = [...texts, ...wrapped].map((text, r) => ({ r, c: 0, v: { ...text, m: text.v } }));
-        const rowlen = Object.fromEntries(texts.map((_, i) => [texts.length + i, TALL_ROW]));
-        const sheet: Sheet = {
-            name: 'Look',
-            id: 's1',
-            celldata,
-            showGridLines: 0,
-            config: { rowlen, columnlen: { 0: 300 } },
-        };
+        const wrapped = texts.map(({ v, look }) => ({ v, look: { ...look, tb: '2' } }));
+        const all = [...texts, ...wrapped];
+        const read: SheetsBook = bookOf({
+            cells: Object.fromEntries(all.map(({ v }, r) => [`A${r + 1}`, v])),
+            looks: all.map(({ look }, r) => [`A${r + 1}`, look]),
+            fields: { grid: 0 },
+            rows: [[[texts.length, 2 * texts.length - 1], { size: TALL_ROW }]],
+            columns: [[[0, 0], { size: 300 }]],
+        });
         const html = sheetsHtmlDocument({
             title: 'Look',
-            sheets: [sheet],
+            read,
             mediaUrls: NO_MEDIA,
             mode: 'pdf',
             lost: () => {},
@@ -146,15 +147,13 @@ suite('sheets PDF — a rotated chart', () => {
     // WeasyPrint draws a CSS rotate about the box's center, as the editor does: a 480 × 240 chart at 90° prints 240 wide
     // and 480 tall about the center of the box it stores, (340, 420).
     test('prints turned about the center of its stored box, on a page that holds it', async () => {
-        const chart = { id: 'c1', index: 'a0', x: 100, y: 300, width: 480, height: 240, angle: 90 };
-        const sheet: Sheet = {
-            name: 'Chart',
-            id: 's1',
-            charts: { c1: { ...chart, ...newChartSpecParts(sampleChartSpec('column')) } },
-        };
+        const chart = { index: 'a0', x: 100, y: 300, width: 480, height: 240, angle: 90 };
+        const read = bookOf({
+            records: { chart: { c1: { ...chart, ...newChartSpecParts(sampleChartSpec('column')) } } },
+        });
         const html = sheetsHtmlDocument({
             title: 'Chart',
-            sheets: [sheet],
+            read,
             mediaUrls: NO_MEDIA,
             mode: 'pdf',
             lost: () => {},

@@ -1,9 +1,17 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { writeSheetsSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
 import { getHome } from '../../lib/home/get-home';
 import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
-import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
+import {
+    buildGoldenOps,
+    buildGoldenSheets,
+    GOLDEN_ROW1_TOTAL,
+    seedSheetsDoc,
+    writeSheetsToYjs,
+} from '../fixtures/heavy-sheets';
 import { weasyPrintPython } from '../pdf-test-helpers';
 import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
@@ -31,11 +39,25 @@ beforeAll(async () => {
     seedSheetsDoc(collab.doc, buildGoldenSheets(), buildGoldenOps());
 });
 
-function exportRequest(format: string) {
+function exportRequest(format: string, path = sheetsPath) {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsPath.id}/export/${format}`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${path.id}/export/${format}`,
     );
+}
+
+async function sheetsFile(fileName: string, seed: (doc: Y.Doc) => void): Promise<DrivePath> {
+    const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+    const path = await drivePost<DrivePath>(
+        ctx.alice.user.sessionToken,
+        ctx.alice.user.id,
+        mountId,
+        `folder/${root.id}/create/sheets`,
+        { fileName },
+    );
+    const home = await getHome(ctx.alice.user.id);
+    seed((await home.drive.getCollabDocument(mountId, path.id)).doc);
+    return path;
 }
 
 describe('Sheets export route — response contract', () => {
@@ -81,6 +103,34 @@ describe('Sheets export route — response contract', () => {
         const res = await exportRequest('docx');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
+    }, 60_000);
+});
+
+// An old editor let a peer store two tabs whose names differ only in case, which the book cannot hold: the export
+// answers as it answers a snapshot nobody can read.
+describe('Sheets export route — a workbook the book cannot hold', () => {
+    test('answers the html export as an unreadable snapshot is answered', async () => {
+        const twins = await sheetsFile('Case Twins', (doc) =>
+            writeSheetsToYjs(
+                doc,
+                [
+                    { id: 'a', name: 'Data', order: 0, celldata: [{ r: 0, c: 0, v: { v: 'x' } }] },
+                    { id: 'b', name: 'data', order: 1, celldata: [] },
+                ],
+                { computed: true },
+            ),
+        );
+        const corrupt = await sheetsFile('Corrupt', (doc) => writeSheetsSnapshot(doc, '{"f":"no format"}', null));
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const unreadable = await exportRequest('html', corrupt);
+            const held = await exportRequest('html', twins);
+            expect(unreadable.status).toBe(500);
+            expect(held.status).toBe(unreadable.status);
+            expect(await held.text()).toBe(await unreadable.text());
+        } finally {
+            errors.mockRestore();
+        }
     }, 60_000);
 });
 
