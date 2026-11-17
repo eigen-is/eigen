@@ -97,7 +97,6 @@ export function contextFactory({
         sheetViewRecord: {},
         shiftKeyDown: false,
         formulaCache: new FormulaCache(),
-        defaultCell: {},
         ...params,
     };
 }

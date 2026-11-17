@@ -1,6 +1,6 @@
 // The editor's state: one Context object holding the sheets, the selection, the open edit, the view and
-// the caches every module reads and writes through immer. defaultContext builds a fresh one, and the
-// helpers here reach a sheet's matrix and config through it.
+// the caches every module reads and writes through immer, and the book the readers read the sheets through.
+// defaultContext builds a fresh one, and the helpers here reach a sheet's matrix and config through it.
 
 import {
     SHEET_COLUMN_HEADER_HEIGHT,
@@ -10,7 +10,11 @@ import {
 } from '@workspace/lib/sheets';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { isNil, sortBy } from 'es-toolkit/compat';
-import type { Cell, CellMatrix } from '../engine/types';
+import type { Book } from '../engine/book/handle';
+import { cellsOf } from '../engine/book/handle';
+import { bookContentOf } from '../engine/book/old-sheets';
+import { Workbook } from '../engine/book/workbook';
+import type { CellMatrix } from '../engine/types';
 import { FormulaCache } from './modules';
 import type { CellGlyph } from './modules/cell-glyph';
 import type { FloatingRef } from './modules/floating';
@@ -33,7 +37,7 @@ type MutableRefObject<T> = {
     current: T;
 };
 
-export type FunctionCandidate = {
+type FunctionCandidate = {
     n: string;
     d?: string;
 };
@@ -50,6 +54,8 @@ export type RefValues = {
 
 export type Context = {
     sheets: Sheet[];
+    // The sheets as a workbook, rebuilt whenever they change: inside a recipe it is still the base context's.
+    book: Book;
     devicePixelRatio: number;
     activeObject?: FloatingRef;
     presences?: Presence[];
@@ -155,8 +161,6 @@ export type Context = {
     showGridLines: boolean;
     allowEdit: boolean;
 
-    defaultCell: Cell;
-
     formulaCache: FormulaCache;
     commentCards?: Record<string, CommentCard>;
 
@@ -168,6 +172,7 @@ export type Context = {
 export function defaultContext(refs: RefValues): Context {
     return {
         sheets: [],
+        book: bookOf([]),
         devicePixelRatio: globalThis.devicePixelRatio,
 
         currentSheetId: '',
@@ -228,24 +233,15 @@ export function defaultContext(refs: RefValues): Context {
 
         sheetFocused: true,
 
-        defaultCell: {
-            bl: 0,
-            ct: { fa: 'General', t: 'n' },
-            fc: 'rgb(51, 51, 51)',
-            ff: 0,
-            fs: 11,
-            ht: 1,
-            it: 0,
-            vt: 1,
-            m: '',
-            v: '',
-        },
-
         // Immer doesn't freeze a class, so this stays mutable inside and outside a recipe.
         formulaCache: new FormulaCache(),
 
         getRefs: () => refs,
     };
+}
+
+export function bookOf(sheets: readonly Sheet[]): Book {
+    return cellsOf(new Workbook(bookContentOf(sheets)));
 }
 
 export function getFlowdata(ctx?: Context, id?: string | null) {
