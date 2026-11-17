@@ -12,7 +12,7 @@ import {
     useUploadFile,
     useZombieMediaSweep,
 } from '@workspace/lib/drive';
-import type { SheetFloatingItem } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
@@ -20,8 +20,9 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
-import type { ChartPanelState, Sheet, WorkbookInstance } from '@workspace/sheet';
+import type { ChartPanelState, WorkbookInstance } from '@workspace/sheet';
 import { ChartPanelSections, Workbook } from '@workspace/sheet';
+import type { Book } from '@workspace/sheet/engine';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import { CommentHoverCard, CommentLifecycleDialogs, PanelColumn } from '@workspace/ui/components/comments';
@@ -72,9 +73,9 @@ export function SheetEditor({
     const paneRef = useRef<HTMLDivElement>(null);
     const [imagePickerOpen, setImagePickerOpen] = useState(false);
     // The panel checkbox and the grips both read Keep aspect ratio, so it lives here, one level above both.
-    const [activeObject, setActiveObject] = useState<SheetFloatingItem | null>(null);
+    const [activeObject, setActiveObject] = useState<FloatingRecordItem | null>(null);
     const [aspectLocked, setAspectLocked] = useAspectLock(
-        activeObject ? [activeObject.object.id] : [],
+        activeObject ? [activeObject.id] : [],
         activeObject?.kind === 'image',
     );
     const [chartPanel, setChartPanel] = useState<ChartPanelState | null>(null);
@@ -114,16 +115,19 @@ export function SheetEditor({
     const [addOpen, setAddOpen] = useState(false);
     const [addInitialTitle, setAddInitialTitle] = useState('');
     const [addTargetCell, setAddTargetCell] = useState<{ r: number; c: number } | null>(null);
-    const [sheets, setSheets] = useState<readonly Sheet[]>([]);
+    const [book, setBook] = useState<Book | null>(null);
     const [currentSheetId, setCurrentSheetId] = useState('');
-    const handleWorkbookChange = useCallback((next: readonly Sheet[], shown: string) => {
-        setSheets(next);
+    const handleWorkbookChange = useCallback((next: Book, shown: string) => {
+        setBook(next);
         setCurrentSheetId(shown);
     }, []);
-    // Every Workbook onChange sets new sheets. The search controller keys on them, so an open search
+    // Every Workbook onChange sets a new book. The search controller keys on it, so an open search
     // runs again after each change to the document.
-    const searchController = useSheetSearchController(workbookRef, sheets, canWrite);
-    const activeComments = useMemo(() => anchoredComments(sheets, currentSheetId), [sheets, currentSheetId]);
+    const searchController = useSheetSearchController(workbookRef, book, canWrite);
+    const activeComments = useMemo(
+        () => anchoredComments(book?.sheets() ?? [], currentSheetId),
+        [book, currentSheetId],
+    );
     const lifecycle = useCommentLifecycle({
         ownerId,
         mountId: path.mountId,
@@ -133,9 +137,9 @@ export function SheetEditor({
         doc: docRef.current,
         activeCardIds: activeComments.ids,
         initialChatName,
-        // The workbook names its sheets once it loaded, and it always holds one, so the active set counts from then. A
-        // failed load shows default cells that anchor nothing, so every comment would read as deleted.
-        ready: sheets.length > 0 && !loadFailed,
+        // The workbook hands its book over once it loaded, so the active set counts from then. A failed load shows
+        // default cells that anchor nothing, so every comment would read as deleted.
+        ready: book !== null && !loadFailed,
     });
     const {
         allComments,
@@ -246,9 +250,9 @@ export function SheetEditor({
             const workbook = workbookRef.current;
             if (!workbook) return [];
             const names: string[] = [];
-            for (const sheet of workbook.getAllSheets()) {
-                for (const img of Object.values(sheet.images ?? {})) {
-                    if (isPendingMediaName(img.mediaName)) names.push(img.mediaName);
+            for (const sheet of workbook.book().sheets()) {
+                for (const { mediaName } of sheet.records('image').values()) {
+                    if (isPendingMediaName(mediaName)) names.push(mediaName);
                 }
             }
             return names;
@@ -309,7 +313,7 @@ export function SheetEditor({
     const handleObjectTransform = useCallback(
         (fields: TransformFields) => {
             if (activeObject) {
-                workbookRef.current?.updateFloatingBox({ kind: activeObject.kind, id: activeObject.object.id }, fields);
+                workbookRef.current?.updateFloatingBox({ kind: activeObject.kind, id: activeObject.id }, fields);
             }
         },
         [activeObject],
@@ -427,8 +431,8 @@ export function SheetEditor({
                                             commentLifecycle: lifecycle,
                                             ...(canWrite ? { onDeleteComment: deleteCard } : {}),
                                             getCommentInfo: (r: number, c: number) => {
-                                                const grid = workbookRef.current?.getFlowdata();
-                                                const cardId = grid?.[r]?.[c]?.commentCardIds?.[0];
+                                                const shown = workbookRef.current?.book().sheet(currentSheetId);
+                                                const cardId = shown?.comments(r, c)[0];
                                                 const card = cardId ? cards[cardId] : undefined;
                                                 if (!card) return null;
                                                 const entry = card.chatName
@@ -474,7 +478,7 @@ export function SheetEditor({
                             onChange={handleObjectTransform}
                             onArrange={(op) =>
                                 workbookRef.current?.reorderFloatingObject(
-                                    { kind: activeObject.kind, id: activeObject.object.id },
+                                    { kind: activeObject.kind, id: activeObject.id },
                                     op,
                                 )
                             }

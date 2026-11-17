@@ -3,7 +3,7 @@
 // host's gesture, one undo step. A viewer reads the fields and gets nothing that writes.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
-import type { SheetChart, SheetFloatingItem, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem, SheetChart, SheetImage } from '@workspace/lib/sheets';
 import type { ZOp } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -23,7 +23,7 @@ afterEach(() => unmount());
 
 const nativeValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
 
-async function render(item: SheetFloatingItem, canWrite = true) {
+async function render(item: FloatingRecordItem, canWrite = true) {
     const heard: unknown[] = [];
     ({ unmount } = await renderInDocument(
         createElement(
@@ -58,9 +58,13 @@ async function render(item: SheetFloatingItem, canWrite = true) {
 }
 
 describe.each([
-    { item: { kind: 'image', object: image } satisfies SheetFloatingItem, title: 'Image', sections: ['Transform'] },
     {
-        item: { kind: 'chart', object: chart } satisfies SheetFloatingItem,
+        item: { kind: 'image', id: 'i1', object: image } satisfies FloatingRecordItem,
+        title: 'Image',
+        sections: ['Transform'],
+    },
+    {
+        item: { kind: 'chart', id: 'c1', object: chart } satisfies FloatingRecordItem,
         title: 'Chart',
         sections: ['Transform', 'Chart'],
     },
@@ -131,7 +135,7 @@ test('âŒ˜Z in a typed chart title takes the whole title back in one step, and â‡
                 createElement(
                     FloatingObjectPanel,
                     {
-                        item: { kind: 'chart', object: panel.chart },
+                        item: { kind: 'chart', id: 'c1', object: panel.chart },
                         canWrite: true,
                         aspectLocked: false,
                         onAspectLockChange: () => {},
