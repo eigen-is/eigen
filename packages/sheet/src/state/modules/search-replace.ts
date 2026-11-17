@@ -2,7 +2,6 @@
 // tab order, and the highlight, reveal and replace calls act on those matches. The Workbook's imperative API exposes
 // them to the shared find bar, the same bar Docs uses.
 
-import { isDateFormat } from '@workspace/formula/format';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
@@ -26,10 +25,8 @@ function matches(value: string, regex: RegExp): boolean {
     return regex.test(value);
 }
 
-// PURE: scan every non-hidden sheet (tab order, row-major) for cells whose value matches as a person would type it:
-// a date, a boolean and a percent as they show, any other value as it is. No ctx mutation — this drives the
-// side-effect-free contract search(); highlight and reveal are the side-effecting calls. Match unit = cell (the
-// Excel/Sheets convention).
+// The matching cells of the shown sheets, in tab order then row by row, one per cell as in Excel and Sheets: a date, a
+// boolean and a percent match as they show, any other value as it is. It changes nothing, as search() needs.
 export function collectMatches(ctx: Context, query: string, opts: DocSearchOptions): SearchResult[] {
     const regex = buildSearchRegex(query, opts);
     if (regex == null) return [];
@@ -43,7 +40,7 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
             const shown = sheet.display(r, c);
             const typed =
                 typeof value === 'boolean' ||
-                (typeof value === 'number' && (isDateFormat(sheet.look(r, c).fa ?? 'General') || shown.includes('%')));
+                (typeof value === 'number' && (sheet.date(r, c) !== null || shown.includes('%')));
             const text = typed ? shown : textAt(sheet, r, c);
             if (text === '' || !matches(text, regex)) continue;
             found.push({
@@ -65,9 +62,8 @@ export function setSearchHighlights(ctx: Context, cells: SearchHighlight[]) {
     if (cells.length === 0) ctx.searchActive = null;
 }
 
-// Center the match in the viewport (amendment 11) so the floating find bar can't cover it. The
-// native scroll surface clamps the request, so out-of-range coordinates from a stale id no-op
-// instead of throwing (contract rule 2).
+// Centres the match so the floating find bar can't cover it. The scroll surface clamps the request, so a stale match
+// out of range scrolls nowhere.
 function centerCellInView(ctx: Context, r: number, c: number) {
     const rowBottom = ctx.visibledatarow[r];
     const colRight = ctx.visibledatacolumn[c];

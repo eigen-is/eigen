@@ -10,6 +10,7 @@ import type { CellAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isSheetContent } from '@workspace/lib/sheets/ops-validate';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { Book, Sheet as BookSheet } from '../../../engine/book/handle';
+import { oldId } from '../../../engine/book/old-sheets';
 import { cellDisplay, cellValue } from '../../../engine/format';
 import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../../../engine/types';
 import { valueIsError } from '../../../engine/validation';
@@ -159,7 +160,7 @@ export function differences(
 function refusedParts(sheet: SheetContent): string[] {
     const { image, chart, filter, filterColumn, conditionalFormat, validation, ...rest } = sheet.records;
     const old = (of: Record<string, object> | undefined) =>
-        Object.fromEntries(Object.entries(of ?? {}).map(([id, rule]) => [id.slice(id.indexOf('/') + 1), rule]));
+        Object.fromEntries(Object.entries(of ?? {}).map(([id, rule]) => [oldId(id), rule]));
     const records = { ...rest, conditionalFormat: old(conditionalFormat), validation: old(validation) };
     const withoutId = (of: Record<string, object> | undefined) =>
         Object.fromEntries(
@@ -302,11 +303,13 @@ function recordsDiffer(old: ShiftedSheet, sheet: BookSheet, differ: Differ, firs
     }
 }
 
-// What the old grid holds as the value: a rich cell's text, an error's text as the error.
+// What the old grid holds as the value: a rich cell's text, and as the error the text of a formula's error result or
+// of a value marked as an error, as base's xlsx export read it.
 function oldValue(cell: Cell | null): unknown {
     const value = cellValue(cell);
     if (value === undefined || value === null) return null;
-    return typeof value === 'string' && !cell?.qp && valueIsError(value) ? { error: value } : value;
+    const marked = Boolean(cell?.f) || cell?.ct?.t === 'e';
+    return typeof value === 'string' && marked && valueIsError(value) ? { error: value } : value;
 }
 
 function literal(value: ReturnType<BookSheet['value']>): unknown {

@@ -8,9 +8,8 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { sheetChartSvg } from '../../state';
 
-// The painter's drawing of a chart at its stored size. A sketched chart is slow to draw when it is large, so while
-// the grip is held the drawing is scaled to the preview box, text included. The resize's commit draws it once at the
-// new size.
+// A large sketched chart is slow to draw, so while the grip is held the drawing at its stored size is scaled to the
+// preview box, text included, and the resize's commit draws it once at the new size.
 export function ChartContent({ id, chart, box }: { id: string; chart: Readonly<ChartRecord>; box: Box }) {
     const { context } = useContext(WorkbookContext);
     const { width, height } = sheetFloatingBox(chart);

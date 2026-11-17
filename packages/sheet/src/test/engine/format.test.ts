@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
-import { is_date, numberText, parseCellInput, valueShowEs } from '../../engine/format';
+import { cellWrapsText, is_date, numberText, parseCellInput, valueShowEs, wrapsText } from '../../engine/format';
 import type { CellMatrix } from '../../engine/types';
 
 describe('engine/format — date serials', () => {
@@ -212,5 +212,25 @@ describe('engine/format — valueShowEs', () => {
     test('returns null for empty cell', () => {
         const d: CellMatrix = [[null]];
         expect(valueShowEs(0, 0, d)).toBeNull();
+    });
+});
+
+// The painter reads a value with no type beside it. An old cell wraps by the same rule, and its type marks a number
+// it holds as a string.
+describe('engine/format — wrapsText', () => {
+    test('wrap breaks any value but a number', () => {
+        expect([wrapsText('2', 'a b'), wrapsText('2', true), wrapsText('2', null)]).toEqual([true, true, true]);
+        expect([wrapsText('2', 45_000), wrapsText('1', 'a b'), wrapsText(undefined, 'a b')]).toEqual([
+            false,
+            false,
+            false,
+        ]);
+    });
+
+    test('an old cell wraps by its value, and a number held as a string under a number type does not', () => {
+        expect(cellWrapsText({ v: 'a b', m: 'a b', ct: { fa: 'General', t: 'g' }, f: '="a b"', tb: '2' })).toBe(true);
+        expect(cellWrapsText({ v: 28_254.75, ct: { fa: 'General', t: 'g' }, f: '=A2*3', tb: '2' })).toBe(false);
+        expect(cellWrapsText({ v: '28254.75', ct: { fa: 'General', t: 'n' }, tb: '2' })).toBe(false);
+        expect(cellWrapsText({ v: 'a b', tb: '1' })).toBe(false);
     });
 });

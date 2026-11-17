@@ -8,19 +8,21 @@ import { checkCF } from '../modules/condition-format';
 import type { CellGlyphRect } from '../modules/data-validation';
 import {
     cellTextBox,
+    checkboxAlign,
     checkboxRect,
     dropdownChevronRect,
     isCheckboxChecked,
-    validateCellData,
+    sheetCellPassesRule,
 } from '../modules/data-validation';
-import { getCellTextInfo, horizontalAlign } from '../modules/text';
+import type { CellTextParts } from '../modules/text';
+import { getCellTextInfo } from '../modules/text';
 import type { Rect } from '../types';
 import { cellOverflowRender, cellTextRender } from './cell-text';
 import { lookColor } from './colors';
 import { drawDataBar } from './data-bar';
 import { BORDER_FIX, HALF_PIXEL } from './geometry';
 import { overflowColIn } from './overflow';
-import type { PaintedCell, RenderPass } from './types';
+import type { RenderPass } from './types';
 
 // Gray rather than black, the way Google draws the box, and fixed, as the grid is paper and doesn't re-theme.
 const CHECKBOX_STROKE = '#5f6368';
@@ -63,7 +65,7 @@ export function nullCellRender(
         const box = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
         // An empty cell in a tick-box range shows an unchecked box, so the range reads as one column.
         if (rule.type === 'checkbox') {
-            drawTickBox(renderCtx, checkboxRect(box, checkboxAlign(look, null), Number(look.vt)), false);
+            drawTickBox(renderCtx, checkboxRect(box, checkboxAlign(look), Number(look.vt)), false);
         } else if (rule.type === 'dropdown') {
             renderDropdownChevron(pass, look, box);
         }
@@ -95,7 +97,7 @@ export function cellRender(
     startX: number,
     endY: number,
     endX: number,
-    cell: PaintedCell,
+    cell: CellTextParts<Readonly<CellAttrs>>,
     isMerge = false,
 ) {
     const {
@@ -129,10 +131,7 @@ export function cellRender(
 
     renderCtx.fillRect(cellsize[0], cellsize[1], cellsize[2], cellsize[3]);
 
-    // A list rule checks the text the cell shows, any other rule its value, an error as its text.
-    const checked =
-        rule?.type === 'dropdown' ? display : typeof value === 'object' && value !== null ? value.text : value;
-    const invalid = rule != null && !validateCellData(sheetCtx, rule, checked);
+    const invalid = rule != null && !sheetCellPassesRule(sheetCtx, rule, pass.sheet, r, c, display);
     if (invalid) {
         drawCellIndicator(
             renderCtx,
@@ -178,7 +177,7 @@ export function cellRender(
         renderCtx.beginPath();
         renderCtx.rect(box.left, box.top, box.width, box.height);
         renderCtx.clip();
-        const tickBox = checkboxRect(box, checkboxAlign(look, value), Number(look.vt));
+        const tickBox = checkboxRect(box, checkboxAlign(look), Number(look.vt));
         drawTickBox(renderCtx, tickBox, isCheckboxChecked(rule, display));
         renderCtx.restore();
     } else {
@@ -226,11 +225,6 @@ export function cellRender(
     if (drawGridLines) {
         addGridLines(pass, startY, startX, endY, endX, drawRightGridLine);
     }
-}
-
-// A tick box sits where the cell's own alignment puts it, and in the center without one, as in Google Sheets.
-function checkboxAlign(look: Readonly<CellAttrs>, value: PaintedCell['value']): number {
-    return look.ht != null ? Number(horizontalAlign(look, value)) : 0;
 }
 
 // The square a corner triangle is drawn in, anchored on the cell corner itself (the 1px is the grid line).

@@ -1,8 +1,8 @@
 // A sheet's data-validation rules as it stores them: each rule once under an id, with the ranges it covers and its
-// order key. This module finds the rule over a cell, for readers such as the hit tests and the painter, and takes
-// cells out of the rules and puts a rule on cells, for writers such as the validation dialog, a paste and a fill.
-// Where rules overlap, as after two peers' edits at once, the last in order has the cell. Every reader drops a rule
-// past the caps, so a writer makes none: a rule forgets cells, and the edit stands.
+// order key. This module finds the rule over a cell of the old state, as a commit checks it, takes cells out of the
+// rules and puts a rule on cells, for writers such as the validation dialog, a paste and a fill. Where rules overlap,
+// as after two peers' edits at once, the last in order has the cell. Every reader drops a rule past the caps, so a
+// writer makes none: a rule forgets cells, and the edit stands.
 
 import {
     coalescedRanges,
@@ -10,7 +10,6 @@ import {
     MAX_RULE_RANGES,
     MAX_VALIDATIONS,
     nextRuleOrder,
-    orderedRules,
     rangesOverlap,
 } from '@workspace/lib/sheets';
 import { rangeWithout } from '../../engine/conditional-format';
@@ -27,35 +26,6 @@ export function validationAt(
         if (entry.ranges.some((range) => covers(range, r, c))) last = [id, entry];
     }
     return last?.[1].rule;
-}
-
-// The painter's lookup for one paint: the rules over its window are laid out once into a grid of its cells, first to
-// last, so a cell costs one read. A cell outside the window, which the text overflow can ask about, is looked up once.
-export function validationLookup(
-    validations: Readonly<Sheet['dataValidations']>,
-    window: SingleRange,
-): (r: number, c: number) => DataValidationRule | undefined {
-    const [top, bottom] = window.row;
-    const [left, right] = window.column;
-    const width = right - left + 1;
-    const inView: (DataValidationRule | undefined)[] = [];
-    for (const [, { ranges, rule }] of orderedRules(validations)) {
-        for (const { row, column } of ranges) {
-            for (let r = Math.max(row[0], top); r <= Math.min(row[1], bottom); r += 1) {
-                const from = (r - top) * width - left;
-                for (let c = Math.max(column[0], left); c <= Math.min(column[1], right); c += 1) {
-                    inView[from + c] = rule;
-                }
-            }
-        }
-    }
-    const outside = new Map<string, DataValidationRule | undefined>();
-    return (r, c) => {
-        if (covers(window, r, c)) return inView[(r - top) * width + c - left];
-        const key = `${r}_${c}`;
-        if (!outside.has(key)) outside.set(key, validationAt(validations, r, c));
-        return outside.get(key);
-    };
 }
 
 // Takes an area out of every rule on the sheet, and drops a rule left with no cell or split past the range cap. A

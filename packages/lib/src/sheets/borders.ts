@@ -1,8 +1,9 @@
 // A sheet's cell borders as every reader and writer sees them: what each stored style number draws, the CSS of a
-// cell's sides, the walks over the `r_c`-keyed border map, such as its extent, and a merge's outer sides. Readers and
+// cell's sides, the walks over the `r_c`-keyed border map, such as its extent, a look's sides and a merge's outer sides. Readers and
 // writers such as the editor's canvas, the exports and the xlsx reader and writer share it, so none of them disagrees
 // about a border.
 
+import type { CellAttrs } from './ops';
 import type { BorderStyleName, CellBorderSides, MergeCell } from './types';
 
 export const BORDER_SIDE_CSS = [
@@ -12,11 +13,8 @@ export const BORDER_SIDE_CSS = [
     ['b', 'bottom'],
 ] as const;
 
-// What each border style number stored in `BorderSide.style` means, from 1 to 13: its xlsx style name, its CSS
-// shorthand and its canvas paint. `dash` is the setLineDash pattern in px, where `[0]` is solid, and `lineWidth` is the
-// stroke width in px. The canvas nudges a line 2 px wide, the medium styles, half a pixel across its axis so it draws
-// crisp. Double (7) and slantDashDot (12) draw 1 px wide on the canvas on purpose, while their CSS prints them 3 px and
-// 2 px.
+// Each stored border style, 1 to 13: its xlsx name, its CSS shorthand and its canvas paint in px, a `dash` of `[0]`
+// solid. Double (7) and slantDashDot (12) draw 1 px wide on the canvas on purpose, though their CSS prints them wider.
 export const BORDER_STYLES: Record<number, { name: BorderStyleName; css: string; dash: number[]; lineWidth: number }> =
     {
         1: { name: 'thin', css: '1px solid', dash: [0], lineWidth: 1 },
@@ -34,9 +32,8 @@ export const BORDER_STYLES: Record<number, { name: BorderStyleName; css: string;
         13: { name: 'thick', css: '3px solid', dash: [0], lineWidth: 3 },
     };
 
-// The `border-<side>:<width> <style> <color>` declarations for a cell's sides, without a trailing `;`, so each caller
-// joins them its own way. mapColor lets a caller check or convert each color, as an export does. The diagonal has no
-// CSS equivalent, so it is never written.
+// The `border-<side>:<width> <style> <color>` declarations of a cell's sides, without a trailing `;`. mapColor checks
+// or converts each color, as an export does. The diagonal has no CSS, so it is never written.
 export function borderSidesToCss(sides: CellBorderSides, mapColor: (color: string) => string = (c) => c): string[] {
     const decls: string[] = [];
     for (const [key, name] of BORDER_SIDE_CSS) {
@@ -46,9 +43,8 @@ export function borderSidesToCss(sides: CellBorderSides, mapColor: (color: strin
     return decls;
 }
 
-// A rectangle up to this many cells is walked cell by cell, whatever the map holds. The canvas asks for the cells it
-// paints on every frame, often several times, and counting a large map costs the whole map: `for...in` collects all
-// its keys before the first step. Walking cells also visits them in one order, row by row, however large the map.
+// A rectangle up to this many cells is walked cell by cell, row by row: the canvas asks for its cells every frame, and
+// counting a large map costs the whole map, since `for...in` collects every key before the first step.
 const RECT_WALK_CELLS = 100_000;
 
 // Visits the map's entries inside a rectangle. A larger rectangle walks the map instead when the map is smaller, as
@@ -121,6 +117,25 @@ export function borderInfoExtent(borderInfo: Record<string, CellBorderSides>): {
         if (c > maxCol) maxCol = c;
     }
     return { minRow, minCol, maxRow, maxCol };
+}
+
+// The look key that holds each side of a cell's border.
+export const BORDER_LOOK_KEYS = [
+    ['t', 'bdt'],
+    ['b', 'bdb'],
+    ['l', 'bdl'],
+    ['r', 'bdr'],
+    ['s', 'bdd'],
+] as const;
+
+// A look's border sides, or undefined when it has none.
+export function lookBorderSides(look: Readonly<CellAttrs>): CellBorderSides | undefined {
+    let sides: CellBorderSides | undefined;
+    for (const [side, key] of BORDER_LOOK_KEYS) {
+        const value = look[key];
+        if (value) (sides ??= {})[side] = value;
+    }
+    return sides;
 }
 
 // A constituent's sides on the merge's outer edge; the diagonal belongs to the master alone.

@@ -1,0 +1,114 @@
+// The boxes around the open cell read the book: the name box names a merge's top-left cell alone, both editors load the
+// font of the cell's look as text is typed, the toolbar's caret style starts from that look, and the screen reader
+// hears the focus cell as the book shows it.
+
+import { beforeEach, expect, test } from 'bun:test';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+
+installHappyDom();
+
+const loads: [string, string | undefined][] = [];
+beforeEach(() => {
+    loads.length = 0;
+    Object.defineProperty(document, 'fonts', {
+        configurable: true,
+        value: {
+            load: async (font: string, text?: string) => {
+                loads.push([font, text]);
+                return [];
+            },
+        },
+    });
+});
+
+const { act, createElement } = await import('react');
+const { renderSheetDialog } = await import('../sheet-dialog');
+const { NameBox } = await import('../../../components/FxEditor/NameBox');
+const { FxEditor } = await import('../../../components/FxEditor');
+const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
+const { SheetOverlay } = await import('../../../components/SheetOverlay');
+const { useEditorSelectionStyle } = await import('../../../hooks/useEditorSelectionStyle');
+const { getFontSet } = await import('../../../state');
+const { workbookOf } = await import('../../book');
+const { bookParams } = await import('./book-params');
+type SheetSpec = import('../../book').SheetSpec;
+type Selection = import('../../../state').Selection;
+type RunStyle = import('../../../state').RunStyle;
+type ReactNode = import('react').ReactNode;
+
+const B3_C4: Selection = { row: [2, 3], column: [1, 2], row_focus: 2, column_focus: 1 };
+const A1: Selection = { row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 };
+const SERIF = { ff: 'Source Serif 4', bl: 1 as const, fs: 14 };
+
+const render = (spec: SheetSpec, selection: Selection, box: ReactNode, editing = false) =>
+    renderSheetDialog(
+        () => {},
+        {
+            ...bookParams(workbookOf(spec)),
+            selections: [selection],
+            editingCellPosition: editing ? [selection.row[0], selection.column[0]] : [],
+            allowEdit: true,
+        },
+        () => box,
+    );
+
+const nameBox = () => document.querySelector('[dir="ltr"]')?.textContent;
+
+test("the name box names a merge's top-left cell alone", async () => {
+    await render({ merges: ['B3:C4'] }, B3_C4, createElement(NameBox));
+    expect(nameBox()).toBe('B3');
+});
+
+test('the name box names the selection where the book holds no merge', async () => {
+    await render({}, B3_C4, createElement(NameBox));
+    expect(nameBox()).toBe('B3:C4');
+});
+
+// The last box of an id: the harness mounts a stand-in cell editor ahead of the grid.
+function type(id: string, text: string) {
+    const input = [...document.querySelectorAll(`#${id}`)].at(-1);
+    if (!input) throw new Error(`no ${id}`);
+    input.innerHTML = text;
+    act(() => {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+}
+
+test("typing into the cell editor loads the font of the cell's look", async () => {
+    await render({ looks: [['A1', SERIF]] }, A1, createElement(InputBox), true);
+    type('sheet-rich-text-editor', '你好');
+    expect(loads).toContainEqual([getFontSet(SERIF), '你好']);
+});
+
+test("typing into the fx box loads the font of the cell's look", async () => {
+    await render({ looks: [['A1', SERIF]] }, A1, createElement(FxEditor), true);
+    type('sheet-functionbox-cell', '你好');
+    expect(loads).toContainEqual([getFontSet(SERIF), '你好']);
+});
+
+let caret: RunStyle | null = null;
+function CaretProbe() {
+    caret = useEditorSelectionStyle();
+    return null;
+}
+
+test("the caret style in an open plain cell is the cell's look", async () => {
+    await render({ looks: [['A1', SERIF]] }, A1, createElement(CaretProbe), true);
+    const input = document.getElementById('sheet-rich-text-editor');
+    if (!input) throw new Error('no editor');
+    await act(async () => {
+        input.textContent = 'abc';
+        const range = document.createRange();
+        range.setStart(input.firstChild ?? input, 1);
+        range.collapse(true);
+        document.getSelection()?.removeAllRanges();
+        document.getSelection()?.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+    });
+    expect(caret).toMatchObject({ bl: 1, ff: 'Source Serif 4', fs: 14 });
+});
+
+test('the screen reader hears the focus cell as the book shows it', async () => {
+    await render({ cells: { A1: 0.25 }, looks: [['A1', { fa: '0%' }]] }, A1, createElement(SheetOverlay));
+    expect(document.getElementById('sr-selection')?.textContent).toBe('A. 1 25%');
+});

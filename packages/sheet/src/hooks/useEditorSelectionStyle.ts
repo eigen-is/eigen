@@ -6,7 +6,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { WorkbookContext } from '../context';
 import type { RunStyle } from '../state';
-import { editorSelectionStyle, getFlowdata, sameRunStyle } from '../state';
+import { editorSelectionStyle, sameRunStyle } from '../state';
 
 export function useEditorSelectionStyle(): RunStyle | null {
     const { context, refs } = useContext(WorkbookContext);
@@ -16,7 +16,7 @@ export function useEditorSelectionStyle(): RunStyle | null {
     const [style, setStyle] = useState<RunStyle | null>(null);
     const isEditing = context.editingCellPosition.length > 0;
     const [r, c] = context.editingCellPosition;
-    const cell = isEditing ? getFlowdata(context)?.[r]?.[c] : undefined;
+    const cell = isEditing ? context.book.sheet(context.currentSheetId)?.look(r, c) : undefined;
 
     useEffect(() => {
         const input = refs.cellInput.current;

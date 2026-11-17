@@ -5,26 +5,26 @@
 import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { useContext, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
-import { getRangetxt, getSheetConfig } from '../../state';
+import { getRangetxt } from '../../state';
 
 export function NameBox() {
     const { context } = useContext(WorkbookContext);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: depending on the full context object would re-compute on every change; the sheet's merge config is read but stable per sheet
+    // biome-ignore lint/correctness/useExhaustiveDependencies: depending on the full context object would re-compute on every change; a merge changes the book
     const rangeText = useMemo(() => {
         const lastSelection = context.selections?.[context.selections.length - 1];
         if (!(lastSelection && lastSelection.row_focus != null && lastSelection.column_focus != null)) return '';
         const rf = lastSelection.row_focus;
         const cf = lastSelection.column_focus;
-        const merge = getSheetConfig(context)?.merge;
-        if (merge != null && `${rf}_${cf}` in merge) {
+        const merge = context.book.sheet(context.currentSheetId)?.merge(rf, cf);
+        if (merge?.[0] === rf && merge[1] === cf) {
             return getRangetxt(context, context.currentSheetId, {
                 column: [cf, cf],
                 row: [rf, rf],
             });
         }
         return getRangetxt(context, context.currentSheetId, lastSelection);
-    }, [context.currentSheetId, context.selections]);
+    }, [context.book, context.currentSheetId, context.selections]);
 
     return (
         // A press here would move the focus off the grid, which holds it for the keys.

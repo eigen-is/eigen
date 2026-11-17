@@ -1,8 +1,8 @@
-// The types the canvas painter's passes share: the pass itself, which drawMain builds once per pane, the
-// cells it collects, what it reads of a cell, and the map of text that spills into empty neighbours.
+// The types the canvas painter's passes share: the pass itself, which drawMain builds once per pane, the cells it
+// collects, and the map of text that spills into empty neighbours.
 
-import type { CellAttrs, Rect, Run } from '@workspace/lib/sheets/ops';
-import type { Literal, Sheet } from '../../engine/book/handle';
+import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Sheet } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
 import type { Context } from '../context';
 import type { DataValidationRule } from '../types';
@@ -12,19 +12,8 @@ import type { DataValidationRule } from '../types';
 export type CellOverflowItem = { r: number; stc: number; edc: number };
 export type CellOverflowMap = Record<number, Record<number, CellOverflowItem> | undefined>;
 
-// What the painter reads of a cell: its value, the text it shows, its look, a rich cell's runs and the mark of a
-// number kept as text. The text layout takes it whole.
-export type PaintedCell = {
-    value: Literal | null;
-    display: string;
-    look: Readonly<CellAttrs>;
-    runs?: readonly Run[];
-    qp?: 1;
-};
-
-// A visible cell scheduled for rendering. Merged cells accumulate the extent
-// of their spanned rows/columns onto their first-seen item before the merge
-// reprocess pass re-renders them full-size.
+// A visible cell to render. The first-seen cell of a merge carries the merge's extent on screen, and the merge pass
+// renders it over that extent.
 export type CellRenderItem = {
     r: number;
     c: number;

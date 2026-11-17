@@ -7,7 +7,7 @@ import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useMemo, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { api, getSheetConfig } from '../../state';
+import { api } from '../../state';
 
 // The engine's limits, in pixels.
 const MAX_SIZE = { row: 545, column: 2038 } as const;
@@ -27,10 +27,9 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
     }, [context.selections, isRow]);
 
     const [value, setValue] = useState(() => {
-        const cfg = getSheetConfig(context);
-        const lenMap = isRow ? cfg?.rowlen : cfg?.columnlen;
+        const sheet = context.book.sheet(context.currentSheetId);
         const fallback = isRow ? context.defaultrowlen : context.defaultcollen;
-        const sizes = selectedIndices.map((i) => lenMap?.[i] ?? fallback);
+        const sizes = selectedIndices.map((i) => (isRow ? sheet?.row(i) : sheet?.column(i))?.size ?? fallback);
         const uniformSize = sizes.length > 0 && sizes.every((v) => v === sizes[0]) ? sizes[0] : null;
         return uniformSize != null ? String(uniformSize) : '';
     });

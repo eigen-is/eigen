@@ -9,6 +9,7 @@ import { textOf } from '../../../engine/book/extras';
 import type { Sheet } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
+import { workbookOf } from '../../book';
 import { batchOf, randomBookContent, randomRecordOp } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -373,6 +374,55 @@ describe('engine/book/handle — a cell', () => {
         const [first] = sheet.lookSpans([0, 0, 0, 0]);
         expect(first.look).toBe(sheet.look(0, 0));
     });
+
+    test('scalar: a value as it is, an error as its text, an empty cell as null', () => {
+        expect(sheet.scalar(0, 0)).toBe(1.5);
+        expect(sheet.scalar(1, 0)).toBe('#DIV/0!');
+        expect(sheet.scalar(6, 0)).toBe('#REF!');
+        expect(sheet.scalar(2, 0)).toBe(true);
+        expect(sheet.scalar(11, 0)).toBe(false);
+        expect(sheet.scalar(3, 0)).toBe('text');
+        expect(sheet.scalar(7, 0)).toBe('ab');
+        expect(sheet.scalar(9, 0)).toBeNull();
+        expect(sheet.scalar(40, 40)).toBeNull();
+    });
+});
+
+describe('engine/book/handle — a date and the rules', () => {
+    const rule = (order: string) => ({ type: 'dataBar' as const, ranges: [[0, 0, 0, 0] as const], order, format: [] });
+    const sheet = only(
+        new Workbook(
+            bookOf(
+                sheetOf('a', {
+                    cells: [
+                        [0, 0, { v: 45_000 }],
+                        [1, 0, { v: 45_000 }],
+                        [2, 0, { v: '2023-03-15' }],
+                        [3, 0, { v: '#N/A', e: 1 }],
+                        [5, 0, { v: 45_000 }],
+                    ],
+                    looks: [{ fa: 'yyyy-mm-dd' }, { fa: '0.00' }],
+                    bands: [0, 3, 0, 1, 1, 2, 2, 1],
+                    records: { conditionalFormat: { z: rule('a1'), b: rule('a0'), a: rule('a1') } },
+                }),
+            ),
+        ),
+    );
+
+    test('date: the serial of a number in a date format, null for any other cell', () => {
+        expect(sheet.date(0, 0)).toBe(45_000);
+        expect(sheet.date(1, 0)).toBeNull();
+        expect(sheet.date(2, 0)).toBeNull();
+        expect(sheet.date(3, 0)).toBeNull();
+        expect(sheet.date(4, 0)).toBeNull();
+        expect(sheet.date(5, 0)).toBe(45_000);
+        expect(sheet.date(0, 1)).toBeNull();
+    });
+
+    test('rules: every rule of a type with its id, by order key, then by id', () => {
+        expect(sheet.rules('conditionalFormat').map(([id]) => id)).toEqual(['b', 'a', 'z']);
+        expect(sheet.rules('validation')).toEqual([]);
+    });
 });
 
 describe('engine/book/handle — display follows Excel', () => {
@@ -576,5 +626,28 @@ describe('engine/book/handle — reads against the model', () => {
                 model = typeof expected === 'string' ? modelOf(book.content()) : expected;
             }
         }
+    });
+});
+
+describe('engine/book/handle — links', () => {
+    test('lists the cells of a rectangle that hold a link, a cell of a link alone among them and no other extra, in column order', () => {
+        const web = { type: 'webpage', address: 'https://example.com' } as const;
+        const place = { type: 'sheet', address: 'Sheet1' } as const;
+        const [sheet] = cellsOf(
+            workbookOf({
+                cells: {
+                    B3: { link: web },
+                    A2: { v: 'text', link: place },
+                    A1: { s: [{ v: 'rich' }] },
+                    C1: { v: '1', qp: 1 },
+                    C9: { link: web },
+                },
+            }),
+        ).sheets();
+        expect(sheet.links([0, 0, 4, 2])).toEqual([
+            { row: 1, column: 0, link: place },
+            { row: 2, column: 1, link: web },
+        ]);
+        expect(sheet.links([0, 0, 0, 0])).toEqual([]);
     });
 });

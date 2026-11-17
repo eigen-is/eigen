@@ -22,9 +22,9 @@ import {
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
     clearValidations,
+    getCellDataValidation,
     getDropdownList,
     getRangetxt,
-    validationAt,
     validationRange,
     validationValueProblem,
 } from '../../state';
@@ -397,7 +397,7 @@ function draftAtSelection(context: Context): DataValidationDraft {
     const rangeTxt = named ? getRangetxt(context, context.currentSheetId, named, context.currentSheetId) : '';
     const item =
         last?.row_focus != null && last.column_focus != null
-            ? validationAt(api.getSheet(context).dataValidations, last.row_focus, last.column_focus)
+            ? getCellDataValidation(context, last.row_focus, last.column_focus)
             : undefined;
     return {
         type: item?.type ?? 'dropdown',

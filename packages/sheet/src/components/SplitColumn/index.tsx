@@ -7,9 +7,8 @@ import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { cellValue } from '../../engine/format';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import { getDataArr, getFlowdata, getRegStr, updateMoreCell } from '../../state';
+import { getDataArr, getRegStr, updateMoreCell } from '../../state';
 
 // Each id is the one getRegStr reads.
 const SEPARATORS = [
@@ -40,9 +39,9 @@ export function SplitColumn() {
     // The question takes the slot over, so this dialog's own close after the submit does nothing.
     const split = () => {
         const selection = context.selections?.[0];
-        const data = getFlowdata(context);
+        const sheet = context.book.sheet(context.currentSheetId);
         // The dialog opens on a selected column of a loaded sheet. One piece per cell leaves nothing to split.
-        if (!selection || !data || pieces[0].length === 1) return;
+        if (!selection || !sheet || pieces[0].length === 1) return;
         const r = selection.row[0];
         const c = selection.column[0];
         const write = () =>
@@ -52,7 +51,7 @@ export function SplitColumn() {
         let overwrites = false;
         for (let i = 0; i < pieces.length; i += 1) {
             for (let j = 1; j < pieces[0].length; j += 1) {
-                if (cellValue(data[r + i][c + j]) != null) overwrites = true;
+                if (sheet.value(r + i, c + j) !== null) overwrites = true;
             }
         }
         if (overwrites) showNotice('There is already data here. Do you want to replace it?', 'yesno', write);

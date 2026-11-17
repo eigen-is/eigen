@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import {
+    BORDER_LOOK_KEYS,
     BORDER_STYLES,
     borderInfoExtent,
     borderSidesToCss,
     cloneSides,
     forEachInRect,
+    lookBorderSides,
     mergeEdgeSides,
     parseCellKey,
 } from '../../sheets/borders';
@@ -133,5 +135,29 @@ describe('borderInfoExtent', () => {
             maxRow: -1,
             maxCol: -1,
         });
+    });
+});
+
+describe('a look and its border sides', () => {
+    test('lookBorderSides reads each side from its key, and undefined for a look without one', () => {
+        expect(lookBorderSides({ bdt: SIDE, bdb: RED, bdl: SIDE, bdr: RED, bdd: SIDE, bl: 1 })).toEqual({
+            t: SIDE,
+            b: RED,
+            l: SIDE,
+            r: RED,
+            s: SIDE,
+        });
+        expect(lookBorderSides({ bdr: RED })).toEqual({ r: RED });
+        expect(lookBorderSides({ bl: 1, fa: '0.00' })).toBeUndefined();
+    });
+
+    test('BORDER_LOOK_KEYS names every side once, top, bottom, left, right, then the diagonal', () => {
+        expect(BORDER_LOOK_KEYS).toEqual([
+            ['t', 'bdt'],
+            ['b', 'bdb'],
+            ['l', 'bdl'],
+            ['r', 'bdr'],
+            ['s', 'bdd'],
+        ]);
     });
 });

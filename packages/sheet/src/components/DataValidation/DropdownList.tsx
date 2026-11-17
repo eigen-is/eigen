@@ -11,7 +11,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
-import { getCellDataValidation, getCellValue, getDropdownList, getFlowdata, setDropdownValue } from '../../state';
+import { getCellDataValidation, getDropdownList, setDropdownValue, textAt } from '../../state';
 
 export function DropdownList() {
     const { context, setContext } = useContext(WorkbookContext);
@@ -27,9 +27,9 @@ export function DropdownList() {
         if (!rule) return null;
         const list = getDropdownList(context, rule.value1);
         const allowsSeveral = rule.type2 === 'true';
-        const flowdata = getFlowdata(context);
-        const cellValue = flowdata ? getCellValue(row, column, flowdata) : null;
-        const selected = cellValue != null && cellValue !== '' ? String(cellValue).split(',') : [];
+        const sheet = context.book.sheet(context.currentSheetId);
+        const text = sheet ? textAt(sheet, row, column) : '';
+        const selected = text !== '' ? text.split(',') : [];
         return { list, allowsSeveral, selected };
     }, [open, context]);
 

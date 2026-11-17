@@ -1187,7 +1187,8 @@ describe('Sheets xlsx export — inline rich text', () => {
         });
     });
 
-    test('falls back to plain value when segments are empty or text-less', async () => {
+    // The book holds a rich cell as its runs, so runs without text show an empty cell, as the editor draws it.
+    test('a cell of no runs keeps its plain value, and one of runs without text is written as they show it, empty', async () => {
         const [sheet] = await roundTrip([
             {
                 id: 'fixture-18',
@@ -1199,7 +1200,7 @@ describe('Sheets xlsx export — inline rich text', () => {
             },
         ]);
         expect(cellAt(sheet, 0, 0)?.v).toBe('plain');
-        expect(cellAt(sheet, 1, 0)?.v).toBe('fallback');
+        expect(cellAt(sheet, 1, 0)?.v).toBe('');
     });
 });
 

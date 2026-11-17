@@ -9,6 +9,7 @@ import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/s
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { isNil } from 'es-toolkit/compat';
 import type { Literal } from '../../engine/book/handle';
+import { wrapsText } from '../../engine/format';
 import type { Cell, CellStyle } from '../../engine/types';
 import type { Context } from '../context';
 import type { SheetConfig } from '../types';
@@ -104,11 +105,8 @@ export function clearMeasureTextCache() {
     measureTextCache = {};
 }
 
-// WebKit fires no loadingdone for the slices a canvas draw fetches, but a face's loaded promise settles in every
-// browser. A face that fails to load settles too, and its text then draws in the next face of its stack. The faces
-// one frame needs arrive over several frames, so the watcher waits for the set's ready promise and tells the grids
-// once for all of them. It lives at module scope because most faces, such as the CJK slices, never load in a
-// session: a reaction chained per grid would keep that grid's workbook alive for the page's lifetime.
+// WebKit fires no loadingdone for the slices a canvas draw fetches, so each face's loaded promise is watched, once
+// for every grid: most faces, such as the CJK slices, never load, and a reaction per grid would keep its book alive.
 const watchedFaces = new WeakSet<FontFace>();
 const fontListeners = new Set<() => void>();
 let waitingForFonts = false;
@@ -147,9 +145,8 @@ export function getFontSet(format: CellStyle | null | undefined) {
     return `${style} normal ${weight} ${cellFontSize(format?.fs)}pt ${family}`;
 }
 
-// A face loads only the unicode-range slices its text needs. A wrapped cell's row height is measured once, when the
-// cell commits. So an editor loads the cell's font for its text as the user types, and the commit measures the real
-// face.
+// A face loads only the slices its text needs, and a wrapped cell's row is measured once, at the commit, so an editor
+// loads the cell's font for its text as the user types and the commit measures the real face.
 export function loadCellFont(cell: CellStyle | null | undefined, text: string) {
     document.fonts.load(getFontSet(cell), text).catch(() => {});
 }
@@ -163,9 +160,8 @@ export function measuringContext() {
     return measuring;
 }
 
-// Grows a row to show a cell's text whole. The painter lays the text out in a box 2 px smaller than the cell each way,
-// and 2 px in from its edge. A row sized by hand stays, and so does a row another cell made taller. A merged cell's text
-// fits the merge, which this column doesn't measure, so it grows nothing.
+// Grows a row to show a cell's text whole, laid out as the painter does, 2 px in from a box 2 px smaller each way. A
+// row sized by hand or made taller by another cell stays, and a merge, which this column doesn't measure, grows none.
 export function growRowToFit(ctx: Context, config: SheetConfig, cell: Cell, r: number, c: number) {
     if (cell.mc || config.customHeight?.[r]) return;
     const measuring = measuringContext();
@@ -179,11 +175,8 @@ export function growRowToFit(ctx: Context, config: SheetConfig, cell: Cell, r: n
     if (height > (config.rowlen?.[r] ?? ctx.defaultrowlen)) (config.rowlen ??= {})[r] = height;
 }
 
-// Measures one piece of text in the canvas's current font, or in `fontset` when the caller passes it.
-// Headers pass row numbers, and a cell value can be a boolean, so the value is turned into a string.
-// A caller that has just set the font should pass it as `fontset`. Reading `renderCtx.font` back makes
-// the browser rebuild the font string, which costs far more than the cache lookup. The key holds the
-// baseline as well, because the ascent and descent below depend on it.
+// A caller that has just set the font passes it as `fontset`: reading `renderCtx.font` back rebuilds the font string,
+// which costs far more than the cache. The key holds the baseline, as the ascent and descent depend on it.
 export function getMeasureText(
     value: string | number | boolean,
     renderCtx: CanvasRenderingContext2D,
@@ -291,14 +284,15 @@ export function drawLineInfo(
     }
 }
 
-// What a cell shows, as the layout reads it: its value, the text it shows, the look it wears and a rich cell's runs.
-// The style keys are lib's, which a book's look and an old cell both hold.
+// What a cell shows: its value, the text it shows, its look, a rich cell's runs and the mark of a number kept as text.
+// The layout reads lib's style keys, which a book's look and an old cell both hold; the painter reads the whole look.
 type TextLook = Readonly<CellStyle & Pick<CellAttrs, 'rt'>>;
-export type CellTextParts = {
+export type CellTextParts<Look extends TextLook = TextLook> = {
     value: Literal | null;
     display: string;
-    look: TextLook;
+    look: Look;
     runs?: readonly (CellStyle & { v: string })[];
+    qp?: 1;
 };
 
 // A cell's horizontal alignment code, 0 center, 1 left and 2 right: its own, or General's for its value, which puts a
@@ -328,8 +322,7 @@ export function getCellTextInfo(
     const ownVertical = String(look.vt);
     const verticalAlign = ownVertical === '1' || ownVertical === '2' ? ownVertical : '0';
 
-    // Wrap breaks text only.
-    const wrap = look.tb === '2' && typeof value !== 'number';
+    const wrap = wrapsText(look.tb, value);
     // Signed degrees in [-90, 90], where positive turns the text up, or 'vertical' for stacked text.
     const isVertical = look.rt === 'vertical';
     let rt: number = typeof look.rt === 'number' && look.rt >= -90 && look.rt <= 90 ? look.rt : 0;
@@ -594,9 +587,8 @@ export function getCellTextInfo(
                 return sc.measureText;
             };
 
-            // Puts a word of a rich cell on the line being filled. A word in the same style as the one
-            // before it joins that piece, so right-to-left text draws in its own order and the canvas
-            // kerns across the join.
+            // A word in the style of the one before it joins that piece, so right-to-left text draws in its own
+            // order and the canvas kerns across the join.
             const addWord = (sc: InlineRun) => {
                 const m = measureRun(sc);
                 const height = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;

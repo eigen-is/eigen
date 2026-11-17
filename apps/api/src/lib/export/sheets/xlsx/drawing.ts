@@ -3,10 +3,17 @@
 // to the package beside the sheet.
 
 import { readChartLook, readChartSpec } from '@workspace/lib/charts';
-import type { Sheet, SheetFloatingObject } from '@workspace/lib/sheets';
-import { floatingItems, sheetFloatingBox, sheetTrackAt } from '@workspace/lib/sheets';
-import type { Book } from '@workspace/sheet/engine';
-import { bookContentOf, cellsOf, resolveRangeChartData, Workbook } from '@workspace/sheet/engine';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import {
+    floatingOf,
+    REFERENCE_COLUMN_COUNT,
+    REFERENCE_ROW_COUNT,
+    sheetDefaultColWidth,
+    sheetDefaultRowHeight,
+    sheetFloatingBox,
+} from '@workspace/lib/sheets';
+import type { Book, Sheet } from '@workspace/sheet/engine';
+import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { anchoredBox, blipXml, drawingAngle } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, pxToEmu, R_NS, XDR_NS } from '../../../ooxml/ooxml';
@@ -29,18 +36,15 @@ type SheetDrawing = { path: string; parts: PackagePart[] };
 export function drawingOf(
     sheet: Sheet,
     number: number,
-    sheets: Sheet[],
+    book: Book,
     pictures: OfficeImages,
     lost: Lost,
 ): SheetDrawing | undefined {
-    const names = new Map<string, string>();
-    for (const { id, name } of sheets) if (!names.has(id ?? name)) names.set(id ?? name, name);
-    const ranges = (sheetId: string) => names.get(sheetId);
-    let book: Book | undefined;
+    const ranges = (sheetId: string) => book.sheet(sheetId)?.fields.name;
     const anchors: string[] = [];
     const { relationships, relate } = partRelationships();
     const charts = officeCharts('xl', `chart${number}_`);
-    for (const item of floatingItems(sheet)) {
+    for (const item of floatingOf(sheet.records('image'), sheet.records('chart'))) {
         // Excel numbers a drawing's shapes from 2.
         const id = anchors.length + 2;
         if (item.kind === 'image') {
@@ -58,10 +62,7 @@ export function drawingOf(
         }
         const chart = item.object;
         const { spec } = readChartSpec(chart);
-        const data =
-            spec?.data.source === 'range'
-                ? resolveRangeChartData(spec.data, (book ??= cellsOf(new Workbook(bookContentOf(sheets)))))
-                : undefined;
+        const data = spec?.data.source === 'range' ? resolveRangeChartData(spec.data, book) : undefined;
         const placed = placedBox({ ...chart, angle: 0 });
         const rId = addOfficeChart(
             charts,
@@ -93,7 +94,7 @@ type Placed = { x: number; y: number; width: number; height: number; angle: numb
 
 // Where Excel places a floating object: its box, and for a picture turned sideways the box turned a quarter, as Excel
 // and LibreOffice read it (anchoredBox), held to the grid.
-function placedBox(object: SheetFloatingObject): Placed {
+function placedBox(object: FloatingRecordItem['object']): Placed {
     const box = sheetFloatingBox(object);
     const { x, y, width, height } = anchoredBox(box, box.angle);
     return { x: Math.max(0, x), y: Math.max(0, y), width, height, angle: box.angle };
@@ -102,11 +103,35 @@ function placedBox(object: SheetFloatingObject): Placed {
 // Moves with its cells and keeps its size, as Eigen's floating objects do.
 function anchorXml(sheet: Sheet, { x, y, width, height }: Placed, content: string): string {
     const corner = (tag: string, left: number, top: number) => {
-        const column = sheetTrackAt(sheet, 'column', left);
-        const row = sheetTrackAt(sheet, 'row', top);
+        const column = trackAt(sheet, 'columns', left);
+        const row = trackAt(sheet, 'rows', top);
         return `<xdr:${tag}><xdr:col>${column.index}</xdr:col><xdr:colOff>${pxToEmu(column.offsetPx)}</xdr:colOff><xdr:row>${row.index}</xdr:row><xdr:rowOff>${pxToEmu(row.offsetPx)}</xdr:rowOff></xdr:${tag}>`;
     };
     return `<xdr:twoCellAnchor editAs="oneCell">${corner('from', x, y)}${corner('to', x + width, y + height)}${content}<xdr:clientData/></xdr:twoCellAnchor>`;
+}
+
+// The row or column a pixel falls in, and how far into it, walking the runs of lines that hold a key between the
+// default ones. A hidden line takes no pixel. Past the grid's end, the last line.
+function trackAt(sheet: Sheet, axis: 'rows' | 'columns', px: number): { index: number; offsetPx: number } {
+    const [fallback, count] =
+        axis === 'columns'
+            ? [sheetDefaultColWidth(sheet.fields), REFERENCE_COLUMN_COUNT]
+            : [sheetDefaultRowHeight(sheet.fields), REFERENCE_ROW_COUNT];
+    let start = 0;
+    let next = 0;
+    const within = (first: number, lines: number, length: number) => {
+        const index = Math.min(Math.floor((px - start) / length), lines - 1);
+        return { index: first + index, offsetPx: px - start - index * length };
+    };
+    for (const [[first, last], { size, hidden }] of sheet.lines(axis)) {
+        if (px < start + (first - next) * fallback) return within(next, first - next, fallback);
+        start += (first - next) * fallback;
+        const length = hidden ? 0 : (size ?? fallback);
+        if (px < start + (last - first + 1) * length) return within(first, last - first + 1, length);
+        start += (last - first + 1) * length;
+        next = last + 1;
+    }
+    return within(next, count - next, fallback);
 }
 
 function chartFrameXml(id: number, rId: string): string {

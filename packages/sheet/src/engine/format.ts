@@ -74,9 +74,14 @@ export function holdsFormulaResult(cell: Cell, value: Cell['v']): boolean {
     return written.v === cell.v && written.m === cell.m && written.ct?.t === cell.ct?.t;
 }
 
-// Wrap breaks text only; the value decides too, since a formula typed into a text cell keeps its ct.t.
+// Wrap breaks any value but a number, which stays on one line and clips, as in Excel and Google Sheets.
+export function wrapsText(tb: string | undefined, value: unknown): boolean {
+    return tb === '2' && typeof value !== 'number';
+}
+
+// An old cell may hold a number as a string under a number or date type; a formula typed into a text cell keeps its.
 export function cellWrapsText(cell: Cell): boolean {
-    return cell.tb === '2' && typeof cell.v !== 'number' && cell.ct?.t !== 'n' && cell.ct?.t !== 'd';
+    return wrapsText(cell.tb, cell.v) && cell.ct?.t !== 'n' && cell.ct?.t !== 'd';
 }
 
 // A rich-text cell keeps its text in its runs; neither `v` nor `m` holds it.

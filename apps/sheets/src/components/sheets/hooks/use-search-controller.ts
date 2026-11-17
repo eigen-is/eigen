@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 
 // The controller keeps no state of its own, because the command palette runs its own searches on it between the
 // find bar's calls. So every id names its cell, and replace is handed the query. `doc` is only compared by identity.
-// The editor passes the sheets of each change, so the controller is made again after each change and the find bar's
+// The editor passes the book of each change, so the controller is made again after each change and the find bar's
 // count stays current. Each call reads workbookRef.current at the time, since a new snapshot mounts a new Workbook.
 export function useSheetSearchController(
     workbookRef: RefObject<WorkbookInstance | null>,
