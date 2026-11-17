@@ -1,17 +1,18 @@
 // Conditional formats in the editor: the check and the write of the rule the dialog builds for the selection, the
-// per-cell format map the painter reads (getComputeMap, checkCF), and the color-scale and data-bar presets. A sheet
-// keeps its rules by id, so every write here adds or deletes one rule under its own id. The evaluation itself lives
-// in the engine, which the server export shares.
+// per-cell format map the painter reads (getComputeMap, checkCF) from the context's book, and the color-scale and
+// data-bar presets. A sheet keeps its rules by id, so every write here adds or deletes one rule under its own id. The
+// evaluation itself lives in the engine, which the server export shares.
 
 import { eigenColor } from '@workspace/lib/constants/colors';
-import type { ConditionalFormatConditionName, ConditionalFormatRule, Sheet } from '@workspace/lib/sheets';
+import type { ConditionalFormatConditionName, ConditionalFormatRule } from '@workspace/lib/sheets';
 import { MAX_CONDITIONAL_FORMATS, nextRuleOrder } from '@workspace/lib/sheets';
 import { isNil } from 'es-toolkit/compat';
 import { toA1 } from '../../engine/a1-notation';
+import type { Book } from '../../engine/book/handle';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import type { CellFormatStyle, ComputeMap } from '../../engine/conditional-format';
 import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
-import type { CellMatrix } from '../../engine/types';
+import { matrixWidth } from '../../engine/formula-utils';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { ConditionRulesProps } from '../types';
@@ -135,41 +136,27 @@ function isCellReference(value: string): boolean {
     return value.startsWith('=');
 }
 
-// The computed map per sheet, so neither a canvas paint nor a switch between two sheets evaluates every rule again.
-// Immer replaces a sheet's rules and data on any edit, so an entry is fresh while both are the same objects.
-const _cfCache = new Map<string, { rules: Sheet['conditionalFormats']; data: CellMatrix; result: ComputeMap }>();
+// The computed map per sheet of a book, so neither a canvas paint nor a switch between two sheets evaluates every rule
+// again. The context holds a new book whenever its sheets change, so an entry is fresh while its book is current.
+const computed = new WeakMap<Book, Map<string, ComputeMap>>();
 
 export function getComputeMap(ctx: Context): ComputeMap | null {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
     const index = getSheetIndex(ctx, ctx.currentSheetId);
-    if (index == null) return null;
-    const rules = ctx.sheets[index].conditionalFormats;
-    const { data } = ctx.sheets[index];
-    if (isNil(data)) return null;
+    const data = index == null ? null : ctx.sheets[index].data;
+    if (!sheet || isNil(data)) return null;
+    const maps = computed.get(ctx.book) ?? new Map<string, ComputeMap>();
+    computed.set(ctx.book, maps);
+    const cached = maps.get(sheet.id);
+    if (cached) return cached;
 
-    const cached = _cfCache.get(ctx.currentSheetId);
-    if (cached && cached.rules === rules && cached.data === data) {
-        return cached.result;
-    }
-
-    // Each entry holds a whole matrix, so a miss drops the entries that can't hit again: a sheet that is gone, such as
-    // one of a workbook this session closed, and a sheet edited since.
-    const live = new Map(ctx.sheets.map((sheet) => [sheet.id, sheet]));
-    for (const [id, entry] of _cfCache) {
-        const sheet = live.get(id);
-        if (!sheet || sheet.data !== entry.data || sheet.conditionalFormats !== entry.rules) {
-            _cfCache.delete(id);
-        }
-    }
-
-    // A paint reads a frozen context, so formula rules evaluate through the engine directly, as the HTML export does.
-    const computeMap = evaluateConditionalFormat(rules, data, {
-        evaluateFormula: createCfFormulaEvaluator(
-            ctx.formulaCache.engine,
-            createArrayResolver(ctx.sheets),
-            ctx.currentSheetId,
-        ),
+    // A paint reads a frozen context, so formula rules evaluate through the old engine directly, as the HTML export
+    // does, over the old grid it reads.
+    const computeMap = evaluateConditionalFormat(sheet, {
+        evaluate: createCfFormulaEvaluator(ctx.formulaCache.engine, createArrayResolver(ctx.sheets), sheet.id),
+        end: { lastRow: data.length - 1, lastColumn: matrixWidth(data) - 1 },
     });
-    _cfCache.set(ctx.currentSheetId, { rules, data, result: computeMap });
+    maps.set(sheet.id, computeMap);
     return computeMap;
 }
 
@@ -216,8 +203,9 @@ export function clearSheetRules(ctx: Context) {
     for (const id of Object.keys(rules)) delete rules[id];
 }
 
+// The id the book lists the rule under, `${sheet}/${id}`: the old state keeps it under what follows the first slash.
 export function deleteSheetRule(ctx: Context, id: string) {
-    delete getSheet(ctx).conditionalFormats?.[id];
+    delete getSheet(ctx).conditionalFormats?.[id.slice(id.indexOf('/') + 1)];
 }
 
 export function applyColorScalePreset(ctx: Context, presetKey: string) {

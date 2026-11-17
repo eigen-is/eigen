@@ -29,7 +29,6 @@ import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, us
 import type { SetContextOptions } from '../../context';
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
-import { createArrayResolver } from '../../engine/cell-resolver';
 import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
 import type {
     ChartPanelState,
@@ -309,17 +308,16 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             if (!activeChart) return null;
             const { spec } = readChartSpec(activeChart);
             const data = spec?.data;
-            const resolver = createArrayResolver(context.sheets);
-            const resolved = data?.source === 'range' ? resolveRangeChartData(data, resolver) : data;
+            const resolved = data?.source === 'range' ? resolveRangeChartData(data, context.book) : data;
             return {
                 chart: activeChart,
                 sheetId: context.currentSheetId,
                 sheets: context.sheets.map(({ id, name }) => ({ id: id ?? '', name })),
                 categories: typeof resolved === 'object' ? resolved.categories : [],
-                seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, resolver)) : [],
+                seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, context.book)) : [],
                 sketchCapped: spec !== null && typeof resolved === 'object' && isSketchCapped(spec, resolved),
             };
-        }, [activeChart, context.currentSheetId, context.sheets]);
+        }, [activeChart, context.currentSheetId, context.sheets, context.book]);
         useEffect(() => {
             hooksRef.current.onChartPanelChange?.(chartPanel);
         }, [chartPanel]);

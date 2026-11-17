@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, MAX_CHART_POINTS, parseChartSpec } from '@workspace/lib/charts';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
-import { createArrayResolver } from '../../engine/cell-resolver';
+import { toA1 } from '../../engine/a1-notation';
+import { cellsOf, Sheet } from '../../engine/book/handle';
 import type { ChartRange } from '../../engine/chart-range';
 import {
     chartRangeData,
@@ -12,7 +13,8 @@ import {
     suggestChartRange,
     suggestChartSpec,
 } from '../../engine/chart-range';
-import type { Cell, CellResolver } from '../../engine/types';
+import type { SheetSpec } from '../book';
+import { workbookOf } from '../book';
 
 const ref = (row: [number, number], column: [number, number], sheetId = 's1'): CellRangeRef => ({
     sheetId,
@@ -20,43 +22,49 @@ const ref = (row: [number, number], column: [number, number], sheetId = 's1'): C
     column,
 });
 
-const text = (value: string): Cell => ({ v: value, m: value });
-const num = (value: number): Cell => ({ v: value, m: String(value), ct: { fa: 'General', t: 'n' } });
+// A sheet whose cells are the rows given, from A1.
+const grid = (id: string, name: string, rows: (string | number)[][]): SheetSpec => ({
+    id,
+    name,
+    cells: Object.fromEntries(rows.flatMap((row, r) => row.map((value, c) => [toA1(r, c), value]))),
+});
 
 //      A        B        C        D
 // 1    Month    North    South    East
 // 2    Jan      10       20       30
 // 3    Feb      11       21       31
 // 4    Mar      12       22       32
-const table: (Cell | null)[][] = [
-    [text('Month'), text('North'), text('South'), text('East')],
-    [text('Jan'), num(10), num(20), num(30)],
-    [text('Feb'), num(11), num(21), num(31)],
-    [text('Mar'), num(12), num(22), num(32)],
+const table = [
+    ['Month', 'North', 'South', 'East'],
+    ['Jan', 10, 20, 30],
+    ['Feb', 11, 21, 31],
+    ['Mar', 12, 22, 32],
 ];
 
 // Two rows of twelve: the rows are longer than the columns.
-const wide: (Cell | null)[][] = [
-    [text('Year'), ...Array.from({ length: 6 }, (_, i) => text(`M${i + 1}`))],
-    [text('Sales'), ...Array.from({ length: 6 }, (_, i) => num(i))],
+const wide = [
+    ['Year', ...Array.from({ length: 6 }, (_, i) => `M${i + 1}`)],
+    ['Sales', ...Array.from({ length: 6 }, (_, i) => i)],
 ];
 
-const numbers: (Cell | null)[][] = [
-    [num(1), num(2)],
-    [num(3), num(4)],
-    [num(5), num(6)],
+const numbers = [
+    [1, 2],
+    [3, 4],
+    [5, 6],
 ];
 
 const sheets = [
-    { id: 's1', name: 'Sheet1', data: table },
-    { id: 's2', name: 'Wide sheet', data: wide },
-    { id: 's3', name: "Bob's", data: numbers },
+    { id: 's1', name: 'Sheet1' },
+    { id: 's2', name: 'Wide sheet' },
+    { id: 's3', name: "Bob's" },
 ];
-const resolver = createArrayResolver(sheets);
+const book = cellsOf(
+    workbookOf(grid('s1', 'Sheet1', table), grid('s2', 'Wide sheet', wide), grid('s3', "Bob's", numbers)),
+);
 
 describe('suggestChartRange', () => {
     test('a text first row names series, a text first column names categories, series run down columns', () => {
-        expect(suggestChartRange(ref([0, 3], [0, 3]), resolver)).toEqual({
+        expect(suggestChartRange(ref([0, 3], [0, 3]), book)).toEqual({
             ref: ref([0, 3], [0, 3]),
             seriesInRows: false,
             headerRow: true,
@@ -65,7 +73,7 @@ describe('suggestChartRange', () => {
     });
 
     test('series run along the rows when the rows are longer', () => {
-        expect(suggestChartRange(ref([0, 1], [0, 6], 's2'), resolver)).toMatchObject({
+        expect(suggestChartRange(ref([0, 1], [0, 6], 's2'), book)).toMatchObject({
             seriesInRows: true,
             headerRow: true,
             headerColumn: true,
@@ -73,7 +81,7 @@ describe('suggestChartRange', () => {
     });
 
     test('a block of numbers has no headers', () => {
-        expect(suggestChartRange(ref([0, 2], [0, 1], 's3'), resolver)).toMatchObject({
+        expect(suggestChartRange(ref([0, 2], [0, 1], 's3'), book)).toMatchObject({
             seriesInRows: false,
             headerRow: false,
             headerColumn: false,
@@ -82,7 +90,7 @@ describe('suggestChartRange', () => {
 
     test('the corner cell alone does not make a header row', () => {
         // A2:C4: its corner, Jan, is text, the rest of its first row numbers.
-        expect(suggestChartRange(ref([1, 3], [0, 2], 's1'), resolver)).toMatchObject({
+        expect(suggestChartRange(ref([1, 3], [0, 2], 's1'), book)).toMatchObject({
             headerRow: false,
             headerColumn: true,
         });
@@ -194,7 +202,7 @@ describe('the data range as A1 text', () => {
 
 describe('suggestChartSpec', () => {
     test('a column chart titled after its series, the corner cell naming the horizontal axis', () => {
-        const spec = suggestChartSpec(ref([0, 3], [0, 3]), resolver);
+        const spec = suggestChartSpec(ref([0, 3], [0, 3]), book);
         if (typeof spec === 'string') throw new Error(spec);
         expect(spec).toMatchObject({
             chart: { type: 'column' },
@@ -206,7 +214,7 @@ describe('suggestChartSpec', () => {
     });
 
     test('the series store no color, so they draw in the palette as it is, in Inter', () => {
-        const spec = suggestChartSpec(ref([0, 3], [0, 3]), resolver);
+        const spec = suggestChartSpec(ref([0, 3], [0, 3]), book);
         if (typeof spec === 'string') throw new Error(spec);
         expect(spec.data.series.map(({ id }) => spec.series[id])).toEqual([
             DEFAULT_CHART_SERIES_STYLE,
@@ -217,7 +225,7 @@ describe('suggestChartSpec', () => {
     });
 
     test("starts from the default look, not Insert → Chart's sample, so no sample axis title carries over", () => {
-        const spec = suggestChartSpec(ref([0, 3], [0, 3]), resolver);
+        const spec = suggestChartSpec(ref([0, 3], [0, 3]), book);
         if (typeof spec === 'string') throw new Error(spec);
         expect(spec.axes.y).toEqual({
             kind: 'value',
@@ -230,48 +238,47 @@ describe('suggestChartSpec', () => {
     });
 
     test('one or two series titles read naturally, unnamed series leave it empty', () => {
-        expect(suggestChartSpec(ref([0, 3], [0, 1]), resolver)).toMatchObject({ title: { text: 'North' } });
-        expect(suggestChartSpec(ref([0, 3], [0, 2]), resolver)).toMatchObject({ title: { text: 'North and South' } });
-        expect(suggestChartSpec(ref([0, 2], [0, 1], 's3'), resolver)).toMatchObject({ title: { text: '' } });
+        expect(suggestChartSpec(ref([0, 3], [0, 1]), book)).toMatchObject({ title: { text: 'North' } });
+        expect(suggestChartSpec(ref([0, 3], [0, 2]), book)).toMatchObject({ title: { text: 'North and South' } });
+        expect(suggestChartSpec(ref([0, 2], [0, 1], 's3'), book)).toMatchObject({ title: { text: '' } });
     });
 
     test('more series than a chart holds is refused', () => {
-        const many: (Cell | null)[][] = [Array.from({ length: 40 }, (_, i) => num(i))];
-        const wideResolver = createArrayResolver([{ id: 'w', name: 'W', data: many }]);
+        const many = cellsOf(workbookOf(grid('w', 'W', [Array.from({ length: 40 }, (_, i) => i)])));
         // One row of 40: the row is longer, so 1 series of 40 points.
-        expect(suggestChartSpec(ref([0, 0], [0, 39], 'w'), wideResolver)).toMatchObject({ data: { series: [{}] } });
-        const square = Array.from({ length: 40 }, () => Array.from({ length: 40 }, () => num(1)));
-        const squareResolver = createArrayResolver([{ id: 'q', name: 'Q', data: square }]);
-        expect(suggestChartSpec(ref([0, 39], [0, 39], 'q'), squareResolver)).toBe('too-many-series');
+        expect(suggestChartSpec(ref([0, 0], [0, 39], 'w'), many)).toMatchObject({ data: { series: [{}] } });
+        const square = Array.from({ length: 40 }, () => Array.from({ length: 40 }, () => 1));
+        expect(suggestChartSpec(ref([0, 39], [0, 39], 'q'), cellsOf(workbookOf(grid('q', 'Q', square))))).toBe(
+            'too-many-series',
+        );
     });
 });
 
 describe('currentRegion', () => {
     test('a single cell grows to the block of filled cells around it', () => {
-        expect(currentRegion(ref([2, 2], [2, 2]), resolver)).toEqual(ref([0, 3], [0, 3]));
+        expect(currentRegion(ref([2, 2], [2, 2]), book)).toEqual(ref([0, 3], [0, 3]));
     });
 
     test('a range is kept as selected', () => {
-        expect(currentRegion(ref([1, 2], [1, 2]), resolver)).toEqual(ref([1, 2], [1, 2]));
+        expect(currentRegion(ref([1, 2], [1, 2]), book)).toEqual(ref([1, 2], [1, 2]));
     });
 
     test('an empty cell stays itself', () => {
-        expect(currentRegion(ref([8, 8], [8, 8]), resolver)).toEqual(ref([8, 8], [8, 8]));
+        expect(currentRegion(ref([8, 8], [8, 8]), book)).toEqual(ref([8, 8], [8, 8]));
     });
 
     test('a 10,000-row table stops growing past the values a chart draws, in linear reads', () => {
-        const rows = Array.from({ length: 10_000 }, (_, r) => Array.from({ length: 5 }, (_, c) => num(r * c)));
-        const tall = createArrayResolver([{ id: 't', name: 'Tall', data: rows }]);
-        let reads = 0;
-        const counted: CellResolver = {
-            ...tall,
-            getCell: (sheetId, row, column) => {
-                reads += 1;
-                return tall.getCell(sheetId, row, column);
-            },
-        };
-        const region = currentRegion(ref([3, 3], [2, 2], 't'), counted);
-        expect(suggestChartSpec(region, counted)).toBe('too-many-points');
-        expect(reads).toBeLessThan(4 * MAX_CHART_POINTS);
+        const rows = Array.from({ length: 10_000 }, (_, r) => Array.from({ length: 5 }, (_, c) => r * c));
+        const tall = cellsOf(workbookOf(grid('t', 'Tall', rows)));
+        const values = spyOn(Sheet.prototype, 'value');
+        const displays = spyOn(Sheet.prototype, 'display');
+        try {
+            const region = currentRegion(ref([3, 3], [2, 2], 't'), tall);
+            expect(suggestChartSpec(region, tall)).toBe('too-many-points');
+            expect(values.mock.calls.length + displays.mock.calls.length).toBeLessThan(4 * MAX_CHART_POINTS);
+        } finally {
+            values.mockRestore();
+            displays.mockRestore();
+        }
     });
 });

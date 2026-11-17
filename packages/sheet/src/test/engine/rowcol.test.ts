@@ -13,6 +13,7 @@ import { sheetFinder } from '../../engine/parser/helper/cell';
 import { applySheetsDeleteRowCol, applySheetsInsertRowCol, RowColError } from '../../engine/rowcol';
 import { applySheetRename } from '../../engine/sheet-name';
 import type { EditorSheetConfigExtras, ShiftedSheet, SingleRange } from '../../engine/types';
+import { bookOf } from '../../state/context';
 import { cellLinks } from '../state/factories/links';
 import { formatList, formatsOf } from '../state/factories/validations';
 import type { Span } from './range-oracle';
@@ -674,7 +675,9 @@ describe('applySheetsInsertRowCol/Delete — a formula rule keeps its colors', (
             createArrayResolver([{ id: 's1', name: sheet.name, data }]),
             's1',
         );
-        return Object.keys(evaluateConditionalFormat(sheet.conditionalFormats, data, { evaluateFormula })).sort();
+        const end = { lastRow: data.length - 1, lastColumn: (data[0]?.length ?? 0) - 1 };
+        const [held] = bookOf([sheet]).sheets();
+        return Object.keys(evaluateConditionalFormat(held, { evaluate: evaluateFormula, end })).sort();
     };
 
     test('rows inserted between two ranges move the second range and its colors', () => {

@@ -60,6 +60,7 @@ import { applyPatches, enablePatches, produce, produceWithPatches } from 'immer'
 import { evaluateConditionalFormat } from '../../../engine/conditional-format';
 import type { CellType } from '../../../engine/types';
 import type { Context } from '../../../state/context';
+import { bookOf } from '../../../state/context';
 import {
     getCellValue,
     getFormulaHtml,
@@ -267,19 +268,18 @@ describe('state/modules/cell — setCellValue typed numbers', () => {
 
     test('a typed number matches a greater-than conditional format', () => {
         const data: CellMatrix = [[typed('50') ?? null]];
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 0] }],
-                    format: { cellColor: '#ff0000' },
-                    conditionName: 'greaterThan',
-                    conditionRange: [],
-                    conditionValue: ['10'],
-                },
-            ]),
-            data,
-        );
+        const conditionalFormats = formatsOf([
+            {
+                type: 'default',
+                ranges: [{ row: [0, 0], column: [0, 0] }],
+                format: { cellColor: '#ff0000' },
+                conditionName: 'greaterThan',
+                conditionRange: [],
+                conditionValue: ['10'],
+            },
+        ]);
+        const [sheet] = bookOf([{ id: 's1', name: 'Sheet1', data, conditionalFormats }]).sheets();
+        const styles = evaluateConditionalFormat(sheet);
         expect(styles['0_0']?.cellColor).toBe('#ff0000');
     });
 });

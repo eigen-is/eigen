@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'bun:test';
 import type { SingleRange } from '@workspace/lib/sheets';
 import type { Context } from '../../../index';
+import { bookOf } from '../../../state/context';
 import type { ConditionRuleType } from '../../../state/modules/condition-format';
 import { addConditionRule, conditionRuleError, getComputeMap } from '../../../state/modules/condition-format';
 import type { ConditionRulesProps } from '../../../state/types';
-import { contextFactory, workbookContextFactory } from '../factories/context';
+import { workbookContextFactory } from '../factories/context';
 import { formatList, formatsOf } from '../factories/validations';
 
+// The book as a commit rebuilds it from the sheets the writers wrote.
+function commit(ctx: Context) {
+    ctx.book = bookOf(ctx.sheets);
+}
+
 function ctxWithRules(): Context {
-    const ctx = contextFactory() as Context;
-    for (const sheet of ctx.sheets) {
+    const ctx = workbookContextFactory();
+    for (const [at, sheet] of ctx.sheets.entries()) {
+        sheet.name = `Sheet${at + 1}`;
+        sheet.data = numberRows([[1, 2]]);
         sheet.conditionalFormats = formatsOf([
             {
                 type: 'default',
@@ -21,81 +29,47 @@ function ctxWithRules(): Context {
             },
         ]);
     }
+    commit(ctx);
     return ctx;
 }
 
-describe('state/condition-format — getComputeMap cache', () => {
-    it('keeps a sheet computed across a visit to another sheet', () => {
-        // One cache slot made every A→B→A tab switch a guaranteed miss. On a sheet
-        // carrying formula rules that recompute costs seconds, which is what made
-        // reopening a tab as slow as opening it the first time.
+describe('state/condition-format — getComputeMap', () => {
+    it('keeps a sheet computed across a visit to another sheet of the same book', () => {
+        // One cache slot made every A→B→A tab switch a guaranteed miss. On a sheet carrying formula rules that
+        // recompute costs seconds, which is what made reopening a tab as slow as opening it the first time.
         const ctx = ctxWithRules();
-
         const first = getComputeMap(ctx);
         ctx.currentSheetId = 'id_2';
-        getComputeMap(ctx);
+        expect(getComputeMap(ctx)).not.toBe(first);
         ctx.currentSheetId = 'id_1';
-
         expect(getComputeMap(ctx)).toBe(first);
     });
 
-    it('recomputes when the sheet data is replaced', () => {
-        // immer replaces `data` by reference on any edit, so reference equality on it
-        // is the whole invalidation contract — dropping it from the key serves stale styles.
+    it('computes again for a new book, even of the same sheets', () => {
         const ctx = ctxWithRules();
-
         const first = getComputeMap(ctx);
-        ctx.sheets[0].data = ctx.sheets[0].data!.map((row) => [...row]);
-
-        expect(getComputeMap(ctx)).not.toBe(first);
-    });
-
-    it('drops the entry for a sheet the workbook no longer has', () => {
-        // Each entry retains the sheet's whole CellMatrix, so a session that opened
-        // several large workbooks used to pin every matrix it had ever rendered.
-        const ctx = ctxWithRules();
-        ctx.currentSheetId = 'id_2';
+        commit(ctx);
         const second = getComputeMap(ctx);
-        const removed = ctx.sheets[1];
-
-        // Sheet deleted (or the workbook closed) — the next miss sweeps it out.
-        ctx.sheets = [ctx.sheets[0]];
-        ctx.currentSheetId = 'id_1';
-        getComputeMap(ctx);
-
-        // Same rules and same data by reference: a surviving entry would hit.
-        ctx.sheets = [ctx.sheets[0], removed];
-        ctx.currentSheetId = 'id_2';
-        expect(getComputeMap(ctx)).not.toBe(second);
+        expect(second).not.toBe(first);
+        expect(second).toEqual(first);
+        expect(getComputeMap(ctx)).toBe(second);
     });
 
-    it('drops the entry for a sheet that was edited while another was current', () => {
-        // Sheets are edited while not current routinely — cross-sheet recalc, a collab
-        // peer's edit, a row/col op. immer replaces `data` by reference, so that entry
-        // can never hit again, yet it pinned a whole CellMatrix + ComputeMap until you
-        // navigated back to the sheet.
+    it("reads the book's values and rules, so a sheet written since paints once the book is rebuilt", () => {
         const ctx = ctxWithRules();
-        const original = ctx.sheets[0].data;
-        const first = getComputeMap(ctx);
-
+        ctx.sheets[0].data = numberRows([[0, 5, 6]]);
+        ctx.sheets[1].conditionalFormats = {};
+        expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['0_0', '0_1']);
+        commit(ctx);
+        expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['0_1', '0_2']);
         ctx.currentSheetId = 'id_2';
-        ctx.sheets[0].data = original!.map((row) => [...row]);
-        getComputeMap(ctx);
-
-        // Put the very same matrix back: an entry that survived the sweep still keys
-        // on it and would hit.
-        ctx.sheets[0].data = original;
-        ctx.currentSheetId = 'id_1';
-        expect(getComputeMap(ctx)).not.toBe(first);
+        expect(getComputeMap(ctx)).toEqual({});
     });
 
-    it('recomputes when the rules are replaced', () => {
+    it('is null for a sheet the book does not hold', () => {
         const ctx = ctxWithRules();
-
-        const first = getComputeMap(ctx);
-        ctx.sheets[0].conditionalFormats = formatsOf(formatList(ctx.sheets[0].conditionalFormats));
-
-        expect(getComputeMap(ctx)).not.toBe(first);
+        ctx.currentSheetId = 'gone';
+        expect(getComputeMap(ctx)).toBeNull();
     });
 });
 
@@ -117,7 +91,7 @@ const range = (r0: number, r1: number, c0: number, c1: number): SingleRange => (
 
 // The cells a single formula rule paints, sorted.
 function painted(formula: string, ranges: SingleRange[]): string[] {
-    const ctx = contextFactory() as Context;
+    const ctx = workbookContextFactory();
     ctx.sheets[0].name = 'Sheet1';
     ctx.sheets[0].data = numberRows(GRID);
     ctx.sheets[1].name = 'Data';
@@ -135,6 +109,7 @@ function painted(formula: string, ranges: SingleRange[]): string[] {
             conditionValue: [formula],
         },
     ]);
+    commit(ctx);
     return Object.keys(getComputeMap(ctx) ?? {}).sort();
 }
 
@@ -232,6 +207,7 @@ function ctxForRule(): Context {
     const ctx = workbookContextFactory({
         selections: [{ row: [1, 2], column: [1, 2] }],
     });
+    ctx.sheets[1].name = 'Sheet2';
     ctx.sheets[0].data = numberRows([
         [5, 7, 0, 0],
         [0, 0, 0, 0],
@@ -290,12 +266,14 @@ describe('state/condition-format — addConditionRule', () => {
             [0, 8, 2],
         ]);
         addConditionRule(ctx, ruleDraft('greaterThan', { rulesValue: '=$A$1' }));
+        commit(ctx);
         expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['1_2', '2_1']);
         ctx.sheets[0].data = numberRows([
             [3, 0, 0],
             [0, 4, 6],
             [0, 8, 2],
         ]);
+        commit(ctx);
         expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['1_1', '1_2', '2_1']);
     });
 
@@ -366,6 +344,7 @@ describe('state/condition-format — addConditionRule', () => {
         ]);
         addConditionRule(ctx, ruleDraft('greaterThan', { rulesValue: '=Data!$A$1' }));
         expect(savedValues(ctx)).toEqual([['=B2>Data!$A$1']]);
+        commit(ctx);
         expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['1_2', '2_1']);
     });
 });
