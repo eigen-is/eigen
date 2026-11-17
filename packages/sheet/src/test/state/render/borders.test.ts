@@ -4,9 +4,13 @@
 // (forEachInRect's walk mode), so the edge changes color on zoom.
 
 import { describe, expect, test } from 'bun:test';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import { cellsOf } from '../../../engine/book/handle';
 import type { Context } from '../../../state/index';
 import { drawCellBorders } from '../../../state/render/borders';
 import type { RenderPass } from '../../../state/render/types';
+import type { SheetSpec } from '../../book';
+import { workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
 
 const RED = { style: 1, color: '#f00' };
@@ -14,7 +18,11 @@ const BLUE = { style: 1, color: '#00f' };
 
 type Stroke = { color: string; from: [number, number]; to: [number, number] };
 
-function recordingPass(ctx: Context): { pass: RenderPass; strokes: Stroke[] } {
+// The strokes of a paint of A1:D4 over a sheet of these looks.
+function strokesOf(looks: readonly (readonly [string, CellAttrs])[], more: SheetSpec = {}): Stroke[] {
+    const ctx = contextFactory() as Context;
+    const sheet = cellsOf(workbookOf({ looks, ...more })).sheet('s1');
+    if (!sheet) throw new Error('No sheet');
     const strokes: Stroke[] = [];
     let strokeStyle = '';
     let move: [number, number] = [0, 0];
@@ -41,6 +49,8 @@ function recordingPass(ctx: Context): { pass: RenderPass; strokes: Stroke[] } {
     };
     const pass = {
         sheetCtx: ctx,
+        sheet,
+        mergeAt: (r: number, c: number) => sheet.merge(r, c),
         renderCtx: renderCtx as unknown as CanvasRenderingContext2D,
         offsetLeft: 0,
         offsetTop: 0,
@@ -52,7 +62,8 @@ function recordingPass(ctx: Context): { pass: RenderPass; strokes: Stroke[] } {
         colEnd: 3,
         cellOverflowMap: {},
     } as unknown as RenderPass;
-    return { pass, strokes };
+    drawCellBorders(pass);
+    return strokes;
 }
 
 const verticals = (s: Stroke[]) => s.filter((k) => k.from[0] === k.to[0]);
@@ -60,27 +71,48 @@ const horizontals = (s: Stroke[]) => s.filter((k) => k.from[1] === k.to[1]);
 
 describe('drawCellBorders shared-edge determinism', () => {
     test('the right neighbour left side wins the vertical edge over this cell right side', () => {
-        const ctx = contextFactory({ config: { borderInfo: { '0_0': { r: RED }, '0_1': { l: BLUE } } } }) as Context;
-        const { pass, strokes } = recordingPass(ctx);
-        drawCellBorders(pass);
+        const strokes = strokesOf([
+            ['A1', { bdr: RED }],
+            ['B1', { bdl: BLUE }],
+        ]);
         // A1.r is skipped, B1.l wins: no red vertical stroke, the blue one is present.
         expect(verticals(strokes).some((k) => k.color === '#f00')).toBe(false);
         expect(verticals(strokes).some((k) => k.color === '#00f')).toBe(true);
     });
 
     test('the lower neighbour top side wins the horizontal edge over this cell bottom side', () => {
-        const ctx = contextFactory({ config: { borderInfo: { '0_1': { b: RED }, '1_1': { t: BLUE } } } }) as Context;
-        const { pass, strokes } = recordingPass(ctx);
-        drawCellBorders(pass);
+        const strokes = strokesOf([
+            ['B1', { bdb: RED }],
+            ['B2', { bdt: BLUE }],
+        ]);
         // B1.b is skipped, B2.t wins.
         expect(horizontals(strokes).some((k) => k.color === '#f00')).toBe(false);
         expect(horizontals(strokes).some((k) => k.color === '#00f')).toBe(true);
     });
 
-    test('a lone right side with no facing neighbour still draws', () => {
-        const ctx = contextFactory({ config: { borderInfo: { '0_0': { r: RED } } } }) as Context;
-        const { pass, strokes } = recordingPass(ctx);
-        drawCellBorders(pass);
-        expect(verticals(strokes).some((k) => k.color === '#f00')).toBe(true);
+    test('a lone right side with no facing neighbour still draws, and one past the window does not count', () => {
+        expect(verticals(strokesOf([['A1', { bdr: RED }]])).some((k) => k.color === '#f00')).toBe(true);
+        const atEdge = strokesOf([
+            ['D1', { bdr: RED }],
+            ['E1', { bdl: BLUE }],
+            ['A2', { bdl: BLUE }],
+        ]);
+        expect(verticals(atEdge).map(({ color }) => color)).toEqual(['#f00', '#00f']);
+    });
+});
+
+describe('drawCellBorders over a merge', () => {
+    test('a cell of a merge shows only the sides on its outer edge, and the diagonal runs the whole merge', () => {
+        const strokes = strokesOf([['A1:B2', { bdl: RED, bdr: BLUE, bdd: RED }]], { merges: ['A1:B2'] });
+        // The left side on A1 and A2, the right on B1 and B2, and one diagonal from A1's corner to B2's.
+        expect(verticals(strokes).map(({ color }) => color)).toEqual(['#f00', '#00f', '#f00', '#00f']);
+        const diagonals = strokes.filter((k) => k.from[0] !== k.to[0] && k.from[1] !== k.to[1]);
+        expect(diagonals).toHaveLength(1);
+        expect(diagonals[0].to[0] - diagonals[0].from[0]).toBeGreaterThan(74);
+    });
+
+    test('a hidden row draws no border', () => {
+        const strokes = strokesOf([['A2', { bdt: RED }]], { rows: [[[1, 1], { hidden: 1 }]] });
+        expect(strokes).toEqual([]);
     });
 });

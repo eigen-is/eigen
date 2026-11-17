@@ -22,6 +22,7 @@ import { generateAPIs } from '../../../components/Workbook/api';
 import { replaySheetsOps } from '../../../engine';
 import { normalizeSheetConfig } from '../../../engine/sheet-config';
 import type { Context } from '../../../state/context';
+import { bookOf } from '../../../state/context';
 import {
     insertChart,
     pasteChart,
@@ -95,6 +96,7 @@ function workbook(): Context {
         ],
     }) as Context;
     for (const sheet of ctx.sheets) normalizeSheetConfig(sheet);
+    ctx.book = bookOf(ctx.sheets);
     return ctx;
 }
 

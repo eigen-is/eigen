@@ -1,14 +1,29 @@
 // Paints the text of one cell on the grid canvas, with its strikethrough and underlines, from a layout getCellTextInfo
 // worked out before: nothing here measures or wraps. The cell painter calls it for each cell. cellOverflowRender paints
-// the text of a cell that spills into its empty neighbors, clipped to the cells it spills over.
+// the text of a cell that spills into its empty neighbors, clipped to the cells it spills over. textPartsAt is what
+// every pass reads of a cell from the book.
 
-import { normalizedAttr } from '../modules/cell';
+import type { Sheet } from '../../engine/book/handle';
 import { checkCF } from '../modules/condition-format';
 import { cellTextBox } from '../modules/data-validation';
 import type { CellTextInfo } from '../modules/text';
 import { getCellTextInfo, getFontSet } from '../modules/text';
+import { lookColor } from './colors';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
-import type { RenderPass } from './types';
+import type { PaintedCell, RenderPass } from './types';
+
+// An empty cell is its look alone, and only a text can hold runs or be a number kept as text.
+export function textPartsAt(sheet: Sheet, r: number, c: number): PaintedCell {
+    const value = sheet.value(r, c);
+    const look = sheet.look(r, c);
+    if (value === null) return { value, display: '', look };
+    const parts: PaintedCell = { value, display: sheet.display(r, c), look };
+    if (typeof value !== 'string') return parts;
+    const content = sheet.content(r, c);
+    if (content?.s) parts.runs = content.s;
+    if (content?.qp) parts.qp = content.qp;
+    return parts;
+}
 
 // `origin` is where the sheet's top-left corner falls on the canvas. The strikethrough and underline snap to
 // the sheet's pixel grid, not the canvas's, so they move with the text when a scroll moves by half a pixel.
@@ -65,13 +80,13 @@ export function cellTextRender(
 
 // `startColumn` and `endColumn` are the first and last columns the text spills over.
 export function cellOverflowRender(pass: RenderPass, r: number, c: number, startColumn: number, endColumn: number) {
-    const { sheetCtx, renderCtx, scrollHeight, scrollWidth, offsetLeft, offsetTop, cfCompute, flowdata } = pass;
+    const { sheetCtx, sheet, renderCtx, scrollHeight, scrollWidth, offsetLeft, offsetTop, cfCompute } = pass;
     const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);
     const endY = rowEndY(sheetCtx.visibledatarow, r, scrollHeight);
     const startX = colStartX(sheetCtx.visibledatacolumn, startColumn, scrollWidth);
     const endX = colEndX(sheetCtx.visibledatacolumn, endColumn, scrollWidth);
 
-    const cell = flowdata[r][c];
+    const parts = textPartsAt(sheet, r, c);
     // The text box of a single cell, stretched over the whole spill, so the text stays off the grid lines.
     const {
         left: pos_x,
@@ -82,27 +97,18 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
     const space_width = 2;
     const space_height = 2;
 
-    renderCtx.font = getFontSet(cell);
+    renderCtx.font = getFontSet(parts.look);
 
     renderCtx.save();
     renderCtx.beginPath();
     renderCtx.rect(pos_x, pos_y, cellWidth, cellHeight);
     renderCtx.clip();
 
-    const textInfo = cell
-        ? getCellTextInfo(cell, renderCtx, {
-              cellWidth,
-              cellHeight,
-              space_width,
-              space_height,
-              r,
-              c,
-          })
-        : undefined;
+    const textInfo = getCellTextInfo(parts, renderCtx, { cellWidth, cellHeight, space_width, space_height });
 
     const checksCF = checkCF(r, c, cfCompute);
 
-    renderCtx.fillStyle = normalizedAttr(flowdata, r, c, 'fc');
+    renderCtx.fillStyle = lookColor(parts.look.fc) || '#000000';
 
     if (checksCF?.textColor) {
         renderCtx.fillStyle = checksCF.textColor;

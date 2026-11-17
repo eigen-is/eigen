@@ -53,9 +53,9 @@ function linesFit(ctx: Context) {
     if (!cell || !measuring) throw new Error('no cell to lay out');
     const rowlen = ctx.sheets[0].config?.rowlen?.[0] ?? ctx.defaultrowlen;
     const { width, height } = cellTextBox(0, 0, COLUMN, rowlen);
-    const all = getCellTextInfo(cell, measuring, { r: 0, c: 0, cellWidth: width })?.values ?? [];
-    const painted =
-        getCellTextInfo(cell, measuring, { r: 0, c: 0, cellWidth: width, cellHeight: height })?.values ?? [];
+    const parts = { value: cell.v ?? null, display: String(cell.m ?? cell.v ?? ''), look: cell };
+    const all = getCellTextInfo(parts, measuring, { cellWidth: width })?.values ?? [];
+    const painted = getCellTextInfo(parts, measuring, { cellWidth: width, cellHeight: height })?.values ?? [];
     const tops = painted.map(({ top }) => top);
     return {
         lines: painted.length,

@@ -36,7 +36,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
         const own: Record<string, Records['comment']> = {};
         comments.set(sheet.id, own);
         for (const [row, cells] of (sheet.data ?? []).entries()) {
-            for (const [column, cell] of cells.entries()) {
+            for (const [column, cell] of (cells ?? []).entries()) {
                 for (const card of cell?.commentCardIds ?? []) {
                     if (!placed.has(card)) own[card] = { row, column };
                     placed.add(card);
@@ -77,7 +77,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                 const runs: number[] = [];
                 let last = 0;
                 for (let row = 0; row < rowCount; row += 1) {
-                    const cell = data[row][column];
+                    const cell = data[row]?.[column] ?? null;
                     const look = lookOf(cell, borders.get(row * columnCount + column));
                     let id = 0;
                     if (look) {

@@ -97,6 +97,8 @@ export function contextFactory({
                 order: 1,
             },
         ],
+        // No sheets: a reader of the book sees none, and a test of one hands in the book of its sheets.
+        book: bookOf([]),
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [

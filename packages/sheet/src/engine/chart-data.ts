@@ -1,5 +1,5 @@
-// A sheet chart's range data: reading its cells, drawing it, inlining it for a copy, and moving its refs through a row
-// op or a copied sheet. The writers apply a change onto the spec as stored, so a key this build doesn't know survives.
+// A sheet chart's range data: reading its cells through the book, drawing it, inlining it for a copy, and moving its
+// refs through a row op or a copied sheet. The writers apply a change onto the spec as stored, so a key this build doesn't know survives.
 
 import {
     chartColor,
@@ -28,80 +28,94 @@ import type {
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
 import { renderChartSpecSvg } from '@workspace/lib/vector';
-import { cellDisplay } from './format';
-import type { Cell, CellResolver } from './types';
+import type { Book, Sheet } from './book/handle';
 
-// Reads a range chart's cells as the grid shows them: values from the computed `v`, labels and names from the display
-// text, hidden lines included. A series whose values were deleted is left out and keeps its id for an undo.
-export function resolveRangeChartData(data: RangeChartData, resolver: CellResolver): ChartData | ChartDataError {
+// Reads a range chart's cells as the grid shows them: values from the computed value, labels and names from the
+// display text, hidden lines included. A series whose values were deleted is left out and keeps its id for an undo.
+export function resolveRangeChartData(data: RangeChartData, book: Book): ChartData | ChartDataError {
     const usable = (ref: CellRangeRef): boolean =>
-        resolver.hasSheet(ref.sheetId) && (ref.row[0] === ref.row[1] || ref.column[0] === ref.column[1]);
+        book.sheet(ref.sheetId) !== undefined && (ref.row[0] === ref.row[1] || ref.column[0] === ref.column[1]);
     const { categories } = data;
     if (categories !== null && !usable(categories)) return 'ref';
     const series = data.series.flatMap(({ values, ...rest }) => (values ? [{ ...rest, values }] : []));
     if (series.length === 0) return 'ref';
     for (const s of series) {
-        if (!usable(s.values) || (typeof s.name !== 'string' && !resolver.hasSheet(s.name.sheetId))) return 'ref';
+        if (!usable(s.values) || (typeof s.name !== 'string' && !book.sheet(s.name.sheetId))) return 'ref';
     }
 
     if (rangeChartPoints(data) === null) return 'too-many-points';
 
-    const cells = (ref: CellRangeRef) => {
-        const out: (Cell | null)[] = [];
-        for (let r = ref.row[0]; r <= ref.row[1]; r += 1) {
-            for (let c = ref.column[0]; c <= ref.column[1]; c += 1) out.push(resolver.getCell(ref.sheetId, r, c));
-        }
-        return out;
-    };
     const resolved = series.map(({ id, name, values }) => ({
         id,
-        name: seriesName(name, resolver),
-        values: cells(values).map((cell) => (typeof cell?.v === 'number' && Number.isFinite(cell.v) ? cell.v : null)),
+        name: seriesName(name, book),
+        values: cellsIn(book, values, (sheet, r, c) => {
+            const value = sheet.value(r, c);
+            return typeof value === 'number' && Number.isFinite(value) ? value : null;
+        }),
     }));
     const count = Math.max(0, ...resolved.map((s) => s.values.length));
     return {
         categories: categories
-            ? cells(categories).map(cellLabel)
+            ? cellsIn(book, categories, cellLabel).map((label) => label ?? '')
             : Array.from({ length: count }, (_, i) => String(i + 1)),
         series: resolved,
     };
 }
 
+// A one-row or one-column ref's cells in order, each read by `read`, null where a cell holds no value.
+function cellsIn<T>(
+    book: Book,
+    ref: CellRangeRef,
+    read: (sheet: Sheet, row: number, column: number) => T,
+): (T | null)[] {
+    const cells: (T | null)[] = Array.from({ length: Math.max(0, size(ref)) }, () => null);
+    const sheet = book.sheet(ref.sheetId);
+    if (!sheet) return cells;
+    const [top, bottom] = ref.row;
+    const [left, right] = ref.column;
+    for (const { r, c } of sheet.values([top, left, bottom, right])) {
+        cells[(r - top) * (right - left + 1) + c - left] = read(sheet, r, c);
+    }
+    return cells;
+}
+
 // A name is one cell, Google's header cell; a wider ref reads its first.
-export function seriesName(name: RangeChartSeries['name'], resolver: CellResolver): string {
-    return typeof name === 'string' ? name : cellLabel(resolver.getCell(name.sheetId, name.row[0], name.column[0]));
+export function seriesName(name: RangeChartSeries['name'], book: Book): string {
+    return typeof name === 'string' ? name : cellLabel(book.sheet(name.sheetId), name.row[0], name.column[0]);
 }
 
-// The text a chart reads from a cell: the string the grid shows, or a rich-text cell's runs.
-export function cellLabel(cell: Cell | null): string {
-    return chartLabel(String(cellDisplay(cell) ?? ''));
+// The text a chart reads from a cell: the text the grid shows, a rich-text cell's runs joined.
+export function cellLabel(sheet: Sheet | undefined, row: number, column: number): string {
+    return sheet ? chartLabel(sheet.display(row, column)) : '';
 }
 
-// A chart as the editor's overlay and the export draw it, its range data read through the resolver. Value ticks and
-// data labels take the axis's own format, or else the first value cell's, and a cell without one reads as General.
-export function renderSheetChartSvg(chart: SheetChart, resolver: CellResolver): string {
+// What a chart reads from the cells: a range chart's data, and the format its value ticks and data labels take, the
+// axis's own or else the first value cell's, General for a cell without one.
+export type SheetChartReads = { data: ChartData | ChartDataError | undefined; sourceFormat: string };
+
+export function readSheetChart(chart: Readonly<ChartRecord>, book: Book): SheetChartReads {
     const { spec } = readChartSpec(chart);
-    const range = spec?.data.source === 'range' ? spec.data : null;
+    return {
+        data: spec?.data.source === 'range' ? resolveRangeChartData(spec.data, book) : undefined,
+        sourceFormat: (spec && valueFormat(spec, book)) ?? 'General',
+    };
+}
+
+// A chart as the editor's overlay and the export draw it, from what it read of the cells.
+export function renderSheetChartSvg(chart: SheetChart, { data, sourceFormat }: SheetChartReads): string {
+    const { spec } = readChartSpec(chart);
     const { width, height } = sheetFloatingBox(chart);
-    return renderChartSpecSvg({
-        id: chart.id,
-        spec,
-        data: range ? resolveRangeChartData(range, resolver) : undefined,
-        width,
-        height,
-        look: readChartLook(chart),
-        sourceFormat: (spec && valueFormat(spec, resolver)) ?? 'General',
-    });
+    return renderChartSpecSvg({ id: chart.id, spec, data, width, height, look: readChartLook(chart), sourceFormat });
 }
 
 // The chart as a copy carries it to a host with no cells: its parts as text, its ranges read into inline data. Null for
 // a chart that draws #REF!, too much data or nothing, or whose numbers pass the spec's size limit.
-export function inlineChartSpec(chart: Readonly<ChartRecord>, resolver: CellResolver): ChartSpecTexts | null {
+export function inlineChartSpec(chart: Readonly<ChartRecord>, book: Book): ChartSpecTexts | null {
     const { stored, spec } = readChartSpec(chart);
     const texts = chartSpecTexts(chart);
     if (!spec || !texts) return null;
     if (spec.data.source !== 'range') return texts;
-    const resolved = resolveRangeChartData(spec.data, resolver);
+    const resolved = resolveRangeChartData(spec.data, book);
     if (typeof resolved === 'string') return null;
     const kept = spec.data.series.flatMap(({ id, values }, i) => (values ? [{ id, i }] : []));
     const shifted: ChartSpecChange = kept.flatMap(({ id, i }, j) =>
@@ -114,7 +128,7 @@ export function inlineChartSpec(chart: Readonly<ChartRecord>, resolver: CellReso
         { op: 'set', path: ['data', 'source'], value: 'inline' },
         { op: 'set', path: ['data', 'categories'], value: resolved.categories },
         { op: 'set', path: ['data', 'series'], value: resolved.series },
-        { op: 'set', path: ['axes', 'y', 'labels', 'format'], value: valueFormat(spec, resolver) ?? null },
+        { op: 'set', path: ['axes', 'y', 'labels', 'format'], value: valueFormat(spec, book) ?? null },
         ...shifted,
     ];
     const inline = { ...texts, ...chartSpecWrites(stored, change) };
@@ -140,11 +154,11 @@ export function mapChartRefs<C extends Readonly<Record<string, unknown>>>(
 }
 
 // The value axis's own format, or for a range chart the first value cell's.
-function valueFormat(spec: ChartSpec, resolver: CellResolver): string | undefined {
+function valueFormat(spec: ChartSpec, book: Book): string | undefined {
     const { format } = spec.axes.y.labels;
     if (format !== null) return format;
     const first = spec.data.source === 'range' ? spec.data.series.find((s) => s.values)?.values : null;
-    return first ? resolver.getCell(first.sheetId, first.row[0], first.column[0])?.ct?.fa : undefined;
+    return first ? book.sheet(first.sheetId)?.look(first.row[0], first.column[0]).fa : undefined;
 }
 
 // The values and labels a range chart's refs hold, counted before a cell is read, so a whole-column selection

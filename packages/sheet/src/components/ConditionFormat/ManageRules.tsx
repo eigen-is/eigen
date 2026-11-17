@@ -1,9 +1,9 @@
 // The Manage rules dialog, opened from the Format menu: the current sheet's conditional-format rules in their order,
-// each with its range, a plain-English description and a swatch of its style. Its delete button per rule removes that
-// rule by its id at once, so the dialog is a list with only Close in its footer.
+// as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
+// button per rule removes that rule by its id at once, so the dialog is a list with only Close in its footer.
 
-import type { ConditionalFormatRule, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
-import { orderedRules } from '@workspace/lib/sheets';
+import { compareRules } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord } from '@workspace/lib/sheets/ops';
 import { Button } from '@workspace/ui/components/button';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
@@ -12,7 +12,7 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { rangeToA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
-import { deleteSheetRule, findSheet } from '../../state';
+import { deleteSheetRule } from '../../state';
 import { RULE_COPY } from './ConditionRules';
 
 // A rule the dialog made lists under the label it was made with. The others come from a file or from a value that reads
@@ -29,7 +29,9 @@ const RULE_LABELS: Record<string, string> = {
 export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
-    const rules = orderedRules(findSheet(context, context.currentSheetId)?.conditionalFormats);
+    const rules = [...(context.book.sheet(context.currentSheetId)?.records('conditionalFormat') ?? [])].sort(
+        ([idA, a], [idB, b]) => compareRules(a.order, idA, b.order, idB),
+    );
 
     return (
         <FormDialog {...dialogProps} title="Manage rules" size="md">
@@ -43,7 +45,11 @@ export function ManageRules() {
                             <div className="flex-1 min-w-0">
                                 <div className="font-medium truncate">{describeRule(rule)}</div>
                                 <div className="text-xs text-muted-foreground truncate">
-                                    {rule.ranges.map((range) => rangeToA1(range)).join(', ')}
+                                    {rule.ranges
+                                        .map(([top, left, bottom, right]) =>
+                                            rangeToA1({ row: [top, bottom], column: [left, right] }),
+                                        )
+                                        .join(', ')}
                                 </div>
                             </div>
                             <Button
@@ -65,7 +71,7 @@ export function ManageRules() {
     );
 }
 
-function describeDefaultRule(rule: DefaultConditionalFormatRule): string {
+function describeDefaultRule(rule: Readonly<Extract<ConditionalFormatRecord, { type: 'default' }>>): string {
     const label = RULE_LABELS[rule.conditionName] ?? rule.conditionName;
     const values = rule.conditionValue ?? [];
 
@@ -98,7 +104,7 @@ function describeDefaultRule(rule: DefaultConditionalFormatRule): string {
     }
 }
 
-function describeRule(rule: ConditionalFormatRule): string {
+function describeRule(rule: Readonly<ConditionalFormatRecord>): string {
     switch (rule.type) {
         case 'colorGradation':
             return 'Color scale';
@@ -109,7 +115,7 @@ function describeRule(rule: ConditionalFormatRule): string {
     }
 }
 
-function RuleSwatch({ rule }: { rule: ConditionalFormatRule }) {
+function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
     if (rule.type === 'default') {
         return (
             <div

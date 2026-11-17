@@ -19,7 +19,6 @@ import { sortSelection } from '../../state/modules/sort';
 import { handleMerge } from '../../state/modules/toolbar';
 import { workbookOf } from '../book';
 import { contextFactory, selectionFactory } from './factories/context';
-import { formatsOf } from './factories/validations';
 
 function rich(text: string): Cell {
     return { ct: { fa: 'General', t: 'inlineStr', s: [{ v: text.slice(0, 2), bl: 1 }, { v: text.slice(2) }] } };
@@ -78,29 +77,30 @@ describe('readers of a rich cell', () => {
     });
 
     test('conditional formats compare the text', () => {
-        const data = [[rich('Hello'), rich('World')]];
+        const runs = (text: string) => ({ s: [{ v: text.slice(0, 2), bl: 1 as const }, { v: text.slice(2) }] });
         const format = { textColor: '#000000', cellColor: '#ff0000' };
-        const styles = evaluateConditionalFormat(
-            formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 1] }],
-                    format,
-                    conditionName: 'textContains',
-                    conditionRange: [],
-                    conditionValue: ['hell'],
-                },
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 0], column: [0, 1] }],
-                    format: { textColor: '#0000ff', cellColor: '#00ff00' },
-                    conditionName: 'equal',
-                    conditionRange: [],
-                    conditionValue: ['World'],
-                },
-            ]),
-            data,
+        const conditionalFormat = {
+            f1: {
+                type: 'default' as const,
+                ranges: [[0, 0, 0, 1] as const],
+                order: 'a0',
+                format,
+                conditionName: 'textContains' as const,
+                conditionValue: ['hell'],
+            },
+            f2: {
+                type: 'default' as const,
+                ranges: [[0, 0, 0, 1] as const],
+                order: 'a1',
+                format: { textColor: '#0000ff', cellColor: '#00ff00' },
+                conditionName: 'equal' as const,
+                conditionValue: ['World'],
+            },
+        };
+        const book = cellsOf(
+            workbookOf({ cells: { A1: runs('Hello'), B1: runs('World') }, records: { conditionalFormat } }),
         );
+        const styles = evaluateConditionalFormat(book.sheets()[0]);
         expect(styles['0_0']?.cellColor).toBe('#ff0000');
         expect(styles['0_1']?.cellColor).toBe('#00ff00');
     });
