@@ -1,16 +1,20 @@
 import { describe, expect, test } from 'bun:test';
-import type { Sheet } from '@workspace/lib/sheets';
+import type { CellLink } from '@workspace/lib/sheets';
+import { cellsOf } from '@workspace/sheet/engine';
+import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
+import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
 import { worksheetPart } from '../../../../lib/export/sheets/xlsx/worksheet';
 
-function partOf(sheet: Sheet, options: { selected?: boolean; names?: Map<string, string>; drawing?: string } = {}) {
+function partOf(spec: SheetSpec, options: { selected?: boolean; names?: Map<string, string>; drawing?: string } = {}) {
     const lost: CountedWarningCode[] = [];
     const record = (code: CountedWarningCode) => lost.push(code);
-    const part = worksheetPart(sheet, {
-        name: options.names?.get(sheet.name) ?? sheet.name,
+    const book = cellsOf(workbookOf(spec));
+    const part = worksheetPart(book.sheets()[0], {
         writtenName: (name) => options.names?.get(name),
+        sheetName: (id) => book.sheet(id)?.fields.name,
         selected: options.selected ?? false,
         drawing: options.drawing,
         styles: styleRegistry(record),
@@ -20,27 +24,17 @@ function partOf(sheet: Sheet, options: { selected?: boolean; names?: Map<string,
     return { xml: [...part.xml()].join(''), relationships: part.relationships, lost };
 }
 
+const linked = (v: string | number, link: CellLink) => ({ v, link });
+
 describe('a worksheet part', () => {
     test('writes its parts in the order CT_Worksheet sets', () => {
         const { xml } = partOf(
             {
-                id: 'fixture-8',
-                name: 'Sheet1',
-                color: '#FF0000',
-                celldata: [
-                    {
-                        r: 0,
-                        c: 0,
-                        v: {
-                            v: 'x',
-                            mc: { r: 0, c: 0, rs: 1, cs: 2 },
-                            link: { type: 'webpage', address: 'https://example.com' },
-                        },
-                    },
-                ],
-                config: { columnlen: { 0: 90 }, merge: { '0_0': { r: 0, c: 0, rs: 1, cs: 2 } } },
-                filterRange: { row: [0, 4], column: [0, 1] },
-                frozen: { type: 'row' },
+                fields: { color: '#FF0000', frozenRows: 1 },
+                cells: { A1: linked('x', { type: 'webpage', address: 'https://example.com' }) },
+                columns: [[[0, 0], { size: 90 }]],
+                merges: ['A1:B1'],
+                records: { filter: { f: { rect: [0, 0, 4, 1] } } },
             },
             { drawing: '../drawings/drawing1.xml' },
         );
@@ -80,20 +74,23 @@ describe('a worksheet part', () => {
     });
 
     test("the sheet's default width and height, or the app's, are its sheetFormatPr", () => {
-        expect(
-            partOf({ id: 'fixture-7', name: 'Excel', celldata: [], defaultColWidth: 72, defaultRowHeight: 17 }).xml,
-        ).toContain('<sheetFormatPr defaultColWidth="8" defaultRowHeight="12.75" customHeight="1"/>');
-        expect(partOf({ id: 'fixture-6', name: 'Eigen', celldata: [] }).xml).toContain(
+        expect(partOf({ fields: { defaultColWidth: 72, defaultRowHeight: 17 } }).xml).toContain(
+            '<sheetFormatPr defaultColWidth="8" defaultRowHeight="12.75" customHeight="1"/>',
+        );
+        expect(partOf({}).xml).toContain(
             '<sheetFormatPr defaultColWidth="11.109375" defaultRowHeight="15" customHeight="1"/>',
         );
     });
 
     test('columns of one width and one hidden flag are one run', () => {
         const { xml } = partOf({
-            id: 'fixture-5',
-            name: 'Sheet1',
-            celldata: [],
-            config: { columnlen: { 0: 90, 1: 90, 2: 131, 4: 90 }, colhidden: { 2: 0, 3: 0, 4: 0 } },
+            columns: [
+                [[0, 0], { size: 90 }],
+                [[1, 1], { size: 90, custom: 1 }],
+                [[2, 2], { size: 131, hidden: 1 }],
+                [[3, 3], { hidden: 1 }],
+                [[4, 4], { size: 90, hidden: 1 }],
+            ],
         });
         expect(xml).toContain(
             [
@@ -108,69 +105,32 @@ describe('a worksheet part', () => {
     });
 
     test('a frozen pane splits after the last frozen row and column; gridlines and the selected tab share its view', () => {
-        const view = (sheet: Partial<Sheet>, selected = false) =>
-            partOf({ id: 'fixture', name: 'Sheet1', celldata: [], ...sheet }, { selected }).xml.match(
-                /<sheetViews>.*<\/sheetViews>/,
-            )?.[0];
+        const view = (fields: SheetSpec['fields'], selected = false) =>
+            partOf({ fields }, { selected }).xml.match(/<sheetViews>.*<\/sheetViews>/)?.[0];
         expect(view({}, true)).toBe('<sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>');
-        expect(
-            view({ showGridLines: 0, frozen: { type: 'rangeBoth', range: { row_focus: 1, column_focus: 2 } } }),
-        ).toBe(
+        expect(view({ grid: 0, frozenRows: 2, frozenColumns: 3 })).toBe(
             '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="3" ySplit="2" topLeftCell="D3" activePane="bottomRight" state="frozen"/><selection pane="bottomRight"/></sheetView></sheetViews>',
         );
-        expect(view({ frozen: { type: 'row' } })).toContain(
+        expect(view({ frozenRows: 1 })).toContain(
             '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>',
         );
-        expect(view({ frozen: { type: 'rangeColumn', range: { row_focus: 0, column_focus: 0 } } })).toContain(
+        expect(view({ frozenColumns: 1 })).toContain(
             '<pane xSplit="1" topLeftCell="B1" activePane="topRight" state="frozen"/><selection pane="topRight"/>',
         );
-    });
-
-    test('a bare frozen type splits the same axes as its range form', () => {
-        const pane = (type: NonNullable<Sheet['frozen']>['type']) =>
-            partOf({
-                id: 'fixture-4',
-                name: 'Sheet1',
-                celldata: [],
-                frozen: { type, range: { row_focus: 1, column_focus: 2 } },
-            }).xml.match(/<pane[^>]*>/)?.[0];
-        const rows = '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>';
-        const columns = '<pane xSplit="3" topLeftCell="D1" activePane="topRight" state="frozen"/>';
-        const both = '<pane xSplit="3" ySplit="2" topLeftCell="D3" activePane="bottomRight" state="frozen"/>';
-        expect(pane('row')).toBe(rows);
-        expect(pane('rangeRow')).toBe(rows);
-        expect(pane('column')).toBe(columns);
-        expect(pane('rangeColumn')).toBe(columns);
-        expect(pane('both')).toBe(both);
-        expect(pane('rangeBoth')).toBe(both);
     });
 
     test('links are a block of their own: web links by relationship, places in the workbook by location, the whole range kept; one it cannot write is counted', () => {
         const { xml, relationships, lost } = partOf(
             {
-                id: 'fixture-3',
-                name: 'Sheet1',
-                celldata: [
-                    {
-                        r: 0,
-                        c: 0,
-                        v: { v: 'web', m: 'web', link: { type: 'webpage', address: 'https://example.com/a b' } },
-                    },
-                    {
-                        r: 1,
-                        c: 0,
-                        v: { v: 6, f: '=SUM(B1:B3)', link: { type: 'webpage', address: 'https://example.com/x!B2' } },
-                    },
-                    {
-                        r: 2,
-                        c: 0,
-                        v: { v: 'R&D "stuff"', m: 'R&D "stuff"', link: { type: 'sheet', address: 'My/Sheet' } },
-                    },
-                    { r: 3, c: 0, v: { v: 'range', link: { type: 'cellrange', address: 'Sheet2!B2:C3' } } },
-                    { r: 4, c: 0, v: { link: { type: 'cellrange', address: 'D4' } } },
-                    { r: 5, c: 0, v: { link: { type: 'webpage', address: 'javascript:alert(1)' } } },
-                    { r: 6, c: 0, v: { link: { type: 'cellrange', address: 'not a ref' } } },
-                ],
+                cells: {
+                    A1: linked('web', { type: 'webpage', address: 'https://example.com/a b' }),
+                    A2: { f: '=SUM(B1:B3)', link: { type: 'webpage', address: 'https://example.com/x!B2' } },
+                    A3: linked('R&D "stuff"', { type: 'sheet', address: 'My/Sheet' }),
+                    A4: linked('range', { type: 'cellrange', address: 'Sheet2!B2:C3' }),
+                    A5: linked('', { type: 'cellrange', address: 'D4' }),
+                    A6: linked('', { type: 'webpage', address: 'javascript:alert(1)' }),
+                    A7: linked('', { type: 'cellrange', address: 'not a ref' }),
+                },
             },
             { names: new Map([['My/Sheet', 'My_Sheet']]) },
         );
@@ -194,11 +154,7 @@ describe('a worksheet part', () => {
 
     test('a drawing is the first relationship, the links after it', () => {
         const { relationships } = partOf(
-            {
-                id: 'fixture-2',
-                name: 'Sheet1',
-                celldata: [{ r: 0, c: 0, v: { link: { type: 'webpage', address: 'https://example.com' } } }],
-            },
+            { cells: { A1: linked('site', { type: 'webpage', address: 'https://example.com' }) } },
             { drawing: '../drawings/drawing1.xml' },
         );
         expect(relationships).toEqual([
@@ -209,18 +165,14 @@ describe('a worksheet part', () => {
 
     test("a peer's address and text can't break out of the XML", () => {
         const location = '"/><evil a="';
-        const { xml } = partOf({
-            id: 'fixture-1',
-            name: 'Sheet1',
-            celldata: [{ r: 0, c: 0, v: { v: '<evil/>', m: '<evil/>', link: { type: 'sheet', address: location } } }],
-        });
+        const { xml } = partOf({ cells: { A1: linked('<evil/>', { type: 'sheet', address: location }) } });
         expect(xml).not.toContain('<evil');
     });
 
     test("past Excel's 65,530 links a sheet's further links are left out, counted", () => {
-        const celldata: NonNullable<Sheet['celldata']> = [];
-        for (let r = 0; r < 65_532; r++) celldata.push({ r, c: 0, v: { link: { type: 'cellrange', address: 'B1' } } });
-        const { xml, lost } = partOf({ id: 'fixture-1', name: 'Sheet1', celldata });
+        const cells: Record<string, ReturnType<typeof linked>> = {};
+        for (let r = 1; r <= 65_532; r++) cells[`A${r}`] = linked(r, { type: 'cellrange', address: 'B1' });
+        const { xml, lost } = partOf({ cells });
         expect(xml.match(/<hyperlink /g)).toHaveLength(65_530);
         expect(lost).toEqual(['links-dropped', 'links-dropped']);
     });

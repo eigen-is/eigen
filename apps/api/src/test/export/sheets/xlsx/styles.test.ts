@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { Cell } from '@workspace/lib/sheets';
 import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
 import { xlsxToSheets } from '../../../../lib/import/sheets/from-xlsx';
@@ -25,9 +25,8 @@ describe('the style registry', () => {
     // file says the size the canvas drew.
     test('a font size is read as the canvas reads it, and one that is no number is the default', () => {
         const { styles } = registryOf();
-        for (const fs of [1e308, -5, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 409, 11.5])
-            styles.xf({ v: 'x', fs }, undefined);
-        styles.xf(JSON.parse('{"v":"x","fs":"14"}'), undefined);
+        for (const fs of [1e308, -5, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 409, 11.5]) styles.xf({ fs });
+        styles.xf(JSON.parse('{"fs":"14"}'));
         const sizes = [...styles.xml().matchAll(/<sz val="([^"]*)"\/>/g)].map((match) => match[1]);
         expect(sizes).toEqual(['10', '409', '1', '11.5', '14']);
     });
@@ -64,31 +63,30 @@ describe('the style registry', () => {
 
     test('a cell without a look of its own is the default format; one look is one format however many cells hold it', () => {
         const { styles } = registryOf();
-        expect(styles.xf(undefined, undefined)).toBe(0);
-        expect(styles.xf({ v: 1, m: '1', ct: { fa: 'General', t: 'n' } }, undefined)).toBe(0);
-        const bold: Cell = { v: 'a', bl: 1 };
-        expect(styles.xf(bold, undefined)).toBe(1);
-        expect(styles.xf({ v: 'b', bl: 1 }, undefined)).toBe(1);
-        expect(styles.xf({ v: 'c', bl: 1 }, { l: { style: 1, color: '#000000' } })).toBe(2);
+        expect(styles.xf({})).toBe(0);
+        expect(styles.xf({ fa: 'General' })).toBe(0);
+        const bold: CellAttrs = { bl: 1 };
+        expect(styles.xf(bold)).toBe(1);
+        expect(styles.xf({ bl: 1 })).toBe(1);
+        expect(styles.xf({ bl: 1, bdl: { style: 1, color: '#000000' } })).toBe(2);
         expect(styles.xml()).toContain('<cellXfs count="3">');
     });
 
     test('each look reads back as written: font, fill, alignment, rotation, borders and the diagonal', () => {
         const { styles } = registryOf();
-        const cells: Cell[] = [
+        const cells: CellAttrs[] = [
             { bl: 1, it: 1, un: 1, cl: 1, fs: 14, ff: 'Georgia', fc: '#FF0000' },
             { bg: 'rgb(0, 128, 255)', ht: 0, vt: 0, tb: '2' },
             { rt: 45, ht: 2, vt: 1 },
             { rt: -45 },
             { rt: 'vertical' },
         ];
-        const ids = cells.map((cell) => styles.xf(cell, undefined));
-        const border = {
-            l: { style: 8, color: '#FF0000' },
-            t: { style: 1, color: '#000' },
-            s: { style: 2, color: '#00FF00' },
-        };
-        const bordered = styles.xf(undefined, border);
+        const ids = cells.map((cell) => styles.xf(cell));
+        const bordered = styles.xf({
+            bdl: { style: 8, color: '#FF0000' },
+            bdt: { style: 1, color: '#000' },
+            bdd: { style: 2, color: '#00FF00' },
+        });
         const looks = readLooks(styleSheet(styles.xml()), []);
         // The import gives every cell of a format its font whole.
         const font = { fs: 10, ff: 'Inter' };
@@ -106,22 +104,22 @@ describe('the style registry', () => {
 
     test("a color Office can't hold paints nothing", () => {
         const { styles } = registryOf();
-        expect(styles.xf({ fc: 'red', bg: 'rgba(0, 0, 0, 0)' }, undefined)).toBe(0);
+        expect(styles.xf({ fc: 'red', bg: 'rgba(0, 0, 0, 0)' })).toBe(0);
     });
 
     test("number formats: General is the default, Excel's locale-free built-ins by id, the rest from 164 in Excel's case", () => {
         const { styles } = registryOf();
-        const format = (fa: string, t = 'n') => styles.xf({ v: 1, ct: { fa, t } }, undefined);
+        const format = (fa: string) => styles.xf({ fa });
         const ids = [
             format('General'),
             format('0.00%'),
             format('#,##0.00'),
             format('@'),
-            format('M/d/yyyy', 'd'),
-            format('yyyy-MM-dd hh:mm:ss', 'd'),
+            format('M/d/yyyy'),
+            format('yyyy-MM-dd hh:mm:ss'),
             format('[$€]#,##0.00'),
             format('h:mm AM/PM "Mon" \\M [Magenta]0'),
-            format('mm-dd-yy', 'd'),
+            format('mm-dd-yy'),
         ];
         const xml = styles.xml();
         expect(xml).toContain('<numFmt numFmtId="164" formatCode="m/d/yyyy"/>');
@@ -148,24 +146,18 @@ describe('the style registry', () => {
         expect(xml).toMatch(/<xf numFmtId="49" /);
     });
 
-    test('a date whose format draws no date is written m/d/yyyy, so it reads back as a date', () => {
-        const { styles } = registryOf();
-        const id = styles.xf({ v: 45366, ct: { fa: 'General', t: 'd' } }, undefined);
-        expect(readLooks(styleSheet(styles.xml()), [])[id]).toMatchObject({ numFmt: 'm/d/yyyy', isDate: true });
-    });
-
     test("past Excel's 255 characters a format is General, counted", () => {
         const { styles, lost } = registryOf();
-        expect(styles.xf({ v: 1, ct: { fa: `0.${'0'.repeat(300)}`, t: 'n' } }, undefined)).toBe(0);
+        expect(styles.xf({ fa: `0.${'0'.repeat(300)}` })).toBe(0);
         expect(lost).toEqual(['number-formats-dropped']);
     });
 
     test("past Excel's 64,000 cell formats a cell keeps the default, counted", () => {
         const { styles, lost } = registryOf();
         const hex = (index: number) => `#${index.toString(16).padStart(6, '0')}`;
-        for (let index = 0; index < 64_002; index++) styles.xf({ bg: hex(index) }, undefined);
-        expect(styles.xf({ bg: hex(1) }, undefined)).toBe(2);
-        expect(styles.xf({ bg: hex(64_100) }, undefined)).toBe(0);
+        for (let index = 0; index < 64_002; index++) styles.xf({ bg: hex(index) });
+        expect(styles.xf({ bg: hex(1) })).toBe(2);
+        expect(styles.xf({ bg: hex(64_100) })).toBe(0);
         expect(lost).toEqual(Array(4).fill('cell-formats-dropped'));
         expect(styles.xml()).toContain('<cellXfs count="64000">');
     });
@@ -183,7 +175,7 @@ describe('the style registry', () => {
 
     test('the parts come in the order CT_Stylesheet sets', () => {
         const { styles } = registryOf();
-        styles.xf({ v: 1, ct: { fa: '0.0000', t: 'n' } }, undefined);
+        styles.xf({ fa: '0.0000' });
         const names = [
             ...styles.xml().matchAll(/<(numFmts|fonts|fills|borders|cellStyleXfs|cellXfs|cellStyles|dxfs)\b/g),
         ];

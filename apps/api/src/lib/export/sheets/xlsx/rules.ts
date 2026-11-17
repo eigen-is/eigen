@@ -1,24 +1,19 @@
 // A sheet's conditional formats and data validations as the xlsx writer writes them, the reader's mirror: each rule in
 // the 2007 schema's form, which the reader reads as the rule it was. What Excel can't hold is dropped and counted.
 
-import type {
-    ConditionalFormatRule,
-    DataValidationRule,
-    DefaultConditionalFormatRule,
-    Sheet,
-    SheetValidation,
-    SingleRange,
-} from '@workspace/lib/sheets';
+import type { DataValidationRule, DefaultConditionalFormatRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
+    compareRules,
     MAX_RULE_RANGES,
-    orderedRules,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     rangesOverlap,
 } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
-import { iscelldata, rangeToA1, rangeWithout, toA1, withCfRanges } from '@workspace/sheet/engine';
+import type { Sheet } from '@workspace/sheet/engine';
+import { iscelldata, rangeToA1, rangeWithout, toA1 } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import {
     CF_CELL_IS_CONDITION,
@@ -36,6 +31,7 @@ import {
     TOP10_CONDITION,
     withFuturePrefixes,
 } from '../../../ooxml/spreadsheetml';
+import { rectToA1 } from './cells';
 import { cut } from './strings';
 import type { StyleRegistry } from './styles';
 import { argbOf } from './styles';
@@ -43,9 +39,14 @@ import { argbOf } from './styles';
 // A sheet's conditional formats and data validations: the slot CT_Worksheet keeps for them after mergeCells.
 export function rulesXml(sheet: Sheet, styles: StyleRegistry, lost: Lost): string {
     return (
-        conditionalFormattingXml(sheet.conditionalFormats, styles, lost) +
-        dataValidationsXml(sheet.dataValidations ?? {}, lost)
+        conditionalFormattingXml(ordered(sheet.records('conditionalFormat')), styles, lost) +
+        dataValidationsXml(ordered(sheet.records('validation')), lost)
     );
+}
+
+// A sheet's rules of one kind in rule order, the last over a cell the one that holds it.
+function ordered<R extends { order: string }>(rules: ReadonlyMap<string, R>): [string, R][] {
+    return [...rules].sort(([idA, a], [idB, b]) => compareRules(a.order, idA, b.order, idB));
 }
 
 type CfRule = {
@@ -56,12 +57,15 @@ type CfRule = {
     body?: string;
 };
 
-function conditionalFormattingXml(rules: Sheet['conditionalFormats'], styles: StyleRegistry, lost: Lost): string {
+function conditionalFormattingXml(
+    rules: [string, Readonly<ConditionalFormatRecord>][],
+    styles: StyleRegistry,
+    lost: Lost,
+): string {
     const written: { sqref: string; rule: CfRule }[] = [];
-    for (const [, rule] of orderedRules(rules)) {
-        const ranges = rangesInGrid(rule);
-        const cfRule = ranges.length > 0 ? cfRuleOf(withCfRanges(rule, ranges)) : undefined;
-        if (cfRule) written.push({ sqref: ranges.map((range) => rangeToA1(range)).join(' '), rule: cfRule });
+    for (const [, rule] of rules) {
+        const cfRule = cfRuleOf(rule);
+        if (cfRule) written.push({ sqref: rule.ranges.map((range) => rectToA1(range)).join(' '), rule: cfRule });
         else lost('conditional-formats-dropped');
     }
     // Excel resolves overlapping rules by the lowest priority number, the engine by the last rule in order, so the
@@ -82,16 +86,7 @@ function conditionalFormattingXml(rules: Sheet['conditionalFormats'], styles: St
         .join('');
 }
 
-// A rule's ranges cut to Excel's grid, which drops one outside it.
-function rangesInGrid(rule: ConditionalFormatRule): SingleRange[] {
-    return rule.ranges.flatMap(({ row, column }) => {
-        const rows = [Math.max(0, row[0]), Math.min(REFERENCE_ROW_COUNT - 1, row[1])];
-        const columns = [Math.max(0, column[0]), Math.min(REFERENCE_COLUMN_COUNT - 1, column[1])];
-        return rows[0] <= rows[1] && columns[0] <= columns[1] ? [{ row: rows, column: columns }] : [];
-    });
-}
-
-function cfRuleOf(rule: ConditionalFormatRule): CfRule | undefined {
+function cfRuleOf(rule: Readonly<ConditionalFormatRecord>): CfRule | undefined {
     if (rule.type === 'dataBar') {
         const color = argbOf(rule.format[0]);
         return color
@@ -123,7 +118,7 @@ function cfRuleOf(rule: ConditionalFormatRule): CfRule | undefined {
     }
     if (name === 'textContains') {
         const text = String(values[0]);
-        const anchor = toA1(rule.ranges[0].row[0], rule.ranges[0].column[0]);
+        const anchor = toA1(rule.ranges[0][0], rule.ranges[0][1]);
         return fits({
             type: 'containsText',
             look,
@@ -161,12 +156,12 @@ function cfRuleOf(rule: ConditionalFormatRule): CfRule | undefined {
     return undefined;
 }
 
-function dataValidationsXml(rules: Record<string, SheetValidation>, lost: Lost): string {
+function dataValidationsXml(rules: [string, Readonly<ValidationRecord>][], lost: Lost): string {
     // The ranges go in order of their top-left cells and the rules in order of their first range, so one workbook
     // always writes the same file. Excel reads a relative reference from the first range's top-left cell.
     const topLeft = (a: SingleRange, b: SingleRange) => a.row[0] - b.row[0] || a.column[0] - b.column[0];
-    const entries = Object.entries(withoutOverlaps(rules, lost))
-        .map(([, { ranges, rule }]) => ({ ranges: [...ranges].sort(topLeft), rule }))
+    const entries = withoutOverlaps(rules, lost)
+        .map(({ ranges, rule }) => ({ ranges: [...ranges].sort(topLeft), rule }))
         .sort((a, b) => topLeft(a.ranges[0], b.ranges[0]));
 
     const validations: string[] = [];
@@ -200,13 +195,16 @@ function dataValidationsXml(rules: Record<string, SheetValidation>, lost: Lost):
 
 // Where rules overlap the last in order wins the cell, but the file orders by cell, so each rule loses the cells a
 // later rule holds. A rule the cuts leave with more ranges than a rule may hold is dropped and counted.
-function withoutOverlaps(rules: Record<string, SheetValidation>, lost: Lost): Record<string, SheetValidation> {
-    const kept: Record<string, SheetValidation> = {};
+function withoutOverlaps(
+    rules: [string, Readonly<ValidationRecord>][],
+    lost: Lost,
+): { ranges: SingleRange[]; rule: DataValidationRule }[] {
+    const kept: { ranges: SingleRange[]; rule: DataValidationRule }[] = [];
     // The rules from the last down. The index holds the ranges of the rules already walked, the later ones.
     const above = rangeIndex();
     const aboveBounds: SingleRange[] = [];
-    for (const [id, rule] of orderedRules(rules).reverse()) {
-        const { ranges } = rule;
+    for (const [, { ranges: rects, rule }] of rules.toReversed()) {
+        const ranges = rects.map(rangeOf);
         const bounds = boundsOf(ranges);
         let cut = ranges;
         // A rule whose bounds meet no later rule's bounds loses no cell, and asks the index nothing.
@@ -223,9 +221,14 @@ function withoutOverlaps(rules: Record<string, SheetValidation>, lost: Lost): Re
         aboveBounds.push(bounds);
         for (const range of ranges) above.add(range);
         if (cut.length > MAX_RULE_RANGES) lost('validations-dropped');
-        else if (cut.length > 0) kept[id] = { ...rule, ranges: cut };
+        else if (cut.length > 0) kept.push({ ranges: cut, rule });
     }
     return kept;
+}
+
+// The range a rectangle names, as the cuts and the index take one.
+function rangeOf([top, left, bottom, right]: Rect): SingleRange {
+    return { row: [top, bottom], column: [left, right] };
 }
 
 // The smallest range around a rule's ranges. A spread would overflow the stack on a rule of many ranges.
