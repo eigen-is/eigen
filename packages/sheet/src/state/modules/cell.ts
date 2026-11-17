@@ -82,16 +82,6 @@ export function normalizedCellAttr(cell: Cell, attr: keyof Cell): any {
     return value;
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: passes through normalizedCellAttr's per-attr union
-export function normalizedAttr(data: CellMatrix, r: number, c: number, attr: keyof Cell): any {
-    if (!data[r]) {
-        return null;
-    }
-    const cell = data[r][c];
-    if (!cell) return undefined;
-    return normalizedCellAttr(cell, attr);
-}
-
 // A cell's formula, or the value or display text a reader takes as text: a date reads as the date it shows, and a rich
 // cell as its runs. Null when the cell has none.
 export function getCellValue(r: number, c: number, data: CellMatrix, attr: 'v' | 'm' | 'f' = 'v') {
@@ -243,11 +233,6 @@ export function getRealCellValue(r: number, c: number, data: CellMatrix) {
 // A cell's value as text, an error as its own text and an empty cell as empty.
 export function textAt(sheet: Sheet, r: number, c: number): string {
     return String(sheet.scalar(r, c) ?? '');
-}
-
-// A number stored as text (qp === 1) that still reads as a number, which the painter marks in the cell's corner.
-export function isForcedStringNumber(cell: Cell | null | undefined): boolean {
-    return cell?.qp === 1 && !Number.isNaN(Number(cell.v));
 }
 
 export function mergeBorder(ctx: Context, d: CellMatrix, row_index: number, col_index: number) {

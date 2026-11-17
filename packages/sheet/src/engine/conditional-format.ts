@@ -33,7 +33,7 @@ export type ConditionalFormatFormulaEvaluator = (
 
 // A formula rule runs at every cell of its ranges up to `end`, the last row and column of the grid `evaluate` reads,
 // since Excel writes a whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
-export type CfFormulaRules = {
+type CfFormulaRules = {
     evaluate: ConditionalFormatFormulaEvaluator;
     end: { lastRow: number; lastColumn: number };
 };

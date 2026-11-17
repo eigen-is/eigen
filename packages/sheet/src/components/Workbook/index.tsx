@@ -312,7 +312,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             return {
                 chart: activeChart,
                 sheetId: context.currentSheetId,
-                sheets: context.sheets.map(({ id, name }) => ({ id: id ?? '', name })),
+                sheets: context.sheets.map(({ id, name }) => ({ id, name })),
                 categories: typeof resolved === 'object' ? resolved.categories : [],
                 seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, context.book)) : [],
                 sketchCapped: spec !== null && typeof resolved === 'object' && isSketchCapped(spec, resolved),
