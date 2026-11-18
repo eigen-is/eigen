@@ -8,7 +8,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 installHappyDom();
 
 const { loaded, workbookContextFactory } = await import('../factories/context');
-const { commentHoverAt } = await import('../../../state/modules/comment-hover');
+const { commentHoverAt, hasComment } = await import('../../../state/modules/comment-hover');
 type Context = import('../../../state').Context;
 type Sheet = import('../../../state').Sheet;
 
@@ -179,5 +179,12 @@ describe('no comment', () => {
         const ctx = grid([[0, 0]]);
         ctx.editingCellPosition = [5, 5];
         expect(hoverAt(ctx, 5, 5)).toBeNull();
+    });
+});
+
+describe('hasComment', () => {
+    test('a cell holds a comment where a card sits, and no other cell does', () => {
+        const ctx = grid([[2, 1]]);
+        expect([hasComment(ctx, 2, 1), hasComment(ctx, 2, 2), hasComment(ctx, 0, 0)]).toEqual([true, false, false]);
     });
 });
