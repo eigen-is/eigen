@@ -213,17 +213,17 @@ export function getCellDataValidation(ctx: Context, r: number, c: number) {
     return ctx.book.sheet(ctx.currentSheetId)?.validation(r, c)?.rule;
 }
 
-// A cell of the book against its rule, as cellPassesRule checks a cell of the matrix: a list rule checks the text the
-// cell shows, any other rule its value. The painter has formatted the shown text already, so it hands it in.
+// A cell of the book against its rule, as cellPassesRule checks a cell of the matrix: a list rule checks `display`, the
+// text the cell shows, any other rule its value.
 export function sheetCellPassesRule(
     ctx: Context,
     rule: DataValidationRule,
     sheet: Sheet,
     r: number,
     c: number,
-    display?: string,
+    display: string,
 ) {
-    if (rule.type === 'dropdown') return validateCellData(ctx, rule, display ?? sheet.display(r, c));
+    if (rule.type === 'dropdown') return validateCellData(ctx, rule, display);
     return validateCellData(ctx, rule, sheet.scalar(r, c));
 }
 
@@ -233,7 +233,7 @@ export function isCheckboxClick(ctx: Context, r: number, c: number, box: Rect, x
     const rule = getCellDataValidation(ctx, r, c);
     if (rule?.type !== 'checkbox') return false;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet || !sheetCellPassesRule(ctx, rule, sheet, r, c)) return false;
+    if (!sheet || !sheetCellPassesRule(ctx, rule, sheet, r, c, sheet.display(r, c))) return false;
     const look = sheet.look(r, c);
     const rect = checkboxRect(box, checkboxAlign(look), look.vt ?? 0);
     return x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size;
@@ -419,7 +419,7 @@ export function getValidationHint(ctx: Context, r: number, c: number): Validatio
     let kind: ValidationHint['kind'] | undefined;
     let text = '';
     // One card serves both, and a rejection wins because it is more urgent than the prompt.
-    if (!isRealNull(textAt(sheet, r, c)) && !sheetCellPassesRule(ctx, item, sheet, r, c)) {
+    if (!isRealNull(textAt(sheet, r, c)) && !sheetCellPassesRule(ctx, item, sheet, r, c, sheet.display(r, c))) {
         kind = 'invalid';
         text = describeValidationRule(item, 'invalid');
     } else if (item.hintShow) {
