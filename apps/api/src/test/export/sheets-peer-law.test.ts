@@ -14,9 +14,9 @@ import { renderEigensheetsPreviewBody } from '../../lib/preview/eigensheets-rend
 import { extractCollabText } from '../../lib/search/extract-render';
 
 const SEEDS = Number(process.env['PEER_LAW_SEEDS'] ?? 2000);
-// What one small state's four readers may take together, where a merge down to the grid's last row costs the HTML
-// about 2 s. A hang never reaches the check, so the run's own timeout is the other half of the bound.
-const STATE_MS = 5000;
+// What one small state's four readers may take together: the slowest legal state takes about 3 s alone and twice that
+// under `bun run check`. A hang never reaches the check, so the run's own timeout is the other half of the bound.
+const STATE_MS = 10_000;
 const noMedia = async () => [];
 
 // The four readers of one document, each failure named.
