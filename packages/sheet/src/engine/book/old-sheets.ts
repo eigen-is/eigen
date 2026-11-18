@@ -64,22 +64,43 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             const rowCount = data.length;
             const columnCount = data[0]?.length ?? 0;
 
-            // By place in the matrix, row by row: a border stored past the matrix shows nowhere.
+            // The rows of each column that can wear a look or hold a cell, ascending: a stored row's cells and its
+            // borders. A null or short row costs nothing past its length; a border stored past the matrix shows nowhere.
             const borders = new Map<number, CellBorderSides>();
+            const bordersOn = new Map<number, number[]>();
             for (const [key, sides] of Object.entries(mapOf(config.borderInfo))) {
                 const [row, column] = parseCellKey(key);
-                if (row < rowCount && column >= 0 && column < columnCount)
-                    borders.set(row * columnCount + column, sides);
+                if (!isLine(row, rowCount) || !isLine(column, columnCount)) continue;
+                borders.set(row * columnCount + column, sides);
+                const on = bordersOn.get(row);
+                if (on) on.push(column);
+                else bordersOn.set(row, [column]);
+            }
+            const placed: number[][] = [];
+            for (const [row, cells] of data.entries()) {
+                for (const [column, cell] of (cells ?? []).entries()) {
+                    if (cell && column < columnCount) (placed[column] ??= []).push(row);
+                }
+                for (const column of bordersOn.get(row) ?? []) (placed[column] ??= []).push(row);
             }
             const cells: Placed<CellRecord>[] = [];
             const looks: CellAttrs[] = [];
             const lookIds = new Map<string, number>();
             const bands: number[] = [];
-            for (let column = 0; column < columnCount; column += 1) {
+            // The last column a band styles, so the column after it is plain again.
+            let styled = -1;
+            for (const [column, rows = []] of placed.entries()) {
                 const runs: number[] = [];
                 let last = 0;
-                for (let row = 0; row < rowCount; row += 1) {
-                    // A null row, as the comments' walk meets, or a short one holds no cell here.
+                let next = 0;
+                for (const row of rows) {
+                    // A cell and its border, or a border stored under two keys, are one place.
+                    if (row < next) continue;
+                    if (row > next && last !== 0) {
+                        runs.push(next, 0);
+                        last = 0;
+                    }
+                    next = row + 1;
                     const cell = data[row]?.[column] ?? null;
                     // A flag stored as 0 is off.
                     const look: CellAttrs = { ...runStyleOf(cell ?? {}) };
@@ -125,10 +146,13 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     if (qp) record.qp = 1;
                     if (Object.keys(record).length > 0) cells.push([row, column, record]);
                 }
-                if (last !== 0) runs.push(rowCount, 0);
+                if (last !== 0) runs.push(next, 0);
+                if (runs.length === 0) continue;
+                if (styled + 1 < column) bands.push(styled + 1, 0);
                 bands.push(column, runs.length / 2, ...runs);
+                styled = column;
             }
-            bands.push(columnCount, 0);
+            if (styled >= 0) bands.push(styled + 1, 0);
 
             const fields: SheetFields = { name: sheet.name, order };
             if (sheet.hide === 1) fields.hide = 1;

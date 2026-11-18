@@ -3,7 +3,11 @@ import type { Op } from '@workspace/lib/sheets';
 import { encodeSheetsSnapshot, isOpBatch, sheetsOpLog, writeSheetsSnapshot } from '@workspace/lib/sheets';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import * as Y from 'yjs';
-import { overlappingMerges, peerState } from '../../../../../packages/sheet/src/test/engine/book/peer-states';
+import {
+    overlappingMerges,
+    peerState,
+    wideMatrix,
+} from '../../../../../packages/sheet/src/test/engine/book/peer-states';
 import { readSheetsFromDoc, sheetsBook } from '../../lib/document/sheets';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { renderEigensheetsPreviewBody } from '../../lib/preview/eigensheets-render';
@@ -60,10 +64,11 @@ describe('export/sheets peer law', () => {
         expect(read).toBeGreaterThan(SEEDS / 2);
     }, 600_000);
 
-    // Overlapping merges are an edge case the readers draw as stored.
-    test('8,000 small merges under 8,000 whole-grid ones, as a peer op, read in time', async () => {
+    // Overlapping merges are an edge case the readers draw as stored, and a wide null matrix costs only what it holds.
+    test('8,000 small merges under 8,000 whole-grid ones, and a wide row over 20,000 null rows, as peer ops, read in time', async () => {
         const states: [string, Op][] = [
             ['merges', { op: 'replace', id: 's0', path: ['config', 'merge'], value: overlappingMerges(8000) }],
+            ['matrix', { op: 'replace', id: 's0', path: ['data'], value: wideMatrix(20000) }],
         ];
         for (const [state, op] of states) {
             expect(isOpBatch([op])).toBe(true);

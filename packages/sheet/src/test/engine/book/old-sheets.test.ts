@@ -15,7 +15,7 @@ import type { Random } from '../../state/factories/workbook-fuzz';
 import { fresh, nextBatch, random, workbook } from '../../state/factories/workbook-fuzz';
 import type { Difference } from './old-conformance';
 import { differences } from './old-conformance';
-import { overlappingMerges } from './peer-states';
+import { overlappingMerges, wideMatrix } from './peer-states';
 
 function conform(sheets: readonly Sheet[]): Difference[] {
     const content = bookContentOf(sheets);
@@ -495,6 +495,22 @@ describe('engine/book/old-sheets', () => {
         const book = cellsOf(new Workbook(bookContentOf(sheets)));
         expect(performance.now() - start).toBeLessThan(BOUND_MS);
         expect(book.sheet('s')?.records('merge').size).toBe(16000);
+    });
+
+    // A peer's matrix can hold one wide row and many null rows: the walk costs what the rows hold, not their product.
+    test('a 16,384-wide row over 4,000 null rows loads in a bounded time, a border on a null row kept', () => {
+        const data = wideMatrix(4000);
+        const borderInfo = { '2000_9000': { t: SIDE }, '4000_16383': { b: SIDE }, '4001_0': { t: SIDE } };
+        const start = performance.now();
+        const sheet = cellsOf(new Workbook(bookContentOf([{ id: 's', name: 'S', data, config: { borderInfo } }])));
+        expect(performance.now() - start).toBeLessThan(BOUND_MS);
+        const look = (row: number, column: number) => sheet.sheet('s')?.look(row, column);
+        expect([look(2000, 9000)?.bdt, look(4000, 16383)?.bdb, look(2001, 9000)?.bdt, look(4001, 0)?.bdt]).toEqual([
+            SIDE,
+            SIDE,
+            undefined,
+            undefined,
+        ]);
     });
 
     test('a filter range, a filter column or its rows in no shape the book holds are dropped', () => {

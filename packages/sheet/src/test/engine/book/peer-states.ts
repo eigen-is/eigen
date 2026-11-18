@@ -242,6 +242,11 @@ export function overlappingMerges(n: number): Record<string, MergeEntry> {
     return merge;
 }
 
+// A matrix of one row as wide as the grid over `rows` null rows, a few hundred bytes that span the whole grid.
+export function wideMatrix(rows: number): Sheet['data'] {
+    return [Array(16384).fill(null), ...Array(rows).fill(null)];
+}
+
 export type PeerState = { sheets: Sheet[]; batches: Op[][] };
 
 // The state for `seed`: its base and one to four batches of one to four ops, each batch passing the log's check.
