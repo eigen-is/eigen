@@ -25,7 +25,7 @@ export function getBorderInfoCompute(
     forEachInRect(map, ...range, (key, r, c) => {
         const anchor = data[r]?.[c]?.mc;
         const mc: MergeCell | undefined = anchor && cfg.merge?.[`${anchor.r}_${anchor.c}`];
-        const sides = mc ? mergeEdgeSides(map[key], mc, r, c) : map[key];
+        const sides = mc ? mergeEdgeSides(map[key], [mc.r, mc.c, mc.r + mc.rs - 1, mc.c + mc.cs - 1], r, c) : map[key];
         if (sides) computed[key] = sides;
     });
     return computed;

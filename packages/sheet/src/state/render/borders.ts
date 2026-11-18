@@ -82,14 +82,7 @@ export function drawCellBorders(pass: RenderPass) {
         for (let row = r0; row <= r1; row += 1) {
             for (let column = c0; column <= c1; column += 1) {
                 const merge = mergeAt(row, column);
-                const sides = merge
-                    ? mergeEdgeSides(
-                          own,
-                          { r: merge[0], c: merge[1], rs: merge[2] - merge[0] + 1, cs: merge[3] - merge[1] + 1 },
-                          row,
-                          column,
-                      )
-                    : own;
+                const sides = merge ? mergeEdgeSides(own, merge, row, column) : own;
                 if (sides) bordered.set(placeOf(row, column), { r: row, c: column, sides });
             }
         }

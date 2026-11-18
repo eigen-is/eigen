@@ -7,7 +7,8 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 installHappyDom();
 
 const { dataToCelldata } = await import('../../../engine/celldata');
-const { bookOf, defaultContext } = await import('../../../state/context');
+const { bookOf } = await import('../../../engine/book/old-sheets');
+const { defaultContext } = await import('../../../state/context');
 const { updateCell } = await import('../../../state/modules/cell');
 const { copy } = await import('../../../state/modules/clipboard');
 const { pasteCopy } = await import('../factories/clipboard');

@@ -2,8 +2,9 @@
 // axes as their range forms, so the panes the grid builds and the freeze handles the headers place agree for both.
 
 import { describe, expect, test } from 'bun:test';
+import { bookOf } from '../../../engine/book/old-sheets';
 import type { Context } from '../../../state/context';
-import { bookOf, defaultContext } from '../../../state/context';
+import { defaultContext } from '../../../state/context';
 import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop } from '../../../state/modules/freeze';
 import type { GlobalCache, Sheet } from '../../../state/types';
 

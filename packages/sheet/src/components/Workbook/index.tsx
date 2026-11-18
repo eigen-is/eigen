@@ -30,11 +30,11 @@ import type { SetContextOptions } from '../../context';
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
+import { bookOf } from '../../engine/book/old-sheets';
 import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
 import type { ChartPanelState, Context, GlobalCache, Hooks, Op, RefValues, Settings } from '../../state';
 import {
     applySheetView,
-    bookOf,
     COPY_ACTION_TABLE_MARKER,
     defaultContext,
     deleteActiveObject,

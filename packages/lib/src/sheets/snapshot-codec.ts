@@ -5,7 +5,7 @@
 
 import { isRecord } from '../core/guards';
 import { cloneSides, parseCellKey } from './borders';
-import { sheetFitsGrid } from './defaults';
+import { mergesOnGrid, sheetFitsGrid } from './defaults';
 import { wellFormedConditionalFormats, wellFormedValidations } from './range-rules';
 import type {
     Cell,
@@ -138,6 +138,8 @@ export function decodeSheetsWorkbook(snapshot: string): { sheets: Sheet[]; compu
         }
         // Every reader builds the matrix at this size, so one no sheet may hold is as corrupt as a bad style index.
         if (!sheetFitsGrid(sheet)) throw unknownFormat(`${rest.row}x${rest.column}`);
+        // So is a merge off the grid, which the next row or column op would walk line by line without end.
+        if (config && !mergesOnGrid(config.merge)) throw unknownFormat(config.merge);
 
         if (config || borderCells) {
             sheet.config = { ...config };

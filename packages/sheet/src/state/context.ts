@@ -11,9 +11,7 @@ import {
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { isNil, sortBy } from 'es-toolkit/compat';
 import type { Book } from '../engine/book/handle';
-import { cellsOf } from '../engine/book/handle';
-import { bookContentOf } from '../engine/book/old-sheets';
-import { Workbook } from '../engine/book/workbook';
+import { bookOf } from '../engine/book/old-sheets';
 import type { CellMatrix } from '../engine/types';
 import { FormulaCache } from './modules';
 import type { CellGlyph } from './modules/cell-glyph';
@@ -238,10 +236,6 @@ export function defaultContext(refs: RefValues): Context {
 
         getRefs: () => refs,
     };
-}
-
-export function bookOf(sheets: readonly Sheet[]): Book {
-    return cellsOf(new Workbook(bookContentOf(sheets)));
 }
 
 export function getFlowdata(ctx?: Context, id?: string | null) {

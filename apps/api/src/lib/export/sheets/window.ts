@@ -1,6 +1,7 @@
 // The part of a book's sheet that the HTML export or the preview renders. A sheet can hold a border far down the grid,
 // a merge over the whole of it or a line no page holds, so windowedSheet places the window from the used range under a
-// budget, and the renderer walks only the window's rows and columns. The export and the preview both render through it.
+// budget, and the renderer walks only the window's rows and columns. The export and the preview both render through it,
+// and the xlsx drawing finds the track under an anchor's corner with its trackAt.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import {
@@ -50,8 +51,13 @@ export type WindowedSheet = {
     width: (first: number, last: number) => number;
 };
 
-// A sheet's rows or columns: the runs of lines that hold a key, ascending, and the length of every other line.
-type Axis = { runs: readonly (readonly [Span, Readonly<LineAttrs>])[]; fallback: number };
+// A sheet's rows or columns as one export lays them out: the runs of lines that hold a key, ascending, the length of
+// a line in one, a hidden one none, and the length of every other line.
+export type Axis = {
+    runs: readonly (readonly [Span, Readonly<LineAttrs>])[];
+    length: (attrs: Readonly<LineAttrs>) => number;
+    fallback: number;
+};
 
 // A track longer than the largest PDF page is no length a sheet has: Excel's widest column is under 2,000 px.
 const MAX_TRACK_PX = MAX_PDF_PAGE_PX;
@@ -67,14 +73,8 @@ export function windowedSheet(
     budgetFor: (shownRows: number, shownCols: number) => SheetBudget,
 ): WindowedSheet | null {
     const { fields } = sheet;
-    const rowAxis: Axis = {
-        runs: sheet.lines('rows'),
-        fallback: trackLength(fields.defaultRowHeight) ?? SHEET_DEFAULT_ROW_HEIGHT,
-    };
-    const colAxis: Axis = {
-        runs: sheet.lines('columns'),
-        fallback: trackLength(fields.defaultColWidth) ?? SHEET_DEFAULT_COL_WIDTH,
-    };
+    const rowAxis = pageAxis(sheet.lines('rows'), trackLength(fields.defaultRowHeight) ?? SHEET_DEFAULT_ROW_HEIGHT);
+    const colAxis = pageAxis(sheet.lines('columns'), trackLength(fields.defaultColWidth) ?? SHEET_DEFAULT_COL_WIDTH);
     const lengths = {
         height: (first: number, last: number) => tracksLength(rowAxis, first, last),
         width: (first: number, last: number) => tracksLength(colAxis, first, last),
@@ -170,8 +170,8 @@ function trackLength(length: number | undefined): number | undefined {
     return length !== undefined && length >= MIN_TRACK_PX && length <= MAX_TRACK_PX ? length : undefined;
 }
 
-function lineLength(attrs: Readonly<LineAttrs>, fallback: number): number {
-    return attrs.hidden ? 0 : (trackLength(attrs.size) ?? fallback);
+function pageAxis(runs: Axis['runs'], fallback: number): Axis {
+    return { runs, fallback, length: ({ hidden, size }) => (hidden ? 0 : (trackLength(size) ?? fallback)) };
 }
 
 // The place of the first run that ends at `line` or past it: runs.length when there is none.
@@ -187,12 +187,12 @@ function runFrom(runs: Axis['runs'], line: number): number {
 }
 
 // Summed track by track, as the editor sums them, so fractional lengths add up to the same pixels.
-function tracksLength({ runs, fallback }: Axis, first: number, last: number): number {
+function tracksLength({ runs, length: lineLength, fallback }: Axis, first: number, last: number): number {
     let length = 0;
     let at = runFrom(runs, first);
     for (let line = first; line <= last; line++) {
         while (at < runs.length && runs[at][0][1] < line) at++;
-        length += at < runs.length && runs[at][0][0] <= line ? lineLength(runs[at][1], fallback) : fallback;
+        length += at < runs.length && runs[at][0][0] <= line ? lineLength(runs[at][1]) : fallback;
     }
     return length;
 }
@@ -245,33 +245,27 @@ function showsLook(look: Readonly<CellAttrs>): boolean {
     return Boolean(bg || fc || bl || it || un || cl || bdt || bdb || bdl || bdr || bdd);
 }
 
-// The track that `px` falls in, at most `limit`, and the pixels before it. The tracks no run names are all `fallback`
-// long, so the answer comes from the runs and a division, never from a walk over the tracks before it.
-function trackAt({ runs, fallback }: Axis, px: number, limit: number): { index: number; start: number } {
+// The track `px` falls in, at most `last`, which takes the rest, and the pixels before it. Every line of a run is one
+// length, so the walk divides, never steps over the lines. A hidden line holds no pixel unless the pixel lies before it.
+export function trackAt({ runs, length, fallback }: Axis, px: number, last: number): { index: number; start: number } {
     let index = 0;
     let start = 0;
-    // A track is passed while the pixel lies at or past its end. A box turned past A1 can start a few ulps before 0.
-    const passDefaults = (count: number) => {
-        const passed = Math.min(count, Math.floor(Math.max(0, px - start) / fallback));
+    // Passes up to `count` lines of `size`, whole when the pixel lies at or past their end. A box turned past A1 can
+    // start a few ulps before 0.
+    const pass = (count: number, size: number) => {
+        const room = Math.min(count, last - index);
+        const fit = size === 0 ? (start > px ? 0 : room) : Math.floor(Math.max(0, px - start) / size);
+        const passed = Math.min(room, fit);
         index += passed;
-        start += passed * fallback;
+        start += passed * size;
         return passed === count;
     };
-    for (const [[first, last], attrs] of runs) {
-        if (first >= limit) break;
-        if (!passDefaults(first - index)) return { index, start };
-        const end = Math.min(last, limit - 1);
-        const length = lineLength(attrs, fallback);
-        if (length === 0) {
-            if (start > px) return { index, start };
-            index = end + 1;
-            continue;
-        }
-        for (; index <= end; index++) {
-            if (start + length > px) return { index, start };
-            start += length;
+    for (const [[first, end], attrs] of runs) {
+        if (first > last) break;
+        if (!pass(first - index, fallback) || !pass(Math.min(end, last) - first + 1, length(attrs))) {
+            return { index, start };
         }
     }
-    passDefaults(limit - index);
+    pass(last - index, fallback);
     return { index, start };
 }

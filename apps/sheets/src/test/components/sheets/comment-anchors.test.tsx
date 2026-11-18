@@ -115,8 +115,8 @@ describe('anchoredComments', () => {
         expect(firstCells.get('c3')).toEqual({ sheetId: 's2', r: 0, c: 0 });
     });
 
-    // The book holds a card on one cell, so the anchors are its, and a dragged tab moves no card.
-    test('the cards follow the book, whatever the order of the tabs', async () => {
+    // The book holds a card on one cell, so the anchors are its: a card an old build left on two tabs sits on the first.
+    test('the cards follow the book, a card on two tabs on the first of them', async () => {
         const workbook = await mountWorkbook();
         await act(async () => workbook.applyOp([{ op: 'replace', id: 's1', path: ['order'], value: 2 }]));
         const active = anchored(workbook, 's2');
@@ -126,8 +126,8 @@ describe('anchoredComments', () => {
                 .sheets()
                 .map(({ id }) => id),
         ).toEqual(['s2', 's1']);
-        expect(active.firstCells.get('c1')).toEqual({ sheetId: 's1', r: 1, c: 1 });
-        expect(active.titlePrefixes.get('c1')).toBe('One');
+        expect(active.firstCells.get('c1')).toEqual({ sheetId: 's2', r: 2, c: 2 });
+        expect(active.titlePrefixes.get('c1')).toBeUndefined();
     });
 });
 

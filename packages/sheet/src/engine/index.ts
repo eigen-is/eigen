@@ -11,7 +11,7 @@ export {
 } from './a1-notation';
 export type { Book, Sheet } from './book/handle';
 export { cellsOf } from './book/handle';
-export { bookContentOf } from './book/old-sheets';
+export { bookOf } from './book/old-sheets';
 export { Workbook } from './book/workbook';
 export { createArrayResolver } from './cell-resolver';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';

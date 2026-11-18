@@ -26,6 +26,14 @@ describe("Excel's future functions", () => {
         );
     });
 
+    // The engine reads every name upper case; Excel stores an add-in's and a user function's marks lower case.
+    test("an add-in's or a user function's marks go lower case, the name after them as it is", () => {
+        expect(withFuturePrefixes('_XLL.ADDIN(A1)+__XLUDF.DUMMYFUNCTION("x")+_XLUDF.FOO(1)')).toBe(
+            '_xll.ADDIN(A1)+__xludf.DUMMYFUNCTION("x")+_xludf.FOO(1)',
+        );
+        expect(withFuturePrefixes('_xll.ADDIN(A1)')).toBe('_xll.ADDIN(A1)');
+    });
+
     test("the engine's dotted functions are Excel's, each but two added after 2007", () => {
         // ERROR.TYPE predates 2007, and ISO.CEILING is in ECMA-376 itself.
         const unprefixed = new Set(['ERROR.TYPE', 'ISO.CEILING']);

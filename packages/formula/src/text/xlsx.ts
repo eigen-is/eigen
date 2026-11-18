@@ -37,6 +37,11 @@ const OPTIONAL = '_xlop.';
 const FOREIGN = /^(?:_+XL[A-Z]+\.)+/;
 const NO_NAMES: readonly string[] = [];
 
+// A foreign function's name as a file stores it: its marks lower case, the name after them as it is.
+export function foreignAsFiled(name: string): string {
+    return name.replace(FOREIGN, (prefix) => prefix.toLowerCase());
+}
+
 // The text of a file's <f> at its cell, row and column from 0, as a tree in the engine's own spellings.
 export function parseXlsx(
     text: string,
@@ -298,7 +303,7 @@ function spellOut(
     if (own !== undefined) name = PARAMETER + own;
     else if (EXCEL_WORKSHEET_FUNCTIONS.has(text)) name = WORKSHEET_PREFIX + text;
     else if (EXCEL_FUTURE_FUNCTIONS.has(text)) name = FUTURE_PREFIX + text;
-    else if (text.charCodeAt(0) === UNDERSCORE) name = text.replace(FOREIGN, (prefix) => prefix.toLowerCase());
+    else if (text.charCodeAt(0) === UNDERSCORE) name = foreignAsFiled(text);
     return next === null && name === text ? node : remade(node, next ?? children, name);
 }
 

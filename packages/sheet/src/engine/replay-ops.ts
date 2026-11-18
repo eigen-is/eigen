@@ -8,8 +8,10 @@ import { GONE, mapIndex } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
+    isMerge,
     isPatchOp,
     isStructuralBatch,
+    mergesOnGrid,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     sheetFitsGrid,
@@ -99,6 +101,7 @@ export function applySheetsBatch(
     let result = sheets;
     let held = graph;
     const moved: AppliedRowColOp[] = [];
+    if (batch.some(writesMergeOffGrid)) throw new Error('A batch may not write a merge off the grid');
     const withinBudget = (step: () => void): RangeError | null => {
         try {
             step();
@@ -263,6 +266,16 @@ function isLine(value: unknown, type: 'row' | 'column'): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < count;
 }
 
+// A write that leaves a merge off the grid would freeze every reader at the next row or column op. The editor writes a
+// merge whole, never one of its fields.
+function writesMergeOffGrid({ op, id, path, value }: Op): boolean {
+    if (!id || path[0] !== 'config' || (path.length > 1 && path[1] !== 'merge')) return false;
+    if (path.length > 3) return true;
+    if (op === 'remove') return false;
+    if (path.length === 3) return !isMerge(value);
+    return !mergesOnGrid(path.length === 2 ? value : isRecord(value) ? value['merge'] : undefined);
+}
+
 // A new sheet needs an id no sheet has yet, because every later op names its sheet by id. Its name only needs to be
 // text: the add repairs and numbers it, so two tabs pressing + at once both keep their sheet under two names.
 function isNewSheet(v: unknown, sheets: readonly Sheet[]): v is Sheet {
@@ -270,7 +283,7 @@ function isNewSheet(v: unknown, sheets: readonly Sheet[]): v is Sheet {
     const { id, name, data, celldata, config } = v;
     if (data != null && !(Array.isArray(data) && data.every((row) => row == null || Array.isArray(row)))) return false;
     if (celldata != null && !(Array.isArray(celldata) && celldata.every(isRecord))) return false;
-    if (config != null && !isRecord(config)) return false;
+    if (config != null && !(isRecord(config) && mergesOnGrid(config['merge']))) return false;
     if (typeof id !== 'string' || typeof name !== 'string') return false;
     return !sheets.some((s) => s.id === id) && sheetHoldsNoBadLink(v) && sheetFitsGrid(v);
 }

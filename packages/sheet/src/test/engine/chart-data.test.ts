@@ -51,7 +51,7 @@ const data = (categories: CellRangeRef | null, ...list: RangeChartSeries[]): Ran
 });
 
 const bookOf = (spec: SheetSpec): Book => cellsOf(workbookOf(spec));
-const draw = (chart: SheetChart, book: Book) => renderSheetChartSvg(chart, readSheetChart(chart, book));
+const draw = (chart: SheetChart, book: Book) => renderSheetChartSvg(chart.id, chart, readSheetChart(chart, book));
 
 //      A          B           C
 // 1    Team       Points      Goals

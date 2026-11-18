@@ -4,6 +4,7 @@
 // OOXML every format shares sits in its own module.
 
 import { EXCEL_FUTURE_FUNCTIONS } from '@workspace/formula/names';
+import { foreignAsFiled } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import {
@@ -291,10 +292,11 @@ export function withoutFuturePrefixes(formula: string): string {
     });
 }
 
+// A file's spellings on the way out: the prefixes back on, and an add-in's or a user function's marks lower case.
 export function withFuturePrefixes(formula: string): string {
     return renameFunctions(formula, (name) => {
         const upper = name.toUpperCase();
-        if (!EXCEL_FUTURE_FUNCTIONS.has(upper)) return name;
+        if (!EXCEL_FUTURE_FUNCTIONS.has(upper)) return foreignAsFiled(name);
         return `_xlfn.${WORKSHEET_FUNCTIONS.has(upper) ? '_xlws.' : ''}${name}`;
     });
 }

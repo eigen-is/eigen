@@ -415,7 +415,7 @@ function stampMerges(
     }
     for (const { r, c, rs, cs } of Object.values(merges)) {
         if ((type === 'row' ? r + rs : c + cs) < from) continue;
-        for (let i = r; i < r + rs; i += 1) {
+        for (let i = r; i < Math.min(r + rs, data.length); i += 1) {
             if (!data[i]) continue;
             const row = own(i);
             for (let j = c; j < Math.min(c + cs, row.length); j += 1) {

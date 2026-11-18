@@ -43,7 +43,7 @@ const DISPLAY_CLASSES: readonly [string, (cell: Cell, shown: string) => boolean]
     ['G m without v', (cell) => cell.v == null && cell.m != null && cell.ct?.t !== 'inlineStr'],
 ];
 
-// A card an old paste left on several cells is one comment, on the first of them by sheet id, row and column: a
+// A card an old paste left on several cells is one comment, on the first of them by tab order, row and column: a
 // comment is its own record on one cell, so the switch shows the others without it.
 const SEVERAL_CELLS = 'a card on several cells: only its first cell';
 // A rule's id is scoped by its sheet on the bridge, and two UUIDs run past the id limit the guard holds to.
@@ -62,7 +62,8 @@ export function differences(
     content?: readonly SheetContent[],
 ): Difference[] {
     const found: Difference[] = [];
-    const tabs = sheets.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0)).map(({ id }) => id);
+    const ordered = sheets.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const tabs = ordered.map(({ id }) => id);
     const read = book.sheets().map(({ id }) => id);
     if (JSON.stringify(read) !== JSON.stringify(tabs)) found.push(at('', '', 'tabs', tabs, read));
     for (const sheet of content ?? []) {
@@ -75,7 +76,7 @@ export function differences(
         if (long.length > 0) found.push(at(sheet.id, '', 'guard', [], long, LONG_RULE_ID));
     }
     const firstCell = new Map<string, string>();
-    for (const old of sheets.toSorted((a, b) => (a.id < b.id ? -1 : 1))) {
+    for (const old of ordered) {
         for (const [r, row] of (old.data ?? []).entries()) {
             for (const [c, cell] of (row ?? []).entries()) {
                 for (const card of cell?.commentCardIds ?? [])

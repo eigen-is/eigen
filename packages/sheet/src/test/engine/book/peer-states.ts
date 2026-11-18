@@ -148,11 +148,10 @@ function newSheet(rnd: Random, at: number): Record<string, unknown> {
     return sheet;
 }
 
-// One op on sheet `id` of the base, or a sheet op. No row or column op: the replay's shifter loops forever on a
-// forged merge, so such a state never reaches the bridge.
+// One op on sheet `id` of the base, a sheet op, or a row or column op. A whole matrix's rows may be any value.
 function peerOp(rnd: Random, id: string, at: number): Op {
     const write = (path: (string | number)[], value: unknown): Op => ({ op: 'replace', id, path, value });
-    switch (rnd.int(16)) {
+    switch (rnd.int(19)) {
         case 0:
             return write(['config', 'merge', rnd.pick(['0_0', '1_1', 'x', '2_0'])], merge(rnd));
         case 1:
@@ -204,12 +203,29 @@ function peerOp(rnd: Random, id: string, at: number): Op {
             return { op: 'addSheet', path: [], value: newSheet(rnd, at) };
         case 14:
             return { op: 'renameSheet', id, path: [], value: { name: rnd.pick(['ONE', 'Three', 'two', '']) } };
+        case 15:
+            return { op: 'insertRowCol', id, path: [], value: rowColOf(rnd, 'index', 'count') };
+        case 16:
+            return { op: 'deleteRowCol', id, path: [], value: rowColOf(rnd, 'start', 'end') };
+        case 17:
+            return write(['data'], [[cell(rnd), cell(rnd)], rnd.pick(JUNK), [cell(rnd)]]);
         default:
             return write(
                 [rnd.pick(['row', 'column'])],
                 either(rnd, () => 3 + rnd.int(4)),
             );
     }
+}
+
+// A row or column op's value: `first` a line, sometimes junk, and `second` one or two lines on from it.
+function rowColOf(rnd: Random, first: string, second: string): Record<string, unknown> {
+    const at = rnd.int(4);
+    return {
+        type: rnd.pick(['row', 'column']),
+        [first]: either(rnd, () => at),
+        [second]: at + 1 + rnd.int(2),
+        direction: rnd.pick(['lefttop', 'rightbottom']),
+    };
 }
 
 function baseCell(row: number, column: number): Cell {
@@ -270,5 +286,8 @@ export function peerState(seed: number): PeerState {
               ? [{ op: 'replace', id: 's1', path: ['data'], value: wideMatrix(4000) }]
               : [];
     if (sized.length > 0 && isOpBatch(sized)) batches.push(sized);
+    // A row op after the merges at size, which walks each of them.
+    const value = { type: rnd.pick(['row', 'column']), index: 0, count: 1, direction: 'lefttop' };
+    if (seed % 400 === 0) batches.push([{ op: 'insertRowCol', id: 's0', path: [], value }]);
     return { sheets: baseSheets(), batches };
 }

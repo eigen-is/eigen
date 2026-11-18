@@ -24,6 +24,8 @@ import {
     sheetsHtmlDocument,
 } from '../../lib/export/sheets/render';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
+import type { Axis } from '../../lib/export/sheets/window';
+import { trackAt } from '../../lib/export/sheets/window';
 import { MAX_PDF_PAGE_PX } from '../../lib/export/weasyprint';
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 import { cpuClock } from '../cpu-time';
@@ -893,4 +895,69 @@ describe('Sheets HTML export — the window over far keys', () => {
         expect(classesFor(out, `width:${SHEET_DEFAULT_COL_WIDTH}px`)).toHaveLength(1);
         expect(out.html).not.toContain('-1000000000');
     }, 30_000);
+});
+
+// One walk finds the track a pixel lands in for the window and for the xlsx drawing's anchors.
+describe('trackAt', () => {
+    const length: Axis['length'] = ({ hidden, size }) => (hidden ? 0 : (size ?? 100));
+    const columns: Axis = {
+        runs: [
+            [[0, 0], { size: 50 }],
+            [[1, 1], { hidden: 1 }],
+            [[2, 2], { size: 80 }],
+        ],
+        length,
+        fallback: 100,
+    };
+    const rows: Axis = {
+        runs: [
+            [[0, 0], { hidden: 1 }],
+            [[1, 1], { size: 40 }],
+            [[3, 3], { hidden: 1 }],
+        ],
+        length,
+        fallback: 25,
+    };
+    const at = (axis: Axis, px: number, last = 16383) => {
+        const { index, start } = trackAt(axis, px, last);
+        return [index, px - start];
+    };
+
+    test('finds the track a pixel lands in and the pixels into it', () => {
+        expect([at(columns, 0), at(columns, 49.5), at(columns, 70), at(columns, 130 + 100 + 7)]).toEqual([
+            [0, 0],
+            [0, 49.5],
+            [2, 20],
+            [4, 7],
+        ]);
+        expect([at(rows, 30), at(rows, 52)]).toEqual([
+            [1, 30],
+            [2, 12],
+        ]);
+    });
+
+    test('a track boundary starts the next shown track, past the hidden ones', () => {
+        expect([at(columns, 50), at(rows, 0), at(rows, 65)]).toEqual([
+            [2, 0],
+            [1, 0],
+            [4, 0],
+        ]);
+    });
+
+    test('the last track takes the rest, and a pixel before the grid is in its first track', () => {
+        expect(at(columns, 1_638_130 + 500)).toEqual([16383, 500]);
+        expect(at(columns, 1e9, 2)).toEqual([2, 1e9 - 50]);
+        expect(trackAt(rows, -0.001, 9)).toEqual({ index: 0, start: 0 });
+    });
+
+    test('a default of no pixels passes every default line, and a run past the last line ends there', () => {
+        const flat: Axis = { runs: [[[3, 9], { size: 10 }]], length, fallback: 0 };
+        expect([trackAt(flat, 0, 99), trackAt(flat, 15, 99), trackAt(flat, 1000, 99)]).toEqual([
+            { index: 3, start: 0 },
+            { index: 4, start: 10 },
+            { index: 99, start: 70 },
+        ]);
+        expect(trackAt(flat, 1000, 5)).toEqual({ index: 5, start: 20 });
+        expect(trackAt({ ...flat, runs: [[[200, 300], { size: 10 }]] }, 1000, 99)).toEqual({ index: 99, start: 0 });
+    });
 });

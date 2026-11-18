@@ -12,8 +12,7 @@ import {
 } from '@workspace/lib/sheets';
 import type { Book, ConditionalFormatFormulaEvaluator } from '@workspace/sheet/engine';
 import {
-    bookContentOf,
-    cellsOf,
+    bookOf,
     copySheetName,
     createArrayResolver,
     createCfFormulaEvaluator,
@@ -27,7 +26,6 @@ import {
     SkippedRecompute,
     sheetFinder,
     sheetNameKey,
-    Workbook,
     withMaterializedData,
 } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
@@ -91,7 +89,7 @@ export function sheetsBook(sheets: Sheet[]): SheetsBook {
     const engine = new FormulaEngine();
     const resolver = createArrayResolver(sheets);
     return {
-        book: cellsOf(new Workbook(bookContentOf(sheets))),
+        book: bookOf(sheets),
         formulaRule: (sheetId) => createCfFormulaEvaluator(engine, resolver, sheetId),
     };
 }

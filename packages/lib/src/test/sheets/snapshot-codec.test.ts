@@ -413,6 +413,31 @@ describe('encodeSheetsSnapshot / decodeSheetsSnapshot', () => {
         expect(() => decodeSheetsSnapshot(JSON.stringify(envelope))).toThrow('Unknown sheets snapshot format');
     });
 
+    // A row or column op walks every merge line by line, so a stored merge off the grid would freeze every reader.
+    test.each<unknown>([
+        { r: {}, c: 0, rs: 1, cs: 1 },
+        { r: 0, c: 0, rs: 1e300, cs: 1 },
+        { r: 0, c: 0, rs: [1], cs: 1 },
+        { r: 3, c: 0, rs: 0, cs: 1 },
+        { r: 0, c: 16383, rs: 1, cs: 2 },
+        5,
+    ])('a merge off the grid, %p, throws the same error', (merge) => {
+        const envelope = JSON.parse(encodeSheetsSnapshot(WORKBOOK, { computed: true })) as Envelope;
+        envelope.sheets[0]!['config'] = { merge: { '0_0': merge } };
+        expect(() => decodeSheetsSnapshot(JSON.stringify(envelope))).toThrow('Unknown sheets snapshot format');
+        for (const merges of [5, null]) {
+            envelope.sheets[0]!['config'] = { merge: merges };
+            expect(() => decodeSheetsSnapshot(JSON.stringify(envelope))).toThrow('Unknown sheets snapshot format');
+        }
+    });
+
+    test('a merge on the grid, to its last line, decodes', () => {
+        const envelope = JSON.parse(encodeSheetsSnapshot(WORKBOOK, { computed: true })) as Envelope;
+        const merge = { '1048574_16382': { r: 1048574, c: 16382, rs: 2, cs: 2 } };
+        envelope.sheets[0]!['config'] = { merge };
+        expect(decodeSheetsSnapshot(JSON.stringify(envelope))[0]?.config?.merge).toEqual(merge);
+    });
+
     // Every reader builds a sheet's matrix at its size and out to its farthest cell, so a snapshot that names a grid
     // past what a sheet may hold would cost every open its memory.
     test.each([

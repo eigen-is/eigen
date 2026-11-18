@@ -3,10 +3,10 @@ import { expect, test } from 'bun:test';
 import { newChartSpecParts, readChartSpec } from '@workspace/lib/charts';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { produce } from 'immer';
+import { bookOf } from '../../../engine/book/old-sheets';
 import type { ChartRangeRefusal } from '../../../engine/chart-range';
 import type { Cell } from '../../../engine/types';
 import type { Context } from '../../../state/context';
-import { bookOf } from '../../../state/context';
 import { insertChartFromSelection, setChartDataRange } from '../../../state/modules/chart';
 import { contextFactory } from '../factories/context';
 

@@ -644,6 +644,8 @@ describe('getValidationHint', () => {
         const rule: DataValidationRule = { type: 'dropdown', type2: '', value1: '1,2', value2: '' };
         expect(getValidationHint(hintContext(rule, { v: 1, m: '1' }), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule, { v: 1 }), 1, 1)).toBeUndefined();
+        const formatted: Cell = { v: 1, m: '1.00', ct: { fa: '0.00', t: 'n' } };
+        expect(getValidationHint(hintContext({ ...rule, value1: '1.00,2.00' }, formatted), 1, 1)).toBeUndefined();
     });
 
     test('phrases each remaining rule type as a sentence', () => {

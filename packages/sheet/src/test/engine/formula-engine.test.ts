@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { bookOf } from '../../engine/book/old-sheets';
 import type { SheetData } from '../../engine/cell-resolver';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
@@ -7,7 +8,6 @@ import { FormulaEngine } from '../../engine/formula-engine';
 import { functionCopy } from '../../engine/formula-shift';
 import { isFormula } from '../../engine/formula-utils';
 import type { ConditionalFormatRule } from '../../engine/types';
-import { bookOf } from '../../state/context';
 
 const sheets: SheetData[] = [
     {

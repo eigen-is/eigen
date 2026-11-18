@@ -7,14 +7,7 @@
 import type { Sheet } from '@workspace/lib/sheets';
 import { SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
-import {
-    bookContentOf,
-    cellsOf,
-    renameSheetTexts,
-    sheetFinder,
-    Workbook,
-    withMaterializedData,
-} from '@workspace/sheet/engine';
+import { bookOf, renameSheetTexts, sheetFinder, withMaterializedData } from '@workspace/sheet/engine';
 import { misreadBare } from '@workspace/sheet/engine/a1-notation';
 import type { LossCounter } from '../../../document/transform/protocol';
 import { THEME_TYPE, themeXml } from '../../../ooxml/drawingml';
@@ -44,7 +37,7 @@ export function writeXlsx(
     const renamed = sheets.map((sheet, index) =>
         withMaterializedData({ ...renameSheetTexts(sheet, findSheet, respelled), name: names[index] }),
     );
-    const book = cellsOf(new Workbook(bookContentOf(renamed)));
+    const book = bookOf(renamed);
     const tabs = book.sheets();
     const active = activeTabOf(tabs);
     const written = sheetFinder(tabs.map(({ fields }) => fields));

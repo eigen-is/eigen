@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import type { Op, Sheet } from '@workspace/lib/sheets';
+import type { MergeCell, Op, Sheet } from '@workspace/lib/sheets';
+import { encodeSheetsSnapshot } from '@workspace/lib/sheets';
 import {
     createDefaultSheets,
     DEFAULT_SHEET_COLUMN_COUNT,
     DEFAULT_SHEET_ROW_COUNT,
+    decodeOrDefault,
     MAX_SHEET_ROW_COUNT,
 } from '../../engine/defaults';
 import { replaySheetsOps } from '../../engine/replay-ops';
@@ -738,5 +740,124 @@ describe("a delete of a sheet's last lines", () => {
         const one: Sheet = { id: 's1', name: 'One', order: 0, data: [[n(1)], [n(2)]], config: {} };
         const [left] = replaySheetsOps([one], [remove('row', 1, 1), remove('row', 0, 0)]);
         expect(left.data).toEqual([[n(1)]]);
+    });
+});
+
+// The row and column ops walk a merge line by line, so a forged one froze every reader at the next such op.
+describe('a merge off the grid', () => {
+    const one = { r: 0, c: 0, rs: 1, cs: 1 };
+    const base = (merge = {}): Sheet => ({
+        id: 's1',
+        name: 'One',
+        order: 0,
+        data: [[null], [null]],
+        config: { merge },
+    });
+    const insert = (type: 'row' | 'column'): Op => ({
+        op: 'insertRowCol',
+        id: 's1',
+        path: [],
+        value: { type, index: 0, count: 1, direction: 'lefttop' },
+    });
+    const write = (path: Op['path'], value: unknown): Op => ({ op: 'replace', id: 's1', path, value });
+    const writes = (merge: unknown): Op[] => [
+        write(['config', 'merge', '0_0'], merge),
+        write(['config', 'merge'], { '0_0': merge }),
+        write(['config'], { merge: { '0_0': merge } }),
+    ];
+    const forged: unknown[] = [
+        { ...one, r: '' },
+        { ...one, r: {} },
+        {},
+        { ...one, rs: 1e300 },
+        { ...one, cs: 1e300 },
+        { ...one, rs: [1] },
+        { ...one, r: -1 },
+        { ...one, rs: 0 },
+        { ...one, r: 3, rs: 0 },
+        { ...one, r: 3, rs: -2 },
+        { ...one, rs: 1.5 },
+        { ...one, r: 1, rs: 1048576 },
+        { ...one, c: 16383, cs: 2 },
+        5,
+    ];
+
+    test.each(forged)('%p is refused with its batch, and the column and row ops after it apply', (merge) => {
+        for (const forge of writes(merge)) {
+            const dropped: unknown[] = [];
+            const [sheet] = replaySheetsOps([base()], [[forge], [insert('column')], [insert('row')]], (e) =>
+                dropped.push(e),
+            );
+            expect(sheet.config?.merge).toEqual({});
+            expect(sheet.data).toHaveLength(3);
+            expect(dropped).toHaveLength(1);
+        }
+        const value = { id: 's2', name: 'Two', config: { merge: { '0_0': merge } } };
+        const added: Op = { op: 'addSheet', path: [], value };
+        expect(replaySheetsOps([base()], [[added], [insert('column')], [insert('row')]]).map(({ id }) => id)).toEqual([
+            's1',
+        ]);
+    });
+
+    test('a write into one field of a merge is refused, as no writer makes one', () => {
+        const dropped: unknown[] = [];
+        const forge = write(['config', 'merge', '0_0', 'rs'], 1e300);
+        const [sheet] = replaySheetsOps([base({ '0_0': one })], [[forge], [insert('column')]], (e) => dropped.push(e));
+        expect(sheet.config?.merge).toEqual({ '0_1': { ...one, c: 1 } });
+        expect(dropped).toHaveLength(1);
+    });
+
+    test('a stored snapshot holding one is refused before any row op walks it', () => {
+        const snapshot = encodeSheetsSnapshot([base({ '0_0': { ...one, r: {} } })], { computed: true });
+        expect(() => replaySheetsOps(decodeOrDefault(snapshot).sheets, [[insert('row')]])).toThrow(
+            'Unknown sheets snapshot format',
+        );
+    });
+
+    test("a peer's unmerge applies", () => {
+        const dropped: unknown[] = [];
+        const unmerge: Op = { op: 'remove', id: 's1', path: ['config', 'merge', '0_0'] };
+        const [sheet] = replaySheetsOps([base({ '0_0': one })], [[unmerge]], (e) => dropped.push(e));
+        expect(sheet.config?.merge).toEqual({});
+        expect(dropped).toEqual([]);
+    });
+
+    test('a merge on the grid is kept and moves with the columns', () => {
+        const merge = { ...one, rs: 2 };
+        for (const forge of [...writes(merge), write(['config', 'merge', '0_0'], { ...one, r: 1048574, rs: 2 })]) {
+            const dropped: unknown[] = [];
+            const [sheet] = replaySheetsOps([base()], [[forge], [insert('column')]], (e) => dropped.push(e));
+            expect(dropped).toEqual([]);
+            expect(Object.values(sheet.config?.merge ?? {})).toMatchObject([{ c: 1, rs: 2 }]);
+        }
+    });
+});
+
+// Two tabs merging at once leave merges that overlap, which the readers keep as stored. A row or column op stamps each
+// merge's cells, so its cost is the cells the sheet holds, never the lines a merge spans.
+describe('merges that overlap, each the grid tall', () => {
+    test.each(['row', 'column'] as const)('a %s op over two thousand of them takes no time', (type) => {
+        const merge: Record<string, MergeCell> = {};
+        for (let i = 0; i < 2000; i += 1) merge[`${i}_${i}`] = { r: i, c: i, rs: 1_000_000, cs: 16000 - i };
+        const sheet: Sheet = {
+            id: 's1',
+            name: 'One',
+            order: 0,
+            data: [
+                [null, null],
+                [null, null],
+            ],
+            config: { merge },
+        };
+        const insert: Op = {
+            op: 'insertRowCol',
+            id: 's1',
+            path: [],
+            value: { type, index: 0, count: 1, direction: 'lefttop' },
+        };
+        const start = performance.now();
+        const [moved] = replaySheetsOps([sheet], [[insert]]);
+        expect(performance.now() - start).toBeLessThan(500);
+        expect(Object.keys(moved.config?.merge ?? {})).toHaveLength(2000);
     });
 });

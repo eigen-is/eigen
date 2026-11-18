@@ -10,6 +10,7 @@ import {
     mergeEdgeSides,
     parseCellKey,
 } from '../../sheets/borders';
+import type { Rect } from '../../sheets/ops';
 
 const SIDE = { style: 1, color: '#000' };
 const RED = { style: 8, color: '#f00' };
@@ -53,7 +54,7 @@ describe('cloneSides', () => {
 });
 
 describe('mergeEdgeSides', () => {
-    const mc = { r: 1, c: 1, rs: 2, cs: 2 };
+    const mc: Rect = [1, 1, 2, 2];
     const all = { l: SIDE, r: SIDE, t: SIDE, b: SIDE, s: RED };
 
     test('keeps only the sides on the merge outer edge; the diagonal only on the master', () => {
