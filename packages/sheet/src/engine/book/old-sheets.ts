@@ -24,7 +24,6 @@ import type { CellBorderSides, InlineStringSegment } from '@workspace/lib/sheets
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../types';
 import { valueIsError } from '../validation';
-import { RectIndex } from './rect-index';
 
 // The old state's sheets, in any order: the book lists them by their `order`, ties in the order given.
 export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
@@ -144,19 +143,15 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             if (freezesColumns(sheet.frozen) && isLine(frozenColumns, GRID_COLUMNS))
                 fields.frozenColumns = frozenColumns + 1;
 
-            // Merges that overlap, as two tabs merging at once leave them, keep the first by key, as the row shifter
-            // stamps them in that turn.
+            // Merges that overlap, as two tabs merging at once leave them, are kept as stored: a reader draws them.
             const merge: Record<string, Records['merge']> = {};
-            const merged = new RectIndex();
-            for (const [key, entry] of Object.entries(mapOf(config.merge)).sort(([a], [b]) => (a < b ? -1 : 1))) {
+            for (const [key, entry] of Object.entries(mapOf(config.merge))) {
                 if (!isRecord(entry)) continue;
                 // A field stored as text or a list would add as text.
                 const { r, c, rs, cs } = entry;
                 if (![r, c, rs, cs].every(Number.isInteger)) continue;
                 const rect: Rect = [r, c, r + rs - 1, c + cs - 1];
-                if (!isGridRect(rect) || merged.meeting(rect).length > 0) continue;
-                merged.set(key, undefined, [rect]);
-                merge[scopedId(sheet.id, key)] = { rect };
+                if (isGridRect(rect)) merge[scopedId(sheet.id, key)] = { rect };
             }
             const filter: Record<string, Records['filter']> = {};
             const filterColumn: Record<string, Records['filterColumn']> = {};

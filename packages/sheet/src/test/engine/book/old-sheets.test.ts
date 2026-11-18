@@ -15,6 +15,7 @@ import type { Random } from '../../state/factories/workbook-fuzz';
 import { fresh, nextBatch, random, workbook } from '../../state/factories/workbook-fuzz';
 import type { Difference } from './old-conformance';
 import { differences } from './old-conformance';
+import { overlappingMerges } from './peer-states';
 
 function conform(sheets: readonly Sheet[]): Difference[] {
     const content = bookContentOf(sheets);
@@ -25,6 +26,8 @@ const FORMATS = ['General', '0.00', '#,##0', '0%', 'yyyy-mm-dd', '"$"#,##0.00', 
 const COLORS = ['#ff0000', 'rgb(51, 51, 51)', '#00ff00'];
 const SIDE = { style: 1, color: '#000000' };
 const ERRORS = ['#DIV/0!', '#N/A', '#VALUE!', '#REF!'];
+// What a state a peer forged at size may take through the bridge and the book, where the base took about 10 ms.
+const BOUND_MS = 500;
 
 // A cell as the old writers leave one: a value with the display its writer stores, a formula with the old engine's
 // value, a rich text, a link or only a look, with style keys, a stray 0 flag and comment cards among them.
@@ -467,17 +470,31 @@ describe('engine/book/old-sheets', () => {
         expect([sheet?.content(0, 1)?.s, sheet?.content(0, 2)]).toEqual([[{ v: 'a', bl: 1 }], null]);
     });
 
-    // Two tabs merging at once leave overlapping merges, and the row shifter stamps them in key order.
-    test('a merge that is no object, holds a field as text or a list, or meets one before it by key is dropped', () => {
+    test('a merge that is no object or holds a field as text or a list is dropped, and overlapping ones are kept', () => {
         const merges = JSON.parse(
             '{"b":{"r":0,"c":0,"rs":2,"cs":2},"a":{"r":1,"c":1,"rs":2,"cs":2},"c":{"r":5,"c":0,"rs":1,"cs":2},' +
-                '"n":null,"l":{"r":3,"c":0,"rs":1,"cs":[2]},"d":{"r":5,"c":1,"rs":1,"cs":1}}',
+                '"n":null,"l":{"r":3,"c":0,"rs":1,"cs":[2]}}',
         );
         const mergesOf = (merge: unknown) =>
             bookContentOf([JSON.parse(JSON.stringify({ id: 's', name: 'S', data: [[null]], config: { merge } }))])
                 .sheets[0]?.records.merge;
-        expect(mergesOf(merges)).toEqual({ 's/a': { rect: [1, 1, 2, 2] }, 's/c': { rect: [5, 0, 5, 1] } });
+        expect(mergesOf(merges)).toEqual({
+            's/a': { rect: [1, 1, 2, 2] },
+            's/b': { rect: [0, 0, 1, 1] },
+            's/c': { rect: [5, 0, 5, 1] },
+        });
         expect(mergesOf('abc')).toEqual({});
+    });
+
+    // Two tabs merging at once leave overlapping merges, and one peer op can store any number of them.
+    test('8,000 small merges under 8,000 whole-grid ones load as a book in a bounded time', () => {
+        const sheets = [
+            { id: 's', name: 'S', order: 0, data: [[{ v: 1 }]], config: { merge: overlappingMerges(8000) } },
+        ];
+        const start = performance.now();
+        const book = cellsOf(new Workbook(bookContentOf(sheets)));
+        expect(performance.now() - start).toBeLessThan(BOUND_MS);
+        expect(book.sheet('s')?.records('merge').size).toBe(16000);
     });
 
     test('a filter range, a filter column or its rows in no shape the book holds are dropped', () => {

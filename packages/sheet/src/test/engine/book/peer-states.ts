@@ -232,6 +232,16 @@ function baseSheets(): Sheet[] {
     }));
 }
 
+type MergeEntry = { r: number; c: number; rs: number; cs: number };
+
+// `n` spread one-cell merges, then `n` whole-grid ones over them, as one peer op can store them.
+export function overlappingMerges(n: number): Record<string, MergeEntry> {
+    const merge: Record<string, MergeEntry> = {};
+    for (let i = 0; i < n; i += 1) merge[`a${i}`] = { r: (i * 37) % 1_000_000, c: (i * 7) % 16000, rs: 1, cs: 1 };
+    for (let i = 0; i < n; i += 1) merge[`b${i}`] = { r: 0, c: 0, rs: 1_000_000, cs: 16000 };
+    return merge;
+}
+
 export type PeerState = { sheets: Sheet[]; batches: Op[][] };
 
 // The state for `seed`: its base and one to four batches of one to four ops, each batch passing the log's check.
