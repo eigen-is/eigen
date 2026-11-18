@@ -740,3 +740,86 @@ describe("a delete of a sheet's last lines", () => {
         expect(left.data).toEqual([[n(1)]]);
     });
 });
+
+// The row and column ops walk a merge line by line, so a forged one froze every reader at the next such op.
+describe('a merge off the grid', () => {
+    const one = { r: 0, c: 0, rs: 1, cs: 1 };
+    const base = (merge = {}): Sheet => ({
+        id: 's1',
+        name: 'One',
+        order: 0,
+        data: [[null], [null]],
+        config: { merge },
+    });
+    const insert = (type: 'row' | 'column'): Op => ({
+        op: 'insertRowCol',
+        id: 's1',
+        path: [],
+        value: { type, index: 0, count: 1, direction: 'lefttop' },
+    });
+    const write = (path: Op['path'], value: unknown): Op => ({ op: 'replace', id: 's1', path, value });
+    const writes = (merge: unknown): Op[] => [
+        write(['config', 'merge', '0_0'], merge),
+        write(['config', 'merge'], { '0_0': merge }),
+        write(['config'], { merge: { '0_0': merge } }),
+    ];
+    const forged: unknown[] = [
+        { ...one, r: '' },
+        { ...one, r: {} },
+        {},
+        { ...one, rs: 1e300 },
+        { ...one, cs: 1e300 },
+        { ...one, rs: [1] },
+        { ...one, r: -1 },
+        { ...one, rs: 0 },
+        { ...one, r: 3, rs: 0 },
+        { ...one, r: 3, rs: -2 },
+        { ...one, rs: 1.5 },
+        { ...one, r: 1, rs: 1048576 },
+        { ...one, c: 16383, cs: 2 },
+        5,
+    ];
+
+    test.each(forged)('%p is refused with its batch, and the column and row ops after it apply', (merge) => {
+        for (const forge of writes(merge)) {
+            const dropped: unknown[] = [];
+            const [sheet] = replaySheetsOps([base()], [[forge], [insert('column')], [insert('row')]], (e) =>
+                dropped.push(e),
+            );
+            expect(sheet.config?.merge).toEqual({});
+            expect(sheet.data).toHaveLength(3);
+            expect(dropped).toHaveLength(1);
+        }
+        const value = { id: 's2', name: 'Two', config: { merge: { '0_0': merge } } };
+        const added: Op = { op: 'addSheet', path: [], value };
+        expect(replaySheetsOps([base()], [[added], [insert('column')], [insert('row')]]).map(({ id }) => id)).toEqual([
+            's1',
+        ]);
+    });
+
+    test('a write into one field of a merge is refused, as no writer makes one', () => {
+        const dropped: unknown[] = [];
+        const forge = write(['config', 'merge', '0_0', 'rs'], 1e300);
+        const [sheet] = replaySheetsOps([base({ '0_0': one })], [[forge], [insert('column')]], (e) => dropped.push(e));
+        expect(sheet.config?.merge).toEqual({ '0_1': { ...one, c: 1 } });
+        expect(dropped).toHaveLength(1);
+    });
+
+    test("a peer's unmerge applies", () => {
+        const dropped: unknown[] = [];
+        const unmerge: Op = { op: 'remove', id: 's1', path: ['config', 'merge', '0_0'] };
+        const [sheet] = replaySheetsOps([base({ '0_0': one })], [[unmerge]], (e) => dropped.push(e));
+        expect(sheet.config?.merge).toEqual({});
+        expect(dropped).toEqual([]);
+    });
+
+    test('a merge on the grid is kept and moves with the columns', () => {
+        const merge = { ...one, rs: 2 };
+        for (const forge of [...writes(merge), write(['config', 'merge', '0_0'], { ...one, r: 1048574, rs: 2 })]) {
+            const dropped: unknown[] = [];
+            const [sheet] = replaySheetsOps([base()], [[forge], [insert('column')]], (e) => dropped.push(e));
+            expect(dropped).toEqual([]);
+            expect(Object.values(sheet.config?.merge ?? {})).toMatchObject([{ c: 1, rs: 2 }]);
+        }
+    });
+});

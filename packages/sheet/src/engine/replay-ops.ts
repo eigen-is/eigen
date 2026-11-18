@@ -99,6 +99,7 @@ export function applySheetsBatch(
     let result = sheets;
     let held = graph;
     const moved: AppliedRowColOp[] = [];
+    if (batch.some(writesMergeOffGrid)) throw new Error('A batch may not write a merge off the grid');
     const withinBudget = (step: () => void): RangeError | null => {
         try {
             step();
@@ -263,6 +264,28 @@ function isLine(value: unknown, type: 'row' | 'column'): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < count;
 }
 
+// A row or column op walks every merge line by line, so a write that leaves one off the grid, or not on whole lines,
+// would freeze every reader at the next. The editor writes a merge whole, never one of its fields.
+function writesMergeOffGrid({ op, id, path, value }: Op): boolean {
+    if (!id || path[0] !== 'config' || (path.length > 1 && path[1] !== 'merge')) return false;
+    if (path.length > 3) return true;
+    if (op === 'remove') return false;
+    if (path.length === 3) return !isMerge(value);
+    return !mergesOnGrid(path.length === 2 ? value : isRecord(value) ? value['merge'] : undefined);
+}
+
+function mergesOnGrid(merges: unknown): boolean {
+    return merges === undefined || (isRecord(merges) && Object.values(merges).every(isMerge));
+}
+
+function isMerge(v: unknown): boolean {
+    return isRecord(v) && spans(v['r'], v['rs'], 'row') && spans(v['c'], v['cs'], 'column');
+}
+
+function spans(start: unknown, size: unknown, type: 'row' | 'column'): boolean {
+    return isLine(start, type) && typeof size === 'number' && size >= 1 && isLine(start + size - 1, type);
+}
+
 // A new sheet needs an id no sheet has yet, because every later op names its sheet by id. Its name only needs to be
 // text: the add repairs and numbers it, so two tabs pressing + at once both keep their sheet under two names.
 function isNewSheet(v: unknown, sheets: readonly Sheet[]): v is Sheet {
@@ -270,7 +293,7 @@ function isNewSheet(v: unknown, sheets: readonly Sheet[]): v is Sheet {
     const { id, name, data, celldata, config } = v;
     if (data != null && !(Array.isArray(data) && data.every((row) => row == null || Array.isArray(row)))) return false;
     if (celldata != null && !(Array.isArray(celldata) && celldata.every(isRecord))) return false;
-    if (config != null && !isRecord(config)) return false;
+    if (config != null && !(isRecord(config) && mergesOnGrid(config['merge']))) return false;
     if (typeof id !== 'string' || typeof name !== 'string') return false;
     return !sheets.some((s) => s.id === id) && sheetHoldsNoBadLink(v) && sheetFitsGrid(v);
 }
