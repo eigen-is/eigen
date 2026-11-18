@@ -24,8 +24,7 @@ export function nextSheetName(sheets: Sheet[]) {
 
 // A browser's rgb() or rgba() as the #rrggbb the sheet stores, its alpha dropped. Any other color comes back as it is.
 export function rgbToHex(color: string): string {
-    // The painter asks for every cell's colors, nearly none an rgb(), so the others skip the parse.
-    return color.startsWith('rgb') ? (parseRgb(color)?.hex ?? color) : color;
+    return parseRgb(color)?.hex ?? color;
 }
 
 // A sheet without an order sorts as 0. Every reader of a sheet's place asks here, so the tab strip, find and an add

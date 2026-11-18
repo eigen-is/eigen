@@ -743,6 +743,39 @@ describe("a delete of a sheet's last lines", () => {
     });
 });
 
+// The grid is 1,048,576 rows by 16,384 columns: line 16,384 is a row on it and a column past it.
+describe('a row or column op names lines on the grid of its own axis', () => {
+    const n = (v: number) => ({ v, m: `${v}`, ct: { fa: 'General', t: 'n' } });
+    const sheet = (): Sheet => ({
+        id: 's1',
+        name: 'One',
+        order: 0,
+        data: [
+            [n(1), n(2)],
+            [n(3), n(4)],
+        ],
+        config: {},
+    });
+
+    test('a delete past the last column is refused', () => {
+        const value = { type: 'column', start: 0, end: 16384 };
+        const [left] = replaySheetsOps([sheet()], [[{ op: 'deleteRowCol', id: 's1', path: [], value }]]);
+        expect(left.data).toEqual(sheet().data);
+    });
+
+    test('a delete to row 16,384 is a delete of rows', () => {
+        const value = { type: 'row', start: 1, end: 16384 };
+        const [left] = replaySheetsOps([sheet()], [[{ op: 'deleteRowCol', id: 's1', path: [], value }]]);
+        expect(left.data).toEqual([[n(1), n(2)]]);
+    });
+
+    test('an insert at a column past the grid is refused', () => {
+        const value = { type: 'column', index: 16384, count: 1, direction: 'rightbottom' };
+        const [left] = replaySheetsOps([sheet()], [[{ op: 'insertRowCol', id: 's1', path: [], value }]]);
+        expect(left.data).toEqual(sheet().data);
+    });
+});
+
 // The row and column ops walk a merge line by line, so a forged one froze every reader at the next such op.
 describe('a merge off the grid', () => {
     const one = { r: 0, c: 0, rs: 1, cs: 1 };

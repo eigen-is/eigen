@@ -29,18 +29,23 @@ import { axisOf, trackAt } from '../cell-style';
 // the drawing adds to the package (itself, its relationships and its charts).
 type SheetDrawing = { path: string; parts: PackagePart[] };
 
+// What every sheet's drawing shares: the book its chart ranges read, the names its sheets are written under, the
+// package's pictures and the count of what the export loses.
+type DrawingContext = {
+    book: Book;
+    sheetName: (id: string) => string | undefined;
+    pictures: OfficeImages;
+    lost: Lost;
+};
+
 // Each chart and picture is a two-cell anchor over the cells its box covers, in paint order, so the import lands it on
-// the same pixels. A chart's ranges name the workbook's sheets by `sheetName`, the names they are written under, and
-// `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written upright. A picture keeps its
-// turn. A picture whose media the transform has no raster for is left out and counted. Undefined when the sheet floats
-// nothing.
+// the same pixels. `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written
+// upright; a picture keeps its turn. A picture whose media the transform has no raster for is left out and counted.
+// Undefined when the sheet floats nothing.
 export function drawingOf(
     sheet: Sheet,
     number: number,
-    book: Book,
-    sheetName: (id: string) => string | undefined,
-    pictures: OfficeImages,
-    lost: Lost,
+    { book, sheetName, pictures, lost }: DrawingContext,
 ): SheetDrawing | undefined {
     const anchors: string[] = [];
     const { relationships, relate } = partRelationships();

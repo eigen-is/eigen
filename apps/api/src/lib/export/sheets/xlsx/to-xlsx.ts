@@ -48,7 +48,7 @@ export function writeXlsx(
     const pictures = officeImages(media, 'xl/media');
     for (const [index, sheet] of tabs.entries()) {
         const path = `xl/worksheets/sheet${index + 1}.xml`;
-        const drawing = drawingOf(sheet, index + 1, book, sheetName, pictures, lost);
+        const drawing = drawingOf(sheet, index + 1, { book, sheetName, pictures, lost });
         const part = worksheetPart(sheet, {
             writtenName: (name) => written(name)?.name,
             sheetName,

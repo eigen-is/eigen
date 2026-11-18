@@ -378,9 +378,11 @@ const RGB_COLOR = new RegExp(
 // rounded to whole numbers, and an alpha as a number or a percent. It reads as #rrggbb and an alpha from 0 to 1.
 // A channel past 255 is no color.
 export function parseRgb(color: string): { hex: string; alpha: number } | undefined {
-    const [, red, green, blue, alpha, percent] = RGB_COLOR.exec(color) ?? [];
+    const match = RGB_COLOR.exec(color);
+    if (!match) return undefined;
+    const [, red, green, blue, alpha, percent] = match;
     const channels = [red, green, blue].map((channel) => Math.round(Number(channel)));
-    if (red === undefined || channels.some((channel) => channel > 255)) return undefined;
+    if (channels.some((channel) => channel > 255)) return undefined;
     return {
         hex: `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`,
         alpha: alpha === undefined ? 1 : Math.min(Number(alpha) / (percent ? 100 : 1), 1),
