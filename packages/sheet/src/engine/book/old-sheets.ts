@@ -182,9 +182,17 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
         const filter: Record<string, Records['filter']> = {};
         const filterColumn: Record<string, Records['filterColumn']> = {};
         const range = sheet.filterRange;
-        const filterRect = isRecord(range) && Array.isArray(range.row) && Array.isArray(range.column) && rectOf(range);
-        if (filterRect && isGridRect(filterRect)) {
-            filter[sheet.id] = { rect: filterRect };
+        const [top, left, bottom, right] =
+            (isRecord(range) && Array.isArray(range.row) && Array.isArray(range.column) && rectOf(range)) || [];
+        if (
+            isLine(top, GRID_ROWS) &&
+            isLine(bottom, GRID_ROWS) &&
+            isLine(left, GRID_COLUMNS) &&
+            isLine(right, GRID_COLUMNS) &&
+            top <= bottom &&
+            left <= right
+        ) {
+            filter[sheet.id] = { rect: [top, left, bottom, right] };
             for (const [key, entry] of Object.entries(mapOf(sheet.filter))) {
                 if (!isRecord(entry) || !isLine(entry.cindex, GRID_COLUMNS)) continue;
                 const { byCondition } = entry;
@@ -299,17 +307,6 @@ function rowAt(data: NonNullable<ShiftedSheet['data']>, row: number): readonly (
 // A map of the old state, which a peer can store as any value: one that is no object holds nothing.
 function mapOf<T>(map: Record<string, T> | undefined): Record<string, T> {
     return isRecord(map) ? map : {};
-}
-
-function isGridRect([top, left, bottom, right]: Rect): boolean {
-    return (
-        isLine(top, GRID_ROWS) &&
-        isLine(bottom, GRID_ROWS) &&
-        isLine(left, GRID_COLUMNS) &&
-        isLine(right, GRID_COLUMNS) &&
-        top <= bottom &&
-        left <= right
-    );
 }
 
 // A line's keys from the old maps by line: a key that is no line of the grid is dropped, a size a peer stored as no

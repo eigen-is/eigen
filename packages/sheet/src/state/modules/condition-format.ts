@@ -13,11 +13,9 @@ import { oldId } from '../../engine/book/old-sheets';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import type { CellFormatStyle, ComputeMap } from '../../engine/conditional-format';
 import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
-import { matrixWidth } from '../../engine/formula-utils';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { ConditionRulesProps } from '../types';
-import { getSheetIndex } from '../utils';
 import { getRangeByTxt } from './cell';
 import { isRealNum } from './validation';
 
@@ -143,19 +141,17 @@ const computed = new WeakMap<Book, Map<string, ComputeMap>>();
 
 export function getComputeMap(ctx: Context): ComputeMap | null {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const index = getSheetIndex(ctx, ctx.currentSheetId);
-    const data = index == null ? null : ctx.sheets[index].data;
-    if (!sheet || isNil(data)) return null;
+    if (!sheet) return null;
     const maps = computed.get(ctx.book) ?? new Map<string, ComputeMap>();
     computed.set(ctx.book, maps);
     const cached = maps.get(sheet.id);
     if (cached) return cached;
 
     // A paint reads a frozen context, so formula rules evaluate through the old engine directly, as the HTML export
-    // does, over the old grid it reads.
+    // does, over the grid the view lays out.
     const computeMap = evaluateConditionalFormat(sheet, {
         evaluate: createCfFormulaEvaluator(ctx.formulaCache.engine, createArrayResolver(ctx.sheets), sheet.id),
-        within: [0, 0, data.length - 1, matrixWidth(data) - 1],
+        within: [0, 0, ctx.visibledatarow.length - 1, ctx.visibledatacolumn.length - 1],
     });
     maps.set(sheet.id, computeMap);
     return computeMap;

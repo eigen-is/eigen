@@ -30,13 +30,8 @@ import {
     sheetOrder,
 } from '../../state';
 
-type Props = {
-    id: string;
-    sheet: Sheet;
-    isDropPlaceholder?: boolean;
-};
-
-export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => {
+export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
+    const { id } = sheet;
     const { context, setContext, refs } = useContext(WorkbookContext);
     const [editing, setEditing] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -126,14 +121,12 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                     for (const [i, f] of resorted.entries()) {
                         f.order = i;
                     }
-                } else if (draggingSheet && isDropPlaceholder) {
-                    draggingSheet.order = draftCtx.sheets.length;
                 }
             });
             setDragOver(false);
             e.stopPropagation();
         },
-        [context.allowEdit, isDropPlaceholder, setContext, id],
+        [context.allowEdit, setContext, id],
     );
 
     const moveSheet = useCallback(
@@ -225,17 +218,16 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
     );
 
     const selectSheet = useCallback(() => {
-        if (isDropPlaceholder) return;
         setContext((draftCtx) => {
             changeSheet(draftCtx, id);
             deselectFloatingObject(draftCtx);
             cancelNormalSelected(draftCtx);
         });
-    }, [isDropPlaceholder, setContext, id]);
+    }, [setContext, id]);
 
     const onRootKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
-            if (editing || isDropPlaceholder) return;
+            if (editing) return;
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 // Space reaching the workbook grid would start editing the focused cell.
@@ -243,10 +235,10 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                 selectSheet();
             }
         },
-        [editing, isDropPlaceholder, selectSheet],
+        [editing, selectSheet],
     );
 
-    const isActive = !isDropPlaceholder && context.currentSheetId === sheet.id;
+    const isActive = context.currentSheetId === id;
 
     return (
         <div
@@ -273,18 +265,17 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
             draggable={context.allowEdit && !editing}
             className={cn(
                 'relative flex shrink-0 items-center outline-hidden',
-                isDropPlaceholder ? 'w-8' : 'cursor-pointer px-2 text-xs',
-                !isDropPlaceholder &&
-                    (isActive
-                        ? 'bg-background text-foreground'
-                        : 'text-muted-foreground hover:bg-background hover:text-foreground'),
+                'cursor-pointer px-2 text-xs',
+                isActive
+                    ? 'bg-background text-foreground'
+                    : 'text-muted-foreground hover:bg-background hover:text-foreground',
                 dragOver && 'border-l-2 border-primary',
                 sheet.fields.hide === 1 && 'hidden',
             )}
             onClick={selectSheet}
             onKeyDown={onRootKeyDown}
             onContextMenu={
-                context.allowEdit && !isDropPlaceholder
+                context.allowEdit
                     ? (e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -302,7 +293,7 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
                 )}
                 spellCheck="false"
                 suppressContentEditableWarning
-                contentEditable={isDropPlaceholder ? false : editing}
+                contentEditable={editing}
                 onDoubleClick={() => setEditing(true)}
                 onBlur={onBlur}
                 onKeyDown={onKeyDown}
@@ -311,7 +302,7 @@ export const SheetItem: React.FC<Props> = ({ id, sheet, isDropPlaceholder }) => 
             >
                 {sheet.fields.name}
             </span>
-            {context.allowEdit && !isDropPlaceholder && (
+            {context.allowEdit && (
                 <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                     <DropdownMenuTrigger asChild>
                         <span

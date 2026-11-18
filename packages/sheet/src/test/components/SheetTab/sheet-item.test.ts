@@ -22,7 +22,7 @@ const renderTabs = (sheets: Sheet[]) =>
     renderSheetDialog(
         () => {},
         { sheets, currentSheetId: sheets[0]?.id, allowEdit: true },
-        (ctx) => ctx.book.sheets().map((s) => createElement(SheetItem, { key: s.id, id: s.id, sheet: s })),
+        (ctx) => ctx.book.sheets().map((s) => createElement(SheetItem, { key: s.id, sheet: s })),
     );
 
 // The tabs of these sheets, with the first one's menu opened by a right click.
@@ -104,4 +104,10 @@ test('a delete confirmed after a peer deleted the other sheet refuses with the r
     expect(dialog.context().sheets.map((s) => s.id)).toEqual(['a']);
     expect(dialog.context().warnDialog).toContain('To delete this sheet');
     expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('the tab of the sheet on show is the current one, and only it', async () => {
+    await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    const tabs = [...document.querySelectorAll('[role="button"]')].filter((tab) => tab.querySelector('span'));
+    expect(tabs.map((tab) => tab.getAttribute('aria-current'))).toEqual(['true', null]);
 });

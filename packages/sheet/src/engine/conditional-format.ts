@@ -3,7 +3,7 @@
 // range edits a row op, a move or a paste makes to an old rule, which keep a formula rule's anchor.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
-import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Rect, Scalar } from '@workspace/lib/sheets/ops';
 import type { Sheet } from './book/handle';
 import { parseCellInput } from './format';
 import type { FormulaEngine } from './formula-engine';
@@ -65,7 +65,7 @@ function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormat
     if (style.dataBar != null) entry.dataBar = style.dataBar;
 }
 
-type Held = { r: number; c: number; v: number | string | boolean };
+type Held = { r: number; c: number; v: Scalar };
 
 // The cells of a range that hold a value, an error as its text, in column order then row order. A cell that holds
 // none is blank to every rule but a formula's.

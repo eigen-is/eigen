@@ -12,6 +12,11 @@ import { colLocationByIndex, rowLocationByIndex, sheetPoint } from './location';
 
 const CELL_SURFACE = '.sheet-cell-table, .sheet-cs-draghandle, .sheet-cs-fillhandle';
 
+// Whether a cell of the current sheet holds a comment, for the menus that offer to edit or delete it.
+export function hasComment(ctx: Context, r: number, c: number): boolean {
+    return (ctx.book.sheet(ctx.currentSheetId)?.comments(r, c).length ?? 0) > 0;
+}
+
 export function commentHoverAt(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement): CommentHoverTarget | null {
     if (ctx.selectionActive || ctx.scrolling || ctx.editingCellPosition.length > 0) return null;
     if (!(e.target instanceof Element) || !e.target.closest(CELL_SURFACE)) return null;

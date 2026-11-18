@@ -10,6 +10,7 @@ import { richText } from '../../engine/format';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
+    editedCellLook,
     getFlowdata,
     getFormulaHtml,
     handleFormulaInput,
@@ -141,11 +142,7 @@ export function FxEditor() {
         ],
     );
 
-    const [editingRow, editingColumn] = context.editingCellPosition;
-    const editingLook =
-        context.editingCellPosition.length > 0
-            ? context.book.sheet(context.currentSheetId)?.look(editingRow, editingColumn)
-            : undefined;
+    const editingLook = editedCellLook(context);
     const onChange = useCallback(() => {
         if (refs.fxInput.current) loadCellFont(editingLook, refs.fxInput.current.innerText);
         const e = lastKeyDownEventRef.current;

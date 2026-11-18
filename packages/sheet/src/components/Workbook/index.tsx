@@ -15,7 +15,9 @@ import {
     writeEigenClipboard,
 } from '@workspace/lib/clipboard';
 import { useMediaResolver } from '@workspace/lib/drive';
-import type { FloatingRecordItem, SheetChart, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { cellFontSize } from '@workspace/lib/sheets';
+import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import type {
     EigenClipboardChartItem,
     EigenClipboardData,
@@ -41,7 +43,6 @@ import {
     deriveView,
     filterPatch,
     firstVisibleSheetId,
-    getFlowdata,
     getSheetIndex,
     handleGlobalKeyDown,
     handlePaste,
@@ -51,7 +52,6 @@ import {
     pushEntry,
     recordEntry,
     redoEntry,
-    runStyleOf,
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
     stepNewestEntry,
@@ -94,18 +94,18 @@ function buildCellRangeClipboardItem(ctx: Context, text: string): EigenClipboard
             width: ctx.visibledatacolumn[c2] - (c1 === 0 ? 0 : ctx.visibledatacolumn[c1 - 1]),
             height: ctx.visibledatarow[r2] - (r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1]),
         },
-        typography: { fontSize: runStyleOf(getFlowdata(ctx)?.[r1]?.[c1]).fs },
+        typography: { fontSize: cellFontSize(ctx.book.sheet(ctx.currentSheetId)?.look(r1, c1).fs) },
     });
 }
 
-// The image or chart the person selected on the current sheet, as the old state holds it, for the chart panel and the
-// copy. It is read from ctx.sheets, not from the editable current sheet, so a viewer's panel and copy see it too.
-function activeFloating(ctx: Context): { image?: SheetImage; chart?: SheetChart } {
-    const sheet = ctx.sheets.find(({ id }) => id === ctx.currentSheetId);
+// The image or chart the person selected on the current sheet, for the app's panels and the copy. A record keeps its
+// reference while it is unchanged.
+function activeFloating(ctx: Context): { image?: Readonly<ImageRecord>; chart?: Readonly<ChartRecord> } {
     const { activeObject } = ctx;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
     return {
-        image: activeObject?.kind === 'image' ? sheet?.images?.[activeObject.id] : undefined,
-        chart: activeObject?.kind === 'chart' ? sheet?.charts?.[activeObject.id] : undefined,
+        image: activeObject?.kind === 'image' ? sheet?.records('image').get(activeObject.id) : undefined,
+        chart: activeObject?.kind === 'chart' ? sheet?.records('chart').get(activeObject.id) : undefined,
     };
 }
 
@@ -264,7 +264,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const handleUndo = useCallback(() => stepHistory('undo'), [stepHistory]);
         const handleRedo = useCallback(() => stepHistory('redo'), [stepHistory]);
 
-        // A changed right opens or closes the grid's controls, and a card's new colour repaints its corner mark.
+        // A changed right opens or closes the grid's controls, and a card's new color repaints its corner mark.
         // Both take a new context, which every reader and the painter follow.
         useEffect(() => {
             setContextWithProduce(
@@ -283,14 +283,9 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         }, [context.currentSheetId, context.selections]);
 
         // Tells the app which image or chart is selected, for its properties panel. The item is memoized on the record,
-        // which keeps its reference while it is unchanged, so the app's setState bails out when nothing moved.
-        const { activeObject } = context;
-        const shownSheet = context.book.sheet(context.currentSheetId);
-        const imageRecord =
-            activeObject?.kind === 'image' ? shownSheet?.records('image').get(activeObject.id) : undefined;
-        const chartRecord =
-            activeObject?.kind === 'chart' ? shownSheet?.records('chart').get(activeObject.id) : undefined;
-        const activeId = activeObject?.id;
+        // so the app's setState bails out when nothing moved.
+        const { image: imageRecord, chart: chartRecord } = activeFloating(context);
+        const activeId = context.activeObject?.id;
         const activeItem = useMemo((): FloatingRecordItem | null => {
             if (activeId === undefined) return null;
             if (imageRecord) return { kind: 'image', id: activeId, object: imageRecord };
@@ -301,23 +296,23 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             hooksRef.current.onActiveObjectChange?.(activeItem);
         }, [activeItem]);
 
-        const { chart: activeChart } = activeFloating(context);
         // Rebuilt on every sheet change while a chart is selected: a renamed sheet renames its data range,
         // and an edited cell its slices. Memoized, so the app's setState bails out when nothing changed.
         const chartPanel = useMemo((): ChartPanelState | null => {
-            if (!activeChart) return null;
-            const { spec } = readChartSpec(activeChart);
+            if (activeId === undefined || !chartRecord) return null;
+            const { spec } = readChartSpec(chartRecord);
             const data = spec?.data;
             const resolved = data?.source === 'range' ? resolveRangeChartData(data, context.book) : data;
             return {
-                chart: activeChart,
+                id: activeId,
+                chart: chartRecord,
                 sheetId: context.currentSheetId,
-                sheets: context.sheets.map(({ id, name }) => ({ id, name })),
+                sheets: context.book.sheets().map(({ id, fields }) => ({ id, name: fields.name })),
                 categories: typeof resolved === 'object' ? resolved.categories : [],
                 seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, context.book)) : [],
                 sketchCapped: spec !== null && typeof resolved === 'object' && isSketchCapped(spec, resolved),
             };
-        }, [activeChart, context.currentSheetId, context.sheets, context.book]);
+        }, [activeId, chartRecord, context.currentSheetId, context.book]);
         useEffect(() => {
             hooksRef.current.onChartPanelChange?.(chartPanel);
         }, [chartPanel]);

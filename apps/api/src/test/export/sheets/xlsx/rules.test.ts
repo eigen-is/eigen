@@ -9,7 +9,7 @@ import type {
 import { MAX_RULE_RANGES, orderedRules, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { generateNKeysBetween } from '@workspace/lib/vector';
-import { cellsOf } from '@workspace/sheet/engine';
+import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
 import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { rulesXml } from '../../../../lib/export/sheets/xlsx/rules';

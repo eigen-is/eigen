@@ -9,7 +9,7 @@ import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/s
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { isNil } from 'es-toolkit/compat';
 import type { Literal } from '../../engine/book/handle';
-import { horizontalAlign, wrapsText } from '../../engine/format';
+import { horizontalAlign, verticalAlign, wrapsText } from '../../engine/format';
 import type { Cell, CellStyle } from '../../engine/types';
 import type { Context } from '../context';
 import type { SheetConfig } from '../types';
@@ -310,8 +310,7 @@ export function getCellTextInfo(
     const isMode = option.cellWidth == null ? 'onlyWidth' : '';
 
     const horizonAlign = horizontalAlign(look, value);
-    const ownVertical = String(look.vt);
-    const verticalAlign = ownVertical === '1' || ownVertical === '2' ? ownVertical : '0';
+    const vertical = verticalAlign(look);
 
     const wrap = wrapsText(look.tb, value);
     // Signed degrees in [-90, 90], where positive turns the text up, or 'vertical' for stacked text.
@@ -514,9 +513,9 @@ export function getCellTextInfo(
                 }
 
                 let top = cellHeight - space_height + cumWordHeight - columnHeight;
-                if (verticalAlign === '0') {
+                if (vertical === '0') {
                     top = cellHeight / 2 + cumWordHeight - columnHeight / 2;
-                } else if (verticalAlign === '1') {
+                } else if (vertical === '1') {
                     top = space_height + cumWordHeight;
                 }
 
@@ -941,17 +940,17 @@ export function getCellTextInfo(
                             const x = cumWordHeight / Math.tan(rtPI) - cumColumnWidth + textW_all_inner;
                             if (horizonAlign === '0') {
                                 // center
-                                if (verticalAlign === '0') {
+                                if (vertical === '0') {
                                     // mid
                                     left =
                                         x + cellWidth / 2 - textW_all / 2 + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
                                     top =
                                         y + cellHeight / 2 - textH_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
+                                } else if (vertical === '1') {
                                     // top
                                     left = x + cellWidth / 2 - textW_all / 2;
                                     top = y - (textH_all / 2 - rh / 2);
-                                } else if (verticalAlign === '2') {
+                                } else if (vertical === '2') {
                                     // bottom
                                     left = x + cellWidth / 2 - textW_all / 2 + lastLineSpaceHeight * Math.cos(rtPI);
                                     top =
@@ -959,7 +958,7 @@ export function getCellTextInfo(
                                 }
                             } else if (horizonAlign === '1') {
                                 // left
-                                if (verticalAlign === '0') {
+                                if (vertical === '0') {
                                     // mid
                                     left = x - (rh * Math.sin(rtPI)) / 2 + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
                                     top =
@@ -967,18 +966,18 @@ export function getCellTextInfo(
                                         cellHeight / 2 +
                                         (rh * Math.cos(rtPI)) / 2 -
                                         (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
+                                } else if (vertical === '1') {
                                     // top
                                     left = x - rh * Math.sin(rtPI);
                                     top = y + rh * Math.cos(rtPI);
-                                } else if (verticalAlign === '2') {
+                                } else if (vertical === '2') {
                                     // bottom
                                     left = x + lastLineSpaceHeight * Math.cos(rtPI);
                                     top = y + cellHeight - lastLineSpaceHeight * Math.cos(rtPI);
                                 }
                             } else if (horizonAlign === '2') {
                                 // right
-                                if (verticalAlign === '0') {
+                                if (vertical === '0') {
                                     // mid
                                     left =
                                         x +
@@ -988,11 +987,11 @@ export function getCellTextInfo(
                                         (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
                                     top =
                                         y + cellHeight / 2 - textH_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
+                                } else if (vertical === '1') {
                                     // top
                                     left = x + cellWidth - textW_all + fixOneLineLeft;
                                     top = y - textH_all;
-                                } else if (verticalAlign === '2') {
+                                } else if (vertical === '2') {
                                     // bottom
                                     left = x + cellWidth - rw * Math.cos(rtPI) + lastLineSpaceHeight * Math.cos(rtPI);
                                     top = y + cellHeight - rw * Math.sin(rtPI) - lastLineSpaceHeight * Math.cos(rtPI);
@@ -1040,18 +1039,18 @@ export function getCellTextInfo(
 
                             if (horizonAlign === '0') {
                                 // center
-                                if (verticalAlign === '0') {
+                                if (vertical === '0') {
                                     // mid
                                     left =
                                         x + cellWidth / 2 - textW_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
                                     top =
                                         y + cellHeight / 2 - textH_all / 2 + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
+                                } else if (vertical === '1') {
                                     // top
                                     left =
                                         x + cellWidth / 2 - textW_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
                                     top = y - (textH_all / 2 - rh / 2) + (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '2') {
+                                } else if (vertical === '2') {
                                     // bottom
                                     left = x + cellWidth / 2 - textW_all / 2 - lastLineSpaceHeight * Math.cos(rtPI);
                                     top =
@@ -1059,7 +1058,7 @@ export function getCellTextInfo(
                                 }
                             } else if (horizonAlign === '1') {
                                 // left
-                                if (verticalAlign === '0') {
+                                if (vertical === '0') {
                                     // mid
                                     left = x - (rh * Math.sin(rtPI)) / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
                                     top =
@@ -1068,11 +1067,11 @@ export function getCellTextInfo(
                                         cellHeight / 2 -
                                         (rh * Math.cos(rtPI)) / 2 -
                                         (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
+                                } else if (vertical === '1') {
                                     // top
                                     left = x;
                                     top = y - textH_all;
-                                } else if (verticalAlign === '2') {
+                                } else if (vertical === '2') {
                                     // bottom
                                     left = x - rh * Math.sin(rtPI) - lastLineSpaceHeight * Math.cos(rtPI);
                                     top =
@@ -1084,7 +1083,7 @@ export function getCellTextInfo(
                                 }
                             } else if (horizonAlign === '2') {
                                 // right
-                                if (verticalAlign === '0') {
+                                if (vertical === '0') {
                                     // mid
                                     left =
                                         x +
@@ -1094,11 +1093,11 @@ export function getCellTextInfo(
                                         (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
                                     top =
                                         y + cellHeight / 2 - textH_all / 2 - (lastLineSpaceHeight * Math.cos(rtPI)) / 2;
-                                } else if (verticalAlign === '1') {
+                                } else if (vertical === '1') {
                                     // top
                                     left = x + cellWidth - rw * Math.cos(rtPI);
                                     top = y + rh * Math.cos(rtPI);
-                                } else if (verticalAlign === '2') {
+                                } else if (vertical === '2') {
                                     // bottom
                                     left =
                                         x +
@@ -1128,9 +1127,9 @@ export function getCellTextInfo(
                             }
 
                             top = cellHeight - space_height + cumWordHeight + size.asc - textH_all;
-                            if (verticalAlign === '0') {
+                            if (vertical === '0') {
                                 top = cellHeight / 2 + cumWordHeight - textH_all / 2 + size.asc;
-                            } else if (verticalAlign === '1') {
+                            } else if (vertical === '1') {
                                 top = space_height + cumWordHeight + size.asc;
                             }
 
@@ -1163,42 +1162,42 @@ export function getCellTextInfo(
                 if (horizonAlign === '0') {
                     // center
                     textContent.textLeftAll = cellWidth / 2;
-                    if (verticalAlign === '0') {
+                    if (vertical === '0') {
                         // mid
                         textContent.textTopAll = cellHeight / 2;
-                    } else if (verticalAlign === '1') {
+                    } else if (vertical === '1') {
                         // top
                         textContent.textTopAll = rh / 2;
-                    } else if (verticalAlign === '2') {
+                    } else if (vertical === '2') {
                         // bottom
                         textContent.textTopAll = cellHeight - rh / 2;
                     }
                 } else if (horizonAlign === '1') {
                     // left
-                    if (verticalAlign === '0') {
+                    if (vertical === '0') {
                         // mid
                         textContent.textLeftAll = 0;
                         textContent.textTopAll = cellHeight / 2;
-                    } else if (verticalAlign === '1') {
+                    } else if (vertical === '1') {
                         // top
                         textContent.textLeftAll = 0;
                         textContent.textTopAll = 0;
-                    } else if (verticalAlign === '2') {
+                    } else if (vertical === '2') {
                         // bottom
                         textContent.textLeftAll = 0;
                         textContent.textTopAll = cellHeight;
                     }
                 } else if (horizonAlign === '2') {
                     // right
-                    if (verticalAlign === '0') {
+                    if (vertical === '0') {
                         // mid
                         textContent.textLeftAll = cellWidth - rw / 2;
                         textContent.textTopAll = cellHeight / 2;
-                    } else if (verticalAlign === '1') {
+                    } else if (vertical === '1') {
                         // top
                         textContent.textLeftAll = cellWidth;
                         textContent.textTopAll = 0;
-                    } else if (verticalAlign === '2') {
+                    } else if (vertical === '2') {
                         // bottom
                         textContent.textLeftAll = cellWidth;
                         textContent.textTopAll = cellHeight;
@@ -1248,13 +1247,13 @@ export function getCellTextInfo(
                 height +
                 measureText.actualBoundingBoxAscent * Math.cos(rtPI) +
                 textWidth * Math.sin(rtPI) * isRotateUp;
-            if (verticalAlign === '0') {
+            if (vertical === '0') {
                 top =
                     cellHeight / 2 -
                     height / 2 +
                     measureText.actualBoundingBoxAscent * Math.cos(rtPI) +
                     textWidth * Math.sin(rtPI) * isRotateUp;
-            } else if (verticalAlign === '1') {
+            } else if (vertical === '1') {
                 top =
                     space_height +
                     measureText.actualBoundingBoxAscent * Math.cos(rtPI) +

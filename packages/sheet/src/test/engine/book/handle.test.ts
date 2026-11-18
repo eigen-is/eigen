@@ -651,3 +651,17 @@ describe('engine/book/handle — links', () => {
         expect(sheet.links([0, 0, 0, 0])).toEqual([]);
     });
 });
+
+// Ctrl+Arrow at the first row or column reads the line before it, which no grid holds.
+describe('engine/book/handle — a line before the grid', () => {
+    test('reads as an empty cell, beside a value and a formula', () => {
+        const [sheet] = cellsOf(workbookOf({ cells: { A1: 1, B1: '=A1+1' } })).sheets();
+        expect([sheet.value(-1, 0), sheet.value(-1, 1), sheet.value(0, -1), sheet.value(-1, -1)]).toEqual([
+            null,
+            null,
+            null,
+            null,
+        ]);
+        expect([sheet.value(0, 0), sheet.value(0, 1)]).toEqual([1, 2]);
+    });
+});

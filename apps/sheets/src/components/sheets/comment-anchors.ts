@@ -26,9 +26,8 @@ export function anchoredComments(sheets: readonly Sheet[], currentSheetId: strin
     return { ids, titlePrefixes, firstCells };
 }
 
-// The delete is one undo step, so one ⌘Z puts the card back on every cell it was on. A write that throws still ends
-// the step, or every later edit would join it. It reads the old cells it writes, since a card an old paste left on
-// several cells is on each of them there.
+// One undo step puts the card back on every cell it was on, an old paste's copies included; a write that throws still
+// ends the step, or every later edit would join it.
 export function stripCommentCard(workbook: WorkbookInstance, cardId: string): void {
     const release = workbook.beginGesture();
     try {

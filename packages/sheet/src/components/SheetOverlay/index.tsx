@@ -327,8 +327,8 @@ export const SheetOverlay: React.FC = () => {
     const freeze = freezeOf(context);
     const regions = computeOverlayRegions(freeze, context.cellmainWidth, context.cellmainHeight);
     const lastSel = context.selections?.at(-1);
-    const shown = context.book.sheet(context.currentSheetId);
-    const computedCellValue = lastSel && shown ? shown.display(lastSel.row_focus ?? 0, lastSel.column_focus ?? 0) : '';
+    const sheet = context.book.sheet(context.currentSheetId);
+    const computedCellValue = lastSel && sheet ? sheet.display(lastSel.row_focus ?? 0, lastSel.column_focus ?? 0) : '';
     const focusRegion = overlayRegionForCell(regions, freeze, lastSel?.row_focus ?? 0, lastSel?.column_focus ?? 0);
     const linkRegion = context.linkCard
         ? overlayRegionForCell(regions, freeze, context.linkCard.r, context.linkCard.c)

@@ -3,6 +3,7 @@
 // or wear a look are listed once in row order and walked beside the rows' lines, never the rows or columns between.
 
 import type { Literal } from '@workspace/formula';
+import { isError } from '@workspace/formula/format';
 import { parseStored, printA1 } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
@@ -161,7 +162,7 @@ function valueXml(
         formula = '';
     }
     const f = formula && `<f>${escapeXml(formula)}</f>`;
-    if (typeof value === 'object' && value !== null) return { t: 'e', xml: `${f}<v>${escapeXml(value.text)}</v>` };
+    if (isError(value)) return { t: 'e', xml: `${f}<v>${escapeXml(value.text)}</v>` };
     if (f) {
         if (typeof value === 'string')
             return { t: 'str', xml: `${f}<v>${escapeXml(cutText(value, context.lost))}</v>` };

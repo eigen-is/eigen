@@ -6,14 +6,20 @@
 import { cellsToTsv } from '@workspace/lib/clipboard';
 import { escapeHtml } from '@workspace/lib/html';
 import type { CellBorderSides } from '@workspace/lib/sheets';
-import { borderSidesToCss, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
+import {
+    borderSidesToCss,
+    lookBorderSides,
+    mergeEdgeSides,
+    sheetDefaultColWidth,
+    sheetDefaultRowHeight,
+} from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { numberText } from '../../engine/format';
 import type { Context } from '../context';
 import { styleObjectToCss } from '../utils';
 import { carriedLines } from './carry';
-import { getStyleByCell, textAt } from './cell';
+import { getStyleByCell, scalarText } from './cell';
 import { getComputeMap } from './condition-format';
 import { hexColor } from './inline-string';
 
@@ -73,7 +79,8 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         text.push(textRow);
 
         for (const [j, c] of columns.entries()) {
-            if (i === 0) colgroup += `<colgroup width="${sheet.column(c).size ?? 72}px"></colgroup>`;
+            if (i === 0)
+                colgroup += `<colgroup width="${sheet.column(c).size ?? sheetDefaultColWidth(sheet.fields)}px"></colgroup>`;
 
             const merge = sheet.merge(r, c);
             // A merge writes one td, on its first cell, so the other cells it covers have none.
@@ -82,7 +89,7 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
                 continue;
             }
 
-            let style = j === 0 ? `height:${sheet.row(r).size ?? 19}px;` : '';
+            let style = j === 0 ? `height:${sheet.row(r).size ?? sheetDefaultRowHeight(sheet.fields)}px;` : '';
             style += styleObjectToCss(getStyleByCell(ctx, r, c, cfCompute));
             const border = merge ? mergeBorders(sheet, merge, rect) : (lookBorderSides(sheet.look(r, c)) ?? {});
             // A border's color comes from a collaborator or an xlsx, so only a plain color reaches the copied HTML.
@@ -91,10 +98,10 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
             }
             const span = merge ? `rowspan="${merge[2] - merge[0] + 1}" colspan="${merge[3] - merge[1] + 1}"` : '';
 
-            const shown = copiedCellText(sheet, r, c);
-            textRow.push(shown);
+            const cellText = copiedCellText(sheet, r, c);
+            textRow.push(cellText);
             // The style lands inside an attribute, which the HTML parser decodes before CSS sees it.
-            body += `<td ${span} style="${escapeHtml(style)}">${escapeHtml(shown)}</td>`;
+            body += `<td ${span} style="${escapeHtml(style)}">${escapeHtml(cellText)}</td>`;
         }
 
         body += '</tr>';
@@ -131,7 +138,7 @@ function copiedCellText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     if (value === null) return '';
     const fa = sheet.look(r, c).fa ?? 'General';
-    if (/^(w|W)((0?)|(0\.0+))$/.test(fa)) return textAt(sheet, r, c);
+    if (/^(w|W)((0?)|(0\.0+))$/.test(fa)) return scalarText(sheet, r, c);
     // General cuts a number to 11 characters; the clipboard carries Excel's 15 significant digits instead.
     if (typeof value === 'number' && fa === 'General') return numberText(value);
     return sheet.display(r, c);

@@ -9,15 +9,14 @@ import { dateToSerial } from '../../../engine/parser/helper/number';
 import type { Context } from '../../../state/context';
 import {
     applyDataValidation,
-    cellPassesRule,
     cellTextBox,
-    checkboxAlign,
     checkboxChange,
     checkboxRect,
     dropdownChevronRect,
     getCellDataValidation,
     getDropdownList,
     getValidationHint,
+    inputPassesRule,
     insertCheckbox,
     isCheckboxChecked,
     isCheckboxClick,
@@ -136,13 +135,13 @@ describe('a tick box rule and the value its cell holds', () => {
     });
 });
 
-describe('cellPassesRule', () => {
-    test('a number rule reads the value, not the text a format shows', () => {
+describe('inputPassesRule', () => {
+    test('a number rule reads the value typed, not the text its format shows', () => {
         const ctx = contextFactory() as Context;
         const over1000: DataValidationRule = { type: 'number', type2: 'moreThanThe', value1: '1000', value2: '' };
         const under1: DataValidationRule = { type: 'number', type2: 'lessThan', value1: '1', value2: '' };
-        expect(cellPassesRule(ctx, over1000, { v: 1234.5, m: '1,234.50', ct: { fa: '#,##0.00', t: 'n' } })).toBe(true);
-        expect(cellPassesRule(ctx, under1, { v: 0.5, m: '50%', ct: { fa: '0%', t: 'n' } })).toBe(true);
+        expect(inputPassesRule(ctx, over1000, { ct: { fa: '#,##0.00', t: 'n' } }, '1234.5')).toBe(true);
+        expect(inputPassesRule(ctx, under1, { ct: { fa: '0%', t: 'n' } }, '0.5')).toBe(true);
     });
 });
 
@@ -403,24 +402,15 @@ describe('isCheckboxClick', () => {
     const box = cellTextBox(0, 0, 74, 20);
 
     const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
-    const ticked = { v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } };
     const oneCell = (cell: Cell, rule: DataValidationRule) => {
         const ctx = tickBoxContext([[cell, null, null, null]]);
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': rule });
         return loaded(ctx);
     };
 
-    test('a tick box is centred, as in Google Sheets, unless its cell is aligned', () => {
-        const unaligned: (Cell | null)[] = [
-            ticked,
-            { ...ticked, v: false, m: 'FALSE' },
-            null,
-            {},
-            { v: 'Yes', m: 'Yes' },
-        ];
-        expect(unaligned.map((cell) => checkboxAlign(cell))).toEqual([0, 0, 0, 0, 0]);
-        expect([1, 2, 0].map((ht) => checkboxAlign({ ...ticked, ht }))).toEqual([1, 2, 0]);
-        expect([1, 2, 0, 7].map((ht) => checkboxAlign({ ht }))).toEqual([1, 2, 0, 0]);
+    test('a tick box is centered, as in Google Sheets, unless its cell is aligned', () => {
+        const x = (ht?: number) => checkboxRect(box, { ht }).x;
+        expect([undefined, 0, 7, 1, 2].map(x)).toEqual([31, 31, 31, 2, 60]);
     });
 
     test('a click finds the box of a rule with its own values in the centre, where the painter draws it', () => {
@@ -437,9 +427,10 @@ describe('isCheckboxClick', () => {
     });
 
     test('places the box by the cell alignment', () => {
-        expect(checkboxRect(box, 1, 0)).toEqual({ x: 2, y: 5, size: 10 });
-        expect(checkboxRect(box, 0, 0)).toEqual({ x: 31, y: 5, size: 10 });
-        expect(checkboxRect(box, 2, 2)).toEqual({ x: 60, y: 7, size: 10 });
+        expect(checkboxRect(box, { ht: 1, vt: 0 })).toEqual({ x: 2, y: 5, size: 10 });
+        expect(checkboxRect(box, { ht: 0, vt: 1 })).toEqual({ x: 31, y: 3, size: 10 });
+        expect(checkboxRect(box, { ht: 2, vt: 2 })).toEqual({ x: 60, y: 7, size: 10 });
+        expect(checkboxRect(box, { vt: 7 })).toEqual({ x: 31, y: 5, size: 10 });
     });
 
     test('only a click on the box counts', () => {
@@ -463,7 +454,7 @@ describe('isCheckboxClick', () => {
             [null, null, null, null],
             [null, null, null, null],
         ]);
-        const rect = checkboxRect(box, 0, 0);
+        const rect = checkboxRect(box, {});
         const last = rect.size - 1;
         for (const [x, y] of [
             [rect.x, rect.y],

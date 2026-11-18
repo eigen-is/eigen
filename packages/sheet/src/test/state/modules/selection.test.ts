@@ -51,8 +51,8 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
             const html = copied(loaded(ctx), [{ row: [0, 0], column: [0, 1] }])?.html ?? '';
             expect(html).not.toMatch(/url|onmouseover|onclick/);
             expect(html).toContain('border-bottom:1px solid transparent;');
-            expect(html).toContain('height:19px;');
-            expect(html).toContain('<colgroup width="72px"></colgroup><colgroup width="72px"></colgroup>');
+            expect(html).toContain('height:20px;');
+            expect(html).toContain('<colgroup width="100px"></colgroup><colgroup width="100px"></colgroup>');
         }
     });
 

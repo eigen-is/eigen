@@ -117,12 +117,10 @@ export function SheetEditor({
     const [addTargetCell, setAddTargetCell] = useState<{ r: number; c: number } | null>(null);
     const [book, setBook] = useState<Book | null>(null);
     const [currentSheetId, setCurrentSheetId] = useState('');
-    const handleWorkbookChange = useCallback((next: Book, shown: string) => {
+    const handleWorkbookChange = useCallback((next: Book, sheetId: string) => {
         setBook(next);
-        setCurrentSheetId(shown);
+        setCurrentSheetId(sheetId);
     }, []);
-    // Every Workbook onChange sets a new book. The search controller keys on it, so an open search
-    // runs again after each change to the document.
     const searchController = useSheetSearchController(workbookRef, book, canWrite);
     const activeComments = useMemo(
         () => anchoredComments(book?.sheets() ?? [], currentSheetId),
@@ -431,8 +429,8 @@ export function SheetEditor({
                                             commentLifecycle: lifecycle,
                                             ...(canWrite ? { onDeleteComment: deleteCard } : {}),
                                             getCommentInfo: (r: number, c: number) => {
-                                                const shown = workbookRef.current?.book().sheet(currentSheetId);
-                                                const cardId = shown?.comments(r, c)[0];
+                                                const sheet = workbookRef.current?.book().sheet(currentSheetId);
+                                                const cardId = sheet?.comments(r, c)[0];
                                                 const card = cardId ? cards[cardId] : undefined;
                                                 if (!card) return null;
                                                 const entry = card.chatName
@@ -486,11 +484,7 @@ export function SheetEditor({
                             history={objectHistory}
                         >
                             {chartPanel && (
-                                <ChartPanelSections
-                                    key={chartPanel.chart.id}
-                                    panel={chartPanel}
-                                    workbook={workbookRef}
-                                />
+                                <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />
                             )}
                         </FloatingObjectPanel>
                     )}

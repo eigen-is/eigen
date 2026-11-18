@@ -3,7 +3,7 @@
 // include the grid, recalc and the xlsx import. The number format itself is the formula package's numberDisplay, which
 // a chart's ticks share.
 
-import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';
@@ -16,22 +16,18 @@ export function booleanDisplay(value: boolean): string {
     return value ? 'TRUE' : 'FALSE';
 }
 
-// Excel's General alignment, for a cell without its own, as the editor and the HTML export draw it: numbers and dates
-// right, booleans and errors centered, text left. An error is one by its value too, whatever type its cell carries.
-export function generalAlign(cell: Cell | null | undefined): '0' | '1' | '2' {
-    const value = cell?.v;
-    if (typeof value === 'number') return '2';
-    if (typeof value === 'boolean' || cell?.ct?.t === 'e') return '0';
-    return typeof value === 'string' && valueIsError(value) ? '0' : '1';
-}
-
 // A cell's horizontal alignment code, 0 center, 1 left and 2 right, as the canvas and the HTML export draw it: its
 // own, or General's for the value it holds, which puts a number right and a boolean or an error in the center.
 export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Literal | null): '0' | '1' | '2' {
     const own = String(look.ht);
     if (own === '0' || own === '1' || own === '2') return own;
     if (typeof value === 'number') return '2';
-    return typeof value === 'boolean' || (typeof value === 'object' && value !== null) ? '0' : '1';
+    return typeof value === 'boolean' || isError(value) ? '0' : '1';
+}
+
+// A cell's vertical alignment code, 0 middle, 1 top and 2 bottom: its own, else the middle.
+export function verticalAlign(look: Readonly<Pick<CellAttrs, 'vt'>>): '0' | '1' | '2' {
+    return look.vt === 1 ? '1' : look.vt === 2 ? '2' : '0';
 }
 
 // A number as text, in a formula and on the clipboard: Excel's 15 significant digits, so 0.1+0.2 is "0.3", and

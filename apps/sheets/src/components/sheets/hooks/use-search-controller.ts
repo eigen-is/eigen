@@ -4,20 +4,19 @@
 
 import type { DocSearchController, DocSearchMatch } from '@workspace/lib/types/doc-search';
 import type { SearchResult, WorkbookInstance } from '@workspace/sheet';
+import type { Book } from '@workspace/sheet/engine';
 import type { RefObject } from 'react';
 import { useMemo } from 'react';
 
-// The controller keeps no state of its own, because the command palette runs its own searches on it between the
-// find bar's calls. So every id names its cell, and replace is handed the query. `doc` is only compared by identity.
-// The editor passes the book of each change, so the controller is made again after each change and the find bar's
-// count stays current. Each call reads workbookRef.current at the time, since a new snapshot mounts a new Workbook.
+// The controller keeps no state, since the command palette searches between the find bar's calls: an id names its cell
+// and replace is handed the query. Each change gives a new book and so a new controller, and an open search runs again.
 export function useSheetSearchController(
     workbookRef: RefObject<WorkbookInstance | null>,
-    doc: unknown,
+    book: Book | null,
     canWrite: boolean,
 ): DocSearchController {
     return useMemo<DocSearchController>(() => {
-        void doc;
+        void book;
 
         const toMatches = (results: readonly SearchResult[]): DocSearchMatch[] => results.map(toDocMatch);
 
@@ -53,7 +52,7 @@ export function useSheetSearchController(
                 return { replaced, matches: toMatches(results) };
             },
         };
-    }, [workbookRef, doc, canWrite]);
+    }, [workbookRef, book, canWrite]);
 }
 
 function toDocMatch(m: SearchResult): DocSearchMatch {

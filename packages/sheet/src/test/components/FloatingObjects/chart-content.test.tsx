@@ -183,7 +183,7 @@ test('selecting a chart reports its panel, which follows the chart and closes wi
     await act(async () => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
     await act(async () => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })));
     expect(panels.at(-1)).toMatchObject({
-        chart: { id: 'c1' },
+        id: 'c1',
         sheetId: 's1',
         sheets: [
             { id: 's1', name: 'One' },

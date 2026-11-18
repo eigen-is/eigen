@@ -72,7 +72,7 @@ export function drawCellBorders(pass: RenderPass) {
         renderCtx.restore();
     };
 
-    // The sides of each cell in view that shows one, by row then column, the order a neighbour's side is read in.
+    // The sides of each cell in view that shows one, by row then column, the order a neighbor's side is read in.
     const width = colEnd - colStart + 1;
     const placeOf = (r: number, c: number) => (r - rowStart) * width + c - colStart;
     const bordered = new Map<number, { r: number; c: number; sides: CellBorderSides }>();
@@ -122,7 +122,7 @@ export function drawCellBorders(pass: RenderPass) {
             renderBorder(bdInfo.l.style, bdInfo.l.color, 'v', leftX, topY - 1, leftX, bottomY);
         }
 
-        // Where two neighbours both set their shared edge, the later one's side wins, so the edge keeps its colour
+        // Where two neighbors both set their shared edge, the later one's side wins, so the edge keeps its color
         // however the view moves: this cell's right or bottom gives way to the next cell's left or top.
         if (bdInfo.r && (!overflowInfo.colIn || overflowInfo.colLast) && !sidesAt(bdRow, bdCol + 1)?.l) {
             renderBorder(bdInfo.r.style, bdInfo.r.color, 'v', rightX, topY - 1, rightX, bottomY);

@@ -11,7 +11,7 @@ import type { Cell } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { FormulaCell, Selection } from '../types';
-import { textAt } from './cell';
+import { scalarText } from './cell';
 import { snapshotContext } from './formula-cache';
 import { recomputeCells } from './refresh';
 import { diff, isdatetime, isRealNull, isRealNum } from './validation';
@@ -36,7 +36,7 @@ export function sortRange(ctx: Context, range: Selection, isAsc: boolean, column
     let startRow: number | undefined;
     let endRow: number | undefined;
     for (let r = rangeStart + (hasHeaderRow ? 1 : 0); r <= rangeEnd; r += 1) {
-        if (sheet.merge(r, startColumn) || isRealNull(textAt(sheet, r, startColumn))) continue;
+        if (sheet.merge(r, startColumn) || isRealNull(scalarText(sheet, r, startColumn))) continue;
         startRow ??= r;
         endRow = r;
     }

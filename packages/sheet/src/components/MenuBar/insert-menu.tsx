@@ -29,6 +29,7 @@ import {
     addSheet,
     autoSelectionFormula,
     handleLink,
+    hasComment,
     insertChartFromSelection,
     insertCheckbox,
     tryInsertRowCol,
@@ -55,7 +56,7 @@ export function InsertMenu() {
     const last = context.selections?.at(-1);
     const commentRow = last?.row_focus ?? last?.row[0] ?? 0;
     const commentCol = last?.column_focus ?? last?.column[0] ?? 0;
-    const hasComment = (context.book.sheet(context.currentSheetId)?.comments(commentRow, commentCol).length ?? 0) > 0;
+    const commented = hasComment(context, commentRow, commentCol);
 
     const insertHandler = (type: 'row' | 'column', direction: 'lefttop' | 'rightbottom') => {
         const { selections, currentSheetId } = getContext();
@@ -166,7 +167,7 @@ export function InsertMenu() {
 
             <DropdownMenuSeparator />
 
-            {hasComment
+            {commented
                 ? commentLifecycle && (
                       <DropdownMenuItem
                           onClick={() => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { SingleRange } from '@workspace/lib/sheets';
 import { bookOf } from '../../../engine/book/old-sheets';
 import type { Context } from '../../../index';
+import { updateContextWithSheetData } from '../../../state/context';
 import type { ConditionRuleType } from '../../../state/modules/condition-format';
 import { addConditionRule, conditionRuleError, getComputeMap } from '../../../state/modules/condition-format';
 import type { ConditionRulesProps } from '../../../state/types';
@@ -110,6 +111,7 @@ function painted(formula: string, ranges: SingleRange[]): string[] {
         },
     ]);
     commit(ctx);
+    updateContextWithSheetData(ctx, ctx.sheets[0].data);
     return Object.keys(getComputeMap(ctx) ?? {}).sort();
 }
 

@@ -198,3 +198,25 @@ test("the filter menu opens on the column's saved condition", async () => {
     expect(document.querySelector('[role="combobox"]')?.textContent).toBe('Greater than');
     expect(document.querySelector<HTMLInputElement>('input[placeholder="Enter filter value"]')?.value).toBe('10');
 });
+
+test('Confirm on a column filtered by its values keeps the rows the filter hides', async () => {
+    const dialog = await renderSheetDialog(
+        () => {},
+        {
+            ...bookParams(
+                workbookOf({
+                    cells: { C1: 'Price', C2: 5, C3: 12 },
+                    records: {
+                        filter: { s1: { rect: [0, 1, 2, 2] } },
+                        filterColumn: { 's1/1': { filter: 's1', column: 2, rows: [[1, 1]] } },
+                    },
+                }),
+            ),
+            filterContextMenu: { x: 0, y: 0, col: 2, startRow: 0, endRow: 2, startCol: 1, endCol: 2 },
+        },
+        () => createElement(FilterMenu),
+    );
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Confirm');
+    await act(async () => confirm?.click());
+    expect(Object.keys(dialog.context().sheets[0].config?.rowhidden ?? {})).toEqual(['1']);
+});
