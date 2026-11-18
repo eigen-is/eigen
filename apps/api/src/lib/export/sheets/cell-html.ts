@@ -89,7 +89,6 @@ export function buildCellStyle(
     // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
     // General, except what the td and the table body already say: left and middle.
     if (!rotated) {
-        // The td is left aligned already, so only a cell's own left is written.
         const ht = horizontalAlign(look, value);
         if (ht !== '1' || look.ht === 1) parts.push(`text-align:${HORIZONTAL_ALIGN[ht]}`);
         const valign = cellVerticalAlign(look);

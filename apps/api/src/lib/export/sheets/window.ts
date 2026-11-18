@@ -1,29 +1,29 @@
 // The part of a book's sheet that the HTML export or the preview renders. A sheet can hold a border far down the grid,
 // a merge over the whole of it or a line no page holds, so windowedSheet places the window from the used range under a
-// budget, and the renderer walks only the window's rows and columns. The export and the preview both render through it,
-// and the xlsx drawing finds the track under an anchor's corner with its trackAt.
+// budget, and the renderer walks only the window's rows and columns. The export and the preview both render through it.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import {
     floatingOf,
+    lookBorderSides,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_COL_WIDTH,
     SHEET_DEFAULT_ROW_HEIGHT,
     sheetFloatingBox,
 } from '@workspace/lib/sheets';
-import type { CellAttrs, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { Bounds, Box } from '@workspace/lib/vector';
 import { getElementBounds } from '@workspace/lib/vector';
 import type { Sheet } from '@workspace/sheet/engine';
 import { MAX_PDF_PAGE_PX } from '../weasyprint';
+import type { Axis } from './cell-style';
+import { axisOf, trackAt } from './cell-style';
 
 // A window keeps at most maxRows shown rows and maxCols shown columns from the top-left of the used range. maxCells
 // bounds rows times columns on its own, so tuning the other two can never remove it.
 export type SheetBudget = { maxRows: number; maxCols: number; maxCells: number };
-
-type GridRange = [firstRow: number, lastRow: number, firstCol: number, lastCol: number];
 
 // An image or chart as the overlay draws it: its box clamped as stored and moved onto the page, and the box it covers
 // as it turns.
@@ -36,7 +36,7 @@ export type WindowedSheet = {
     rows: number[];
     cols: number[];
     // The rectangle the tracks span, hidden ones included, or null for a sheet with nothing but images or charts.
-    range: GridRange | null;
+    range: Rect | null;
     // The merges that meet the range, whole.
     merges: readonly Rect[];
     // The pixels from A1 to the window's first cell.
@@ -49,14 +49,6 @@ export type WindowedSheet = {
     // The pixels the rows, or the columns, from first to last take: a hidden one takes none.
     height: (first: number, last: number) => number;
     width: (first: number, last: number) => number;
-};
-
-// A sheet's rows or columns as one export lays them out: the runs of lines that hold a key, ascending, the length of
-// a line in one, a hidden one none, and the length of every other line.
-export type Axis = {
-    runs: readonly (readonly [Span, Readonly<LineAttrs>])[];
-    length: (attrs: Readonly<LineAttrs>) => number;
-    fallback: number;
 };
 
 // A track longer than the largest PDF page is no length a sheet has: Excel's widest column is under 2,000 px.
@@ -73,8 +65,16 @@ export function windowedSheet(
     budgetFor: (shownRows: number, shownCols: number) => SheetBudget,
 ): WindowedSheet | null {
     const { fields } = sheet;
-    const rowAxis = pageAxis(sheet.lines('rows'), trackLength(fields.defaultRowHeight) ?? SHEET_DEFAULT_ROW_HEIGHT);
-    const colAxis = pageAxis(sheet.lines('columns'), trackLength(fields.defaultColWidth) ?? SHEET_DEFAULT_COL_WIDTH);
+    const rowAxis = axisOf(
+        sheet.lines('rows'),
+        trackLength(fields.defaultRowHeight) ?? SHEET_DEFAULT_ROW_HEIGHT,
+        trackLength,
+    );
+    const colAxis = axisOf(
+        sheet.lines('columns'),
+        trackLength(fields.defaultColWidth) ?? SHEET_DEFAULT_COL_WIDTH,
+        trackLength,
+    );
     const lengths = {
         height: (first: number, last: number) => tracksLength(rowAxis, first, last),
         width: (first: number, last: number) => tracksLength(colAxis, first, last),
@@ -126,10 +126,10 @@ export function windowedSheet(
 
     const rows = shownTracks(rowAxis, firstRow, bounds.maxRow, keptRows);
     const cols = shownTracks(colAxis, firstCol, bounds.maxCol, keptCols);
-    const range: GridRange = [
+    const range: Rect = [
         firstRow,
-        keptRows < shownRows ? (rows.at(-1) ?? firstRow) : bounds.maxRow,
         firstCol,
+        keptRows < shownRows ? (rows.at(-1) ?? firstRow) : bounds.maxRow,
         keptCols < shownCols ? (cols.at(-1) ?? firstCol) : bounds.maxCol,
     ];
     // The budget's box counts shown tracks as the window does, so it holds every one the window keeps. A budget of no
@@ -141,10 +141,10 @@ export function windowedSheet(
         rows,
         cols,
         range,
-        merges: sheet.mergesIn([range[0], range[2], range[1], range[3]]),
+        merges: sheet.mergesIn(range),
         offset: { left: left.start, top: top.start },
         budgetEnd: {
-            row: Math.max(range[1], budgetRows.at(-1) ?? firstRow - 1),
+            row: Math.max(range[2], budgetRows.at(-1) ?? firstRow - 1),
             col: Math.max(range[3], budgetCols.at(-1) ?? firstCol - 1),
         },
         floating,
@@ -168,10 +168,6 @@ function floatingObjects(sheet: Sheet): FloatingObject[] {
 // A stored length, when a sheet can have it: a peer can store a length no page holds.
 function trackLength(length: number | undefined): number | undefined {
     return length !== undefined && length >= MIN_TRACK_PX && length <= MAX_TRACK_PX ? length : undefined;
-}
-
-function pageAxis(runs: Axis['runs'], fallback: number): Axis {
-    return { runs, fallback, length: ({ hidden, size }) => (hidden ? 0 : (trackLength(size) ?? fallback)) };
 }
 
 // The place of the first run that ends at `line` or past it: runs.length when there is none.
@@ -241,31 +237,6 @@ function usedBounds(sheet: Sheet): { minRow: number; minCol: number; maxRow: num
 
 // Whether a look shows on an empty cell: a color, a font look or a border. A format or an alignment shows nothing.
 function showsLook(look: Readonly<CellAttrs>): boolean {
-    const { bg, fc, bl, it, un, cl, bdt, bdb, bdl, bdr, bdd } = look;
-    return Boolean(bg || fc || bl || it || un || cl || bdt || bdb || bdl || bdr || bdd);
-}
-
-// The track `px` falls in, at most `last`, which takes the rest, and the pixels before it. Every line of a run is one
-// length, so the walk divides, never steps over the lines. A hidden line holds no pixel unless the pixel lies before it.
-export function trackAt({ runs, length, fallback }: Axis, px: number, last: number): { index: number; start: number } {
-    let index = 0;
-    let start = 0;
-    // Passes up to `count` lines of `size`, whole when the pixel lies at or past their end. A box turned past A1 can
-    // start a few ulps before 0.
-    const pass = (count: number, size: number) => {
-        const room = Math.min(count, last - index);
-        const fit = size === 0 ? (start > px ? 0 : room) : Math.floor(Math.max(0, px - start) / size);
-        const passed = Math.min(room, fit);
-        index += passed;
-        start += passed * size;
-        return passed === count;
-    };
-    for (const [[first, end], attrs] of runs) {
-        if (first > last) break;
-        if (!pass(first - index, fallback) || !pass(Math.min(end, last) - first + 1, length(attrs))) {
-            return { index, start };
-        }
-    }
-    pass(last - index, fallback);
-    return { index, start };
+    const { bg, fc, bl, it, un, cl } = look;
+    return Boolean(bg || fc || bl || it || un || cl) || lookBorderSides(look) !== undefined;
 }
