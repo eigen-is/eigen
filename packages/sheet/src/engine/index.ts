@@ -9,7 +9,7 @@ export {
     toA1,
     unquoteSheetName,
 } from './a1-notation';
-export type { Book, Sheet } from './book/handle';
+export type { Book, Literal, Sheet } from './book/handle';
 export { cellsOf } from './book/handle';
 export { bookOf } from './book/old-sheets';
 export { Workbook } from './book/workbook';

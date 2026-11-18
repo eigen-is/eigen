@@ -2,13 +2,12 @@
 // string: each cell's value, type, formula and look, and each row's height and hidden flag. The cells that hold a value
 // or wear a look are listed once in row order and walked beside the rows' lines, never the rows or columns between.
 
-import type { Literal } from '@workspace/formula';
 import { parseStored, printA1 } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
-import type { Sheet } from '@workspace/sheet/engine';
+import type { Literal, Sheet } from '@workspace/sheet/engine';
 import { rangeToA1, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH, withFuturePrefixes } from '../../../ooxml/spreadsheetml';
