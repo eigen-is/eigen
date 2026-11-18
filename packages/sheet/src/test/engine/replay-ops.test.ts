@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { Op, Sheet } from '@workspace/lib/sheets';
+import type { MergeCell, Op, Sheet } from '@workspace/lib/sheets';
 import { encodeSheetsSnapshot } from '@workspace/lib/sheets';
 import {
     createDefaultSheets,
@@ -830,5 +830,34 @@ describe('a merge off the grid', () => {
             expect(dropped).toEqual([]);
             expect(Object.values(sheet.config?.merge ?? {})).toMatchObject([{ c: 1, rs: 2 }]);
         }
+    });
+});
+
+// Two tabs merging at once leave merges that overlap, which the readers keep as stored. A row or column op stamps each
+// merge's cells, so its cost is the cells the sheet holds, never the lines a merge spans.
+describe('merges that overlap, each the grid tall', () => {
+    test.each(['row', 'column'] as const)('a %s op over two thousand of them takes no time', (type) => {
+        const merge: Record<string, MergeCell> = {};
+        for (let i = 0; i < 2000; i += 1) merge[`${i}_${i}`] = { r: i, c: i, rs: 1_000_000, cs: 16000 - i };
+        const sheet: Sheet = {
+            id: 's1',
+            name: 'One',
+            order: 0,
+            data: [
+                [null, null],
+                [null, null],
+            ],
+            config: { merge },
+        };
+        const insert: Op = {
+            op: 'insertRowCol',
+            id: 's1',
+            path: [],
+            value: { type, index: 0, count: 1, direction: 'lefttop' },
+        };
+        const start = performance.now();
+        const [moved] = replaySheetsOps([sheet], [[insert]]);
+        expect(performance.now() - start).toBeLessThan(500);
+        expect(Object.keys(moved.config?.merge ?? {})).toHaveLength(2000);
     });
 });
