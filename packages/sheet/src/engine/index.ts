@@ -1,7 +1,6 @@
 // The sheet engine's entry for the API and the apps, such as the A1 notation, the read handle a book gives through
 // bookOf, charts, conditional formats and number formats. Code inside the package imports its modules directly.
 
-export { isError } from '@workspace/formula';
 export {
     findSheetByName,
     parseA1Range,

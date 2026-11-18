@@ -5,7 +5,7 @@
 // held, for an edit that takes them, and turns formulas an edit could not keep, such as a rename, back into their text.
 
 import type { EditResult, Literal } from '@workspace/formula';
-import { isError } from '@workspace/formula';
+import { isError } from '@workspace/formula/format';
 import type { CellContent, InputOp, LinesOp, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { covers } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';

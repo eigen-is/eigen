@@ -3,8 +3,7 @@
 // include the grid, recalc and the xlsx import. The number format itself is the formula package's numberDisplay, which
 // a chart's ticks share.
 
-import { isError } from '@workspace/formula';
-import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';

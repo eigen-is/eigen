@@ -4,8 +4,7 @@
 // returns, so a screen of reads stays cheap.
 
 import type { Literal } from '@workspace/formula';
-import { isError } from '@workspace/formula';
-import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
 import { compareRules } from '@workspace/lib/sheets';
 import type {
     CellAttrs,
