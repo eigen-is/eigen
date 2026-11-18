@@ -4,7 +4,7 @@ import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { Cell, CellBorderSides, SheetChart, SheetImage } from '@workspace/lib/sheets';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { cellsOf } from '../../../engine/book/handle';
-import { bookContentOf, oldId, scopedId } from '../../../engine/book/old-sheets';
+import { bookContentOf, bookOf, oldId, scopedId } from '../../../engine/book/old-sheets';
 import { Workbook } from '../../../engine/book/workbook';
 import { createDefaultSheets } from '../../../engine/defaults';
 import { booleanDisplay } from '../../../engine/format';
@@ -308,11 +308,10 @@ describe('engine/book/old-sheets', () => {
     });
 
     // An old paste leaves a card on every cell it carried. A comment is one record on one cell, as after the switch.
-    test('a card on several cells is one comment, on its first cell by sheet id, row and column', () => {
+    test('a card on several cells is one comment, on its first cell by tab order, row and column', () => {
         const card = crypto.randomUUID();
         const other = crypto.randomUUID();
         const sheets: Sheet[] = [
-            { id: 'b', name: 'B', order: 0, data: [[{ v: 1, commentCardIds: [card, other] }]] },
             {
                 id: 'a',
                 name: 'A',
@@ -322,23 +321,49 @@ describe('engine/book/old-sheets', () => {
                     [{ v: 3, commentCardIds: [other, card] }, null],
                 ],
             },
+            {
+                id: 'b',
+                name: 'B',
+                order: 0,
+                data: [
+                    [
+                        { v: 1, commentCardIds: [other] },
+                        { v: 1, commentCardIds: [card] },
+                    ],
+                ],
+            },
         ];
         const content = bookContentOf(sheets);
         const book = cellsOf(new Workbook(content));
-        const a = book.sheet('a');
-        expect([...(a?.records('comment') ?? [])]).toEqual([
+        const b = book.sheet('b');
+        expect([...(b?.records('comment') ?? [])]).toEqual([
+            [other, { row: 0, column: 0 }],
             [card, { row: 0, column: 1 }],
-            [other, { row: 1, column: 0 }],
         ]);
-        expect([a?.comments(0, 1), a?.comments(1, 0), book.sheet('b')?.comments(0, 0)]).toEqual([[card], [other], []]);
+        expect([b?.comments(0, 0), b?.comments(0, 1), book.sheet('a')?.comments(0, 1)]).toEqual([[other], [card], []]);
         const found = differences(sheets, book, content.sheets);
         expect(found.filter(({ allowed }) => !allowed)).toEqual([]);
         expect(found.map(({ sheet, at, allowed }) => [sheet, at, allowed])).toEqual([
-            ['b', '0,0', 'a card on several cells: only its first cell'],
-            ['b', '', 'a card on several cells: only its first cell'],
+            ['a', '0,1', 'a card on several cells: only its first cell'],
             ['a', '1,0', 'a card on several cells: only its first cell'],
             ['a', '', 'a card on several cells: only its first cell'],
         ]);
+    });
+
+    // An older build's Duplicate copied the cards, and the copy's id, a UUID, often sorts before the original's.
+    test('a card on a sheet and on its duplicate stays on the original, the first by tab order', () => {
+        const card = crypto.randomUUID();
+        const cell = { v: 1, commentCardIds: [card] };
+        const sheets: Sheet[] = [
+            { id: 'sheet-1', name: 'One', order: 0, data: [[null, cell]] },
+            { id: '0a8c4b7e-copy', name: 'One (2)', order: 1, data: [[cell]] },
+        ];
+        const book = bookOf(sheets);
+        expect([book.sheet('sheet-1')?.comments(0, 1), book.sheet('0a8c4b7e-copy')?.comments(0, 0)]).toEqual([
+            [card],
+            [],
+        ]);
+        expect(differences(sheets, book).filter(({ allowed }) => !allowed)).toEqual([]);
     });
 
     test('a filter row hidden outside the filter range and a display with no value differ only as named', () => {
