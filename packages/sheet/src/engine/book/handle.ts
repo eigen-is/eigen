@@ -4,6 +4,7 @@
 // returns, so a screen of reads stays cheap.
 
 import type { Literal } from '@workspace/formula';
+import { isError } from '@workspace/formula';
 import { isDateFormat, numberDisplay } from '@workspace/formula/format';
 import { compareRules } from '@workspace/lib/sheets';
 import type {
@@ -65,7 +66,7 @@ export class Sheet {
     // The value a rule, a filter or a sum compares, an error as its own text.
     public scalar(row: number, column: number): Scalar | null {
         const value = this.value(row, column);
-        return value !== null && typeof value === 'object' ? value.text : value;
+        return isError(value) ? value.text : value;
     }
 
     // The serial of a cell that shows a date: a number in a date format.

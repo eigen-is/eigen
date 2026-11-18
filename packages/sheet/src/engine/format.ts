@@ -3,6 +3,7 @@
 // include the grid, recalc and the xlsx import. The number format itself is the formula package's numberDisplay, which
 // a chart's ticks share.
 
+import { isError } from '@workspace/formula';
 import { isDateFormat, numberDisplay } from '@workspace/formula/format';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
@@ -22,7 +23,7 @@ export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Li
     const own = String(look.ht);
     if (own === '0' || own === '1' || own === '2') return own;
     if (typeof value === 'number') return '2';
-    return typeof value === 'boolean' || (typeof value === 'object' && value !== null) ? '0' : '1';
+    return typeof value === 'boolean' || isError(value) ? '0' : '1';
 }
 
 // A cell's vertical alignment code, 0 middle, 1 top and 2 bottom: its own, else the middle.

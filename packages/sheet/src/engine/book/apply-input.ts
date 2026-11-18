@@ -5,6 +5,7 @@
 // held, for an edit that takes them, and turns formulas an edit could not keep, such as a rename, back into their text.
 
 import type { EditResult, Literal } from '@workspace/formula';
+import { isError } from '@workspace/formula';
 import type { CellContent, InputOp, LinesOp, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { covers } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -297,7 +298,7 @@ function sameHeld(a: Held, b: Held): boolean {
 
 // The engine hands out an error a file brought as a new object each time, so errors compare by their text.
 function sameValue(a: Literal | null, b: Literal | null): boolean {
-    if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) return a.text === b.text;
+    if (isError(a) && isError(b)) return a.text === b.text;
     return a === b;
 }
 

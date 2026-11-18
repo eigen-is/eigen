@@ -5,7 +5,7 @@
 // the two into what an op says the cell holds, and `literalOf` gives the engine its part.
 
 import type { Literal } from '@workspace/formula';
-import { errorOf } from '@workspace/formula';
+import { errorOf, isError } from '@workspace/formula';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { CellContent, LinesOp, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
@@ -35,7 +35,7 @@ export function contentOf(
     const content: CellContent = {};
     if (extra?.s) content.s = extra.s;
     else if (formula === null || given) {
-        if (typeof value === 'object' && value !== null) {
+        if (isError(value)) {
             content.v = value.text;
             content.e = 1;
         } else if (value !== null) content.v = value;

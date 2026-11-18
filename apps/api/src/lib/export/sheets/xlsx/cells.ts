@@ -9,7 +9,7 @@ import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultR
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { rangeToA1 } from '@workspace/sheet/engine';
+import { isError, rangeToA1 } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH, withFuturePrefixes } from '../../../ooxml/spreadsheetml';
 import type { SharedStringTable } from './strings';
@@ -161,7 +161,7 @@ function valueXml(
         formula = '';
     }
     const f = formula && `<f>${escapeXml(formula)}</f>`;
-    if (typeof value === 'object' && value !== null) return { t: 'e', xml: `${f}<v>${escapeXml(value.text)}</v>` };
+    if (isError(value)) return { t: 'e', xml: `${f}<v>${escapeXml(value.text)}</v>` };
     if (f) {
         if (typeof value === 'string')
             return { t: 'str', xml: `${f}<v>${escapeXml(cutText(value, context.lost))}</v>` };
