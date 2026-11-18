@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { Op, Sheet } from '@workspace/lib/sheets';
+import { encodeSheetsSnapshot } from '@workspace/lib/sheets';
 import {
     createDefaultSheets,
     DEFAULT_SHEET_COLUMN_COUNT,
     DEFAULT_SHEET_ROW_COUNT,
+    decodeOrDefault,
     MAX_SHEET_ROW_COUNT,
 } from '../../engine/defaults';
 import { replaySheetsOps } from '../../engine/replay-ops';
@@ -803,6 +805,13 @@ describe('a merge off the grid', () => {
         const [sheet] = replaySheetsOps([base({ '0_0': one })], [[forge], [insert('column')]], (e) => dropped.push(e));
         expect(sheet.config?.merge).toEqual({ '0_1': { ...one, c: 1 } });
         expect(dropped).toHaveLength(1);
+    });
+
+    test('a stored snapshot holding one is refused before any row op walks it', () => {
+        const snapshot = encodeSheetsSnapshot([base({ '0_0': { ...one, r: {} } })], { computed: true });
+        expect(() => replaySheetsOps(decodeOrDefault(snapshot).sheets, [[insert('row')]])).toThrow(
+            'Unknown sheets snapshot format',
+        );
     });
 
     test("a peer's unmerge applies", () => {

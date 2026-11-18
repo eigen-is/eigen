@@ -5,7 +5,7 @@
 
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
-import { BORDER_LOOK_KEYS, freezesColumns, freezesRows, parseCellKey } from '@workspace/lib/sheets';
+import { BORDER_LOOK_KEYS, freezesColumns, freezesRows, isMerge, parseCellKey } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type {
     CellAttrs,
@@ -166,12 +166,9 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             // Merges that overlap, as two tabs merging at once leave them, are kept as stored: a reader draws them.
             const merge: Record<string, Records['merge']> = {};
             for (const [key, entry] of Object.entries(mapOf(config.merge))) {
-                if (!isRecord(entry)) continue;
-                // A field stored as text or a list would add as text.
+                if (!isMerge(entry)) continue;
                 const { r, c, rs, cs } = entry;
-                if (![r, c, rs, cs].every(Number.isInteger)) continue;
-                const rect: Rect = [r, c, r + rs - 1, c + cs - 1];
-                if (isGridRect(rect)) merge[scopedId(sheet.id, key)] = { rect };
+                merge[scopedId(sheet.id, key)] = { rect: [r, c, r + rs - 1, c + cs - 1] };
             }
             const filter: Record<string, Records['filter']> = {};
             const filterColumn: Record<string, Records['filterColumn']> = {};

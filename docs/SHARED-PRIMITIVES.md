@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2382 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2384 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1168,7 +1168,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1250)
+## Utilities & constants (1252)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1845,6 +1845,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isCurrentSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
+| `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isOpBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isPatchOp` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
@@ -1856,6 +1857,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_SHEET_NAME_LENGTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `MAX_VALIDATIONS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `mergeEdgeSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
+| `mergesOnGrid` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `nextFloatingIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `nextRuleOrder` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `orderedRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |

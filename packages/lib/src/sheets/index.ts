@@ -11,7 +11,9 @@ export {
     parseCellKey,
 } from './borders';
 export {
+    isMerge,
     MAX_GRID_SLOTS,
+    mergesOnGrid,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_COLUMN_HEADER_HEIGHT,

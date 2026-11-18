@@ -1,9 +1,10 @@
 // The sizes every reader of a workbook must agree on: a row's and a column's default pixels, the header strips, the
-// pixels a run of tracks takes, and the largest grid a sheet may hold. The editor, the op replay and the server's
-// renderers read them here, since a floating image stored in pixels lands over other cells where two readers differ.
+// pixels a run of tracks takes, the largest grid a sheet may hold and where on it a merge may lie. The editor, the op
+// replay and the server's renderers read them here, since a floating image stored in pixels lands over other cells
+// where two readers differ.
 
 import { isRecord } from '../core/guards';
-import type { Sheet } from './types';
+import type { MergeCell, Sheet } from './types';
 
 // In CSS pixels, for a row or column with no stored size on a sheet with no default of its own, which only an import
 // sets.
@@ -103,6 +104,23 @@ export function sheetFitsGrid({ row = 0, column = 0, celldata }: Record<string, 
         columns = Math.max(columns, c + 1);
     }
     return rows * columns <= MAX_GRID_SLOTS;
+}
+
+// Whether every merge of a sheet's config lies on whole lines of the grid. A row or column op walks each merge line by
+// line, so one stored off the grid would freeze every reader at the next.
+export function mergesOnGrid(merges: unknown): boolean {
+    return merges === undefined || (isRecord(merges) && Object.values(merges).every(isMerge));
+}
+
+export function isMerge(value: unknown): value is MergeCell {
+    if (!isRecord(value)) return false;
+    return (
+        spans(value['r'], value['rs'], REFERENCE_ROW_COUNT) && spans(value['c'], value['cs'], REFERENCE_COLUMN_COUNT)
+    );
+}
+
+function spans(start: unknown, size: unknown, count: number): boolean {
+    return isCount(start, count - 1) && isCount(size, count) && size >= 1 && start + size <= count;
 }
 
 function isCount(value: unknown, max: number): value is number {
