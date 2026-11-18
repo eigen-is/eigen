@@ -1,6 +1,7 @@
 import { FUNCTIONS } from '../../functions/library';
 import type { FormulaNode } from '../../text';
-import { intersect, isLegacy, parseXlsx, printA1, printXlsx, xlsxTree } from '../../text';
+import { intersect, parseXlsx, printA1, printXlsx } from '../../text';
+import { isLegacy, xlsxTree } from '../../text/xlsx';
 import { at, dice, findSheet, sheetName } from './support';
 
 // A formula as a file holds it, read at a cell.

@@ -2,14 +2,13 @@
 // boxes that clip, turn or underlay its content. The sheet renderer calls these for each cell, and the export interns
 // the styles into one stylesheet where the preview writes them inline.
 
-import type { Literal } from '@workspace/formula';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { escapeHtml } from '@workspace/lib/html';
 import type { CellBorderSides } from '@workspace/lib/sheets';
 import { borderSidesToCss, cellFontName, cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import type { CellFormatStyle, DataBar } from '@workspace/sheet/engine';
+import type { CellFormatStyle, DataBar, Literal } from '@workspace/sheet/engine';
 import { horizontalAlign, wrapsText } from '@workspace/sheet/engine';
 import { cssColorToHex, isTransparentCssColor } from '../../document/colors';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from './cell-style';
@@ -89,7 +88,6 @@ export function buildCellStyle(
     // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
     // General, except what the td and the table body already say: left and middle.
     if (!rotated) {
-        // The td is left aligned already, so only a cell's own left is written.
         const ht = horizontalAlign(look, value);
         if (ht !== '1' || look.ht === 1) parts.push(`text-align:${HORIZONTAL_ALIGN[ht]}`);
         const valign = cellVerticalAlign(look);

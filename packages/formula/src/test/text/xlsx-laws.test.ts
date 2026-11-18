@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTIONS } from '../../functions/library';
 import type { FormulaNode } from '../../text';
-import { isLegacy, NodeKind, parseStored, parseXlsx, printStored, printXlsx, xlsxTree } from '../../text';
+import { NodeKind, parseStored, parseXlsx, printStored, printXlsx } from '../../text';
+import { isLegacy, xlsxTree } from '../../text/xlsx';
 import { dice, findSheet, sheetName, showsAsAnother } from './support';
 import { fileFormulas, intersected } from './xlsx-support';
 

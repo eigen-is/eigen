@@ -122,7 +122,7 @@ function drawingIn(
     lost: (code: CountedWarningCode) => void,
 ) {
     const book = bookOf(workbookOf(...specs));
-    return drawingOf(book.sheets()[0], number, book, pictures, lost);
+    return drawingOf(book.sheets()[0], number, book, (id) => book.sheet(id)?.fields.name, pictures, lost);
 }
 
 // The geometry above as SpreadsheetML, which X1's worksheet writes.

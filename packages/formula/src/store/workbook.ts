@@ -6,7 +6,7 @@
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
-import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
+import { GRID_COLUMNS, GRID_ROWS, isLine } from '../text/a1';
 import { ShapeTable } from '../text/shapes';
 import { sheetNameKey } from '../text/sheet-name';
 import type { FormulaError } from '../values/errors';
@@ -76,10 +76,6 @@ export function admitRows(rows: readonly number[]): void {
         }
         free = last + 1;
     }
-}
-
-export function isLine(line: number, lines: number): boolean {
-    return Number.isInteger(line) && line >= 0 && line < lines;
 }
 
 // The code of the first error only a file knows: their codes go on where the engine's own list ends.

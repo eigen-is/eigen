@@ -14,6 +14,8 @@ import { serializeFill } from '@workspace/lib/vector';
 import { toA1 } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
+import type { Axis } from '../../lib/export/sheets/cell-style';
+import { trackAt } from '../../lib/export/sheets/cell-style';
 import {
     MAX_EXPORT_CELLS,
     MAX_EXPORT_FLOATING,
@@ -24,8 +26,6 @@ import {
     sheetsHtmlDocument,
 } from '../../lib/export/sheets/render';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
-import type { Axis } from '../../lib/export/sheets/window';
-import { trackAt } from '../../lib/export/sheets/window';
 import { MAX_PDF_PAGE_PX } from '../../lib/export/weasyprint';
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 import { cpuClock } from '../cpu-time';

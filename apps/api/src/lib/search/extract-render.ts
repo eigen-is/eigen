@@ -5,7 +5,6 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { chartSearchText, readChartSpec } from '@workspace/lib/charts';
-import { isRecord } from '@workspace/lib/guards';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ElementKindRegistry, VectorElement } from '@workspace/lib/vector';
 import type { Book } from '@workspace/sheet/engine';
@@ -70,12 +69,10 @@ function collectProseMirrorText(
     return out.parts.join(' ');
 }
 
-// The rows a sheet's cells are read in at a time, row by row as the index has always read them, so a capped extract
-// stops early.
+// The rows a sheet's cells are read in at a time, so a capped extract stops early.
 const SHEET_ROW_BLOCK = 1024;
 
-// A sheet's cells, then its charts' titles and series names. A peer can store anything under a chart's id, so an entry
-// that is no object is no chart.
+// A sheet's cells in reading order, then its charts' titles and series names.
 function collectSheetsText(book: Book, cap: number): string {
     const out: CappedText = { parts: [], bytes: 0 };
     for (const sheet of book.sheets()) {
@@ -89,7 +86,6 @@ function collectSheetsText(book: Book, cap: number): string {
             }
         }
         for (const chart of sheet.records('chart').values()) {
-            if (!isRecord(chart)) continue;
             const text = chartSearchText(readChartSpec(chart).spec);
             if (text !== '' && !appendCapped(out, text, cap)) return out.parts.join(' ');
         }
@@ -133,10 +129,13 @@ export async function extractCollabText(
             return { text, warnings: [] };
         }
         case 'eigensheets': {
-            const { readSheetsFromDoc, sheetsBook } = await import('../document/sheets');
+            const [{ readSheetsFromDoc }, { bookOf }] = await Promise.all([
+                import('../document/sheets'),
+                import('@workspace/sheet/engine'),
+            ]);
             const sheets = readSheetsFromDoc(doc, { recalc: false }).sheets;
             try {
-                return { text: collectSheetsText(sheetsBook(sheets).book, CONTENT_INDEX_MAX_BYTES), warnings: [] };
+                return { text: collectSheetsText(bookOf(sheets), CONTENT_INDEX_MAX_BYTES), warnings: [] };
             } catch (error) {
                 // A book past a limit is too large to index, which indexes it as nothing instead of failing every drain.
                 throw error instanceof Refusal ? new ApiError(413, error.message) : error;

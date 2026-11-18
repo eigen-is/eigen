@@ -5,8 +5,12 @@
 
 import { escapeHtml } from '@workspace/lib/html';
 import type { CellBorderSides, FloatingRecordItem } from '@workspace/lib/sheets';
-import { mergeEdgeSides, SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
-import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
+import {
+    lookBorderSides,
+    mergeEdgeSides,
+    SHEET_DEFAULT_COL_WIDTH,
+    SHEET_DEFAULT_FONT_SIZE,
+} from '@workspace/lib/sheets';
 import { intersect } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import type { Book, ComputeMap, Sheet } from '@workspace/sheet/engine';
@@ -97,7 +101,7 @@ export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls):
     const windowed = windowedSheet(shown[0], () => PREVIEW_SHEET_BUDGET);
     if (!windowed) return { html: '', truncated: true };
     const { range, offset, budgetEnd } = windowed;
-    const [firstRow, , firstCol] = range ?? [0, 0, 0, 0];
+    const [firstRow, firstCol] = range ?? [0, 0];
     const clip = {
         width: windowed.width(firstCol, budgetEnd.col),
         height: windowed.height(firstRow, budgetEnd.row),
@@ -225,7 +229,7 @@ function floatingExtent(floating: FloatingObject[], offset: { left: number; top:
 // The sheet's table and overlay, for the caller to wrap in its .sheet div. With `styles` it is the export, with
 // interned classes, and without it the preview, inline-styled, whose `clip` box also clips the overlay.
 function renderSheet(
-    { sheet, rows, cols, range, merges, offset, floating, height, width: widthOf }: WindowedSheet,
+    { sheet, rows, cols, range: window, merges, offset, floating, height, width: widthOf }: WindowedSheet,
     { book, formulaRule }: SheetsBook,
     { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: StyleRegistry; mediaUrls: MediaUrls },
 ): { html: string; size: ContentSize } {
@@ -233,11 +237,10 @@ function renderSheet(
     const showGrid = sheet.fields.grid !== 0;
     const extent = floatingExtent(floating, offset);
     const overlay = { floating, extent, styles, mediaUrls, book };
-    if (!range) {
+    if (!window) {
         // An image or chart on an otherwise blank sheet is all there is to render.
         return { html: withFloatingOverlay('', 0, offset, clip, overlay), size: extent };
     }
-    const window: Rect = [range[0], range[2], range[1], range[3]];
 
     // Each merge is one td on its first rendered cell, spanning the rendered tracks it covers, so a hidden track inside
     // it adds no span and the table matches its colgroup.
@@ -257,7 +260,7 @@ function renderSheet(
         for (let i = r0; i <= r1; i++) mergeAt.fill(k, i * width + c0, i * width + c1 + 1);
         let folded: CellBorderSides | undefined;
         for (const span of sheet.lookSpans(intersect(merges[k], window) ?? window)) {
-            const sides = sidesOf(span.look);
+            const sides = lookBorderSides(span.look);
             if (!sides) continue;
             for (const [r, c] of [
                 [span.r0, span.c0],
@@ -275,11 +278,9 @@ function renderSheet(
     // A rule may name the whole grid, so a formula rule runs only in the window, the one part drawn.
     const cfMap: ComputeMap | null =
         sheet.records('conditionalFormat').size > 0
-            ? evaluateConditionalFormat(sheet, {
-                  evaluate: formulaRule(sheet.id),
-                  within: [range[0], range[2], range[1], range[3]],
-              })
+            ? evaluateConditionalFormat(sheet, { evaluate: formulaRule(sheet.id), within: window })
             : null;
+    const links = new Map(sheet.links(window).map(({ row, column, link }) => [`${row}_${column}`, link] as const));
 
     const colTags: string[] = [];
     let tableWidth = 0;
@@ -312,7 +313,7 @@ function renderSheet(
 
             const cellHeight = span ? heights.slice(i, i + span.rs).reduce((sum, rowHeight) => sum + rowHeight) : h;
             const clipped = canPassRows(cell, cellHeight);
-            const borders = k >= 0 ? mergeSides[k] : sidesOf(cell.look);
+            const borders = k >= 0 ? mergeSides[k] : lookBorderSides(cell.look);
             const cellStyle = buildCellStyle(cell, borders, showGrid, cfStyle, forStylesheet, clipped);
             if (forStylesheet) {
                 // The shared td{} rule holds the base declarations, so an unstyled cell needs no class.
@@ -323,7 +324,7 @@ function renderSheet(
 
             // A web link passes the editor's scheme gate. A link into the workbook means nothing in a standalone
             // document, so it stays plain text. An empty cell's link shows nothing to click.
-            const link = cell.value === null ? undefined : sheet.content(r, c)?.link;
+            const link = cell.value === null ? undefined : links.get(`${r}_${c}`);
             const href = link?.type === 'webpage' ? resolveWebLink(link.address) : null;
             let display = escapeHtml(sheet.text(r, c));
             if (href != null) {
@@ -355,12 +356,6 @@ function renderSheet(
     const table = `<table ${styleAttr(styles, tableStyle)}>${colgroup}<tbody>${rowTags.join('')}</tbody></table>`;
     const html = withFloatingOverlay(table, tableWidth, offset, clip, overlay);
     return { html, size: { width: Math.max(tableWidth, extent.width), height: Math.max(tableHeight, extent.height) } };
-}
-
-// A look's border sides, or undefined for none.
-function sidesOf({ bdt, bdb, bdl, bdr, bdd }: Readonly<CellAttrs>): CellBorderSides | undefined {
-    if (!bdt && !bdb && !bdl && !bdr && !bdd) return undefined;
-    return { t: bdt, b: bdb, l: bdl, r: bdr, s: bdd };
 }
 
 // The position of the first track in `tracks`, ascending, at or after `track`: tracks.length when there is none.

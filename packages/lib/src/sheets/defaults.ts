@@ -3,6 +3,7 @@
 // replay and the server's renderers read them here, since a floating image stored in pixels lands over other cells
 // where two readers differ.
 
+import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { isRecord } from '../core/guards';
 import type { MergeCell, Sheet } from './types';
 
@@ -61,8 +62,8 @@ export const SHEET_COLUMN_HEADER_HEIGHT = 20;
 export const SHEET_DEFAULT_FONT_SIZE = 10; // points
 
 // Excel's grid (A1:XFD1048576): imported workbooks carry refs this far out, past the sheet's own insert limits.
-export const REFERENCE_ROW_COUNT = 1048576;
-export const REFERENCE_COLUMN_COUNT = 16384;
+export const REFERENCE_ROW_COUNT = GRID_ROWS;
+export const REFERENCE_COLUMN_COUNT = GRID_COLUMNS;
 
 // The most slots one sheet's matrix holds, its rows by its columns. Every reader builds the matrix whole, and recalc
 // builds each row at least a default grid wide, so the xlsx reader charges a file's sheets against it together.

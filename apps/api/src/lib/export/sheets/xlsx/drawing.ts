@@ -23,26 +23,25 @@ import { partRelationships, relationshipsXml, relsPathOf } from '../../../ooxml/
 import { DRAWING_CONTENT_TYPE } from '../../../ooxml/spreadsheetml';
 import type { OfficeImages } from '../../export-image';
 import { addOfficeChart, officeCharts } from '../../office-chart';
-import type { Axis } from '../window';
-import { trackAt } from '../window';
+import { axisOf, trackAt } from '../cell-style';
 
 // A sheet's floating charts and pictures as its drawing part: the path its <drawing> relationship targets, and the parts
 // the drawing adds to the package (itself, its relationships and its charts).
 type SheetDrawing = { path: string; parts: PackagePart[] };
 
 // Each chart and picture is a two-cell anchor over the cells its box covers, in paint order, so the import lands it on
-// the same pixels. A chart's ranges name the workbook's sheets by the names they are written under, and `number` names
-// the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written upright. A picture keeps its
+// the same pixels. A chart's ranges name the workbook's sheets by `sheetName`, the names they are written under, and
+// `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written upright. A picture keeps its
 // turn. A picture whose media the transform has no raster for is left out and counted. Undefined when the sheet floats
 // nothing.
 export function drawingOf(
     sheet: Sheet,
     number: number,
     book: Book,
+    sheetName: (id: string) => string | undefined,
     pictures: OfficeImages,
     lost: Lost,
 ): SheetDrawing | undefined {
-    const ranges = (sheetId: string) => book.sheet(sheetId)?.fields.name;
     const anchors: string[] = [];
     const { relationships, relate } = partRelationships();
     const charts = officeCharts('xl', `chart${number}_`);
@@ -70,7 +69,7 @@ export function drawingOf(
             charts,
             spec,
             {
-                ranges,
+                ranges: sheetName,
                 cache: typeof data === 'object' ? data : undefined,
                 look: readChartLook(chart),
                 frame: { width: placed.width, height: placed.height, emuPerPx: EMU_PER_PX },
@@ -104,19 +103,15 @@ function placedBox(object: FloatingRecordItem['object']): Placed {
 
 // Moves with its cells and keeps its size, as Eigen's floating objects do.
 function anchorXml(sheet: Sheet, { x, y, width, height }: Placed, content: string): string {
-    const columns = gridAxis(sheet.lines('columns'), sheetDefaultColWidth(sheet.fields));
-    const rows = gridAxis(sheet.lines('rows'), sheetDefaultRowHeight(sheet.fields));
+    // Excel lays out each line at its stored size.
+    const columns = axisOf(sheet.lines('columns'), sheetDefaultColWidth(sheet.fields), (size) => size);
+    const rows = axisOf(sheet.lines('rows'), sheetDefaultRowHeight(sheet.fields), (size) => size);
     const corner = (tag: string, left: number, top: number) => {
         const column = trackAt(columns, left, REFERENCE_COLUMN_COUNT - 1);
         const row = trackAt(rows, top, REFERENCE_ROW_COUNT - 1);
         return `<xdr:${tag}><xdr:col>${column.index}</xdr:col><xdr:colOff>${pxToEmu(left - column.start)}</xdr:colOff><xdr:row>${row.index}</xdr:row><xdr:rowOff>${pxToEmu(top - row.start)}</xdr:rowOff></xdr:${tag}>`;
     };
     return `<xdr:twoCellAnchor editAs="oneCell">${corner('from', x, y)}${corner('to', x + width, y + height)}${content}<xdr:clientData/></xdr:twoCellAnchor>`;
-}
-
-// An axis as Excel lays it out, each line its stored size, past the grid's end the last line.
-function gridAxis(runs: Axis['runs'], fallback: number): Axis {
-    return { runs, fallback, length: ({ hidden, size }) => (hidden ? 0 : (size ?? fallback)) };
 }
 
 function chartFrameXml(id: number, rId: string): string {

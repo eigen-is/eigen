@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2385 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2382 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -692,7 +692,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (471)
+## Types (470)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -781,7 +781,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Sheet` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetChart` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetConfig` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `SheetFloatingItem` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `SheetFloatingKind` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `SheetFloatingObject` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetImage` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -1168,7 +1167,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1253)
+## Utilities & constants (1251)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1200,7 +1199,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `GRID_ROWS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `hostClasses` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `intersect` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
-| `isLegacy` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
+| `isLine` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `LAST_SERIAL` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `mapIndex` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `mapSpan` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -1232,7 +1231,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `transformLines` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `transformMove` | `@workspace/formula/text` | packages/formula/src/edit/move.ts |
 | `typedText` | `@workspace/formula/text` | packages/formula/src/text/typed.ts |
-| `xlsxTree` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `handleAdminSSEvent` | `@workspace/lib/admin` | packages/lib/src/core/admin/sse-handlers.ts |
 | `api` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `API_HOST` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1828,7 +1826,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BORDER_LOOK_KEYS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_SIDE_CSS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_STYLES` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
-| `borderInfoExtent` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `borderSidesToCss` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `cellFontName` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
 | `cellFontSize` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |

@@ -4,7 +4,7 @@
 // change, and the server's readers build theirs through it.
 // A peer's op or a stored snapshot can hold what no writer of ours does: what a book cannot hold is dropped here, once.
 
-import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, isLine, sheetFinder, storedText } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
 import { BORDER_LOOK_KEYS, freezesColumns, freezesRows, isMerge, parseCellKey } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
@@ -286,11 +286,6 @@ function runStyleOf(style: Cell | InlineStringSegment): Omit<Run, 'v'> {
 
 function rectOf({ row, column }: SingleRange): Rect {
     return [row[0], column[0], row[1], column[1]];
-}
-
-// A whole line of a grid of `count` lines. A peer or a stored snapshot can hold any number or text where a line goes.
-function isLine(line: unknown, count: number): line is number {
-    return typeof line === 'number' && Number.isInteger(line) && line >= 0 && line < count;
 }
 
 function isSize(size: unknown): size is number {

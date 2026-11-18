@@ -6,7 +6,7 @@ export { transformMove } from './edit/move';
 export { bindSheet } from './edit/sheets';
 export type { LineEdit } from './edit/transform';
 export { hostClasses, transformLines } from './edit/transform';
-export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, rangeToA1, toA1 } from './text/a1';
+export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, isLine, rangeToA1, toA1 } from './text/a1';
 export { ERROR_LITERALS, Token } from './text/lexer';
 export {
     MAX_ARGUMENTS,
@@ -24,5 +24,5 @@ export { tokens } from './text/tokens';
 export type { FormulaNode } from './text/tree';
 export { NodeKind, RefFlag, RefKind, SheetKind } from './text/tree';
 export { storedText, typedText } from './text/typed';
-export { foreignAsFiled, intersect, isLegacy, parseXlsx, xlsxTree } from './text/xlsx';
+export { foreignAsFiled, intersect, parseXlsx } from './text/xlsx';
 export { LAST_SERIAL } from './values/dates';

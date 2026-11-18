@@ -142,7 +142,7 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
             relationships.push({ type: `${R_NS}/hyperlink`, target: uriReference(target), external: true });
             items.push(`<hyperlink ref="${ref}" r:id="rId${relationships.length}"/>`);
         } else {
-            const shown = sheet.display(r, c);
+            const shown = sheet.text(r, c);
             items.push(
                 `<hyperlink ref="${ref}" location="${escapeXml(location ?? '')}" display="${escapeXml(shown || address)}"/>`,
             );

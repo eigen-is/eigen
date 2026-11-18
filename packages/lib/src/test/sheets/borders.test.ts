@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import {
     BORDER_LOOK_KEYS,
     BORDER_STYLES,
-    borderInfoExtent,
     borderSidesToCss,
     cloneSides,
     forEachInRect,
@@ -105,37 +104,6 @@ describe('borderSidesToCss', () => {
         expect(borderSidesToCss({ t: { style: 1, color: 'x' } }, (c) => `[${c}]`)).toEqual([
             'border-top:1px solid [x]',
         ]);
-    });
-});
-
-describe('borderInfoExtent', () => {
-    test('bounds the raw keys', () => {
-        expect(borderInfoExtent({ '2_3': { l: SIDE }, '5_1': { b: SIDE } })).toEqual({
-            minRow: 2,
-            minCol: 1,
-            maxRow: 5,
-            maxCol: 3,
-        });
-    });
-
-    // A lookup builds the key from the cell, so a key that isn't the cell's own spelling borders nothing.
-    test('a key no lookup finds sizes nothing', () => {
-        const borderInfo = { '1e3_0': { l: SIDE }, '-1_0': { l: SIDE }, '2_03': { l: SIDE }, '1.5_1': { l: SIDE } };
-        expect(borderInfoExtent({ ...borderInfo, NaN_0: { l: SIDE }, '2_3': { b: SIDE } })).toEqual({
-            minRow: 2,
-            minCol: 3,
-            maxRow: 2,
-            maxCol: 3,
-        });
-    });
-
-    test('empty map is an inverted box that merges as a no-op', () => {
-        expect(borderInfoExtent({})).toEqual({
-            minRow: Number.MAX_SAFE_INTEGER,
-            minCol: Number.MAX_SAFE_INTEGER,
-            maxRow: -1,
-            maxCol: -1,
-        });
     });
 });
 
