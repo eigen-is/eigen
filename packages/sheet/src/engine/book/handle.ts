@@ -1,5 +1,5 @@
 // The one way to read a workbook: what a cell holds and shows, the look it wears, its lines, merges and records,
-// sheet by sheet in tab order. A reader takes a book from `cellsOf` and reads through it, never through the workbook's
+// sheet by sheet in tab order. A reader takes a book from `bookOf` and reads through it, never through the workbook's
 // parts. A read hands out what the parts hold, such as the interned look or a stored record, and builds only what it
 // returns, so a screen of reads stays cheap.
 
