@@ -1,7 +1,7 @@
 // A workbook's Yjs doc, read and written on the server. The transform process reads it as Sheet[], replaying the
-// pending ops over the snapshot as a browser does, and the HTML export, the preview and the search extract read those
-// sheets as one book. It also folds the head of the ops into a new snapshot when the document closes, and builds the
-// addSheet ops an Import… as new tabs pushes.
+// pending ops over the snapshot as a browser does, and readers such as the HTML export, the preview and the search
+// extract read those sheets as one book. It also folds the head of the ops into a new snapshot when the document
+// closes, and builds the addSheet ops an Import… as new tabs pushes.
 
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
