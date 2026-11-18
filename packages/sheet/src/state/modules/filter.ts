@@ -13,7 +13,7 @@ import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { FilterCondition, FilterConditionName, FilterOptions, Selection } from '../types';
 import { rgbToHex } from '../utils';
-import { textAt } from './cell';
+import { scalarText } from './cell';
 import { checkCF, getComputeMap } from './condition-format';
 import { normalizeSelection } from './selection';
 import { sortDataRange } from './sort';
@@ -131,7 +131,7 @@ export function createFilter(ctx: Context) {
         const columns = ctx.visibledatacolumn.length;
 
         for (let c = 0; c < columns; c += 1) {
-            if (!isRealNull(textAt(bookSheet, curR, c))) {
+            if (!isRealNull(scalarText(bookSheet, curR, c))) {
                 startCol ??= c;
             } else if (startCol != null) {
                 endCol = c - 1;
@@ -258,7 +258,7 @@ export function buildFilterConditionMatcher(
     }
 
     return (sheet, r, c) => {
-        const raw = textAt(sheet, r, c);
+        const raw = scalarText(sheet, r, c);
         const blank = isRealNull(raw);
         const display = blank ? '' : sheet.display(r, c).toLowerCase();
 
@@ -419,7 +419,7 @@ export function getFilterColumnValues(ctx: Context, col: number, startRow: numbe
                 datesUncheck.push(dateStr);
             }
         } else {
-            const blank = isRealNull(textAt(sheet, r, col));
+            const blank = isRealNull(scalarText(sheet, r, col));
             const v = blank ? null : sheet.scalar(r, col);
             const m = blank ? null : sheet.display(r, col);
 
@@ -495,7 +495,7 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
         } else {
             bgMap.set(bg, { color: bg, checked: !isRowHidden, rows: [r] });
         }
-        if (!isRealNull(textAt(sheet, r, col))) {
+        if (!isRealNull(scalarText(sheet, r, col))) {
             const fcData = fcMap.get(fc);
             if (fcData != null) {
                 fcData.rows.push(r);

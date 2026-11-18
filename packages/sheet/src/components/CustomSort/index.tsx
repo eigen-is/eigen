@@ -13,7 +13,7 @@ import { WorkbookContext } from '../../context';
 import { toA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { Selection } from '../../state';
-import { clipToUsedExtent, sortRange, textAt } from '../../state';
+import { clipToUsedExtent, scalarText, sortRange } from '../../state';
 
 // `selection` is the one range selected as the dialog opened, which the sort sorts.
 export function CustomSort({ selection }: { selection: Selection }) {
@@ -37,7 +37,7 @@ export function CustomSort({ selection }: { selection: Selection }) {
     for (let c = columnStart; c <= columnEnd; c += 1) {
         const letter = columnIndexToLabel(c);
         // A format that shows nothing, such as ;;;, leaves the header its value.
-        const header = sheet && (sheet.display(rowStart, c) || textAt(sheet, rowStart, c));
+        const header = sheet && (sheet.display(rowStart, c) || scalarText(sheet, rowStart, c));
         let label = letter;
         if (hasHeaderRow) label = header || `Column ${letter}`;
         columns.push({ offset: c - columnStart, label });

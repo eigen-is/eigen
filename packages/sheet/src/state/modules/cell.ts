@@ -194,7 +194,7 @@ export function getRealCellValue(r: number, c: number, data: CellMatrix) {
 }
 
 // A cell's value as text, an error as its own text and an empty cell as empty.
-export function textAt(sheet: Sheet, r: number, c: number): string {
+export function scalarText(sheet: Sheet, r: number, c: number): string {
     return String(sheet.scalar(r, c) ?? '');
 }
 
@@ -599,6 +599,12 @@ function getFontStyleByCell(look: Readonly<CellAttrs>, checksCF: CellFormatStyle
     if (cl) style.textDecoration = 'line-through';
     if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;
     return style;
+}
+
+// The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.
+export function editedCellLook(ctx: Context): Readonly<CellAttrs> | undefined {
+    const [r, c] = ctx.editingCellPosition;
+    return ctx.editingCellPosition.length > 0 ? ctx.book.sheet(ctx.currentSheetId)?.look(r, c) : undefined;
 }
 
 // A cell's CSS on the current sheet: its conditional format over its look. A cell that holds nothing and wears the plain

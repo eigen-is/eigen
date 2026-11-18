@@ -11,7 +11,7 @@ import { cellValue, dropRuns } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
-import { mergeBorder, textAt } from './cell';
+import { mergeBorder, scalarText } from './cell';
 import { getcellrange } from './formula-exec';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
 import { recomputeCells } from './refresh';
@@ -103,7 +103,7 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
             r,
             c,
             rc: `${r}_${c}`,
-            originText: textAt(sheet, r, c),
+            originText: scalarText(sheet, r, c),
             originType: link?.type ?? 'webpage',
             originAddress: link?.address ?? '',
             position: cellRectAt(ctx, d, r, c),

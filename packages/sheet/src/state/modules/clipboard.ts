@@ -19,7 +19,7 @@ import { numberText } from '../../engine/format';
 import type { Context } from '../context';
 import { styleObjectToCss } from '../utils';
 import { carriedLines } from './carry';
-import { getStyleByCell, textAt } from './cell';
+import { getStyleByCell, scalarText } from './cell';
 import { getComputeMap } from './condition-format';
 import { hexColor } from './inline-string';
 
@@ -98,10 +98,10 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
             }
             const span = merge ? `rowspan="${merge[2] - merge[0] + 1}" colspan="${merge[3] - merge[1] + 1}"` : '';
 
-            const shown = copiedCellText(sheet, r, c);
-            textRow.push(shown);
+            const cellText = copiedCellText(sheet, r, c);
+            textRow.push(cellText);
             // The style lands inside an attribute, which the HTML parser decodes before CSS sees it.
-            body += `<td ${span} style="${escapeHtml(style)}">${escapeHtml(shown)}</td>`;
+            body += `<td ${span} style="${escapeHtml(style)}">${escapeHtml(cellText)}</td>`;
         }
 
         body += '</tr>';
@@ -138,7 +138,7 @@ function copiedCellText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     if (value === null) return '';
     const fa = sheet.look(r, c).fa ?? 'General';
-    if (/^(w|W)((0?)|(0\.0+))$/.test(fa)) return textAt(sheet, r, c);
+    if (/^(w|W)((0?)|(0\.0+))$/.test(fa)) return scalarText(sheet, r, c);
     // General cuts a number to 11 characters; the clipboard carries Excel's 15 significant digits instead.
     if (typeof value === 'number' && fa === 'General') return numberText(value);
     return sheet.display(r, c);

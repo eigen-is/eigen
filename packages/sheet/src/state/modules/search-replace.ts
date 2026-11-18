@@ -9,15 +9,15 @@ import { valueShowEs } from '../../engine/format';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { FormulaCell, SearchHighlight, SearchResult } from '../types';
-import { setCellValue as setCellValueInternal, textAt } from './cell';
+import { scalarText, setCellValue as setCellValueInternal } from './cell';
 import { execFunctionGroup } from './formula-exec';
 import { normalizeSelection } from './selection';
 import { changeSheet } from './sheet';
 
 function cellText(r: number, c: number, flowdata: NonNullable<ReturnType<typeof getFlowdata>>): string {
-    const shown = valueShowEs(r, c, flowdata);
-    if (shown == null || shown === '') return '';
-    return String(shown);
+    const display = valueShowEs(r, c, flowdata);
+    if (display == null || display === '') return '';
+    return String(display);
 }
 
 function matches(value: string, regex: RegExp): boolean {
@@ -37,11 +37,11 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
         const found: SearchResult[] = [];
         for (const { r, c } of sheet.values()) {
             const value = sheet.value(r, c);
-            const shown = sheet.display(r, c);
+            const display = sheet.display(r, c);
             const typed =
                 typeof value === 'boolean' ||
-                (typeof value === 'number' && (sheet.date(r, c) !== null || shown.includes('%')));
-            const text = typed ? shown : textAt(sheet, r, c);
+                (typeof value === 'number' && (sheet.date(r, c) !== null || display.includes('%')));
+            const text = typed ? display : scalarText(sheet, r, c);
             if (text === '' || !matches(text, regex)) continue;
             found.push({
                 r,

@@ -16,7 +16,7 @@ import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { CellMatrix, CellRect, DataValidationDraft, DataValidationRule, Rect, SingleRange } from '../types';
 import { clipToUsedExtent, replaceHtml } from '../utils';
-import { getRangeByTxt, getRealCellValue, setCellValue, textAt } from './cell';
+import { getRangeByTxt, getRealCellValue, scalarText, setCellValue } from './cell';
 import { getcellrange } from './formula-exec';
 import { cellRectAt } from './location';
 import { jfrefreshgrid } from './refresh';
@@ -414,7 +414,7 @@ export function getValidationHint(ctx: Context, r: number, c: number): Validatio
     let kind: ValidationHint['kind'] | undefined;
     let text = '';
     // One card serves both, and a rejection wins because it is more urgent than the prompt.
-    if (!isRealNull(textAt(sheet, r, c)) && !sheetCellPassesRule(ctx, item, sheet, r, c, sheet.display(r, c))) {
+    if (!isRealNull(scalarText(sheet, r, c)) && !sheetCellPassesRule(ctx, item, sheet, r, c, sheet.display(r, c))) {
         kind = 'invalid';
         text = describeValidationRule(item, 'invalid');
     } else if (item.hintShow) {

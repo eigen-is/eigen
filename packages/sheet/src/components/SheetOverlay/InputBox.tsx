@@ -13,6 +13,7 @@ import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
     caretTakesRange,
+    editedCellLook,
     forgetEditorSelection,
     getStyleByCell,
     handleBold,
@@ -85,11 +86,7 @@ export const InputBox: React.FC = () => {
 
     // Text typed where a format left a pending style, or over a styled selection, is inserted in its style,
     // so the browser's own insert is replaced by one that goes through the same input event.
-    const [editingRow, editingColumn] = context.editingCellPosition;
-    const editingLook =
-        context.editingCellPosition.length > 0
-            ? context.book.sheet(context.currentSheetId)?.look(editingRow, editingColumn)
-            : undefined;
+    const editingLook = editedCellLook(context);
     useEffect(() => {
         const input = inputRef.current;
         if (!input) return;
