@@ -4,9 +4,10 @@
 // Which rule covers a cell is the rule store's to say (validationAt).
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { cloneDeep } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
-import { booleanDisplay, cellDisplay, cellValue } from '../../engine/format';
+import { booleanDisplay, cellDisplay, cellValue, verticalAlign } from '../../engine/format';
 import { iscelldata, matrixWidth } from '../../engine/formula-utils';
 import { dateToSerial } from '../../engine/parser/helper/number';
 import type { Cell } from '../../engine/types';
@@ -109,7 +110,7 @@ export function validateCellData(ctx: Context, item: DataValidationRule, value: 
 
 // A cell against its rule. A list holds the text its source cells show, so a list rule reads what the cell shows.
 // Any other rule reads the value, which a number format doesn't change.
-export function cellPassesRule(ctx: Context, rule: DataValidationRule, cell: Cell | null | undefined) {
+function cellPassesRule(ctx: Context, rule: DataValidationRule, cell: Cell | null | undefined) {
     return validateCellData(ctx, rule, rule.type === 'dropdown' ? cellDisplay(cell) : cellValue(cell));
 }
 
@@ -181,27 +182,21 @@ export function isCheckboxChecked(item: DataValidationRule, cellValue: CellValue
     return String(cellValue).toUpperCase() === item.value1.toUpperCase();
 }
 
-// A tick box sits where the cell's own alignment puts it, and in the center without one or with one that is no code of
-// the three, as in Google Sheets.
-export function checkboxAlign(style: { ht?: number } | null | undefined): number {
-    const ht = style?.ht;
-    return ht === 1 || ht === 2 ? ht : 0;
-}
-
-// The alignments are the cell's codes: horizontally 0 is center, 1 left and 2 right, vertically 0 is middle, 1 top and
-// 2 bottom. An empty cell's vertical alignment is NaN, which falls to the middle, as in the painter.
-export function checkboxRect(box: Rect, horizonAlign: number, verticalAlign: number): CellGlyphRect {
-    let x = box.left + CHECKBOX_PADDING;
-    if (horizonAlign === 0) {
-        x = box.left + (box.width - CHECKBOX_SIZE) / 2;
-    } else if (horizonAlign === 2) {
+// A tick box sits where the cell's own alignment puts it, and in the center without one, as in Google Sheets: General
+// alignment does not move it.
+export function checkboxRect(box: Rect, look: Readonly<CellAttrs>): CellGlyphRect {
+    let x = box.left + (box.width - CHECKBOX_SIZE) / 2;
+    if (look.ht === 1) {
+        x = box.left + CHECKBOX_PADDING;
+    } else if (look.ht === 2) {
         x = box.left + box.width - CHECKBOX_PADDING - CHECKBOX_SIZE;
     }
 
     let y = box.top + (box.height - CHECKBOX_SIZE) / 2;
-    if (verticalAlign === 1) {
+    const vertical = verticalAlign(look);
+    if (vertical === '1') {
         y = box.top + CHECKBOX_PADDING;
-    } else if (verticalAlign === 2) {
+    } else if (vertical === '2') {
         y = box.top + box.height - CHECKBOX_PADDING - CHECKBOX_SIZE;
     }
 
@@ -235,7 +230,7 @@ export function isCheckboxClick(ctx: Context, r: number, c: number, box: Rect, x
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !sheetCellPassesRule(ctx, rule, sheet, r, c, sheet.display(r, c))) return false;
     const look = sheet.look(r, c);
-    const rect = checkboxRect(box, checkboxAlign(look), look.vt ?? 0);
+    const rect = checkboxRect(box, look);
     return x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size;
 }
 

@@ -13,7 +13,7 @@ import { describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { Context } from '../../../state/context';
 import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
-import { cellTextBox, checkboxAlign, checkboxRect } from '../../../state/modules/data-validation';
+import { cellTextBox, checkboxRect } from '../../../state/modules/data-validation';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
 import { contextFactory, loaded } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
@@ -45,9 +45,8 @@ function tickBoxContext(): Context {
 }
 
 // A2's painted tick box in sheet pixels, where a press is measured. A2 spans x 0..74, y 20..40, and the painter's
-// text box for it lies a pixel right of those edges and reaches a pixel lower. An unaligned box is centred, and the vt
-// an empty style yields is NaN, the painter's middle default.
-const PAINTED_BOX = checkboxRect(cellTextBox(1, 20, 75, 41), checkboxAlign(null), Number.NaN);
+// text box for it lies a pixel right of those edges and reaches a pixel lower. An unaligned box is centered.
+const PAINTED_BOX = checkboxRect(cellTextBox(1, 20, 75, 41), {});
 
 function quietCache(state: Partial<GlobalCache> = {}): GlobalCache {
     return {

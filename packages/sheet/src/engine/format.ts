@@ -25,6 +25,11 @@ export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Li
     return typeof value === 'boolean' || (typeof value === 'object' && value !== null) ? '0' : '1';
 }
 
+// A cell's vertical alignment code, 0 middle, 1 top and 2 bottom: its own, else the middle.
+export function verticalAlign(look: Readonly<Pick<CellAttrs, 'vt'>>): '0' | '1' | '2' {
+    return look.vt === 1 ? '1' : look.vt === 2 ? '2' : '0';
+}
+
 // A number as text, in a formula and on the clipboard: Excel's 15 significant digits, so 0.1+0.2 is "0.3", and
 // E notation past 15 digits (1.23456789012346E+15) and, where JavaScript writes it, below 1E-6.
 export function numberText(value: number): string {

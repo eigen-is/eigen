@@ -1,3 +1,6 @@
+// The old state's cell borders: a toolbar layout expanded into each cell's own sides, a clear, and the sides a paste,
+// fill or move carries onto other cells. Storage keeps every side a cell was given, so an unmerge shows them again.
+
 import type { BorderSide, BorderType, CellBorderSides, MergeCell } from '@workspace/lib/sheets';
 import { cloneSides, forEachInRect, mergeEdgeSides } from '@workspace/lib/sheets';
 import type { Context } from '../context';
@@ -6,10 +9,8 @@ import { getSheetIndex } from '../utils';
 
 type BorderSideKey = keyof CellBorderSides;
 
-// A cell's sides as every reader sees them: a merged constituent shows only the sides on the
-// merge's outer edge (storage stays raw so an unmerge shows them again), the diagonal is the
-// master's. Hidden rows and columns are kept — a carry must still move their borders; the
-// painter skips them itself.
+// The sides a carry moves, a merged cell's on the merge's outer edge only. Hidden rows and columns keep theirs, since a
+// carry still moves them.
 export function getBorderInfoCompute(
     ctx: Context,
     sheetId: string,

@@ -8,17 +8,17 @@ import { checkCF } from '../modules/condition-format';
 import type { CellGlyphRect } from '../modules/data-validation';
 import {
     cellTextBox,
-    checkboxAlign,
     checkboxRect,
     dropdownChevronRect,
     isCheckboxChecked,
     sheetCellPassesRule,
 } from '../modules/data-validation';
+import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
 import type { Rect } from '../types';
+import { rgbToHex } from '../utils';
 import { cellOverflowRender, cellTextRender } from './cell-text';
-import { lookColor } from './colors';
 import { drawDataBar } from './data-bar';
 import { BORDER_FIX, HALF_PIXEL } from './geometry';
 import { overflowColIn } from './overflow';
@@ -47,7 +47,7 @@ export function nullCellRender(
     const rule = validationAt(r, c);
     const checksCF = checkCF(r, c, cfCompute);
 
-    renderCtx.fillStyle = (checksCF?.cellColor ?? lookColor(look.bg)) || '#FFFFFF';
+    renderCtx.fillStyle = (checksCF?.cellColor ?? rgbToHex(look.bg ?? '')) || '#FFFFFF';
 
     const cellsize = [
         startX + offsetLeft + BORDER_FIX[0],
@@ -65,7 +65,7 @@ export function nullCellRender(
         const box = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
         // An empty cell in a tick-box range shows an unchecked box, so the range reads as one column.
         if (rule.type === 'checkbox') {
-            drawTickBox(renderCtx, checkboxRect(box, checkboxAlign(look), Number(look.vt)), false);
+            drawTickBox(renderCtx, checkboxRect(box, look), false);
         } else if (rule.type === 'dropdown') {
             renderDropdownChevron(pass, look, box);
         }
@@ -120,7 +120,7 @@ export function cellRender(
 
     const checksCF = checkCF(r, c, cfCompute);
 
-    renderCtx.fillStyle = (checksCF?.cellColor ?? lookColor(look.bg)) || '#FFFFFF';
+    renderCtx.fillStyle = (checksCF?.cellColor ?? rgbToHex(look.bg ?? '')) || '#FFFFFF';
 
     const cellsize = [
         startX + offsetLeft + BORDER_FIX[0],
@@ -177,7 +177,7 @@ export function cellRender(
         renderCtx.beginPath();
         renderCtx.rect(box.left, box.top, box.width, box.height);
         renderCtx.clip();
-        const tickBox = checkboxRect(box, checkboxAlign(look), Number(look.vt));
+        const tickBox = checkboxRect(box, look);
         drawTickBox(renderCtx, tickBox, isCheckboxChecked(rule, display));
         renderCtx.restore();
     } else {
@@ -202,7 +202,7 @@ export function cellRender(
 
         const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight, space_width, space_height });
 
-        renderCtx.fillStyle = lookColor(look.fc) || '#000000';
+        renderCtx.fillStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
 
         if (checksCF?.textColor) {
             renderCtx.fillStyle = checksCF.textColor;
@@ -282,7 +282,7 @@ function renderDropdownChevron(pass: RenderPass, look: Readonly<CellAttrs>, box:
     renderCtx.save();
     renderCtx.globalAlpha = DROPDOWN_CHEVRON_ALPHA;
     // A cell without a text color of its own takes black, as its text would.
-    renderCtx.strokeStyle = lookColor(look.fc) || '#000000';
+    renderCtx.strokeStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
     renderCtx.lineWidth = 1.5;
     renderCtx.lineCap = 'round';
     renderCtx.lineJoin = 'round';

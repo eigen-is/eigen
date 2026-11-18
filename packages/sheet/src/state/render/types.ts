@@ -1,5 +1,5 @@
 // The types the canvas painter's passes share: the pass itself, which drawMain builds once per pane, the cells it
-// collects, and the map of text that spills into empty neighbours.
+// collects, and the map of text that spills into empty neighbors.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';

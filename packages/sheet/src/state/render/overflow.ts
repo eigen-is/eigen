@@ -1,4 +1,4 @@
-// Text-overflow geometry: which text cells spill across their empty neighbours, as in Google Sheets and Excel. The
+// Text-overflow geometry: which text cells spill across their empty neighbors, as in Google Sheets and Excel. The
 // painter works the spans out once a pass, row by row, and asks of a cell whether text from another covers it.
 
 import type { Sheet } from '../../engine/book/handle';

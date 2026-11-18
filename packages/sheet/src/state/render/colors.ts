@@ -4,8 +4,6 @@
 // most four freeze-region passes); the microtask flush makes a theme switch re-resolve on the next
 // redraw. A cell's own colors come from its look.
 
-import { parseRgb } from '@workspace/lib/constants/colors';
-
 export type CanvasColors = {
     gridLine: string;
     headerBackground: string;
@@ -40,9 +38,4 @@ export function canvasColors(canvas: HTMLCanvasElement): CanvasColors {
         });
     }
     return cached;
-}
-
-// A look's color as the painter draws it, an rgba() one as its hex.
-export function lookColor(color: string | undefined): string | undefined {
-    return color?.includes('rgba') ? (parseRgb(color)?.hex ?? color) : color;
 }

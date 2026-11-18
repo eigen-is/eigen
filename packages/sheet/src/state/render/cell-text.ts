@@ -7,9 +7,10 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { checkCF } from '../modules/condition-format';
 import { cellTextBox } from '../modules/data-validation';
+import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextInfo, CellTextParts } from '../modules/text';
 import { getCellTextInfo, getFontSet } from '../modules/text';
-import { lookColor } from './colors';
+import { rgbToHex } from '../utils';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
 
@@ -109,7 +110,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
 
     const checksCF = checkCF(r, c, cfCompute);
 
-    renderCtx.fillStyle = lookColor(parts.look.fc) || '#000000';
+    renderCtx.fillStyle = rgbToHex(parts.look.fc || DEFAULT_TEXT_COLOR);
 
     if (checksCF?.textColor) {
         renderCtx.fillStyle = checksCF.textColor;

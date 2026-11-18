@@ -515,7 +515,7 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
 
 // A color as six-digit hex, so one color written as rgb(), #rgb or #rrggbb lists once.
 function toHexColor(color: string) {
-    const hex = color.includes('rgb') ? rgbToHex(color) : color;
+    const hex = rgbToHex(color);
     return hex.length === 4 ? hex[0] + hex[1].repeat(2) + hex[2].repeat(2) + hex[3].repeat(2) : hex;
 }
 

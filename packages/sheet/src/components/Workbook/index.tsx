@@ -264,7 +264,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const handleUndo = useCallback(() => stepHistory('undo'), [stepHistory]);
         const handleRedo = useCallback(() => stepHistory('redo'), [stepHistory]);
 
-        // A changed right opens or closes the grid's controls, and a card's new colour repaints its corner mark.
+        // A changed right opens or closes the grid's controls, and a card's new color repaints its corner mark.
         // Both take a new context, which every reader and the painter follow.
         useEffect(() => {
             setContextWithProduce(
