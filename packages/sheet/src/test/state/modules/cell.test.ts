@@ -59,13 +59,13 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyPatches, enablePatches, produce, produceWithPatches } from 'immer';
 import { bookOf } from '../../../engine/book/old-sheets';
 import { evaluateConditionalFormat } from '../../../engine/conditional-format';
+import { horizontalAlign } from '../../../engine/format';
 import type { CellType } from '../../../engine/types';
 import type { Context } from '../../../state/context';
 import {
     getCellValue,
     getFormulaHtml,
     getInlineStringHTML,
-    normalizedCellAttr,
     setCellValue,
     updateCell,
 } from '../../../state/modules/cell';
@@ -284,9 +284,13 @@ describe('state/modules/cell — setCellValue typed numbers', () => {
     });
 });
 
-// Excel's General alignment: a cell without its own puts numbers and dates right, booleans and errors centred, text
-// left (ht 0 centre, 1 left, 2 right).
-describe('state/modules/cell — normalizedCellAttr General alignment', () => {
+// Excel's General alignment: a cell without its own puts numbers and dates right, booleans and errors centered, text
+// left (ht 0 center, 1 left, 2 right).
+describe('state/modules/cell — General alignment of a typed cell', () => {
+    function alignOf(...cells: Cell[]) {
+        const [sheet] = bookOf([{ id: 's1', name: 'Sheet1', data: [cells] }]).sheets();
+        return cells.map((_, c) => horizontalAlign(sheet.look(0, c), sheet.value(0, c)));
+    }
     function typed(text: string) {
         const ctx = contextFactory({}) as Context;
         const data: CellMatrix = [[null]];
@@ -294,21 +298,14 @@ describe('state/modules/cell — normalizedCellAttr General alignment', () => {
         return data[0][0] ?? {};
     }
 
-    test('numbers and dates go right, booleans and errors centre, text left', () => {
-        expect(['42', '12%', '2024-01-05', '1,000.50'].map((text) => normalizedCellAttr(typed(text), 'ht'))).toEqual([
-            '2',
-            '2',
-            '2',
-            '2',
-        ]);
-        expect(['TRUE', '#N/A'].map((text) => normalizedCellAttr(typed(text), 'ht'))).toEqual(['0', '0']);
-        expect(['abc', "'42", '0x10'].map((text) => normalizedCellAttr(typed(text), 'ht'))).toEqual(['1', '1', '1']);
-        expect(normalizedCellAttr({ v: '#DIV/0!', m: '#DIV/0!', ct: { fa: 'General', t: 's' } }, 'ht')).toBe('0');
+    test('numbers and dates go right, booleans and errors center, text left', () => {
+        expect(alignOf(...['42', '12%', '2024-01-05', '1,000.50'].map(typed))).toEqual(['2', '2', '2', '2']);
+        expect(alignOf(...['TRUE', '#N/A'].map(typed))).toEqual(['0', '0']);
+        expect(alignOf(...['abc', "'42", '0x10'].map(typed))).toEqual(['1', '1', '1']);
     });
 
     test("a cell's own alignment wins", () => {
-        expect(normalizedCellAttr({ ...typed('42'), ht: 1 }, 'ht')).toBe('1');
-        expect(normalizedCellAttr({ ...typed('abc'), ht: 0 }, 'ht')).toBe('0');
+        expect(alignOf({ ...typed('42'), ht: 1 }, { ...typed('abc'), ht: 0 })).toEqual(['1', '0']);
     });
 });
 

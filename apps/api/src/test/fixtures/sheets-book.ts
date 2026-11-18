@@ -2,7 +2,7 @@
 // conditional-format formula rule reads old sheets through the old engine, so a test of one builds its book with
 // sheetsBook instead.
 
-import { cellsOf } from '@workspace/sheet/engine';
+import { cellsOf } from '../../../../../packages/sheet/src/engine/book/handle';
 import type { SheetSpec } from '../../../../../packages/sheet/src/test/book';
 import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 import type { SheetsBook } from '../../lib/document/sheets';

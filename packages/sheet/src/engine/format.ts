@@ -16,15 +16,6 @@ export function booleanDisplay(value: boolean): string {
     return value ? 'TRUE' : 'FALSE';
 }
 
-// Excel's General alignment, for a cell without its own, as the editor and the HTML export draw it: numbers and dates
-// right, booleans and errors centered, text left. An error is one by its value too, whatever type its cell carries.
-export function generalAlign(cell: Cell | null | undefined): '0' | '1' | '2' {
-    const value = cell?.v;
-    if (typeof value === 'number') return '2';
-    if (typeof value === 'boolean' || cell?.ct?.t === 'e') return '0';
-    return typeof value === 'string' && valueIsError(value) ? '0' : '1';
-}
-
 // A cell's horizontal alignment code, 0 center, 1 left and 2 right, as the canvas and the HTML export draw it: its
 // own, or General's for the value it holds, which puts a number right and a boolean or an error in the center.
 export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Literal | null): '0' | '1' | '2' {

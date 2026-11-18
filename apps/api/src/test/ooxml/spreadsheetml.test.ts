@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
-import { DOTTED_FUNCTIONS } from '@workspace/sheet/engine';
+import { DOTTED_FUNCTIONS } from '../../../../../packages/sheet/src/engine/parser/evaluate-by-operator/operator/formula-function';
 import {
     columnWidthToPx,
     maxDigitWidth,

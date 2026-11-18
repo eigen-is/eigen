@@ -5,11 +5,12 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { Book } from '@workspace/sheet/engine';
-import { cellsOf, Workbook } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
+import { cellsOf } from '../../../../../../packages/sheet/src/engine/book/handle';
+import { Workbook } from '../../../../../../packages/sheet/src/engine/book/workbook';
 
 installHappyDom();
 

@@ -8,12 +8,13 @@ import {
 import { pick } from 'es-toolkit/compat';
 import { Window } from 'happy-dom';
 import { produce, produceWithPatches } from 'immer';
+import { bookOf } from '../../../engine/book/old-sheets';
 import { MAX_SHEET_COLUMN_COUNT, MAX_SHEET_ROW_COUNT } from '../../../engine/defaults';
+import { horizontalAlign } from '../../../engine/format';
 import type { Cell } from '../../../engine/types';
 import type { Context } from '../../../state/context';
 import { handleCopy } from '../../../state/events/copy';
 import { handlePaste } from '../../../state/events/paste';
-import { normalizedCellAttr } from '../../../state/modules/cell';
 import { COPY_ACTION_TABLE_MARKER, consumePendingCopy, copy } from '../../../state/modules/clipboard';
 import { filterPatch } from '../../../state/utils';
 import { clipboardWith, copied } from '../factories/clipboard';
@@ -288,8 +289,8 @@ describe('HTML-table paste — style extraction', () => {
         const d = ctx.sheets[0].data!;
         expect(d[0][0]?.v).toBe(12);
         expect(d[0][0]?.ht).toBeUndefined();
-        expect(normalizedCellAttr(d[0][0] ?? {}, 'ht')).toBe('2');
-        expect(normalizedCellAttr(d[0][1] ?? {}, 'ht')).toBe('1');
+        const [sheet] = bookOf(ctx.sheets).sheets();
+        expect([0, 1].map((c) => horizontalAlign(sheet.look(0, c), sheet.value(0, c)))).toEqual(['2', '1']);
     });
 });
 

@@ -1,3 +1,6 @@
+// The sheet engine's entry for the API and the apps, such as the A1 notation, the read handle a book gives through
+// bookOf, charts, conditional formats and number formats. Code inside the package imports its modules directly.
+
 export {
     findSheetByName,
     parseA1Range,
@@ -10,9 +13,7 @@ export {
     unquoteSheetName,
 } from './a1-notation';
 export type { Book, Sheet } from './book/handle';
-export { cellsOf } from './book/handle';
 export { bookOf } from './book/old-sheets';
-export { Workbook } from './book/workbook';
 export { createArrayResolver } from './cell-resolver';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';
 export type {
@@ -25,15 +26,12 @@ export {
     createCfFormulaEvaluator,
     evaluateConditionalFormat,
     rangeWithout,
-    withCfRanges,
 } from './conditional-format';
 export { createDefaultSheets, DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT, decodeOrDefault } from './defaults';
 export {
     booleanDisplay,
     cellDisplay,
-    cellValue,
     cellWrapsText,
-    generalAlign,
     horizontalAlign,
     is_date,
     isValidNumberFormat,
@@ -43,7 +41,6 @@ export {
 export { FormulaEngine } from './formula-engine';
 export { functionCopy, inlineNames } from './formula-shift';
 export { iscelldata } from './formula-utils';
-export { DOTTED_FUNCTIONS } from './parser/evaluate-by-operator/operator/formula-function';
 export { recalcSheets } from './recalc';
 export { replaySheetsOps, replaySheetsSteps, SkippedRecompute, withMaterializedData } from './replay-ops';
 export { normalizeSheetConfig } from './sheet-config';

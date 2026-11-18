@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cellsOf } from '@workspace/sheet/engine';
+import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
 import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { activeTabOf, sheetNames, workbookXml } from '../../../../lib/export/sheets/xlsx/package';

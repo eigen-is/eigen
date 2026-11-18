@@ -9,7 +9,7 @@ import {
 import type { Cell, Sheet, SheetChart, SheetFloatingObject, SheetImage } from '@workspace/lib/sheets';
 import { floatingItems, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
-import { cellsOf as bookOf } from '@workspace/sheet/engine';
+import { cellsOf as bookOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
 import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
 import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { XmlElement } from '../../../../lib/core/xml';

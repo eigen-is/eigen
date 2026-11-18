@@ -16,18 +16,16 @@ import {
     booleanDisplay,
     cellWrapsText,
     dropRuns,
-    generalAlign,
     parseCellInput,
     richText,
     writeFormulaResult,
 } from '../../engine/format';
 import { iscelldata, isFormula } from '../../engine/formula-utils';
-import type { Cell, CellMatrix, FormulaDependency } from '../../engine/types';
+import type { CellMatrix, FormulaDependency } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { RangeOrWholeAxis } from '../types';
-import { rgbToHex } from '../utils';
 import { checkCF, getComputeMap } from './condition-format';
 import { describeValidationRule, inputPassesRule } from './data-validation';
 import { functionHTMLGenerate } from './formula-editor';
@@ -46,41 +44,6 @@ import { recomputeCells } from './refresh';
 import { growRowToFit } from './text';
 import { ID_CARD_NUMBER, isPlainNumber, isRealNull, isRealNum, valueIsError } from './validation';
 import { validationAt } from './validation-rules';
-
-// Returns the cell attribute value, normalized to a default when missing. The result is a union of strings and numbers
-// that callers narrow per attr.
-// biome-ignore lint/suspicious/noExplicitAny: per-attr return shape varies (string default vs Cell[attr]); tightening forces casts at every call site
-export function normalizedCellAttr(cell: Cell, attr: keyof Cell): any {
-    const tf = { bl: 1, it: 1, ff: 1, cl: 1, un: 1 };
-    // biome-ignore lint/suspicious/noExplicitAny: same union as the return type
-    let value: any = cell[attr];
-
-    if (attr in tf || (attr === 'fs' && isInlineStringCell(cell))) {
-        value ||= '0';
-    } else if (['fc', 'bg', 'bc'].includes(attr)) {
-        if (['fc', 'bc'].includes(attr)) {
-            value ||= '#000000';
-        }
-        if (value?.indexOf('rgba') > -1) {
-            value = rgbToHex(value);
-        }
-    } else if (attr.substring(0, 2) === 'bs') {
-        value ||= 'none';
-    } else if (attr === 'ht' || attr === 'vt') {
-        const defaultValue = attr === 'ht' ? generalAlign(cell) : '0';
-        value = !isNil(value) ? value.toString() : defaultValue;
-        if (['0', '1', '2'].indexOf(value.toString()) === -1) {
-            value = defaultValue;
-        }
-    } else if (attr === 'fs') {
-        value ||= String(SHEET_DEFAULT_FONT_SIZE);
-    } else if (attr === 'tb') {
-        // Text overflows unless set to clip ('0') or wrap ('2'), as in Google Sheets and Excel.
-        value ||= '1';
-    }
-
-    return value;
-}
 
 // A cell's formula, or the value or display text a reader takes as text: a date reads as the date it shows, and a rich
 // cell as its runs. Null when the cell has none.
