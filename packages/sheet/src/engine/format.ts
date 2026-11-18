@@ -4,7 +4,9 @@
 // a chart's ticks share.
 
 import { isDateFormat, numberDisplay } from '@workspace/formula/format';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
+import type { Literal } from './book/handle';
 import { dateToSerial } from './parser/helper/number';
 import type { Cell, CellMatrix, CellType, FormulaArg } from './types';
 import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum, valueIsError } from './validation';
@@ -21,6 +23,15 @@ export function generalAlign(cell: Cell | null | undefined): '0' | '1' | '2' {
     if (typeof value === 'number') return '2';
     if (typeof value === 'boolean' || cell?.ct?.t === 'e') return '0';
     return typeof value === 'string' && valueIsError(value) ? '0' : '1';
+}
+
+// A cell's horizontal alignment code, 0 center, 1 left and 2 right, as the canvas and the HTML export draw it: its
+// own, or General's for the value it holds, which puts a number right and a boolean or an error in the center.
+export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Literal | null): '0' | '1' | '2' {
+    const own = String(look.ht);
+    if (own === '0' || own === '1' || own === '2') return own;
+    if (typeof value === 'number') return '2';
+    return typeof value === 'boolean' || (typeof value === 'object' && value !== null) ? '0' : '1';
 }
 
 // A number as text, in a formula and on the clipboard: Excel's 15 significant digits, so 0.1+0.2 is "0.3", and

@@ -155,7 +155,7 @@ export function getComputeMap(ctx: Context): ComputeMap | null {
     // does, over the old grid it reads.
     const computeMap = evaluateConditionalFormat(sheet, {
         evaluate: createCfFormulaEvaluator(ctx.formulaCache.engine, createArrayResolver(ctx.sheets), sheet.id),
-        end: { lastRow: data.length - 1, lastColumn: matrixWidth(data) - 1 },
+        within: [0, 0, data.length - 1, matrixWidth(data) - 1],
     });
     maps.set(sheet.id, computeMap);
     return computeMap;

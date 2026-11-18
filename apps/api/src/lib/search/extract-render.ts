@@ -85,9 +85,7 @@ function collectSheetsText(book: Book, cap: number): string {
             block.sort((a, b) => a.r - b.r || a.c - b.c);
             for (const { r, c } of block) {
                 if (sheet.value(r, c) === null) continue;
-                const runs = sheet.content(r, c)?.s;
-                const text = runs ? runs.map((run) => run.v).join('') : sheet.display(r, c);
-                if (!appendCapped(out, text, cap)) return out.parts.join(' ');
+                if (!appendCapped(out, sheet.text(r, c), cap)) return out.parts.join(' ');
             }
         }
         for (const chart of sheet.records('chart').values()) {

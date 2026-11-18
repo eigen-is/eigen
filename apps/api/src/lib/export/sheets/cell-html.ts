@@ -10,6 +10,7 @@ import type { CellBorderSides } from '@workspace/lib/sheets';
 import { borderSidesToCss, cellFontName, cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CellFormatStyle, DataBar } from '@workspace/sheet/engine';
+import { horizontalAlign, wrapsText } from '@workspace/sheet/engine';
 import { cssColorToHex, isTransparentCssColor } from '../../document/colors';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from './cell-style';
 
@@ -39,7 +40,9 @@ const TEXT_PLACEMENT: Record<(typeof VERTICAL_ALIGN)[number], string> = {
 // placed absolutely and grows none, and a clip doubles what a cell costs WeasyPrint, so most cells stay plain.
 export function canPassRows({ look, value }: HtmlCell, height: number): boolean {
     if (value === null || isNumericRotation(look)) return false;
-    return wrapsText(look, value) || look.rt === 'vertical' || ptToPx(cellFontSize(look.fs)) * LINE_HEIGHT + 1 > height;
+    return (
+        wrapsText(look.tb, value) || look.rt === 'vertical' || ptToPx(cellFontSize(look.fs)) * LINE_HEIGHT + 1 > height
+    );
 }
 
 // An inline-block as tall as the rows less their gridline, as WeasyPrint pages through a block's content past its
@@ -86,13 +89,14 @@ export function buildCellStyle(
     // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
     // General, except what the td and the table body already say: left and middle.
     if (!rotated) {
-        const ht = look.ht !== undefined && look.ht in HORIZONTAL_ALIGN ? look.ht : generalAlign(value);
-        if (ht !== undefined) parts.push(`text-align:${HORIZONTAL_ALIGN[ht]}`);
+        // The td is left aligned already, so only a cell's own left is written.
+        const ht = horizontalAlign(look, value);
+        if (ht !== '1' || look.ht === 1) parts.push(`text-align:${HORIZONTAL_ALIGN[ht]}`);
         const valign = cellVerticalAlign(look);
         if (clipped) parts.push('line-height:0');
         else if (valign !== 'middle') parts.push(`vertical-align:${valign}`);
     }
-    if (wrapsText(look, value)) parts.push('white-space:pre-wrap;word-wrap:break-word');
+    if (wrapsText(look.tb, value)) parts.push('white-space:pre-wrap;word-wrap:break-word');
     if (look.un === 1 && look.cl === 1) {
         parts.push('text-decoration:underline line-through');
     } else if (look.un === 1) {
@@ -118,18 +122,6 @@ export function buildCellStyle(
 
 export function cellVerticalAlign(look: Readonly<CellAttrs>): (typeof VERTICAL_ALIGN)[number] {
     return look.vt !== undefined && look.vt in VERTICAL_ALIGN ? VERTICAL_ALIGN[look.vt] : 'middle';
-}
-
-// Excel's General alignment, for a cell without its own: a number right, a boolean or an error centered, and a text
-// left, which the td already says.
-function generalAlign(value: Literal | null): number | undefined {
-    if (typeof value === 'number') return 2;
-    return typeof value === 'boolean' || (typeof value === 'object' && value !== null) ? 0 : undefined;
-}
-
-// A number never wraps, whatever its look says.
-function wrapsText(look: Readonly<CellAttrs>, value: Literal | null): boolean {
-    return look.tb === '2' && typeof value !== 'number';
 }
 
 // Only a string the color parser reads reaches the CSS, since a collaborator's `red;position:fixed;inset:0` would add

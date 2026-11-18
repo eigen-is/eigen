@@ -9,7 +9,7 @@ import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/s
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { isNil } from 'es-toolkit/compat';
 import type { Literal } from '../../engine/book/handle';
-import { wrapsText } from '../../engine/format';
+import { horizontalAlign, wrapsText } from '../../engine/format';
 import type { Cell, CellStyle } from '../../engine/types';
 import type { Context } from '../context';
 import type { SheetConfig } from '../types';
@@ -294,15 +294,6 @@ export type CellTextParts<Look extends TextLook = TextLook> = {
     runs?: readonly (CellStyle & { v: string })[];
     qp?: 1;
 };
-
-// A cell's horizontal alignment code, 0 center, 1 left and 2 right: its own, or General's for its value, which puts a
-// number right and a boolean or an error in the center.
-export function horizontalAlign(look: TextLook, value: Literal | null): '0' | '1' | '2' {
-    const own = String(look.ht);
-    if (own === '0' || own === '1' || own === '2') return own;
-    if (typeof value === 'number') return '2';
-    return typeof value === 'boolean' || (typeof value === 'object' && value !== null) ? '0' : '1';
-}
 
 // Lays out the cell's text for the painter, or returns null when the cell shows none. Without `option.cellWidth` it
 // computes only the totals. Without `option.cellHeight` all wrapped lines are laid out, to fit the row to them.

@@ -2,7 +2,8 @@
 // painter works the spans out once a pass, row by row, and asks of a cell whether text from another covers it.
 
 import type { Sheet } from '../../engine/book/handle';
-import { getCellTextInfo, horizontalAlign } from '../modules/text';
+import { horizontalAlign } from '../../engine/format';
+import { getCellTextInfo } from '../modules/text';
 import { textPartsAt } from './cell-text';
 import { colEndX, colStartX } from './geometry';
 import type { CellOverflowItem, CellOverflowMap, RenderPass } from './types';

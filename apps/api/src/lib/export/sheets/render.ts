@@ -278,8 +278,7 @@ function renderSheet(
         sheet.records('conditionalFormat').size > 0
             ? evaluateConditionalFormat(sheet, {
                   evaluate: formulaRule(sheet.id),
-                  start: { row: range[0], column: range[2] },
-                  end: { lastRow: range[1], lastColumn: range[3] },
+                  within: [range[0], range[2], range[1], range[3]],
               })
             : null;
 
@@ -306,7 +305,6 @@ function renderSheet(
             // A merge draws its first cell, even when that cell's row or column is hidden.
             const [r, c] = k >= 0 ? [merges[k][0], merges[k][1]] : [rows[i], cols[j]];
             const cell = { look: sheet.look(r, c), value: sheet.value(r, c) };
-            const content = cell.value === null ? null : sheet.content(r, c);
             const cfStyle = cfMap ? cfMap[`${r}_${c}`] : undefined;
 
             const attrs: string[] = [];
@@ -325,10 +323,10 @@ function renderSheet(
             }
 
             // A web link passes the editor's scheme gate. A link into the workbook means nothing in a standalone
-            // document, so it stays plain text.
-            const link = content?.link;
+            // document, so it stays plain text. An empty cell's link shows nothing to click.
+            const link = cell.value === null ? undefined : sheet.content(r, c)?.link;
             const href = link?.type === 'webpage' ? resolveWebLink(link.address) : null;
-            let display = escapeHtml(content?.s ? content.s.map((run) => run.v).join('') : sheet.display(r, c));
+            let display = escapeHtml(sheet.text(r, c));
             if (href != null) {
                 display = `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${display}</a>`;
             }

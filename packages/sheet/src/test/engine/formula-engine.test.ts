@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { SheetData } from '../../engine/cell-resolver';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
@@ -417,8 +418,8 @@ describe('engine/formula-engine — a formula rule with an operator over a range
             's',
         );
         const [sheet] = bookOf([{ id: 's', name: 'S', data, conditionalFormats: { f1: rule } }]).sheets();
-        const end = { lastRow: data.length - 1, lastColumn: 0 };
-        return Object.keys(evaluateConditionalFormat(sheet, { evaluate: evaluateFormula, end })).sort();
+        const within: Rect = [0, 0, data.length - 1, 0];
+        return Object.keys(evaluateConditionalFormat(sheet, { evaluate: evaluateFormula, within })).sort();
     };
 
     test('colors nothing, as the 0 it computed before colored nothing', () => {
