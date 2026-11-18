@@ -1,6 +1,7 @@
 // The old state's sheets, as the editor's context holds them, as the content a workbook loads, so the editor reads a
 // real book that shows what the old state shows while the old writers write the old state. Every value is the old
-// engine's, so the content says it is computed. The context rebuilds its book through this whenever its sheets change.
+// engine's, so the content says it is computed. The context rebuilds its book through bookOf whenever its sheets
+// change, and the server's readers build theirs through it.
 // A peer's op or a stored snapshot can hold what no writer of ours does: what a book cannot hold is dropped here, once.
 
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
@@ -24,6 +25,15 @@ import type { CellBorderSides, InlineStringSegment } from '@workspace/lib/sheets
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../types';
 import { valueIsError } from '../validation';
+import type { Book } from './handle';
+import { cellsOf } from './handle';
+import { Workbook } from './workbook';
+
+// The book the old state shows. A state the book cannot hold, such as two sheets whose names differ only in case,
+// throws as an unreadable snapshot does.
+export function bookOf(sheets: readonly ShiftedSheet[]): Book {
+    return cellsOf(new Workbook(bookContentOf(sheets)));
+}
 
 // The old state's sheets, in any order: the book lists them by their `order`, ties in the order given.
 export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {

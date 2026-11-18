@@ -4,6 +4,7 @@ import type { Cell, CellLink, Sheet, SheetChart, SheetConfig } from '@workspace/
 import { MAX_GRID_SLOTS, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartSpec, RangeChartData } from '@workspace/lib/types/chart';
+import { bookOf } from '../../engine/book/old-sheets';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
 import { MAX_SHEET_COLUMN_COUNT, MAX_SHEET_ROW_COUNT } from '../../engine/defaults';
@@ -14,7 +15,6 @@ import { sheetFinder } from '../../engine/parser/helper/cell';
 import { applySheetsDeleteRowCol, applySheetsInsertRowCol, RowColError } from '../../engine/rowcol';
 import { applySheetRename } from '../../engine/sheet-name';
 import type { EditorSheetConfigExtras, ShiftedSheet, SingleRange } from '../../engine/types';
-import { bookOf } from '../../state/context';
 import { cellLinks } from '../state/factories/links';
 import { formatList, formatsOf } from '../state/factories/validations';
 import type { Span } from './range-oracle';

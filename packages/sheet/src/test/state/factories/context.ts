@@ -1,7 +1,8 @@
 import { produce } from 'immer';
+import { bookOf } from '../../../engine/book/old-sheets';
 import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
-import { bookOf, defaultContext, FormulaCache } from '../../../state/index';
+import { defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
 import { deriveView } from '../../../state/modules/sheet';
 

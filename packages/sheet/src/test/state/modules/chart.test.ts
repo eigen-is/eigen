@@ -20,9 +20,9 @@ import type { CellRangeRef, ChartSpec, ChartSpecChange } from '@workspace/lib/ty
 import { enablePatches, produce } from 'immer';
 import { generateAPIs } from '../../../components/Workbook/api';
 import { replaySheetsOps } from '../../../engine';
+import { bookOf } from '../../../engine/book/old-sheets';
 import { normalizeSheetConfig } from '../../../engine/sheet-config';
 import type { Context } from '../../../state/context';
-import { bookOf } from '../../../state/context';
 import {
     insertChart,
     pasteChart,

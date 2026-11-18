@@ -3,9 +3,9 @@
 
 import { describe, expect, test } from 'bun:test';
 import { produce } from 'immer';
+import { bookOf } from '../../../engine/book/old-sheets';
 import type { Cell } from '../../../engine/types';
 import type { Context, Sheet } from '../../../state';
-import { bookOf } from '../../../state';
 import { setCellFormat } from '../../../state/api/cell';
 import { handlePaste } from '../../../state/events/paste';
 import { updateCell } from '../../../state/modules/cell';

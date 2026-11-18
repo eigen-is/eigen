@@ -5,13 +5,14 @@
 
 import { sheetDefaultColWidth, sheetDefaultRowHeight } from '@workspace/lib/sheets';
 import { produce } from 'immer';
+import { bookOf } from '../../engine/book/old-sheets';
 import { celldataToData } from '../../engine/celldata';
 import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT, gridSize } from '../../engine/defaults';
 import { normalizeSheetConfig } from '../../engine/sheet-config';
 import type { RenameSheetOp } from '../../engine/sheet-name';
 import { sheetNameRefusal } from '../../engine/sheet-name';
 import type { Context } from '../context';
-import { bookOf, firstVisibleSheetId, updateContextWithSheetData } from '../context';
+import { firstVisibleSheetId, updateContextWithSheetData } from '../context';
 import type { Sheet } from '../types';
 import { getSheetIndex, nextSheetName, renameSheetOps, sheetOrder } from '../utils';
 import { applyBatch } from './apply-ops';
