@@ -467,6 +467,57 @@ describe('engine/book/old-sheets', () => {
         expect([sheet?.content(0, 1)?.s, sheet?.content(0, 2)]).toEqual([[{ v: 'a', bl: 1 }], null]);
     });
 
+    // Two tabs merging at once leave overlapping merges, and the row shifter stamps them in key order.
+    test('a merge that is no object, holds a field as text or a list, or meets one before it by key is dropped', () => {
+        const merges = JSON.parse(
+            '{"b":{"r":0,"c":0,"rs":2,"cs":2},"a":{"r":1,"c":1,"rs":2,"cs":2},"c":{"r":5,"c":0,"rs":1,"cs":2},' +
+                '"n":null,"l":{"r":3,"c":0,"rs":1,"cs":[2]},"d":{"r":5,"c":1,"rs":1,"cs":1}}',
+        );
+        const mergesOf = (merge: unknown) =>
+            bookContentOf([JSON.parse(JSON.stringify({ id: 's', name: 'S', data: [[null]], config: { merge } }))])
+                .sheets[0]?.records.merge;
+        expect(mergesOf(merges)).toEqual({ 's/a': { rect: [1, 1, 2, 2] }, 's/c': { rect: [5, 0, 5, 1] } });
+        expect(mergesOf('abc')).toEqual({});
+    });
+
+    test('a filter range, a filter column or its rows in no shape the book holds are dropped', () => {
+        const recordsOf = (filterRange: unknown, filter: unknown) =>
+            bookContentOf([JSON.parse(JSON.stringify({ id: 'a', name: 'A', data: [[null]], filterRange, filter }))])
+                .sheets[0]?.records;
+        for (const range of [5, null, { row: 5, column: [0, 1] }, { row: [0, 3], column: null }]) {
+            expect(recordsOf(range, {})?.filter).toEqual({});
+        }
+        const filter = JSON.parse(
+            '{"0":null,"1":{"cindex":2.5},"2":{"cindex":1,"rowhidden":{"2":0,"abc":0,"3000000":0,"-1":0},"byCondition":5}}',
+        );
+        expect(recordsOf({ row: [0, 3], column: [0, 1] }, filter)?.filterColumn).toEqual({
+            'a/2': { filter: 'a', column: 1, rows: [[2, 2]] },
+        });
+    });
+
+    test('comment cards, runs and fonts a peer stored as no list or no text are none', () => {
+        const data = JSON.parse(
+            '[[{"v":1,"commentCardIds":5},{"ct":{"t":"inlineStr","s":"abc"}},' +
+                '{"ct":{"t":"inlineStr","s":[{"v":5,"ff":{}},{"v":"b","ff":"Arial"}]}}]]',
+        );
+        const content = bookContentOf([{ id: 'a', name: 'A', data }]);
+        const sheet = cellsOf(new Workbook(content)).sheet('a');
+        expect(content.sheets[0]?.records.comment).toEqual({});
+        expect([sheet?.value(0, 1), sheet?.content(0, 2)?.s]).toEqual([null, [{ v: '' }, { v: 'b', ff: 'Arial' }]]);
+    });
+
+    test('a default size that is no positive number and a line map that is no object leave the defaults', () => {
+        const sheet = JSON.parse(
+            '{"id":"a","name":"A","data":[[null]],"defaultRowHeight":"30","defaultColWidth":-5,' +
+                '"config":{"rowhidden":"abc","columnlen":[40]}}',
+        );
+        const [content] = bookContentOf([sheet]).sheets;
+        expect([content?.fields.defaultRowHeight, content?.fields.defaultColWidth]).toEqual([undefined, undefined]);
+        expect([content?.rows, content?.columns]).toEqual([[], []]);
+        const sized = bookContentOf([{ ...sheet, defaultRowHeight: 25 }]).sheets[0];
+        expect(sized?.fields.defaultRowHeight).toBe(25);
+    });
+
     // The replay keeps a null row of a sheet a peer added, and the API's exports bridge what it replays.
     test("a null row of a peer's added sheet holds no cell, and the rows past it keep theirs", () => {
         const base: Sheet[] = [{ id: 'a', name: 'A', order: 0, data: [[null]] }];

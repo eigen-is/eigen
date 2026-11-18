@@ -159,7 +159,7 @@ export function nextBatch(rnd: Random, sheets: Sheet[], step: number): Op[] {
         return [{ op: 'renameSheet', id: 's2', path: [], value: { name } }];
     }
     if (roll === 1 && !byId('s4')) {
-        const level = LEVELS.s4;
+        const level = LEVELS['s4'];
         const names = sheets.filter((s) => LEVELS[s.id] < level).map((s) => s.name);
         const data = [0, 1, 2].map(() => [
             constant(rnd.int(50)),

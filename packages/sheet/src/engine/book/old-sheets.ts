@@ -24,6 +24,7 @@ import type { CellBorderSides, InlineStringSegment } from '@workspace/lib/sheets
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../types';
 import { valueIsError } from '../validation';
+import { RectIndex } from './rect-index';
 
 // The old state's sheets, in any order: the book lists them by their `order`, ties in the order given.
 export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
@@ -38,7 +39,8 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
         // A peer's added sheet or matrix may hold a null row, which the replay keeps, as a tab does.
         for (const [row, cells] of (sheet.data ?? []).entries()) {
             for (const [column, cell] of (cells ?? []).entries()) {
-                for (const card of cell?.commentCardIds ?? []) {
+                const cards = cell?.commentCardIds;
+                for (const card of Array.isArray(cards) ? cards : []) {
                     if (!placed.has(card)) own[card] = { row, column };
                     placed.add(card);
                 }
@@ -65,7 +67,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
 
             // By place in the matrix, row by row: a border stored past the matrix shows nowhere.
             const borders = new Map<number, CellBorderSides>();
-            for (const [key, sides] of Object.entries(config.borderInfo ?? {})) {
+            for (const [key, sides] of Object.entries(mapOf(config.borderInfo))) {
                 const [row, column] = parseCellKey(key);
                 if (row < rowCount && column >= 0 && column < columnCount)
                     borders.set(row * columnCount + column, sides);
@@ -107,11 +109,12 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     // beside the old engine's value. A run or a value a peer stored as no object or no scalar is none.
                     const record: CellRecord = {};
                     const { v, f, ct, link, qp } = cell;
-                    const segments = (ct?.t === 'inlineStr' ? (ct.s ?? []) : []).filter(
-                        (segment) => typeof segment === 'object' && segment !== null,
-                    );
+                    const segments = (ct?.t === 'inlineStr' && Array.isArray(ct.s) ? ct.s : []).filter(isRecord);
                     if (segments.length > 0) {
-                        record.s = segments.map((segment) => ({ ...runStyleOf(segment), v: segment.v ?? '' }));
+                        record.s = segments.map((segment) => ({
+                            ...runStyleOf(segment),
+                            v: typeof segment['v'] === 'string' ? segment['v'] : '',
+                        }));
                     } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
                         record.v = v;
                     }
@@ -132,8 +135,8 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             if (sheet.hide === 1) fields.hide = 1;
             if (sheet.color) fields.color = sheet.color;
             if (sheet.showGridLines === 0 || sheet.showGridLines === false) fields.grid = 0;
-            if (sheet.defaultRowHeight !== undefined) fields.defaultRowHeight = sheet.defaultRowHeight;
-            if (sheet.defaultColWidth !== undefined) fields.defaultColWidth = sheet.defaultColWidth;
+            if (isSize(sheet.defaultRowHeight)) fields.defaultRowHeight = sheet.defaultRowHeight;
+            if (isSize(sheet.defaultColWidth)) fields.defaultColWidth = sheet.defaultColWidth;
             const focus = sheet.frozen?.range ?? { row_focus: 0, column_focus: 0 };
             const frozenRows = Math.max(focus.row_focus, 0);
             const frozenColumns = Math.max(focus.column_focus, 0);
@@ -141,25 +144,40 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             if (freezesColumns(sheet.frozen) && isLine(frozenColumns, GRID_COLUMNS))
                 fields.frozenColumns = frozenColumns + 1;
 
+            // Merges that overlap, as two tabs merging at once leave them, keep the first by key, as the row shifter
+            // stamps them in that turn.
             const merge: Record<string, Records['merge']> = {};
-            for (const [key, { r, c, rs, cs }] of Object.entries(config.merge ?? {})) {
+            const merged = new RectIndex();
+            for (const [key, entry] of Object.entries(mapOf(config.merge)).sort(([a], [b]) => (a < b ? -1 : 1))) {
+                if (!isRecord(entry)) continue;
+                // A field stored as text or a list would add as text.
+                const { r, c, rs, cs } = entry;
+                if (![r, c, rs, cs].every(Number.isInteger)) continue;
                 const rect: Rect = [r, c, r + rs - 1, c + cs - 1];
-                if (isGridRect(rect)) merge[scopedId(sheet.id, key)] = { rect };
+                if (!isGridRect(rect) || merged.meeting(rect).length > 0) continue;
+                merged.set(key, undefined, [rect]);
+                merge[scopedId(sheet.id, key)] = { rect };
             }
             const filter: Record<string, Records['filter']> = {};
             const filterColumn: Record<string, Records['filterColumn']> = {};
-            const filterRect = sheet.filterRange && rectOf(sheet.filterRange);
+            const range = sheet.filterRange;
+            const filterRect =
+                isRecord(range) && Array.isArray(range.row) && Array.isArray(range.column) && rectOf(range);
             if (filterRect && isGridRect(filterRect)) {
                 filter[sheet.id] = { rect: filterRect };
-                for (const [key, entry] of Object.entries(sheet.filter ?? {})) {
+                for (const [key, entry] of Object.entries(mapOf(sheet.filter))) {
+                    if (!isRecord(entry) || !isLine(entry.cindex, GRID_COLUMNS)) continue;
                     const { byCondition } = entry;
                     filterColumn[scopedId(sheet.id, key)] = {
                         filter: sheet.id,
                         column: entry.cindex,
-                        ...(byCondition && {
+                        ...(isRecord(byCondition) && {
                             condition: { name: byCondition.conditionName, values: byCondition.values },
                         }),
-                        rows: Object.keys(entry.rowhidden ?? {}).map((row): Span => [Number(row), Number(row)]),
+                        rows: Object.keys(mapOf(entry.rowhidden))
+                            .map(Number)
+                            .filter((row) => isLine(row, GRID_ROWS))
+                            .map((row): Span => [row, row]),
                     };
                 }
             }
@@ -230,7 +248,7 @@ function runStyleOf(style: Cell | InlineStringSegment): Omit<Run, 'v'> {
     const run: Omit<Run, 'v'> = {};
     if (style.bl) run.bl = 1;
     if (style.it) run.it = 1;
-    if (style.ff != null) run.ff = style.ff;
+    if (typeof style.ff === 'number' || typeof style.ff === 'string') run.ff = style.ff;
     if (style.fs != null) run.fs = style.fs;
     if (style.fc != null) run.fc = style.fc;
     if (style.cl) run.cl = 1;
@@ -243,8 +261,17 @@ function rectOf({ row, column }: SingleRange): Rect {
 }
 
 // A whole line of a grid of `count` lines. A peer or a stored snapshot can hold any number or text where a line goes.
-function isLine(line: number, count: number): boolean {
-    return Number.isInteger(line) && line >= 0 && line < count;
+function isLine(line: unknown, count: number): line is number {
+    return typeof line === 'number' && Number.isInteger(line) && line >= 0 && line < count;
+}
+
+function isSize(size: unknown): size is number {
+    return typeof size === 'number' && Number.isFinite(size) && size > 0;
+}
+
+// A map of the old state, which a peer can store as any value: one that is no object holds nothing.
+function mapOf<T>(map: Record<string, T> | undefined): Record<string, T> {
+    return isRecord(map) ? map : {};
 }
 
 function isGridRect([top, left, bottom, right]: Rect): boolean {
@@ -273,10 +300,8 @@ function linesOf(
         if (isLine(line, count)) lines.set(line, attrs);
         return attrs;
     };
-    for (const [key, size] of Object.entries(sizes ?? {})) {
-        if (typeof size === 'number' && Number.isFinite(size) && size > 0) at(key).size = size;
-    }
-    for (const [key, set] of Object.entries(custom ?? {})) if (set) at(key).custom = 1;
-    for (const [key, set] of Object.entries(hidden ?? {})) if (set != null) at(key).hidden = 1;
+    for (const [key, size] of Object.entries(mapOf(sizes))) if (isSize(size)) at(key).size = size;
+    for (const [key, set] of Object.entries(mapOf(custom))) if (set) at(key).custom = 1;
+    for (const [key, set] of Object.entries(mapOf(hidden))) if (set != null) at(key).hidden = 1;
     return [...lines].sort(([a], [b]) => a - b).map(([line, attrs]) => [[line, line], attrs]);
 }
