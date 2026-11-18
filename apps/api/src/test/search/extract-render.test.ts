@@ -4,6 +4,7 @@ import { encodeSheetsSnapshot, writeSheetsSnapshot } from '@workspace/lib/sheets
 import { DEFAULT_SCENE_META } from '@workspace/lib/vector';
 import { MATHML_NAMESPACE, readLatex, writeMathml } from '@workspace/math';
 import * as Y from 'yjs';
+import { ApiError } from '../../lib/core/errors';
 import { extractCollabText } from '../../lib/search/extract-render';
 import { CONTENT_INDEX_MAX_BYTES } from '../../lib/search/limits';
 import { sampleChartParts } from '../fixtures/chart-parts';
@@ -343,6 +344,18 @@ describe('extractCollabText', () => {
         writeSheetsSnapshot(doc, snapshot.replace('"name":"Sheet1"', '"name":"Sheet1","charts":{"c1":null}'), null);
         const { text } = await extractCollabText('eigensheets', doc);
         expect(text).toBe('A1');
+        doc.destroy();
+    });
+
+    // A book refused as too big to hold is too big to index: the 413 indexes it as nothing, where a failure would make
+    // the queue extract it again on every drain.
+    test('eigensheets: a workbook the book refuses answers as too large to index', async () => {
+        const doc = new Y.Doc();
+        const sheets = Array.from({ length: 1001 }, (_, i) => ({ id: `s${i}`, name: `S${i}`, order: i, celldata: [] }));
+        seedSheetsDoc(doc, sheets, []);
+        const refused = await extractCollabText('eigensheets', doc).catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(ApiError);
+        expect(refused instanceof ApiError && refused.status).toBe(413);
         doc.destroy();
     });
 

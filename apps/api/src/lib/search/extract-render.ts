@@ -6,9 +6,11 @@
 import type { JSONContent } from '@tiptap/core';
 import { chartSearchText, readChartSpec } from '@workspace/lib/charts';
 import { isRecord } from '@workspace/lib/guards';
+import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ElementKindRegistry, VectorElement } from '@workspace/lib/vector';
 import type { Book } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
+import { ApiError } from '../core/errors';
 import type { readStoredEquation } from '../document/equation';
 import type { ExtractTextJob, TransformWarning } from '../document/transform/protocol';
 import { CONTENT_INDEX_MAX_BYTES } from './limits';
@@ -134,8 +136,13 @@ export async function extractCollabText(
         }
         case 'eigensheets': {
             const { readSheetsFromDoc, sheetsBook } = await import('../document/sheets');
-            const { book } = sheetsBook(readSheetsFromDoc(doc, { recalc: false }).sheets);
-            return { text: collectSheetsText(book, CONTENT_INDEX_MAX_BYTES), warnings: [] };
+            const sheets = readSheetsFromDoc(doc, { recalc: false }).sheets;
+            try {
+                return { text: collectSheetsText(sheetsBook(sheets).book, CONTENT_INDEX_MAX_BYTES), warnings: [] };
+            } catch (error) {
+                // A book past a limit is too large to index, which indexes it as nothing instead of failing every drain.
+                throw error instanceof Refusal ? new ApiError(413, error.message) : error;
+            }
         }
         case 'eigenslides':
         case 'eigenvector': {
