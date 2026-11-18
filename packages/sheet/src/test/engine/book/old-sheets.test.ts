@@ -570,6 +570,17 @@ describe('engine/book/old-sheets', () => {
         });
     });
 
+    // A peer's write of a whole matrix is checked to be a list, not each of its rows.
+    test('a row a peer stored as no list holds no cell or card, as a null row, and keeps its border', () => {
+        const side = { style: 1, color: '#000000' };
+        const data = JSON.parse('[[{"v":1,"commentCardIds":["c1"]}],5,"str",{"0":{"v":2}}]');
+        const sheet: Sheet = { id: 'a', name: 'A', data, config: { borderInfo: { '2_0': { t: side } } } };
+        const book = bookOf([sheet]).sheet('a');
+        expect([...(book?.values() ?? [])].map(({ r, c }) => [r, c])).toEqual([[0, 0]]);
+        expect([book?.comments(0, 0), book?.value(2, 0), book?.value(3, 0)]).toEqual([['c1'], null, null]);
+        expect(book?.look(2, 0).bdt).toEqual(side);
+    });
+
     test('comment cards, runs and fonts a peer stored as no list or no text are none', () => {
         const data = JSON.parse(
             '[[{"v":1,"commentCardIds":5},{"ct":{"t":"inlineStr","s":"abc"}},' +

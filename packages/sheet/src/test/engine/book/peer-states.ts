@@ -148,10 +148,10 @@ function newSheet(rnd: Random, at: number): Record<string, unknown> {
     return sheet;
 }
 
-// One op on sheet `id` of the base, a sheet op, or a row or column op.
+// One op on sheet `id` of the base, a sheet op, or a row or column op. A whole matrix's rows may be any value.
 function peerOp(rnd: Random, id: string, at: number): Op {
     const write = (path: (string | number)[], value: unknown): Op => ({ op: 'replace', id, path, value });
-    switch (rnd.int(18)) {
+    switch (rnd.int(19)) {
         case 0:
             return write(['config', 'merge', rnd.pick(['0_0', '1_1', 'x', '2_0'])], merge(rnd));
         case 1:
@@ -207,6 +207,8 @@ function peerOp(rnd: Random, id: string, at: number): Op {
             return { op: 'insertRowCol', id, path: [], value: rowColOf(rnd, 'index', 'count') };
         case 16:
             return { op: 'deleteRowCol', id, path: [], value: rowColOf(rnd, 'start', 'end') };
+        case 17:
+            return write(['data'], [[cell(rnd), cell(rnd)], rnd.pick(JUNK), [cell(rnd)]]);
         default:
             return write(
                 [rnd.pick(['row', 'column'])],

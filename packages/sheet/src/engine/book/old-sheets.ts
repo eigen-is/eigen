@@ -46,9 +46,9 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
     for (const sheet of tabs) {
         const own: Record<string, Records['comment']> = {};
         comments.set(sheet.id, own);
-        // A peer's added sheet or matrix may hold a null row, which the replay keeps, as a tab does.
-        for (const [row, cells] of (sheet.data ?? []).entries()) {
-            for (const [column, cell] of (cells ?? []).entries()) {
+        const data = sheet.data ?? [];
+        for (let row = 0; row < data.length; row += 1) {
+            for (const [column, cell] of rowAt(data, row).entries()) {
                 const cards = cell?.commentCardIds;
                 for (const card of Array.isArray(cards) ? cards : []) {
                     if (!placed.has(card)) own[card] = { row, column };
@@ -70,7 +70,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
         order = generateKeyBetween(order, null);
         const config: ExtendedSheetConfig = sheet.config ?? {};
         const data = sheet.data ?? [];
-        const columnCount = data[0]?.length ?? 0;
+        const columnCount = rowAt(data, 0).length;
 
         // The rows of each column that can wear a look or hold a cell, ascending: a stored row's cells and its
         // borders. A null or short row costs nothing past its length, and a border past the matrix shows nowhere.
@@ -83,7 +83,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
         }
         const placed: number[][] = [];
         for (let row = 0; row < data.length; row += 1) {
-            const stored = data[row] ?? [];
+            const stored = rowAt(data, row);
             const width = Math.min(stored.length, columnCount);
             for (let column = 0; column < width; column += 1) if (stored[column]) (placed[column] ??= []).push(row);
             for (const column of borders.get(row)?.keys() ?? []) (placed[column] ??= []).push(row);
@@ -106,7 +106,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     last = 0;
                 }
                 next = row + 1;
-                const cell = data[row]?.[column] ?? null;
+                const cell = rowAt(data, row)[column] ?? null;
                 // A flag stored as 0 is off.
                 const look: CellAttrs = { ...runStyleOf(cell ?? {}) };
                 if (typeof cell?.ct?.fa === 'string') look.fa = cell.ct.fa;
@@ -287,6 +287,13 @@ function isLine(line: unknown, count: number): line is number {
 
 function isSize(size: unknown): size is number {
     return typeof size === 'number' && Number.isFinite(size) && size > 0;
+}
+
+// A row of the old matrix. A peer's added sheet or matrix may hold a null row, which the replay keeps as a tab does,
+// and a whole matrix it writes is checked to be a list, not each row: a row that is no list holds no cell.
+function rowAt(data: NonNullable<ShiftedSheet['data']>, row: number): readonly (Cell | null)[] {
+    const cells = data[row];
+    return Array.isArray(cells) ? cells : [];
 }
 
 // A map of the old state, which a peer can store as any value: one that is no object holds nothing.
