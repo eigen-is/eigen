@@ -1,7 +1,7 @@
 // A sheet's cell borders as every reader and writer sees them: what each stored style number draws, the CSS of a
-// cell's sides, the walks over the `r_c`-keyed border map, such as its extent, a look's sides and a merge's outer sides. Readers and
-// writers such as the editor's canvas, the exports and the xlsx reader and writer share it, so none of them disagrees
-// about a border.
+// cell's sides, the walk over the `r_c`-keyed border map, a look's sides and a merge's outer sides. Readers and writers
+// such as the editor's canvas, the exports and the xlsx reader and writer share it, so none of them disagrees about a
+// border.
 
 import type { CellAttrs, Rect } from './ops';
 import type { BorderStyleName, CellBorderSides } from './types';
@@ -92,31 +92,6 @@ export function cloneSides({ l, r, t, b, s }: CellBorderSides): CellBorderSides 
 export function parseCellKey(key: string): [row: number, col: number] {
     const sep = key.indexOf('_');
     return [Number(key.substring(0, sep)), Number(key.substring(sep + 1))];
-}
-
-// The bounding box of the bordered cells, by row and column. An empty map gives an inverted box, with `maxRow` and
-// `maxCol` at -1, which changes nothing when it merges into a running extent.
-export function borderInfoExtent(borderInfo: Record<string, CellBorderSides>): {
-    minRow: number;
-    minCol: number;
-    maxRow: number;
-    maxCol: number;
-} {
-    let minRow = Number.MAX_SAFE_INTEGER;
-    let minCol = Number.MAX_SAFE_INTEGER;
-    let maxRow = -1;
-    let maxCol = -1;
-    for (const key in borderInfo) {
-        const [r, c] = parseCellKey(key);
-        // A lookup builds the key from the cell's row and column, so a key spelled otherwise, such as `1e3_0`, borders
-        // no cell and must not stretch the extent.
-        if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || key !== `${r}_${c}`) continue;
-        if (r < minRow) minRow = r;
-        if (c < minCol) minCol = c;
-        if (r > maxRow) maxRow = r;
-        if (c > maxCol) maxCol = c;
-    }
-    return { minRow, minCol, maxRow, maxCol };
 }
 
 // The look key that holds each side of a cell's border.

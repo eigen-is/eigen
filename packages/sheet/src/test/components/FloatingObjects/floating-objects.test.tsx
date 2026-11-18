@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { readEigenClipboard } from '@workspace/lib/clipboard';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
-import type { FloatingRecordItem, SheetChart, SheetFloatingItem, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem, SheetChart, SheetImage } from '@workspace/lib/sheets';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
@@ -181,7 +181,10 @@ function fakeExecCommand() {
     return written;
 }
 
-const KINDS: (SheetFloatingItem & { rows: string[]; download: string })[] = [
+const KINDS: (({ kind: 'image'; object: SheetImage } | { kind: 'chart'; object: SheetChart }) & {
+    rows: string[];
+    download: string;
+})[] = [
     {
         kind: 'image',
         object: image,

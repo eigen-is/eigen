@@ -6,20 +6,10 @@ import {
     EXCEL_WORKSHEET_FUNCTIONS,
 } from '../../functions/excel-names';
 import { FUNCTIONS } from '../../functions/library';
-import {
-    intersect,
-    isLegacy,
-    parseA1,
-    parseStored,
-    parseXlsx,
-    printA1,
-    printStored,
-    printXlsx,
-    typedText,
-    xlsxTree,
-} from '../../text';
+import { intersect, parseA1, parseStored, parseXlsx, printA1, printStored, printXlsx, typedText } from '../../text';
 import * as parser from '../../text/parser';
 import { ShapeTable } from '../../text/shapes';
+import { isLegacy, xlsxTree } from '../../text/xlsx';
 import { at, findSheet, sheetName, treeA1 } from './support';
 import { bar, fileOf, intersected, read } from './xlsx-support';
 

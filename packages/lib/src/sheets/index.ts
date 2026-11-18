@@ -2,7 +2,6 @@ export {
     BORDER_LOOK_KEYS,
     BORDER_SIDE_CSS,
     BORDER_STYLES,
-    borderInfoExtent,
     borderSidesToCss,
     cloneSides,
     forEachInRect,
@@ -32,7 +31,6 @@ export {
     floatingItems,
     floatingOf,
     nextFloatingIndex,
-    type SheetFloatingItem,
     type SheetFloatingKind,
     sheetFloatingBox,
 } from './floating';

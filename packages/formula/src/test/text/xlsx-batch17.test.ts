@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTIONS } from '../../functions/library';
-import { isLegacy } from '../../text';
+import { isLegacy } from '../../text/xlsx';
 import { treeA1 } from './support';
 import { bar, fileOf, read } from './xlsx-support';
 

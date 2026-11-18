@@ -3,7 +3,6 @@ import { FUNCTIONS } from '../../functions/library';
 import { REF } from '../../index';
 import type { FormulaNode, Table, TableFinder } from '../../text';
 import {
-    isLegacy,
     NodeKind,
     parseA1Range,
     parseStored,
@@ -14,9 +13,9 @@ import {
     resolveTables,
     SheetKind,
     tokens,
-    xlsxTree,
 } from '../../text';
 import { ShapeTable } from '../../text/shapes';
+import { isLegacy, xlsxTree } from '../../text/xlsx';
 import { engineOf, evaluate, valueAt } from '../recalc/support';
 import { at, dice, failure, findSheet, NO_SHEET, sheetName, shown, stored, treeA1, treeStored } from './support';
 import { intersected } from './xlsx-support';
