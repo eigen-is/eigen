@@ -8,6 +8,11 @@ import { LOWER_A, UPPER_A } from './chars';
 export const GRID_ROWS = 1048576;
 export const GRID_COLUMNS = 16384;
 
+// Whether `line` is one of a grid of `lines` lines. A host's input, such as a peer's op, can hold any value there.
+export function isLine(line: unknown, lines: number): line is number {
+    return typeof line === 'number' && Number.isInteger(line) && line >= 0 && line < lines;
+}
+
 // The column a label names, from 0, or -1 for text that names no column of the grid. The label may be a part of a
 // longer text, from `from` up to `to`.
 export function columnIndex(label: string, from = 0, to = label.length): number {

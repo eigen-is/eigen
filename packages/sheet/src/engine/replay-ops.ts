@@ -4,7 +4,7 @@
 // so a peer, a joiner and the server skip the same ops and end with the same sheets. It also owns the shape check a
 // sheet or row op passes before it applies, and says what a batch's ops can affect, which every reader computes again.
 
-import { GONE, mapIndex } from '@workspace/formula/text';
+import { GONE, isLine, mapIndex } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
@@ -248,7 +248,8 @@ function asInsertValue(v: unknown): InsertValue | null {
     if (!isRecord(v)) return null;
     const { type, index, count, direction } = v;
     if (type !== 'row' && type !== 'column') return null;
-    if (!isLine(index, type) || !isLine(count, type) || count < 1) return null;
+    const lines = type === 'row' ? REFERENCE_ROW_COUNT : REFERENCE_COLUMN_COUNT;
+    if (!isLine(index, lines) || !isLine(count, lines) || count < 1) return null;
     if (direction !== 'lefttop' && direction !== 'rightbottom') return null;
     return { type, index, count, direction };
 }
@@ -257,13 +258,9 @@ function asDeleteValue(v: unknown): DeleteValue | null {
     if (!isRecord(v)) return null;
     const { type, start, end } = v;
     if (type !== 'row' && type !== 'column') return null;
-    if (!isLine(start, type) || !isLine(end, type) || start > end) return null;
+    const lines = type === 'row' ? REFERENCE_ROW_COUNT : REFERENCE_COLUMN_COUNT;
+    if (!isLine(start, lines) || !isLine(end, lines) || start > end) return null;
     return { type, start, end };
-}
-
-function isLine(value: unknown, type: 'row' | 'column'): value is number {
-    const count = type === 'row' ? REFERENCE_ROW_COUNT : REFERENCE_COLUMN_COUNT;
-    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < count;
 }
 
 // A write that leaves a merge off the grid would freeze every reader at the next row or column op. The editor writes a
