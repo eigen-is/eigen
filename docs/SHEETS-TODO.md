@@ -389,13 +389,19 @@ Open rows of `packages/formula` ([FORMULA.md](FORMULA.md)), which step 1a of [PR
 
 ## The workbook model
 
-Open rows of the headless workbook step 1b switches Sheets to ([SHEETS.md § The workbook model](SHEETS.md#the-workbook-model)). Nothing in the product calls it yet.
+Open rows of the headless workbook step 1b switches Sheets to ([SHEETS.md § The workbook model](SHEETS.md#the-workbook-model)). Every reader reads it through the bridge from the old state, which writers still write.
 
 - [ ] **A column clear's inverse is up to 9.9 MB**: it restores the cleared cells as rectangles, so the undo of one full column clear is past the 4 MB batch door, where a delete's `like` inverse is about 100 bytes. Step 1b refuses an edit too big to undo at the author's door; a smaller inverse needs a multi-key op. **M**
 - [ ] **Gathering an inverse at the touch budget takes about 1.1 GB**: an op whose inverse is collected near the format limit holds that much memory while it collects it. **M**
 - [ ] **A batch of many limit-sized ops stays slow**: each op is bounded alone, so a 4 MB batch of ops that each do work near a limit, as a batch of fills does, takes the sum of them. **M**
 - [ ] **The splice of `ColumnSweep` is the accepted worst case of an op's read**: each edge splices a block into or out of the live list, which shifts it, so a crafted 3.5 MB op of 100,000 full-width rows and 16,000 one-cell steps takes about 1.5 s (`rect-index.ts`). A blocked list or a tree would remove it, if it ever matters. **M**
 - [ ] **Excel's rule for criteria that are set but filter no row is not checked live**: the workbook counts such a filter as none, so `SUBTOTAL` 1 to 11 then count rows hidden by hand ([FORMULA.md](FORMULA.md#the-rows-a-sheet-hides-and-filters-are-the-hosts-to-say)). Excel for the web was checked with a filter that leaves rows out and with criteria cleared, not with criteria that match every row. **S**
+- [ ] **Some readers still read the old state, because the handle has no read for them**: autosum's `sumLine`; `loadCellHtml`, `getInlineStringHTML` and FxEditor's text, since the handle gives no formula text; `tryDeleteRowCol`, which needs the grid's size; `getFrozenHandleTop` and `getFrozenHandleLeft`; `stripCommentCard` and `handleSaveNew` in `apps/sheets`; Replace on rich-text cells. Each moves once the handle has its read. **M**
+- [ ] **The bridge rebuilds the whole book on every change of `sheets`**: `deriveView` runs `bookOf` on each commit that changes them, about 350 to 400 ms per change on the reference workbook, until the writers write the book and the rebuild goes. **M**
+- [ ] **An error too wide for its cell clips**: Excel shows `#####` for an error that does not fit, ours draws the error clipped. **S**
+- [ ] **A double or accounting underline draws single**: the book holds one underline kind (`un` in `RunStyle`), so Excel's double and accounting underlines come in as a single one. No real file we hold uses them. **S**
+- [ ] **Overlapping merges are kept as stored**: two tabs merging at once can leave merges that share cells, and the bridge holds them as they are ([SHEETS.md](SHEETS.md#the-bridge-drops-what-a-book-cannot-hold-and-never-throws-but-a-refusal)), so the HTML export may write overlapping spans and the painter shows whichever merge the index returns. **S**
+- [ ] **Case-twin sheet names make search retry every 120 s**: a forged document with two sheets whose names differ only in case makes the formula store throw a plain `Error` (`Workbook.checkName` in `packages/formula/src/store/workbook.ts`), not a `Refusal`, so the search extract fails rather than indexing it as nothing, and the reindex queue tries again at every `CONTENT_REINDEX_CAP_SECONDS`. **S**
 
 ## Sync and undo
 
