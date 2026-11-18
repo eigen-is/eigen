@@ -249,7 +249,8 @@ export function wideMatrix(rows: number): Sheet['data'] {
 
 export type PeerState = { sheets: Sheet[]; batches: Op[][] };
 
-// The state for `seed`: its base and one to four batches of one to four ops, each batch passing the log's check.
+// The state for `seed`: its base and one to four batches of one to four ops, each batch passing the log's check, and
+// on one seed in 200 a batch at size.
 export function peerState(seed: number): PeerState {
     const rnd = random(seed);
     const batches: Op[][] = [];
@@ -261,5 +262,13 @@ export function peerState(seed: number): PeerState {
         const stored: unknown = JSON.parse(JSON.stringify(batch));
         if (isOpBatch(stored)) batches.push(stored);
     }
+    // On a few seeds, a last batch at size, which a reader whose cost grows past its input takes seconds over.
+    const sized: Op[] =
+        seed % 400 === 0
+            ? [{ op: 'replace', id: 's0', path: ['config', 'merge'], value: overlappingMerges(8000) }]
+            : seed % 400 === 200
+              ? [{ op: 'replace', id: 's1', path: ['data'], value: wideMatrix(4000) }]
+              : [];
+    if (sized.length > 0 && isOpBatch(sized)) batches.push(sized);
     return { sheets: baseSheets(), batches };
 }
