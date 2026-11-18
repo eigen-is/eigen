@@ -110,8 +110,8 @@ export function sheetChartSvg(ctx: Context, id: string, chart: Readonly<ChartRec
     const drawn = drawings.get(chart);
     if (drawn?.book === book) return drawn.svg;
     const read = readSheetChart(chart, book);
-    const reads = JSON.stringify(read);
-    const svg = drawn?.reads === reads ? drawn.svg : renderSheetChartSvg({ ...chart, id }, read);
+    const reads = JSON.stringify([read.data, read.sourceFormat]);
+    const svg = drawn?.reads === reads ? drawn.svg : renderSheetChartSvg(id, chart, read);
     drawings.set(chart, { book, reads, svg });
     return svg;
 }

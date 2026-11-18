@@ -4,7 +4,7 @@
 // URLs by media name.
 
 import { escapeHtml } from '@workspace/lib/html';
-import type { CellBorderSides, FloatingRecordItem, SheetChart } from '@workspace/lib/sheets';
+import type { CellBorderSides, FloatingRecordItem } from '@workspace/lib/sheets';
 import { mergeEdgeSides, SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
@@ -434,8 +434,8 @@ function renderFloatingObjects(
             const src = mediaUrls.get(item.object.mediaName);
             if (src !== undefined) parts.push(`<img ${place()} src="${escapeHtml(src)}" alt="">`);
         } else {
-            const chart: SheetChart = { ...item.object, id: item.id, width: box.width, height: box.height };
-            const svg = renderSheetChartSvg(chart, readSheetChart(chart, book));
+            const chart = { ...item.object, width: box.width, height: box.height };
+            const svg = renderSheetChartSvg(item.id, chart, readSheetChart(chart, book));
             parts.push(`<div ${place(';background:#fff')}>${svg}</div>`);
         }
     }

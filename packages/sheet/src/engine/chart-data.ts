@@ -1,5 +1,6 @@
 // A sheet chart's range data: reading its cells through the book, drawing it, inlining it for a copy, and moving its
-// refs through a row op or a copied sheet. The writers apply a change onto the spec as stored, so a key this build doesn't know survives.
+// refs through a row op or a copied sheet. The writers apply a change onto the spec as stored, so a key this build
+// doesn't know survives.
 
 import {
     chartColor,
@@ -14,7 +15,6 @@ import {
     readChartSpec,
 } from '@workspace/lib/charts';
 import { isRecord } from '@workspace/lib/guards';
-import type { SheetChart } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type {
@@ -89,23 +89,31 @@ export function cellLabel(sheet: Sheet | undefined, row: number, column: number)
     return sheet ? chartLabel(sheet.display(row, column)) : '';
 }
 
-// What a chart reads from the cells: a range chart's data, and the format its value ticks and data labels take, the
-// axis's own or else the first value cell's, General for a cell without one.
-export type SheetChartReads = { data: ChartData | ChartDataError | undefined; sourceFormat: string };
+// What a chart reads: its spec, once a draw, a range chart's data, and the format its value ticks and data labels take,
+// the axis's own or else the first value cell's, General for a cell without one.
+export type SheetChartReads = {
+    spec: ChartSpec | null;
+    data: ChartData | ChartDataError | undefined;
+    sourceFormat: string;
+};
 
 export function readSheetChart(chart: Readonly<ChartRecord>, book: Book): SheetChartReads {
     const { spec } = readChartSpec(chart);
     return {
+        spec,
         data: spec?.data.source === 'range' ? resolveRangeChartData(spec.data, book) : undefined,
         sourceFormat: (spec && valueFormat(spec, book)) ?? 'General',
     };
 }
 
-// A chart as the editor's overlay and the export draw it, from what it read of the cells.
-export function renderSheetChartSvg(chart: SheetChart, { data, sourceFormat }: SheetChartReads): string {
-    const { spec } = readChartSpec(chart);
+// A chart as the editor's overlay and the export draw it, from what it read. `id` keeps its drawing's ids its own.
+export function renderSheetChartSvg(
+    id: string,
+    chart: Readonly<ChartRecord>,
+    { spec, data, sourceFormat }: SheetChartReads,
+): string {
     const { width, height } = sheetFloatingBox(chart);
-    return renderChartSpecSvg({ id: chart.id, spec, data, width, height, look: readChartLook(chart), sourceFormat });
+    return renderChartSpecSvg({ id, spec, data, width, height, look: readChartLook(chart), sourceFormat });
 }
 
 // The chart as a copy carries it to a host with no cells: its parts as text, its ranges read into inline data. Null for
