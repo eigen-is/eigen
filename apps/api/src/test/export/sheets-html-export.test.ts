@@ -1018,6 +1018,35 @@ describe('Sheets HTML export — what the book holds', () => {
         expect(html.match(/<col /g)).toHaveLength(1);
     });
 
+    test('a cell that wears only a top border grows the window to it', () => {
+        const side = { style: 1, color: '#000000' };
+        const { html } = renderSheetsHtml(
+            bookOf({ cells: { A1: 'x' }, looks: [['C5', { bdt: side }]] }),
+            NO_MEDIA,
+            'screen',
+        );
+        expect(html.match(/<tr /g)).toHaveLength(5);
+        expect(html.match(/<col /g)).toHaveLength(3);
+    });
+
+    // The looks fold in column order, then row order, so the lower cell's left side is the one drawn.
+    test('where two cells of a merge write one outer edge, the last one folded wins', () => {
+        const out = renderSheetsHtml(
+            bookOf({
+                cells: { A1: 'box' },
+                merges: ['A1:A2'],
+                looks: [
+                    ['A1', { bdl: { style: 1, color: '#ff0000' } }],
+                    ['A2', { bdl: { style: 1, color: '#0000ff' } }],
+                ],
+            }),
+            NO_MEDIA,
+            'screen',
+        );
+        expect(out.css).toContain('border-left:1px solid #0000ff');
+        expect(out.css).not.toContain('#ff0000');
+    });
+
     test('a merge whose every cell wears all four sides draws all four on its one td', () => {
         const side = { style: 1, color: '#123456' };
         const out = renderSheetsHtml(
