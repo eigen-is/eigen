@@ -359,6 +359,18 @@ describe('extractCollabText', () => {
         doc.destroy();
     });
 
+    // Only a refusal is too large: a workbook the book cannot read, such as two tabs whose names differ only in case,
+    // still fails.
+    test('eigensheets: a workbook the book cannot read for another reason fails, not as too large', async () => {
+        const doc = new Y.Doc();
+        const sheets = ['Data', 'data'].map((name, order) => ({ id: `s${order}`, name, order, celldata: [] }));
+        seedSheetsDoc(doc, sheets, []);
+        const failed = await extractCollabText('eigensheets', doc).catch((error: unknown) => error);
+        expect(failed).toBeInstanceOf(Error);
+        expect(failed instanceof ApiError).toBe(false);
+        doc.destroy();
+    });
+
     test('the cap bounds the extracted body', async () => {
         const doc = new Y.Doc();
         const cell = 'z'.repeat(1000);
