@@ -245,27 +245,30 @@ function showsLook(look: Readonly<CellAttrs>): boolean {
     return Boolean(bg || fc || bl || it || un || cl || bdt || bdb || bdl || bdr || bdd);
 }
 
-// The track `px` falls in, at most `last`, which takes the rest, and the pixels before it. Every line of a run is one
-// length, so the walk divides, never steps over the lines. A hidden line holds no pixel unless the pixel lies before it.
+// The track `px` falls in, at most `last`, which takes the rest, and the pixels before it. A run's lines are summed one
+// by one, as the editor and the import sum them, so a pixel on a fractional boundary starts the same track. A hidden
+// line holds no pixel unless the pixel lies before it.
 export function trackAt({ runs, length, fallback }: Axis, px: number, last: number): { index: number; start: number } {
     let index = 0;
     let start = 0;
-    // Passes up to `count` lines of `size`, whole when the pixel lies at or past their end. A box turned past A1 can
-    // start a few ulps before 0.
-    const pass = (count: number, size: number) => {
-        const room = Math.min(count, last - index);
-        const fit = size === 0 ? (start > px ? 0 : room) : Math.floor(Math.max(0, px - start) / size);
-        const passed = Math.min(room, fit);
+    // Passes up to `count` default lines, dividing, whole when the pixel lies at or past their end. A box turned past
+    // A1 can start a few ulps before 0.
+    const passDefaults = (count: number) => {
+        const fit = fallback === 0 ? (start > px ? 0 : count) : Math.floor(Math.max(0, px - start) / fallback);
+        const passed = Math.min(count, fit);
         index += passed;
-        start += passed * size;
+        start += passed * fallback;
         return passed === count;
     };
     for (const [[first, end], attrs] of runs) {
         if (first > last) break;
-        if (!pass(first - index, fallback) || !pass(Math.min(end, last) - first + 1, length(attrs))) {
-            return { index, start };
+        if (!passDefaults(first - index)) return { index, start };
+        const size = length(attrs);
+        for (; index <= end; index++) {
+            if (index === last || start + size > px) return { index, start };
+            start += size;
         }
     }
-    pass(last - index, fallback);
+    passDefaults(last - index);
     return { index, start };
 }

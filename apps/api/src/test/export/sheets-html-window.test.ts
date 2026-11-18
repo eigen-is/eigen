@@ -949,4 +949,25 @@ describe('trackAt', () => {
         expect(at(columns, 1e9, 2)).toEqual([2, 1e9 - 50]);
         expect(trackAt(rows, -0.001, 9)).toEqual({ index: 0, start: 0 });
     });
+
+    test("a pixel on a fractional run's summed boundary starts the next track, as the editor and the import sum it", () => {
+        // Two default rows, then rows of 20.4: 18 of them sum to 367.19999999999993, a hair short of 18 × 20.4.
+        const sized: Axis = { runs: [[[2, 999], { size: 20.4 }]], length, fallback: 25 };
+        const starts = [0, 25, 50];
+        for (let line = 2; line < 999; line++) starts.push(starts[line] + 20.4);
+        const found = starts.map((px) => trackAt(sized, px, 16383));
+        expect(found).toEqual(starts.map((start, index) => ({ index, start })));
+        expect(trackAt(sized, 1e9, 500)).toEqual({ index: 500, start: starts[500] });
+    });
+
+    test('a default of no pixels passes every default line, and a run past the last line ends there', () => {
+        const flat: Axis = { runs: [[[3, 9], { size: 10 }]], length, fallback: 0 };
+        expect([trackAt(flat, 0, 99), trackAt(flat, 15, 99), trackAt(flat, 1000, 99)]).toEqual([
+            { index: 3, start: 0 },
+            { index: 4, start: 10 },
+            { index: 99, start: 70 },
+        ]);
+        expect(trackAt(flat, 1000, 5)).toEqual({ index: 5, start: 20 });
+        expect(trackAt({ ...flat, runs: [[[200, 300], { size: 10 }]] }, 1000, 99)).toEqual({ index: 99, start: 0 });
+    });
 });

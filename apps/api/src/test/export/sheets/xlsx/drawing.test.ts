@@ -7,7 +7,7 @@ import {
     sampleChartSpec,
 } from '@workspace/lib/charts';
 import type { Cell, Sheet, SheetChart, SheetFloatingObject, SheetImage } from '@workspace/lib/sheets';
-import { floatingItems, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { floatingItems, REFERENCE_ROW_COUNT, sheetColumnsWidth, sheetRowsHeight } from '@workspace/lib/sheets';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
 import { cellsOf as bookOf } from '@workspace/sheet/engine';
 import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
@@ -485,6 +485,28 @@ describe('the workbook', () => {
             source: 'range',
             categories: { row: [1, 3], column: [0, 0] },
         });
+    });
+
+    test("a picture the import placed at a cell's corner over fractional tracks is anchored at that corner", () => {
+        const config = {
+            columnlen: Object.fromEntries(Array.from({ length: 40 }, (_, column) => [column, 70.2])),
+            rowlen: Object.fromEntries(Array.from({ length: 40 }, (_, row) => [row, 20.4])),
+        };
+        const sheet: Sheet = { id: 'fractional', name: 'Fractional', config };
+        // Where the import lands an anchor from D19 to F21 with no offsets: the tracks before each corner, summed.
+        const [x, y] = [sheetColumnsWidth(sheet, 0, 2), sheetRowsHeight(sheet, 0, 17)];
+        const width = sheetColumnsWidth(sheet, 0, 4) - x;
+        const height = sheetRowsHeight(sheet, 0, 19) - y;
+        const image: SheetImage = { id: 'corner', index: 'a0', x, y, width, height, mediaName: 'photo.png' };
+        const zip = openZip(exportXlsx([{ ...sheet, images: { corner: image } }], { media: [PNG] }));
+        const root = parseOoxml(zip.read('xl/drawings/drawing1.xml') ?? '');
+        if (!root) throw new Error('no drawing');
+        expect(xmlElements(root).map(cellsOf)).toEqual([
+            [
+                [3, 0, 18, 0],
+                [5, 0, 20, 0],
+            ],
+        ]);
     });
 });
 
