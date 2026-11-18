@@ -9,7 +9,7 @@ import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultR
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { rangeToA1 } from '@workspace/sheet/engine';
+import { rangeToA1, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH, withFuturePrefixes } from '../../../ooxml/spreadsheetml';
 import type { SharedStringTable } from './strings';
@@ -86,7 +86,7 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
     // Whether Excel and LibreOffice would fit a row that isn't custom to this cell on open: it wraps text it shows, as
     // the editor's own auto-grow asks, or its font or one of its runs' is larger than Excel's default.
     const refitsOnOpen = (r: number, c: number, look: Look, content: CellContent | null, value: Literal | null) => {
-        if (look.tb === '2' && typeof value !== 'number' && sheet.display(r, c) !== '') return true;
+        if (wrapsText(look.tb, value) && sheet.display(r, c) !== '') return true;
         if (cellFontSize(look.fs) > DEFAULT_FONT_SIZE_PT) return true;
         return content?.s?.some((run) => cellFontSize(run.fs) > DEFAULT_FONT_SIZE_PT) ?? false;
     };

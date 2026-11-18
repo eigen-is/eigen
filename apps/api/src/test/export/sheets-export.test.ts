@@ -1311,6 +1311,28 @@ describe('Sheets xlsx export — hyperlinks', () => {
         });
     });
 
+    test("labels a rich-text cell's sheet link with its runs' text, which a text format does not change", () => {
+        const sheets: Sheet[] = [
+            {
+                id: 'fixture-16',
+                name: 'Sheet1',
+                celldata: [
+                    {
+                        r: 0,
+                        c: 0,
+                        v: {
+                            ct: { fa: '"» "@', t: 'inlineStr', s: [{ v: 'go to ' }, { v: 'data', bl: 1 }] },
+                            link: { type: 'sheet', address: 'Data' },
+                        },
+                    },
+                ],
+            },
+            { id: 'fixture-17', name: 'Data', celldata: [] },
+        ];
+        const xml = readZipEntry(exportXlsx(sheets), 'xl/worksheets/sheet1.xml');
+        expect(xml).toContain('<hyperlink ref="A1" location="&apos;Data&apos;!A1" display="go to data"/>');
+    });
+
     test('exports cellrange links with their whole range; a bare ref gains its own sheet', async () => {
         const sheets: Sheet[] = [
             {

@@ -2,11 +2,12 @@
 // after them. A look carries its cell's borders, so one look is one cell format.
 
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
-import type { BorderSide, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
+import type { BorderSide, CellBorderSides, DefaultConditionalFormatRule } from '@workspace/lib/sheets';
 import {
     BORDER_STYLES,
     cellFontName,
     cellFontSize,
+    lookBorderSides,
     SHEET_DEFAULT_FONT,
     SHEET_DEFAULT_FONT_SIZE,
 } from '@workspace/lib/sheets';
@@ -123,6 +124,7 @@ export function styleRegistry(lost: Lost): StyleRegistry {
             fc !== undefined ||
             cellFontName(look.ff) !== undefined;
         const bg = argbOf(look.bg);
+        const sides = lookBorderSides(look);
         const horizontal = look.ht === undefined ? undefined : HORIZONTAL_ALIGN[look.ht];
         const vertical = look.vt === undefined ? undefined : VERTICAL_ALIGN[look.vt];
         // 255 stacks the characters; 91 to 180 turn down by the excess over 90.
@@ -143,7 +145,7 @@ export function styleRegistry(lost: Lost): StyleRegistry {
                       `<fill><patternFill patternType="solid"><fgColor rgb="${bg}"/><bgColor indexed="64"/></patternFill></fill>`,
                   )
                 : 0,
-            border: look.bdl || look.bdr || look.bdt || look.bdb || look.bdd ? intern(borders, borderXml(look)) : 0,
+            border: sides ? intern(borders, borderXml(sides)) : 0,
             alignment: alignment && `<alignment${alignment}/>`,
         };
     };
@@ -216,19 +218,13 @@ export function styleRegistry(lost: Lost): StyleRegistry {
 }
 
 // Each side as stored. The diagonal is painted top-left to bottom-right, xlsx's diagonalDown.
-function borderXml({ bdl, bdr, bdt, bdb, bdd }: Readonly<CellAttrs>): string {
+function borderXml({ l, r, t, b, s }: CellBorderSides): string {
     const side = (name: string, stored: Readonly<BorderSide> | undefined) => {
         if (!stored) return `<${name}/>`;
         const argb = argbOf(stored.color);
         const style = BORDER_STYLES[stored.style]?.name ?? 'thin';
         return argb ? `<${name} style="${style}"><color rgb="${argb}"/></${name}>` : `<${name} style="${style}"/>`;
     };
-    const xml = [
-        side('left', bdl),
-        side('right', bdr),
-        side('top', bdt),
-        side('bottom', bdb),
-        side('diagonal', bdd),
-    ].join('');
-    return `<border${bdd ? ' diagonalDown="1"' : ''}>${xml}</border>`;
+    const xml = [side('left', l), side('right', r), side('top', t), side('bottom', b), side('diagonal', s)].join('');
+    return `<border${s ? ' diagonalDown="1"' : ''}>${xml}</border>`;
 }

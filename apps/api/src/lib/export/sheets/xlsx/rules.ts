@@ -4,7 +4,6 @@
 import type { DataValidationRule, DefaultConditionalFormatRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
-    compareRules,
     MAX_RULE_RANGES,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
@@ -39,14 +38,9 @@ import { argbOf } from './styles';
 // A sheet's conditional formats and data validations: the slot CT_Worksheet keeps for them after mergeCells.
 export function rulesXml(sheet: Sheet, styles: StyleRegistry, lost: Lost): string {
     return (
-        conditionalFormattingXml(ordered(sheet.records('conditionalFormat')), styles, lost) +
-        dataValidationsXml(ordered(sheet.records('validation')), lost)
+        conditionalFormattingXml(sheet.rules('conditionalFormat'), styles, lost) +
+        dataValidationsXml(sheet.rules('validation'), lost)
     );
-}
-
-// A sheet's rules of one kind in rule order, the last over a cell the one that holds it.
-function ordered<R extends { order: string }>(rules: ReadonlyMap<string, R>): [string, R][] {
-    return [...rules].sort(([idA, a], [idB, b]) => compareRules(a.order, idA, b.order, idB));
 }
 
 type CfRule = {
@@ -58,7 +52,7 @@ type CfRule = {
 };
 
 function conditionalFormattingXml(
-    rules: [string, Readonly<ConditionalFormatRecord>][],
+    rules: readonly [string, Readonly<ConditionalFormatRecord>][],
     styles: StyleRegistry,
     lost: Lost,
 ): string {
@@ -156,7 +150,7 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>): CfRule | undefined {
     return undefined;
 }
 
-function dataValidationsXml(rules: [string, Readonly<ValidationRecord>][], lost: Lost): string {
+function dataValidationsXml(rules: readonly [string, Readonly<ValidationRecord>][], lost: Lost): string {
     // The ranges go in order of their top-left cells and the rules in order of their first range, so one workbook
     // always writes the same file. Excel reads a relative reference from the first range's top-left cell.
     const topLeft = (a: SingleRange, b: SingleRange) => a.row[0] - b.row[0] || a.column[0] - b.column[0];
@@ -196,7 +190,7 @@ function dataValidationsXml(rules: [string, Readonly<ValidationRecord>][], lost:
 // Where rules overlap the last in order wins the cell, but the file orders by cell, so each rule loses the cells a
 // later rule holds. A rule the cuts leave with more ranges than a rule may hold is dropped and counted.
 function withoutOverlaps(
-    rules: [string, Readonly<ValidationRecord>][],
+    rules: readonly [string, Readonly<ValidationRecord>][],
     lost: Lost,
 ): { ranges: SingleRange[]; rule: DataValidationRule }[] {
     const kept: { ranges: SingleRange[]; rule: DataValidationRule }[] = [];
