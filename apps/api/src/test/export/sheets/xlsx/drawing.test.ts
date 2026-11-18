@@ -247,6 +247,20 @@ describe('drawingOf', () => {
         ]);
     });
 
+    test("a corner past the grid's last column lands in it, the rest its offset", () => {
+        // Columns A to XFC take 240 + 16,380 * 100 px, so XFD starts at 1,638,240.
+        const far = { ...INLINE, x: 1_638_270 };
+        const drawing = drawingIn([summary({ charts: [far] }), MY_DATA_SPEC], 1, noPictures(), () => {});
+        const root = drawing && parseOoxml(xml(drawing.parts[0]));
+        if (!root) throw new Error('no drawing');
+        expect(xmlElements(root).map(cellsOf)).toEqual([
+            [
+                [16383, 30, 0, 0],
+                [16383, 330, 10, 0],
+            ],
+        ]);
+    });
+
     test('names its parts after the sheet, with their content types, the same bytes every time', () => {
         const write = () => drawingIn([summary(), MY_DATA_SPEC], 3, noPictures(), () => {});
         const drawing = write();

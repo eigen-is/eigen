@@ -26,7 +26,6 @@ export {
     sheetDefaultRowHeight,
     sheetFitsGrid,
     sheetRowsHeight,
-    sheetTrackAt,
 } from './defaults';
 export {
     type FloatingRecordItem,

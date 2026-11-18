@@ -31,28 +31,6 @@ export function sheetRowsHeight(sheet: Pick<Sheet, 'config' | 'defaultRowHeight'
     return tracksLength(from, to, rowhidden, rowlen, sheetDefaultRowHeight(sheet));
 }
 
-// The track `px` from the grid's start lands in, and the pixels into it. A hidden track holds no pixel, so a boundary
-// starts the next shown one, and past the grid is the last track with the rest as its offset.
-export function sheetTrackAt(
-    sheet: Pick<Sheet, 'config' | 'defaultColWidth' | 'defaultRowHeight'>,
-    axis: 'column' | 'row',
-    px: number,
-): { index: number; offsetPx: number } {
-    const { colhidden, columnlen, rowhidden, rowlen } = sheet.config ?? {};
-    const [hidden, lengths, fallback, count] =
-        axis === 'column'
-            ? [colhidden, columnlen, sheetDefaultColWidth(sheet), REFERENCE_COLUMN_COUNT]
-            : [rowhidden, rowlen, sheetDefaultRowHeight(sheet), REFERENCE_ROW_COUNT];
-    let start = 0;
-    let length = 0;
-    for (let track = 0; track < count; track++) {
-        length = trackLength(track, hidden, lengths, fallback);
-        if (px < start + length) return { index: track, offsetPx: px - start };
-        start += length;
-    }
-    return { index: count - 1, offsetPx: px - start + length };
-}
-
 function tracksLength(
     from: number,
     to: number,

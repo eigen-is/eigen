@@ -1193,6 +1193,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `columnLabel` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
+| `foreignAsFiled` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `GONE` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `GRID_COLUMNS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `GRID_ROWS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
@@ -1889,7 +1890,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetsLogStartsWith` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `sheetsOpLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `sheetTrackAt` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `wellFormedConditionalFormats` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `wellFormedValidations` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `writeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |

@@ -23,6 +23,8 @@ import { partRelationships, relationshipsXml, relsPathOf } from '../../../ooxml/
 import { DRAWING_CONTENT_TYPE } from '../../../ooxml/spreadsheetml';
 import type { OfficeImages } from '../../export-image';
 import { addOfficeChart, officeCharts } from '../../office-chart';
+import type { Axis } from '../window';
+import { trackAt } from '../window';
 
 // A sheet's floating charts and pictures as its drawing part: the path its <drawing> relationship targets, and the parts
 // the drawing adds to the package (itself, its relationships and its charts).
@@ -102,36 +104,19 @@ function placedBox(object: FloatingRecordItem['object']): Placed {
 
 // Moves with its cells and keeps its size, as Eigen's floating objects do.
 function anchorXml(sheet: Sheet, { x, y, width, height }: Placed, content: string): string {
+    const columns = gridAxis(sheet.lines('columns'), sheetDefaultColWidth(sheet.fields));
+    const rows = gridAxis(sheet.lines('rows'), sheetDefaultRowHeight(sheet.fields));
     const corner = (tag: string, left: number, top: number) => {
-        const column = trackAt(sheet, 'columns', left);
-        const row = trackAt(sheet, 'rows', top);
-        return `<xdr:${tag}><xdr:col>${column.index}</xdr:col><xdr:colOff>${pxToEmu(column.offsetPx)}</xdr:colOff><xdr:row>${row.index}</xdr:row><xdr:rowOff>${pxToEmu(row.offsetPx)}</xdr:rowOff></xdr:${tag}>`;
+        const column = trackAt(columns, left, REFERENCE_COLUMN_COUNT - 1);
+        const row = trackAt(rows, top, REFERENCE_ROW_COUNT - 1);
+        return `<xdr:${tag}><xdr:col>${column.index}</xdr:col><xdr:colOff>${pxToEmu(left - column.start)}</xdr:colOff><xdr:row>${row.index}</xdr:row><xdr:rowOff>${pxToEmu(top - row.start)}</xdr:rowOff></xdr:${tag}>`;
     };
     return `<xdr:twoCellAnchor editAs="oneCell">${corner('from', x, y)}${corner('to', x + width, y + height)}${content}<xdr:clientData/></xdr:twoCellAnchor>`;
 }
 
-// The row or column a pixel falls in, and how far into it, walking the runs of lines that hold a key between the
-// default ones. A hidden line takes no pixel. Past the grid's end, the last line.
-function trackAt(sheet: Sheet, axis: 'rows' | 'columns', px: number): { index: number; offsetPx: number } {
-    const [fallback, count] =
-        axis === 'columns'
-            ? [sheetDefaultColWidth(sheet.fields), REFERENCE_COLUMN_COUNT]
-            : [sheetDefaultRowHeight(sheet.fields), REFERENCE_ROW_COUNT];
-    let start = 0;
-    let next = 0;
-    const within = (first: number, lines: number, length: number) => {
-        const index = Math.min(Math.floor((px - start) / length), lines - 1);
-        return { index: first + index, offsetPx: px - start - index * length };
-    };
-    for (const [[first, last], { size, hidden }] of sheet.lines(axis)) {
-        if (px < start + (first - next) * fallback) return within(next, first - next, fallback);
-        start += (first - next) * fallback;
-        const length = hidden ? 0 : (size ?? fallback);
-        if (px < start + (last - first + 1) * length) return within(first, last - first + 1, length);
-        start += (last - first + 1) * length;
-        next = last + 1;
-    }
-    return within(next, count - next, fallback);
+// An axis as Excel lays it out, each line its stored size, past the grid's end the last line.
+function gridAxis(runs: Axis['runs'], fallback: number): Axis {
+    return { runs, fallback, length: ({ hidden, size }) => (hidden ? 0 : (size ?? fallback)) };
 }
 
 function chartFrameXml(id: number, rId: string): string {
