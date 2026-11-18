@@ -144,7 +144,7 @@ test('âŒ˜Z in a typed chart title takes the whole title back in one step, and â‡
                         beginGesture: () => workbook.current?.beginGesture() ?? (() => {}),
                         history,
                     },
-                    createElement(ChartPanelSections, { key: panel.chart.id, panel, workbook }),
+                    createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
                 ),
         );
     }
