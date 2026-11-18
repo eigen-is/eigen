@@ -255,7 +255,6 @@ function renderSheet(
         const c1 = firstAtOrAfter(cols, right + 1) - 1;
         spans.push({ r: r0, c: c0, rs: r1 - r0 + 1, cs: c1 - c0 + 1 });
         for (let i = r0; i <= r1; i++) mergeAt.fill(k, i * width + c0, i * width + c1 + 1);
-        const merge = { r: top, c: left, rs: bottom - top + 1, cs: right - left + 1 };
         let folded: CellBorderSides | undefined;
         for (const span of sheet.lookSpans(intersect(merges[k], window) ?? window)) {
             const sides = sidesOf(span.look);
@@ -266,7 +265,7 @@ function renderSheet(
                 [span.r1, span.c0],
                 [span.r1, span.c1],
             ]) {
-                const edge = mergeEdgeSides(sides, merge, r, c);
+                const edge = mergeEdgeSides(sides, merges[k], r, c);
                 if (edge) folded = { ...folded, ...edge };
             }
         }

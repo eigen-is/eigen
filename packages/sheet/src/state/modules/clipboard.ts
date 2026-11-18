@@ -115,12 +115,11 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
 // A merge's td carries the sides of its cells on its outer edge, the cells inside the copied rectangle read row by row,
 // the diagonal its first cell's alone.
 function mergeBorders(sheet: Sheet, merge: Rect, [top, left, bottom, right]: Rect): CellBorderSides {
-    const mc = { r: merge[0], c: merge[1], rs: merge[2] - merge[0] + 1, cs: merge[3] - merge[1] + 1 };
     const sides: CellBorderSides = {};
     for (let r = Math.max(merge[0], top); r <= Math.min(merge[2], bottom); r += 1) {
         for (let c = Math.max(merge[1], left); c <= Math.min(merge[3], right); c += 1) {
             const own = lookBorderSides(sheet.look(r, c));
-            if (own) Object.assign(sides, mergeEdgeSides(own, mc, r, c));
+            if (own) Object.assign(sides, mergeEdgeSides(own, merge, r, c));
         }
     }
     return sides;

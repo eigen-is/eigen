@@ -3,8 +3,8 @@
 // writers such as the editor's canvas, the exports and the xlsx reader and writer share it, so none of them disagrees
 // about a border.
 
-import type { CellAttrs } from './ops';
-import type { BorderStyleName, CellBorderSides, MergeCell } from './types';
+import type { CellAttrs, Rect } from './ops';
+import type { BorderStyleName, CellBorderSides } from './types';
 
 export const BORDER_SIDE_CSS = [
     ['l', 'left'],
@@ -141,15 +141,15 @@ export function lookBorderSides(look: Readonly<CellAttrs>): CellBorderSides | un
 // A constituent's sides on the merge's outer edge; the diagonal belongs to the master alone.
 export function mergeEdgeSides(
     sides: CellBorderSides,
-    mc: MergeCell,
+    [top, left, bottom, right]: Rect,
     r: number,
     c: number,
 ): CellBorderSides | undefined {
     const edge: CellBorderSides = {};
-    if (sides.l && c === mc.c) edge.l = sides.l;
-    if (sides.r && c === mc.c + mc.cs - 1) edge.r = sides.r;
-    if (sides.t && r === mc.r) edge.t = sides.t;
-    if (sides.b && r === mc.r + mc.rs - 1) edge.b = sides.b;
-    if (sides.s && r === mc.r && c === mc.c) edge.s = sides.s;
+    if (sides.l && c === left) edge.l = sides.l;
+    if (sides.r && c === right) edge.r = sides.r;
+    if (sides.t && r === top) edge.t = sides.t;
+    if (sides.b && r === bottom) edge.b = sides.b;
+    if (sides.s && r === top && c === left) edge.s = sides.s;
     return Object.keys(edge).length > 0 ? edge : undefined;
 }
