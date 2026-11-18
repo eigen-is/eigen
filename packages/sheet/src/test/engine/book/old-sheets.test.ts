@@ -513,6 +513,23 @@ describe('engine/book/old-sheets', () => {
         ]);
     });
 
+    test('the matrix is as wide as its first row, and a cell under a border is one cell', () => {
+        const data = JSON.parse('[[{"v":1},null],[{"v":2},{"v":3},{"v":4}]]');
+        const borderInfo = { '0_0': { t: SIDE }, '1.5_1': { t: SIDE }, '1_2': { t: SIDE } };
+        const content = bookContentOf([{ id: 's', name: 'S', data, config: { borderInfo } }]);
+        expect(content.sheets[0]?.cells).toEqual([
+            [0, 0, { v: 1 }],
+            [1, 0, { v: 2 }],
+            [1, 1, { v: 3 }],
+        ]);
+        const sheet = cellsOf(new Workbook(content)).sheet('s');
+        expect([sheet?.look(0, 0).bdt, sheet?.look(1, 1).bdt, sheet?.look(1, 2).bdt]).toEqual([
+            SIDE,
+            undefined,
+            undefined,
+        ]);
+    });
+
     test('a filter range, a filter column or its rows in no shape the book holds are dropped', () => {
         const recordsOf = (filterRange: unknown, filter: unknown) =>
             bookContentOf([JSON.parse(JSON.stringify({ id: 'a', name: 'A', data: [[null]], filterRange, filter }))])

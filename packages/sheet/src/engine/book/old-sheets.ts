@@ -61,27 +61,23 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
             order = generateKeyBetween(order, null);
             const config: ExtendedSheetConfig = sheet.config ?? {};
             const data = sheet.data ?? [];
-            const rowCount = data.length;
             const columnCount = data[0]?.length ?? 0;
 
             // The rows of each column that can wear a look or hold a cell, ascending: a stored row's cells and its
-            // borders. A null or short row costs nothing past its length; a border stored past the matrix shows nowhere.
-            const borders = new Map<number, CellBorderSides>();
-            const bordersOn = new Map<number, number[]>();
+            // borders. A null or short row costs nothing past its length, and a border past the matrix shows nowhere.
+            const borders = new Map<number, Map<number, CellBorderSides>>();
             for (const [key, sides] of Object.entries(mapOf(config.borderInfo))) {
                 const [row, column] = parseCellKey(key);
-                if (!isLine(row, rowCount) || !isLine(column, columnCount)) continue;
-                borders.set(row * columnCount + column, sides);
-                const on = bordersOn.get(row);
-                if (on) on.push(column);
-                else bordersOn.set(row, [column]);
+                if (!isLine(column, columnCount)) continue;
+                const on = borders.get(row) ?? new Map<number, CellBorderSides>();
+                borders.set(row, on.set(column, sides));
             }
             const placed: number[][] = [];
-            for (const [row, cells] of data.entries()) {
-                for (const [column, cell] of (cells ?? []).entries()) {
-                    if (cell && column < columnCount) (placed[column] ??= []).push(row);
-                }
-                for (const column of bordersOn.get(row) ?? []) (placed[column] ??= []).push(row);
+            for (let row = 0; row < data.length; row += 1) {
+                const stored = data[row] ?? [];
+                const width = Math.min(stored.length, columnCount);
+                for (let column = 0; column < width; column += 1) if (stored[column]) (placed[column] ??= []).push(row);
+                for (const column of borders.get(row)?.keys() ?? []) (placed[column] ??= []).push(row);
             }
             const cells: Placed<CellRecord>[] = [];
             const looks: CellAttrs[] = [];
@@ -94,7 +90,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                 let last = 0;
                 let next = 0;
                 for (const row of rows) {
-                    // A cell and its border, or a border stored under two keys, are one place.
+                    // A cell and its border are one place.
                     if (row < next) continue;
                     if (row > next && last !== 0) {
                         runs.push(next, 0);
@@ -110,7 +106,7 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                     if (cell?.tb != null) look.tb = cell.tb;
                     if (cell?.bg != null) look.bg = cell.bg;
                     if (cell?.rt != null) look.rt = cell.rt;
-                    const sides = borders.get(row * columnCount + column);
+                    const sides = borders.get(row)?.get(column);
                     for (const [side, key] of BORDER_LOOK_KEYS) {
                         const value = sides?.[side];
                         if (value) look[key] = value;
