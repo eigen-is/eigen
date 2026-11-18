@@ -1,6 +1,7 @@
 // The part of a book's sheet that the HTML export or the preview renders. A sheet can hold a border far down the grid,
 // a merge over the whole of it or a line no page holds, so windowedSheet places the window from the used range under a
-// budget, and the renderer walks only the window's rows and columns. The export and the preview both render through it.
+// budget, and the renderer walks only the window's rows and columns. The export and the preview both render through it,
+// and the xlsx drawing finds the track under an anchor's corner with its trackAt.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import {
