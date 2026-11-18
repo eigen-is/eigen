@@ -31,12 +31,10 @@ export type ConditionalFormatFormulaEvaluator = (
     targetCol: number,
 ) => unknown;
 
-// A formula rule runs at every cell of its ranges up to `end`, the last row and column of the grid `evaluate` reads,
-// since Excel writes a whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
-type CfFormulaRules = {
-    evaluate: ConditionalFormatFormulaEvaluator;
-    end: { lastRow: number; lastColumn: number };
-};
+// A formula rule runs at every cell of its ranges `within` the part of the grid its reader reads: the grid `evaluate`
+// reads, or an export's window. Excel writes a whole-column rule as A1:A1048576, and a rule such as =$A1="" is true on
+// every empty cell.
+type CfFormulaRules = { evaluate: ConditionalFormatFormulaEvaluator; within: Rect };
 
 // A rule runs at every cell of its ranges, so each formula parses once and resolves its relative refs at the cell's
 // offset from the anchor.
@@ -298,15 +296,15 @@ export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRule
                         if (matches(Number(v))) applyCellStyle(computeMap, r, c, style);
                     }
                 } else if (conditionName === 'formula' && formulas) {
-                    const { evaluate, end } = formulas;
+                    const { evaluate, within } = formulas;
                     const [anchorRow, anchorCol] = ranges[0];
                     const formulaSrc = String(conditionValue0);
                     const formulaTxt = formulaSrc.startsWith('=') ? formulaSrc : `=${formulaSrc}`;
                     const [top, left, bottom, right] = range;
-                    const lastRow = Math.min(bottom, end.lastRow);
-                    const lastColumn = Math.min(right, end.lastColumn);
-                    for (let r = top; r <= lastRow; r += 1) {
-                        for (let c = left; c <= lastColumn; c += 1) {
+                    const lastRow = Math.min(bottom, within[2]);
+                    const lastColumn = Math.min(right, within[3]);
+                    for (let r = Math.max(top, within[0]); r <= lastRow; r += 1) {
+                        for (let c = Math.max(left, within[1]); c <= lastColumn; c += 1) {
                             const raw = evaluate(formulaTxt, anchorRow, anchorCol, r, c);
                             if (typeof raw === 'boolean' ? raw : !!Number(raw)) applyCellStyle(computeMap, r, c, style);
                         }

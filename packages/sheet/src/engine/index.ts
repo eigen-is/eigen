@@ -34,9 +34,11 @@ export {
     cellValue,
     cellWrapsText,
     generalAlign,
+    horizontalAlign,
     is_date,
     isValidNumberFormat,
     richText,
+    wrapsText,
 } from './format';
 export { FormulaEngine } from './formula-engine';
 export { functionCopy, inlineNames } from './formula-shift';

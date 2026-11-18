@@ -22,6 +22,7 @@ import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { cellAt } from './apply-input';
 import type { LookSpan } from './bands';
+import { textOf } from './extras';
 import type { BookSheet, Workbook } from './workbook';
 
 // What a cell holds, for a reader outside the engine's folder, which cannot import the engine.
@@ -86,6 +87,13 @@ export class Sheet {
     public display(row: number, column: number): string {
         const value = this.value(row, column);
         return value === null ? '' : numberDisplay(value, this.look(row, column).fa);
+    }
+
+    // What a cell shows as plain text, as an export or the search index reads it: a rich cell's runs joined, which a
+    // text format shows as they are, else its display.
+    public text(row: number, column: number): string {
+        const runs = this.parts.extras.at(row, column)?.s;
+        return runs ? textOf(runs) : this.display(row, column);
     }
 
     public look(row: number, column: number): Readonly<CellAttrs> {

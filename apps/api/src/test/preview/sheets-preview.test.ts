@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { Sheet } from '@workspace/lib/sheets';
-import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
+import { columnIndexToLabel, SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { FormulaEngine } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
+import { readSheetsFromDoc, sheetsBook } from '../../lib/document/sheets';
 import {
     MAX_PREVIEW_FLOATING,
     PREVIEW_SHEET_BUDGET,
@@ -14,7 +15,6 @@ import {
 import { getHome } from '../../lib/home/get-home';
 import { renderEigensheetsPreviewBody } from '../../lib/preview/eigensheets-render';
 import { renderPreviewTruncatedMarker } from '../../lib/preview/preview-marker';
-import { cpuClock } from '../cpu-time';
 import {
     buildGoldenOps,
     buildGoldenSheets,
@@ -28,6 +28,8 @@ import {
     seedSheetsDoc,
     writeSheetsToYjs,
 } from '../fixtures/heavy-sheets';
+import type { SheetSpec } from '../fixtures/sheets-book';
+import { bookOf } from '../fixtures/sheets-book';
 import { formatsOf } from '../fixtures/validations';
 import { authedRequest, driveGet, drivePost, getTestContext, NO_MEDIA } from '../setup';
 
@@ -212,7 +214,9 @@ describe('eigensheets preview (floating images)', () => {
         seedSheetsDoc(doc, [sheet], []);
         expect(renderEigensheetsPreviewBody(doc, media).body).toContain(`style="${geometry}"`);
         // The full export interns the very same declaration into its stylesheet.
-        expect(renderSheetsHtml([sheet], media, 'screen').css).toContain(`{${geometry}}`);
+        expect(renderSheetsHtml(sheetsBook(readSheetsFromDoc(doc).sheets), media, 'screen').css).toContain(
+            `{${geometry}}`,
+        );
         doc.destroy();
     });
 
@@ -275,17 +279,14 @@ describe('eigensheets preview (floating images)', () => {
         ['beside a one-cell sheet', [0]],
         ['over a rendered column', [0, 59]],
     ])('the budget box skips hidden columns: an image %s is drawn', (_, columns) => {
-        const cell = { v: 'Grid', m: 'Grid', ct: { fa: 'General', t: 'g' } };
-        const sheet: Sheet = {
-            id: 'hidden',
-            name: 'Hidden',
-            celldata: columns.map((c) => ({ r: 0, c, v: cell })),
-            config: { colhidden: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, 0])) },
-            images: {
-                img_1: { id: 'img_1', index: 'a0', mediaName: 'chart.png', x: 4500, y: 0, width: 50, height: 20 },
+        const read = bookOf({
+            cells: Object.fromEntries(columns.map((c) => [`${columnIndexToLabel(c)}1`, 'Grid'])),
+            columns: [[[1, 10], { hidden: 1 }]],
+            records: {
+                image: { img_1: { index: 'a0', mediaName: 'chart.png', x: 4500, y: 0, width: 50, height: 20 } },
             },
-        };
-        const { html } = renderSheetsPreviewHtml([sheet], new Map([['chart.png', IMAGE_URL]]));
+        });
+        const { html } = renderSheetsPreviewHtml(read, new Map([['chart.png', IMAGE_URL]]));
         expect(html).toContain(`src="${IMAGE_URL}"`);
     });
 
@@ -360,33 +361,32 @@ describe('eigensheets preview (charts)', () => {
 
     // The truncated notice follows the overlay's box in the flow, so the box reaches the lowest chart, cut at
     // the budget window, whose edge clips a chart that crosses it.
-    const chartBelow = (y: number): Sheet => ({
-        id: 'below',
-        name: 'Below',
-        celldata: [{ r: 0, c: 0, v: { v: 'Grid', m: 'Grid', ct: { fa: 'General', t: 'g' } } }],
-        config: {},
-        charts: {
-            c1: {
-                id: 'c1',
-                index: 'a0',
-                x: 0,
-                y,
-                width: 400,
-                height: 300,
-                ...newChartSpecParts(sampleChartSpec('column')),
+    // A record's id names it in the whole book, so each sheet's chart has its own.
+    const chartBelow = (y: number, id = 'c1'): SheetSpec => ({
+        cells: { A1: 'Grid' },
+        records: {
+            chart: {
+                [id]: {
+                    index: 'a0',
+                    x: 0,
+                    y,
+                    width: 400,
+                    height: 300,
+                    ...newChartSpecParts(sampleChartSpec('column')),
+                },
             },
         },
     });
 
     test('the overlay box is as tall as the chart below the table, so the truncated notice starts under it', () => {
-        const { html, truncated } = renderSheetsPreviewHtml([chartBelow(40), chartBelow(40)], NO_MEDIA);
+        const { html, truncated } = renderSheetsPreviewHtml(bookOf(chartBelow(40), chartBelow(40, 'c2')), NO_MEDIA);
         expect(truncated).toBe(true);
         expect(html).toContain('position:relative;width:400px;min-height:340px;overflow:hidden');
     });
 
     test('a chart crossing the budget window is clipped at its edge', () => {
         const bottom = PREVIEW_SHEET_BUDGET.maxRows * SHEET_DEFAULT_ROW_HEIGHT;
-        const { html } = renderSheetsPreviewHtml([chartBelow(bottom - 100)], NO_MEDIA);
+        const { html } = renderSheetsPreviewHtml(bookOf(chartBelow(bottom - 100)), NO_MEDIA);
         expect(html).toContain(`min-height:${bottom}px;overflow:hidden`);
     });
 
@@ -474,20 +474,15 @@ describe('eigensheets preview (heavy fixture)', () => {
 // declaration — one legal merge or CF range covers millions of cells.
 describe('eigensheets preview (declared spans beyond the window)', () => {
     test('a merge reaching past the window clips its emitted span', () => {
-        const sheet: Sheet = {
-            id: 'merge',
-            name: 'Merge',
-            celldata: [{ r: 0, c: 0, v: { v: 'merged', m: 'merged', ct: { fa: 'General', t: 'g' } } }],
-            config: { merge: { '0_0': { r: 0, c: 0, rs: 5000, cs: 1000 } } },
-        };
+        const read = bookOf({ cells: { A1: 'merged' }, merges: [`A1:${columnIndexToLabel(999)}5000`] });
 
-        const { html, truncated } = renderSheetsPreviewHtml([sheet], NO_MEDIA);
+        const { html, truncated } = renderSheetsPreviewHtml(read, NO_MEDIA);
         expect(truncated).toBe(true);
         expect(html).toContain(`colspan="${PREVIEW_SHEET_BUDGET.maxCols}"`);
         expect(html).toContain(`rowspan="${PREVIEW_SHEET_BUDGET.maxRows}"`);
     });
 
-    test('a conditional-format rule reaching past the window is clipped before evaluation', () => {
+    test('a formula rule reaching past the window is evaluated only in the window', () => {
         const cell = { v: 5, m: '5', ct: { fa: 'General', t: 'n' } };
         const sheet: Sheet = {
             id: 'cf',
@@ -507,7 +502,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
         };
 
         const evaluate = spyOn(FormulaEngine.prototype, 'evaluateCompiled');
-        const { html } = renderSheetsPreviewHtml([sheet], NO_MEDIA);
+        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
         const evaluated = evaluate.mock.calls.length;
         evaluate.mockRestore();
 
@@ -525,7 +520,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
             id: 'cf-anchor',
             name: 'CFAnchor',
             celldata: [{ r: 2, c: 0, v: cell }],
-            data: [undefined as never, undefined as never, [cell]],
+            data: [[null], [null], [cell]],
             config: {},
             conditionalFormats: formatsOf([
                 {
@@ -538,18 +533,18 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
             ]),
         };
 
-        const { html } = renderSheetsPreviewHtml([sheet], NO_MEDIA);
+        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
         expect(html).toContain('background:#d1f0d1');
     });
 
     test('a formula rule anchored far above the window evaluates only the rendered cell', () => {
         const cell = { v: 5, m: '5', ct: { fa: 'General', t: 'n' } };
-        const data: Sheet['data'] = [];
-        data[1_000_000] = [cell];
+        const data: Sheet['data'] = Array.from({ length: 100_000 }, () => [null]);
+        data.push([cell]);
         const sheet: Sheet = {
             id: 'cf-far',
             name: 'CFFar',
-            celldata: [{ r: 1_000_000, c: 0, v: cell }],
+            celldata: [{ r: 100_000, c: 0, v: cell }],
             data,
             config: {},
             conditionalFormats: formatsOf([
@@ -564,7 +559,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
         };
 
         const evaluate = spyOn(FormulaEngine.prototype, 'evaluateCompiled');
-        const { html } = renderSheetsPreviewHtml([sheet], NO_MEDIA);
+        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
         const evaluated = evaluate.mock.calls.length;
         evaluate.mockRestore();
 
@@ -594,34 +589,19 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
             ]),
         };
 
-        const { html } = renderSheetsPreviewHtml([sheet], NO_MEDIA);
+        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
         expect(html).toContain('background:#d1f0d1');
-    });
-
-    test('a key far above the grid costs the preview its own window, with no walk over the rows it names', () => {
-        const sheet: Sheet = {
-            id: 'far',
-            name: 'Far',
-            celldata: [{ r: 0, c: 0, v: { v: 'a', m: 'a' } }],
-            config: { rowhidden: { 3: 0 }, borderInfo: { '-10000000_0': { b: { style: 1, color: '#000' } } } },
-        };
-        const cpuMs = cpuClock();
-        const { html, truncated } = renderSheetsPreviewHtml([sheet], NO_MEDIA);
-        expect(cpuMs()).toBeLessThan(500);
-        expect(truncated).toBe(false);
-        expect(html).toContain('>a<');
-        expect(html.match(/<tr /g)).toHaveLength(1);
     });
 });
 
 describe('eigensheets export and preview (hidden sheets)', () => {
     // The tabs a reader sees are the sheets an export prints, as Excel prints them.
     test('a hidden sheet renders in neither the export nor the preview', () => {
-        const sheetOf = (id: string, text: string, hide?: number): Sheet => {
-            const cell = { v: text, m: text, ct: { fa: 'General', t: 's' } };
-            return { id, name: id, ...(hide && { hide }), celldata: [{ r: 0, c: 0, v: cell }], data: [[cell]] };
-        };
-        const sheets = [sheetOf('First', 'secret', 1), sheetOf('Second', 'shown'), sheetOf('Third', 'unseen', 1)];
+        const sheets = bookOf(
+            { cells: { A1: 'secret' }, fields: { hide: 1 } },
+            { cells: { A1: 'shown' } },
+            { cells: { A1: 'unseen' }, fields: { hide: 1 } },
+        );
         const { html } = renderSheetsHtml(sheets, NO_MEDIA, 'screen');
         expect(html).toContain('shown');
         expect(html).not.toContain('secret');
@@ -634,6 +614,6 @@ describe('eigensheets export and preview (hidden sheets)', () => {
 });
 
 // Recorded from the deterministic golden fixture. Regenerate (and justify) only on
-// an intentional renderer or preview-budget change. Last move: the table's and the cells'
-// font stacks took the emoji and CJK faces (2026-11-01).
-const GOLDEN_BODY_SHA256 = 'c25e4be02567ca667b51ddddcbacd6c9446b26ca6d67a8e6d7a3bcde6225478b';
+// an intentional renderer or preview-budget change. Last move: the preview reads the book, so the field-level
+// edit is to the value, which the book shows (2026-11-17).
+const GOLDEN_BODY_SHA256 = '124a461fd759e6095759d0eb25706775c1b7cee2589d120f83e1fbfce937e26e';

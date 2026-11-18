@@ -1,16 +1,21 @@
-// A cell of a workbook's HTML, drawn as the canvas draws it: its style declarations, its display text, and the boxes that
-// clip, turn or underlay its content. The sheet renderer calls these for each cell, and the export interns the styles
-// into one stylesheet where the preview writes them inline.
+// A cell of a workbook's HTML, drawn as the canvas draws it: its style declarations from its look and value, and the
+// boxes that clip, turn or underlay its content. The sheet renderer calls these for each cell, and the export interns
+// the styles into one stylesheet where the preview writes them inline.
 
+import type { Literal } from '@workspace/formula';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Cell, CellBorderSides } from '@workspace/lib/sheets';
+import type { CellBorderSides } from '@workspace/lib/sheets';
 import { borderSidesToCss, cellFontName, cellFontSize } from '@workspace/lib/sheets';
+import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CellFormatStyle, DataBar } from '@workspace/sheet/engine';
-import { booleanDisplay, cellWrapsText, generalAlign, richText } from '@workspace/sheet/engine';
+import { horizontalAlign, wrapsText } from '@workspace/sheet/engine';
 import { cssColorToHex, isTransparentCssColor } from '../../document/colors';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from './cell-style';
+
+// A cell as the export draws it: the look it wears and the value it holds.
+export type HtmlCell = { look: Readonly<CellAttrs>; value: Literal | null };
 
 // Each style's declarations and the class it is interned as, since the sanitizer CSS-parses every style attribute but
 // passes class names as plain strings. The preview keeps inline styles, as its body embeds without a <head>.
@@ -33,9 +38,11 @@ const TEXT_PLACEMENT: Record<(typeof VERTICAL_ALIGN)[number], string> = {
 
 // Whether a cell's content can grow its rows past their stored height, where the editor clips it. A turned span is
 // placed absolutely and grows none, and a clip doubles what a cell costs WeasyPrint, so most cells stay plain.
-export function canPassRows(v: Cell | null, height: number): boolean {
-    if (!v || isNumericRotation(v)) return false;
-    return cellWrapsText(v) || v.rt === 'vertical' || ptToPx(cellFontSize(v.fs)) * LINE_HEIGHT + 1 > height;
+export function canPassRows({ look, value }: HtmlCell, height: number): boolean {
+    if (value === null || isNumericRotation(look)) return false;
+    return (
+        wrapsText(look.tb, value) || look.rt === 'vertical' || ptToPx(cellFontSize(look.fs)) * LINE_HEIGHT + 1 > height
+    );
 }
 
 // An inline-block as tall as the rows less their gridline, as WeasyPrint pages through a block's content past its
@@ -56,7 +63,7 @@ export function clipToRows(
 }
 
 export function buildCellStyle(
-    v: Cell | null,
+    { look, value }: HtmlCell,
     borders: CellBorderSides | undefined,
     showGrid: boolean,
     cfStyle: CellFormatStyle | undefined,
@@ -64,48 +71,38 @@ export function buildCellStyle(
     clipped: boolean,
 ): string {
     const parts: string[] = [];
-
-    const rotated = isNumericRotation(v);
-
-    if (v) {
-        const family = cellFontName(v.ff);
-        // Stylesheet text decodes no entities, so escapeHtml there would draw "Bell MT & Co" as "Bell MT &amp; Co".
-        if (family) {
-            const stack = getFontFamily(family);
-            parts.push(`font-family:${forStylesheet ? stack : escapeHtml(stack)}`);
-        }
-        if (v.bl === 1) parts.push('font-weight:bold');
-        if (v.it === 1) parts.push('font-style:italic');
-        if (v.fs !== undefined) parts.push(`font-size:${cellFontSize(v.fs)}pt`);
-        // A rule's colors win over the cell's own, as on the canvas.
-        const textColor = cssColor(cfStyle?.textColor || v.fc);
-        if (textColor) parts.push(`color:${textColor}`);
-        const cellColor = cssColor(cfStyle?.cellColor || v.bg);
-        if (cellColor) parts.push(`background:${cellColor}`);
-        // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
-        // General, except what the td and the table body already say: left and middle.
-        if (!rotated) {
-            const general = generalAlign(v);
-            const ht = v.ht != null && v.ht in HORIZONTAL_ALIGN ? v.ht : general === '1' ? undefined : Number(general);
-            if (ht !== undefined) parts.push(`text-align:${HORIZONTAL_ALIGN[ht]}`);
-            const valign = cellVerticalAlign(v);
-            if (clipped) parts.push('line-height:0');
-            else if (valign !== 'middle') parts.push(`vertical-align:${valign}`);
-        }
-        if (cellWrapsText(v)) parts.push('white-space:pre-wrap;word-wrap:break-word');
-        if (v.un === 1 && v.cl === 1) {
-            parts.push('text-decoration:underline line-through');
-        } else if (v.un === 1) {
-            parts.push('text-decoration:underline');
-        } else if (v.cl === 1) {
-            parts.push('text-decoration:line-through');
-        }
-    } else if (cfStyle) {
-        // Some rules color an empty cell too: only the rule's colors apply.
-        const textColor = cssColor(cfStyle.textColor);
-        if (textColor) parts.push(`color:${textColor}`);
-        const cellColor = cssColor(cfStyle.cellColor);
-        if (cellColor) parts.push(`background:${cellColor}`);
+    const rotated = isNumericRotation(look);
+    const family = cellFontName(look.ff);
+    // Stylesheet text decodes no entities, so escapeHtml there would draw "Bell MT & Co" as "Bell MT &amp; Co".
+    if (family) {
+        const stack = getFontFamily(family);
+        parts.push(`font-family:${forStylesheet ? stack : escapeHtml(stack)}`);
+    }
+    if (look.bl === 1) parts.push('font-weight:bold');
+    if (look.it === 1) parts.push('font-style:italic');
+    if (look.fs !== undefined) parts.push(`font-size:${cellFontSize(look.fs)}pt`);
+    // A rule's colors win over the cell's own, as on the canvas.
+    const textColor = cssColor(cfStyle?.textColor || look.fc);
+    if (textColor) parts.push(`color:${textColor}`);
+    const cellColor = cssColor(cfStyle?.cellColor || look.bg);
+    if (cellColor) parts.push(`background:${cellColor}`);
+    // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
+    // General, except what the td and the table body already say: left and middle.
+    if (!rotated) {
+        // The td is left aligned already, so only a cell's own left is written.
+        const ht = horizontalAlign(look, value);
+        if (ht !== '1' || look.ht === 1) parts.push(`text-align:${HORIZONTAL_ALIGN[ht]}`);
+        const valign = cellVerticalAlign(look);
+        if (clipped) parts.push('line-height:0');
+        else if (valign !== 'middle') parts.push(`vertical-align:${valign}`);
+    }
+    if (wrapsText(look.tb, value)) parts.push('white-space:pre-wrap;word-wrap:break-word');
+    if (look.un === 1 && look.cl === 1) {
+        parts.push('text-decoration:underline line-through');
+    } else if (look.un === 1) {
+        parts.push('text-decoration:underline');
+    } else if (look.cl === 1) {
+        parts.push('text-decoration:line-through');
     }
 
     if (borders) {
@@ -123,8 +120,8 @@ export function buildCellStyle(
     return parts.join(';');
 }
 
-export function cellVerticalAlign(v: Cell | null): (typeof VERTICAL_ALIGN)[number] {
-    return v?.vt != null && v.vt in VERTICAL_ALIGN ? VERTICAL_ALIGN[v.vt] : 'middle';
+export function cellVerticalAlign(look: Readonly<CellAttrs>): (typeof VERTICAL_ALIGN)[number] {
+    return look.vt !== undefined && look.vt in VERTICAL_ALIGN ? VERTICAL_ALIGN[look.vt] : 'middle';
 }
 
 // Only a string the color parser reads reaches the CSS, since a collaborator's `red;position:fixed;inset:0` would add
@@ -136,25 +133,15 @@ function cssColor(color: unknown): string | undefined {
         : undefined;
 }
 
-export function getCellDisplay(v: Cell | null): string {
-    if (!v) return '';
-    const rich = richText(v);
-    if (rich !== undefined) return escapeHtml(rich);
-    if (v.m != null) return escapeHtml(String(v.m));
-    if (v.v == null) return '';
-    if (typeof v.v === 'boolean') return booleanDisplay(v.v);
-    return escapeHtml(String(v.v));
-}
-
 // The content turned as the canvas turns it, pinned to the corner it turns around and shifted right by sin(rt) em so it
 // doesn't swing past the cell's left edge. CSS turns clockwise and rt anticlockwise, so the angle is negated.
-export function wrapForRotation(v: Cell | null, inner: string, styles?: StyleRegistry): string {
-    if (!v || v.rt == null) return inner;
-    if (v.rt === 'vertical') {
+export function wrapForRotation(look: Readonly<CellAttrs>, inner: string, styles?: StyleRegistry): string {
+    if (look.rt === undefined) return inner;
+    if (look.rt === 'vertical') {
         return `<span ${styleAttr(styles, 'writing-mode:vertical-rl;text-orientation:upright')}>${inner}</span>`;
     }
-    if (isNumericRotation(v)) {
-        const { rt } = v;
+    if (isNumericRotation(look)) {
+        const { rt } = look;
         const cssAngle = -rt;
         const yPin = rt > 0 ? 'bottom:0' : 'top:0';
         const origin = rt > 0 ? 'left bottom' : 'left top';

@@ -14,7 +14,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import * as engine from '@workspace/sheet/engine';
 import { normalizeSheetConfig } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
-import { addSheetsBatch, compactSheetsSnapshot, readSheetsFromDoc } from '../../lib/document/sheets';
+import { addSheetsBatch, compactSheetsSnapshot, readSheetsFromDoc, sheetsBook } from '../../lib/document/sheets';
 import { TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 import { sheetsHtmlDocument } from '../../lib/export/sheets/render';
 import { getHome } from '../../lib/home/get-home';
@@ -329,7 +329,7 @@ describe('document/sheets — patch op replay', () => {
         expect(
             sheetsHtmlDocument({
                 title: 'first-formula',
-                sheets: result,
+                read: sheetsBook(result),
                 mediaUrls: NO_MEDIA,
                 mode: 'screen',
                 lost: () => {},

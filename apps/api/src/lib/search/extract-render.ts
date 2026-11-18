@@ -1,15 +1,16 @@
 // A collab document's body text for the search index, cut to the index's byte budget. It runs in the transform
 // process, so it reaches neither the Mount nor the transform seam. Each heavy reader loads through a dynamic import, so
-// a doc's extract never loads the sheet engine; the React-free chart reader is a static import. Light reads, such as a
-// sticky or a chat, stay on the main thread.
+// a doc's extract never loads the sheet engine; the React-free chart reader is a static import. A workbook is read as
+// one book. Light reads, such as a sticky or a chat, stay on the main thread.
 
 import type { JSONContent } from '@tiptap/core';
 import { chartSearchText, readChartSpec } from '@workspace/lib/charts';
 import { isRecord } from '@workspace/lib/guards';
-import type { Sheet } from '@workspace/lib/sheets';
+import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ElementKindRegistry, VectorElement } from '@workspace/lib/vector';
-import type { cellDisplay } from '@workspace/sheet/engine';
+import type { Book } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
+import { ApiError } from '../core/errors';
 import type { readStoredEquation } from '../document/equation';
 import type { ExtractTextJob, TransformWarning } from '../document/transform/protocol';
 import { CONTENT_INDEX_MAX_BYTES } from './limits';
@@ -69,17 +70,25 @@ function collectProseMirrorText(
     return out.parts.join(' ');
 }
 
-// A sheet's cells, then its charts' titles and series names. `textOf` rides in from the caller's dynamic import, as
-// `kinds` does below. A peer can store anything under a chart's id, so an entry that is no object is no chart.
-function collectSheetsText(sheets: Sheet[], textOf: typeof cellDisplay, cap: number): string {
+// The rows a sheet's cells are read in at a time, row by row as the index has always read them, so a capped extract
+// stops early.
+const SHEET_ROW_BLOCK = 1024;
+
+// A sheet's cells, then its charts' titles and series names. A peer can store anything under a chart's id, so an entry
+// that is no object is no chart.
+function collectSheetsText(book: Book, cap: number): string {
     const out: CappedText = { parts: [], bytes: 0 };
-    for (const sheet of sheets) {
-        for (const cd of sheet.celldata ?? []) {
-            const display = textOf(cd.v);
-            if (display == null) continue;
-            if (!appendCapped(out, String(display), cap)) return out.parts.join(' ');
+    for (const sheet of book.sheets()) {
+        const { lastRow, lastColumn } = sheet.extent();
+        for (let top = 0; top <= lastRow; top += SHEET_ROW_BLOCK) {
+            const block = [...sheet.values([top, 0, top + SHEET_ROW_BLOCK - 1, lastColumn])];
+            block.sort((a, b) => a.r - b.r || a.c - b.c);
+            for (const { r, c } of block) {
+                if (sheet.value(r, c) === null) continue;
+                if (!appendCapped(out, sheet.text(r, c), cap)) return out.parts.join(' ');
+            }
         }
-        for (const chart of Object.values(sheet.charts ?? {})) {
+        for (const chart of sheet.records('chart').values()) {
             if (!isRecord(chart)) continue;
             const text = chartSearchText(readChartSpec(chart).spec);
             if (text !== '' && !appendCapped(out, text, cap)) return out.parts.join(' ');
@@ -124,13 +133,14 @@ export async function extractCollabText(
             return { text, warnings: [] };
         }
         case 'eigensheets': {
-            const [{ readSheetsFromDoc }, engine] = await Promise.all([
-                import('../document/sheets'),
-                import('@workspace/sheet/engine'),
-            ]);
-            const { sheets } = readSheetsFromDoc(doc, { recalc: false });
-            const text = collectSheetsText(sheets, engine.cellDisplay, CONTENT_INDEX_MAX_BYTES);
-            return { text, warnings: [] };
+            const { readSheetsFromDoc, sheetsBook } = await import('../document/sheets');
+            const sheets = readSheetsFromDoc(doc, { recalc: false }).sheets;
+            try {
+                return { text: collectSheetsText(sheetsBook(sheets).book, CONTENT_INDEX_MAX_BYTES), warnings: [] };
+            } catch (error) {
+                // A book past a limit is too large to index, which indexes it as nothing instead of failing every drain.
+                throw error instanceof Refusal ? new ApiError(413, error.message) : error;
+            }
         }
         case 'eigenslides':
         case 'eigenvector': {

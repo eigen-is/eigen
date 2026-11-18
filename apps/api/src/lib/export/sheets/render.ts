@@ -1,31 +1,18 @@
-// A workbook as HTML: the export's one document, which the HTML download serves and WeasyPrint prints, and the
+// A workbook's book as HTML: the export's one document, which the HTML download serves and WeasyPrint prints, and the
 // preview's body of the first sheet. Each sheet renders through windowedSheet, so it walks only the window, under flat
 // caps on cells and on images and charts. It runs in the transform process and reaches no Mount, so images arrive as
 // URLs by media name.
 
 import { escapeHtml } from '@workspace/lib/html';
-import type { CellBorderSides, CellWithRowAndCol, MergeCell, Sheet, SheetFloatingItem } from '@workspace/lib/sheets';
-import {
-    mergeEdgeSides,
-    parseCellKey,
-    SHEET_DEFAULT_COL_WIDTH,
-    SHEET_DEFAULT_FONT_SIZE,
-    sheetColumnsWidth,
-    sheetRowsHeight,
-} from '@workspace/lib/sheets';
+import type { CellBorderSides, FloatingRecordItem, SheetChart } from '@workspace/lib/sheets';
+import { mergeEdgeSides, SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
+import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
-import type { Book, CellResolver, ComputeMap } from '@workspace/sheet/engine';
-import {
-    bookContentOf,
-    cellsOf,
-    createCfFormulaEvaluator,
-    evaluateConditionalFormat,
-    FormulaEngine,
-    readSheetChart,
-    renderSheetChartSvg,
-    Workbook,
-} from '@workspace/sheet/engine';
+import type { Book, ComputeMap, Sheet } from '@workspace/sheet/engine';
+import { evaluateConditionalFormat, readSheetChart, renderSheetChartSvg } from '@workspace/sheet/engine';
 import { FONT_STACK_SANS, SANS_FONT_NAME } from '../../document/font-stacks';
+import type { SheetsBook } from '../../document/sheets';
 import type { HtmlExportMode, LossCounter } from '../../document/transform/protocol';
 import { MAX_DECOMPRESSED_BYTES } from '../../ooxml/zip';
 import { exportHtmlDocument } from '../html-document';
@@ -37,14 +24,12 @@ import {
     canPassRows,
     cellVerticalAlign,
     clipToRows,
-    getCellDisplay,
     internStyle,
     renderDataBar,
     serializeStyleRules,
     styleAttr,
     wrapForRotation,
 } from './cell-html';
-import { sheetsResolver } from './cell-style';
 import type { FloatingObject, SheetBudget, WindowedSheet } from './window';
 import { windowedSheet } from './window';
 
@@ -79,18 +64,18 @@ const PAGE_SLACK = 20;
 // out is counted through `lost`.
 export function sheetsHtmlDocument({
     title,
-    sheets,
+    read,
     mediaUrls,
     mode,
     lost,
 }: {
     title: string;
-    sheets: Sheet[];
+    read: SheetsBook;
     mediaUrls: MediaUrls;
     mode: HtmlExportMode;
     lost: LossCounter['lost'];
 }): string {
-    const { html, css, cut, leftOut, floatingLeftOut, size } = renderSheetsHtml(sheets, mediaUrls, mode);
+    const { html, css, cut, leftOut, floatingLeftOut, size } = renderSheetsHtml(read, mediaUrls, mode);
     for (const sheet of cut) lost('sheets-cut', sheet);
     for (const sheet of leftOut) lost('sheets-left-out', sheet);
     for (const { kind, object } of floatingLeftOut)
@@ -106,16 +91,16 @@ export function sheetsHtmlDocument({
 
 // The first shown sheet, its overlay clipped to the budget's box, since an image parked outside would stretch the body
 // and shrink the thumbnail scaled from it. On `truncated` the caller adds the shared marker.
-export function renderSheetsPreviewHtml(sheets: Sheet[], mediaUrls: MediaUrls): { html: string; truncated: boolean } {
-    const shown = shownSheets(sheets);
+export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls): { html: string; truncated: boolean } {
+    const shown = shownSheets(read.book);
     if (shown.length === 0) return { html: '', truncated: false };
     const windowed = windowedSheet(shown[0], () => PREVIEW_SHEET_BUDGET);
     if (!windowed) return { html: '', truncated: true };
-    const { sheet, range, offset, budgetEnd } = windowed;
+    const { range, offset, budgetEnd } = windowed;
     const [firstRow, , firstCol] = range ?? [0, 0, 0, 0];
     const clip = {
-        width: sheetColumnsWidth(sheet, firstCol, budgetEnd.col),
-        height: sheetRowsHeight(sheet, firstRow, budgetEnd.row),
+        width: windowed.width(firstCol, budgetEnd.col),
+        height: windowed.height(firstRow, budgetEnd.row),
     };
     const inClip = windowed.floating.filter(
         ({ bounds }) =>
@@ -125,25 +110,15 @@ export function renderSheetsPreviewHtml(sheets: Sheet[], mediaUrls: MediaUrls): 
             bounds.maxY > offset.top,
     );
     const floating = inClip.slice(0, MAX_PREVIEW_FLOATING);
-    const first = renderSheet(
-        { ...windowed, floating },
-        new FormulaEngine(),
-        sheetsResolver(sheets),
-        bookOnce(sheets),
-        {
-            clip,
-            mediaUrls,
-        },
-    );
+    const first = renderSheet({ ...windowed, floating }, read, { clip, mediaUrls });
     const leftOut = floating.length < windowed.floating.length;
     const truncated = windowed.truncated || leftOut || shown.length > 1;
     return { html: `<div class="sheet">\n${first.html}\n</div>`, truncated };
 }
 
-// One engine and one resolver serve every sheet, so a rule's `=Sheet2!A1>10` reads the other sheet. The sheets spend
-// the caps in tab order, so each gets what the ones before it left.
+// The sheets spend the caps in tab order, so each gets what the ones before it left.
 export function renderSheetsHtml(
-    sheets: Sheet[],
+    read: SheetsBook,
     mediaUrls: MediaUrls,
     mode: HtmlExportMode,
 ): {
@@ -151,21 +126,18 @@ export function renderSheetsHtml(
     css: string;
     cut: Sheet[];
     leftOut: Sheet[];
-    floatingLeftOut: SheetFloatingItem[];
+    floatingLeftOut: FloatingRecordItem[];
     size: ContentSize;
 } {
-    const engine = new FormulaEngine();
-    const resolver = sheetsResolver(sheets);
-    const book = bookOnce(sheets);
     const styles: StyleRegistry = new Map();
     const cut: Sheet[] = [];
     const leftOut: Sheet[] = [];
-    const floatingLeftOut: SheetFloatingItem[] = [];
+    const floatingLeftOut: FloatingRecordItem[] = [];
     const size = { width: 0, height: 0 };
     const bodies: string[] = [];
     const floatingLeft = { objects: MAX_EXPORT_FLOATING, imageBytes: MAX_DECOMPRESSED_BYTES };
     let cellsLeft = MAX_EXPORT_CELLS;
-    for (const sheet of shownSheets(sheets)) {
+    for (const sheet of shownSheets(read.book)) {
         const windowed = windowedSheet(sheet, (rows, cols) => exportWindow(mode, cellsLeft, rows, cols));
         if (!windowed) {
             leftOut.push(sheet);
@@ -184,10 +156,7 @@ export function renderSheetsHtml(
         if (!draws) continue;
         const floating = capFloating(windowed.floating, mediaUrls, floatingLeft);
         floatingLeftOut.push(...floating.leftOut);
-        const rendered = renderSheet({ ...windowed, floating: floating.kept }, engine, resolver, book, {
-            styles,
-            mediaUrls,
-        });
+        const rendered = renderSheet({ ...windowed, floating: floating.kept }, read, { styles, mediaUrls });
         size.width = Math.max(size.width, rendered.size.width);
         size.height = Math.max(size.height, rendered.size.height);
         // Images whose media resolves to nothing draw nothing.
@@ -204,17 +173,9 @@ export function renderSheetsHtml(
     return { html, css: serializeStyleRules(styles), cut, leftOut, floatingLeftOut, size };
 }
 
-// The book a chart reads its cells through, built once and only when a chart draws. Of two sheets under one id it
-// holds the first, as the resolver reads them.
-function bookOnce(sheets: Sheet[]): () => Book {
-    let book: Book | undefined;
-    const first = sheets.filter((sheet, at) => sheets.findIndex(({ id }) => id === sheet.id) === at);
-    return () => (book ??= cellsOf(new Workbook(bookContentOf(first))));
-}
-
-// The sheets the tabs show, as Excel prints them. The resolver still spans every sheet, the hidden ones too.
-function shownSheets(sheets: Sheet[]): Sheet[] {
-    return sheets.filter((sheet) => sheet.hide !== 1);
+// The sheets the tabs show, as Excel prints them. A formula still reads the hidden ones.
+function shownSheets(book: Book): Sheet[] {
+    return book.sheets().filter((sheet) => sheet.fields.hide !== 1);
 }
 
 function pdfPageCss({ width, height }: ContentSize): string {
@@ -228,9 +189,9 @@ function capFloating(
     floating: FloatingObject[],
     mediaUrls: MediaUrls,
     left: { objects: number; imageBytes: number },
-): { kept: FloatingObject[]; leftOut: SheetFloatingItem[] } {
+): { kept: FloatingObject[]; leftOut: FloatingRecordItem[] } {
     const kept: FloatingObject[] = [];
-    const leftOut: SheetFloatingItem[] = [];
+    const leftOut: FloatingRecordItem[] = [];
     for (const object of floating) {
         const { item } = object;
         const src = item.kind === 'image' ? mediaUrls.get(item.object.mediaName) : undefined;
@@ -264,101 +225,73 @@ function floatingExtent(floating: FloatingObject[], offset: { left: number; top:
 // The sheet's table and overlay, for the caller to wrap in its .sheet div. With `styles` it is the export, with
 // interned classes, and without it the preview, inline-styled, whose `clip` box also clips the overlay.
 function renderSheet(
-    { sheet, rows, cols, range, offset, floating }: WindowedSheet,
-    engine: FormulaEngine,
-    resolver: CellResolver,
-    book: () => Book,
+    { sheet, rows, cols, range, merges, offset, floating, height, width: widthOf }: WindowedSheet,
+    { book, formulaRule }: SheetsBook,
     { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: StyleRegistry; mediaUrls: MediaUrls },
 ): { html: string; size: ContentSize } {
     const forStylesheet = styles !== undefined;
-    const config = sheet.config ?? {};
-    const showGrid = sheet.showGridLines !== false && sheet.showGridLines !== 0;
+    const showGrid = sheet.fields.grid !== 0;
     const extent = floatingExtent(floating, offset);
     const overlay = { floating, extent, styles, mediaUrls, book };
     if (!range) {
         // An image or chart on an otherwise blank sheet is all there is to render.
         return { html: withFloatingOverlay('', 0, offset, clip, overlay), size: extent };
     }
+    const window: Rect = [range[0], range[2], range[1], range[3]];
 
     // Each merge is one td on its first rendered cell, spanning the rendered tracks it covers, so a hidden track inside
     // it adds no span and the table matches its colgroup.
     const width = cols.length;
-    const merges = Object.values(config.merge ?? {});
-    const spans: MergeCell[] = [];
+    const spans: { r: number; c: number; rs: number; cs: number }[] = [];
     // The merge each rendered cell lies in, by its index in `merges`, else -1.
     const mergeAt = new Int32Array(rows.length * width).fill(-1);
-    for (const [k, anchor] of merges.entries()) {
-        const r0 = firstAtOrAfter(rows, anchor.r);
-        const r1 = firstAtOrAfter(rows, anchor.r + anchor.rs) - 1;
-        const c0 = firstAtOrAfter(cols, anchor.c);
-        const c1 = firstAtOrAfter(cols, anchor.c + anchor.cs) - 1;
+    // A merge's outer borders fold from its cells' sides in the window, the later cell in reading order winning, onto
+    // its first rendered cell, so a side on a hidden edge track still draws. A span's corners hold every edge it meets.
+    const mergeSides: (CellBorderSides | undefined)[] = [];
+    for (const [k, [top, left, bottom, right]] of merges.entries()) {
+        const r0 = firstAtOrAfter(rows, top);
+        const r1 = firstAtOrAfter(rows, bottom + 1) - 1;
+        const c0 = firstAtOrAfter(cols, left);
+        const c1 = firstAtOrAfter(cols, right + 1) - 1;
         spans.push({ r: r0, c: c0, rs: r1 - r0 + 1, cs: c1 - c0 + 1 });
         for (let i = r0; i <= r1; i++) mergeAt.fill(k, i * width + c0, i * width + c1 + 1);
-    }
-    // The merge a stored cell lies in, else -1. A merge that renders has a shown row next to each of its hidden ones,
-    // before or after it, and the same for its columns, so the rendered cells nearest the stored one find it.
-    const mergeOf = (r: number, c: number): number => {
-        const i = firstAtOrAfter(rows, r);
-        const j = firstAtOrAfter(cols, c);
-        for (const near of [i, i - 1]) {
-            for (const nearCol of [j, j - 1]) {
-                if (near < 0 || near >= rows.length || nearCol < 0 || nearCol >= width) continue;
-                const k = mergeAt[near * width + nearCol];
-                const m = merges[k];
-                if (k >= 0 && r >= m.r && r < m.r + m.rs && c >= m.c && c < m.c + m.cs) return k;
+        const merge = { r: top, c: left, rs: bottom - top + 1, cs: right - left + 1 };
+        let folded: CellBorderSides | undefined;
+        for (const span of sheet.lookSpans(intersect(merges[k], window) ?? window)) {
+            const sides = sidesOf(span.look);
+            if (!sides) continue;
+            for (const [r, c] of [
+                [span.r0, span.c0],
+                [span.r0, span.c1],
+                [span.r1, span.c0],
+                [span.r1, span.c1],
+            ]) {
+                const edge = mergeEdgeSides(sides, merge, r, c);
+                if (edge) folded = { ...folded, ...edge };
             }
         }
-        return -1;
-    };
-    // A merge's outer borders fold from the stored keys in reading order, as the editor folds them, onto the first
-    // rendered cell, so a side stored on a hidden edge track still draws.
-    const rowAt = new Map(rows.map((r, i) => [r, i]));
-    const colAt = new Map(cols.map((c, j) => [c, j]));
-    const borderMap: Record<string, CellBorderSides> = {};
-    const inMerges: { sides: CellBorderSides; r: number; c: number; k: number }[] = [];
-    for (const key in config.borderInfo) {
-        const [r, c] = parseCellKey(key);
-        const k = mergeOf(r, c);
-        if (k >= 0) {
-            inMerges.push({ sides: config.borderInfo[key], r, c, k });
-            continue;
-        }
-        const i = rowAt.get(r);
-        const j = colAt.get(c);
-        if (i !== undefined && j !== undefined) borderMap[`${i}_${j}`] = config.borderInfo[key];
-    }
-    inMerges.sort((a, b) => a.r - b.r || a.c - b.c);
-    for (const { sides, r, c, k } of inMerges) {
-        const edge = mergeEdgeSides(sides, merges[k], r, c);
-        if (edge) Object.assign((borderMap[`${spans[k].r}_${spans[k].c}`] ??= {}), edge);
+        mergeSides.push(folded);
     }
 
-    // The rules need the dense `data` matrix, and a sheet without it draws none, as the canvas does.
-    const rules = sheet.conditionalFormats;
+    // A rule may name the whole grid, so a formula rule runs only in the window, the one part drawn.
     const cfMap: ComputeMap | null =
-        rules && Object.keys(rules).length > 0 && sheet.data
-            ? evaluateConditionalFormat(cellsOf(new Workbook(bookContentOf([sheet]))).sheets()[0], {
-                  evaluate: createCfFormulaEvaluator(engine, resolver, sheet.id),
-                  end: {
-                      lastRow: sheet.data.length - 1,
-                      lastColumn: sheet.data.reduce((width, row) => Math.max(width, row?.length ?? 0), 0) - 1,
-                  },
+        sheet.records('conditionalFormat').size > 0
+            ? evaluateConditionalFormat(sheet, {
+                  evaluate: formulaRule(sheet.id),
+                  within: [range[0], range[2], range[1], range[3]],
               })
             : null;
-
-    const cellMap = new Map<string, CellWithRowAndCol>();
-    for (const cd of sheet.celldata ?? []) cellMap.set(`${cd.r},${cd.c}`, cd);
 
     const colTags: string[] = [];
     let tableWidth = 0;
     for (const c of cols) {
-        const w = sheetColumnsWidth(sheet, c, c);
+        const w = widthOf(c, c);
         tableWidth += w;
         colTags.push(`<col ${styleAttr(styles, `width:${w}px`)}>`);
     }
     const colgroup = `<colgroup>${colTags.join('')}</colgroup>`;
 
-    const heights = rows.map((r) => sheetRowsHeight(sheet, r, r));
+    const heights = rows.map((r) => height(r, r));
     const rowTags: string[] = [];
     let tableHeight = 0;
     for (let i = 0; i < rows.length; i++) {
@@ -370,8 +303,8 @@ function renderSheet(
             const span = k >= 0 ? spans[k] : undefined;
             if (span && (span.r !== i || span.c !== j)) continue;
             // A merge draws its first cell, even when that cell's row or column is hidden.
-            const [r, c] = k >= 0 ? [merges[k].r, merges[k].c] : [rows[i], cols[j]];
-            const v = cellMap.get(`${r},${c}`)?.v ?? null;
+            const [r, c] = k >= 0 ? [merges[k][0], merges[k][1]] : [rows[i], cols[j]];
+            const cell = { look: sheet.look(r, c), value: sheet.value(r, c) };
             const cfStyle = cfMap ? cfMap[`${r}_${c}`] : undefined;
 
             const attrs: string[] = [];
@@ -379,8 +312,9 @@ function renderSheet(
             if (span && span.rs > 1) attrs.push(`rowspan="${span.rs}"`);
 
             const cellHeight = span ? heights.slice(i, i + span.rs).reduce((sum, rowHeight) => sum + rowHeight) : h;
-            const clipped = canPassRows(v, cellHeight);
-            const cellStyle = buildCellStyle(v, borderMap[`${i}_${j}`], showGrid, cfStyle, forStylesheet, clipped);
+            const clipped = canPassRows(cell, cellHeight);
+            const borders = k >= 0 ? mergeSides[k] : sidesOf(cell.look);
+            const cellStyle = buildCellStyle(cell, borders, showGrid, cfStyle, forStylesheet, clipped);
             if (forStylesheet) {
                 // The shared td{} rule holds the base declarations, so an unstyled cell needs no class.
                 if (cellStyle) attrs.push(styleAttr(styles, cellStyle));
@@ -389,9 +323,10 @@ function renderSheet(
             }
 
             // A web link passes the editor's scheme gate. A link into the workbook means nothing in a standalone
-            // document, so it stays plain text.
-            const href = v?.link?.type === 'webpage' ? resolveWebLink(v.link.address) : null;
-            let display = getCellDisplay(v);
+            // document, so it stays plain text. An empty cell's link shows nothing to click.
+            const link = cell.value === null ? undefined : sheet.content(r, c)?.link;
+            const href = link?.type === 'webpage' ? resolveWebLink(link.address) : null;
+            let display = escapeHtml(sheet.text(r, c));
             if (href != null) {
                 display = `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${display}</a>`;
             }
@@ -400,15 +335,15 @@ function renderSheet(
             const dataBar = cfStyle?.dataBar;
             let inner: string;
             if (clipped) {
-                const content = clipToRows(
-                    wrapForRotation(v, display, styles),
+                const clippedContent = clipToRows(
+                    wrapForRotation(cell.look, display, styles),
                     cellHeight,
-                    cellVerticalAlign(v),
+                    cellVerticalAlign(cell.look),
                     styles,
                 );
-                inner = dataBar ? renderDataBar(dataBar, content, styles) : content;
+                inner = dataBar ? renderDataBar(dataBar, clippedContent, styles) : clippedContent;
             } else {
-                inner = wrapForRotation(v, dataBar ? renderDataBar(dataBar, display, styles) : display, styles);
+                inner = wrapForRotation(cell.look, dataBar ? renderDataBar(dataBar, display, styles) : display, styles);
             }
             const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : '';
             cells.push(`<td${attrStr}>${inner}</td>`);
@@ -421,6 +356,12 @@ function renderSheet(
     const table = `<table ${styleAttr(styles, tableStyle)}>${colgroup}<tbody>${rowTags.join('')}</tbody></table>`;
     const html = withFloatingOverlay(table, tableWidth, offset, clip, overlay);
     return { html, size: { width: Math.max(tableWidth, extent.width), height: Math.max(tableHeight, extent.height) } };
+}
+
+// A look's border sides, or undefined for none.
+function sidesOf({ bdt, bdb, bdl, bdr, bdd }: Readonly<CellAttrs>): CellBorderSides | undefined {
+    if (!bdt && !bdb && !bdl && !bdr && !bdd) return undefined;
+    return { t: bdt, b: bdb, l: bdl, r: bdr, s: bdd };
 }
 
 // The position of the first track in `tracks`, ascending, at or after `track`: tracks.length when there is none.
@@ -461,7 +402,7 @@ function withFloatingOverlay(
         extent: ContentSize;
         styles?: StyleRegistry;
         mediaUrls: MediaUrls;
-        book: () => Book;
+        book: Book;
     },
 ): string {
     const overlay = renderFloatingObjects(floating, mediaUrls, book, offset, styles);
@@ -477,7 +418,7 @@ function withFloatingOverlay(
 function renderFloatingObjects(
     floating: FloatingObject[],
     mediaUrls: MediaUrls,
-    book: () => Book,
+    book: Book,
     offset: { left: number; top: number },
     styles?: StyleRegistry,
 ): string {
@@ -493,8 +434,8 @@ function renderFloatingObjects(
             const src = mediaUrls.get(item.object.mediaName);
             if (src !== undefined) parts.push(`<img ${place()} src="${escapeHtml(src)}" alt="">`);
         } else {
-            const chart = { ...item.object, width: box.width, height: box.height };
-            const svg = renderSheetChartSvg(chart, readSheetChart(chart, book()));
+            const chart: SheetChart = { ...item.object, id: item.id, width: box.width, height: box.height };
+            const svg = renderSheetChartSvg(chart, readSheetChart(chart, book));
             parts.push(`<div ${place(';background:#fff')}>${svg}</div>`);
         }
     }

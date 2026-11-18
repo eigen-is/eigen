@@ -265,7 +265,7 @@ describe('engine/conditional-format edges — whole-column rules', () => {
                 seen.push(`${r}_${c}`);
                 return false;
             },
-            end: { lastRow: 2, lastColumn: 0 },
+            within: [0, 0, 2, 0],
         });
         expect(seen).toEqual(['0_0', '1_0', '2_0']);
     });
@@ -293,7 +293,7 @@ describe('engine/conditional-format edges — formula scan', () => {
                     calls.push([formula, anchorRow, anchorCol, targetRow, targetCol]);
                     return true;
                 },
-                end: { lastRow: 1, lastColumn: 1 },
+                within: [0, 0, 1, 1],
             },
         );
         expect(calls).toEqual([
@@ -307,7 +307,7 @@ describe('engine/conditional-format edges — formula scan', () => {
     test('non-boolean evaluator results pass through !!Number(): "2" applies, "0" and "x" do not', () => {
         const styles = evaluateConditionalFormat(sheetOf([[1, 1, 1]], [when('formula', ['=X'], [[0, 0, 0, 2]])]), {
             evaluate: (_formula, _ar, _ac, _r, c) => (c === 0 ? '2' : c === 1 ? '0' : 'x'),
-            end: { lastRow: 0, lastColumn: 2 },
+            within: [0, 0, 0, 2],
         });
         expect(styles).toEqual({ '0_0': RED });
     });

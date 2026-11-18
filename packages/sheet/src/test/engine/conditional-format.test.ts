@@ -2,7 +2,7 @@
 // built with workbookOf and its rules held as records. Formula rules run through the old engine's evaluator over an
 // old matrix of the same values, as the editor still does; withCfRanges edits an old rule.
 import { describe, expect, test } from 'bun:test';
-import type { ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
 import { toA1 } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
 import { cellsOf } from '../../engine/book/handle';
@@ -258,24 +258,39 @@ describe('engine/conditional-format — empty and formula rules', () => {
     test('formula rules apply when an evaluator is supplied', () => {
         const styles = evaluateConditionalFormat(sheetOf([[1]], [when('formula', ['=A1>0'], [[0, 0, 0, 0]])]), {
             evaluate: () => true,
-            end: { lastRow: 0, lastColumn: 0 },
+            within: [0, 0, 0, 0],
         });
         expect(styles['0_0']?.cellColor).toBe('#ff0000');
     });
 
     // xlsx sqrefs routinely run far past the used range, and each evaluation costs a ref shift and a parse.
-    test('formula rules are not evaluated past the end they are given', () => {
+    test('formula rules are not evaluated past the part of the grid they are given', () => {
         const seen: string[] = [];
         const styles = evaluateConditionalFormat(sheetOf([[1, 2]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
             evaluate: (_f, _sr, _sc, r, c) => {
                 seen.push(`${r}_${c}`);
                 return true;
             },
-            end: { lastRow: 0, lastColumn: 1 },
+            within: [0, 0, 0, 1],
         });
         expect(seen).toEqual(['0_0', '0_1']);
         expect(styles['0_0']?.cellColor).toBe('#ff0000');
         expect(styles['1_0']).toBeUndefined();
+    });
+
+    test('formula rules are not evaluated before the part of the grid they are given, and keep their anchor', () => {
+        const seen: string[] = [];
+        const anchors = new Set<string>();
+        evaluateConditionalFormat(sheetOf([[1, 2, 3]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
+            evaluate: (_f, ar, ac, r, c) => {
+                seen.push(`${r}_${c}`);
+                anchors.add(`${ar}_${ac}`);
+                return true;
+            },
+            within: [1, 1, 2, 2],
+        });
+        expect(seen).toEqual(['1_1', '1_2', '2_1', '2_2']);
+        expect([...anchors]).toEqual(['0_0']);
     });
 });
 
@@ -289,7 +304,7 @@ describe('engine/conditional-format — formula rules across several ranges', ()
             createArrayResolver([{ id: 's1', name: 'Sheet1', data }]),
             's1',
         ),
-        end: { lastRow: 5, lastColumn: 4 },
+        within: [0, 0, 5, 4] satisfies Rect,
     };
     const rectOf = ({ row, column }: SingleRange): [number, number, number, number] => [
         row[0],

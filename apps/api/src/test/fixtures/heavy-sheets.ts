@@ -135,13 +135,13 @@ export function buildGoldenSheets(): Sheet[] {
     return [sheet1, sheet2, sheet3];
 }
 
-export const GOLDEN_OPS_PARTIAL_EDIT = 'ops-partial-m';
+export const GOLDEN_OPS_PARTIAL_EDIT = 'ops-partial-v';
 
 export function buildGoldenOps(): Op[][] {
     return [
         [{ op: 'replace', id: 'sheet-1', path: ['data', 5, 7], value: textCell(GOLDEN_OPS_EDIT) }],
         // Field-level patch on an existing cell (whole-cell replaces are batch 1).
-        [{ op: 'replace', id: 'sheet-1', path: ['data', 6, 0, 'm'], value: GOLDEN_OPS_PARTIAL_EDIT }],
+        [{ op: 'replace', id: 'sheet-1', path: ['data', 6, 0, 'v'], value: GOLDEN_OPS_PARTIAL_EDIT }],
     ];
 }
 

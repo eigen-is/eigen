@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type { Cell, CellLink, Sheet, SheetChart, SheetConfig } from '@workspace/lib/sheets';
 import { MAX_GRID_SLOTS, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartSpec, RangeChartData } from '@workspace/lib/types/chart';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
@@ -675,9 +676,9 @@ describe('applySheetsInsertRowCol/Delete — a formula rule keeps its colors', (
             createArrayResolver([{ id: 's1', name: sheet.name, data }]),
             's1',
         );
-        const end = { lastRow: data.length - 1, lastColumn: (data[0]?.length ?? 0) - 1 };
+        const within: Rect = [0, 0, data.length - 1, (data[0]?.length ?? 0) - 1];
         const [held] = bookOf([sheet]).sheets();
-        return Object.keys(evaluateConditionalFormat(held, { evaluate: evaluateFormula, end })).sort();
+        return Object.keys(evaluateConditionalFormat(held, { evaluate: evaluateFormula, within })).sort();
     };
 
     test('rows inserted between two ranges move the second range and its colors', () => {

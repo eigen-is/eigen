@@ -15,6 +15,7 @@ import type { Random } from '../../state/factories/workbook-fuzz';
 import { fresh, nextBatch, random, workbook } from '../../state/factories/workbook-fuzz';
 import type { Difference } from './old-conformance';
 import { differences } from './old-conformance';
+import { overlappingMerges, wideMatrix } from './peer-states';
 
 function conform(sheets: readonly Sheet[]): Difference[] {
     const content = bookContentOf(sheets);
@@ -25,6 +26,8 @@ const FORMATS = ['General', '0.00', '#,##0', '0%', 'yyyy-mm-dd', '"$"#,##0.00', 
 const COLORS = ['#ff0000', 'rgb(51, 51, 51)', '#00ff00'];
 const SIDE = { style: 1, color: '#000000' };
 const ERRORS = ['#DIV/0!', '#N/A', '#VALUE!', '#REF!'];
+// What a state a peer forged at size may take through the bridge and the book, where the base took about 10 ms.
+const BOUND_MS = 500;
 
 // A cell as the old writers leave one: a value with the display its writer stores, a formula with the old engine's
 // value, a rich text, a link or only a look, with style keys, a stray 0 flag and comment cards among them.
@@ -465,6 +468,104 @@ describe('engine/book/old-sheets', () => {
         const sheet = cellsOf(new Workbook(bookContentOf([{ id: 'a', name: 'A', data }]))).sheet('a');
         expect([sheet?.look(0, 0).fa, sheet?.value(0, 0)]).toEqual([undefined, 2]);
         expect([sheet?.content(0, 1)?.s, sheet?.content(0, 2)]).toEqual([[{ v: 'a', bl: 1 }], null]);
+    });
+
+    test('a merge that is no object or holds a field as text or a list is dropped, and overlapping ones are kept', () => {
+        const merges = JSON.parse(
+            '{"b":{"r":0,"c":0,"rs":2,"cs":2},"a":{"r":1,"c":1,"rs":2,"cs":2},"c":{"r":5,"c":0,"rs":1,"cs":2},' +
+                '"n":null,"l":{"r":3,"c":0,"rs":1,"cs":[2]}}',
+        );
+        const mergesOf = (merge: unknown) =>
+            bookContentOf([JSON.parse(JSON.stringify({ id: 's', name: 'S', data: [[null]], config: { merge } }))])
+                .sheets[0]?.records.merge;
+        expect(mergesOf(merges)).toEqual({
+            's/a': { rect: [1, 1, 2, 2] },
+            's/b': { rect: [0, 0, 1, 1] },
+            's/c': { rect: [5, 0, 5, 1] },
+        });
+        expect(mergesOf('abc')).toEqual({});
+    });
+
+    // Two tabs merging at once leave overlapping merges, and one peer op can store any number of them.
+    test('8,000 small merges under 8,000 whole-grid ones load as a book in a bounded time', () => {
+        const sheets = [
+            { id: 's', name: 'S', order: 0, data: [[{ v: 1 }]], config: { merge: overlappingMerges(8000) } },
+        ];
+        const start = performance.now();
+        const book = cellsOf(new Workbook(bookContentOf(sheets)));
+        expect(performance.now() - start).toBeLessThan(BOUND_MS);
+        expect(book.sheet('s')?.records('merge').size).toBe(16000);
+    });
+
+    // A peer's matrix can hold one wide row and many null rows: the walk costs what the rows hold, not their product.
+    test('a 16,384-wide row over 4,000 null rows loads in a bounded time, a border on a null row kept', () => {
+        const data = wideMatrix(4000);
+        const borderInfo = { '2000_9000': { t: SIDE }, '4000_16383': { b: SIDE }, '4001_0': { t: SIDE } };
+        const start = performance.now();
+        const sheet = cellsOf(new Workbook(bookContentOf([{ id: 's', name: 'S', data, config: { borderInfo } }])));
+        expect(performance.now() - start).toBeLessThan(BOUND_MS);
+        const look = (row: number, column: number) => sheet.sheet('s')?.look(row, column);
+        expect([look(2000, 9000)?.bdt, look(4000, 16383)?.bdb, look(2001, 9000)?.bdt, look(4001, 0)?.bdt]).toEqual([
+            SIDE,
+            SIDE,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    test('the matrix is as wide as its first row, and a cell under a border is one cell', () => {
+        const data = JSON.parse('[[{"v":1},null],[{"v":2},{"v":3},{"v":4}]]');
+        const borderInfo = { '0_0': { t: SIDE }, '1.5_1': { t: SIDE }, '1_2': { t: SIDE } };
+        const content = bookContentOf([{ id: 's', name: 'S', data, config: { borderInfo } }]);
+        expect(content.sheets[0]?.cells).toEqual([
+            [0, 0, { v: 1 }],
+            [1, 0, { v: 2 }],
+            [1, 1, { v: 3 }],
+        ]);
+        const sheet = cellsOf(new Workbook(content)).sheet('s');
+        expect([sheet?.look(0, 0).bdt, sheet?.look(1, 1).bdt, sheet?.look(1, 2).bdt]).toEqual([
+            SIDE,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    test('a filter range, a filter column or its rows in no shape the book holds are dropped', () => {
+        const recordsOf = (filterRange: unknown, filter: unknown) =>
+            bookContentOf([JSON.parse(JSON.stringify({ id: 'a', name: 'A', data: [[null]], filterRange, filter }))])
+                .sheets[0]?.records;
+        for (const range of [5, null, { row: 5, column: [0, 1] }, { row: [0, 3], column: null }]) {
+            expect(recordsOf(range, {})?.filter).toEqual({});
+        }
+        const filter = JSON.parse(
+            '{"0":null,"1":{"cindex":2.5},"2":{"cindex":1,"rowhidden":{"2":0,"abc":0,"3000000":0,"-1":0},"byCondition":5}}',
+        );
+        expect(recordsOf({ row: [0, 3], column: [0, 1] }, filter)?.filterColumn).toEqual({
+            'a/2': { filter: 'a', column: 1, rows: [[2, 2]] },
+        });
+    });
+
+    test('comment cards, runs and fonts a peer stored as no list or no text are none', () => {
+        const data = JSON.parse(
+            '[[{"v":1,"commentCardIds":5},{"ct":{"t":"inlineStr","s":"abc"}},' +
+                '{"ct":{"t":"inlineStr","s":[{"v":5,"ff":{}},{"v":"b","ff":"Arial"}]}}]]',
+        );
+        const content = bookContentOf([{ id: 'a', name: 'A', data }]);
+        const sheet = cellsOf(new Workbook(content)).sheet('a');
+        expect(content.sheets[0]?.records.comment).toEqual({});
+        expect([sheet?.value(0, 1), sheet?.content(0, 2)?.s]).toEqual([null, [{ v: '' }, { v: 'b', ff: 'Arial' }]]);
+    });
+
+    test('a default size that is no positive number and a line map that is no object leave the defaults', () => {
+        const sheet = JSON.parse(
+            '{"id":"a","name":"A","data":[[null]],"defaultRowHeight":"30","defaultColWidth":-5,' +
+                '"config":{"rowhidden":"abc","columnlen":[40]}}',
+        );
+        const [content] = bookContentOf([sheet]).sheets;
+        expect([content?.fields.defaultRowHeight, content?.fields.defaultColWidth]).toEqual([undefined, undefined]);
+        expect([content?.rows, content?.columns]).toEqual([[], []]);
+        const sized = bookContentOf([{ ...sheet, defaultRowHeight: 25 }]).sheets[0];
+        expect(sized?.fields.defaultRowHeight).toBe(25);
     });
 
     // The replay keeps a null row of a sheet a peer added, and the API's exports bridge what it replays.
