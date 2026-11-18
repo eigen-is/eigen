@@ -6,7 +6,13 @@
 import { cellsToTsv } from '@workspace/lib/clipboard';
 import { escapeHtml } from '@workspace/lib/html';
 import type { CellBorderSides } from '@workspace/lib/sheets';
-import { borderSidesToCss, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
+import {
+    borderSidesToCss,
+    lookBorderSides,
+    mergeEdgeSides,
+    sheetDefaultColWidth,
+    sheetDefaultRowHeight,
+} from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { numberText } from '../../engine/format';
@@ -73,7 +79,8 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         text.push(textRow);
 
         for (const [j, c] of columns.entries()) {
-            if (i === 0) colgroup += `<colgroup width="${sheet.column(c).size ?? 72}px"></colgroup>`;
+            if (i === 0)
+                colgroup += `<colgroup width="${sheet.column(c).size ?? sheetDefaultColWidth(sheet.fields)}px"></colgroup>`;
 
             const merge = sheet.merge(r, c);
             // A merge writes one td, on its first cell, so the other cells it covers have none.
@@ -82,7 +89,7 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
                 continue;
             }
 
-            let style = j === 0 ? `height:${sheet.row(r).size ?? 19}px;` : '';
+            let style = j === 0 ? `height:${sheet.row(r).size ?? sheetDefaultRowHeight(sheet.fields)}px;` : '';
             style += styleObjectToCss(getStyleByCell(ctx, r, c, cfCompute));
             const border = merge ? mergeBorders(sheet, merge, rect) : (lookBorderSides(sheet.look(r, c)) ?? {});
             // A border's color comes from a collaborator or an xlsx, so only a plain color reaches the copied HTML.

@@ -59,7 +59,7 @@ describe('a copy of the book', () => {
         const { html, cellText } = copied({ row: [2, 3], column: [0, 3] });
         expect(cellText).toBe('merged\t\t\t2023-03-15\n\t\t\t');
         expect(html).toContain(
-            '<td rowspan="2" colspan="2" style="height:19px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #ff0000;border-right:1px solid #ff0000;border-top:1px solid #ff0000;border-bottom:1px solid #ff0000;">merged</td>',
+            '<td rowspan="2" colspan="2" style="height:20px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #ff0000;border-right:1px solid #ff0000;border-top:1px solid #ff0000;border-bottom:1px solid #ff0000;">merged</td>',
         );
         expect(html.match(/<td /g)?.length).toBe(1 + 2 + 2);
     });
@@ -67,17 +67,25 @@ describe('a copy of the book', () => {
     test('a merge copied in part takes the sides of the part only', () => {
         const { html } = copied({ row: [2, 2], column: [0, 1] });
         expect(html).toContain(
-            'style="height:19px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #00ff00;border-top:1px solid #ff0000;">merged',
+            'style="height:20px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #00ff00;border-top:1px solid #ff0000;">merged',
         );
     });
 
     test("takes the lines' sizes, the default where a line has none, and a cell's CSS from its look", () => {
         const { html } = copied({ row: [1, 1], column: [1, 2] });
-        expect(html).toContain('<colgroup width="120px"></colgroup><colgroup width="72px"></colgroup>');
+        expect(html).toContain('<colgroup width="120px"></colgroup><colgroup width="100px"></colgroup>');
         expect(html).toContain('<td  style="height:33px;">#DIV/0!</td>');
         expect(html).toContain(
             '<td  style="align-items:flex-end;font-style:italic;color:#ff0000;border-bottom:1px solid #ff0000;">text &lt;b&gt;</td>',
         );
+    });
+
+    test("a line without a size takes the sheet's default", () => {
+        const { html } = copied(
+            { row: [0, 0], column: [0, 0] },
+            workbookOf({ fields: { defaultColWidth: 80, defaultRowHeight: 25 } }),
+        );
+        expect(html).toContain('<colgroup width="80px"></colgroup><tr><td  style="height:25px;"></td>');
     });
 
     test('a conditional format colors a cell the book holds something for, and no empty cell', () => {
@@ -104,6 +112,6 @@ describe('a copy of the book', () => {
 
     test('a cell that holds nothing and wears the plain look writes an empty td without CSS', () => {
         const { html } = copied({ row: [5, 5], column: [5, 5] });
-        expect(html).toContain('<td  style="height:19px;"></td>');
+        expect(html).toContain('<td  style="height:20px;"></td>');
     });
 });
