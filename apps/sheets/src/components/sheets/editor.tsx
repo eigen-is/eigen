@@ -484,11 +484,7 @@ export function SheetEditor({
                             history={objectHistory}
                         >
                             {chartPanel && (
-                                <ChartPanelSections
-                                    key={chartPanel.chart.id}
-                                    panel={chartPanel}
-                                    workbook={workbookRef}
-                                />
+                                <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />
                             )}
                         </FloatingObjectPanel>
                     )}

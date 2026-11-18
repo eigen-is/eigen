@@ -2,7 +2,8 @@
 // hooks it calls back on a selection, a comment or a chart.
 
 import type { useCommentLifecycle } from '@workspace/lib/comments';
-import type { FloatingRecordItem, Sheet as LibSheet, SheetChart } from '@workspace/lib/sheets';
+import type { FloatingRecordItem, Sheet as LibSheet } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
@@ -15,7 +16,8 @@ export type CommentInfo = {
 
 // The selected chart with the data its range resolves to, for the chart panel.
 export type ChartPanelState = {
-    chart: SheetChart;
+    id: string;
+    chart: Readonly<ChartRecord>;
     sheetId: string;
     sheets: { id: string; name: string }[];
     categories: string[];

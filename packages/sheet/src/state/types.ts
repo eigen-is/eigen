@@ -10,9 +10,9 @@ import type {
     SheetConfig as LibSheetConfig,
     MergeCell,
     Op,
-    SheetChart,
     SheetValidation,
 } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { ChartSpecTexts } from '@workspace/lib/types/chart';
 import type { Patch as ImmerPatch } from 'immer';
 import type {
@@ -194,7 +194,7 @@ export type GlobalCache = {
     undoGesture?: object;
     // The chart this workbook last copied: the inline parts it put on the clipboard and the chart itself, with its
     // ranges, which a paste of those same parts here keeps, as the wire carries only what every other app can read.
-    copiedChart?: { inline: ChartSpecTexts; chart: SheetChart };
+    copiedChart?: { inline: ChartSpecTexts; chart: Readonly<ChartRecord> };
 
     // Kept outside React and immer, so a scroll tick doesn't render every reader of the context.
     scrollLeft: number;

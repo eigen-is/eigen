@@ -170,7 +170,7 @@ export type FilterValue = {
 };
 
 // The rows the other columns' filters hide, and the rows this column's filter hides.
-function getFilterHiddenRows(sheet: Sheet, col: number) {
+export function getFilterHiddenRows(sheet: Sheet, col: number) {
     const otherHiddenRows = new Set<number>();
     const hiddenRows = new Set<number>();
     for (const { column, rows } of sheet.records('filterColumn').values()) {

@@ -169,7 +169,7 @@ export const SheetTab: React.FC = () => {
                     )}
                     <div ref={tabContainerRef} className="flex min-w-0 flex-1 overflow-hidden">
                         {context.book.sheets().map((sheet) => (
-                            <SheetItem key={sheet.id} id={sheet.id} sheet={sheet} />
+                            <SheetItem key={sheet.id} sheet={sheet} />
                         ))}
                     </div>
                     {isShowBoundary && isShowScrollBtn && (

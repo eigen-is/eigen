@@ -83,15 +83,16 @@ export type FilterColumnRecord = {
 export type CommentRecord = { row: number; column: number };
 // `order` sorts a sheet's rules of one kind as a fractional key, and the last rule over a cell has it.
 type RuleRecord = { ranges: Rect[]; order: string };
+export type DefaultRuleRecord = RuleRecord & {
+    type: 'default';
+    format: { textColor?: string | null; cellColor?: string | null };
+    conditionName: ConditionalFormatConditionName;
+    conditionValue: (string | number)[];
+};
 export type ConditionalFormatRecord =
     | (RuleRecord & { type: 'dataBar'; format: string[] })
     | (RuleRecord & { type: 'colorGradation'; format: string[] })
-    | (RuleRecord & {
-          type: 'default';
-          format: { textColor?: string | null; cellColor?: string | null };
-          conditionName: ConditionalFormatConditionName;
-          conditionValue: (string | number)[];
-      });
+    | DefaultRuleRecord;
 export type ValidationRecord = RuleRecord & { rule: DataValidationRule };
 type Floating = { index: string; x: number; y: number; width: number; height: number; angle?: number };
 export type ImageRecord = Floating & { mediaName: string };

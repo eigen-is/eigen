@@ -2,7 +2,7 @@
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
 // button per rule removes that rule by its id at once, so the dialog is a list with only Close in its footer.
 
-import type { ConditionalFormatRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
 import { Button } from '@workspace/ui/components/button';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
@@ -68,7 +68,7 @@ export function ManageRules() {
     );
 }
 
-function describeDefaultRule(rule: Readonly<Extract<ConditionalFormatRecord, { type: 'default' }>>): string {
+function describeDefaultRule(rule: Readonly<DefaultRuleRecord>): string {
     const label = RULE_LABELS[rule.conditionName] ?? rule.conditionName;
     const values = rule.conditionValue ?? [];
 

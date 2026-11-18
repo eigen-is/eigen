@@ -22,7 +22,7 @@ const renderTabs = (sheets: Sheet[]) =>
     renderSheetDialog(
         () => {},
         { sheets, currentSheetId: sheets[0]?.id, allowEdit: true },
-        (ctx) => ctx.book.sheets().map((s) => createElement(SheetItem, { key: s.id, id: s.id, sheet: s })),
+        (ctx) => ctx.book.sheets().map((s) => createElement(SheetItem, { key: s.id, sheet: s })),
     );
 
 // The tabs of these sheets, with the first one's menu opened by a right click.

@@ -25,6 +25,7 @@ import {
     getFilterColumnColors,
     getFilterColumnValues,
     getFilterConditionHiddenRows,
+    getFilterHiddenRows,
     saveFilter,
     sortFilterRange,
 } from '../../state';
@@ -277,11 +278,9 @@ export const FilterMenu: React.FC = () => {
         dateTreeExpandState.current = {};
         const menu = filterContextMenu;
         const { book, currentSheetId } = contextRef.current;
-        const records = book.sheet(currentSheetId)?.records('filterColumn').values() ?? [];
-        const saved = [...records].find(({ column }) => column === menu.col);
-        hiddenRows.current = (saved?.rows ?? []).flatMap(([first, last]) =>
-            Array.from({ length: last - first + 1 }, (_, at) => first + at),
-        );
+        const sheet = book.sheet(currentSheetId);
+        const saved = [...(sheet?.records('filterColumn').values() ?? [])].find(({ column }) => column === menu.col);
+        hiddenRows.current = sheet ? [...getFilterHiddenRows(sheet, menu.col).hiddenRows] : [];
         const res = getFilterColumnValues(contextRef.current, menu.col, menu.startRow, menu.endRow);
         setData(omit(res, ['datesUncheck', 'valuesUncheck']));
         setDatesUncheck(res.datesUncheck);

@@ -30,6 +30,7 @@ import type {
     CellRecord,
     ChartRecord,
     ConditionalFormatRecord,
+    DefaultRuleRecord,
     FormatOp,
     ImageRecord,
     InputOp,
@@ -562,7 +563,6 @@ const CONDITION_NAMES: Record<ConditionalFormatConditionName, true> = {
     belowAverage: true,
     formula: true,
 };
-type DefaultRule = Extract<ConditionalFormatRecord, { type: 'default' }>;
 const DATA_BAR = table<Extract<ConditionalFormatRecord, { type: 'dataBar' }>>({
     ranges: [isRuleRanges, true],
     order: [isOrderKey, true],
@@ -575,11 +575,11 @@ const COLOR_GRADATION = table<Extract<ConditionalFormatRecord, { type: 'colorGra
     type: [(value) => value === 'colorGradation', true],
     format: [(value) => isListOf(value, isColor), true],
 });
-const COLORS = table<DefaultRule['format']>({
+const COLORS = table<DefaultRuleRecord['format']>({
     textColor: [(value) => value === null || isShort(value), false],
     cellColor: [(value) => value === null || isShort(value), false],
 });
-const DEFAULT_RULE = table<DefaultRule>({
+const DEFAULT_RULE = table<DefaultRuleRecord>({
     ranges: [isRuleRanges, true],
     order: [isOrderKey, true],
     type: [(value) => value === 'default', true],

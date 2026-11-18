@@ -76,7 +76,7 @@ function Host({ data, workbook }: { data: Sheet[]; workbook: RefObject<WorkbookI
             createElement(
                 PropertyGestureContext.Provider,
                 { value: () => workbook.current?.beginGesture() ?? (() => {}) },
-                createElement(ChartPanelSections, { key: panel.chart.id, panel, workbook }),
+                createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
             ),
     );
 }
