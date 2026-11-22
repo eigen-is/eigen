@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2382 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2386 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1167,7 +1167,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1251)
+## Utilities & constants (1255)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1823,6 +1823,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `shareTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
+| `appendBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `batchLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `BORDER_LOOK_KEYS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_SIDE_CSS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_STYLES` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
@@ -1843,7 +1845,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `isCurrentSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isOpBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isPatchOp` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -1862,6 +1863,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `orderedRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `parseCellKey` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `rangesOverlap` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
+| `readBatches` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `readEntry` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `readSheetsLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `readSheetsSnapshotJson` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `REFERENCE_COLUMN_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
@@ -1890,6 +1893,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `wellFormedConditionalFormats` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `wellFormedValidations` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
+| `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `writeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `fetchImportBlob` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |
 | `postImportBytes` | `@workspace/lib/transfer` | packages/lib/src/core/transfer.ts |

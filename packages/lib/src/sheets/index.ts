@@ -59,7 +59,6 @@ export {
     decodeSheetsSnapshot,
     decodeSheetsWorkbook,
     encodeSheetsSnapshot,
-    isCurrentSheetsSnapshot,
     sheetKeyedMaps,
 } from './snapshot-codec';
 export * from './types';
