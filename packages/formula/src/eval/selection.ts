@@ -58,9 +58,10 @@ export function selection(
         }
     }
     // Where each list's rows in the range start.
-    const at = lists.map((list, s) =>
-        kinds[s] === CellKind.Empty ? firstFrom(list, top + 1) & ~1 : firstFrom(list, top),
-    );
+    const at: number[] = [];
+    for (const [s, list] of lists.entries()) {
+        at.push(kinds[s] === CellKind.Empty ? firstFrom(list, top + 1) & ~1 : firstFrom(list, top));
+    }
     // A first ask spends the rows it reads, before it reads them; the index's answer spends the runs it stores.
     // Neither can store more runs than rows, so an array always has room.
     if (scan) ctx.recalc.spend(held + 1);
@@ -78,15 +79,7 @@ export function selection(
     };
     if (column !== undefined) {
         const { kind: cells, ref } = column;
-        for (let row = top; scan && row < end; row += 1) {
-            const cell = cells[row] & KIND_MASK;
-            const value = sought[cell];
-            const found =
-                cell === CellKind.Empty
-                    ? blank
-                    : !Number.isNaN(value) && holds(strings, column, row, cell, value, value);
-            add(row - top + 1, cell === CellKind.Error ? workbook.error(ref[row]) : found ? equal : other);
-        }
+        if (scan) readCells(ctx, column, top, end, sought, equal, other, add);
         // The lists are merged in the order of their rows, as no row is in two of them: the one whose next row
         // comes first is read up to the next row of any other.
         for (;;) {
@@ -121,4 +114,28 @@ export function selection(
     add(rows, under);
     if (!scan) ctx.recalc.spend(items.length);
     return arrayOf(rows, 1, items, items.length === rows ? null : Int32Array.from(ends));
+}
+
+// The answers of the rows from `top` to `end` read cell by cell, at a first ask. A function of its own, as the loop
+// over every row runs several times slower inside the larger one.
+function readCells(
+    ctx: Evaluator,
+    column: Column,
+    top: number,
+    end: number,
+    sought: Float64Array,
+    equal: boolean,
+    other: Scalar,
+    add: (to: number, value: Scalar) => void,
+): void {
+    const { workbook } = ctx;
+    const { strings } = workbook;
+    const { kind: cells, ref } = column;
+    for (let row = top; row < end; row += 1) {
+        const cell = cells[row] & KIND_MASK;
+        const value = sought[cell];
+        const found =
+            !Number.isNaN(value) && (cell === CellKind.Empty || holds(strings, column, row, cell, value, value));
+        add(row - top + 1, cell === CellKind.Error ? workbook.error(ref[row]) : found ? equal : other);
+    }
 }
