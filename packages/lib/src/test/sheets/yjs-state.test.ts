@@ -206,6 +206,7 @@ describe('the book snapshot', () => {
         expect(writeBookSnapshot(doc, 'book text', [])).toBe(true);
         expect(doc.getMap('state').get('snapshot')).toBe('book text');
         expect(readSheetsSnapshotJson(doc)).toBe('book text');
+        expect(readBatches(doc)).toEqual([batch(1)]);
     });
 
     test('a fold drops the entries it folded and keeps the ones appended since', () => {
@@ -249,6 +250,14 @@ describe('the book snapshot', () => {
         const left = readBatches(server).map((each) => each?.seed);
         expect(left).toEqual(wrote ? [1] : at);
         expect(readSheetsSnapshotJson(server)).toBe(wrote ? 'folded 0 and 2' : undefined);
+    });
+
+    test('a fold whose middle entry differs from the log writes nothing', () => {
+        const doc = logOf(batch(1), batch(2), batch(3));
+        const [first, , last] = batchLog(doc).toArray();
+        expect(writeBookSnapshot(doc, 'folded', [first, JSON.stringify(batch(4)), last])).toBe(false);
+        expect(readBatches(doc)).toEqual([batch(1), batch(2), batch(3)]);
+        expect(readSheetsSnapshotJson(doc)).toBeUndefined();
     });
 
     test('a fold of more entries than the log holds writes nothing', () => {

@@ -957,6 +957,13 @@ describe('11. the batch budget', () => {
         expect(readBatch(padded(MAX_BATCH_JSON + 1))).toBeNull();
     });
 
+    test('counts code units, not bytes: a text at the cap with a wide character in it reads', () => {
+        const batch = JSON.stringify(batchOf(input({ cells: [[0, 0, { v: '漢' }]] })));
+        const text = `${batch}${' '.repeat(MAX_BATCH_JSON - batch.length)}`;
+        expect(new TextEncoder().encode(text).length).toBeGreaterThan(MAX_BATCH_JSON);
+        expect(readBatch(text)).not.toBeNull();
+    });
+
     test('counts a sheet add like any op, its content too', () => {
         expect(read(batchOf(added({ cells })))).toBeNull();
         expect(read(batchOf(added({ cells: cells.slice(0, -1) })))).not.toBeNull();
