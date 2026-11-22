@@ -65,21 +65,10 @@ export function selection(
     // A first ask spends the rows it reads, before it reads them; the index's answer spends the runs it stores.
     // Neither can store more runs than rows, so an array always has room.
     if (scan) ctx.recalc.spend(held + 1);
-    const items: Scalar[] = [];
-    const ends: number[] = [];
-    // The rows up to `to` that have no answer yet answer `value`, in the run before them when it answers the same.
-    const add = (to: number, value: Scalar): void => {
-        const last = ends.length - 1;
-        if (last >= 0 && to <= ends[last]) return;
-        if (last >= 0 && items[last] === value) ends[last] = to;
-        else if (to > 0) {
-            items.push(value);
-            ends.push(to);
-        }
-    };
+    const runs = new Runs();
     if (column !== undefined) {
         const { kind: cells, ref } = column;
-        if (scan) readCells(ctx, column, top, end, sought, equal, other, add);
+        if (scan) readCells(ctx, column, top, end, sought, equal, other, runs);
         // The lists are merged in the order of their rows, as no row is in two of them: the one whose next row
         // comes first is read up to the next row of any other.
         for (;;) {
@@ -103,15 +92,16 @@ export function selection(
                 const row = Math.max(list[i], top);
                 // The rows of a number also list the text cells that read as it, which do not equal it.
                 if ((cells[row] & KIND_MASK) !== kind) continue;
-                add(row - top, other);
-                if (kind === CellKind.Empty) add(Math.min(list[i + 1], end) - top, equal);
-                else add(row - top + 1, kind === CellKind.Error ? workbook.error(ref[row]) : equal);
+                runs.add(row - top, other);
+                if (kind === CellKind.Empty) runs.add(Math.min(list[i + 1], end) - top, equal);
+                else runs.add(row - top + 1, kind === CellKind.Error ? workbook.error(ref[row]) : equal);
             }
             at[next] = i;
         }
     }
-    add(held, other);
-    add(rows, under);
+    runs.add(held, other);
+    runs.add(rows, under);
+    const { items, ends } = runs;
     if (!scan) ctx.recalc.spend(items.length);
     return arrayOf(rows, 1, items, items.length === rows ? null : Int32Array.from(ends));
 }
@@ -126,7 +116,7 @@ function readCells(
     sought: Float64Array,
     equal: boolean,
     other: Scalar,
-    add: (to: number, value: Scalar) => void,
+    runs: Runs,
 ): void {
     const { workbook } = ctx;
     const { strings } = workbook;
@@ -136,6 +126,24 @@ function readCells(
         const value = sought[cell];
         const found =
             !Number.isNaN(value) && (cell === CellKind.Empty || holds(strings, column, row, cell, value, value));
-        add(row - top + 1, cell === CellKind.Error ? workbook.error(ref[row]) : found ? equal : other);
+        runs.add(row - top + 1, cell === CellKind.Error ? workbook.error(ref[row]) : found ? equal : other);
+    }
+}
+
+// The answers of a comparison, made in order: a value for each run of rows that answer the same, and where it ends.
+class Runs {
+    public readonly items: Scalar[] = [];
+    public readonly ends: number[] = [];
+
+    // The rows up to `to` that have no answer yet answer `value`, in the run before them when it answers the same.
+    public add(to: number, value: Scalar): void {
+        const { items, ends } = this;
+        const last = ends.length - 1;
+        if (last >= 0 && to <= ends[last]) return;
+        if (last >= 0 && items[last] === value) ends[last] = to;
+        else if (to > 0) {
+            items.push(value);
+            ends.push(to);
+        }
     }
 }
