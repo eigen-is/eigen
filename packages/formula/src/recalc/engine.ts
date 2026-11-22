@@ -148,8 +148,8 @@ export class Engine {
     }
 
     // A formula's stored text compiled once to be asked at cells of a sheet: an ask is its value as if it sat in the
-    // cell, which it does not replace, against the values the cells hold now, and stores nothing. It is true for its
-    // text until a sheet is added or renamed, which can give a sheet to a name it was typed with.
+    // cell, which it does not replace, against the values the cells hold now, and stores nothing. A name it was typed
+    // with that no sheet had reads whichever sheet has that name at the ask.
     public compile(sheet: string, text: string): (row: number, column: number) => Scalar {
         this.workbook.known(sheet);
         const asked = this.calc.compile(text);

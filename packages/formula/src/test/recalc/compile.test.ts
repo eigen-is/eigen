@@ -8,8 +8,9 @@ import { MAX_STORED_LENGTH } from '../../text';
 import { random } from '../store/support';
 
 // Engine.compile: a formula's stored text compiled once and asked at cells, each computed as if it sat there, against
-// the values the cells hold, with nothing stored. The value law: on a settled book it is the value the cell gets when the text is written there and
-// computed, wherever the cell is on no loop through it. The cell itself is not replaced, so a self-reference reads it.
+// the values the cells hold, with nothing stored. The value law: on a settled book it is the value the cell gets when
+// the text is written there and computed, wherever the cell is on no loop through it. The cell itself is not
+// replaced, so whatever reads it sees it as it is.
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 const SHEETS = ['s1', 's2'];
@@ -405,15 +406,25 @@ describe('compiled once, asked per cell', () => {
         expect(rule(4, 4)).toBe(16);
     });
 
-    test('a text typed with a name no sheet has reads #REF! until it is compiled again once a sheet takes the name', () => {
+    test('a text typed with a name no sheet has reads the sheet that takes the name, added or renamed', () => {
         const engine = new Engine([{ id: 's1', name: 'Sheet1', cells: () => {} }], 0, 0, false);
-        const text = "='Later'!R1C1+1";
-        const rule = engine.compile('s1', text);
-        expect(rule(0, 0)).toBe(REF);
-        engine.addSheet({ id: 's2', name: 'Later', cells: (cell) => cell(0, 0, 41, null) }, 1);
+        const later = engine.compile('s1', "='Later'!R1C1+1");
+        const renamed = engine.compile('s1', '=SUM(Renamed!R1C1:R2C1)');
+        expect([later(0, 0), renamed(0, 0)]).toEqual([REF, REF]);
+        engine.addSheet({ id: 's2', name: 'later', cells: (cell) => cell(0, 0, 41, null) }, 1);
+        engine.addSheet({ id: 's3', name: 'Other', cells: (cell) => cell(1, 0, 6, null) }, 2);
         engine.recalc(NO_CAP);
-        expect(rule(0, 0)).toBe(REF);
-        expect(engine.compile('s1', text)(0, 0)).toBe(42);
+        expect([later(0, 0), renamed(0, 0)]).toEqual([42, REF]);
+        engine.renameSheet('s3', 'Renamed');
+        engine.recalc(NO_CAP);
+        expect([later(0, 0), renamed(0, 0)]).toEqual([42, 6]);
+        // Looked up at each ask, the name follows the sheet that has it, where a cell keeps the sheet it was bound to.
+        engine.renameSheet('s3', 'Moved');
+        engine.addSheet({ id: 's4', name: 'Renamed', cells: (cell) => cell(0, 0, 2, null) }, 3);
+        engine.recalc(NO_CAP);
+        expect(renamed(0, 0)).toBe(2);
+        engine.removeSheet('s2');
+        expect(later(0, 0)).toBe(REF);
     });
 });
 
