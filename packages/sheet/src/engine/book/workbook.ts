@@ -218,11 +218,11 @@ export class Workbook {
     }
 
     // The limit the workbook would be over inside a batch, where each holds `MIDWAY` times, with this much more, or
-    // null. Records are weighed at the end of a batch only.
+    // null. Records are weighed at the end of a batch only, and the frame counts the sheets before its first op.
     public over({ slots = 0, runs = 0, bands = 0, extras = 0 }: Partial<WorkbookWeight> = {}): RefusalKey | null {
         const { held } = this;
         const more = { runs: held.runs + runs, bands: held.bands + bands, extras: held.extras + extras };
-        return fits({ slots: this.engine.slots() + slots, ...more, records: 0, sheets: this.parts.size }, MIDWAY);
+        return fits({ slots: this.engine.slots() + slots, ...more, records: 0, sheets: 0 }, MIDWAY);
     }
 
     // Forgets the looks no cell wears once the table holds twice the looks its last sweep left, renumbering the rest in
