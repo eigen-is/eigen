@@ -7,6 +7,7 @@ import {
     appendBatch,
     batchLog,
     readBatches,
+    readEntry,
     readSheetsLog,
     readSheetsSnapshotJson,
     sheetsLogStartsWith,
@@ -120,10 +121,13 @@ describe('the batch log', () => {
             ],
         });
     const overBudget = filled(Math.ceil(MAX_BATCH_JSON / 30_000));
+    const withinBudget = filled(Math.ceil(MAX_BATCH_JSON / 30_000) - 2);
 
     test('reads a batch just within the budget', () => {
+        expect(withinBudget.length).toBeLessThanOrEqual(MAX_BATCH_JSON);
+        expect(withinBudget.length).toBeGreaterThan(MAX_BATCH_JSON - 90_000);
         const doc = new Y.Doc();
-        batchLog(doc).push([filled(Math.ceil(MAX_BATCH_JSON / 30_000) - 1)]);
+        batchLog(doc).push([withinBudget]);
         expect(readBatches(doc)[0]?.ops).toHaveLength(1);
     });
 
@@ -199,21 +203,65 @@ describe('the book snapshot', () => {
     test('is the text under `state.snapshot`, and none before the first write', () => {
         const doc = logOf(batch(1));
         expect(readSheetsSnapshotJson(doc)).toBeUndefined();
-        writeBookSnapshot(doc, 'book text', 0);
+        expect(writeBookSnapshot(doc, 'book text', [])).toBe(true);
         expect(doc.getMap('state').get('snapshot')).toBe('book text');
         expect(readSheetsSnapshotJson(doc)).toBe('book text');
     });
 
-    test('a fold drops the batches it folded and keeps the ones appended since', () => {
-        const doc = logOf(batch(1), batch(2), batch(3));
-        writeBookSnapshot(doc, 'folded two', 2);
-        expect(readBatches(doc)).toEqual([batch(3)]);
+    test('a fold drops the entries it folded and keeps the ones appended since', () => {
+        const doc = logOf(batch(1), batch(2));
+        const folded = batchLog(doc).toArray();
+        batchLog(doc).push([42]);
+        appendBatch(doc, batch(3));
+        expect(folded.map(readEntry)).toEqual([batch(1), batch(2)]);
+        expect(writeBookSnapshot(doc, 'folded two', folded)).toBe(true);
+        expect(batchLog(doc).toArray()).toEqual([42, JSON.stringify(batch(3))]);
         expect(readSheetsSnapshotJson(doc)).toBe('folded two');
+    });
+
+    test('a fold compares the entries by their text, so an equal copy of them is folded alike', () => {
+        const doc = logOf(batch(1), batch(2));
+        const copies = [batch(1), batch(2)].map((each) => JSON.stringify(each));
+        expect(writeBookSnapshot(doc, 'folded', copies)).toBe(true);
+        expect(readBatches(doc)).toEqual([]);
+    });
+
+    // The server folds what it read while a peer's batch lands inside it, as Yjs orders concurrent appends by client.
+    test.each([
+        [1, 2],
+        [2, 1],
+    ])('a fold whose log changed under it writes nothing, so no batch is lost (clients %i and %i)', (first, second) => {
+        const server = logOf(batch(0));
+        server.clientID = 100;
+        const [a, b] = [new Y.Doc(), new Y.Doc()];
+        a.clientID = first;
+        b.clientID = second;
+        sync(server, a);
+        sync(server, b);
+        appendBatch(a, batch(1));
+        appendBatch(b, batch(2));
+        sync(server, b);
+        const folded = batchLog(server).toArray();
+        sync(server, a);
+        const at = readBatches(server).map((each) => each?.seed);
+        const wrote = writeBookSnapshot(server, 'folded 0 and 2', folded);
+        expect(wrote).toBe(at.join() === '0,2,1');
+        const left = readBatches(server).map((each) => each?.seed);
+        expect(left).toEqual(wrote ? [1] : at);
+        expect(readSheetsSnapshotJson(server)).toBe(wrote ? 'folded 0 and 2' : undefined);
+    });
+
+    test('a fold of more entries than the log holds writes nothing', () => {
+        const doc = logOf(batch(1));
+        const folded = batchLog(doc).toArray();
+        writeBookSnapshot(doc, 'replaced', null);
+        expect(writeBookSnapshot(doc, 'folded', folded)).toBe(false);
+        expect(readSheetsSnapshotJson(doc)).toBe('replaced');
     });
 
     test('a replacement passes null and empties the log', () => {
         const doc = logOf(batch(1), batch(2), batch(3));
-        writeBookSnapshot(doc, 'replaced', null);
+        expect(writeBookSnapshot(doc, 'replaced', null)).toBe(true);
         expect(readBatches(doc)).toEqual([]);
     });
 
@@ -228,7 +276,7 @@ describe('the book snapshot', () => {
             updates += 1;
             Y.applyUpdate(peer, update);
         });
-        writeBookSnapshot(doc, 'folded', 1);
+        expect(writeBookSnapshot(doc, 'folded', batchLog(doc).slice(0, 1))).toBe(true);
         expect(updates).toBe(1);
         // The peer never sees the new snapshot beside the whole log, or the old one beside the shorter log.
         expect(seen.length).toBeGreaterThan(0);

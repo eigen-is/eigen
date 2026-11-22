@@ -79,7 +79,7 @@ describe('the limits', () => {
         expect([MAX_VALUE_SLOTS, MAX_STYLE_RUNS, BAND_WEIGHT, EXTRA_WEIGHT]).toEqual([4_000_000, 4_000_000, 32, 5]);
         expect([MAX_ID_LENGTH, MAX_ORDER_KEY, MAX_SHORT_TEXT]).toEqual([64, 64, 256]);
         expect(MAX_TEXT_LENGTH).toBe(MAX_STORED_LENGTH);
-        expect(MAX_BATCH_JSON).toBe(4 * 1024 * 1024);
+        expect(MAX_BATCH_JSON).toBe(16 * 1024 * 1024);
     });
 
     test('hold the counts of records, runs and sheets', () => {

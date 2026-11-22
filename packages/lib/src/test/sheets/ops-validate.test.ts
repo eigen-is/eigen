@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { MAX_CHART_SPEC_BYTES } from '../../charts/limits';
 import { isRecord } from '../../core/guards';
@@ -939,9 +939,13 @@ describe('10. lines', () => {
 describe('11. the batch budget', () => {
     const text = 'x'.repeat(100_000);
     const cells = Array.from({ length: Math.ceil(MAX_BATCH_JSON / text.length) }, (_, row) => [row, 0, { v: text }]);
-    const deletes = Array.from({ length: MAX_BATCH_JSON / 20 }, (_, index) => ({ kind: 'sheet', delete: `d${index}` }));
+    // A batch of one sheet op whose text is `length` code units long, padded where the parse drops it.
+    const padded = (length: number) => {
+        const batch = JSON.stringify(batchOf({ kind: 'sheet', delete: 's1' }));
+        return `${batch}${' '.repeat(length - batch.length)}`;
+    };
 
-    test('refuses a batch past MAX_BATCH_JSON as JSON writes it, to the code unit', () => {
+    test('refuses a text past MAX_BATCH_JSON as it is written, to the code unit', () => {
         expect(read(batchOf(input({ cells })))).toBeNull();
         const sized = (length: number) => {
             const last = (v: string) => batchOf(input({ cells: [...cells.slice(0, -1), [cells.length, 0, { v }]] }));
@@ -949,44 +953,51 @@ describe('11. the batch budget', () => {
         };
         expect(sized(MAX_BATCH_JSON)).not.toBeNull();
         expect(sized(MAX_BATCH_JSON + 1)).toBeNull();
+        expect(readBatch(padded(MAX_BATCH_JSON))).not.toBeNull();
+        expect(readBatch(padded(MAX_BATCH_JSON + 1))).toBeNull();
     });
 
-    test('leaves the content of a sheet add out of the count, and counts every other op beside it', () => {
-        expect(read(batchOf(added({ cells })))).not.toBeNull();
-        expect(read(batchOf(added({ cells }), { kind: 'sheet', delete: 's1' }))).not.toBeNull();
-        expect(read(batchOf(added({ cells }), cell({ v: 1 })))).not.toBeNull();
-        expect(read(batchOf(added({ cells }), input({ cells })))).toBeNull();
-        expect(read(batchOf(added({}), ...deletes))).toBeNull();
-        expect(read(batchOf(added({}), ...deletes.slice(0, 1000)))).not.toBeNull();
+    test('counts a sheet add like any op, its content too', () => {
+        expect(read(batchOf(added({ cells })))).toBeNull();
+        expect(read(batchOf(added({ cells: cells.slice(0, -1) })))).not.toBeNull();
     });
 
-    test('weighs the ops beside a sheet add as they parse, however the text spells the add', () => {
-        const big = Array.from({ length: 300_000 }, (_, row) => [row, 0, { v: 1e20 }]);
-        const exponents = JSON.stringify(batchOf(added({ cells: big }), ...deletes));
-        expect(readBatch(exponents.replaceAll('100000000000000000000', '1e20'))).toBeNull();
-        const lone = String.fromCharCode(0xd800);
-        const texts = Array.from({ length: 40 }, (_, row) => [row, 0, { v: lone.repeat(100_000) }]);
-        const surrogates = JSON.stringify(batchOf(added({ cells: texts }), ...deletes));
-        expect(readBatch(surrogates.replaceAll('\\ud800', lone))).toBeNull();
+    test('weighs the text, not what the parse makes of it, such as a short number, padding or a repeated key', () => {
+        const big = Array.from({ length: 500_000 }, (_, row) => [row, 0, { v: 1e20 }]);
+        const exponents = JSON.stringify(batchOf(input({ cells: big })));
+        expect(exponents.length).toBeGreaterThan(MAX_BATCH_JSON);
+        expect(readBatch(exponents.replaceAll('100000000000000000000', '1e20'))).not.toBeNull();
+        const batch = JSON.stringify(batchOf());
+        expect(readBatch(batch.replace('"ops":', `"ops":${' '.repeat(MAX_BATCH_JSON)}`))).toBeNull();
+        const repeated = (count: number) =>
+            `{"g":0,"now":1,"seed":0,"ops":[{"kind":"sheet"${',"delete":"s1"'.repeat(count)}}]}`;
+        expect(readBatch(repeated(1_000_000))).not.toBeNull();
+        expect(readBatch(repeated(1_200_000))).toBeNull();
     });
 
-    test('spends nothing on what the parse drops, such as padding or a repeated key', () => {
-        const batch = JSON.stringify(batchOf(added({ cells })));
-        expect(readBatch(batch.replace('"ops":', `"ops":${' '.repeat(MAX_BATCH_JSON)}`))).not.toBeNull();
-        const pad = (value: unknown) => `${JSON.stringify(value)}${' '.repeat(MAX_BATCH_JSON)}`;
-        expect(readBatch(pad(batchOf({ kind: 'sheet', delete: 's1' })))).not.toBeNull();
-        expect(readBatch(pad(batchOf()))).not.toBeNull();
-        const repeated = ',"delete":"s1"'.repeat(400_000);
-        expect(readBatch(`{"g":0,"now":1,"seed":0,"ops":[{"kind":"sheet"${repeated}}]}`)).not.toBeNull();
+    test('refuses a text past the budget unparsed, so a forged 60 MB entry costs nothing', () => {
+        const forged = [
+            `[${'{},'.repeat(20_000_000)}{}]`,
+            `{"g":0,"now":1,"seed":0,"ops":[${'{},'.repeat(20_000_000)}{}]}`,
+        ];
+        const parse = spyOn(JSON, 'parse');
+        try {
+            for (const text of forged) {
+                const started = performance.now();
+                expect(readBatch(text)).toBeNull();
+                expect(performance.now() - started).toBeLessThan(50);
+            }
+            expect(parse).not.toHaveBeenCalled();
+        } finally {
+            parse.mockRestore();
+        }
     });
 
-    test('refuses a batch that adds more sheets than a workbook holds', () => {
-        const adds = (count: number) =>
-            Array.from({ length: count }, (_, index) =>
-                added({ id: `s${index}`, fields: { name: `n${index}`, order: 'a0' } }),
-            );
-        expect(read(batchOf(...adds(MAX_SHEETS)))).not.toBeNull();
-        expect(read(batchOf(...adds(MAX_SHEETS + 1)))).toBeNull();
+    test('leaves how many sheets a batch adds to the book, which weighs them', () => {
+        const adds = Array.from({ length: MAX_SHEETS + 1 }, (_, index) =>
+            added({ id: `s${index}`, fields: { name: `n${index}`, order: 'a0' } }),
+        );
+        expect(read(batchOf(...adds))).not.toBeNull();
     });
 });
 

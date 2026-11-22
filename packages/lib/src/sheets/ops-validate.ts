@@ -1,8 +1,8 @@
 // The one door where ops someone else wrote, such as a peer's batch in the log or a sheet in a stored snapshot, become
-// ops the workbook trusts. `readBatch` parses a batch's text, and each check is pure and reads one op: every place on
-// the grid, every object holding only the keys its type lists, every text, list and key within its bound. A batch with
-// one op that fails is not read at all, so every reader skips the same batches. What an op reads from the book, such as
-// whether its sheet or a column's filter exists, is the applier's to check.
+// ops the workbook trusts. `readBatch` bounds a batch's text before it parses it, and each check is pure and reads one
+// op: every place on the grid, every object holding only the keys its type lists, every text, list and key within its
+// bound. A batch with one op that fails is not read at all, so every reader skips the same batches. What an op reads
+// from the book, such as whether its sheet or a column's filter exists, is the applier's to check.
 
 import { ERROR_LITERALS, GRID_COLUMNS, GRID_ROWS, LAST_SERIAL, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '../charts/limits';
@@ -18,7 +18,6 @@ import {
     MAX_ORDER_KEY,
     MAX_RECORDS_PER_TYPE,
     MAX_RUNS_PER_CELL,
-    MAX_SHEETS,
     MAX_SHORT_TEXT,
     MAX_STYLE_RUNS,
     MAX_TEXT_LENGTH,
@@ -66,26 +65,17 @@ type Table<T> = {
     readonly of?: T;
 };
 
-// A batch of ops from its JSON text when the text parses, fits the batch budget and every op in it is valid, else null.
-// The budget is read before any op, so a text past it costs no more than its parse and one write of its other ops.
+// A batch of ops from its JSON text when the text is within MAX_BATCH_JSON, parses and every op in it is valid, else
+// null. The length is read before the parse, so a text past it costs nothing.
 export function readBatch(text: string): Batch | null {
+    if (text.length > MAX_BATCH_JSON) return null;
     let value: unknown;
     try {
         value = JSON.parse(text);
     } catch {
         return null;
     }
-    if (!isRecord(value) || !Array.isArray(value['ops'])) return null;
-    // A sheet's add is left out of the budget, since `fits` bounds it. The ops are read raw here and checked after.
-    const isAdd = (op: unknown): op is Record<string, unknown> => isRecord(op) && op['kind'] === 'sheet' && 'add' in op;
-    const ops: unknown[] = value['ops'];
-    if (ops.filter(isAdd).length > MAX_SHEETS) return null;
-    // Past the budget the parsed batch is weighed as JSON writes it, since a text can spell a value shorter.
-    const weighed =
-        text.length <= MAX_BATCH_JSON ||
-        JSON.stringify({ ...value, ops: ops.map((op) => (isAdd(op) ? { ...op, add: null } : op)) }).length <=
-            MAX_BATCH_JSON;
-    return weighed && isOf(value, BATCH) ? value : null;
+    return isOf(value, BATCH) ? value : null;
 }
 
 // A sheet whole, as a `sheet` op adds it and a snapshot holds it. Its caller hands it a value built from `JSON.parse`,
