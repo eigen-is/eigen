@@ -25,6 +25,9 @@ import { Room } from './readers';
 import { band, toArray } from './views';
 import { Walk } from './walk';
 
+// Thrown by the recalc once the running formula would do more work than it may: the formula stops there.
+export const SPENT = Object.freeze({ reason: 'the formula did more work than it may' });
+
 // The error of each error literal, by its place in the list of literals.
 const LITERAL_ERRORS = ERROR_LITERALS.map(errorOf);
 
@@ -55,15 +58,24 @@ export class Evaluator {
     }
 
     // What the cell of a formula stores: one value, or the top-left of an array. A blank stays blank, as in Google.
+    // A formula past its work is #CALC! whole, which nothing within it catches.
     public result(tree: FormulaNode, sheet: Sheet, row: number, column: number, anchored: boolean): Scalar {
         // A formula computed while this one runs has its own, so the outer one's is put back after it.
         const outer = this.anchored;
+        const level = this.calls;
         this.anchored = anchored;
         // Only the last + or - of a formula snaps a result that is tiny against its left operand to 0.
         const root = tree.kind === NodeKind.Binary && (tree.op === Token.Plus || tree.op === Token.Minus);
-        const value = root
-            ? this.read(this.binary(tree, sheet, row, column, true))
-            : this.operand(tree, sheet, row, column);
+        let value: Scalar | ArrayValue;
+        try {
+            value = root
+                ? this.read(this.binary(tree, sheet, row, column, true))
+                : this.operand(tree, sheet, row, column);
+        } catch (thrown) {
+            if (thrown !== SPENT) throw thrown;
+            value = CALC;
+            this.calls = level;
+        }
         this.anchored = outer;
         if (!isArray(value)) return value;
         // An array of references is no value a cell can hold, as Excel's INDIRECT({"A1","B2"}) is none.
