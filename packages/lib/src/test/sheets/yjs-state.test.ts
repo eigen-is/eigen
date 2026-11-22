@@ -295,6 +295,15 @@ describe('the book snapshot', () => {
         expect(readSheetsSnapshotJson(doc)).toBe('folded');
     });
 
+    // Two restores of one generation encode books of one length, such as A1 holding A or B.
+    test('a snapshot of the same length as the one read but another text answers false', () => {
+        const doc = logOf(batch(1));
+        writeBookSnapshot(doc, 'book A', undefined, null);
+        expect(writeBookSnapshot(doc, 'replaced', 'book B', null)).toBe(false);
+        expect(writeBookSnapshot(doc, 'folded', 'book B', [])).toBe(false);
+        expect(readSheetsSnapshotJson(doc)).toBe('book A');
+    });
+
     test('a replacement passes null and empties the log', () => {
         const doc = logOf(batch(1), batch(2), batch(3));
         expect(writeBookSnapshot(doc, 'replaced', undefined, null)).toBe(true);

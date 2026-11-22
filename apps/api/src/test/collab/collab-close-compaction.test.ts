@@ -747,6 +747,36 @@ describe('CollabDocument compacts a workbook at close', () => {
         }
     });
 
+    test('a snapshot replaced during the run with the log kept drops the swap', async () => {
+        const stub = stubRunner();
+        const sheet = await openLingeringSheet('compaction-run-replaced', [edit(0, 0, 1)]);
+        const imported = encodeBook({ ...workbookOf({ id: 'imported' }).content(), g: 2 });
+        const originalSave = home.drive.saveVersion.bind(home.drive);
+        let saved = () => {};
+        const versionSaved = new Promise<void>((resolve) => (saved = resolve));
+        home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
+            const version = await originalSave(...args);
+            saved();
+            return version;
+        };
+        try {
+            lingerOut(sheet.doc);
+            sheetsStateMap(sheet.doc.doc).set('snapshot', imported);
+            succeed(stub.runs[0]);
+            await versionSaved;
+            await tick();
+
+            expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
+            expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1)]);
+            expect(sheet.closes()).toBe(0);
+        } finally {
+            home.drive.saveVersion = originalSave;
+            stub.restore();
+            sheet.restore();
+            sheet.doc.destruct();
+        }
+    });
+
     // The fold lands entries for the first half of its run, stores those, and the next close folds on.
     test('the entries past the fold deadline stay in the log, and the snapshot with the rest reads as the whole log', async () => {
         const stub = stubRunner();
