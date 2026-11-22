@@ -29,8 +29,9 @@ export const MAX_RECORDS_PER_TYPE = 100_000;
 // Rich-text runs in one cell.
 export const MAX_RUNS_PER_CELL = 1_000;
 export const MAX_SHEETS = 1_000;
-// Inside a batch a workbook may pass each limit up to this many times it: a workbook that fits and a result that fits
-// are together at most twice a limit, so a write is weighed without what its op frees.
+// Inside a batch a workbook may pass the limits on cells and formats up to this many times each: a workbook that fits
+// and a result that fits are together at most twice a limit, so a write is weighed without what its op frees. Records
+// are weighed at the batch's end only, and sheets, before any is built, against the limit itself after every op.
 export const MIDWAY = 2;
 
 // `extras` is the units of what cells hold beyond a value; `records` is the most records of one type on one sheet.

@@ -6,6 +6,7 @@
 // The leaf module, not the vector barrel, so a doc export's child loads no canvas code.
 import { isSafeMediaName } from '@workspace/lib/vector/media-refs';
 import type * as Y from 'yjs';
+import { ApiError } from '../../core/errors';
 import { sanitizeMedia } from '../media';
 import { peakRss } from './peak-rss';
 import type {
@@ -184,11 +185,21 @@ async function renderCollabRequest(
 async function handleRequest({ jobId, request, deadlineAt }: ChildRequestEnvelope): Promise<DocumentTransformResponse> {
     // A bytes-sourced job carries its own input, so it has no document to materialize.
     if ('data' in request) return runBytesRequest(request);
-    // So does a compaction, which the main thread read from the live document.
+    // So do a fold and a restore, whose states the main thread read from the live document and from the version.
     if (request.kind === 'compact') {
-        const { compactSheetsSnapshot } = await import('../sheets');
-        const { snapshot, dropped, folded } = compactSheetsSnapshot(request.snapshot, request.batches, deadlineAt);
-        return { ok: true, result: { snapshot: toTransferableText(snapshot), dropped, folded }, warnings: [] };
+        const { compactBook } = await import('../sheets');
+        const fold = compactBook(request.snapshot, request.entries, deadlineAt);
+        // A state no book loads from fails the run, so nothing is written over it.
+        if (typeof fold === 'string') throw new Error(`eigensheets: no workbook loads (${fold})`);
+        return { ok: true, result: { ...fold, snapshot: toTransferableText(fold.snapshot) }, warnings: [] };
+    }
+    if (request.kind === 'restore') {
+        const { replaceBook } = await import('../sheets');
+        const book = replaceBook(request.current, request.snapshot, request.entries, deadlineAt);
+        if (typeof book === 'string') {
+            throw new ApiError(409, `This version holds no workbook that opens (${book}) and cannot be restored`);
+        }
+        return { ok: true, result: { snapshot: toTransferableText(book.snapshot) }, warnings: [] };
     }
 
     // Every other kind reads a stored document, so materialization is shared.

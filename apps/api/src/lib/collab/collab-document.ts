@@ -2,11 +2,11 @@
 // its data.db, saves every edit back to it, and relays edits and cursors between the sockets that have it open.
 // Server-side writers, such as an import or a version restore, edit the same Y.Doc, so every editor sees them. Drive
 // opens each document once and closes it a while after the last socket leaves or after an open that no socket joins,
-// holding its Home while it waits. Before that close, a workbook saves a version and folds the head of its op log.
+// holding its Home while it waits. Before that close, a workbook saves a version and folds the head of its log.
 
 import { restoreYjsDoc } from '@workspace/lib/collab/yjs-utils';
 import { isRecord } from '@workspace/lib/guards';
-import { sheetsLogStartsWith, writeSheetsSnapshot } from '@workspace/lib/sheets';
+import { writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_STICKIES, EIGEN_DOC_TYPE_INFO, isCollabType } from '@workspace/lib/types/drive';
 import type { ServerWebSocket } from 'elysia/ws/bun';
@@ -321,15 +321,10 @@ export class CollabDocument {
             this.compaction = new AbortController();
             // It resolves whatever the run's outcome, with null when there is no snapshot to swap in.
             const compacted = await compactSheets(this.path, this.doc, this.compaction.signal);
-            // The swap deletes the folded batches, so a version keeps them first. It waits for the container lock while
+            // The swap deletes the folded entries, so a version keeps them first. It waits for the container lock while
             // this holds data.db, which is safe: the hold is outside the slot chain, and every closer destructs it first.
             let saved = false;
-            if (
-                compacted !== null &&
-                !this.closed &&
-                this.connections.size === 0 &&
-                sheetsLogStartsWith(this.doc, compacted.folded)
-            ) {
+            if (compacted !== null && !this.closed && this.connections.size === 0) {
                 try {
                     await this.drive.saveVersion(this.path.mountId, this.path.id);
                     saved = true;
@@ -342,25 +337,22 @@ export class CollabDocument {
             }
             this.compaction = null;
             if (this.closed || this.connections.size > 0) return;
-            if (compacted !== null) {
-                // A batch that landed among the folded ones, or a new snapshot since the read, makes the result stale,
-                // even during the version. The document lingers again, and the next close tries again.
-                if (!sheetsLogStartsWith(this.doc, compacted.folded)) {
+            // A version that failed stops the swap, and the document closes with its log, as after a failed run.
+            if (compacted !== null && saved) {
+                // The swap writes only while the doc holds the snapshot and the folded entries the run read, and
+                // leaves the entries after them. A stale swap writes nothing: the document lingers for the next close.
+                const swapped = this.doc.transact(
+                    () => writeBookSnapshot(this.doc, compacted.snapshot, compacted.base, compacted.folded),
+                    COMPACTION_ORIGIN,
+                );
+                if (!swapped) {
                     this.scheduleClose();
                     return;
                 }
-                // Batches that arrived after the folded ones stay in the log. A version that failed stops the swap,
-                // and the document closes with its log, as after a failed run.
-                if (saved) {
-                    this.doc.transact(
-                        () => writeSheetsSnapshot(this.doc, compacted.snapshot, compacted.folded.length),
-                        COMPACTION_ORIGIN,
-                    );
-                    // The version is the session's only one. A final version of the folded state would be newer, so
-                    // retention would keep it and drop the copy of the log.
-                    await this.drive.closeCollabDocument(this.path.mountId, this.path.id, { skipFinalSnapshot: true });
-                    return;
-                }
+                // The version is the session's only one. A final version of the folded state would be newer, so
+                // retention would keep it and drop the copy of the log.
+                await this.drive.closeCollabDocument(this.path.mountId, this.path.id, { skipFinalSnapshot: true });
+                return;
             }
         }
         await this.drive.closeCollabDocument(this.path.mountId, this.path.id);

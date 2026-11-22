@@ -12,6 +12,7 @@ export {
 export type { Book, Literal, Sheet } from './book/handle';
 export { loadBook } from './book/load-book';
 export { bookOf } from './book/old-sheets';
+export type { Workbook } from './book/workbook';
 export { createArrayResolver } from './cell-resolver';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';
 export type {
