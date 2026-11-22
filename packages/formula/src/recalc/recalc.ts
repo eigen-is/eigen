@@ -5,7 +5,7 @@
 // computed is on a loop. The areas a formula works out as it runs are told to the `Records`, which a marking follows.
 
 import { bindSheets, breakSheets } from '../edit/sheets';
-import { Evaluator } from '../eval/evaluator';
+import { Evaluator, SPENT } from '../eval/evaluator';
 import { FACT_BITS, Fact, shapeFacts } from '../eval/facts';
 import type { Registry } from '../functions/registry';
 import type { Column } from '../store/column';
@@ -42,8 +42,8 @@ export type EditResult = { readonly rewrites: readonly Rewrite[] };
 const BUDGET = 640;
 const CELL = 6;
 
-// The most elements one array stores, which bounds memory, and the most work one formula does, which bounds time:
-// array elements, characters of texts made for them and numbers added one by one. Past either it is #CALC!, alone.
+// The most elements one array stores, which bounds memory: an array past it is #CALC!, alone. And the most work one
+// formula does (elements, characters of texts made, numbers added), which bounds time: past it the formula is #CALC!.
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 
@@ -375,19 +375,20 @@ export class Recalc {
         return this.evaluator.here(this.sheets[at], this.rows[at], this.places[at]);
     }
 
-    // Asks for an array of so many stored elements before the running formula makes it: false when one array may
-    // not store that many, or the formula may not do the work.
+    // Asks for an array of so many stored elements before the running formula makes it, and spends them: false
+    // when one array may not store that many.
     public room(elements: number): boolean {
-        return elements <= MOST_STORED && this.spend(elements);
+        if (elements > MOST_STORED) return false;
+        this.spend(elements);
+        return true;
     }
 
-    // Asks for work the running formula is about to do, such as the characters of a text, before it does it: false
-    // when the formula would then have done more than it may, and else it is added to what the pass costs.
-    public spend(units: number): boolean {
+    // Spends work the running formula is about to do, such as the characters of a text, before it does it: it adds
+    // to what the pass costs. Past what one formula may do, the formula stops (`Evaluator.result`).
+    public spend(units: number): void {
         const made = this.made[this.current] + units;
-        if (made > MOST_WORK) return false;
+        if (made > MOST_WORK) throw SPENT;
         this.made[this.current] = made;
-        return true;
     }
 
     // The next number in [0, 1) the running formula draws. Its n-th draw is made of the seed, its sheet, its row, its

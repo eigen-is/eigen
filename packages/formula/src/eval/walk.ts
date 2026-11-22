@@ -25,7 +25,7 @@ export class Walk {
     public to = 0;
     // How many cells were handed out so far, or how many places the arguments have that are multiplied.
     public count = 0;
-    // Set when adding what the walk hands out would take more than the formula may: the call is then #CALC!.
+    // Set when the walk cannot go on, such as an empty argument its family refuses: the call is then that error.
     public error: FormulaError | null = null;
     // After the walk was added, the sum before its last addition.
     public before = 0;

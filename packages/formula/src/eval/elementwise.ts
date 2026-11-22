@@ -14,6 +14,7 @@ import type { Evaluator } from './evaluator';
 import type { Lined } from './lift';
 import { lineUp, single } from './lift';
 import { arithmetic, compare, negate, operate, percent, real } from './operators';
+import { selection } from './selection';
 import { Banded } from './views';
 
 // An operand as an operator takes it: read, but a range still on its sheet.
@@ -26,6 +27,15 @@ export function isSpread(term: Term): term is ArrayValue | Banded {
 // The operator `op` on `a` and `b`, or with no `b` the sign `op` on `a`: one of the two is an array or a range.
 // The left element is read before the right one, as the left operand was before the right one was evaluated.
 export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Value {
+    const equality = op === Token.Equal || op === Token.NotEqual;
+    // The ranges of an equality come unread: one column against one value answers from the column's index, and
+    // any other is laid out here.
+    if (equality && b !== undefined) {
+        const equal = op === Token.Equal;
+        if (a instanceof Banded && a.columns === 1 && !isSpread(b)) return selection(ctx, a.area, b, equal, false);
+        if (b instanceof Banded && b.columns === 1 && !isSpread(a)) return selection(ctx, b.area, a, equal, true);
+        if ((a instanceof Banded && !a.layOut(ctx)) || (b instanceof Banded && !b.layOut(ctx))) return CALC;
+    }
     const arrays: (ArrayValue | Banded)[] = [];
     const first = isSpread(a) ? arrays.push(a) - 1 : -1;
     const second = b !== undefined && isSpread(b) ? arrays.push(b) - 1 : -1;
@@ -43,7 +53,6 @@ export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Valu
     const leftStep = first < 0 ? 0 : 1;
     const rightStep = second < 0 ? 0 : 1;
     const numeric = !sign && op < Token.Concat;
-    const equality = op === Token.Equal || op === Token.NotEqual;
     // A comparison and a joined text are never a number.
     let nums = op >= Token.Concat ? null : new Float64Array(count);
     const items: Scalar[] = [];
@@ -63,7 +72,7 @@ export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Valu
             item = keyed ? compare(op, x, y, true) : operate(op, x, y, false);
         }
         // A text made for an element takes its length of the formula's work.
-        if (typeof item === 'string' && !ctx.recalc.spend(item.length)) return CALC;
+        if (typeof item === 'string') ctx.recalc.spend(item.length);
         if (nums !== null) {
             if (typeof item === 'number') {
                 nums[at] = item;
