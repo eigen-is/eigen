@@ -173,9 +173,12 @@ export class Evaluator {
         return marks;
     }
 
+    // A name no sheet had when the text was bound is looked up when read: the edit that gives it a sheet rebinds a
+    // cell's, so only a compiled ask reads one that has a sheet now.
     private sheetOf(node: FormulaNode, host: Sheet): Sheet | undefined {
         if (node.sheetKind === SheetKind.Host) return host;
-        return node.sheetKind === SheetKind.Id ? this.workbook.sheet(node.sheet) : undefined;
+        if (node.sheetKind === SheetKind.Id) return this.workbook.sheet(node.sheet);
+        return node.sheetKind === SheetKind.Name ? this.workbook.named(node.sheet) : undefined;
     }
 
     private reference(node: FormulaNode, host: Sheet, row: number, column: number): Reference | FormulaError {

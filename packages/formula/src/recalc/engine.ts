@@ -1,8 +1,8 @@
 // The engine as a host holds it: one workbook loaded from a description of its sheets, the writes of a cell, the
 // structural edits, the clock of each batch, the rows a sheet hides or filters, a recalc of what they reach, and reads
-// such as a cell's value and a walk of a sheet. A sheet is named by its id and a cell by its row and column from 0.
-// It changes the store only through the recalc. What a host can get wrong, such as a cell off the grid, is checked
-// here once, before anything changes, so a call that throws leaves the workbook as it was.
+// such as a cell's value, a walk of a sheet and a formula compiled to be asked at cells it is not in. A sheet is named
+// by its id and a cell by its row and column from 0. It changes the store only through the recalc. What a host can
+// get wrong, such as a cell off the grid, is checked here once, so a call that throws leaves the workbook as it was.
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
@@ -26,8 +26,7 @@ export class Engine {
     private readonly calc: Recalc;
 
     // A load, with the clock its values were computed with and whether a full pass computed them all, as `settled`
-    // says of a walk. Then every value is trusted and a formula with no value is a blank result; else every formula
-    // is to be computed. Either way one this build cannot evaluate keeps the value it came with, #REF! with none.
+    // says of a walk: then a formula with no value is a blank result, and else every formula is to be computed.
     public constructor(sheets: readonly SheetSource[], now: number, seed: number, computed: boolean) {
         clocked(now, seed);
         const workbook = new Workbook(sheets, computed);
@@ -148,18 +147,24 @@ export class Engine {
         return cells === undefined ? null : this.workbook.value(cells, row);
     }
 
+    // A formula's stored text compiled once to be asked at cells of a sheet: an ask is its value as if it sat in the
+    // cell, which it does not replace, against the values the cells hold now, and stores nothing. A name it was typed
+    // with that no sheet had reads whichever sheet has that name at the ask.
+    public compile(sheet: string, text: string): (row: number, column: number) => Scalar {
+        this.workbook.known(sheet);
+        const asked = this.calc.compile(text);
+        return (row, column) => asked(this.cell(sheet, row, column), row, column);
+    }
+
     // The stored text of the formula a cell holds, or null.
     public formulaOf(sheet: string, row: number, column: number): string | null {
-        const cells = this.workbook.known(sheet).columns[column];
-        const shape = cells === undefined || row >= cells.length ? 0 : cells.shape[row];
-        // A row that is no row, such as -1, reads nothing off the column, as its value does.
+        const shape = this.shapeAt(sheet, row, column);
         return shape > 0 ? this.workbook.shapes.shape(shape).text : null;
     }
 
     // Whether a cell holds a formula this build cannot evaluate, whose value is therefore given with it.
     public isGiven(sheet: string, row: number, column: number): boolean {
-        const cells = this.workbook.known(sheet).columns[column];
-        const shape = cells === undefined || row >= cells.length ? 0 : cells.shape[row];
+        const shape = this.shapeAt(sheet, row, column);
         return shape > 0 && (this.calc.factsOf(shape) & Fact.Kept) !== 0;
     }
 
@@ -241,6 +246,12 @@ export class Engine {
     // The rows every column of the workbook holds, together: what the cells cost, whatever room a column has.
     public slots(): number {
         return this.workbook.slots;
+    }
+
+    // The shape id a cell holds, 0 for none. A row that is no row, such as -1, reads nothing, as its value does.
+    private shapeAt(sheet: string, row: number, column: number): number {
+        const cells = this.workbook.known(sheet).columns[column];
+        return cells === undefined || row >= cells.length ? 0 : cells.shape[row];
     }
 
     // The sheet of a cell a host names: it must exist, as the cell must on the grid, and its value be one to hold.

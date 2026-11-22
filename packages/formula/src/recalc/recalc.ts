@@ -4,6 +4,7 @@
 // reading a cell still to be computed computes it first, so no order is worked out ahead, and a cell met while it is
 // computed is on a loop. The areas a formula works out as it runs are told to the `Records`, which a marking follows.
 
+import { bindSheets, breakSheets } from '../edit/sheets';
 import { Evaluator } from '../eval/evaluator';
 import { FACT_BITS, Fact, shapeFacts } from '../eval/facts';
 import type { Registry } from '../functions/registry';
@@ -12,6 +13,8 @@ import { CellKind, DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/col
 import type { Sheet } from '../store/sheet';
 import type { Change, Draft, Literal, Workbook } from '../store/workbook';
 import { ChangeKind } from '../store/workbook';
+import { parseStored } from '../text/parser';
+import { storedKey } from '../text/printer';
 import { ERROR, REF } from '../values/errors';
 import type { Reference, Scalar } from '../values/value';
 import type { Rewrite } from './edit-plan';
@@ -335,6 +338,37 @@ export class Recalc {
         this.areas[reader] = null;
     }
 
+    // A stored text parsed, bound as the shape table binds it (but past the stored limit, which no stored key is) and
+    // its facts worked out, once. The text is no shape: an ask computes it as if it sat in the cell, against the
+    // values the cells hold, one still to be computed its last, and stores, flags and records nothing.
+    public compile(text: string): (sheet: Sheet, row: number, c: number) => Scalar {
+        const parsed = parseStored(text);
+        if ('reason' in parsed) return () => ERROR;
+        const named = (name: string) => this.workbook.named(name)?.id;
+        const bound = bindSheets(parsed, named);
+        const tree = bound === parsed || typeof storedKey(bound) === 'string' ? bound : breakSheets(parsed, named);
+        const facts = shapeFacts(tree, this.functions);
+        if ((facts & Fact.Kept) !== 0) return () => REF;
+        const resolves = (facts & Fact.Resolves) !== 0;
+        return (sheet, row, c) => {
+            // It runs as the first cell in progress while the list stays empty, which no pass leaves it: so a read
+            // starts no cell (`resolve`), and its draws, its work and what it resolves are its own.
+            this.current = 0;
+            this.sheets[0] = sheet;
+            this.rows[0] = row;
+            this.places[0] = c;
+            this.made[0] = 0;
+            this.drew[0] = 0;
+            if (resolves) this.records.start(0);
+            try {
+                // Not anchored: a carry a pass left can be stale after a write, and only a pass moves the era.
+                return this.evaluator.result(tree, sheet, row, c, false);
+            } finally {
+                this.current = -1;
+            }
+        };
+    }
+
     // The cell whose formula is running, as a reference.
     public running(): Reference {
         const at = this.current;
@@ -453,6 +487,8 @@ export class Recalc {
 
     // Computes a cell that a formula in progress reads.
     private resolve(sheet: Sheet, column: Column, c: number, row: number): void {
+        // No cell in progress reads it, so a compiled text does, and the cell keeps its value.
+        if (this.size === 0) return;
         if (column.kind[row] & RUNNING) {
             this.close(column, row);
             return;
