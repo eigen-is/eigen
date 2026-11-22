@@ -50,13 +50,12 @@ export function getDropdownList(ctx: Context, txt: string) {
     const list = new Set<string | number | boolean>();
     if (iscelldata(txt)) {
         const range = getcellrange(ctx, txt);
-        const data = getSheet(ctx, { id: range?.sheetId }).data;
-        if (!data || !range) return [];
+        const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+        if (!sheet) return [];
         for (let r = range.row[0]; r <= range.row[1]; r += 1) {
             for (let c = range.column[0]; c <= range.column[1]; c += 1) {
-                const cell = data[r]?.[c];
-                const value = cellValue(cell);
-                if (cell && value) list.add(cellDisplay(cell) || value);
+                const value = sheet.scalar(r, c);
+                if (value) list.add(sheet.text(r, c) || value);
             }
         }
     } else {

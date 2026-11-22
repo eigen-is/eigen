@@ -4,7 +4,8 @@
 import { describe, expect, test } from 'bun:test';
 import { handleCopy } from '../../../state/events/copy';
 import { getStyleByCell } from '../../../state/modules/cell';
-import { consumePendingCopy } from '../../../state/modules/clipboard';
+import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
+import { getDropdownList } from '../../../state/modules/data-validation';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
@@ -64,9 +65,13 @@ describe('a copy of the book', () => {
         expect(html.match(/<td /g)?.length).toBe(1 + 2 + 2);
     });
 
+    // handleCopy refuses a range that cuts a merge, so this is the copy below it, as a caller with such a range gets it.
     test('a merge copied in part takes the sides of the part only', () => {
-        const { html } = copied({ row: [2, 2], column: [0, 1] });
-        expect(html).toContain(
+        const ctx = bookContext(sample(), {
+            selections: [{ row: [2, 2], column: [0, 1], row_focus: 2, column_focus: 0 }],
+        });
+        copy(ctx, { cut: false });
+        expect(consumePendingCopy()?.html).toContain(
             'style="height:20px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #00ff00;border-top:1px solid #ff0000;">merged',
         );
     });
@@ -113,5 +118,118 @@ describe('a copy of the book', () => {
     test('a cell that holds nothing and wears the plain look writes an empty td without CSS', () => {
         const { html } = copied({ row: [5, 5], column: [5, 5] });
         expect(html).toContain('<td  style="height:20px;"></td>');
+    });
+});
+
+describe('a copy over a filter', () => {
+    // Rows 2 and 3 are left out by the filter on column A.
+    const filtered = (merges: string[] = []) =>
+        workbookOf({
+            cells: { A1: 'head', A2: 'out', A3: 'out too', A4: 'kept', B4: 'beside' },
+            merges,
+            records: {
+                filter: { f: { rect: [0, 0, 3, 1] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[1, 2]] } },
+            },
+        });
+
+    test('leaves the rows the filter leaves out, so the block closes up', () => {
+        expect(copied({ row: [0, 3], column: [0, 1] }, filtered()).plainText).toBe('head\t\nkept\tbeside');
+    });
+
+    test('a merge with rows on both sides of the filter refuses the copy, with a notice', () => {
+        const ctx = bookContext(filtered(['B3:B4']), {
+            selections: [{ row: [0, 3], column: [0, 1], row_focus: 0, column_focus: 0 }],
+        });
+        handleCopy(ctx);
+        expect(consumePendingCopy()).toBeNull();
+        expect(ctx.warnDialog).toContain('a filter partly hides');
+    });
+
+    test('a merge the filter leaves out whole is no refusal', () => {
+        expect(copied({ row: [0, 3], column: [0, 1] }, filtered(['B2:B3'])).plainText).toBe('head\t\nkept\tbeside');
+    });
+});
+
+describe('a copy over merges and rules', () => {
+    const selected = (ranges: number[][], workbook = sample()) => {
+        const ctx = bookContext(workbook, {
+            selections: ranges.map(([top, left, bottom, right]) => ({
+                row: [top, bottom],
+                column: [left, right],
+                row_focus: top,
+                column_focus: left,
+            })),
+        });
+        handleCopy(ctx);
+        return consumePendingCopy();
+    };
+
+    test('a range that cuts through a merge copies nothing, and one that holds it whole copies', () => {
+        const merged = workbookOf({ cells: { A1: 'a', B2: 'merged' }, merges: ['B2:C3'] });
+        expect(selected([[0, 0, 1, 1]], merged)).toBeNull();
+        expect(selected([[1, 2, 2, 2]], merged)).toBeNull();
+        expect(selected([[0, 0, 2, 2]], merged)?.plainText).toBe('a\t\t\n\tmerged\t\n\t\t');
+    });
+
+    test('several ranges over a conditional format are refused, and one range is not', () => {
+        const ruled = workbookOf({
+            cells: { A1: 5, A2: 1, C1: 2, C2: 3 },
+            records: {
+                conditionalFormat: {
+                    r: {
+                        type: 'default',
+                        order: 'a0',
+                        ranges: [[0, 0, 5, 0]],
+                        format: { cellColor: '#ff0000' },
+                        conditionName: 'greaterThan',
+                        conditionValue: ['3'],
+                    },
+                },
+            },
+        });
+        expect(
+            selected(
+                [
+                    [0, 0, 1, 0],
+                    [0, 2, 1, 2],
+                ],
+                ruled,
+            ),
+        ).toBeNull();
+        expect(
+            selected(
+                [
+                    [1, 0, 1, 0],
+                    [1, 2, 1, 2],
+                ],
+                ruled,
+            )?.plainText,
+        ).toBe('1\t3');
+        expect(selected([[0, 0, 1, 0]], ruled)?.plainText).toBe('5\n1');
+    });
+});
+
+describe('a list rule reads its source from the book', () => {
+    const lists = () =>
+        bookContext(
+            workbookOf(
+                { name: 'One', cells: { A1: 'x' } },
+                {
+                    name: 'Data',
+                    cells: { A1: 'red', A2: 'green', A3: 0.5, A5: 'red', B1: 'other' },
+                    looks: [['A3', { fa: '0%' }]],
+                },
+            ),
+        );
+
+    test('a range on another sheet gives each value once, as the grid shows it', () => {
+        expect(getDropdownList(lists(), 'Data!A1:A5')).toEqual(['red', 'green', '50%']);
+    });
+
+    test("a whole column stops at the sheet's used part, and typed values are the list itself", () => {
+        expect(getDropdownList(lists(), 'Data!A:A')).toEqual(['red', 'green', '50%']);
+        expect(getDropdownList(lists(), 'a,b,,c')).toEqual(['a', 'b', 'c']);
+        expect(getDropdownList(lists(), 'Gone!A1:A5')).toEqual([]);
     });
 });

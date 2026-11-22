@@ -8,6 +8,7 @@ import type { ConditionalFormatRecord, DefaultRuleRecord, Op, Rect } from '@work
 import { applyOps } from '../../engine/book/apply-ops';
 import { cellsOf } from '../../engine/book/handle';
 import type { Workbook } from '../../engine/book/workbook';
+import * as chartData from '../../engine/chart-data';
 import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
 import { conditionalStyles } from '../../state/modules/condition-format';
@@ -85,23 +86,30 @@ describe('the layout of a load', () => {
         expect(ctx.visibledatarow.slice(0, 5)).toEqual([size, 2 * size, 2 * size, 2 * size, 3 * size]);
     });
 
-    test('the grid reaches the last used cell, the last line with a key and the last merge', () => {
+    test('the grid reaches the last used cell and the last merge', () => {
         expect(laidOut({ cells: { AD150: 1 } }).visibledatarow).toHaveLength(150);
         expect(laidOut({ cells: { AD150: 1 } }).visibledatacolumn).toHaveLength(30);
         expect(laidOut({ looks: [['A1:A200', { bl: 1 }]] }).visibledatarow).toHaveLength(200);
-        expect(laidOut({ rows: [[[300, 301], { size: 9 }]] }).visibledatarow).toHaveLength(302);
         expect(laidOut({ merges: ['A400:AZ401'] }).visibledatarow).toHaveLength(401);
         expect(laidOut({ merges: ['A400:AZ401'] }).visibledatacolumn).toHaveLength(52);
     });
 
-    test('lines hidden to the end of the grid count up to their first', () => {
+    test('a line past the used part shows nothing, whatever key it holds', () => {
         const ctx = laidOut({
-            rows: [[[120, 1_048_575], { hidden: 1 }]],
+            rows: [
+                [[98, 300], { size: 9 }],
+                [[301, 1_048_575], { hidden: 1 }],
+            ],
             columns: [[[40, 16_383], { hidden: 1 }]],
+            records: {
+                filter: { f: { rect: [0, 0, 500, 1] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[99, 400]] } },
+            },
         });
-        expect(ctx.visibledatarow).toHaveLength(121);
-        expect(ctx.visibledatacolumn).toHaveLength(41);
-        expect(ctx.visibledatarow[120]).toBe(ctx.visibledatarow[119]);
+        expect(ctx.visibledatarow).toHaveLength(100);
+        expect(ctx.visibledatacolumn).toHaveLength(26);
+        const size = ctx.defaultrowlen;
+        expect(ctx.visibledatarow.slice(97)).toEqual([98 * size, 98 * size + 9, 98 * size + 9]);
     });
 
     test('the selection opens on A1, its box on the merge under it', () => {
@@ -226,6 +234,27 @@ describe('what a rule counted is kept until a version changes a cell it reads', 
         expect(styled(ctx)).toEqual(['0_2', '1_2', '2_0']);
     });
 
+    test('a rule over several ranges counts each range on its own', () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 4, A2: 4, A3: 7, C1: 4, C2: 7, C3: 9 },
+                records: {
+                    conditionalFormat: {
+                        twice: rule(
+                            [
+                                [0, 0, 2, 0],
+                                [0, 2, 2, 2],
+                            ],
+                            { conditionName: 'duplicateValue', conditionValue: ['0'] },
+                        ),
+                    },
+                },
+            }),
+        );
+        // 4 and 7 are in both ranges, but only the 4s of the first repeat inside a range.
+        expect(styled(ctx)).toEqual(['0_0', '1_0']);
+    });
+
     test('a version that met one rule leaves the other its count', () => {
         const workbook = book();
         const ctx = bookContext(workbook);
@@ -317,21 +346,27 @@ describe('a chart drawing is kept until a version changes a cell the chart reads
         return sheetChartSvg(ctx, 'c', record);
     };
 
-    test('a version that met no range it reads keeps the drawing', () => {
+    test('a version that met no range it reads keeps the drawing, and draws nothing', () => {
         const workbook = book();
         const ctx = bookContext(workbook);
         const first = drawn(ctx);
-        version(
-            ctx,
-            workbook,
-            [typed(0, 5, 9)],
-            [
+        const draws = spyOn(chartData, 'renderSheetChartSvg');
+        try {
+            // The second sheet's change covers the cells the chart reads on the first.
+            const elsewhere: Changed = [
                 ['s1', [0, 5, 0, 5]],
                 ['s2', [0, 1, 9, 9]],
                 ['s3', [0, 0, 9, 9]],
-            ],
-        );
-        expect(drawn(ctx)).toBe(first);
+            ];
+            version(ctx, workbook, [typed(0, 5, 9)], elsewhere);
+            expect(drawn(ctx)).toBe(first);
+            expect(draws).toHaveBeenCalledTimes(0);
+            version(ctx, workbook, [], [['s1', [0, 1, 0, 1]]]);
+            drawn(ctx);
+            expect(draws).toHaveBeenCalledTimes(1);
+        } finally {
+            draws.mockRestore();
+        }
     });
 
     const reads: [string, Op, Changed][] = [

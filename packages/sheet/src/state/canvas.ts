@@ -3,6 +3,7 @@
 // with its own offsets.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { covers, meets } from '@workspace/lib/sheets/rect';
 import type { Context } from './context';
 import { conditionalStyles } from './modules/condition-format';
 import { clearMeasureTextCache, defaultFont } from './modules/text';
@@ -122,11 +123,12 @@ export class Canvas {
         // The rules style the window and the cells outside it that paint into it: a merge's first cell, and a cell
         // whose text spills in.
         const styled: Rect[] = [window];
-        for (const [top, left] of merges) styled.push([top, left, top, left]);
+        const outside = (row: number, column: number) => {
+            if (!covers(window, row, column)) styled.push([row, column, row, column]);
+        };
+        for (const merge of merges) if (meets(merge, window)) outside(merge[0], merge[1]);
         for (const [row, sources] of Object.entries(cellOverflowMap)) {
-            for (const column of Object.keys(sources ?? {})) {
-                styled.push([Number(row), Number(column), Number(row), Number(column)]);
-            }
+            for (const column of Object.keys(sources ?? {})) outside(Number(row), Number(column));
         }
 
         const pass: RenderPass = {

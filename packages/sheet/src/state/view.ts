@@ -3,7 +3,6 @@
 // a load changes everything, a recalc pass names the cells whose value it changed, and an edit will name its own. The
 // rule counts and chart drawings kept from version to version are dropped where the version changed what they read.
 
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../engine/book/handle';
@@ -90,17 +89,13 @@ function layOut(ctx: Context): void {
     createFilterOptions(ctx);
 }
 
-// How much of the grid a sheet shows. The book holds no size, so the view shows the sheet's used part, its lines that
-// hold a key and its merges, and never less than the default grid. A run of lines that reaches the grid's end, such as
-// every row below the data hidden, counts up to its first line.
+// How much of the grid a sheet shows. The book holds no size, so the view shows the sheet's used part and its merges,
+// and never less than the default grid. A line past that shows nothing, whatever key it holds: a file that hides every
+// row below its data keeps its million rows off the screen.
 function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
     let rows = Math.max(DEFAULT_SHEET_ROW_COUNT, lastRow + 1);
     let columns = Math.max(DEFAULT_SHEET_COLUMN_COUNT, lastColumn + 1);
-    const [[rowFirst, rowLast] = [0, 0]] = sheet.lines('rows').at(-1) ?? [];
-    const [[columnFirst, columnLast] = [0, 0]] = sheet.lines('columns').at(-1) ?? [];
-    rows = Math.max(rows, (rowLast === GRID_ROWS - 1 ? rowFirst : rowLast) + 1);
-    columns = Math.max(columns, (columnLast === GRID_COLUMNS - 1 ? columnFirst : columnLast) + 1);
     for (const { rect } of sheet.records('merge').values()) {
         rows = Math.max(rows, rect[2] + 1);
         columns = Math.max(columns, rect[3] + 1);

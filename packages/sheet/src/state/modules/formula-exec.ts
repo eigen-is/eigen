@@ -7,31 +7,31 @@ import { findSheetByName } from '../../engine/a1-notation';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import { holdsFormulaResult } from '../../engine/format';
 import { FormulaGraph } from '../../engine/formula-graph';
-import { checkBracketNum, LAST_COLUMN, LAST_ROW, matrixWidth, resolveCellRange } from '../../engine/formula-utils';
+import { checkBracketNum, LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
 import { evaluateFormulas } from '../../engine/recalc';
 import type { Cell, FormulaDependency } from '../../engine/types';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import type { FormulaCell } from '../types';
 import { getSheetIndex } from '../utils';
 import { setCellValue } from './cell';
 import { snapshotContext } from './formula-cache';
 
-// The cells a reference in the grid's UI covers, such as a link or a highlighted range: a whole column or row stops at
-// its sheet's end. null when it covers none, or names a sheet with no matrix to show them on.
+// The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
+// sheets: a whole column or row stops at its sheet's used part. null when it covers none or names no sheet.
 export function getcellrange(ctx: Context, txt: string): FormulaDependency | null {
+    const named = ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
     const range = resolveCellRange(
         {
-            findSheet: (name) => findSheetByName(ctx.sheets, name),
+            findSheet: (name) => findSheetByName(named, name),
             cellTextToIndexList: ctx.formulaCache.cellTextToIndexList,
         },
         txt,
         ctx.currentSheetId,
     );
-    const data = range && getFlowdata(ctx, range.sheetId);
-    if (range == null || data == null) return null;
-    const lastRow = range.row[1] >= LAST_ROW ? data.length - 1 : range.row[1];
-    const lastColumn = range.column[1] >= LAST_COLUMN ? matrixWidth(data) - 1 : range.column[1];
+    const used = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId)?.extent();
+    if (range == null || used == null) return null;
+    const lastRow = range.row[1] >= LAST_ROW ? used.lastRow : range.row[1];
+    const lastColumn = range.column[1] >= LAST_COLUMN ? used.lastColumn : range.column[1];
     if (lastRow < range.row[0] || lastColumn < range.column[0]) return null;
     return { row: [range.row[0], lastRow], column: [range.column[0], lastColumn], sheetId: range.sheetId };
 }
