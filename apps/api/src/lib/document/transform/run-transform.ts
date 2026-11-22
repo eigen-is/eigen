@@ -235,12 +235,6 @@ export async function runImportToSlidesUpdate(
     return { ...result, warnings };
 }
 
-// A workbook's state as it crosses to the child. A peer can store anything as a log entry, and only a text is a batch,
-// so any other entry crosses as null and keeps its place.
-function sheetsState(snapshot: string | undefined, entries: readonly unknown[]): SheetsState {
-    return { snapshot, entries: entries.map((entry) => (typeof entry === 'string' ? entry : null)) };
-}
-
 // A workbook's log folded into its snapshot, as many of its first entries as the fold takes in its time. The signal
 // ends the job queued or running, so the caller bounds the whole wait with it.
 export async function runSheetsCompaction(
@@ -267,6 +261,12 @@ export async function runSheetsRestore(
         {},
     );
     return new TextDecoder().decode(result.snapshot);
+}
+
+// A workbook's state as it crosses to the child. A peer can store anything as a log entry, and only a text is a batch,
+// so any other entry crosses as null and keeps its place.
+function sheetsState(snapshot: string | undefined, entries: readonly unknown[]): SheetsState {
+    return { snapshot, entries: entries.map((entry) => (typeof entry === 'string' ? entry : null)) };
 }
 
 // The parts one document's state names.

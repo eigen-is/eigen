@@ -29,11 +29,8 @@ export async function restoreContainer(
     const target = await mount.getChildByName(versions.id, snapshotName);
     if (!target) throw new ApiError(404, `Snapshot ${snapshotName} not found`);
 
-    // The version is copied to a temp file before the current state is saved. Saving prunes old
-    // versions, and it could prune the very version this restores. The copy reads the raw bytes,
-    // because Mount.withDatabase would migrate and cache a version that must never change. Each step
-    // takes the container lock on its own, and no lock is held from one step to the next. Every
-    // restore gets its own temp file, so one restore's cleanup can't delete the file another still reads.
+    // The version is copied to a temp file of this restore's own before the current state is saved, since
+    // that save prunes old versions. The copy is the raw bytes, which no database open migrates or caches.
     const tempId = crypto.randomUUID();
     const tempPath = await mount.downloadToTemp(target.id, tempId);
     try {
@@ -48,9 +45,8 @@ export async function restoreContainer(
             state && container.type === DRIVE_TYPE_SHEETS ? await versionBook(drive, mount, container.id, state) : null;
         const gone = await mount.snapshotContainerDataDb(container.id, policy).then(() => false, whenGone(true));
         if (!gone && state) {
-            // getCollabDocument opens the document when nobody has it open. The old state goes in as one
-            // change, which the document saves to data.db and sends to every connected editor. An editor
-            // that is offline catches up when it next syncs.
+            // The old state goes in as one change, which the document saves to data.db and sends to every
+            // connected editor.
             const live = await drive.getCollabDocument(mount.id, container.id);
             if (book === null) {
                 live.applySnapshotState(state);
@@ -59,9 +55,8 @@ export async function restoreContainer(
                 writeBookSnapshot(live.doc, book, null);
                 resetSheetsCompactionFailures(container);
             }
-            // A document this restore opened, with nobody connected, closes again so it doesn't leak. One
-            // that was already open stays with its editors. No final version is saved, because the restore
-            // saved the state before it already.
+            // A document this restore opened, with nobody connected, closes again, with no final version: the
+            // restore saved the state before it already.
             if (!wasOpen && live.connectionCount === 0) {
                 await drive.closeCollabDocument(mount.id, container.id, { skipFinalSnapshot: true });
             }
@@ -83,8 +78,8 @@ function whenGone<T>(value: T): (error: unknown) => T {
     };
 }
 
-// The snapshot text of the version's book as the workbook's next generation, which the live document's
-// snapshot says. It is built in the transform process, from the version's snapshot and its whole log.
+// The snapshot text of the version's book, its whole log landed, as the workbook's next generation, which
+// the live document's snapshot says. A data.db that is gone has no live document, and gets the bytes.
 async function versionBook(drive: Drive, mount: Mount, containerId: string, state: Uint8Array): Promise<string> {
     const version = new Y.Doc();
     try {

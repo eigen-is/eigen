@@ -1,8 +1,8 @@
 // A workbook's Yjs doc on the server, in the transform process. `readBook` is the one read: the snapshot and the log
-// through the one load, then a recalc within the read's time, which every reader shares. `compactBook` folds the head
-// of the log into a new snapshot when the document closes, and `replaceBook` builds the book a restore writes over a
-// document. The readers that still take the old state, an export, the preview, the search extract and Import… as new
-// tabs, read through `readSheetsFromDoc`, `sheetsBook` and `addSheetsBatch` until they move to `readBook`.
+// through the one load, then a recalc within the read's time. `compactBook` folds the head of the log into a new
+// snapshot when the document closes, and `replaceBook` builds the book a restore writes over a document. The readers
+// of the old state, such as an export, the preview and Import… as new tabs, read through `readSheetsFromDoc`,
+// `sheetsBook` and `addSheetsBatch`.
 
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
@@ -54,15 +54,14 @@ export const SERVER_RECALC_BUDGET = {
 
 // The time a read gives the formulas nobody computed yet, which the shortest job that reads, a preview, has room for.
 const READ_RECALC_MS = 10_000;
-// What a fold's run keeps after its deadline for the encode and the reply, and for a batch or a pass that started
-// just before it.
+// What a run keeps after its deadline: the encode and the reply, and a batch or a pass that started just before it.
 const FOLD_MARGIN_MS = 5_000;
-// The formulas a pass computes between two looks at the clock. A pass walks each column from its top to where it
-// stopped, so many short passes would cost a tall column of formulas a walk each.
-const RECALC_PASS = 20_000;
+// The formulas a pass computes between two looks at the clock. A pass walks each column of formulas from its top, so
+// a tall sheet pays for every pass: 30 passes over three million formulas cost a tenth more than one.
+const RECALC_PASS = 100_000;
 
-// A stored workbook as every server reader takes it: the book with its log landed and its formulas computed, or the
-// key of why no book loads from it, as the load answers. A recalc past the read's time leaves `engine.settled()` false.
+// A stored workbook as every server reader takes it: the book, its log landed and its formulas computed, or the key
+// of why no book loads from it. A recalc past the read's time leaves `engine.settled()` false.
 export function readBook(doc: Y.Doc): Workbook | RefusalKey {
     // Each entry is read as the load asks for it, so one batch's parse is held at a time.
     const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().values().map(readEntry));
@@ -70,10 +69,8 @@ export function readBook(doc: Y.Doc): Workbook | RefusalKey {
     return book;
 }
 
-// The fold: the log's first entries landed on the snapshot's book, as many as start in the first half of the run and
-// always the first, then the recalc and the new snapshot. `deadlineAt` is the wall-clock time the run is killed at. A
-// book that is not settled by the end is stored as not computed, so nothing stale is trusted. `folded` counts the
-// entries the snapshot holds, which is never none: the swap checks the log by them.
+// The fold: the log's first entries land on the snapshot's book for the first half of the run, then it is computed
+// and encoded. `deadlineAt` is the wall-clock time the run is killed at, and `folded` the entries the snapshot holds.
 export function compactBook(
     snapshot: string | undefined,
     entries: readonly unknown[],
@@ -84,7 +81,8 @@ export function compactBook(
     const end = start + deadlineAt - Date.now() - FOLD_MARGIN_MS;
     const landBy = (start + end) / 2;
     let folded = 0;
-    // Each entry is read as the load asks for it, so one batch's parse is held at a time.
+    // Each entry is read as the load asks for it, so one batch's parse is held at a time. The first is always
+    // folded, whatever the clock says: the swap checks the log by the folded entries, and none would check nothing.
     const head = function* () {
         for (const entry of entries) {
             folded += 1;
@@ -94,13 +92,13 @@ export function compactBook(
     };
     const book = loadBook(snapshot, head());
     if (typeof book === 'string') return book;
+    // A book the run leaves unsettled is stored as not computed, as its content says, so no stale value is trusted.
     settle(book, end);
     return { snapshot: encodeBook(book.content()), folded };
 }
 
-// The book a replacement writes over a document, such as a restored version: the other state's book with its whole
-// log landed, computed as far as the run lets, under a generation past its own and past the one of the snapshot it
-// replaces, so every reader skips a batch written on either. It answers the key of why no book loads from that state.
+// The book a replacement writes over a document, such as a restored version: that state's book, its whole log landed,
+// one generation past its own and past the replaced snapshot's, so every reader skips a batch written on either.
 export function replaceBook(
     current: string | undefined,
     snapshot: string | undefined,
@@ -115,8 +113,8 @@ export function replaceBook(
     return { snapshot: encodeBook({ ...book.content(), g: Math.max(replaced?.g ?? 0, book.g) + 1 }) };
 }
 
-// Computes what is left to compute until the book is settled or the clock passes `until`. A book that is not settled
-// by then says so itself, and its formulas hold the values they last had.
+// Computes what is left to compute until the book is settled or the clock passes `until`. Formulas it did not reach
+// hold the values they last had.
 function settle(book: Workbook, until: number): void {
     while (book.engine.recalc(RECALC_PASS).stopped && performance.now() < until);
 }
@@ -147,8 +145,8 @@ export function readSheetsFromDoc(
     }
 }
 
-// The replayed sheets as a reader reads them, until the server loads the book itself: the book, and a sheet's
-// conditional-format formulas, which the old engine still evaluates over the old cells.
+// The replayed sheets as a reader of the old state reads them: the book, and a sheet's conditional-format formulas,
+// which the old engine evaluates over the old cells.
 export type SheetsBook = { book: Book; formulaRule: (sheetId: string) => ConditionalFormatFormulaEvaluator };
 
 // A workbook the book cannot hold, such as two sheets whose names differ only in case, throws here as an unreadable

@@ -51,9 +51,8 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
             break;
         }
         case 'sheets': {
-            // Read without a load, so a book over a limit still names its parts. A batch names what it brings in
-            // whether the load lands it or not: an undo is such a batch, and it can bring back an image a batch before
-            // it deleted, which the snapshot names until a fold takes the delete in, when no tab is left to undo it.
+            // Read without a load, so a book over a limit still names its parts, and a batch names what it brings in
+            // whether the load lands it or not. An image a batch deleted stays named by the snapshot until a fold.
             const snapshot = readSheetsSnapshotJson(doc);
             const book = snapshot === undefined ? { sheets: [] } : decodeBook(snapshot);
             if (!book) throw new Error('Unreadable workbook snapshot');

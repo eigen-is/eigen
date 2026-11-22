@@ -234,6 +234,32 @@ describe('a sheet version restored', () => {
     }, 30_000);
 });
 
+describe('a sheet whose data.db is gone', () => {
+    test('is restored from the bytes of the version as they are, since no open document says a generation', async () => {
+        const sheets = await drive.create(M, rootId, 'Gone', 'sheets', owner);
+        const collab = await drive.getCollabDocument(M, sheets.id);
+        writeBookSnapshot(collab.doc, bookText('v1', 3), null);
+        batchLog(collab.doc).push(['an entry']);
+        const saved = await drive.saveVersion(M, sheets.id);
+        await drive.closeCollabDocument(M, sheets.id);
+
+        const { mount } = await drive.resolveFile(M, sheets.id);
+        const dataDb = await mount.getChildByName(sheets.id, 'data.db');
+        if (!dataDb) throw new Error('no data.db');
+        // A reindex can leave data.db cached, and a cached db reopens without looking at storage.
+        await mount.reindexQueue?.drain();
+        await mount.closeDatabase(dataDb.id);
+        await mount.storage.delete(await mount.getStorageKey(dataDb.id));
+        await expect(drive.getCollabDocument(M, sheets.id)).rejects.toMatchObject({ status: 410 });
+
+        await drive.restoreContainer(M, sheets.id, saved.name, owner);
+        const reopened = await drive.getCollabDocument(M, sheets.id);
+        expect(storedBook(reopened.doc)).toEqual({ a1: 'v1', g: 3 });
+        expect(batchLog(reopened.doc).toArray()).toEqual(['an entry']);
+        await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+    }, 30_000);
+});
+
 describe('a canvas comment deleted after a version', () => {
     // The canvas card as the comments pane reads it, with only the fields the active set looks at.
     function cardsOf(doc: Y.Doc): Record<string, CommentCard> {

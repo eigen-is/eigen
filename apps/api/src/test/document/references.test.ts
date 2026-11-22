@@ -346,7 +346,7 @@ describe('documentReferences', () => {
             42,
             [entry([never])],
             { g: 1, now: 45_000, seed: 1, ops: [never] },
-            entry([never, { kind: 'paint', sheet: 's1' } as unknown as Op]),
+            JSON.stringify({ g: 1, now: 45_000, seed: 1, ops: [never, { kind: 'paint', sheet: 's1' }] }),
             // One code unit past the bound on a batch's text.
             entry([never]).padEnd(MAX_BATCH_JSON + 1, ' '),
             entry([late]),

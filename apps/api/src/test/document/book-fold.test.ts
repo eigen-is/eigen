@@ -174,7 +174,7 @@ describe('readBook', () => {
 
     test('a recalc past the time a read has leaves the book unsettled, with the values it had', () => {
         // More formulas than one pass computes, so the read looks at the clock with formulas left.
-        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 49_999, 1], { f: '=RC[-1]+1' }]] };
+        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
         const doc = docOf(START, [entry(45_001, fill)]);
         // The first reading is the read's own start, and the second comes after the first pass.
         const restore = clockJumpsAt(2, 60_000);
@@ -246,7 +246,7 @@ describe('compactBook', () => {
     });
 
     test('a recalc the run has no time to finish is stored as not computed, and still reads as the whole log', () => {
-        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 49_999, 1], { f: '=RC[-1]+1' }]] };
+        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
         const entries = [entry(45_001, fill), entry(45_002, typed(0, 0, 10))];
         const whole = bytes(loaded(START, entries));
         // The whole run passes at the reading after the first entry: the landing ends, and the recalc gets one pass.
