@@ -4,14 +4,14 @@
 // column's values, dates and colors and the conditions it offers, and saves the rows a choice hides.
 
 import { numberDisplay } from '@workspace/formula/format';
-import { cloneDeep } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
+import { regionAround } from '../../engine/region';
 import { showFilterRows } from '../../engine/rowcol';
 import type { Cell } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
-import type { FilterCondition, FilterConditionName, FilterOptions, Selection } from '../types';
+import type { FilterCondition, FilterConditionName, FilterOptions, SingleRange } from '../types';
 import { rgbToHex } from '../utils';
 import { scalarText } from './cell';
 import { checkCF, getComputeMap } from './condition-format';
@@ -109,8 +109,8 @@ export function clearFilter(ctx: Context) {
     sheet.filterRange = undefined;
 }
 
-// Toggles the filter: clears the one there is, else filters the selection. A single cell widens to the first run of
-// filled cells in its row.
+// Toggles the filter: clears the one there is, else filters the selection grown to its data, as Google Sheets does. A
+// single cell takes the table around it, and one row is a header that takes the rows of its table below it.
 export function createFilter(ctx: Context) {
     if (ctx.allowEdit === false) return;
     if ((ctx.selections?.length ?? 0) > 1) return;
@@ -122,33 +122,16 @@ export function createFilter(ctx: Context) {
 
     const last = ctx.selections?.[0];
     const bookSheet = ctx.book.sheet(ctx.currentSheetId);
-    let filterSave: Selection[] | undefined;
     if (last == null || bookSheet == null) return;
-    if (last.row[0] === last.row[1] && last.column[0] === last.column[1]) {
-        let startCol: number | undefined;
-        let endCol: number | undefined;
-        const curR = last.row[1];
-        const columns = ctx.visibledatacolumn.length;
-
-        for (let c = 0; c < columns; c += 1) {
-            if (!isRealNull(scalarText(bookSheet, curR, c))) {
-                startCol ??= c;
-            } else if (startCol != null) {
-                endCol = c - 1;
-                break;
-            }
-        }
-        endCol ??= columns - 1;
-
-        filterSave = normalizeSelection(ctx, [{ row: [curR, curR], column: [startCol ?? 0, endCol] }]);
-        ctx.selections = filterSave;
-
-        ctx.shiftAnchor = cloneDeep(last);
-    } else if (last.row[1] - last.row[0] < 2) {
-        ctx.shiftAnchor = cloneDeep(last);
+    const [r1, r2] = last.row;
+    const [c1, c2] = last.column;
+    let range: SingleRange = { row: [r1, r2], column: [c1, c2] };
+    if (r1 === r2) {
+        const [top, left, bottom, right] = regionAround(bookSheet, [r1, c1, r2, c2]);
+        range = c1 === c2 ? { row: [top, bottom], column: [left, right] } : { row: [r1, bottom], column: [c1, c2] };
     }
-
-    sheet.filterRange = cloneDeep(filterSave?.[0] || ctx.selections?.[0]);
+    ctx.selections = normalizeSelection(ctx, [{ ...last, ...range }]);
+    sheet.filterRange = range;
 }
 
 export type FilterDate = {
