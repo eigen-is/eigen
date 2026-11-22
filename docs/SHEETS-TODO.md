@@ -318,7 +318,6 @@ Open rows of `packages/formula` ([FORMULA.md](FORMULA.md)), which step 1a of [PR
 
 ### Number display (numfmt)
 
-- [ ] **No carry at midnight for a date-only format**: `TEXT(45000.999995,"dddd")` is Wednesday, Excel Thursday; numfmt's own test pins the other answer. **S**
 - [ ] **Half a second rounds up**: `TEXT(0.5+0.5/86400,"hh:mm:ss")` is `12:00:01`, Excel `12:00:00`. **S**
 - [ ] **Negative serials**: `TEXT(-1.25,"[h]:mm:ss")` is `-18:00:00` where 30 hours are meant (Excel `#VALUE!`, and `#######` in a cell), and under a day the minutes are wrong too: -0.1 shows `-2:36:00` for 2 hours 24 minutes (-0.5 only looks right, since half a day wraps onto itself). numfmt's elapsed parts reuse the wrapped clock time, and Google Sheets shows `-30:00:00` and `-2:24:00`: fix it upstream rather than patch numfmt a second time. **S**
 - [ ] **`a/p` in lower or mixed case**: `TEXT(0.02,"hh:mm a/p")` is `00:28 a/p`, Excel `12:28 a`; `TEXT(0.52,"h:mm AM/pm")` is `12:28 A12/p12`, Excel `12:28 PM`; `a/P` shows as written, Excel `P`. In cells too. numfmt reads the marker only as `AM/PM`, `am/pm` or `A/P`: fix it upstream. **S**

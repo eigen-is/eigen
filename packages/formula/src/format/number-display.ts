@@ -10,11 +10,11 @@ import type { FormulaError } from '../values/errors';
 type Shown = number | string | boolean | FormulaError | null | undefined;
 
 // The day line is Google's: day 0 is 30 December 1899, a negative number is a day before it, and 1900 has no
-// 29 February as it has in Excel.
-const DAYS = { leap1900: false };
+// 29 February as it has in Excel. Frozen, as our numfmt patch then merges it with numfmt's defaults once.
+const DAYS = Object.freeze({ leap1900: false });
 
 // General is Excel's default-width General (1.23457E+11). A text under a format with no text section, General and
-// the plain fixed formats answer here: numfmt copies its options at every call, and the painter calls per cell.
+// the plain fixed formats answer here: a numfmt call costs about half a microsecond, and the painter calls per cell.
 export function numberDisplay(value: Shown, fa = 'General'): string {
     if (typeof value !== 'number') {
         if (fa.includes(';') || fa.includes('@')) return formatted(value, fa);
