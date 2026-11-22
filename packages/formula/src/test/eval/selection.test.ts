@@ -1,7 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { Evaluator, SPENT } from '../../eval/evaluator';
+import { Evaluator } from '../../eval/evaluator';
 import { compare } from '../../eval/operators';
-import * as searchModule from '../../eval/search';
 import * as selectionModule from '../../eval/selection';
 import { selection } from '../../eval/selection';
 import { FUNCTIONS } from '../../functions/library';
@@ -196,48 +195,41 @@ describe('the answers come from the index of the column', () => {
         const sparse = { A1: 0, A3: NA, A4: '', A6: false, A7: 1 };
         const formula = '=SUM(IFERROR(--(A1:A9=1),0))+SUM(IFERROR(--(A1:A9=0),0))+SUM(--ISNA(A1:A9=Z9))';
         expect(evaluate(formula, sparse)).toBe(1 + 5 + 1);
-        // The first ask reads the cells. The next asks for the empty stretches, the rows of 0 and the errors, the
-        // last for the stretches, the rows of 0, FALSE and "" and the errors.
+        // The first ask reads the cells. The next asks for the rows of 0, the empty stretches and the errors, the
+        // last for the rows of 0, "" and FALSE, the stretches and the errors.
         expect(rows.mock.results.map((result) => result.value)).toEqual([
             null,
-            [1, 2, 4, 5],
             [0],
+            [1, 2, 4, 5],
             [2],
-            [1, 2, 4, 5],
             [0],
-            [5],
             [3],
+            [5],
+            [1, 2, 4, 5],
             [2],
         ]);
         rows.mockRestore();
     });
 
-    test('a key a blank equals and a column with an error spend the runs the index answers, not the rows', () => {
+    test('a comparison spends the runs it stores, the same at a first ask as from the index', () => {
         const ctx = evaluatorOf([[...Array.from({ length: 5000 }, (_, row) => row % 50), NA, 'x']]);
+        const column = ctx.workbook.sheets[0].columns[0];
+        const rows = spyOn(ColumnIndex, 'rows');
         const spend = spyOn(ctx.recalc, 'spend');
         const area = areaOf(0, 9999);
-        selection(ctx, area, 7, true, false);
-        expect(spend.mock.calls.at(-1)).toEqual([5003]);
-        for (const key of [0, null, 7, '', false, DIV0]) {
-            const made = selection(ctx, area, key, key !== 7, false);
-            expect(isArray(made) && made.rowEnds?.length).toBe(
-                key === DIV0 ? 3 : typeof key === 'number' || key === null ? 203 : 4,
-            );
-            expect(spend.mock.calls.at(-1)).toEqual([isArray(made) ? made.items.length : 0]);
+        for (const key of [7, 0, null, '', false, DIV0]) {
+            const runs = key === DIV0 ? 3 : typeof key === 'number' || key === null ? 203 : 4;
+            column.version += 1;
+            for (const indexed of [false, true]) {
+                const made = selection(ctx, area, key, key !== 7, false);
+                expect(rows.mock.results.at(-1)?.value !== null).toBe(indexed);
+                expect(isArray(made) && made.rowEnds?.length).toBe(runs);
+                expect(spend.mock.calls.at(-1)).toEqual([runs]);
+            }
         }
+        expect(spend).toHaveBeenCalledTimes(12);
+        rows.mockRestore();
         spend.mockRestore();
-    });
-
-    test('a first ask the formula has no work left for stops it before a cell is read', () => {
-        const ctx = evaluatorOf([[1, 2, NA, 4, undefined, 1]]);
-        const spend = spyOn(ctx.recalc, 'spend').mockImplementation(() => {
-            throw SPENT;
-        });
-        const cell = spyOn(ctx.workbook, 'error');
-        const keyed = spyOn(searchModule, 'holds');
-        expect(() => selection(ctx, areaOf(0, 9), 1, true, false)).toThrow();
-        expect([spend.mock.calls.length, cell.mock.calls.length, keyed.mock.calls.length]).toEqual([1, 0, 0]);
-        for (const spy of [spend, cell, keyed]) spy.mockRestore();
     });
 
     test('with the index and without it the array is the same, runs and all, and each run is as long as it can be', () => {
@@ -335,7 +327,8 @@ describe('the answers come from the index of the column', () => {
         for (let row = 1; row <= 20; row += 1) cells[`D${row}`] = '=SUM(--(A1:A20000=7))+F1';
         for (let row = 21; row <= 40; row += 1) cells[`D${row}`] = '=SUM(--(7=A1:A20000))+F1';
         const engine = engineOf({ s1: cells });
-        expect(engine.recalc(40000).stopped).toBe(false);
+        // The cap is below the rows of the column: the first ask, which reads the cells, is charged its runs too.
+        expect(engine.recalc(2000).stopped).toBe(false);
         for (let row = 1; row <= 40; row += 1) expect(valueAt(engine, `D${row}`)).toBe(2);
     });
 
@@ -363,6 +356,37 @@ describe('the answers come from the index of the column', () => {
 });
 
 describe('every other comparison is read cell by cell', () => {
+    test('a block with no room for its elements is #CALC! as one value, for an equality as for an order', () => {
+        // A diagonal of 4,097 cells stores 4,097 rows of 4,097 columns: more than one array may.
+        const block = 'Sheet2!R1C1:R4097C4097';
+        const shapes = (op: string) => [`=${block}${op}1`, `=#N/A${op}${block}`, `=ROWS(${block}${op}R1C1:R3C1)`];
+        const formulas = ['=', '<>', '<'].flatMap(shapes);
+        const engine = new Engine(
+            [
+                {
+                    id: 's1',
+                    name: 'Sheet1',
+                    cells: (cell) => {
+                        for (const [row, text] of formulas.entries()) cell(row, 2, null, text);
+                    },
+                },
+                {
+                    id: 's2',
+                    name: 'Sheet2',
+                    cells: (cell) => {
+                        for (let at = 0; at < 4097; at += 1) cell(at, at, 1, null);
+                    },
+                },
+            ],
+            0,
+            0,
+            false,
+        );
+        engine.recalc(ALL);
+        const values = formulas.map((_, row) => engine.valueOf('s1', row, 2));
+        expect(values).toEqual([CALC, NA, 3, CALC, NA, 3, CALC, NA, 3]);
+    });
+
     test('an order, a row, a block, two ranges and a range against an array take no selection', () => {
         const taken = spyOn(selectionModule, 'selection');
         const cells = { A1: 1, A2: 2, A3: 1, B1: 1, B2: 1, B3: 1, C1: 1 };

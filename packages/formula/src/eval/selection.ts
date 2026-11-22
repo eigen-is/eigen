@@ -1,12 +1,13 @@
 // One column of a sheet compared with one value, `column = key` or `column <> key`: the array of the answers,
-// stored as an array stores a range, one element for every run of rows that answer the same. The rows that hold
-// the key, an error or no cell are read from the column's index, and no cell is compared. Only the first ask at a
-// version reads the cells, as the index then has no answer yet, and makes the same array, so nothing that reads it
-// depends on which way it was made.
+// stored as an array stores a range, one element for every run of rows that answer the same. Every row answers
+// the same but those that hold the key, an error or, for a key a blank equals, no cell. Those rows are lists the
+// column's index has, and one walk over the lists in row order makes the array: no cell is compared. Only the
+// first ask at a version, when the index has no answer yet, reads the same lists from the cells.
 
 import type { Column } from '../store/column';
 import { CellKind, KIND_MASK } from '../store/column';
-import { ColumnIndex, firstFrom } from '../store/column-index';
+import { ColumnIndex, emptyStretches, firstFrom } from '../store/column-index';
+import type { StringTable } from '../store/strings';
 import { textKey } from '../values/text-order';
 import type { ArrayValue, Reference, Scalar } from '../values/value';
 import { arrayOf, heightOf, isError } from '../values/value';
@@ -26,51 +27,52 @@ export function selection(
     const { top } = area;
     const rows = heightOf(area);
     const column: Column | undefined = workbook.sheets[area.sheet].columns[area.left];
-    const held = column === undefined ? 0 : Math.max(0, Math.min(rows, column.length - top));
-    const end = top + held;
+    const end = column === undefined ? top : Math.max(top, Math.min(top + rows, column.length));
     const failed = isError(key) ? key : null;
     const blank = key === null || key === 0 || key === '' || key === false;
-    // What a row answers that holds neither the key nor an error, and what the rows under the column's last cell do.
+    // What a row answers that is in no list.
     const other = failed ?? !equal;
-    const under = blank ? equal : other;
-    // By kind, what a cell holds that equals the key: its number, or the id of its text or of its boolean, and NaN
-    // where no cell of the kind does. An empty cell equals 0, "" and FALSE, and an error is read where it comes
-    // before the key's, from the right.
-    const sought = new Float64Array(5).fill(Number.NaN);
-    if (failed === null) {
-        if (typeof key === 'number' || key === null) sought[CellKind.Number] = key ?? 0;
-        if (typeof key === 'string' || key === null) sought[CellKind.Text] = strings.find(textKey(key ?? ''));
-        if (typeof key === 'boolean' || key === null) sought[CellKind.Boolean] = Number(key ?? false);
-    }
-    if (blank) sought[CellKind.Empty] = 0;
-    if (column !== undefined && column.errors > 0 && !(failed !== null && keyFirst)) sought[CellKind.Error] = 0;
-    // The rows of each kind sought, from the index, unless it has no answer yet and the cells are read.
-    const kinds: number[] = [];
-    const lists: (readonly number[])[] = [];
-    let scan = false;
-    for (let kind = 0; column !== undefined && held > 0 && kind < sought.length && !scan; kind += 1) {
-        if (Number.isNaN(sought[kind])) continue;
-        const listed = ColumnIndex.rows(column, strings, kind, sought[kind], sought[kind]);
-        if (listed === null) scan = true;
+    const items: Scalar[] = [];
+    const ends: number[] = [];
+    let done = 0;
+    let last: Scalar | undefined;
+    // The rows up to `to` that have no answer yet answer `value`, in the run before them when it answers the same.
+    const add = (to: number, value: Scalar): void => {
+        if (to <= done) return;
+        if (value === last) ends[ends.length - 1] = to;
         else {
-            kinds.push(kind);
-            lists.push(listed);
+            items.push(value);
+            ends.push(to);
+            last = value;
         }
-    }
-    // Where each list's rows in the range start.
-    const at: number[] = [];
-    for (const [s, list] of lists.entries()) {
-        at.push(kinds[s] === CellKind.Empty ? firstFrom(list, top + 1) & ~1 : firstFrom(list, top));
-    }
-    // A first ask spends the rows it reads, before it reads them; the index's answer spends the runs it stores.
-    // Neither can store more runs than rows, so an array always has room.
-    if (scan) ctx.recalc.spend(held + 1);
-    const runs = new Runs();
-    if (column !== undefined) {
+        done = to;
+    };
+    if (column !== undefined && end > top) {
+        // The kinds of cell that can answer otherwise. A blank equals 0, "" and FALSE, so an empty cell equals each
+        // of them as the key, and all three when it is the key.
+        const kinds: number[] = [];
+        if (typeof key === 'number' || key === null) kinds.push(CellKind.Number);
+        if (typeof key === 'string' || key === null) kinds.push(CellKind.Text);
+        if (typeof key === 'boolean' || key === null) kinds.push(CellKind.Boolean);
+        if (blank) kinds.push(CellKind.Empty);
+        if (column.errors > 0 && !(failed !== null && keyFirst)) kinds.push(CellKind.Error);
+        // The rows of each kind that do, and where those of the range start. Once the index has no answer, at the
+        // first ask of a version, every list is read from the cells.
+        const lists: (readonly number[])[] = [];
+        const at: number[] = [];
+        const num = typeof key === 'number' ? key : 0;
+        const text = typeof key === 'string' ? key : '';
+        let scan = false;
+        for (const kind of kinds) {
+            const sought = kind === CellKind.Text ? strings.find(textKey(text)) : Number(key === true);
+            const listed: readonly number[] | null = scan ? null : ColumnIndex.rows(column, strings, kind, num, sought);
+            scan = listed === null;
+            const list = listed ?? read(strings, column, top, end, kind, num, sought);
+            lists.push(list);
+            at.push(kind === CellKind.Empty ? firstFrom(list, top + 1) & ~1 : firstFrom(list, top));
+        }
         const { kind: cells, ref } = column;
-        if (scan) readCells(ctx, column, top, end, sought, equal, other, runs);
-        // The lists are merged in the order of their rows, as no row is in two of them: the one whose next row
-        // comes first is read up to the next row of any other.
+        // No row is in two lists: the one whose next row comes first is read up to the next row of any other.
         for (;;) {
             let next = -1;
             let first = end;
@@ -86,65 +88,58 @@ export function selection(
             if (next < 0) break;
             const kind = kinds[next];
             const list = lists[next];
+            // The empty cells are listed as stretches: a first row, then the row after the last.
             const step = kind === CellKind.Empty ? 2 : 1;
             let i = at[next];
             for (; i < list.length && list[i] < until; i += step) {
-                // A stretch that starts above the range adds nothing for the rows above it.
                 const row = list[i];
                 // The rows of a number also list the text cells that read as it, which do not equal it.
                 if ((cells[row] & KIND_MASK) !== kind) continue;
-                runs.add(row - top, other);
-                if (kind === CellKind.Empty) runs.add(Math.min(list[i + 1], end) - top, equal);
-                else runs.add(row - top + 1, kind === CellKind.Error ? workbook.error(ref[row]) : equal);
+                let to = row + 1;
+                if (kind === CellKind.Empty) to = Math.min(list[i + 1], end);
+                else if (kind !== CellKind.Error) {
+                    // The rows of the key that follow one another are one stretch.
+                    while (
+                        i + 1 < list.length &&
+                        list[i + 1] === to &&
+                        to < until &&
+                        (cells[to] & KIND_MASK) === kind
+                    ) {
+                        i += 1;
+                        to += 1;
+                    }
+                }
+                add(row - top, other);
+                add(to - top, kind === CellKind.Error ? workbook.error(ref[row]) : equal);
             }
             at[next] = i;
         }
     }
-    runs.add(held, other);
-    runs.add(rows, under);
-    const { items, ends } = runs;
-    if (!scan) ctx.recalc.spend(items.length);
-    return arrayOf(rows, 1, items, items.length === rows ? null : Int32Array.from(ends));
+    add(end - top, other);
+    // Under the column's last cell the range holds blanks.
+    add(rows, blank ? equal : other);
+    // What is spent is what is stored, whichever way the lists were read: never more runs than rows.
+    ctx.recalc.spend(items.length);
+    return arrayOf(rows, 1, items, items.length === rows ? null : new Int32Array(ends));
 }
 
-// The answers of the rows from `top` to `end` read cell by cell, at a first ask. A function of its own, as the loop
-// over every row runs several times slower inside the larger one.
-function readCells(
-    ctx: Evaluator,
+// What the index lists of the rows from `top` up to `end`, read from the cells.
+function read(
+    strings: StringTable,
     column: Column,
     top: number,
     end: number,
-    sought: Float64Array,
-    equal: boolean,
-    other: Scalar,
-    runs: Runs,
-): void {
-    const { workbook } = ctx;
-    const { strings } = workbook;
-    const { kind: cells, ref } = column;
+    kind: number,
+    num: number,
+    ref: number,
+): number[] {
+    if (kind === CellKind.Empty) return emptyStretches(column, top, end);
+    const { kind: cells } = column;
+    const rows: number[] = [];
     for (let row = top; row < end; row += 1) {
-        const cell = cells[row] & KIND_MASK;
-        const value = sought[cell];
-        const found =
-            !Number.isNaN(value) && (cell === CellKind.Empty || holds(strings, column, row, cell, value, value));
-        runs.add(row - top + 1, cell === CellKind.Error ? workbook.error(ref[row]) : found ? equal : other);
-    }
-}
-
-// The answers of a comparison, made in order: a value for each run of rows that answer the same, and where it ends.
-class Runs {
-    public readonly items: Scalar[] = [];
-    public readonly ends: number[] = [];
-
-    // The rows up to `to` that have no answer yet answer `value`, in the run before them when it answers the same.
-    public add(to: number, value: Scalar): void {
-        const { items, ends } = this;
-        const last = ends.length - 1;
-        if (last >= 0 && to <= ends[last]) return;
-        if (last >= 0 && items[last] === value) ends[last] = to;
-        else if (to > 0) {
-            items.push(value);
-            ends.push(to);
+        if (kind === CellKind.Error ? (cells[row] & KIND_MASK) === kind : holds(strings, column, row, kind, num, ref)) {
+            rows.push(row);
         }
     }
+    return rows;
 }

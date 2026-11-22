@@ -18,7 +18,8 @@ export class ColumnIndex {
     private numbers: Rows | null = null;
     private texts: Rows | null = null;
     private booleans: readonly [number[], number[]] | null = null;
-    private errorsAndEmpties: readonly [number[], number[]] | null = null;
+    private errors: number[] | null = null;
+    private empties: number[] | null = null;
 
     private constructor(version: number) {
         this.version = version;
@@ -41,9 +42,8 @@ export class ColumnIndex {
             column.index = new ColumnIndex(column.version);
             return null;
         }
-        if (kind === CellKind.Error || kind === CellKind.Empty) {
-            return (index.errorsAndEmpties ??= errorsAndEmpties(column))[kind === CellKind.Error ? 0 : 1];
-        }
+        if (kind === CellKind.Empty) return (index.empties ??= emptyStretches(column, 0, column.length));
+        if (kind === CellKind.Error) return (index.errors ??= errorRows(column));
         if (kind === CellKind.Boolean) return (index.booleans ??= booleanRows(column))[ref];
         if (kind === CellKind.Text) return (index.texts ??= textRows(column, strings)).get(ref) ?? NO_ROWS;
         return (index.numbers ??= numberRows(column, strings)).get(numberKey(num)) ?? NO_ROWS;
@@ -97,18 +97,23 @@ function booleanRows(column: Column): readonly [number[], number[]] {
     return rows;
 }
 
-// The rows that hold an error, then where each stretch of empty cells starts and ends, in one look at the column.
-function errorsAndEmpties(column: Column): readonly [number[], number[]] {
+// The cells that hold an error.
+function errorRows(column: Column): number[] {
     const { kind, length } = column;
-    const errors: number[] = [];
-    const empty: number[] = [];
-    for (let row = 0; row < length; row += 1) {
-        const held = kind[row] & KIND_MASK;
-        if (held === CellKind.Error) errors.push(row);
-        if ((held === CellKind.Empty) !== (empty.length % 2 === 1)) empty.push(row);
+    const rows: number[] = [];
+    for (let row = 0; row < length; row += 1) if ((kind[row] & KIND_MASK) === CellKind.Error) rows.push(row);
+    return rows;
+}
+
+// The stretches of empty cells among the rows from `from` up to `to`: of each its first row, then the row after it.
+export function emptyStretches(column: Column, from: number, to: number): number[] {
+    const { kind } = column;
+    const edges: number[] = [];
+    for (let row = from; row < to; row += 1) {
+        if (((kind[row] & KIND_MASK) === CellKind.Empty) !== (edges.length % 2 === 1)) edges.push(row);
     }
-    if (empty.length % 2 === 1) empty.push(length);
-    return [errors, empty];
+    if (edges.length % 2 === 1) edges.push(to);
+    return edges;
 }
 
 // Where the first of these ascending rows that is not above `row` sits in the list.
