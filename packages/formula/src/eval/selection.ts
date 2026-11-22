@@ -7,7 +7,6 @@
 import type { Column } from '../store/column';
 import { CellKind, KIND_MASK } from '../store/column';
 import { ColumnIndex, firstFrom } from '../store/column-index';
-import { CALC } from '../values/errors';
 import { textKey } from '../values/text-order';
 import type { ArrayValue, Reference, Scalar } from '../values/value';
 import { arrayOf, heightOf, isError } from '../values/value';
@@ -58,17 +57,13 @@ export function selection(
             lists.push(listed);
         }
     }
-    // Where each list's rows in the range start. The answers make at most a run per row read, or two per stretch
-    // of rows listed, and one more under the column's last cell.
-    let stretches = 0;
-    const at: number[] = [];
-    for (const [s, list] of lists.entries()) {
-        const empty = kinds[s] === CellKind.Empty;
-        const from = empty ? firstFrom(list, top + 1) & ~1 : firstFrom(list, top);
-        stretches += empty ? (firstFrom(list, end) - from + 1) >> 1 : firstFrom(list, end) - from;
-        at.push(from);
-    }
-    if (!ctx.recalc.room((scan ? held : Math.min(2 * stretches + 1, held)) + 1)) return CALC;
+    // Where each list's rows in the range start.
+    const at = lists.map((list, s) =>
+        kinds[s] === CellKind.Empty ? firstFrom(list, top + 1) & ~1 : firstFrom(list, top),
+    );
+    // A first ask spends the rows it reads, before it reads them; the index's answer spends the runs it stores.
+    // Neither can store more runs than rows, so an array always has room.
+    if (scan) ctx.recalc.spend(held + 1);
     const items: Scalar[] = [];
     const ends: number[] = [];
     // The rows up to `to` that have no answer yet answer `value`, in the run before them when it answers the same.
@@ -124,5 +119,6 @@ export function selection(
     }
     add(held, other);
     add(rows, under);
+    if (!scan) ctx.recalc.spend(items.length);
     return arrayOf(rows, 1, items, items.length === rows ? null : Int32Array.from(ends));
 }
