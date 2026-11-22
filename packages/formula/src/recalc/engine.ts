@@ -1,8 +1,8 @@
 // The engine as a host holds it: one workbook loaded from a description of its sheets, the writes of a cell, the
 // structural edits, the clock of each batch, the rows a sheet hides or filters, a recalc of what they reach, and reads
-// such as a cell's value, a walk of a sheet and a formula asked at a cell it is not stored in. A sheet is named by its
-// id and a cell by its row and column from 0. It changes the store only through the recalc. What a host can get
-// wrong, such as a cell off the grid, is checked here once, so a call that throws leaves the workbook as it was.
+// such as a cell's value, a walk of a sheet and a formula compiled to be asked at cells it is not in. A sheet is named
+// by its id and a cell by its row and column from 0. It changes the store only through the recalc. What a host can
+// get wrong, such as a cell off the grid, is checked here once, so a call that throws leaves the workbook as it was.
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
@@ -147,11 +147,13 @@ export class Engine {
         return cells === undefined ? null : this.workbook.value(cells, row);
     }
 
-    // The value a formula's stored text has as if it sat in a cell, its references read from there, against the
-    // values the cells hold now: one still to be computed reads the value it last held. Nothing is stored or flagged.
-    // The text does not replace the cell, so a reference to the cell reads its own value, as a rule over it does.
-    public evaluate(sheet: string, text: string, row: number, column: number): Scalar {
-        return this.calc.evaluate(this.cell(sheet, row, column), row, column, text);
+    // A formula's stored text compiled once to be asked at cells of a sheet: an ask is its value as if it sat in the
+    // cell, which it does not replace, against the values the cells hold now, and stores nothing. It is true for its
+    // text until a sheet is added or renamed, which can give a sheet to a name it was typed with.
+    public compile(sheet: string, text: string): (row: number, column: number) => Scalar {
+        this.workbook.known(sheet);
+        const asked = this.calc.compile(text);
+        return (row, column) => asked(this.cell(sheet, row, column), row, column);
     }
 
     // The stored text of the formula a cell holds, or null.
