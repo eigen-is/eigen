@@ -1,10 +1,59 @@
-// The layout of a workbook's Yjs doc: an `ops` log of edit batches, and a `state` map that holds the stored snapshot.
-// Its readers and writers, such as the editor, the server's export and compaction or an import, reach the doc through
-// these helpers so they agree on that layout, and on which of a peer's log entries is a batch at all.
+// The layout of a workbook's Yjs doc: a `batches` log of edits, each entry one batch as JSON text, and a `state` map
+// whose `snapshot` holds the stored snapshot's text. Its readers and writers, such as the editor, the server's fold and
+// an import, reach the doc through these helpers, so they agree on that layout and on which of a peer's entries is a
+// batch at all. The editor and the server do not call the batch helpers yet: they still use the old state's `ops` log,
+// whose helpers stand last until that state goes, beside the same snapshot key.
 
 import type * as Y from 'yjs';
+import type { Batch } from './ops';
+import { readBatch } from './ops-validate';
 import type { Op } from './types';
 import { isOpBatch } from './types';
+
+// A peer can store anything as an entry, so a reader takes its batches from readEntry or readBatches.
+export function batchLog(doc: Y.Doc): Y.Array<unknown> {
+    return doc.getArray('batches');
+}
+
+export function appendBatch(doc: Y.Doc, batch: Batch): void {
+    batchLog(doc).push([JSON.stringify(batch)]);
+}
+
+// An entry that is no valid batch within the batch budget reads as null, so every reader skips it and the batches
+// after it keep their places in the log. A fold reads the entries themselves, which it hands back to writeBookSnapshot.
+export function readEntry(entry: unknown): Batch | null {
+    return typeof entry === 'string' ? readBatch(entry) : null;
+}
+
+// The log's batches from index `from` on, each at its entry's place.
+export function readBatches(doc: Y.Doc, from = 0): (Batch | null)[] {
+    return batchLog(doc).slice(from).map(readEntry);
+}
+
+// A fold passes the entries it folded, read from the log's start, and writes only while the log still starts with
+// them: a text compares by value, and a batch a peer slipped in among them answers false. Null replaces the whole log.
+export function writeBookSnapshot(doc: Y.Doc, text: string, folded: readonly unknown[] | null): boolean {
+    return doc.transact(() => {
+        const log = batchLog(doc);
+        if (folded) {
+            const head = log.slice(0, folded.length);
+            if (head.length < folded.length || head.some((entry, at) => entry !== folded[at])) return false;
+        }
+        sheetsStateMap(doc).set('snapshot', text);
+        log.delete(0, folded?.length ?? log.length);
+        return true;
+    });
+}
+
+export function sheetsStateMap(doc: Y.Doc): Y.Map<unknown> {
+    return doc.getMap('state');
+}
+
+// The snapshot's text, of either state; undefined before the first snapshot is written.
+export function readSheetsSnapshotJson(doc: Y.Doc): string | undefined {
+    const snapshot = sheetsStateMap(doc).get('snapshot');
+    return typeof snapshot === 'string' ? snapshot : undefined;
+}
 
 // Each entry is one batch of ops, which every reader replays over the snapshot in order. A peer can store anything as
 // an entry, so a reader takes its batches from readSheetsLog or sheetsBatchOf.
@@ -21,16 +70,6 @@ export function readSheetsLog(doc: Y.Doc, from = 0): Op[][] {
 // it changes nothing and the batches after it keep their places in the log.
 export function sheetsBatchOf(entry: unknown): Op[] {
     return isOpBatch(entry) ? entry : [];
-}
-
-export function sheetsStateMap(doc: Y.Doc): Y.Map<unknown> {
-    return doc.getMap('state');
-}
-
-// The snapshot JSON; undefined before the first snapshot is written.
-export function readSheetsSnapshotJson(doc: Y.Doc): string | undefined {
-    const snapshot = sheetsStateMap(doc).get('snapshot');
-    return typeof snapshot === 'string' ? snapshot : undefined;
 }
 
 // Whether the log still opens with these very entries, compared as objects: a batch a peer wrote since is a new object,

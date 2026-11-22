@@ -10,6 +10,7 @@ export {
     unquoteSheetName,
 } from './a1-notation';
 export type { Book, Literal, Sheet } from './book/handle';
+export { loadBook } from './book/load-book';
 export { bookOf } from './book/old-sheets';
 export { createArrayResolver } from './cell-resolver';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';
