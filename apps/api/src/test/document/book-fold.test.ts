@@ -15,7 +15,8 @@ import { modelAfter, modelOf } from '../../../../../packages/sheet/src/test/engi
 import { compactBook, readBook, replaceBook } from '../../lib/document/sheets';
 import { TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 
-const SEEDS = Number(process.env['FOLD_LAW_SEEDS'] ?? 2_000);
+// The gate runs it with 2,000.
+const SEEDS = Number(process.env['FOLD_LAW_SEEDS'] ?? 300);
 
 // The time a fold's job is killed at, as the runner gives it to the child.
 const jobDeadline = () => Date.now() + TRANSFORM_LIMITS.compact.deadlineMs;
