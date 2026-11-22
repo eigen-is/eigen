@@ -155,8 +155,10 @@ describe('the load', () => {
     });
 });
 
-// A batch over the budget, as text, and texts that are no batch at all.
-const OVER_BUDGET = JSON.stringify(batch(45_001, typed(0, 'x'.repeat(MAX_BATCH_JSON))));
+// A batch of valid ops over the budget, as text, and texts that are no batch at all.
+const OVER_BUDGET = JSON.stringify(
+    batch(45_001, ...Array.from({ length: Math.ceil(MAX_BATCH_JSON / 30_000) }, () => typed(0, 'x'.repeat(30_000)))),
+);
 const FORGED = [
     '',
     'not JSON',

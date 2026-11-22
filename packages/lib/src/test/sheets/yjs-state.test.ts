@@ -107,10 +107,26 @@ describe('the batch log', () => {
         expect(readBatches(doc)).toEqual([batch(1)]);
     });
 
-    const overBudget = JSON.stringify({
-        ...batch(1),
-        ops: [{ kind: 'input', sheet: 's', cells: [[0, 0, { v: 'x'.repeat(MAX_BATCH_JSON) }]] }],
+    // Texts a cell may hold, each valid, together past the batch budget, and the same batch one cell short of it.
+    const filled = (cells: number): string =>
+        JSON.stringify({
+            ...batch(1),
+            ops: [
+                {
+                    kind: 'input',
+                    sheet: 's',
+                    cells: Array.from({ length: cells }, (_, row) => [row, 0, { v: 'x'.repeat(30_000) }]),
+                },
+            ],
+        });
+    const overBudget = filled(Math.ceil(MAX_BATCH_JSON / 30_000));
+
+    test('reads a batch just within the budget', () => {
+        const doc = new Y.Doc();
+        batchLog(doc).push([filled(Math.ceil(MAX_BATCH_JSON / 30_000) - 1)]);
+        expect(readBatches(doc)[0]?.ops).toHaveLength(1);
     });
+
     test.each([
         ['a number', 42],
         ['null', null],
