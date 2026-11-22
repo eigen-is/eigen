@@ -1,8 +1,8 @@
 // One column of one sheet: four parallel typed arrays over its rows, holding each cell's value and, for a formula,
 // the id of its shape. A column ends at its last cell, is loaded at exactly its rows and grows to an eighth more
-// than it needs, and counts its errors, its formulas still to compute and its cells on a loop, so that a loop over
-// it can skip the per-cell checks. The last two it counts for its sheet as well, so that a loop over the sheets
-// can skip a sheet. The high bits of `kind` are the recalc's own flags, which move with the cell when rows do.
+// than it needs. It counts its errors, its formulas still to compute and its cells on a loop, the last two for its
+// sheet too, so a loop can skip a column or a sheet, and holds a row above which none is to compute, where a pass
+// starts. The high bits of `kind` are the recalc's own flags, which move with the cell when rows do.
 
 import { GRID_ROWS } from '../text/a1';
 import type { ColumnIndex } from './column-index';
@@ -37,6 +37,8 @@ export class Column {
     public errors = 0;
     public pending = 0;
     public loops = 0;
+    // A lower bound on the first pending row: whatever makes a row pending lowers it, and only the pass raises it.
+    public settledAbove = 0;
     // Goes up when a cell of the column is written, moved or emptied.
     public version = 0;
     // What exact lookups keep of the column, true for one version of it.
@@ -87,6 +89,7 @@ export class Column {
     public markDirty(row: number): void {
         if (this.kind[row] > SETTLED) return;
         this.kind[row] |= DIRTY;
+        if (row < this.settledAbove) this.settledAbove = row;
         this.pending += 1;
         this.sheet.pending += 1;
     }
@@ -134,6 +137,7 @@ export class Column {
     public deleteRows(index: number, count: number): void {
         if (index >= this.length) return;
         const end = Math.min(index + count, this.length);
+        if (index < this.settledAbove) this.settledAbove = index;
         this.tally(index, end, -1);
         const length = this.length - (end - index);
         for (const plane of [this.kind, this.num, this.ref, this.shape]) {
@@ -160,6 +164,7 @@ export class Column {
         }
         const end = Math.min(to + count, this.length);
         for (const plane of [this.kind, this.num, this.ref, this.shape]) plane.fill(0, to + supplied, end);
+        if (to < this.settledAbove) this.settledAbove = to;
         this.tally(to, to + supplied, 1);
         this.trim();
         this.version += 1;
