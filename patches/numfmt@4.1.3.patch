@@ -24,10 +24,38 @@ index 3bf1bb4b721083414ceee29300488a524a7c4b28..36588a141e713e3445e154a7c49a247f
  			if (opts.dateErrorThrows) throw new Error("Date out of bounds");
  			if (opts.dateErrorNumber) return general(value < 0 ? [l10n.negative] : [], value, l10n).join("");
 diff --git a/dist/index.js b/dist/index.js
-index 8e571c99c9c4686a2a68bdcb5e8101a7de93d1a9..7edf396c308392bd59f2aa13f2f51a2242b2dc5d 100644
+index 8e571c99c9c4686a2a68bdcb5e8101a7de93d1a9..66a661594f29cabe452c2f31bfac83746fc6fa32 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -5248,8 +5248,10 @@ function runPart(value, part, opts, l10n_) {
+@@ -3531,6 +3531,7 @@ function parseTimeNf(value, l10n) {
+ var LRUCache = class {
+ 	maxSize;
+ 	entries = /* @__PURE__ */ new Map();
++	newest;
+ 	/**
+ 	* @param maxSize The number of entries to keep before evicting the least recently used.
+ 	*/
+@@ -3539,15 +3540,18 @@ var LRUCache = class {
+ 	}
+ 	get(key) {
+ 		const value = this.entries.get(key);
+-		if (value !== void 0) {
++		// Patched (Eigen, patches/): the newest key is already last, so a read of it does not move it again.
++		if (value !== void 0 && key !== this.newest) {
+ 			this.entries.delete(key);
+ 			this.entries.set(key, value);
++			this.newest = key;
+ 		}
+ 		return value;
+ 	}
+ 	set(key, value) {
+ 		this.entries.delete(key);
+ 		this.entries.set(key, value);
++		this.newest = key;
+ 		if (this.entries.size > this.maxSize) this.entries.delete(this.entries.keys().next().value);
+ 	}
+ 	getOrSet(key, callback) {
+@@ -5248,8 +5252,10 @@ function runPart(value, part, opts, l10n_) {
  			time = 0;
  			date += 1;
  		}
@@ -39,7 +67,7 @@ index 8e571c99c9c4686a2a68bdcb5e8101a7de93d1a9..7edf396c308392bd59f2aa13f2f51a22
  			year = dout[0];
  			month = dout[1];
  			day = dout[2];
-@@ -5260,7 +5262,7 @@ function runPart(value, part, opts, l10n_) {
+@@ -5260,7 +5266,7 @@ function runPart(value, part, opts, l10n_) {
  			minute = Math.floor(x / 60) % 60;
  			hour = Math.floor(x / 60 / 60) % 60;
  		}
@@ -48,3 +76,36 @@ index 8e571c99c9c4686a2a68bdcb5e8101a7de93d1a9..7edf396c308392bd59f2aa13f2f51a22
  		if (part.date_eval && dateOverflows(value, date + time / DAYSIZE, opts.dateSpanLarge)) {
  			if (opts.dateErrorThrows) throw new Error("Date out of bounds");
  			if (opts.dateErrorNumber) return general(value < 0 ? [l10n.negative] : [], value, l10n).join("");
+@@ -5783,8 +5789,20 @@ function getFormatFromId(fmtId, l10n) {
+ 
+ * @returns A formatted value
+ */
+-function format(pattern, value, options = {}) {
++// Patched (Eigen, patches/): a frozen options object cannot change, so the last one's merge with the defaults is kept.
++let frozenOptions;
++let frozenOpts;
++function resolveOptions(options) {
++	if (options === frozenOptions) return frozenOpts;
+ 	const opts = Object.assign({}, defaultOptions, options);
++	if (Object.isFrozen(options)) {
++		frozenOptions = options;
++		frozenOpts = opts;
++	}
++	return opts;
++}
++function format(pattern, value, options = {}) {
++	const opts = resolveOptions(options);
+ 	const data = prepareFormatterData(pattern, opts.throws);
+ 	return formatValue(dateToSerial(value, opts) ?? value, data, opts);
+ }
+@@ -5823,8 +5841,8 @@ function format(pattern, value, options = {}) {
+ *    A string color value as described by the pattern or a number if the
+ *    indexColors option has been set to false.
+ */
+-function formatColor(pattern, value, options) {
+-	const opts = Object.assign({}, defaultOptions, options);
++function formatColor(pattern, value, options = {}) {
++	const opts = resolveOptions(options);
+ 	const data = prepareFormatterData(pattern, opts.throws);
+ 	return formatColor$1(dateToSerial(value, opts) ?? value, data, opts);
+ }

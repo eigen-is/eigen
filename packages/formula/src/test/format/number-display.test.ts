@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { format, formatColor } from 'numfmt';
 import { numberDisplay, numberFormatError } from '../../format';
 import { valueAsText } from '../../format/number-display';
 import { grouped, seeded, typedDecimal } from './typed-decimal';
@@ -240,5 +241,41 @@ describe('numberFormatError', () => {
     test('a format numfmt refuses gives its reason', () => {
         expect(numberFormatError(1234.5, '#,##0.00"')).toBe('Illegal character: #,##0.00"');
         expect(numberFormatError(1, 'dd.,MM/yyyy')).toBe('Illegal format');
+    });
+});
+
+// The patch keeps numfmt's merge of the last frozen options object, so each call still reads the options it is given.
+describe("numfmt's options", () => {
+    const EXCEL = Object.freeze({ leap1900: true });
+    const GOOGLE = Object.freeze({ leap1900: false });
+
+    test('two frozen options objects each give their own day', () => {
+        for (let round = 0; round < 3; round += 1) {
+            expect(format('yyyy-mm-dd', 1, EXCEL)).toBe('1900-01-01');
+            expect(format('yyyy-mm-dd', 1, GOOGLE)).toBe('1899-12-31');
+        }
+        expect(format('yyyy-mm-dd', 1)).toBe('1900-01-01');
+        expect(format('yyyy-mm-dd', 1, GOOGLE)).toBe('1899-12-31');
+    });
+
+    test('an options object changed between calls is read again', () => {
+        const options = { leap1900: false };
+        expect(format('yyyy-mm-dd', 1, options)).toBe('1899-12-31');
+        options.leap1900 = true;
+        expect(format('yyyy-mm-dd', 1, options)).toBe('1900-01-01');
+    });
+
+    test('formatColor reads its options, or none', () => {
+        const INDEXED = Object.freeze({ indexColors: false });
+        expect(formatColor('[Color 3]0', 1, INDEXED)).toBe(3);
+        expect(formatColor('[Color 3]0', 1)).toBe('#FF0000');
+        expect(formatColor('[Color 3]0', 1, INDEXED)).toBe(3);
+    });
+
+    test('a pattern read twice in a row and then another each format as their own', () => {
+        expect(format('0.0', 1.25)).toBe('1.3');
+        expect(format('0.0', 1.25)).toBe('1.3');
+        expect(format('0.00', 1.25)).toBe('1.25');
+        expect(format('0.0', 1.25)).toBe('1.3');
     });
 });
