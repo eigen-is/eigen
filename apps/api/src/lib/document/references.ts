@@ -1,14 +1,17 @@
 // What a collab document's state names among its own parts: the files in its media folder and the threads in its
 // chat folder. The sweep deletes the parts its current state does not name, so a missed name deletes a part in use,
 // and each reader errs on the side of more names. The canvas and the board drop what their editors drop. A workbook
-// it can't decode and a card in a shape no editor writes throw, which the sweep takes as "delete nothing". The
-// references job runs this in the transform process.
+// names what its snapshot holds and what every batch still in its log brings in. A snapshot that is no book and a card
+// in a shape no editor writes throw, which the sweep takes as "delete nothing". The references job runs this in the
+// transform process.
 
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { boardCardIds, getItemMapRoot } from '@workspace/lib/collab/yjs-utils';
 import { commentCardIdsIn } from '@workspace/lib/docs/eigendoc';
-import type { Cell } from '@workspace/lib/sheets';
-import { decodeSheetsSnapshot, readSheetsLog, readSheetsSnapshotJson } from '@workspace/lib/sheets';
+import { batchLog, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
+import { decodeBook } from '@workspace/lib/sheets/book-codec';
+import type { Op } from '@workspace/lib/sheets/ops';
+import { opReferences } from '@workspace/lib/sheets/ops';
 import type { ChatAttachment } from '@workspace/lib/types/chat';
 import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
 import { commentMapName } from '@workspace/lib/types/comments';
@@ -26,9 +29,6 @@ export type DocumentReferences = { media: string[]; chat: string[] };
 const DOC_FRAGMENTS = Object.entries(EIGEN_DOC_TYPE_INFO.doc.yjsRoots)
     .filter(([, kind]) => kind === 'xmlfragment')
     .map(([root]) => root);
-
-// The field a cell keeps its comment cards in.
-const CELL_ANCHOR = 'commentCardIds' satisfies keyof Cell;
 
 // Only a card in use names its thread and its files, such as a card the content anchors. An attachment that is a Drive
 // reference names a document elsewhere, not a file in media/.
@@ -51,15 +51,23 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
             break;
         }
         case 'sheets': {
-            // The sheets the snapshot stores and every op still pending, read without a replay. An op that writes one field holds
-            // that field's name only in its path, so each op is read as the object it writes.
+            // Read without a load, so a book over a limit still names its parts. A batch names what it brings in
+            // whether the load lands it or not: an undo is such a batch, and it can bring back an image a batch before
+            // it deleted, which the snapshot names until a fold takes the delete in, when no tab is left to undo it.
             const snapshot = readSheetsSnapshotJson(doc);
-            const ops = readSheetsLog(doc)
-                .flat()
-                .map((op) => op.path.reduceRight<unknown>((value, key) => ({ [key]: value }), op.value));
-            const sheets = [snapshot ? decodeSheetsSnapshot(snapshot) : [], ops];
-            media = mediaNamesIn(sheets);
-            inUse = cellCardIds(sheets);
+            const book = snapshot === undefined ? { sheets: [] } : decodeBook(snapshot);
+            if (!book) throw new Error('Unreadable workbook snapshot');
+            media = new Set();
+            inUse = new Set();
+            const name = (op: Op) => {
+                const names = opReferences(op);
+                for (const file of names.media) media.add(file);
+                for (const card of names.comments) inUse.add(card);
+            };
+            // A stored sheet names what the add of it would.
+            for (const add of book.sheets) name({ kind: 'sheet', add });
+            // One entry's batch is held at a time.
+            for (const entry of batchLog(doc).toArray()) readEntry(entry)?.ops.forEach(name);
             break;
         }
         case 'stickies':
@@ -112,17 +120,4 @@ function readCards(doc: Y.Doc, mapName: CommentMapName): Record<string, CommentC
     });
     // fromEntries, so a card id such as `__proto__` stays a card of its own.
     return Object.fromEntries(entries);
-}
-
-// Every card id under a cell's anchor field, however deep: a cell holds a list, an op that adds one id holds the id.
-function cellCardIds(tree: unknown): Set<string> {
-    const ids = new Set<string>();
-    const stack: [unknown, boolean][] = [[tree, false]];
-    for (let item = stack.pop(); item; item = stack.pop()) {
-        const [value, anchored] = item;
-        if (anchored && typeof value === 'string' && value) ids.add(value);
-        if (!value || typeof value !== 'object') continue;
-        for (const [key, child] of Object.entries(value)) stack.push([child, anchored || key === CELL_ANCHOR]);
-    }
-    return ids;
 }

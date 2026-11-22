@@ -38,6 +38,8 @@ export const TRANSFORM_LIMITS: Record<
     // A workbook's log folded at its close, in the background. A long log folds until just before the deadline, so
     // the one child it holds is priced at all of it.
     compact: { deadlineMs: 60_000, admissionCostMs: 60_000 },
+    // A saved version made the workbook's book again, while its user waits: a load of the version and one recalc.
+    restore: { deadlineMs: 60_000, admissionCostMs: 30_000 },
     // A read of what a document's current state names, before a sweep. It is a materialize and a walk, so it gets a
     // preview's cost and room for a large document.
     references: { deadlineMs: 60_000, admissionCostMs: 15_000 },

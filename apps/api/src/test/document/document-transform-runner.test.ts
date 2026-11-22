@@ -61,7 +61,7 @@ function makeImportRequest(directive: TestDirective = {}, data: ArrayBuffer = ne
 }
 
 function makeCompactRequest(directive: TestDirective = {}): TestRequest {
-    return { kind: 'compact', documentType: 'eigensheets', snapshot: null, batches: '[]', test: directive };
+    return { kind: 'compact', documentType: 'eigensheets', snapshot: undefined, entries: [], test: directive };
 }
 
 // The production limits per kind. Tests about lifecycle rather than admission run

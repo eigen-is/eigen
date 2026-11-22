@@ -1,14 +1,16 @@
 // Puts a document back to one of its saved versions. Drive.restoreContainer calls it when a user
 // picks a version in the history panel. It first saves the current state as a version of its own. An
-// open document then takes the old state in place, so connected editors follow without a reload.
+// open document then takes the old state in place, so connected editors follow without a reload. A
+// workbook takes the version as one book of a new generation, which replaces its snapshot and its log.
 
-import { isCurrentSheetsSnapshot, readSheetsSnapshotJson } from '@workspace/lib/sheets';
+import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_SHEETS, isCollabType } from '@workspace/lib/types/drive';
 import * as Y from 'yjs';
 import { readYjsStateFromFile } from '../collab/yjs-loader';
 import { ApiError } from '../core';
 import { resetSheetsCompactionFailures } from '../document/sheets-compaction';
+import { runSheetsRestore } from '../document/transform/run-transform';
 import type { Drive } from '../drive';
 import type { Mount } from '../mount/mount';
 import type { RetentionPolicy } from './retention';
@@ -39,33 +41,30 @@ export async function restoreContainer(
         const state = isCollabType(container.type)
             ? readYjsStateFromFile(tempPath, { label: `restore:${target.name}` })
             : null;
-        if (state && container.type === DRIVE_TYPE_SHEETS) {
-            // A version in an older sheet format would turn every open editor read-only.
-            const doc = new Y.Doc();
-            try {
-                Y.applyUpdate(doc, state);
-                const snapshot = readSheetsSnapshotJson(doc);
-                if (snapshot && !isCurrentSheetsSnapshot(snapshot)) {
-                    throw new ApiError(409, 'This version was saved in an older sheet format and cannot be restored');
-                }
-            } finally {
-                doc.destroy();
-            }
-        }
-        // A 410 means data.db is gone, after the temp and staged copies were checked too. Then there
-        // are no bytes to save first and no live document to update.
-        const gone = await mount.snapshotContainerDataDb(container.id, policy).then(
-            () => false,
-            (error: unknown) => {
-                if (!(error instanceof ApiError && error.status === 410)) throw error;
-                return true;
-            },
-        );
+        // Whether the document was open is read before anything here opens it.
+        const wasOpen = drive.hasCollabDocument(mount.id, container.id);
+        // A workbook's book is built first too: a version no book loads from answers 409 here.
+        const book =
+            state && container.type === DRIVE_TYPE_SHEETS ? await versionBook(drive, mount, container.id, state) : null;
+        const gone = await mount.snapshotContainerDataDb(container.id, policy).then(() => false, whenGone(true));
         if (!gone && state) {
-            // A collab document, such as a doc or a sheet, takes the old state in place. Connected
-            // editors follow without a reload.
-            await restoreYjsContainer(drive, mount, container.id, state);
-            if (container.type === DRIVE_TYPE_SHEETS) resetSheetsCompactionFailures(container);
+            // getCollabDocument opens the document when nobody has it open. The old state goes in as one
+            // change, which the document saves to data.db and sends to every connected editor. An editor
+            // that is offline catches up when it next syncs.
+            const live = await drive.getCollabDocument(mount.id, container.id);
+            if (book === null) {
+                live.applySnapshotState(state);
+            } else {
+                // The one way a workbook's state is replaced: the book whole, and the log emptied with it.
+                writeBookSnapshot(live.doc, book, null);
+                resetSheetsCompactionFailures(container);
+            }
+            // A document this restore opened, with nobody connected, closes again so it doesn't leak. One
+            // that was already open stays with its editors. No final version is saved, because the restore
+            // saved the state before it already.
+            if (!wasOpen && live.connectionCount === 0) {
+                await drive.closeCollabDocument(mount.id, container.id, { skipFinalSnapshot: true });
+            }
         } else {
             // A chat, or a gone data.db, gets the bytes of the version written over data.db.
             await mount.replaceContainerDataDb(container.id, tempPath);
@@ -75,24 +74,28 @@ export async function restoreContainer(
     }
 }
 
-async function restoreYjsContainer(
-    drive: Drive,
-    mount: Mount,
-    containerId: string,
-    snapshotState: Uint8Array,
-): Promise<void> {
-    // getCollabDocument opens the document when nobody has it open. The old state goes in as one
-    // change, which the document saves to data.db and sends to every connected editor. An editor
-    // that is offline catches up when it next syncs. Whether the document was open is read first,
-    // because getCollabDocument opens it.
-    const wasOpen = drive.hasCollabDocument(mount.id, containerId);
-    const collabDoc = await drive.getCollabDocument(mount.id, containerId);
-    collabDoc.applySnapshotState(snapshotState);
+// A 410 means data.db is gone, after the temp and staged copies were checked too. Then there are no
+// bytes to save first and no live document to read or update.
+function whenGone<T>(value: T): (error: unknown) => T {
+    return (error) => {
+        if (!(error instanceof ApiError && error.status === 410)) throw error;
+        return value;
+    };
+}
 
-    // A document this restore opened, with nobody connected, closes again so it doesn't leak. One
-    // that was already open stays with its editors. No final version is saved, because the restore
-    // saved the state before it already.
-    if (!wasOpen && collabDoc.connectionCount === 0) {
-        await drive.closeCollabDocument(mount.id, containerId, { skipFinalSnapshot: true });
+// The snapshot text of the version's book as the workbook's next generation, which the live document's
+// snapshot says. It is built in the transform process, from the version's snapshot and its whole log.
+async function versionBook(drive: Drive, mount: Mount, containerId: string, state: Uint8Array): Promise<string> {
+    const version = new Y.Doc();
+    try {
+        Y.applyUpdate(version, state);
+        const live = await drive.getCollabDocument(mount.id, containerId).catch(whenGone(null));
+        return await runSheetsRestore(
+            live ? readSheetsSnapshotJson(live.doc) : undefined,
+            readSheetsSnapshotJson(version),
+            batchLog(version).toArray(),
+        );
+    } finally {
+        version.destroy();
     }
 }

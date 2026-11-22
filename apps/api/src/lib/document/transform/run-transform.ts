@@ -24,6 +24,7 @@ import type {
     ReferencesJob,
     SheetsImportJob,
     SheetsInsertJob,
+    SheetsState,
     SlidesImportJob,
     SlidesImportTransformResult,
     TransformError,
@@ -234,18 +235,38 @@ export async function runImportToSlidesUpdate(
     return { ...result, warnings };
 }
 
-// A workbook's log folded into its snapshot, as many of its first batches as the fold takes in its time. The signal
+// A workbook's state as it crosses to the child. A peer can store anything as a log entry, and only a text is a batch,
+// so any other entry crosses as null and keeps its place.
+function sheetsState(snapshot: string | undefined, entries: readonly unknown[]): SheetsState {
+    return { snapshot, entries: entries.map((entry) => (typeof entry === 'string' ? entry : null)) };
+}
+
+// A workbook's log folded into its snapshot, as many of its first entries as the fold takes in its time. The signal
 // ends the job queued or running, so the caller bounds the whole wait with it.
 export async function runSheetsCompaction(
-    snapshot: string | null,
-    batches: readonly Op[][],
+    snapshot: string | undefined,
+    entries: readonly unknown[],
     signal: AbortSignal,
-): Promise<{ snapshot: string; dropped: number; folded: number }> {
+): Promise<{ snapshot: string; folded: number }> {
     const { result } = await runTransformRequest(
-        { kind: 'compact', documentType: 'eigensheets', snapshot, batches: JSON.stringify(batches) },
+        { kind: 'compact', documentType: 'eigensheets', ...sheetsState(snapshot, entries) },
         { priority: 'background', signal },
     );
     return { ...result, snapshot: new TextDecoder().decode(result.snapshot) };
+}
+
+// The snapshot text of the book that replaces a workbook whose snapshot is `current` with a saved version's state. A
+// version no book loads from is a 409.
+export async function runSheetsRestore(
+    current: string | undefined,
+    snapshot: string | undefined,
+    entries: readonly unknown[],
+): Promise<string> {
+    const { result } = await runTransformRequest(
+        { kind: 'restore', documentType: 'eigensheets', current, ...sheetsState(snapshot, entries) },
+        {},
+    );
+    return new TextDecoder().decode(result.snapshot);
 }
 
 // The parts one document's state names.

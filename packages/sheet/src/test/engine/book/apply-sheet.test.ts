@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Batch, InputOp, Op, SheetContent, SheetFields, SheetOp } from '@workspace/lib/sheets/ops';
 import { opReferences } from '@workspace/lib/sheets/ops';
 import { isSheetContent, readBatch } from '@workspace/lib/sheets/ops-validate';
@@ -379,5 +380,43 @@ describe('engine/book/apply-sheet — the content read', () => {
             'validation',
         ]);
         expect(add.records.chart?.['g.b']).toEqual({ index: 'a1', x: 0, y: 0, width: 1, height: 1, ...PARTS });
+    });
+});
+
+describe('engine/book/apply-sheet — the limit on sheets', () => {
+    const add = (id: string): SheetOp => ({ kind: 'sheet', add: sheetOf(id) });
+    // A book of as many sheets as a book may hold.
+    const full = () => new Workbook(bookOf(...Array.from({ length: MAX_SHEETS }, (_, at) => sheetOf(`x${at}`))));
+
+    test('a batch that would hold a sheet too many after any op is refused before one sheet is built', () => {
+        const book = new Workbook(bookOf(sheetOf('a')));
+        const before = bytes(book);
+        const built = spyOn(book, 'addSheet');
+        const typed: Op = { kind: 'input', sheet: 'a', cells: [[0, 0, { v: 1 }]] };
+        const ops = [typed, ...Array.from({ length: MAX_SHEETS }, (_, at) => add(`s${at}`))];
+        expect(refusalOf(() => applyOps(book, ops))).toBe('too-many-sheets');
+        expect(built).toHaveBeenCalledTimes(0);
+        expect(bytes(book)).toBe(before);
+        // One add fewer fills the book to the limit and lands.
+        applyOps(book, ops.slice(0, -1));
+        expect(book.sheets.size).toBe(MAX_SHEETS);
+    });
+
+    test('the limit holds after every op, so an add on a full book is refused though a delete follows it', () => {
+        const book = full();
+        expect(refusalOf(() => applyOps(book, [add('c'), { kind: 'sheet', delete: 'x0' }]))).toBe('too-many-sheets');
+        expect(book.sheets.has('x0')).toBe(true);
+        // The delete first makes room, and the undo of that batch lands too, as it walks the same counts back.
+        const inverse = applyOps(book, [{ kind: 'sheet', delete: 'x0' }, add('c')]);
+        expect(book.sheets.has('c')).toBe(true);
+        applyOps(book, inverse);
+        expect([book.sheets.has('c'), book.sheets.has('x0'), book.sheets.size]).toEqual([false, true, MAX_SHEETS]);
+    });
+
+    test('an add of a sheet the book holds and a delete of one it does not count for nothing', () => {
+        const book = full();
+        const before = bytes(book);
+        expect(applyOps(book, [add('x1'), add('x2'), { kind: 'sheet', delete: 'gone' }, add('x3')])).toEqual([]);
+        expect(bytes(book)).toBe(before);
     });
 });
