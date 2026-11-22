@@ -13,11 +13,12 @@ import type { Cell, FormulaDependency } from '../../engine/types';
 import type { Context } from '../context';
 import type { FormulaCell } from '../types';
 import { getSheetIndex } from '../utils';
+import { shownGrid } from '../view';
 import { setCellValue } from './cell';
 import { snapshotContext } from './formula-cache';
 
 // The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
-// sheets: a whole column or row stops at its sheet's used part. null when it covers none or names no sheet.
+// sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
 export function getcellrange(ctx: Context, txt: string): FormulaDependency | null {
     const named = ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
     const range = resolveCellRange(
@@ -28,10 +29,11 @@ export function getcellrange(ctx: Context, txt: string): FormulaDependency | nul
         txt,
         ctx.currentSheetId,
     );
-    const used = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId)?.extent();
-    if (range == null || used == null) return null;
-    const lastRow = range.row[1] >= LAST_ROW ? used.lastRow : range.row[1];
-    const lastColumn = range.column[1] >= LAST_COLUMN ? used.lastColumn : range.column[1];
+    const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+    if (!range || !sheet) return null;
+    const { rows, columns } = shownGrid(sheet);
+    const lastRow = range.row[1] >= LAST_ROW ? rows - 1 : range.row[1];
+    const lastColumn = range.column[1] >= LAST_COLUMN ? columns - 1 : range.column[1];
     if (lastRow < range.row[0] || lastColumn < range.column[0]) return null;
     return { row: [range.row[0], lastRow], column: [range.column[0], lastColumn], sheetId: range.sheetId };
 }

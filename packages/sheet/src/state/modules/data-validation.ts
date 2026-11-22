@@ -52,11 +52,11 @@ export function getDropdownList(ctx: Context, txt: string) {
         const range = getcellrange(ctx, txt);
         const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
         if (!sheet) return [];
-        for (let r = range.row[0]; r <= range.row[1]; r += 1) {
-            for (let c = range.column[0]; c <= range.column[1]; c += 1) {
-                const value = sheet.scalar(r, c);
-                if (value) list.add(sheet.text(r, c) || value);
-            }
+        // Row by row, as the list shows them: the book walks its cells a column at a time.
+        const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
+        for (const { r, c } of held.sort((a, b) => a.r - b.r || a.c - b.c)) {
+            const value = sheet.scalar(r, c);
+            if (value) list.add(sheet.text(r, c) || value);
         }
     } else {
         for (const item of txt.split(',')) {

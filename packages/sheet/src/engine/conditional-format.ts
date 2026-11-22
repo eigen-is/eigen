@@ -1,6 +1,7 @@
-// Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, evaluated into
-// each cell's colors and data bars, the rules applied first to last by their order keys. Beside the evaluator sit the
-// range edits a row op, a move or a paste makes to an old rule, which keep a formula rule's anchor.
+// Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, give each cell
+// its colors and data bars, the rules applied first to last by their order keys. A rule counts what it needs over its
+// ranges once (rangeStylers) and then styles any part of them (styleRange), so a paint styles only what it paints.
+// Beside the evaluator sit the range edits a row op, a move or a paste makes to an old rule.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
@@ -57,7 +58,7 @@ export function createCfFormulaEvaluator(
 }
 
 // Excel resolves each style property by rule precedence, so a later rule that sets only a fill keeps the text color an
-// earlier rule gave the cell. The xlsx importer emits rules in ascending precedence for this.
+// earlier rule gave the cell.
 function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormatStyle) {
     const key = `${r}_${c}`;
     const entry = (map[key] ??= {});
@@ -137,9 +138,11 @@ export type RangeStyler = {
 
 // A rule's stylers, one per range in the rule's order, null for a range the rule styles no cell of.
 export function rangeStylers(sheet: Sheet, rule: Readonly<ConditionalFormatRecord>): readonly (RangeStyler | null)[] {
-    if (rule.type === 'dataBar') return rule.ranges.map(() => dataBarStyler(sheet, rule.ranges, rule.format));
-    if (rule.type === 'colorGradation') return rule.ranges.map(() => scaleStyler(sheet, rule.ranges, rule.format));
-    return rule.ranges.map((range) => defaultStyler(sheet, rule, range));
+    if (rule.type === 'default') return rule.ranges.map((range) => defaultStyler(sheet, rule, range));
+    // A bar and a scale count over all the rule's ranges together.
+    const { ranges, format } = rule;
+    const styler = rule.type === 'dataBar' ? dataBarStyler(sheet, ranges, format) : scaleStyler(sheet, ranges, format);
+    return ranges.map(() => styler);
 }
 
 // Adds to `map` the styles a styler gives the cells of `part`, a part of the range it was made for.

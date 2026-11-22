@@ -40,7 +40,7 @@ describe('getDropdownList', () => {
             [null, { v: 'Beta', m: 'Beta' }, null, null],
             [null, { v: 'Beta', m: 'Beta' }, null, null],
         ];
-        expect(getDropdownList(ctx, "'MASTER DATA'!$B$2:$B$4")).toEqual(['Alpha', 'Beta']);
+        expect(getDropdownList(loaded(ctx), "'MASTER DATA'!$B$2:$B$4")).toEqual(['Alpha', 'Beta']);
     });
 
     test('splits a comma literal into options', () => {

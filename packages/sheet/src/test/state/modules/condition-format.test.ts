@@ -324,6 +324,7 @@ describe('state/condition-format — addConditionRule', () => {
             [0, 4, 7],
             [0, 9, 1],
         ]);
+        commit(ctx);
         addConditionRule(ctx, ruleDraft('greaterThan', { rulesValue: '=Data!$A$1' }));
         expect(savedValues(ctx)).toEqual([['=B2>Data!$A$1']]);
         commit(ctx);

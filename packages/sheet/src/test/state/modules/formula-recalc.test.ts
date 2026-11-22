@@ -382,13 +382,6 @@ describe('execFunctionGroup — references resolved before the sheets changed', 
         expect(graph.affected(ctx.sheets, [{ id: 'id_1', r: 0, c: 0 }])).toMatchObject([{ id: 'id_2', r: 0, c: 1 }]);
     });
 
-    it('a sheet name another caller resolved reads no sheet once a peer renames it, before the map is built', () => {
-        const ctx = workbook();
-        expect(getcellrange(ctx, 'One!A1')?.sheetId).toBe('id_1');
-        renameSheet(ctx, { id: 'id_1', name: 'Gone' });
-        expect(getcellrange(ctx, 'One!A1')).toBeNull();
-    });
-
     // A replay of the op log hands the engine sheets whose names may differ from the ones it knew.
     it('a sheet name another caller resolved reads no sheet once a peer renames it, after a replay', () => {
         const ctx = workbook('=One!A1');

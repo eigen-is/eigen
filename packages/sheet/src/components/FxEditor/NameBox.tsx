@@ -14,14 +14,11 @@ export function NameBox() {
     const rangeText = useMemo(() => {
         const lastSelection = context.selections?.[context.selections.length - 1];
         if (!(lastSelection && lastSelection.row_focus != null && lastSelection.column_focus != null)) return '';
-        const rf = lastSelection.row_focus;
-        const cf = lastSelection.column_focus;
-        const merge = context.book.sheet(context.currentSheetId)?.merge(rf, cf);
-        if (merge?.[0] === rf && merge[1] === cf) {
-            return getRangetxt(context, context.currentSheetId, {
-                column: [cf, cf],
-                row: [rf, rf],
-            });
+        const row = lastSelection.row_focus;
+        const column = lastSelection.column_focus;
+        const merge = context.book.sheet(context.currentSheetId)?.merge(row, column);
+        if (merge?.[0] === row && merge[1] === column) {
+            return getRangetxt(context, context.currentSheetId, { column: [column, column], row: [row, row] });
         }
         return getRangetxt(context, context.currentSheetId, lastSelection);
     }, [context.book, context.currentSheetId, context.selections]);

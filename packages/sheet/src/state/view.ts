@@ -92,7 +92,7 @@ function layOut(ctx: Context): void {
 // How much of the grid a sheet shows. The book holds no size, so the view shows the sheet's used part and its merges,
 // and never less than the default grid. A line past that shows nothing, whatever key it holds: a file that hides every
 // row below its data keeps its million rows off the screen.
-function shownGrid(sheet: Sheet): { rows: number; columns: number } {
+export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
     let rows = Math.max(DEFAULT_SHEET_ROW_COUNT, lastRow + 1);
     let columns = Math.max(DEFAULT_SHEET_COLUMN_COUNT, lastColumn + 1);
