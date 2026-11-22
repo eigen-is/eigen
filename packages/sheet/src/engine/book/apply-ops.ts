@@ -2,8 +2,7 @@
 // the server's fold. It applies the ops in order, each through the applier of its kind, and hands back the batch that
 // undoes them. A batch lands whole or not at all: when an op is refused, or the workbook is past twice a limit after an
 // op or past a limit after the last, the ops that landed are taken back with their own inverses, unchecked, and the
-// refusal is thrown. A batch that would hold too many sheets is refused before its first op. The ops are trusted, since
-// the validators read them at the door.
+// refusal is thrown. The ops are trusted, since the validators read them at the door.
 
 import { EditRefusal } from '@workspace/formula';
 import { fits, MAX_SHEETS } from '@workspace/lib/sheets/limits';
