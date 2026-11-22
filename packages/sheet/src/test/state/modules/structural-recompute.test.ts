@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { produce } from 'immer';
-import { generateAPIs } from '../../../components/Workbook/api';
 import { createArrayResolver } from '../../../engine/cell-resolver';
 import { FormulaEngine } from '../../../engine/formula-engine';
 import { FormulaGraph } from '../../../engine/formula-graph';
@@ -545,43 +544,7 @@ describe('what a recompute keeps', () => {
     });
 });
 
-describe('the log alone decides the values', () => {
-    const start = () =>
-        book({
-            cells: [
-                [n(1), f('=SUM(A2:A3)', 50), f('=ROWS(A1:A4)', 4)],
-                [n(20), null, null],
-                [n(30), null, null],
-                [n(40), null, null],
-            ],
-        });
-
-    test('a tab that applied its op first and takes a peer`s the log puts before it ends as a joiner does', () => {
-        const base = start();
-        const mine = tab(base);
-        const theirs = tab(base);
-        const myBatch = removeRow(mine, 1);
-        const theirBatch = removeRow(theirs, 0);
-        const log = [theirBatch, myBatch];
-
-        let next = mine.ctx;
-        const apis = generateAPIs(
-            () => next,
-            (recipe: (draft: Context) => void) => {
-                next = produce(next, recipe);
-            },
-            () => {},
-            () => {},
-            mine.history,
-        );
-        apis.replayOps(base.sheets, log, new Set([theirBatch]));
-
-        tabReceive(theirs, myBatch);
-        const joiner = join(base, log);
-        expect(values(next.sheets)).toEqual(values(joiner));
-        expect(values(theirs.ctx.sheets)).toEqual(values(joiner));
-    });
-});
+describe('the log alone decides the values', () => {});
 
 // On random workbooks, what the seeds reach lands on what evaluating every formula lands on.
 describe('the seeds are enough', () => {

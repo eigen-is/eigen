@@ -9,10 +9,10 @@ import { valueShowEs } from '../../engine/format';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { FormulaCell, SearchHighlight, SearchResult } from '../types';
+import { changeSheet } from '../view';
 import { scalarText, setCellValue as setCellValueInternal } from './cell';
 import { execFunctionGroup } from './formula-exec';
 import { normalizeSelection } from './selection';
-import { changeSheet } from './sheet';
 
 function cellText(r: number, c: number, flowdata: NonNullable<ReturnType<typeof getFlowdata>>): string {
     const display = valueShowEs(r, c, flowdata);

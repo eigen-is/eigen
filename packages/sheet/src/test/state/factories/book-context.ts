@@ -1,27 +1,16 @@
-// A context whose readers read a book the test factory built: the first sheet is current, the view's lines are the
-// default sizes over the grid, and under every sheet sits a blank old sheet of the grid's size, so the code that still
-// reads the old state finds its sheet and nothing in it.
+// A context as the editor holds one: its readers read a book the test factory built, the old state is empty, the first
+// sheet is current and the view is laid out from the book's own lines. oldBookContext puts a blank old sheet under
+// every sheet of the book, for the code that still reads the old state: it finds its sheet and nothing in it.
 
 import { cellsOf } from '../../../engine/book/handle';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
-import { defaultContext, updateContextWithSheetData } from '../../../state/context';
+import { defaultContext } from '../../../state/context';
 import type { Sheet } from '../../../state/types';
+import { settleView } from '../../../state/view';
 
-export function bookContext(
-    workbook: Workbook,
-    { rows = 20, columns = 10, ...params }: Partial<Context> & { rows?: number; columns?: number } = {},
-): Context {
+export function bookContext(workbook: Workbook, params: Partial<Context> = {}): Context {
     const book = cellsOf(workbook);
-    const sheets = book.sheets().map(
-        ({ id, fields }, order): Sheet => ({
-            id,
-            name: fields.name,
-            order,
-            config: {},
-            data: Array.from({ length: rows }, () => Array.from({ length: columns }, () => null)),
-        }),
-    );
     const ref = <T>(): { current: T | null } => ({ current: null });
     const globalCache = {
         undoList: [],
@@ -40,12 +29,25 @@ export function bookContext(
             workbookContainer: ref(),
             hooks: { current: {} },
         }),
-        sheets,
         book,
-        currentSheetId: sheets[0].id,
+        currentSheetId: book.sheets()[0].id,
         ...params,
     };
-    const current = sheets.find(({ id }) => id === ctx.currentSheetId);
-    if (current?.data) updateContextWithSheetData(ctx, current.data);
+    settleView(ctx, 'all');
     return ctx;
+}
+
+export function oldBookContext(workbook: Workbook, params: Partial<Context> = {}): Context {
+    const sheets = cellsOf(workbook)
+        .sheets()
+        .map(
+            ({ id, fields }, order): Sheet => ({
+                id,
+                name: fields.name,
+                order,
+                config: {},
+                data: Array.from({ length: 100 }, () => Array.from({ length: 26 }, () => null)),
+            }),
+        );
+    return bookContext(workbook, { sheets, ...params });
 }

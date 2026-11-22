@@ -20,7 +20,6 @@ import { cloneDeep, isEmpty, isNil } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
 import { moveCountPastHiddenRowCol } from '..';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import { cancelNormalSelected, updateCell } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { cellFocus, checkboxChange, getCellDataValidation } from '../modules/data-validation';
@@ -161,9 +160,6 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed:
 const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;
 
 function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent, cellInput: HTMLDivElement) {
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
-
     if (e.shiftKey) {
         ctx.shiftAnchor = cloneDeep(ctx.selections?.at(-1));
         ctx.shiftKeyDown = true;

@@ -3,7 +3,8 @@
 // range edits a row op, a move or a paste makes to an old rule, which keep a formula rule's anchor.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
-import type { Rect, Scalar } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './book/handle';
 import { parseCellInput } from './format';
 import type { FormulaEngine } from './formula-engine';
@@ -106,7 +107,7 @@ function parseColorChannels(color: string): [number, number, number] {
     return [red, green, blue];
 }
 
-function getColorGradation(color1: string, color2: string, value1: number, value2: number, value: number) {
+function colorBetween(color1: string, color2: string, value1: number, value2: number, value: number) {
     const [r1, g1, b1] = parseColorChannels(color1);
     const [r2, g2, b2] = parseColorChannels(color2);
 
@@ -120,200 +121,217 @@ function getColorGradation(color1: string, color2: string, value1: number, value
     return `rgb(${r}, ${g}, ${b})`;
 }
 
+// One of a rule's ranges, ready to style its cells: what the rule counts over the range, or over all its ranges, is
+// counted once and held in `style`. A formula rule asks every cell, an empty one too; any other only the cells that
+// hold a value.
+export type RangeStyler = {
+    everyCell: boolean;
+    style: (
+        sheet: Sheet,
+        r: number,
+        c: number,
+        v: Scalar | null,
+        evaluate: ConditionalFormatFormulaEvaluator | undefined,
+    ) => CellFormatStyle | null;
+};
+
+// A rule's stylers, one per range in the rule's order, null for a range the rule styles no cell of.
+export function rangeStylers(sheet: Sheet, rule: Readonly<ConditionalFormatRecord>): readonly (RangeStyler | null)[] {
+    if (rule.type === 'dataBar') return rule.ranges.map(() => dataBarStyler(sheet, rule.ranges, rule.format));
+    if (rule.type === 'colorGradation') return rule.ranges.map(() => scaleStyler(sheet, rule.ranges, rule.format));
+    return rule.ranges.map((range) => defaultStyler(sheet, rule, range));
+}
+
+// Adds to `map` the styles a styler gives the cells of `part`, a part of the range it was made for.
+export function styleRange(
+    map: ComputeMap,
+    sheet: Sheet,
+    { everyCell, style }: RangeStyler,
+    part: Rect,
+    evaluate?: ConditionalFormatFormulaEvaluator,
+): void {
+    if (everyCell) {
+        const [top, left, bottom, right] = part;
+        for (let r = top; r <= bottom; r += 1) {
+            for (let c = left; c <= right; c += 1) {
+                const styled = style(sheet, r, c, null, evaluate);
+                if (styled) applyCellStyle(map, r, c, styled);
+            }
+        }
+        return;
+    }
+    for (const { r, c, v } of valuesIn(sheet, part)) {
+        const styled = style(sheet, r, c, v, evaluate);
+        if (styled) applyCellStyle(map, r, c, styled);
+    }
+}
+
 // Each cell's colors and data bar, keyed by `${r}_${c}`. Without `formulas` a formula rule is skipped.
 export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRules): ComputeMap {
     const computeMap: ComputeMap = {};
     for (const [, rule] of sheet.rules('conditionalFormat')) {
-        if (rule.type === 'dataBar') {
-            const { format } = rule;
-            const numbers = numbersIn(sheet, rule.ranges);
-            const bounds = extremes(numbers);
-            if (!bounds) continue;
-            const { min, max } = bounds;
-            if (min < 0) {
-                const plusLen = Math.round((max / (max - min)) * 10) / 10;
-                const minusLen = Math.round((Math.abs(min) / (max - min)) * 10) / 10;
-                for (const { r, c, n } of numbers) {
-                    if (n < 0) {
-                        const valueLen = Math.round((Math.abs(n) / Math.abs(min)) * 100) / 100;
-                        applyCellStyle(computeMap, r, c, {
-                            dataBar: { valueType: 'minus', minusLen, valueLen, format },
-                        });
-                    }
-                    if (n > 0) {
-                        const valueLen = Math.round((n / max) * 100) / 100;
-                        applyCellStyle(computeMap, r, c, {
-                            dataBar: { valueType: 'plus', plusLen, minusLen, valueLen, format },
-                        });
-                    }
-                }
-            } else {
-                for (const { r, c, n } of numbers) {
-                    const valueLen = max === 0 ? 1 : Math.round((n / max) * 100) / 100;
-                    applyCellStyle(computeMap, r, c, {
-                        dataBar: { valueType: 'plus', plusLen: 1, minusLen: 0, valueLen, format },
-                    });
-                }
-            }
-        } else if (rule.type === 'colorGradation') {
-            const { format } = rule;
-            const numbers = numbersIn(sheet, rule.ranges);
-            const bounds = extremes(numbers);
-            if (!bounds || (format.length !== 2 && format.length !== 3)) continue;
-            const { min, max } = bounds;
-            const avg =
-                format.length === 3 ? Math.floor(numbers.reduce((sum, { n }) => sum + n, 0) / numbers.length) : 0;
-            const stopFor = (n: number): string | null => {
-                if (format.length === 3) {
-                    if (n === min) return format[2];
-                    if (n < avg) return getColorGradation(format[2], format[1], min, avg, n);
-                    if (n === avg) return format[1];
-                    if (n < max) return getColorGradation(format[1], format[0], avg, max, n);
-                    if (n === max) return format[0];
-                    return null;
-                }
-                if (n === min) return format[1];
-                if (n < max) return getColorGradation(format[1], format[0], min, max, n);
-                if (n === max) return format[0];
-                return null;
-            };
-            for (const { r, c, n } of numbers) {
-                const cellColor = stopFor(n);
-                if (cellColor !== null) applyCellStyle(computeMap, r, c, { cellColor });
-            }
-        } else {
-            const { ranges, format, conditionName, conditionValue } = rule;
-            const conditionValue0 = conditionValue[0];
-            const conditionValue1 = conditionValue[1];
-            const { textColor, cellColor } = format;
-            const style = { textColor, cellColor };
-            // duplicateValue, top10 and the averages look at one range at a time.
-            for (const range of ranges) {
-                if (
-                    conditionName === 'greaterThan' ||
-                    conditionName === 'greaterThanOrEqual' ||
-                    conditionName === 'lessThan' ||
-                    conditionName === 'lessThanOrEqual' ||
-                    conditionName === 'equal' ||
-                    conditionName === 'notEqual' ||
-                    conditionName === 'textContains'
-                ) {
-                    // A dialog's threshold is a string. As in Excel, greater and less match only numbers, and equal
-                    // compares numbers when both sides are numeric, else the exact text.
-                    const threshold = Number(conditionValue0);
-                    for (const { r, c, v } of valuesIn(sheet, range)) {
-                        if (isRealNull(v)) continue;
-                        let matches = false;
-                        if (conditionName === 'greaterThan') {
-                            matches = typeof v === 'number' && v > threshold;
-                        } else if (conditionName === 'greaterThanOrEqual') {
-                            matches = typeof v === 'number' && v >= threshold;
-                        } else if (conditionName === 'lessThan') {
-                            matches = typeof v === 'number' && v < threshold;
-                        } else if (conditionName === 'lessThanOrEqual') {
-                            matches = typeof v === 'number' && v <= threshold;
-                        } else if (conditionName === 'equal') {
-                            matches =
-                                typeof v === 'number' && !Number.isNaN(threshold)
-                                    ? v === threshold
-                                    : v.toString() === conditionValue0;
-                        } else if (conditionName === 'notEqual') {
-                            matches =
-                                typeof v === 'number' && !Number.isNaN(threshold)
-                                    ? v !== threshold
-                                    : v.toString() !== conditionValue0;
-                        } else if (conditionName === 'textContains') {
-                            matches = v.toString().toLowerCase().indexOf(String(conditionValue0).toLowerCase()) !== -1;
-                        }
-                        if (matches) applyCellStyle(computeMap, r, c, style);
-                    }
-                } else if (conditionName === 'between' || conditionName === 'notBetween') {
-                    const v0 = Number(conditionValue0);
-                    const v1 = Number(conditionValue1);
-                    const vBig = Math.max(v0, v1);
-                    const vSmall = Math.min(v0, v1);
-                    for (const { r, c, v } of valuesIn(sheet, range)) {
-                        if (typeof v !== 'number') continue;
-                        const within = v >= vSmall && v <= vBig;
-                        if (conditionName === 'between' ? within : !within) applyCellStyle(computeMap, r, c, style);
-                    }
-                } else if (conditionName === 'occurrenceDate') {
-                    // A rule that takes no value stores an empty list.
-                    const dates = String(conditionValue0);
-                    const [first, last] =
-                        dates.indexOf('-') === -1 ? [dates, dates] : dates.split('-').map((part) => part.trim());
-                    const dSmall = Number(parseCellInput(first)[2]);
-                    const dBig = Number(parseCellInput(last)[2]);
-                    for (const { r, c } of valuesIn(sheet, range)) {
-                        const date = sheet.date(r, c);
-                        if (date !== null && date >= dSmall && date <= dBig) applyCellStyle(computeMap, r, c, style);
-                    }
-                } else if (conditionName === 'duplicateValue') {
-                    const seen = new Map<string, { r: number; c: number }[]>();
-                    for (const { r, c, v } of valuesIn(sheet, range)) {
-                        // Excel never highlights blanks, and these rules usually span a mostly empty column.
-                        if (isRealNull(v)) continue;
-                        const item = String(v);
-                        const cells = seen.get(item);
-                        if (cells) cells.push({ r, c });
-                        else seen.set(item, [{ r, c }]);
-                    }
-                    for (const cells of seen.values()) {
-                        const styled =
-                            conditionValue0 === '0' ? cells.length > 1 : conditionValue0 === '1' && cells.length === 1;
-                        if (styled) for (const { r, c } of cells) applyCellStyle(computeMap, r, c, style);
-                    }
-                } else if (
-                    conditionName === 'top10' ||
-                    conditionName === 'top10_percent' ||
-                    conditionName === 'last10' ||
-                    conditionName === 'last10_percent' ||
-                    conditionName === 'aboveAverage' ||
-                    conditionName === 'belowAverage'
-                ) {
-                    // Counted over the numbers, but a text that reads as a number, such as "30", matches too.
-                    const counted = numbersIn(sheet, [range]).map(({ n }) => n);
-                    let matches: (n: number) => boolean;
-                    if (conditionName === 'aboveAverage' || conditionName === 'belowAverage') {
-                        const average = counted.reduce((sum, n) => sum + n, 0) / counted.length;
-                        matches = conditionName === 'aboveAverage' ? (n) => n > average : (n) => n < average;
-                    } else {
-                        counted.sort((a, b) => b - a);
-                        const n = Number(conditionValue0);
-                        const percent = Math.floor((n * counted.length) / 100);
-                        const winners =
-                            conditionName === 'top10'
-                                ? counted.slice(0, n)
-                                : conditionName === 'top10_percent'
-                                  ? counted.slice(0, percent)
-                                  : conditionName === 'last10'
-                                    ? counted.slice(counted.length - n, counted.length)
-                                    : counted.slice(counted.length - percent, counted.length);
-                        const set = new Set(winners);
-                        matches = (value) => set.has(value);
-                    }
-                    for (const { r, c, v } of valuesIn(sheet, range)) {
-                        if (matches(Number(v))) applyCellStyle(computeMap, r, c, style);
-                    }
-                } else if (conditionName === 'formula' && formulas) {
-                    const { evaluate, within } = formulas;
-                    const [anchorRow, anchorCol] = ranges[0];
-                    const formulaSrc = String(conditionValue0);
-                    const formulaTxt = formulaSrc.startsWith('=') ? formulaSrc : `=${formulaSrc}`;
-                    const [top, left, bottom, right] = range;
-                    const lastRow = Math.min(bottom, within[2]);
-                    const lastColumn = Math.min(right, within[3]);
-                    for (let r = Math.max(top, within[0]); r <= lastRow; r += 1) {
-                        for (let c = Math.max(left, within[1]); c <= lastColumn; c += 1) {
-                            const raw = evaluate(formulaTxt, anchorRow, anchorCol, r, c);
-                            if (typeof raw === 'boolean' ? raw : !!Number(raw)) applyCellStyle(computeMap, r, c, style);
-                        }
-                    }
-                }
-            }
+        for (const [at, styler] of rangeStylers(sheet, rule).entries()) {
+            if (!styler || (styler.everyCell && !formulas)) continue;
+            const part = styler.everyCell && formulas ? intersect(rule.ranges[at], formulas.within) : rule.ranges[at];
+            if (part) styleRange(computeMap, sheet, styler, part, formulas?.evaluate);
         }
     }
     return computeMap;
+}
+
+// A number a scale, a bar or a ranking counts: a date is a number under a date format, and counts as a date only.
+function countedNumber(sheet: Sheet, r: number, c: number, v: Scalar | null): number | null {
+    return typeof v === 'number' && sheet.date(r, c) === null ? v : null;
+}
+
+function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], format: string[]): RangeStyler | null {
+    const bounds = extremes(numbersIn(sheet, ranges));
+    if (!bounds) return null;
+    const { min, max } = bounds;
+    const plusLen = min < 0 ? Math.round((max / (max - min)) * 10) / 10 : 1;
+    const minusLen = min < 0 ? Math.round((Math.abs(min) / (max - min)) * 10) / 10 : 0;
+    return {
+        everyCell: false,
+        style: (read, r, c, v) => {
+            const n = countedNumber(read, r, c, v);
+            if (n === null) return null;
+            if (min >= 0) {
+                const valueLen = max === 0 ? 1 : Math.round((n / max) * 100) / 100;
+                return { dataBar: { valueType: 'plus', plusLen, minusLen, valueLen, format } };
+            }
+            if (n < 0) {
+                const valueLen = Math.round((Math.abs(n) / Math.abs(min)) * 100) / 100;
+                return { dataBar: { valueType: 'minus', minusLen, valueLen, format } };
+            }
+            if (n === 0) return null;
+            return {
+                dataBar: { valueType: 'plus', plusLen, minusLen, valueLen: Math.round((n / max) * 100) / 100, format },
+            };
+        },
+    };
+}
+
+function scaleStyler(sheet: Sheet, ranges: readonly Rect[], format: string[]): RangeStyler | null {
+    const numbers = numbersIn(sheet, ranges);
+    const bounds = extremes(numbers);
+    if (!bounds || (format.length !== 2 && format.length !== 3)) return null;
+    const { min, max } = bounds;
+    const avg = format.length === 3 ? Math.floor(numbers.reduce((sum, { n }) => sum + n, 0) / numbers.length) : 0;
+    const stopFor = (n: number): string | null => {
+        if (format.length === 3) {
+            if (n === min) return format[2];
+            if (n < avg) return colorBetween(format[2], format[1], min, avg, n);
+            if (n === avg) return format[1];
+            if (n < max) return colorBetween(format[1], format[0], avg, max, n);
+            if (n === max) return format[0];
+            return null;
+        }
+        if (n === min) return format[1];
+        if (n < max) return colorBetween(format[1], format[0], min, max, n);
+        if (n === max) return format[0];
+        return null;
+    };
+    return {
+        everyCell: false,
+        style: (read, r, c, v) => {
+            const n = countedNumber(read, r, c, v);
+            const cellColor = n === null ? null : stopFor(n);
+            return cellColor === null ? null : { cellColor };
+        },
+    };
+}
+
+// duplicateValue, the rankings and the averages count one range at a time.
+function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: Rect): RangeStyler | null {
+    const { conditionName, conditionValue, format } = rule;
+    const [first, second] = conditionValue;
+    const styled = { textColor: format.textColor, cellColor: format.cellColor };
+    const where = (matches: (v: Scalar, sheet: Sheet, r: number, c: number) => boolean): RangeStyler => ({
+        everyCell: false,
+        style: (read, r, c, v) => (v !== null && matches(v, read, r, c) ? styled : null),
+    });
+    // A dialog's threshold is a string. As in Excel, greater and less match only numbers, and equal compares numbers
+    // when both sides are numeric, else the exact text.
+    const threshold = Number(first);
+    const sameNumber = (v: Scalar) => typeof v === 'number' && !Number.isNaN(threshold);
+    switch (conditionName) {
+        case 'greaterThan':
+            return where((v) => !isRealNull(v) && typeof v === 'number' && v > threshold);
+        case 'greaterThanOrEqual':
+            return where((v) => !isRealNull(v) && typeof v === 'number' && v >= threshold);
+        case 'lessThan':
+            return where((v) => !isRealNull(v) && typeof v === 'number' && v < threshold);
+        case 'lessThanOrEqual':
+            return where((v) => !isRealNull(v) && typeof v === 'number' && v <= threshold);
+        case 'equal':
+            return where((v) => !isRealNull(v) && (sameNumber(v) ? v === threshold : v.toString() === first));
+        case 'notEqual':
+            return where((v) => !isRealNull(v) && (sameNumber(v) ? v !== threshold : v.toString() !== first));
+        case 'textContains': {
+            const text = String(first).toLowerCase();
+            return where((v) => !isRealNull(v) && v.toString().toLowerCase().includes(text));
+        }
+        case 'between':
+        case 'notBetween': {
+            const low = Math.min(threshold, Number(second));
+            const high = Math.max(threshold, Number(second));
+            const inside = conditionName === 'between';
+            return where((v) => typeof v === 'number' && (v >= low && v <= high) === inside);
+        }
+        case 'occurrenceDate': {
+            // A rule that takes no value stores an empty list.
+            const dates = String(first);
+            const [from, to] = dates.includes('-') ? dates.split('-').map((part) => part.trim()) : [dates, dates];
+            const earliest = Number(parseCellInput(from)[2]);
+            const latest = Number(parseCellInput(to)[2]);
+            return where((_v, read, r, c) => {
+                const date = read.date(r, c);
+                return date !== null && date >= earliest && date <= latest;
+            });
+        }
+        case 'duplicateValue': {
+            // Excel never highlights blanks, and these rules usually span a mostly empty column.
+            if (first !== '0' && first !== '1') return null;
+            const seen = new Map<string, number>();
+            for (const { v } of valuesIn(sheet, range)) {
+                if (!isRealNull(v)) seen.set(String(v), (seen.get(String(v)) ?? 0) + 1);
+            }
+            const repeated = first === '0';
+            return where((v) => !isRealNull(v) && (seen.get(String(v)) ?? 0) > 1 === repeated);
+        }
+        case 'aboveAverage':
+        case 'belowAverage': {
+            const counted = numbersIn(sheet, [range]);
+            const average = counted.reduce((sum, { n }) => sum + n, 0) / counted.length;
+            // Counted over the numbers, but a text that reads as a number, such as "30", matches too.
+            return where((v) => (conditionName === 'aboveAverage' ? Number(v) > average : Number(v) < average));
+        }
+        case 'top10':
+        case 'top10_percent':
+        case 'last10':
+        case 'last10_percent': {
+            const counted = numbersIn(sheet, [range])
+                .map(({ n }) => n)
+                .sort((a, b) => b - a);
+            const percent = Math.floor((threshold * counted.length) / 100);
+            const count = conditionName === 'top10' || conditionName === 'last10' ? threshold : percent;
+            const top = conditionName === 'top10' || conditionName === 'top10_percent';
+            const winners = new Set(top ? counted.slice(0, count) : counted.slice(counted.length - count));
+            return where((v) => winners.has(Number(v)));
+        }
+        case 'formula': {
+            const [anchorRow, anchorColumn] = rule.ranges[0];
+            const typed = String(first);
+            const formula = typed.startsWith('=') ? typed : `=${typed}`;
+            return {
+                everyCell: true,
+                style: (_read, r, c, _v, evaluate) => {
+                    const raw = evaluate?.(formula, anchorRow, anchorColumn, r, c);
+                    return (typeof raw === 'boolean' ? raw : !!Number(raw)) ? styled : null;
+                },
+            };
+        }
+    }
 }
 
 // A formula rule reads relative to its first range's top-left, as in Excel, so moving that corner re-expresses the

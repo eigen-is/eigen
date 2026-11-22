@@ -5,7 +5,6 @@
 
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import { mergeBorder } from './cell';
 import { getCellRowColumn } from './hyperlink';
 import { colLocationByIndex, rowLocationByIndex, sheetPoint } from './location';
@@ -20,10 +19,9 @@ export function hasComment(ctx: Context, r: number, c: number): boolean {
 export function commentHoverAt(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement): CommentHoverTarget | null {
     if (ctx.selectionActive || ctx.scrolling || ctx.editingCellPosition.length > 0) return null;
     if (!(e.target instanceof Element) || !e.target.closest(CELL_SURFACE)) return null;
-    const flowdata = getFlowdata(ctx);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const cell = getCellRowColumn(ctx, e, cellArea);
-    if (!flowdata || !sheet || !cell) return null;
+    if (!sheet || !cell) return null;
     const { r, c } = cell;
     const { linkCard } = ctx;
     if (linkCard?.sheetId === ctx.currentSheetId && linkCard.r === r && linkCard.c === c) return null;
@@ -31,7 +29,7 @@ export function commentHoverAt(ctx: Context, e: MouseEvent, cellArea: HTMLDivEle
     if (!cardId || !ctx.commentCards?.[cardId]) return null;
 
     // By index, as a merge's first bound from mergeBorder sits a pixel above its row.
-    const merged = mergeBorder(ctx, flowdata, r, c);
+    const merged = mergeBorder(ctx, r, c);
     const [left] = colLocationByIndex(c, ctx.visibledatacolumn);
     const [top] = rowLocationByIndex(r, ctx.visibledatarow);
     const right = ctx.visibledatacolumn[merged?.column[3] ?? c];

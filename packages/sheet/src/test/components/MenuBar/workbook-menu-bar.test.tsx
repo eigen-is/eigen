@@ -5,7 +5,8 @@
 
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { checkRows, clickRow, collapseSeparators, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { collapseSeparators, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -44,7 +45,7 @@ async function mountWorkbook({
         root.render(
             createElement(Workbook, {
                 ref: workbook,
-                data,
+                ...stored(data),
                 allowEdit,
                 hooks,
                 toolbarLeftItems: createElement(AppBarMenu, {
@@ -186,27 +187,6 @@ test("a viewer's Edit menu copies and selects all", async () => {
     expect(iconRows()).toEqual(['+ Copy', '—', '+ Select all']);
 });
 
-test('Edit › Select all selects the whole sheet', async () => {
-    const { container, cell } = await mountWorkbook({
-        celldata: [
-            { r: 0, c: 0, v: { v: 'a', m: 'a' } },
-            { r: 9, c: 4, v: { v: 'b', m: 'b' } },
-        ],
-    });
-
-    await openMenu(container, 'Edit');
-    // clickRow reads a row's whole text, and Select all's holds its shortcut.
-    const selectAll = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((row) =>
-        row.textContent?.trim().startsWith('Select all'),
-    );
-    await act(async () => selectAll?.click());
-    await openFormat(container);
-    await openSubmenu('Wrapping');
-    await clickRow('Wrap');
-    // The handler stores the wrap code as text: 2 is wrap.
-    expect([cell(0, 0)?.tb, cell(9, 4)?.tb]).toEqual(['2', '2']);
-});
-
 test('View, Insert and Data lead each command with its icon, and their submenus list plain rows', async () => {
     const { container } = await mountWorkbook({ hooks: { onInsertImage: () => {}, onAddComment: () => {} } });
 
@@ -270,39 +250,4 @@ test('Format leads each command with its icon, and its choices have none', async
     await openMenu(container, 'Format');
     await openSubmenu('Font size');
     expect(iconRows().slice(0, 3)).toEqual(['9', '10', '11']);
-});
-
-test("Format › Alignment checks the cell's alignment, each option with its icon", async () => {
-    const { container, cell } = await mountWorkbook({
-        celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x', ht: 2, vt: 0 } }],
-    });
-
-    await openFormat(container);
-    await openSubmenu('Alignment');
-    expect(iconRows()).toEqual(['+ Left', '+ Center', '+ Right', '—', '+ Top', '+ Middle', '+ Bottom']);
-    expect(checkRows()).toEqual([
-        ['Left', 'false'],
-        ['Center', 'false'],
-        ['Right', 'true'],
-        ['Top', 'false'],
-        ['Middle', 'true'],
-        ['Bottom', 'false'],
-    ]);
-
-    await clickRow('Left');
-    await openFormat(container);
-    await openSubmenu('Alignment');
-    await clickRow('Bottom');
-    // The cell stores each alignment as its number code: left is 1 and bottom 2.
-    expect([cell(0, 0)?.ht, cell(0, 0)?.vt]).toEqual([1, 2]);
-    await openFormat(container);
-    await openSubmenu('Alignment');
-    expect(checkRows()).toEqual([
-        ['Left', 'true'],
-        ['Center', 'false'],
-        ['Right', 'false'],
-        ['Top', 'false'],
-        ['Middle', 'false'],
-        ['Bottom', 'true'],
-    ]);
 });

@@ -77,9 +77,6 @@ export function seletedHighlistByindex(ctx: Context, r1: number, r2: number, c1:
 export function normalizeSelection<T extends Selection[] | undefined>(ctx: Context, selection: T): T {
     if (!selection) return selection;
 
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return selection;
-
     for (let i = 0; i < selection.length; i += 1) {
         const r1 = selection[i].row[0];
         // A caller may pass a one-cell `[n]`; the missing end becomes `[n, n]`.
@@ -100,7 +97,7 @@ export function normalizeSelection<T extends Selection[] | undefined>(ctx: Conte
         let col_f = ctx.visibledatacolumn[cf];
         let col_pre_f = cf - 1 === -1 ? 0 : ctx.visibledatacolumn[cf - 1];
 
-        const margeset = mergeBorder(ctx, flowdata, rf, cf);
+        const margeset = mergeBorder(ctx, rf, cf);
         if (margeset) {
             [row_pre_f, row_f] = margeset.row;
             [col_pre_f, col_f] = margeset.column;
@@ -368,7 +365,6 @@ type HighlightCellWalk = {
 // Off a merge, a selection keys its range off the clamped cursor and a formula range off the moved anchor.
 function computeMoveHighlightCell(
     ctx: Context,
-    flowdata: NonNullable<ReturnType<typeof getFlowdata>>,
     last: Selection,
     position: 'down' | 'right',
     index: number,
@@ -380,7 +376,7 @@ function computeMoveHighlightCell(
     let curR = last.row_focus ?? last.row[0];
     let curC = last.column_focus ?? last.column[0];
 
-    const margeset = mergeBorder(ctx, flowdata, curR, curC);
+    const margeset = mergeBorder(ctx, curR, curC);
     if (margeset) {
         const str_r = margeset.row[2];
         const end_r = margeset.row[3];
@@ -433,7 +429,7 @@ function computeMoveHighlightCell(
         moveY = curC;
     }
 
-    const margeset2 = mergeBorder(ctx, flowdata, curR, curC);
+    const margeset2 = mergeBorder(ctx, curR, curC);
     if (margeset2) {
         const [row_pre, row, row_index, row_index_ed] = margeset2.row;
         const [col_pre, col, col_index, col_index_ed] = margeset2.column;
@@ -467,14 +463,11 @@ export function moveHighlightCell(
     index: number,
     type: 'rangeOfSelect' | 'rangeOfFormula',
 ) {
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
-
     if (type === 'rangeOfSelect') {
         const last = ctx.selections?.[ctx.selections.length - 1];
         if (!last) return;
 
-        const walk = computeMoveHighlightCell(ctx, flowdata, last, position, index, false);
+        const walk = computeMoveHighlightCell(ctx, last, position, index, false);
         const { row_index, row_index_ed, col_index, col_index_ed, moveX, moveY } = walk;
 
         if (isNil(row_index) || isNil(row_index_ed) || isNil(col_index) || isNil(col_index_ed)) {
@@ -494,7 +487,7 @@ export function moveHighlightCell(
         const last = ctx.formulaCache.func_selectedrange;
         if (!last) return;
 
-        const walk = computeMoveHighlightCell(ctx, flowdata, last, position, index, true);
+        const walk = computeMoveHighlightCell(ctx, last, position, index, true);
         const { row, row_pre, row_index, row_index_ed, col, col_pre, col_index, col_index_ed, moveX, moveY } = walk;
 
         if (

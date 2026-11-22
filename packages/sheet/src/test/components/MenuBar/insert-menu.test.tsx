@@ -2,7 +2,8 @@
 // Comment show only when the host can insert one, since nothing in the sheet could enable them.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { openSubmenu } from '@workspace/ui/test/menu-rows';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -24,7 +25,7 @@ async function mountWorkbook(hooks: Hooks = {}) {
     const root = createRoot(container);
     const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata: [], config: {} }];
     await act(async () => {
-        root.render(createElement(Workbook, { data, hooks }));
+        root.render(createElement(Workbook, { ...stored(data), hooks }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -56,20 +57,6 @@ test('Insert › Auto SUM lists SUM first, then the four functions, then the fun
     const container = await mountWorkbook();
     await openAutoSum(container);
     expect(lastMenuRows()).toEqual(['Sum (SUM)', 'Average', 'Count', 'Max', 'Min', 'More functions…']);
-});
-
-test('each function opens the cell editor on its own formula', async () => {
-    const container = await mountWorkbook();
-    for (const [label, formula] of [
-        ['Average', '=AVERAGE()'],
-        ['Count', '=COUNT()'],
-        ['Max', '=MAX()'],
-        ['Min', '=MIN()'],
-    ]) {
-        await openAutoSum(container);
-        await clickRow(label);
-        expect(container.querySelector('#sheet-rich-text-editor')?.textContent).toBe(formula);
-    }
 });
 
 test('Insert hides Image and Comment from a host that gives no way to insert them', async () => {

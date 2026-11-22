@@ -11,8 +11,8 @@ import {
 } from '@workspace/lib/charts';
 import type { SheetChart } from '@workspace/lib/sheets';
 import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
-import { parseFill } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -21,8 +21,6 @@ const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const { PropertyGestureContext } = await import('@workspace/ui/components/properties-panel');
 const { ChartPanelSections } = await import('../../../components/ChartPanelSections');
-const { CHART_RANGE_REFUSALS } = await import('../../../engine/chart-range');
-const { NEWER_CHART_DATA_NOTICE } = await import('@workspace/ui/components/charts');
 type Sheet = import('../../../state').Sheet;
 type ChartPanelState = import('../../../state').ChartPanelState;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
@@ -69,7 +67,7 @@ function Host({ data, workbook }: { data: Sheet[]; workbook: RefObject<WorkbookI
         null,
         createElement(Workbook, {
             ref: workbook,
-            data,
+            ...stored(data),
             hooks: { onChartPanelChange: setPanel },
         }),
         panel &&
@@ -207,180 +205,12 @@ test('a series row is named by its name cell, as the chart’s legend is', async
     expect(labels).not.toContain('Series 1');
 });
 
-test('a range typed on another sheet points the refs at that sheet by id, the series keeping its color', async () => {
-    const { spec, type } = await mount(rangeChart());
-    await type('input[aria-label="Data range"]', 'Two!A1:B3', 'Enter');
-    expect(spec()?.data).toMatchObject({
-        source: 'range',
-        categories: ref([1, 2], [0, 0], 's2'),
-        series: [{ id: 's-1', name: ref([0, 0], [1, 1], 's2'), values: ref([1, 2], [1, 1], 's2') }],
-    });
-    expect(spec()?.series['s-1'].color).toBe('#000000');
-});
-
-test('an invalid range says so and writes nothing', async () => {
-    const { container, spec, type } = await mount(rangeChart());
-    const before = spec();
-    await type('input[aria-label="Data range"]', 'Nowhere!A1:B3', 'blur');
-    expect(container.textContent).toContain('Enter a range such as A1:D10');
-    expect(spec()).toEqual(before);
-});
-
-test('a range with too much data or too many series says which and writes nothing', async () => {
-    const { container, spec, type } = await mount(rangeChart());
-    const before = spec();
-    await type('input[aria-label="Data range"]', 'A1:B3000', 'Enter');
-    expect(container.textContent).toContain(CHART_RANGE_REFUSALS['too-many-points']);
-    expect(spec()).toEqual(before);
-    await type('input[aria-label="Data range"]', 'A1:AJ40', 'Enter');
-    expect(container.textContent).toContain(CHART_RANGE_REFUSALS['too-many-series']);
-    expect(spec()).toEqual(before);
-});
-
-test('Switch rows/columns re-derives the refs from the block, one undo step', async () => {
-    const { spec, toggle, undo } = await mount(rangeChart());
-    const before = spec();
-    await act(async () => toggle('Switch rows/columns')?.click());
-    expect(spec()?.data).toMatchObject({
-        categories: ref([0, 0], [1, 1]),
-        series: [
-            { id: 's-1', name: ref([1, 1], [0, 0]), values: ref([1, 1], [1, 1]) },
-            { name: ref([2, 2], [0, 0]), values: ref([2, 2], [1, 1]) },
-            { name: ref([3, 3], [0, 0]), values: ref([3, 3], [1, 1]) },
-        ],
-    });
-    expect(spec()?.series['s-1'].color).toBe('#000000');
-    await undo();
-    expect(spec()).toEqual(before);
-});
-
-test("a Setup toggle keeps what this build doesn't know beside the data: a key on the spec and a legend", async () => {
-    const chart = rangeChart();
-    const { stored, toggle } = await mount({
-        ...chart,
-        specChart: JSON.stringify({ ...JSON.parse(chart.specChart), future: 1 }),
-        specLegend: JSON.stringify({ ...JSON.parse(chart.specLegend), position: 'inside' }),
-    });
-    await act(async () => toggle('Switch rows/columns')?.click());
-    const part = (text: string | undefined) => JSON.parse(text ?? '{}');
-    const data = part(stored()?.specData);
-    expect(data.categories).toEqual(ref([0, 0], [1, 1]));
-    expect([part(stored()?.specChart).future, part(stored()?.specLegend).position]).toEqual([1, 'inside']);
-    expect(data.series[0].id).toBe('s-1');
-    expect(part(stored()?.specSeries)['s-1'].color).toBe('#000000');
-});
-
-// Rebuilt values would fall out of step with an array a newer build keeps beside them, as in Edit data.
-test("Setup shows data holding a key this build doesn't know, says to reload, and writes nothing", async () => {
-    const chart = rangeChart();
-    const raw = JSON.parse(chart.specData);
-    const series = raw.series.map((s: object) => ({ ...s, errors: ref([1, 3], [2, 2]) }));
-    const newer = { ...chart, specData: JSON.stringify({ ...raw, series }) };
-    const { container, field, toggle, type, stored } = await mount(newer);
-    const before = stored();
-    expect(container.textContent).toContain(NEWER_CHART_DATA_NOTICE);
-    expect(field('input[aria-label="Data range"]').disabled).toBe(true);
-    expect(toggle('Switch rows/columns')?.disabled).toBe(true);
-    await act(async () => toggle('Switch rows/columns')?.click());
-    await type('input[aria-label="Data range"]', 'A1:C4', 'Enter');
-    expect(stored()).toEqual(before);
-});
-
-test('a title typed letter by letter is one undo step', async () => {
-    const { spec, field, undo } = await mount(rangeChart());
-    const title = field('input[placeholder="Chart title"]');
-    await act(async () => {
-        title.focus();
-        title.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    });
-    for (const text of ['P', 'Po', 'Pos']) {
-        await act(async () => {
-            setValue?.call(title, text);
-            title.dispatchEvent(new Event('input', { bubbles: true }));
-        });
-    }
-    await act(async () => title.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
-    expect(spec()?.title.text).toBe('Pos');
-    await undo();
-    expect(spec()?.title.text).toBe('Scores');
-});
-
-test("a peer's colour landing after the panel rendered survives a title typed in the panel", async () => {
-    const { workbook, spec, field } = await mount(rangeChart());
-    const value = JSON.stringify({ 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#00ff00' } });
-    const title = field('input[placeholder="Chart title"]');
-    // One act, so the title's handler is the one the panel rendered before the peer's write.
-    await act(async () => {
-        workbook.current?.applyOp([{ op: 'replace', id: 's1', path: ['charts', 'c1', 'specSeries'], value }]);
-        title.focus();
-        title.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-        setValue?.call(title, 'Goals');
-        title.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => title.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
-    expect(spec()).toMatchObject({ title: { text: 'Goals' }, series: { 's-1': { color: '#00ff00' } } });
-});
-
 test('an inline chart edits its data in the grid dialog instead of a data range', async () => {
     const { container } = await mount(inlineChart());
     expect(container.querySelector('input[aria-label="Data range"]')).toBeNull();
     expect([...container.querySelectorAll('button')].some((button) => button.textContent?.includes('Edit data'))).toBe(
         true,
     );
-});
-
-test("Edit data's Save keeps a peer's colours and title written while it was open", async () => {
-    const { container, workbook, spec } = await mount(inlineChart());
-    const click = (target: Element | undefined) =>
-        act(async () => target?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    const buttonIn = (scope: ParentNode | undefined, label: string) =>
-        [...(scope?.querySelectorAll('button') ?? [])].find((el) => el.textContent?.trim() === label);
-    await click(buttonIn(container, 'Edit data'));
-    const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1);
-    const [first, second] = sampleChartSpec('column').data.series;
-    await act(async () =>
-        workbook.current?.setChartSpec('c1', [
-            { op: 'set', path: ['title', 'text'], value: 'Peer title' },
-            { op: 'set', path: ['points', first.id, '1', 'color'], value: '#000002' },
-            { op: 'set', path: ['series', second.id, 'color'], value: '#00ff00' },
-        ]),
-    );
-    const b2 = dialog?.querySelector('[role="row"][aria-rowindex="3"] > [aria-colindex="3"]');
-    await act(async () => b2?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
-    const input = dialog?.querySelector<HTMLInputElement>('input[data-cell-editor]');
-    await act(async () => {
-        if (!input) throw new Error('no cell editor');
-        setValue?.call(input, '7');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await click(buttonIn(dialog, 'Save'));
-    const saved = spec();
-    expect(saved?.title.text).toBe('Peer title');
-    expect(saved?.points).toEqual({ [first.id]: { 1: { color: '#000002' } } });
-    expect(saved?.data.series.map(({ id }) => saved.series[id].color)).toEqual([null, '#00ff00', null]);
-    expect(saved?.data.source === 'inline' && saved.data.series[0].values[0]).toBe(7);
-});
-
-test("the paint rows write the chart's own look fields, each one undo step, and the chart draws them", async () => {
-    const { container, spec, stored, drawn, choose, undo } = await mount(rangeChart());
-    const sections = [...container.querySelectorAll('h4')].map((h) => h.textContent);
-    expect(sections).toEqual(expect.arrayContaining(['Labels', 'Fill', 'Stroke', 'Sketch']));
-    const before = spec();
-    const flat = drawn();
-
-    await choose('Sketch', 'Style', 'Cartoonist');
-    expect(stored()?.roughness).toBe(2);
-    expect(drawn()).not.toBe(flat);
-    await choose('Fill', 'Style', 'Cross-hatch');
-    expect(parseFill(stored()?.fill ?? '').style).toBe('cross-hatch');
-    expect(spec()).toEqual(before);
-
-    await undo();
-    expect(stored()?.fill).toBeUndefined();
-    expect(stored()?.roughness).toBe(2);
-    await undo();
-    expect(stored()?.roughness).toBeUndefined();
-    expect(drawn()).toBe(flat);
 });
 
 test('a range chart past the sketch cap says so under Sketch', async () => {

@@ -8,7 +8,6 @@ import { nextFloatingIndex, sheetFloatingBox } from '@workspace/lib/sheets';
 import { mapValues } from 'es-toolkit';
 import type { Patch } from 'immer';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import type { GlobalCache, Sheet } from '../types';
 import { mergeBorder } from '.';
 import { editableCurrentSheet } from './floating';
@@ -70,15 +69,12 @@ export function selectedCellOrigin(ctx: Context): { x: number; y: number } {
             [colIndex] = last.column;
         }
     }
-    const flowdata = getFlowdata(ctx);
     let left = colIndex === 0 ? 0 : ctx.visibledatacolumn[colIndex - 1];
     let top = rowIndex === 0 ? 0 : ctx.visibledatarow[rowIndex - 1];
-    if (flowdata) {
-        const margeset = mergeBorder(ctx, flowdata, rowIndex, colIndex);
-        if (margeset) {
-            [top] = margeset.row;
-            [left] = margeset.column;
-        }
+    const margeset = mergeBorder(ctx, rowIndex, colIndex);
+    if (margeset) {
+        [top] = margeset.row;
+        [left] = margeset.column;
     }
     return { x: left, y: top };
 }

@@ -30,10 +30,11 @@ import {
     sheetOrder,
     storedCopy,
 } from '../utils';
+import { settleCurrentSheet } from '../view';
 import { applyOpBatch } from './apply-ops';
 import { execFunctionGroup } from './formula-exec';
 import { namesStructuralOp, unitOf } from './history-shift';
-import { settleCurrentSheet, shiftSheetOrders } from './sheet';
+import { shiftSheetOrders } from './sheet';
 
 type Step = { ctx: Context; ops: Op[] };
 

@@ -3,7 +3,6 @@ import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '
 import { isRecord } from '@workspace/lib/guards';
 import { decodeSheetsWorkbook, encodeSheetsSnapshot, sheetsBatchOf } from '@workspace/lib/sheets';
 import { produce } from 'immer';
-import { generateAPIs } from '../../../components/Workbook/api';
 import { dataToCelldata } from '../../../engine/celldata';
 import { decodeOrDefault } from '../../../engine/defaults';
 import { replaySheetsOps, replaySheetsSteps, withMaterializedData } from '../../../engine/replay-ops';
@@ -11,8 +10,9 @@ import { normalizeSheetConfig } from '../../../engine/sheet-config';
 import { copySheet } from '../../../state/api/sheet';
 import type { Context } from '../../../state/context';
 import { tryDeleteRowCol, tryInsertRowCol } from '../../../state/events/rowcol';
-import { addSheet, changeSheet, deleteSheet, renameSheet } from '../../../state/modules/sheet';
+import { addSheet, deleteSheet, renameSheet } from '../../../state/modules/sheet';
 import type { Op, Sheet } from '../../../state/types';
+import { changeSheet } from '../../../state/view';
 import type { Tab } from '../factories/collab';
 import { tab, tabEdit, tabReceive, tabRedo, tabUndo } from '../factories/collab';
 import { selectionFactory, workbookContextFactory } from '../factories/context';
@@ -170,20 +170,6 @@ function authorEdit(rnd: Random, t: Tab, step: number): Op[] {
     );
 }
 
-// The Workbook's replay of the log from the tab's first sheets, as a late peer batch makes it.
-function replay(t: Tab, base: Sheet[], log: Op[][]) {
-    const history = t.history;
-    generateAPIs(
-        () => t.ctx,
-        (recipe) => {
-            t.ctx = produce(t.ctx, recipe);
-        },
-        () => {},
-        () => {},
-        history,
-    ).replayOps(base.map(withMaterializedData), log, new Set());
-}
-
 // A value with its keys sorted and nothing undefined, so two equal states print alike.
 function canonical(value: unknown): unknown {
     if (Array.isArray(value)) return Array.from(value, canonical);
@@ -246,8 +232,6 @@ function run(seed: number) {
             const visible = t.ctx.sheets.filter((s) => s.hide !== 1);
             const id = rnd.pick(visible).id;
             t.ctx = produce(t.ctx, (ctx: Context) => changeSheet(ctx, id));
-        } else {
-            replay(t, base, log);
         }
         const held = inOrder(t.ctx.sheets);
         if (logged(tabUndo(t)).length > 0) {

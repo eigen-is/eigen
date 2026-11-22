@@ -20,7 +20,7 @@ import { moveFormulaRefs } from '../../engine/formula-shift';
 import type { Cell } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
-import type { Sheet, SingleRange } from '../types';
+import type { SingleRange } from '../types';
 import { carrySides, getBorderInfoCompute } from './border';
 import { snapshotContext } from './formula-cache';
 import { addValidation, clearValidations } from './validation-rules';
@@ -33,16 +33,19 @@ type CarriedLines = { sheetId: string; rows: readonly number[]; columns: readonl
 // The rows and columns a carry takes, in order: hidden ones too, as in Excel, except the rows an active filter hides,
 // so the block closes up. A merge can't close up, so one a filter's row straddles refuses the carry before any write.
 export function carriedLines(ctx: Context, sheetId: string, ranges: readonly SingleRange[]): CarriedLines | undefined {
-    const sheet = getSheet(ctx, { id: sheetId });
-    // A filter entry lists the rows it hides. A row the user has shown again since is not hidden any more.
-    const filtered = new Set<number>();
-    const rowhidden = sheet.config?.rowhidden ?? {};
-    for (const entry of Object.values(sheet.filter ?? {})) {
-        for (const r of Object.keys(entry.rowhidden ?? {})) {
-            if (r in rowhidden) filtered.add(Number(r));
-        }
-    }
-    if (filtered.size > 0 && straddlesFiltered(sheet, filtered, ranges)) {
+    const sheet = ctx.book.sheet(sheetId);
+    if (!sheet) return undefined;
+    const filters = sheet.records('filterColumn').size > 0;
+    const filtered = (row: number) => filters && sheet.row(row).filtered === 1;
+    // A merge the ranges touch with both rows the filter leaves out and rows it shows.
+    const straddles = ranges.some(({ row, column }) =>
+        sheet.mergesIn([row[0], column[0], row[1], column[1]]).some(([top, , bottom]) => {
+            let out = 0;
+            for (let r = top; r <= bottom; r += 1) if (filtered(r)) out += 1;
+            return out > 0 && out < bottom - top + 1;
+        }),
+    );
+    if (filters && straddles) {
         ctx.warnDialog = FILTERED_MERGE_REFUSAL;
         return undefined;
     }
@@ -50,24 +53,11 @@ export function carriedLines(ctx: Context, sheetId: string, ranges: readonly Sin
     const columns = new Set<number>();
     for (const { row, column } of ranges) {
         for (let r = row[0]; r <= row[1]; r += 1) {
-            if (!filtered.has(r)) rows.add(r);
+            if (!filtered(r)) rows.add(r);
         }
         for (let c = column[0]; c <= column[1]; c += 1) columns.add(c);
     }
     return { sheetId, rows: [...rows], columns: [...columns] };
-}
-
-// Whether a merge the ranges touch has both rows a filter hides and rows it shows. A collaborator wrote the span, so
-// the walk stops at the grid.
-function straddlesFiltered(sheet: Sheet, filtered: ReadonlySet<number>, ranges: readonly SingleRange[]) {
-    const rowCount = sheet.data?.length ?? 0;
-    return Object.values(sheet.config?.merge ?? {}).some(({ r, c, rs, cs }) => {
-        const area = { row: [r, r + rs - 1], column: [c, c + cs - 1] };
-        if (!ranges.some((range) => rangesOverlap(range, area))) return false;
-        let hidden = 0;
-        for (let row = r; row < r + rs && row < rowCount; row += 1) if (filtered.has(row)) hidden += 1;
-        return hidden > 0 && hidden < rs;
-    });
 }
 
 // The lines of a cut or a drag, which moves every cell of its range. A row a filter hides would land out of sight, or

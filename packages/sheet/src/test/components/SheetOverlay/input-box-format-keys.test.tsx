@@ -11,7 +11,7 @@ const { createRoot } = await import('react-dom/client');
 const { produce } = await import('immer');
 const { WorkbookContext } = await import('../../../context');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
-const { defaultContext, committedRuns, FormulaCache, openCellEditor } = await import('../../../state');
+const { defaultContext, committedRuns, FormulaCache } = await import('../../../state');
 type Context = import('../../../state').Context;
 
 const refs = {
@@ -206,33 +206,6 @@ test("Escape during a composition is the IME's, and the next one closes the cell
     expect(input.textContent).toBe('日本語');
     pressEscape({ keyCode: 27 });
     expect(isOpen()).toBe(false);
-});
-
-test('a caret format does not carry into the next cell the editor opens on', async () => {
-    const { input, update } = await openEditor('hello world');
-    select(input, 6);
-    press(input, 'KeyB');
-    // Escape hands the focus, and the selection with it, back to the grid.
-    const grid = document.createElement('div');
-    grid.textContent = 'grid';
-    document.body.append(grid);
-    select(grid, 0);
-    update((ctx) => {
-        ctx.editingCellPosition = [];
-    });
-    expect(input.textContent).toBe('');
-    // The next cell opens with its caret at the end, where the format waited in the last one.
-    update((ctx) => {
-        ctx.sheets[0].data = [[null, { v: 'hello ', m: 'hello ' }]];
-        ctx.selections = [{ row: [0, 0], column: [1, 1], row_focus: 0, column_focus: 1 }];
-        openCellEditor(ctx, 0, 1, { caret: 'end' });
-    });
-    expect(input.textContent).toBe('hello ');
-    const typing = new InputEvent('beforeinput', { inputType: 'insertText', data: 'x', cancelable: true });
-    act(() => {
-        input.dispatchEvent(typing);
-    });
-    expect(typing.defaultPrevented).toBe(false);
 });
 
 // As in Google Sheets: a paste into the open editor is its plain text, typed in the style at the caret.

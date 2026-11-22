@@ -6,8 +6,9 @@ import { cloneDeep, sortBy } from 'es-toolkit/compat';
 import { mapChartRefs } from '../../engine/chart-data';
 import { copySheetName } from '../../engine/sheet-name';
 import type { Context } from '../context';
-import { addSheet, lastShownSheetRefusal, settleCurrentSheet } from '../modules';
+import { addSheet, lastShownSheetRefusal } from '../modules';
 import { getSheetIndex, sheetOrder } from '../utils';
+import { settleCurrentSheet } from '../view';
 
 export function hideSheet(ctx: Context, sheetId: string) {
     if (ctx.allowEdit === false) return;

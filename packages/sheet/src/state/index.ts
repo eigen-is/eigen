@@ -8,4 +8,5 @@ export * from './presence';
 export * from './settings';
 export * from './types';
 export * from './utils';
+export * from './view';
 export { api };

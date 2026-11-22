@@ -5,6 +5,7 @@
 
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../state/factories/stored';
 
 const window = installHappyDom();
 
@@ -87,7 +88,7 @@ async function mountGrid() {
     await act(async () => {
         root.render(
             createElement(Workbook, {
-                data: [{ id: 's1', name: 'One', order: 0, row: 20, column: 5, celldata: [], config: {} }],
+                ...stored([{ id: 's1', name: 'One', order: 0, row: 20, column: 5, celldata: [], config: {} }]),
             }),
         );
     });

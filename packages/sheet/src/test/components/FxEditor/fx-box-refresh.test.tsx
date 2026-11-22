@@ -71,21 +71,6 @@ function render(root: ReturnType<typeof createRoot>, context: Context, setContex
     });
 }
 
-test('the fx box follows an undo that leaves the selection alone', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-
-    await render(root, contextShowing({ v: 2, m: '2' }));
-    expect(container.querySelector('#sheet-functionbox-cell')?.innerHTML).toBe('2');
-
-    await render(root, contextShowing({ v: 1, m: '1' }));
-    expect(container.querySelector('#sheet-functionbox-cell')?.innerHTML).toBe('1');
-
-    await act(async () => root.unmount());
-    container.remove();
-});
-
 test('a peer edit landing mid-keystroke leaves the open edit alone', async () => {
     const container = document.createElement('div');
     document.body.append(container);

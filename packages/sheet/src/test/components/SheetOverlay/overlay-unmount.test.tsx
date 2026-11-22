@@ -2,6 +2,7 @@
 // arms the link card's debounce, and unmounting clears that timer, so no recipe runs on a workbook nobody shows.
 import { expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -17,7 +18,7 @@ test('unmounting clears the pending link card', async () => {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    await act(async () => root.render(createElement(Workbook, { data })));
+    await act(async () => root.render(createElement(Workbook, { ...stored(data) })));
     const grid = container.querySelector('.sheet-cell-table');
     const area = container.querySelector('.sheet-cell-area');
     if (!grid || !area) throw new Error('no grid');

@@ -19,7 +19,7 @@ import { sortRange } from '../../../state/modules/sort';
 import type { DataValidationRule } from '../../../state/types';
 import { clipToUsedExtent } from '../../../state/utils';
 import { workbookOf } from '../../book';
-import { bookContext } from '../factories/book-context';
+import { bookContext, oldBookContext } from '../factories/book-context';
 
 const LINK = { type: 'sheet' as const, address: "It's" };
 const BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
@@ -162,7 +162,6 @@ describe('the frozen panes and the used extent', () => {
                 ],
                 merges: ['C6:D7'],
             }),
-            { rows: 20 },
         );
         const column = { row: [0, 19], column: [1, 1], row_focus: 0, column_focus: 1, column_select: true };
         const row = { row: [1, 1], column: [0, 9], row_focus: 1, column_focus: 0, row_select: true };
@@ -176,7 +175,7 @@ describe('the frozen panes and the used extent', () => {
 
 describe('a sort', () => {
     test('a merge in the range leaves it as it is', () => {
-        const ctx = bookContext(workbookOf({ cells: { A1: 'b', A2: 'a' }, merges: ['B1:B2'] }));
+        const ctx = oldBookContext(workbookOf({ cells: { A1: 'b', A2: 'a' }, merges: ['B1:B2'] }));
         ctx.sheets[0].data = [
             [{ v: 'b' }, null],
             [{ v: 'a' }, null],
@@ -186,14 +185,14 @@ describe('a sort', () => {
     });
 
     test('a merged cell in the first column ends the range above it, so the rows above it still sort', () => {
-        const ctx = bookContext(workbookOf({ cells: { A1: 'b', A2: 'a', A3: 'z' }, merges: ['A3:A4'] }));
+        const ctx = oldBookContext(workbookOf({ cells: { A1: 'b', A2: 'a', A3: 'z' }, merges: ['A3:A4'] }));
         ctx.sheets[0].data = [[{ v: 'b' }], [{ v: 'a' }], [{ v: 'z' }], [null]];
         const next = produce(ctx, (draft: Context) => sortRange(draft, { row: [0, 3], column: [0, 0] }, true));
         expect(next.sheets[0].data?.map((r) => r[0]?.v)).toEqual(['a', 'b', 'z', undefined]);
     });
 
     test('the range runs from the first to the last row with a value in its first column, and sorts that', () => {
-        const ctx = bookContext(workbookOf({ cells: { A2: 'b', A3: 'a' } }));
+        const ctx = oldBookContext(workbookOf({ cells: { A2: 'b', A3: 'a' } }));
         ctx.sheets[0].data = [[null], [{ v: 'b' }], [{ v: 'a' }], [null]];
         const next = produce(ctx, (draft: Context) => sortRange(draft, { row: [0, 3], column: [0, 0] }, true));
         expect(next.sheets[0].data?.map((r) => r[0]?.v)).toEqual([undefined, 'a', 'b', undefined]);

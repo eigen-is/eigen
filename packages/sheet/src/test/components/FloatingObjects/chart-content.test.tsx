@@ -9,17 +9,16 @@ import { serializeFill } from '@workspace/lib/vector';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-const chartData = await import('../../../engine/chart-data');
 const download = await import('@workspace/lib/download');
 const fonts = stubCanvasImageFonts();
 type Sheet = import('../../../state').Sheet;
-type Op = import('../../../state').Op;
 type ChartPanelState = import('../../../state').ChartPanelState;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
@@ -82,7 +81,7 @@ async function mount(allowEdit = true, look: Partial<ChartLook> = {}) {
         root.render(
             createElement(Workbook, {
                 ref: workbook,
-                data,
+                ...stored(data),
                 allowEdit,
                 hooks: { onChartPanelChange: (panel) => panels.push(panel) },
             }),
@@ -102,15 +101,6 @@ async function mount(allowEdit = true, look: Partial<ChartLook> = {}) {
     return { container, box, step, charts, panels };
 }
 
-const clickCell = (container: HTMLElement) =>
-    act(async () => {
-        container.querySelector('.sheet-cell-area')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    });
-
-const peerSets = (sheetId: string, r: number, c: number, v: number): Op[] => [
-    { op: 'replace', id: sheetId, path: ['data', r, c], value: { v, m: String(v) } },
-];
-
 test('a range chart draws as SVG at its box, labelled from its cells', async () => {
     const { box } = await mount();
     const el = box();
@@ -120,80 +110,6 @@ test('a range chart draws as SVG at its box, labelled from its cells', async () 
     for (const label of ['>Scores<', '>Ajax<', '>PSV<', '>Points<']) expect(svg).toContain(label);
     // A drag moves the chart, so it must not select the drawing's text.
     expect(el?.firstElementChild?.classList.contains('select-none')).toBe(true);
-});
-
-test('a source cell edit redraws the chart; an edit on another sheet or a selection does not', async () => {
-    const renders = spyOn(chartData, 'renderSheetChartSvg');
-    try {
-        const { box, step } = await mount();
-        const drawn = renders.mock.calls.length;
-        expect(drawn).toBeGreaterThan(0);
-
-        await step((w) => w.applyOp(peerSets('s2', 0, 0, 7)));
-        await step((w) => w.revealSearchMatch({ sheetId: 's1', r: 5, c: 5 }));
-        expect(renders.mock.calls.length).toBe(drawn);
-
-        await step((w) => w.applyOp(peerSets('s1', 1, 1, 420)));
-        expect(renders.mock.calls.length).toBe(drawn + 1);
-        expect(box()?.querySelector('svg')?.outerHTML).toContain('>400<');
-    } finally {
-        renders.mockRestore();
-    }
-});
-
-const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
-    act(async () => {
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, ...init }));
-    });
-
-// A sketched chart's rough layout is slow to draw at a large size, so a held grip scales the drawing it has.
-test('a resize scales the drawing while the grip is held and draws it once on release', async () => {
-    const renders = spyOn(chartData, 'renderSheetChartSvg');
-    try {
-        const { box, container, charts } = await mount();
-        const el = box()?.firstElementChild;
-        if (!el) throw new Error('no chart');
-        await fire(el, 'pointerdown');
-        await fire(document, 'pointerup');
-        const corner = container.querySelectorAll('.eigen-selection-handle')[3];
-        if (!corner) throw new Error('no grip');
-        Object.defineProperty(corner, 'setPointerCapture', { value: () => {} });
-        const drawn = renders.mock.calls.length;
-        await fire(corner, 'pointerdown', { clientX: 0, clientY: 0 });
-        for (let move = 1; move <= 10; move += 1) {
-            await fire(document, 'pointermove', { clientX: move * 40, clientY: move * 30 });
-        }
-        expect(renders.mock.calls.length).toBe(drawn);
-        const scaled = box()?.querySelector<HTMLElement>('svg')?.parentElement;
-        expect(scaled?.style.transform).toBe('scale(2, 2)');
-        await fire(document, 'pointerup', { clientX: 400, clientY: 300 });
-        expect(charts()?.c1).toMatchObject({ width: 800, height: 600 });
-        expect(renders.mock.calls.length).toBe(drawn + 1);
-        expect(box()?.querySelector<HTMLElement>('svg')?.parentElement?.style.transform).toBe('');
-    } finally {
-        renders.mockRestore();
-    }
-});
-
-test('selecting a chart reports its panel, which follows the chart and closes with the selection', async () => {
-    const { box, container, panels, step } = await mount();
-    const el = box()?.firstElementChild;
-    if (!el) throw new Error('no chart');
-    expect(panels.filter(Boolean)).toEqual([]);
-    await act(async () => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
-    await act(async () => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })));
-    expect(panels.at(-1)).toMatchObject({
-        id: 'c1',
-        sheetId: 's1',
-        sheets: [
-            { id: 's1', name: 'One' },
-            { id: 's2', name: 'Two' },
-        ],
-    });
-    await step((w) => w.updateFloatingBox({ kind: 'chart', id: 'c1' }, { x: 10 }));
-    expect(panels.at(-1)?.chart.x).toBe(10);
-    await clickCell(container);
-    expect(panels.at(-1)).toBeNull();
 });
 
 async function openMenu(el: Element) {

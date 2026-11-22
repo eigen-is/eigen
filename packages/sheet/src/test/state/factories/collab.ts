@@ -4,15 +4,16 @@
 
 import { decodeSheetsSnapshot, encodeSheetsSnapshot } from '@workspace/lib/sheets';
 import { enablePatches, produce, produceWithPatches } from 'immer';
-import { generateAPIs } from '../../../components/Workbook/api';
 import { replaySheetsOps } from '../../../engine';
 import type { Context } from '../../../state/context';
+import { applyOpBatch } from '../../../state/modules/apply-ops';
 import { FormulaCache } from '../../../state/modules/formula-cache';
 import { pushEntry, recordEntry, redoEntry, stepNewestEntry, undoEntry } from '../../../state/modules/history';
-import { deriveView } from '../../../state/modules/sheet';
+import { dropStructuralEntries, shiftEntries } from '../../../state/modules/history-shift';
 import type { History, Op } from '../../../state/types';
 import type { PatchOptions } from '../../../state/utils/patch';
 import { filterPatch, patchToOp } from '../../../state/utils/patch';
+import { committed } from './context';
 
 enablePatches();
 
@@ -24,7 +25,7 @@ export function emitOps(base: Context, recipe: (ctx: Context) => void): Op[] {
 // One client's view after a concurrent round: apply your own edit locally, then take the
 // peer's ops. Both clients branch from the same base, which is what makes them disagree.
 export function clientAfterExchange(base: Context, mine: (ctx: Context) => void, theirs: Op[]): Context {
-    return receive(deriveView(base, produce(base, mine)), theirs);
+    return receive(committed(base, produce(base, mine)), theirs);
 }
 
 export function syncablePaths(base: Context, recipe: (ctx: Context) => void) {
@@ -35,7 +36,7 @@ export function syncablePaths(base: Context, recipe: (ctx: Context) => void) {
 // One edit as setContextWithProduce records it: the new state, its ops and its undo entry.
 export function author(base: Context, recipe: (ctx: Context) => void, options: PatchOptions = {}) {
     const [produced, patches, inverse] = produceWithPatches(base, recipe);
-    const next = deriveView(base, produced);
+    const next = committed(base, produced);
     const entry = recordEntry(base, next, filterPatch(patches), filterPatch(inverse), options);
     return {
         next,
@@ -46,25 +47,35 @@ export function author(base: Context, recipe: (ctx: Context) => void, options: P
     };
 }
 
-// A peer applies a batch through the Workbook's own applyOp, which drops a batch that fails to apply and shifts the
-// undo and redo stacks it is given.
+// A peer applies a batch as the old Workbook's applyOp did: a batch that fails to apply is dropped, a rename empties
+// both stacks, and any other batch ends the structural entries and shifts the rest.
 export function receive(ctx: Context, ops: Op[], history: Tab['history'] = { undoList: [], redoList: [] }): Context {
-    let next = ctx;
-    const setContext = (recipe: (draft: Context) => void) => {
-        next = deriveView(next, produce(next, recipe));
+    const applied = applyOpBatch(ctx, ops);
+    if (!applied) return ctx;
+    let undoList: History[] = [];
+    let redoList: History[] = [];
+    if (!ops.some(({ op }) => op === 'renameSheet')) {
+        undoList = dropStructuralEntries(history.undoList);
+        redoList = dropStructuralEntries(history.redoList);
+        for (const { move, sheets } of applied.moved) {
+            undoList = shiftEntries(undoList, move, sheets);
+            redoList = shiftEntries(redoList, move, sheets);
+        }
+    }
+    history.cutByPeer = {
+        undo: history.cutByPeer?.undo || undoList.length < history.undoList.length,
+        redo: history.cutByPeer?.redo || redoList.length < history.redoList.length,
     };
-    generateAPIs(
-        () => next,
-        setContext,
-        () => {},
-        () => {},
-        history,
-    ).applyOp(ops);
-    return next;
+    history.undoList = undoList;
+    history.redoList = redoList;
+    return committed(ctx, applied.ctx);
 }
 
 // One browser tab: its context and the undo and redo stacks Workbook keeps beside it.
-export type Tab = { ctx: Context; history: { undoList: History[]; redoList: History[] } };
+export type Tab = {
+    ctx: Context;
+    history: { undoList: History[]; redoList: History[]; cutByPeer?: { undo: boolean; redo: boolean } };
+};
 
 // Each tab builds its own formula graph, as each browser does.
 export const tab = (ctx: Context): Tab => ({

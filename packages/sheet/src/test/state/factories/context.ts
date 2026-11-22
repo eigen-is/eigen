@@ -4,7 +4,7 @@ import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
 import { defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
-import { deriveView } from '../../../state/modules/sheet';
+import { settleView } from '../../../state/view';
 
 // The formula graph the editor holds, built as the first recompute builds it.
 export function heldGraph(ctx: Context): FormulaGraph {
@@ -21,9 +21,19 @@ export function loaded<T extends Partial<Context>>(ctx: T): T {
     return ctx;
 }
 
+// What the old Workbook committed after a recipe: the old sheets a writer changed, read as a book again through the
+// bridge, with the view settled on it. The old writers' tests still run on it until those writers are deleted.
+export function committed(base: Context, next: Context): Context {
+    if (next.sheets === base.sheets && next.allowEdit === base.allowEdit) return next;
+    return produce(next, (draft: Context) => {
+        draft.book = bookOf(next.sheets);
+        settleView(draft, 'all');
+    });
+}
+
 // Runs an edit as the app runs it, in a recipe and its commit, and leaves the next state in ctx for the test to read.
 export function editInPlace(ctx: Context, recipe: (draft: Context) => void) {
-    const next = deriveView(ctx, produce(ctx, recipe));
+    const next = committed(ctx, produce(ctx, recipe));
     // A recipe that changes nothing hands back ctx itself, which immer has frozen.
     if (next !== ctx) Object.assign(ctx, next);
 }

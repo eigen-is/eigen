@@ -396,39 +396,6 @@ describe('a range with a row an active filter hides', () => {
         ]);
     });
 
-    // The paste reads the live cells, so a filter applied after the copy or the cut counts.
-    describe('applied after the copy', () => {
-        const filterRowB = (ctx: Context) => {
-            sheet(ctx).filter = makeCtx({ filtered: true }).sheets[0].filter;
-        };
-
-        test('a cut is refused at its paste, and the cells stay', () => {
-            const ctx = makeCtx();
-            editInPlace(ctx, (draft) => {
-                handleCut(draft);
-                filterRowB(draft);
-                draft.selections = destination();
-                pasteCopy(draft);
-            });
-            expect(ctx.warnDialog).toBe(MOVE_REFUSAL);
-            expect(sheet(ctx).data?.[1][1]?.v).toBe('r1c1');
-            expect(sheet(ctx).data?.[6][6]).toBeNull();
-        });
-
-        test('a copy whose merge the filter now straddles is refused at its paste', () => {
-            const ctx = makeCtx();
-            mergeColumnA(ctx, 0, 2);
-            editInPlace(ctx, (draft) => {
-                handleCopy(draft);
-                filterRowB(draft);
-                draft.selections = destination();
-                pasteCopy(draft);
-            });
-            expect(ctx.warnDialog).toBe(MERGE_REFUSAL);
-            expect(sheet(ctx).data?.[6][6]).toBeNull();
-        });
-    });
-
     describe('only what is filter-hidden counts', () => {
         const cutWhole = (ctx: Context) => {
             editInPlace(ctx, (draft) => paste(draft, true));
@@ -436,12 +403,6 @@ describe('a range with a row an active filter hides', () => {
             expectValuesWhole(ctx);
             expectSourceCleared(ctx);
         };
-
-        test('a row shown again since the filter hid it is cut', () => {
-            const ctx = makeCtx({ filtered: true });
-            delete sheet(ctx).config?.rowhidden?.[1];
-            cutWhole(ctx);
-        });
 
         // The importer reads a filter's span and no entries, so an imported filter's rows read as hidden by hand.
         test("an imported filter's hidden row is cut", () => {

@@ -2,9 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import type { SingleRange } from '@workspace/lib/sheets';
 import { bookOf } from '../../../engine/book/old-sheets';
 import type { Context } from '../../../index';
-import { updateContextWithSheetData } from '../../../state/context';
 import type { ConditionRuleType } from '../../../state/modules/condition-format';
-import { addConditionRule, conditionRuleError, getComputeMap } from '../../../state/modules/condition-format';
+import { addConditionRule, conditionalStyles, conditionRuleError } from '../../../state/modules/condition-format';
 import type { ConditionRulesProps } from '../../../state/types';
 import { workbookContextFactory } from '../factories/context';
 import { formatList, formatsOf } from '../factories/validations';
@@ -34,43 +33,25 @@ function ctxWithRules(): Context {
     return ctx;
 }
 
-describe('state/condition-format — getComputeMap', () => {
-    it('keeps a sheet computed across a visit to another sheet of the same book', () => {
-        // One cache slot made every A→B→A tab switch a guaranteed miss. On a sheet carrying formula rules that
-        // recompute costs seconds, which is what made reopening a tab as slow as opening it the first time.
-        const ctx = ctxWithRules();
-        const first = getComputeMap(ctx);
-        ctx.currentSheetId = 'id_2';
-        expect(getComputeMap(ctx)).not.toBe(first);
-        ctx.currentSheetId = 'id_1';
-        expect(getComputeMap(ctx)).toBe(first);
-    });
+// The cells of the sheet's top-left corner that a rule styles.
+const styled = (ctx: Context) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 10]])).sort();
 
-    it('computes again for a new book, even of the same sheets', () => {
-        const ctx = ctxWithRules();
-        const first = getComputeMap(ctx);
-        commit(ctx);
-        const second = getComputeMap(ctx);
-        expect(second).not.toBe(first);
-        expect(second).toEqual(first);
-        expect(getComputeMap(ctx)).toBe(second);
-    });
-
+describe('state/condition-format — conditionalStyles', () => {
     it("reads the book's values and rules, so a sheet written since paints once the book is rebuilt", () => {
         const ctx = ctxWithRules();
         ctx.sheets[0].data = numberRows([[0, 5, 6]]);
         ctx.sheets[1].conditionalFormats = {};
-        expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['0_0', '0_1']);
+        expect(styled(ctx)).toEqual(['0_0', '0_1']);
         commit(ctx);
-        expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['0_1', '0_2']);
+        expect(styled(ctx)).toEqual(['0_1', '0_2']);
         ctx.currentSheetId = 'id_2';
-        expect(getComputeMap(ctx)).toEqual({});
+        expect(styled(ctx)).toEqual([]);
     });
 
-    it('is null for a sheet the book does not hold', () => {
+    it('styles nothing on a sheet the book does not hold', () => {
         const ctx = ctxWithRules();
         ctx.currentSheetId = 'gone';
-        expect(getComputeMap(ctx)).toBeNull();
+        expect(styled(ctx)).toEqual([]);
     });
 });
 
@@ -111,8 +92,7 @@ function painted(formula: string, ranges: SingleRange[]): string[] {
         },
     ]);
     commit(ctx);
-    updateContextWithSheetData(ctx, ctx.sheets[0].data);
-    return Object.keys(getComputeMap(ctx) ?? {}).sort();
+    return styled(ctx);
 }
 
 describe('state/condition-format — formula rules resolve relative refs per cell', () => {
@@ -269,14 +249,14 @@ describe('state/condition-format — addConditionRule', () => {
         ]);
         addConditionRule(ctx, ruleDraft('greaterThan', { rulesValue: '=$A$1' }));
         commit(ctx);
-        expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['1_2', '2_1']);
+        expect(styled(ctx)).toEqual(['1_2', '2_1']);
         ctx.sheets[0].data = numberRows([
             [3, 0, 0],
             [0, 4, 6],
             [0, 8, 2],
         ]);
         commit(ctx);
-        expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['1_1', '1_2', '2_1']);
+        expect(styled(ctx)).toEqual(['1_1', '1_2', '2_1']);
     });
 
     it('takes text that looks like a cell, such as FY2024, as text', () => {
@@ -347,6 +327,6 @@ describe('state/condition-format — addConditionRule', () => {
         addConditionRule(ctx, ruleDraft('greaterThan', { rulesValue: '=Data!$A$1' }));
         expect(savedValues(ctx)).toEqual([['=B2>Data!$A$1']]);
         commit(ctx);
-        expect(Object.keys(getComputeMap(ctx) ?? {}).sort()).toEqual(['1_2', '2_1']);
+        expect(styled(ctx)).toEqual(['1_2', '2_1']);
     });
 });

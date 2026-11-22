@@ -1,21 +1,22 @@
-// Conditional formats in the editor: the check and the write of the rule the dialog builds for the selection, the
-// per-cell format map the painter reads (getComputeMap, checkCF) from the context's book, and the color-scale and
+// Conditional formats in the editor: the styles the rules give the cells of a rectangle, which a paint asks for over
+// what it paints, the check and the write of the rule the dialog builds for the selection, and the color-scale and
 // data-bar presets. A sheet keeps its rules by id, so every write here adds or deletes one rule under its own id. The
 // evaluation itself lives in the engine, which the server export shares.
 
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, ConditionalFormatRule } from '@workspace/lib/sheets';
 import { MAX_CONDITIONAL_FORMATS, nextRuleOrder } from '@workspace/lib/sheets';
-import { isNil } from 'es-toolkit/compat';
+import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
+import { intersect } from '@workspace/lib/sheets/rect';
 import { toA1 } from '../../engine/a1-notation';
-import type { Book } from '../../engine/book/handle';
+import type { Book, Literal } from '../../engine/book/handle';
 import { oldId } from '../../engine/book/old-sheets';
-import { createArrayResolver } from '../../engine/cell-resolver';
-import type { CellFormatStyle, ComputeMap } from '../../engine/conditional-format';
-import { createCfFormulaEvaluator, evaluateConditionalFormat } from '../../engine/conditional-format';
+import type { CellFormatStyle, ComputeMap, RangeStyler } from '../../engine/conditional-format';
+import { rangeStylers, styleRange } from '../../engine/conditional-format';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { ConditionRulesProps } from '../types';
+import type { Changed } from '../view';
 import { getRangeByTxt } from './cell';
 import { isRealNum } from './validation';
 
@@ -135,33 +136,57 @@ function isCellReference(value: string): boolean {
     return value.startsWith('=');
 }
 
-// The computed map per sheet of a book, so neither a canvas paint nor a switch between two sheets evaluates every rule
-// again. The context holds a new book whenever its sheets change, so an entry is fresh while its book is current.
-const computed = new WeakMap<Book, Map<string, ComputeMap>>();
+// What each rule counted over its ranges, such as the largest number or the values that repeat, kept from version
+// to version of the book: a rule keeps its record while nobody changes it, and forgetRuleCounts drops the counts of a
+// rule when a version changed a cell in its ranges.
+const counts = new WeakMap<Readonly<ConditionalFormatRecord>, readonly (RangeStyler | null)[]>();
+// Each formula rule compiled once. An ask stays true through every edit, so it is kept as long as the rule is.
+const asks = new WeakMap<Readonly<ConditionalFormatRecord>, (row: number, column: number) => Literal | null>();
 
-export function getComputeMap(ctx: Context): ComputeMap | null {
+// The time the formula rules of one paint may take. A rule past it styles no more cells on that paint, so a rule
+// forged to be slow costs a frame its budget and nothing else waits for it.
+const ASK_BUDGET_MS = 8;
+
+// The styles the current sheet's rules give the cells of `rects`, on each cell the rules applied first to last.
+export function conditionalStyles(ctx: Context, rects: readonly Rect[]): ComputeMap {
+    const map: ComputeMap = {};
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return null;
-    const maps = computed.get(ctx.book) ?? new Map<string, ComputeMap>();
-    computed.set(ctx.book, maps);
-    const cached = maps.get(sheet.id);
-    if (cached) return cached;
+    if (!sheet) return map;
+    let deadline = 0;
+    for (const rect of rects) {
+        for (const { rule } of sheet.rulesIn('conditionalFormat', rect)) {
+            const stylers = counts.get(rule) ?? rangeStylers(sheet, rule);
+            counts.set(rule, stylers);
+            const evaluate = (formula: string, anchorRow: number, anchorColumn: number, r: number, c: number) => {
+                deadline ||= performance.now() + ASK_BUDGET_MS;
+                if (performance.now() > deadline) return false;
+                const ask = asks.get(rule) ?? sheet.ask(formula, anchorRow, anchorColumn);
+                asks.set(rule, ask);
+                return ask(r, c);
+            };
+            for (const [at, styler] of stylers.entries()) {
+                const part = intersect(rule.ranges[at], rect);
+                if (styler && part) styleRange(map, sheet, styler, part, evaluate);
+            }
+        }
+    }
+    return map;
+}
 
-    // A paint reads a frozen context, so formula rules evaluate through the old engine directly, as the HTML export
-    // does, over the grid the view lays out.
-    const computeMap = evaluateConditionalFormat(sheet, {
-        evaluate: createCfFormulaEvaluator(ctx.formulaCache.engine, createArrayResolver(ctx.sheets), sheet.id),
-        within: [0, 0, ctx.visibledatarow.length - 1, ctx.visibledatacolumn.length - 1],
-    });
-    maps.set(sheet.id, computeMap);
-    return computeMap;
+export function forgetRuleCounts(book: Book, changed: Changed): void {
+    if (changed === 'all') {
+        for (const sheet of book.sheets()) {
+            for (const rule of sheet.records('conditionalFormat').values()) counts.delete(rule);
+        }
+        return;
+    }
+    for (const [id, rect] of changed) {
+        for (const { rule } of book.sheet(id)?.rulesIn('conditionalFormat', rect) ?? []) counts.delete(rule);
+    }
 }
 
 export function checkCF(r: number, c: number, computeMap: ComputeMap | null): CellFormatStyle | null {
-    if (!isNil(computeMap) && `${r}_${c}` in computeMap) {
-        return computeMap[`${r}_${c}`];
-    }
-    return null;
+    return computeMap?.[`${r}_${c}`] ?? null;
 }
 
 // The color scales and data bars the Format menu offers, by its preset keys, in the Eigen colors closest to Excel's

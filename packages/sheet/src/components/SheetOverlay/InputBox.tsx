@@ -45,7 +45,6 @@ export const InputBox: React.FC = () => {
     const { pickerOpen } = useDialog();
     const inputRef = useRef<HTMLDivElement>(null);
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
-    const [isOnHiddenRowCol, setIsOnHiddenRowCol] = useState<boolean>(false);
     // The editor opens on the last selected range, so its box and style follow that one.
     const selection = context.selections?.at(-1);
     const focusRow = selection?.row_focus;
@@ -69,11 +68,6 @@ export const InputBox: React.FC = () => {
             forgetEditorSelection(input);
         }
     }, [context.editingCellPosition]);
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only re-checks hidden-row/col status when selection changes
-    useEffect(() => {
-        setIsOnHiddenRowCol(isSelectionOnHiddenRowCol(context));
-    }, [context.selections]);
 
     // The selection is kept for a toolbar control that takes the focus, such as the size box.
     useEffect(() => {
@@ -232,7 +226,7 @@ export const InputBox: React.FC = () => {
                     onPaste={onPaste}
                     onFocus={() => setInputFocused(true)}
                     onBlur={() => setInputFocused(false)}
-                    allowEdit={!isOnHiddenRowCol}
+                    allowEdit={!isSelectionOnHiddenRowCol(context)}
                 />
             </div>
             <FormulaSearch

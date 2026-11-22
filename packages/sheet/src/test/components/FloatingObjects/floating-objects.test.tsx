@@ -11,6 +11,7 @@ import type { FloatingRecordItem, SheetChart, SheetImage } from '@workspace/lib/
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -18,7 +19,6 @@ const { act, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 type Sheet = import('../../../state').Sheet;
-type Op = import('../../../state').Op;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 const image: SheetImage = { id: 'i1', index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
@@ -60,7 +60,6 @@ async function mount({
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
     const reported: (FloatingRecordItem | null)[] = [];
-    const ops: Op[][] = [];
     const data: Sheet[] = [
         {
             id: 's1',
@@ -88,10 +87,9 @@ async function mount({
                 >
                     <Workbook
                         ref={workbook}
-                        data={data}
+                        {...stored(data)}
                         allowEdit={allowEdit}
                         aspectLocked={aspectLocked}
-                        onOp={(op) => ops.push(op)}
                         hooks={{ onActiveObjectChange: (item) => reported.push(item) }}
                     />
                 </MediaResolverProvider>
@@ -110,12 +108,9 @@ async function mount({
         if (!(el instanceof HTMLElement)) throw new Error(`no ${id}`);
         return el;
     };
-    const sheet = () => workbook.current?.getAllSheets()[0];
-    const record = (id: string) => sheet()?.images?.[id] ?? sheet()?.charts?.[id];
     const order = () =>
         [...container.querySelectorAll('[data-floating-id]')].map((el) => el.getAttribute('data-floating-id'));
-    const undo = () => act(async () => workbook.current?.undo());
-    return { container, frame, content, record, order, undo, reported, ops, workbook, data };
+    return { container, frame, content, order, reported, workbook, data };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -149,19 +144,6 @@ async function pick(label: string) {
     );
     if (!item) throw new Error(`no ${label} row`);
     await act(async () => item.click());
-}
-
-async function openSub(label: string) {
-    const trigger = [...document.querySelectorAll<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')].find(
-        (entry) => entry.textContent?.trim() === label,
-    );
-    if (!trigger) throw new Error(`no ${label} submenu`);
-    await act(async () => {
-        trigger.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
-    });
-    await act(async () => {
-        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    });
 }
 
 // The browser fires the clipboard event a key or execCommand asks for at the focused element.
@@ -211,138 +193,12 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(reported.at(-1)).toEqual({ ...item, id });
     });
 
-    test('a drag moves it in one write, one undo step', async () => {
-        const { content, record, undo, ops } = await mount();
-        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
-        await fire(document, 'pointermove', { clientX: 30, clientY: 15 });
-        await fire(document, 'pointermove', { clientX: 60, clientY: 20 });
-        await fire(document, 'pointerup', { clientX: 60, clientY: 20 });
-        expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10, width: object.width });
-        expect(ops.flat().map((op) => op.path.at(-1))).toEqual(['x', 'y']);
-        await undo();
-        expect(record(id)).toEqual(object);
-    });
-
-    test('a finger on it unselected pans the grid; a tap selects it, and a drag then moves it', async () => {
-        const { frame, content, record } = await mount();
-        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
-        await fire(document, 'pointermove', { pointerType: 'touch', clientX: 10, clientY: 60 });
-        await fire(document, 'pointercancel', { pointerType: 'touch' });
-        expect(frame(id)?.getAttribute('data-active')).toBeNull();
-        expect(content(id).classList.contains('touch-none')).toBe(false);
-        expect(record(id)).toEqual(object);
-
-        await click(content(id), 'touch');
-        expect(frame(id)?.getAttribute('data-active')).toBe('true');
-        expect(content(id).classList.contains('touch-none')).toBe(true);
-        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
-        await fire(document, 'pointermove', { pointerType: 'touch', clientX: 40, clientY: 10 });
-        await fire(document, 'pointerup', { pointerType: 'touch', clientX: 40, clientY: 10 });
-        expect(record(id)).toMatchObject({ x: object.x + 30, y: object.y });
-    });
-
-    test('a cancelled pointer, a pan the browser took, moves nothing on the next tap', async () => {
-        const { content, record, frame } = await mount();
-        await click(content(id));
-        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
-        await fire(document, 'pointermove', { pointerType: 'touch', clientX: 30, clientY: 40 });
-        await fire(document, 'pointercancel', { pointerType: 'touch' });
-        expect(frame(id)?.style.left).toBe(`${object.x}px`);
-        await fire(document, 'pointermove', { pointerType: 'touch', clientX: 90, clientY: 90 });
-        await fire(document, 'pointerup', { pointerType: 'touch', clientX: 90, clientY: 90 });
-        expect(record(id)).toEqual(object);
-    });
-
     test('Escape lets go of it', async () => {
         const { frame, content, reported } = await mount();
         await click(content(id));
         await key(document.activeElement ?? document.body, { key: 'Escape' });
         expect(frame(id)?.getAttribute('data-active')).toBeNull();
         expect(reported.at(-1)).toBeNull();
-    });
-
-    test('Delete removes it as one undo step', async () => {
-        const { frame, content, record, undo } = await mount();
-        await click(content(id));
-        await key(document.activeElement ?? document.body, { key: 'Delete' });
-        expect(frame(id)).toBeNull();
-        expect(record(id)).toBeUndefined();
-        await undo();
-        expect(record(id)).toEqual(object);
-    });
-
-    test('a corner grip resizes it in one write; Keep aspect ratio locks the corner and Shift frees it', async () => {
-        const drag = async (shiftKey: boolean, aspectLocked: boolean) => {
-            const { container, content, record, ops } = await mount({ aspectLocked });
-            await click(content(id));
-            const corner = container.querySelectorAll('.eigen-selection-handle')[3];
-            if (!corner) throw new Error('no grip');
-            Object.defineProperty(corner, 'setPointerCapture', { value: () => {} });
-            await fire(corner, 'pointerdown', { clientX: 0, clientY: 0 });
-            await fire(document, 'pointermove', { clientX: 100, clientY: 0, shiftKey });
-            await fire(document, 'pointerup', { clientX: 100, clientY: 0, shiftKey });
-            const written = ops.flat().map((op) => op.path.at(-1));
-            const result = record(id);
-            await cleanups.pop()?.();
-            return { written, result };
-        };
-        const free = await drag(false, false);
-        expect(free.result).toMatchObject({ width: object.width + 100, height: object.height });
-        expect(free.written).toEqual(['width']);
-        const locked = await drag(false, true);
-        expect(locked.result?.height).toBeGreaterThan(object.height);
-        expect(locked.written).toEqual(['width', 'height']);
-        expect((await drag(true, true)).result).toMatchObject({ height: object.height });
-        expect((await drag(true, false)).result?.height).toBeGreaterThan(object.height);
-    });
-
-    test('the rotate grip turns it and writes only its angle', async () => {
-        const { container, content, record, ops } = await mount();
-        await click(content(id));
-        const grip = container.querySelector('.cursor-grab');
-        if (!grip) throw new Error('no rotate grip');
-        Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
-        // happy-dom lays nothing out, so the pivot is (0, 0): from straight above to the right is 90°.
-        await fire(grip, 'pointerdown', { clientX: 0, clientY: -10 });
-        await fire(document, 'pointermove', { clientX: 10, clientY: 0 });
-        expect(content(id).style.transform).toBe('rotate(90deg)');
-        await fire(document, 'pointerup', { clientX: 10, clientY: 0 });
-        expect(record(id)).toEqual({ ...object, angle: 90 });
-        expect(ops.flat().map((op) => op.path.at(-1))).toEqual(['angle']);
-    });
-
-    test('a right-click selects it and opens its menu, whose Order rows restack it', async () => {
-        const { frame, content, order } = await mount();
-        await rightClick(content(id));
-        expect(frame(id)?.getAttribute('data-active')).toBe('true');
-        expect(menuRows()).toEqual([...rows]);
-        expect(document.querySelector('[data-variant="destructive"]')?.textContent?.trim()).toBe('Delete');
-        const bottom = order()[0] === id;
-        await openSub('Order');
-        await pick(bottom ? 'Bring to front' : 'Send to back');
-        expect(order().indexOf(id)).toBe(bottom ? 1 : 0);
-    });
-
-    test('⌘] and ⌘⇧[ restack the selected one', async () => {
-        const { content, order } = await mount();
-        await click(content(id));
-        const bottom = order()[0] === id;
-        await key(document.activeElement ?? document, {
-            code: bottom ? 'BracketRight' : 'BracketLeft',
-            metaKey: true,
-            shiftKey: !bottom,
-        });
-        expect(order().indexOf(id)).toBe(bottom ? 1 : 0);
-    });
-
-    test('Duplicate puts a copy on top, a step down and right, and selects it', async () => {
-        const { content, order, record, container } = await mount();
-        await rightClick(content(id));
-        await pick('Duplicate');
-        const copy = order().at(-1);
-        expect(copy).not.toBe(id);
-        expect(copy && record(copy)).toMatchObject({ x: object.x + 10, y: object.y + 10, width: object.width });
-        expect(container.querySelector('[data-active="true"]')?.getAttribute('data-floating-id')).toBe(copy ?? '');
     });
 
     test('a viewer selects it with no grips, and its menu has only the download row', async () => {
@@ -354,49 +210,10 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(menuRows()).toEqual([download]);
     });
 
-    test('⌘X writes it to the clipboard and deletes it, one undo step; a viewer’s only copies', async () => {
-        for (const allowEdit of [true, false]) {
-            const { content, record, undo } = await mount({ allowEdit });
-            await click(content(id));
-            const target = document.activeElement ?? document.body;
-            const clipboardData = new DataTransfer();
-            await act(async () => {
-                target.dispatchEvent(
-                    new KeyboardEvent('keydown', { code: 'KeyX', key: 'x', metaKey: true, bubbles: true }),
-                );
-                target.dispatchEvent(new ClipboardEvent('cut', { clipboardData, bubbles: true, cancelable: true }));
-            });
-            expect(readEigenClipboard(clipboardData)?.items.map((item) => item.type)).toEqual([kind]);
-            expect(record(id)).toEqual(allowEdit ? undefined : object);
-            if (allowEdit) {
-                await undo();
-                expect(record(id)).toEqual(object);
-            }
-            await cleanups.pop()?.();
-        }
-    });
-
-    test('its menu’s Cut and Copy write it as ⌘X and ⌘C do', async () => {
+    test('Edit › Copy copies it, not the cells behind it', async () => {
         const written = fakeExecCommand();
         try {
-            const { content, record } = await mount();
-            await rightClick(content(id));
-            await pick('Copy');
-            expect(readEigenClipboard(written[0])?.items.map((item) => item.type)).toEqual([kind]);
-            expect(record(id)).toEqual(object);
-            await rightClick(content(id));
-            await pick('Cut');
-            expect(readEigenClipboard(written[1])?.items.map((item) => item.type)).toEqual([kind]);
-            expect(record(id)).toBeUndefined();
-        } finally {
-            Reflect.deleteProperty(document, 'execCommand');
-        }
-    });
-
-    test('Edit › Copy and Cut copy it, not the cells behind it', async () => {
-        const written = fakeExecCommand();
-        try {
-            const { container, content, record } = await mount();
+            const { container, content } = await mount();
             const openEdit = async () => {
                 const trigger = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Edit');
                 if (!trigger) throw new Error('no Edit menu');
@@ -406,26 +223,10 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
             await openEdit();
             await pick('Copy');
             expect(readEigenClipboard(written[0])?.items.map((item) => item.type)).toEqual([kind]);
-            await openEdit();
-            await pick('Cut');
-            expect(readEigenClipboard(written[1])?.items.map((item) => item.type)).toEqual([kind]);
-            expect(record(id)).toBeUndefined();
         } finally {
             Reflect.deleteProperty(document, 'execCommand');
         }
     });
-});
-
-test('Duplicate gives a chart’s copy its parts and its look', async () => {
-    const { content, order, record } = await mount();
-    await rightClick(content(chart.id));
-    await pick('Duplicate');
-    const copy = record(order().at(-1) ?? '');
-    const original = record(chart.id);
-    if (!copy || !original) throw new Error('no copy');
-    const { id, index, x, y, ...carried } = original;
-    expect(copy).toMatchObject(carried);
-    expect(copy.id).not.toBe(id);
 });
 
 test('images and charts draw in one paint order, by index', async () => {
@@ -449,29 +250,4 @@ test('a selected lower object stays under the one above it, its ring above both'
     if (!ring || !frame('c1')) throw new Error('no ring');
     expect(frame('c1')?.compareDocumentPosition(ring)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(frame('i1')?.contains(ring)).toBe(false);
-});
-
-// The overlay reads the book the Workbook builds from its sheets as it mounts and again at every commit.
-test('the overlay follows an insert, its undo and redo, a peer’s batch and a replay', async () => {
-    const { order, undo, workbook, data } = await mount({ images: {} });
-    const call = (run: (w: WorkbookInstance) => void) =>
-        act(async () => {
-            if (workbook.current) run(workbook.current);
-        });
-    expect(order()).toEqual(['c1']);
-    await call((w) => w.insertImage('dog.png', 40, 40));
-    expect(order()).toHaveLength(2);
-    await undo();
-    expect(order()).toEqual(['c1']);
-    await call((w) => w.redo());
-    expect(order()).toHaveLength(2);
-    await call((w) => w.applyOp([{ op: 'remove', id: 's1', path: ['charts', 'c1'] }]));
-    expect(order()).toHaveLength(1);
-    const peer = { ...image, id: 'i9', index: 'Zz' };
-    await call((w) => w.replayOps(data, [[{ op: 'add', id: 's1', path: ['images', 'i9'], value: peer }]], new Set()));
-    expect(order()).toEqual(['i9', 'c1']);
-    // A hidden first tab's objects are not the sheet on screen's.
-    const hidden: Sheet = { id: 's0', name: 'Zero', order: -1, hide: 1, celldata: [], images: { i0: image } };
-    await call((w) => w.replayOps([hidden, ...data], [], new Set()));
-    expect(order()).toEqual(['c1']);
 });

@@ -58,15 +58,13 @@ const lifecycle = {
     },
 };
 const sheet = {
-    initialData: [{ id: 's1', name: 'One', order: 0 }],
-    loadFailed: false,
+    stored: { snapshot: undefined, batches: [] },
     synced: true,
     offline: false,
     loaded: true,
     storageUnavailable: false,
     storageGone: false,
     unsyncedEdits: false,
-    handleOp: () => {},
     docRef: { current: null },
     provider: null,
 };

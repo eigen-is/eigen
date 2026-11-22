@@ -1,0 +1,360 @@
+// settleView, which runs for every version of the book with what that version changed. A load lays the first shown
+// sheet out from the lines the book holds; a version that names its changed cells drops the rule counts and chart
+// drawings that read them and keeps every other, so a top-N rule over a column counts once, not once a keystroke.
+
+import { describe, expect, spyOn, test } from 'bun:test';
+import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Op, Rect } from '@workspace/lib/sheets/ops';
+import { applyOps } from '../../engine/book/apply-ops';
+import { cellsOf } from '../../engine/book/handle';
+import type { Workbook } from '../../engine/book/workbook';
+import type { Context } from '../../state/context';
+import { sheetChartSvg } from '../../state/modules/chart';
+import { conditionalStyles } from '../../state/modules/condition-format';
+import type { Changed } from '../../state/view';
+import { changeSheet, firstVisibleSheetId, settleView } from '../../state/view';
+import type { SheetSpec } from '../book';
+import { workbookOf } from '../book';
+import { bookContext } from './factories/book-context';
+
+// A rule that styles the largest value of its ranges, unless `part` says another.
+const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): ConditionalFormatRecord => ({
+    type: 'default',
+    order: 'a0',
+    format: { textColor: null, cellColor: '#ff0000' },
+    conditionName: 'top10',
+    conditionValue: ['1'],
+    ranges,
+    ...part,
+});
+
+// A second version of the book, made by hand: the ops land, the values settle, and the view is told what changed.
+function version(ctx: Context, workbook: Workbook, ops: Op[], changed: Changed) {
+    applyOps(workbook, ops);
+    while (workbook.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    ctx.book = cellsOf(workbook);
+    settleView(ctx, changed);
+}
+
+const typed = (row: number, column: number, v: number, sheet = 's1'): Op => ({
+    kind: 'input',
+    sheet,
+    cells: [[row, column, { v }]],
+});
+const styled = (ctx: Context) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 5]])).sort();
+
+describe('the layout of a load', () => {
+    const laidOut = (spec: SheetSpec) => bookContext(workbookOf(spec));
+
+    test('a sheet shows the default grid, each line its default size', () => {
+        const ctx = laidOut({});
+        expect(ctx.visibledatarow).toHaveLength(100);
+        expect(ctx.visibledatacolumn).toHaveLength(26);
+        expect(ctx.visibledatarow.slice(0, 3)).toEqual([
+            ctx.defaultrowlen,
+            2 * ctx.defaultrowlen,
+            3 * ctx.defaultrowlen,
+        ]);
+        expect(ctx.rh_height).toBe(100 * ctx.defaultrowlen + 80);
+        expect(ctx.ch_width).toBe(26 * ctx.defaultcollen + 120);
+        expect(ctx.showGridLines).toBe(true);
+    });
+
+    test("a line takes its stored size, a hidden one none, and the sheet's own defaults fill the rest", () => {
+        const ctx = laidOut({
+            fields: { defaultRowHeight: 30, defaultColWidth: 50, grid: 0 },
+            rows: [
+                [[1, 2], { size: 10 }],
+                [[4, 4], { hidden: 1, size: 99 }],
+            ],
+            columns: [[[0, 0], { size: 7 }]],
+        });
+        expect(ctx.visibledatarow.slice(0, 6)).toEqual([30, 40, 50, 80, 80, 110]);
+        expect(ctx.visibledatacolumn.slice(0, 2)).toEqual([7, 57]);
+        expect(ctx.showGridLines).toBe(false);
+    });
+
+    test('a row the filter leaves out takes no room', () => {
+        const ctx = laidOut({
+            records: {
+                filter: { f: { rect: [0, 0, 5, 1] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[2, 3]] } },
+            },
+        });
+        const size = ctx.defaultrowlen;
+        expect(ctx.visibledatarow.slice(0, 5)).toEqual([size, 2 * size, 2 * size, 2 * size, 3 * size]);
+    });
+
+    test('the grid reaches the last used cell, the last line with a key and the last merge', () => {
+        expect(laidOut({ cells: { AD150: 1 } }).visibledatarow).toHaveLength(150);
+        expect(laidOut({ cells: { AD150: 1 } }).visibledatacolumn).toHaveLength(30);
+        expect(laidOut({ looks: [['A1:A200', { bl: 1 }]] }).visibledatarow).toHaveLength(200);
+        expect(laidOut({ rows: [[[300, 301], { size: 9 }]] }).visibledatarow).toHaveLength(302);
+        expect(laidOut({ merges: ['A400:AZ401'] }).visibledatarow).toHaveLength(401);
+        expect(laidOut({ merges: ['A400:AZ401'] }).visibledatacolumn).toHaveLength(52);
+    });
+
+    test('lines hidden to the end of the grid count up to their first', () => {
+        const ctx = laidOut({
+            rows: [[[120, 1_048_575], { hidden: 1 }]],
+            columns: [[[40, 16_383], { hidden: 1 }]],
+        });
+        expect(ctx.visibledatarow).toHaveLength(121);
+        expect(ctx.visibledatacolumn).toHaveLength(41);
+        expect(ctx.visibledatarow[120]).toBe(ctx.visibledatarow[119]);
+    });
+
+    test('the selection opens on A1, its box on the merge under it', () => {
+        const ctx = laidOut({ merges: ['A1:B2'] });
+        expect(ctx.selections).toHaveLength(1);
+        expect(ctx.selections?.[0]).toMatchObject({
+            row: [0, 0],
+            column: [0, 0],
+            left: 0,
+            top: -1,
+            width: 2 * ctx.defaultcollen - 1,
+            height: 2 * ctx.defaultrowlen,
+        });
+    });
+});
+
+describe('the sheet on screen', () => {
+    const three = () =>
+        bookContext(
+            workbookOf({ id: 'a', fields: { hide: 1 } }, { id: 'b', rows: [[[0, 0], { size: 50 }]] }, { id: 'c' }),
+        );
+
+    test('a load opens the first sheet that is shown', () => {
+        const ctx = three();
+        ctx.currentSheetId = '';
+        settleView(ctx, 'all');
+        expect(ctx.currentSheetId).toBe('b');
+        expect(ctx.visibledatarow[0]).toBe(50);
+        expect(firstVisibleSheetId(ctx)).toBe('b');
+        expect(firstVisibleSheetId(ctx, 'b')).toBe('c');
+        expect(firstVisibleSheetId(ctx, 'c')).toBe('b');
+    });
+
+    test('a switch lays the new sheet out, keeps what the tab had on the old one, and closes the editor', () => {
+        const ctx = three();
+        ctx.currentSheetId = 'b';
+        settleView(ctx, 'all');
+        ctx.scrollTop = 120;
+        ctx.selections = [{ row: [3, 3], column: [1, 1] }];
+        ctx.editingCellPosition = [3, 1];
+        const before = ctx.sheetViewRecord;
+        changeSheet(ctx, 'c');
+        expect(ctx.currentSheetId).toBe('c');
+        expect(ctx.visibledatarow[0]).toBe(ctx.defaultrowlen);
+        expect(ctx.editingCellPosition).toEqual([]);
+        expect(ctx.scrollRequest).toEqual({ left: 0, top: 0 });
+        expect(ctx.selections?.[0]).toMatchObject({ row: [0, 0], column: [0, 0] });
+        expect(ctx.sheetViewRecord).not.toBe(before);
+        changeSheet(ctx, 'b');
+        expect(ctx.scrollRequest).toEqual({ left: 0, top: 120 });
+        expect(ctx.selections?.[0]).toMatchObject({ row: [3, 3], column: [1, 1] });
+    });
+
+    test('a hidden sheet, a missing one and the current one are no switch', () => {
+        const ctx = three();
+        ctx.currentSheetId = 'b';
+        settleView(ctx, 'all');
+        const { sheetViewRecord } = ctx;
+        for (const id of ['a', 'nope', 'b']) changeSheet(ctx, id);
+        expect(ctx.currentSheetId).toBe('b');
+        expect(ctx.sheetViewRecord).toBe(sheetViewRecord);
+    });
+
+    test('a version that names cells leaves the sheet and its layout alone', () => {
+        const ctx = three();
+        ctx.currentSheetId = 'b';
+        settleView(ctx, 'all');
+        const { visibledatarow, selections } = ctx;
+        settleView(ctx, [['b', [0, 0, 5, 5]]]);
+        expect(ctx.visibledatarow).toBe(visibledatarow);
+        expect(ctx.selections).toBe(selections);
+    });
+});
+
+describe('what a rule counted is kept until a version changes a cell it reads', () => {
+    const book = () =>
+        workbookOf(
+            {
+                cells: { A1: 5, A2: 9, A3: 1, C1: 1, C2: 1, C3: 2 },
+                records: {
+                    conditionalFormat: {
+                        top: rule([[0, 0, 9, 0]]),
+                        twice: rule([[0, 2, 9, 2]], {
+                            order: 'a1',
+                            conditionName: 'duplicateValue',
+                            conditionValue: ['0'],
+                        }),
+                    },
+                },
+            },
+            { cells: { A1: 1 } },
+        );
+
+    test('a load styles the largest value and the repeated ones', () => {
+        expect(styled(bookContext(book()))).toEqual(['0_2', '1_0', '1_2']);
+    });
+
+    test('a version that met the range counts again', () => {
+        const workbook = book();
+        const ctx = bookContext(workbook);
+        styled(ctx);
+        version(ctx, workbook, [typed(2, 0, 20)], [['s1', [2, 0, 2, 0]]]);
+        expect(styled(ctx)).toEqual(['0_2', '1_2', '2_0']);
+    });
+
+    test('a version elsewhere on the sheet, or on another sheet, keeps the count', () => {
+        const workbook = book();
+        const ctx = bookContext(workbook);
+        styled(ctx);
+        // The cell changed without the view being told so, which shows the count was kept and not made again.
+        version(
+            ctx,
+            workbook,
+            [typed(2, 0, 20)],
+            [
+                ['s1', [2, 1, 2, 1]],
+                ['s2', [0, 0, 9, 9]],
+            ],
+        );
+        expect(styled(ctx)).toEqual(['0_2', '1_0', '1_2']);
+        version(ctx, workbook, [], 'all');
+        expect(styled(ctx)).toEqual(['0_2', '1_2', '2_0']);
+    });
+
+    test('a version that met one rule leaves the other its count', () => {
+        const workbook = book();
+        const ctx = bookContext(workbook);
+        styled(ctx);
+        version(ctx, workbook, [typed(2, 0, 20), typed(2, 2, 7)], [['s1', [0, 0, 9, 0]]]);
+        expect(styled(ctx)).toEqual(['0_2', '1_2', '2_0']);
+        version(ctx, workbook, [], [['s1', [2, 2, 2, 2]]]);
+        expect(styled(ctx)).toEqual(['0_2', '1_2', '2_0']);
+        version(ctx, workbook, [typed(2, 2, 1)], [['s1', [2, 2, 2, 2]]]);
+        expect(styled(ctx)).toEqual(['0_2', '1_2', '2_0', '2_2']);
+    });
+});
+
+describe('a formula rule is asked at every painted cell, within the budget of a paint', () => {
+    const book = () =>
+        workbookOf({
+            cells: { A1: 5, A2: 1, A3: 9, B1: 3 },
+            records: {
+                conditionalFormat: {
+                    over: rule([[0, 0, 9, 0]], { conditionName: 'formula', conditionValue: ['=A1>$B$1'] }),
+                    blank: rule([[0, 3, 2, 3]], { order: 'a1', conditionName: 'formula', conditionValue: ['=D1=""'] }),
+                },
+            },
+        });
+
+    test("each cell asks the formula as typed at the rule's corner, an empty cell too", () => {
+        expect(styled(bookContext(book()))).toEqual(['0_0', '0_3', '1_3', '2_0', '2_3']);
+    });
+
+    test('a value the formula reads elsewhere shows at the next paint, with no version naming the rule', () => {
+        const workbook = book();
+        const ctx = bookContext(workbook);
+        styled(ctx);
+        version(ctx, workbook, [typed(0, 1, 0)], [['s1', [0, 1, 0, 1]]]);
+        expect(styled(ctx)).toEqual(['0_0', '0_3', '1_0', '1_3', '2_0', '2_3']);
+    });
+
+    test('past the budget of a paint a formula rule styles no more cells, and the next paint starts afresh', () => {
+        const ctx = bookContext(book());
+        const clock = spyOn(performance, 'now');
+        try {
+            // The clock runs 3 ms an ask: the budget is met after the third of the paint.
+            let now = 0;
+            clock.mockImplementation(() => {
+                now += 1.5;
+                return now;
+            });
+            expect(styled(ctx)).toEqual(['0_0', '2_0']);
+            expect(styled(ctx)).toEqual(['0_0', '2_0']);
+            clock.mockImplementation(() => 0);
+            expect(styled(ctx)).toEqual(['0_0', '0_3', '1_3', '2_0', '2_3']);
+        } finally {
+            clock.mockRestore();
+        }
+    });
+});
+
+describe('a chart drawing is kept until a version changes a cell the chart reads', () => {
+    const chart = {
+        index: 'a0',
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 300,
+        ...newChartSpecParts({
+            ...sampleChartSpec('column'),
+            series: { one: { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
+            data: {
+                source: 'range',
+                categories: { sheetId: 's2', row: [0, 2], column: [0, 0] },
+                series: [
+                    {
+                        id: 'one',
+                        name: { sheetId: 's1', row: [0, 0], column: [3, 3] },
+                        values: { sheetId: 's1', row: [0, 2], column: [1, 1] },
+                    },
+                ],
+            },
+        }),
+    };
+    const book = () =>
+        workbookOf(
+            { cells: { B1: 1, B2: 2, B3: '=B2+1', D1: 'Points', F1: 4 }, records: { chart: { c: chart } } },
+            { cells: { A1: 'x', A2: 'y', A3: 'z' } },
+        );
+    const drawn = (ctx: Context) => {
+        const record = ctx.book.sheet('s1')?.records('chart').get('c');
+        if (!record) throw new Error('no chart');
+        return sheetChartSvg(ctx, 'c', record);
+    };
+
+    test('a version that met no range it reads keeps the drawing', () => {
+        const workbook = book();
+        const ctx = bookContext(workbook);
+        const first = drawn(ctx);
+        version(
+            ctx,
+            workbook,
+            [typed(0, 5, 9)],
+            [
+                ['s1', [0, 5, 0, 5]],
+                ['s2', [0, 1, 9, 9]],
+                ['s3', [0, 0, 9, 9]],
+            ],
+        );
+        expect(drawn(ctx)).toBe(first);
+    });
+
+    const reads: [string, Op, Changed][] = [
+        ['a value', typed(0, 1, 50), [['s1', [0, 1, 0, 1]]]],
+        // The edit is of B2; the recalc is what names B3, which the chart reads as a value.
+        ['a value a recalc changed', typed(1, 1, 50), [['s1', [2, 1, 2, 1]]]],
+        ['its name cell', { kind: 'input', sheet: 's1', cells: [[0, 3, { v: 'Renamed' }]] }, [['s1', [0, 3, 0, 3]]]],
+        [
+            'a category on another sheet',
+            { kind: 'input', sheet: 's2', cells: [[1, 0, { v: 'other' }]] },
+            [['s2', [0, 0, 5, 0]]],
+        ],
+        ['everything', typed(0, 1, 50), 'all'],
+    ];
+    for (const [name, op, changed] of reads) {
+        test(`a version that changed ${name} draws again`, () => {
+            const workbook = book();
+            const ctx = bookContext(workbook);
+            const first = drawn(ctx);
+            version(ctx, workbook, [op], changed);
+            const second = drawn(ctx);
+            expect(second).not.toBe(first);
+            expect(drawn(ctx)).toBe(second);
+        });
+    }
+});

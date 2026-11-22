@@ -6,6 +6,7 @@
 
 import { GONE, mapIndex } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
+import type { Sheet as BookSheet } from '../../engine/book/handle';
 import type { DeleteRowColOp, InsertRowColOp } from '../../engine/rowcol';
 import { editOf, shiftRange } from '../../engine/rowcol';
 import type { CellMatrix } from '../../engine/types';
@@ -103,9 +104,15 @@ export function showSelectedRowCol(ctx: Context, type: 'row' | 'column') {
 // The cell editors refuse to edit a selection that starts on a hidden row or column, a cell nobody can see.
 export function isSelectionOnHiddenRowCol(ctx: Context): boolean {
     const selection = ctx.selections?.[0];
-    if (!selection) return false;
-    const config = getSheetConfig(ctx);
-    return config?.colhidden?.[selection.column[0]] != null || config?.rowhidden?.[selection.row[0]] != null;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!selection || !sheet) return false;
+    return sheet.column(selection.column[0]).hidden === 1 || isRowOut(sheet, selection.row[0]);
+}
+
+// A row a person hid or the filter leaves out: neither is on screen.
+function isRowOut(sheet: BookSheet, row: number): boolean {
+    const { hidden, filtered } = sheet.row(row);
+    return hidden === 1 || filtered === 1;
 }
 
 // An arrow key moves the selection past a whole run of hidden rows or columns, so it lands on a visible one.
@@ -114,12 +121,13 @@ export function moveCountPastHiddenRowCol(ctx: Context, key: string): number {
     const vertical = key === 'ArrowUp' || key === 'ArrowDown';
     if (!vertical && key !== 'ArrowLeft' && key !== 'ArrowRight') return 1;
     const step = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
-    const config = getSheetConfig(ctx);
-    const hidden = (vertical ? config?.rowhidden : config?.colhidden) ?? {};
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return 1;
     const [selection] = ctx.selections;
+    const lines = vertical ? ctx.visibledatarow.length : ctx.visibledatacolumn.length;
     let at = (vertical ? selection.row[0] : selection.column[0]) + step;
     let count = 1;
-    while (hidden[at] != null) {
+    while (at >= 0 && at < lines && (vertical ? isRowOut(sheet, at) : sheet.column(at).hidden === 1)) {
         count += 1;
         at += step;
     }

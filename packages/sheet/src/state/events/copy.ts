@@ -3,11 +3,12 @@
 // over a row a filter hides. It hands the rest to copy, and ends a format painter that was on.
 
 import type { SingleRange } from '../../engine/types';
-import { cancelPaintModel, checkCF, getComputeMap } from '..';
 import type { Context } from '../context';
 import { movedLines } from '../modules/carry';
 import { copy } from '../modules/clipboard';
+import { conditionalStyles } from '../modules/condition-format';
 import { selectIsOverlap } from '../modules/selection';
+import { cancelPaintModel } from '../modules/toolbar';
 import { hasPartMC } from '../modules/validation';
 
 export function handleCopy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
@@ -27,16 +28,11 @@ export function handleCut(ctx: Context) {
 }
 
 function holdsConditionalFormat(ctx: Context, ranges: readonly SingleRange[]): boolean {
-    if (!ctx.book.sheet(ctx.currentSheetId)?.records('conditionalFormat').size) return false;
-    const computed = getComputeMap(ctx);
-    return ranges.some(({ row, column }) => {
-        for (let r = row[0]; r <= row[1]; r += 1) {
-            for (let c = column[0]; c <= column[1]; c += 1) {
-                if (checkCF(r, c, computed) != null) return true;
-            }
-        }
-        return false;
-    });
+    const styles = conditionalStyles(
+        ctx,
+        ranges.map(({ row, column }) => [row[0], column[0], row[1], column[1]]),
+    );
+    return Object.keys(styles).length > 0;
 }
 
 // Several ranges paste as one block only when they all span the same rows or the same columns.

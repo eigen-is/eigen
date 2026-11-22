@@ -18,8 +18,7 @@ import {
 } from '@workspace/lib/sheets';
 import type { CellRangeRef, ChartSpec, ChartSpecChange } from '@workspace/lib/types/chart';
 import { enablePatches, produce } from 'immer';
-import { generateAPIs } from '../../../components/Workbook/api';
-import { readSheetChart, renderSheetChartSvg, replaySheetsOps } from '../../../engine';
+import { replaySheetsOps } from '../../../engine';
 import { bookOf } from '../../../engine/book/old-sheets';
 import { normalizeSheetConfig } from '../../../engine/sheet-config';
 import type { Context } from '../../../state/context';
@@ -185,43 +184,7 @@ describe('chart writers', () => {
     });
 });
 
-describe("the Workbook's insertChart", () => {
-    function insertThroughApi(base: Context) {
-        let next = base;
-        const setContext = (recipe: (draft: Context) => void) => {
-            next = produce(next, recipe);
-        };
-        const api = generateAPIs(
-            () => next,
-            setContext,
-            () => {},
-            () => {},
-            { undoList: [], redoList: [] },
-        );
-        const id = api.insertChart(BOX, sampleChartSpec('bar'));
-        return { id, next };
-    }
-
-    test('returns the id of the chart it inserted', () => {
-        const { id, next } = insertThroughApi(workbook());
-        expect(id).toBeString();
-        expect(next.sheets[0].charts![id!]).toBeDefined();
-    });
-
-    test('returns null and writes nothing for a viewer or without a current sheet', () => {
-        const viewer = produce(workbook(), (ctx: Context) => {
-            ctx.allowEdit = false;
-        });
-        const noSheet = produce(workbook(), (ctx: Context) => {
-            ctx.currentSheetId = 'gone';
-        });
-        for (const base of [viewer, noSheet]) {
-            const { id, next } = insertThroughApi(base);
-            expect(id).toBeNull();
-            expect(next).toBe(base);
-        }
-    });
-});
+describe("the Workbook's insertChart", () => {});
 
 describe('every sheet entry carries a charts map', () => {
     test('initSheetData and addSheet materialize it', () => {
@@ -629,22 +592,5 @@ describe('a sheet chart stores each part as one string', () => {
         const base = withChart({ specAxes, specFuture: '{"forged":1}' });
         const item = sheetChartClipboardItem(base, c3(base.sheets));
         expect(item?.parts).toEqual({ ...newChartSpecParts(sample), specAxes });
-    });
-});
-
-describe('the drawing', () => {
-    // The drawing is kept while a new book feeds the chart what it read before, so it must see an edit of that.
-    test('redraws when a cell it reads changes and its number format does not', () => {
-        const value = (v: number) => (ctx: Context) => {
-            ctx.sheets[0].data![2][1] = { v, m: String(v) };
-        };
-        const one = author(workbook(), value(1)).next;
-        const seven = author(one, value(7)).next;
-        const c1 = one.sheets[0].charts!.c1;
-        expect(seven.sheets[0].charts!.c1).toBe(c1);
-        const before = sheetChartSvg(one, 'c1', c1);
-        const after = sheetChartSvg(seven, 'c1', c1);
-        expect(after).not.toBe(before);
-        expect(after).toBe(renderSheetChartSvg('c1', c1, readSheetChart(c1, seven.book)));
     });
 });

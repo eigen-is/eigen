@@ -3,16 +3,13 @@
 // cancels, F4 cycles the reference at the caret, and a typed key reruns handleFormulaInput so the cell
 // editor and the reference highlights follow.
 
-import { escapeHtml } from '@workspace/lib/html';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { richText } from '../../engine/format';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
+    cellTextHtml,
     editedCellLook,
-    getFlowdata,
-    getFormulaHtml,
     handleFormulaInput,
     handleGlobalEnter,
     imeOwnsKey,
@@ -22,7 +19,6 @@ import {
     openCellEditor,
     typesIntoEditor,
     updateFunctionHint,
-    valueShowEs,
 } from '../../state';
 
 import { ContentEditable } from '../SheetOverlay/ContentEditable';
@@ -35,36 +31,23 @@ export function FxEditor() {
     const { context, setContext, refs } = useContext(WorkbookContext);
     const [focused, setFocused] = useState(false);
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
-    const [isOnHiddenRowCol, setIsOnHiddenRowCol] = useState<boolean>(false);
     const selection = context.selections?.at(-1);
     const recentText = useRef('');
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: re-renders fx box only on real cell/sheet/selection changes — derived helpers are read fresh from `context`
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the box follows the book, the sheet, the selection and an edit's end, and reads the rest fresh from `context`
     useEffect(() => {
-        setIsOnHiddenRowCol(isSelectionOnHiddenRowCol(context));
         // An open edit owns the box: the text in it is the user's, and a collaborative update
         // landing mid-keystroke must not overwrite it with the cell's stored content.
         if (context.editingCellPosition.length > 0) return;
         const fxInput = refs.fxInput.current;
-        if (!fxInput) return;
-        const d = getFlowdata(context);
-        let html = '';
-        if (selection) {
-            const r = selection.row_focus;
-            const c = selection.column_focus;
-            if (r == null || c == null) return;
-
-            const cell = d?.[r]?.[c];
-            if (cell) {
-                const rich = richText(cell);
-                if (rich !== undefined) html = escapeHtml(rich);
-                // Colored spans, escaped at their leaves: render, do not escape again.
-                else if (cell.f) html = getFormulaHtml(r, c, d) ?? '';
-                else html = escapeHtml(String(valueShowEs(r, c, d) ?? ''));
-            }
-        }
-        fxInput.innerHTML = html;
-    }, [context.sheets, context.currentSheetId, context.selections, context.editingCellPosition]);
+        const sheet = context.book.sheet(context.currentSheetId);
+        if (!fxInput || !sheet) return;
+        const r = selection?.row_focus;
+        const c = selection?.column_focus;
+        if (selection && (r == null || c == null)) return;
+        // Markup cellTextHtml built or escaped: render, do not escape again.
+        fxInput.innerHTML = r == null || c == null ? '' : cellTextHtml(sheet, r, c);
+    }, [context.book, context.currentSheetId, context.selections, context.editingCellPosition]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: callback only refreshed when sheet/selection-shape changes — derived helpers (allowEdit, etc.) are read fresh from `context`
     const onFocus = useCallback(() => {
@@ -79,7 +62,7 @@ export function FxEditor() {
                 openCellEditor(draftCtx, last.row_focus, last.column_focus);
             });
         }
-    }, [context.selections, context.sheets, context.currentSheetId, setContext]);
+    }, [context.selections, context.book, context.currentSheetId, setContext]);
 
     const formulaAutocomplete = useFormulaAutocomplete({ targetRef: refs.fxInput, enabled: focused });
 
@@ -155,10 +138,10 @@ export function FxEditor() {
         });
     }, [editingLook, refs.cellInput, refs.fxInput, setContext]);
 
-    const allowEdit = context.allowEdit !== false && !isOnHiddenRowCol;
+    const allowEdit = context.allowEdit !== false && !isSelectionOnHiddenRowCol(context);
 
     return (
-        // eigen-paper: the formula bar reads like the grid — light in dark mode too (globals.css)
+        // eigen-paper: the formula bar reads like the grid, light in dark mode too.
         <aside className="eigen-paper">
             <div className="flex flex-row h-7 border-b border-border bg-muted">
                 <NameBox />

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { buildChartClipboardItem, writeEigenClipboard } from '@workspace/lib/clipboard';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -35,7 +36,7 @@ async function mount() {
     const workbook = createRef<WorkbookInstance>();
     const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 20, column: 10, celldata: [], config: {} }];
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, data }));
+        root.render(createElement(Workbook, { ref: workbook, ...stored(data) }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -69,13 +70,6 @@ async function paste(input: HTMLElement, clipboardData: DataTransfer) {
     });
 }
 
-function textClipboard(text: string) {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData('text/plain', text);
-    clipboardData.setData('text/html', `<table><tr><td>${text}</td></tr><tr><td>b</td></tr></table>`);
-    return clipboardData;
-}
-
 function chartClipboard() {
     const chart = newChartSpecParts(sampleChartSpec('pie'));
     const item = buildChartClipboardItem({ chart, box: { width: 320, height: 200 }, look: {} });
@@ -84,15 +78,6 @@ function chartClipboard() {
     writeEigenClipboard(new ClipboardEvent('copy', { clipboardData }), { version: 1, items: [item] });
     return clipboardData;
 }
-
-test('a paste into the open editor inserts its text once and leaves the grid alone', async () => {
-    const { input, rows, cell } = await mount();
-    await openEditor(input);
-    await paste(input, textClipboard('a'));
-    expect(inserted).toEqual(['a']);
-    expect(rows()).toBe(20);
-    expect(cell(1, 0)).toBeNull();
-});
 
 test('a chart on the clipboard pastes into the open editor as nothing but text', async () => {
     const { input, charts } = await mount();

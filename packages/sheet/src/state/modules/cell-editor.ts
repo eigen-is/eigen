@@ -4,12 +4,11 @@
 // the person's, whatever a peer does to the cell or its row.
 
 import { escapeHtml } from '@workspace/lib/html';
-import { valueShowEs } from '../../engine/format';
+import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
-import { getFormulaHtml, getInlineStringHTML } from './cell';
+import { functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
-import { isInlineStringCell, placeEditorCaret } from './inline-string';
+import { placeEditorCaret, runStyleOf, runsHtml } from './inline-string';
 
 // `html` replaces the cell's text and must be markup we built or escaped. The bar gets it too; without it the bar already
 // shows the cell and may hold the caret. Without `caret` the caret stays put, because moving it would break a composition
@@ -30,15 +29,27 @@ export function openCellEditor(
     if (caret !== undefined) placeEditorCaret(input, caret);
 }
 
+// A rich cell opens as its runs. The text and the CSS are escaped: both come from the cell, which any collaborator or
+// an uploaded xlsx wrote.
 function loadCellHtml(ctx: Context, r: number, c: number): string {
-    const flowdata = getFlowdata(ctx);
-    const cell = flowdata?.[r]?.[c];
-    if (!flowdata || !cell) return '';
-    if (isInlineStringCell(cell)) return getInlineStringHTML(r, c, flowdata);
-    if (cell.f) {
-        const formulaHtml = getFormulaHtml(r, c, flowdata) ?? '';
-        createRangeHighlight(ctx, formulaHtml);
-        return formulaHtml;
-    }
-    return escapeHtml(String(valueShowEs(r, c, flowdata) ?? ''));
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return '';
+    const runs = sheet.content(r, c)?.s;
+    if (runs) return runsHtml(runs, runStyleOf(sheet.look(r, c)));
+    const html = cellTextHtml(sheet, r, c);
+    if (sheet.hasFormula(r, c)) createRangeHighlight(ctx, html);
+    return html;
+}
+
+// A cell as the formula bar shows it and a plain cell's editor opens with it, as markup we built or escaped: a
+// formula as colored references, a date, a boolean or a percent as the grid shows it, any other value as it is held.
+export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
+    const formula = sheet.formula(r, c);
+    if (formula !== null) return functionHTMLGenerate(formula);
+    const value = sheet.value(r, c);
+    if (value === null) return '';
+    if (typeof value === 'string') return escapeHtml(value);
+    const shown = sheet.display(r, c);
+    const asHeld = typeof value === 'number' && sheet.date(r, c) === null && !shown.includes('%');
+    return escapeHtml(asHeld ? String(value) : shown);
 }

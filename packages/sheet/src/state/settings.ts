@@ -1,9 +1,9 @@
-// What a host passes the Workbook: the sheets, whether the person may edit, the comment cards the grid marks, and the
-// hooks it calls back on a selection, a comment or a chart.
+// What a host passes the Workbook: the stored document, whether the person may edit, the comment cards the grid marks,
+// and the hooks it calls back on a selection, a comment or a chart.
 
 import type { useCommentLifecycle } from '@workspace/lib/comments';
-import type { FloatingRecordItem, Sheet as LibSheet } from '@workspace/lib/sheets';
-import type { ChartRecord } from '@workspace/lib/sheets/ops';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import type { Batch, ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
@@ -44,7 +44,10 @@ export type Hooks = {
 
 export type Settings = {
     allowEdit?: boolean;
-    data: LibSheet[];
+    // The document as stored when the grid mounts: its snapshot's text, none before the first fold, and its log from
+    // the first entry, null where an entry is no batch.
+    snapshot: string | undefined;
+    batches: readonly (Batch | null)[];
     hooks?: Hooks;
     // The cards by id. The grid repaints when this object changes, so a host passes a new one only with new cards.
     commentCards?: Record<string, CommentCard>;

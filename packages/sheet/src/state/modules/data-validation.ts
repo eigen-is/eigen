@@ -407,9 +407,8 @@ export function describeValidationRule(item: DataValidationRule, kind: Validatio
 export function getValidationHint(ctx: Context, r: number, c: number): ValidationHint | undefined {
     const item = getCellDataValidation(ctx, r, c);
     if (!item) return undefined;
-    const d = getFlowdata(ctx);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!d || !sheet) return undefined;
+    if (!sheet) return undefined;
 
     let kind: ValidationHint['kind'] | undefined;
     let text = '';
@@ -423,7 +422,7 @@ export function getValidationHint(ctx: Context, r: number, c: number): Validatio
     }
     if (!kind || !text) return undefined;
 
-    return { kind, text, position: cellRectAt(ctx, d, r, c) };
+    return { kind, text, position: cellRectAt(ctx, r, c) };
 }
 
 // Moves the hidden list anchor onto the focus cell when its rule is a list, and hides it otherwise.
@@ -436,10 +435,8 @@ export function cellFocus(ctx: Context, r: number, c: number) {
     if (!anchor) return;
     anchor.style.display = 'none';
     if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return;
-    const d = getFlowdata(ctx);
-    if (!d) return;
 
-    const { top, bottom, left, right } = cellRectAt(ctx, d, r, c);
+    const { top, bottom, left, right } = cellRectAt(ctx, r, c);
 
     anchor.style.display = 'block';
     anchor.style.maxWidth = `${right - left}px`;
