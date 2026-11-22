@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { Evaluator } from '../../eval/evaluator';
+import { Evaluator, SPENT } from '../../eval/evaluator';
 import { compare } from '../../eval/operators';
 import * as searchModule from '../../eval/search';
 import * as selectionModule from '../../eval/selection';
@@ -212,31 +212,32 @@ describe('the answers come from the index of the column', () => {
         rows.mockRestore();
     });
 
-    test('a key a blank equals and a column with an error ask room for what the index lists, not for the rows', () => {
+    test('a key a blank equals and a column with an error spend the runs the index answers, not the rows', () => {
         const ctx = evaluatorOf([[...Array.from({ length: 5000 }, (_, row) => row % 50), NA, 'x']]);
-        const room = spyOn(ctx.recalc, 'room');
+        const spend = spyOn(ctx.recalc, 'spend');
         const area = areaOf(0, 9999);
         selection(ctx, area, 7, true, false);
-        expect(room.mock.calls.at(-1)).toEqual([5003]);
+        expect(spend.mock.calls.at(-1)).toEqual([5003]);
         for (const key of [0, null, 7, '', false, DIV0]) {
             const made = selection(ctx, area, key, key !== 7, false);
             expect(isArray(made) && made.rowEnds?.length).toBe(
                 key === DIV0 ? 3 : typeof key === 'number' || key === null ? 203 : 4,
             );
-            expect(room.mock.calls.at(-1)?.[0]).toBeLessThan(300);
+            expect(spend.mock.calls.at(-1)).toEqual([isArray(made) ? made.items.length : 0]);
         }
-        room.mockRestore();
+        spend.mockRestore();
     });
 
-    test('a comparison that has no room reads no cell', () => {
+    test('a first ask the formula has no work left for stops it before a cell is read', () => {
         const ctx = evaluatorOf([[1, 2, NA, 4, undefined, 1]]);
-        const room = spyOn(ctx.recalc, 'room').mockReturnValue(false);
-        const read = spyOn(selectionModule, 'selection');
+        const spend = spyOn(ctx.recalc, 'spend').mockImplementation(() => {
+            throw SPENT;
+        });
         const cell = spyOn(ctx.workbook, 'error');
         const keyed = spyOn(searchModule, 'holds');
-        for (let ask = 0; ask < 3; ask += 1) expect(selection(ctx, areaOf(0, 9), 1, true, false)).toEqual(CALC);
-        expect([cell.mock.calls.length, keyed.mock.calls.length]).toEqual([0, 0]);
-        for (const spy of [room, read, cell, keyed]) spy.mockRestore();
+        expect(() => selection(ctx, areaOf(0, 9), 1, true, false)).toThrow();
+        expect([spend.mock.calls.length, cell.mock.calls.length, keyed.mock.calls.length]).toEqual([1, 0, 0]);
+        for (const spy of [spend, cell, keyed]) spy.mockRestore();
     });
 
     test('with the index and without it the array is the same, runs and all, and each run is as long as it can be', () => {
@@ -347,13 +348,17 @@ describe('the answers come from the index of the column', () => {
         expect([valueAt(engine, 'D1'), valueAt(engine, 'D2')]).toEqual([1, 1]);
     });
 
-    test('a range that has no room is #CALC! alone, before its operator runs', () => {
-        // The texts leave two elements of the formula's work: a range of three has no room, an array of two has.
+    test('a range the formula has no work left for stops it, before its operator runs', () => {
+        // The texts leave two elements of the formula's work: a range of three passes it, an array of two does not.
         const cells: Record<string, Literal> = { B1: 1, B2: 2, B3: 3 };
         for (let row = 1; row <= 4096; row += 1) cells[`A${row}`] = 'a'.repeat(row === 1 ? 32763 : 32765);
-        const engine = engineOf({ s1: { A1: '=SUM(LEN(Sheet2!A1:A4096&""))+ROWS(Sheet2!B1:B3+{1;2})' }, s2: cells });
+        const texts = 'SUM(LEN(Sheet2!A1:A4096&""))';
+        const engine = engineOf({
+            s1: { A1: `=${texts}+ROWS(Sheet2!B1:B3+{1;2})`, A2: `=${texts}+ROWS({1;2}*1)` },
+            s2: cells,
+        });
         engine.recalc(ALL);
-        expect(valueAt(engine, 'A1')).toBe(4096 * 32765);
+        expect([valueAt(engine, 'A1'), valueAt(engine, 'A2')]).toEqual([CALC, 4096 * 32765]);
     });
 });
 

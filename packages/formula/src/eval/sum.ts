@@ -4,7 +4,6 @@
 // every addition rounds the same way.
 
 import type { Recalc } from '../recalc/recalc';
-import { CALC } from '../values/errors';
 import type { Walk } from './walk';
 
 // `start` and everything the walk still hands out, added on to it, with the sum before the last addition left in
@@ -43,10 +42,7 @@ function addRow(walk: Walk, recalc: Recalc, start: number): number {
         return walk.before + num[from];
     }
     // A row of different numbers that stands for many written rows is added that many times over.
-    if (!recalc.spend((rows - 1) * (to - from))) {
-        walk.fail(CALC);
-        return sum;
-    }
+    recalc.spend((rows - 1) * (to - from));
     for (let row = 0; row < rows; row += 1) {
         for (let i = from; i < to; i += 1) {
             walk.before = reps === null ? sum : repeated(sum, num[i], reps[i] - 1);

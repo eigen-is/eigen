@@ -72,7 +72,7 @@ export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Valu
             item = keyed ? compare(op, x, y, true) : operate(op, x, y, false);
         }
         // A text made for an element takes its length of the formula's work.
-        if (typeof item === 'string' && !ctx.recalc.spend(item.length)) return CALC;
+        if (typeof item === 'string') ctx.recalc.spend(item.length);
         if (nums !== null) {
             if (typeof item === 'number') {
                 nums[at] = item;
