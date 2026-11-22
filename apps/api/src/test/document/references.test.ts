@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import type { Op, Sheet, SheetImage } from '@workspace/lib/sheets';
-import { encodeSheetsSnapshot, writeSheetsSnapshot } from '@workspace/lib/sheets';
+import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
+import type { ImageRecord, Op } from '@workspace/lib/sheets/ops';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { VectorScene } from '@workspace/lib/vector';
 import { serializeBackgroundFill } from '@workspace/lib/vector';
 import { writeMathml } from '@workspace/math';
 import * as Y from 'yjs';
+import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 import type { YjsStatePayload } from '../../lib/collab/yjs-loader';
 import { documentReferences } from '../../lib/document/references';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
@@ -111,53 +114,58 @@ function buildCanvas(): Y.Doc {
     return doc;
 }
 
-const image = (id: string, mediaName: string): SheetImage => ({
+const image = (mediaName: string): ImageRecord => ({ index: 'a0', x: 0, y: 0, width: 10, height: 10, mediaName });
+// A log entry: one batch's text, written on the stored book's generation, or on another.
+const entry = (ops: Op[], g = 1): string => JSON.stringify({ g, now: 45_000, seed: 1, ops });
+const imageMade = (sheet: string, id: string, mediaName: string): Op => ({
+    kind: 'record',
+    sheet,
+    type: 'image',
     id,
-    index: 'a0',
-    x: 0,
-    y: 0,
-    width: 10,
-    height: 10,
-    mediaName,
+    set: image(mediaName),
+    whole: 1,
+});
+const commentMade = (sheet: string, id: string): Op => ({
+    kind: 'record',
+    sheet,
+    type: 'comment',
+    id,
+    set: { row: 0, column: 0 },
+    whole: 1,
 });
 
 function buildSheets(): Y.Doc {
-    const sheets: Sheet[] = [
+    const book = workbookOf(
         {
             id: 's1',
             name: 'One',
-            order: 0,
-            celldata: [{ r: 0, c: 0, v: { v: 'a', m: 'a', commentCardIds: ['c-snapshot'] } }],
-            images: { i1: image('i1', 'snapshot.png') },
+            cells: { A1: 'a' },
+            records: { image: { i1: image('snapshot.png') }, comment: { 'c-snapshot': { row: 0, column: 0 } } },
         },
         {
             id: 's2',
             name: 'Two',
-            order: 1,
-            celldata: [{ r: 1, c: 1, v: { v: 'b', m: 'b', commentCardIds: ['c-tab-two'] } }],
-            images: { i2: image('i2', 'tab-two.png') },
+            records: { image: { i2: image('tab-two.png') }, comment: { 'c-tab-two': { row: 1, column: 1 } } },
         },
-    ];
-    const added: Sheet = {
+    );
+    const [added] = workbookOf({
         id: 's3',
         name: 'Three',
-        order: 2,
-        data: [[{ v: 'c', commentCardIds: ['c-added-sheet'] }]],
-        images: { i4: image('i4', 'added-sheet.png') },
-    };
-    // The ops a tab sent since the last compaction: a new image, a renamed upload, a comment on a cell, a card added to a
-    // cell's list, and a whole new tab.
-    const batches: Op[][] = [
-        [{ op: 'add', id: 's2', path: ['images', 'i3'], value: image('i3', 'op.png') }],
-        [{ op: 'replace', id: 's1', path: ['images', 'i1', 'mediaName'], value: 'renamed.png' }],
-        [{ op: 'replace', id: 's1', path: ['data', 3, 4, 'commentCardIds'], value: ['c-op'] }],
-        [{ op: 'add', id: 's2', path: ['data', 1, 1, 'commentCardIds', 1], value: 'c-op-index' }],
-        [{ op: 'addSheet', id: 's3', path: [], value: added }],
+        records: { image: { i4: image('added-sheet.png') }, comment: { 'c-added-sheet': { row: 0, column: 0 } } },
+    }).content().sheets;
+    // The batches a tab sent since the last fold: a new image, a renamed upload, a comment made, an image deleted and
+    // a whole new tab.
+    const entries = [
+        entry([imageMade('s2', 'i3', 'op.png')]),
+        entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1', set: { mediaName: 'renamed.png' } }]),
+        entry([commentMade('s1', 'c-op')]),
+        entry([{ kind: 'record', sheet: 's2', type: 'image', id: 'i2' }]),
+        entry([{ kind: 'sheet', add: added }]),
     ];
     const doc = new Y.Doc();
-    writeSheetsSnapshot(doc, encodeSheetsSnapshot(sheets, { computed: true }), null);
-    for (const batch of batches) doc.getArray<Op[]>('ops').push([batch]);
-    for (const id of ['c-snapshot', 'c-tab-two', 'c-op', 'c-op-index', 'c-added-sheet']) {
+    writeBookSnapshot(doc, encodeBook({ ...book.content(), g: 1 }), null);
+    batchLog(doc).push(entries);
+    for (const id of ['c-snapshot', 'c-tab-two', 'c-op', 'c-added-sheet']) {
         addCard(doc, 'comments', id, { chatName: `thread-${id}` });
     }
     addCard(doc, 'comments', 'c-snapshot', { chatName: 'thread-c-snapshot', attachments: ['cell.pdf'] });
@@ -202,10 +210,11 @@ describe('documentReferences', () => {
         },
     );
 
-    test('a workbook names the images and cell comments of every tab, in its snapshot and in its pending ops', () => {
+    // The image a batch of the log deletes stays named: the snapshot holds it until a fold takes the delete in.
+    test('a workbook names the images and comments of every tab, in its snapshot and in the batches of its log', () => {
         expect(documentReferences('sheets', buildSheets())).toEqual({
             media: ['added-sheet.png', 'cell.pdf', 'op.png', 'renamed.png', 'snapshot.png', 'tab-two.png'],
-            chat: ['thread-c-added-sheet', 'thread-c-op', 'thread-c-op-index', 'thread-c-snapshot', 'thread-c-tab-two'],
+            chat: ['thread-c-added-sheet', 'thread-c-op', 'thread-c-snapshot', 'thread-c-tab-two'],
         });
     });
 
@@ -234,21 +243,47 @@ describe('documentReferences', () => {
         expect(documentReferences('doc', doc)).toEqual({ media: ['note.png'], chat: ['thread-note'] });
     });
 
-    test('a pending op that writes a whole cell or a whole row names its comments, and a remove names nothing', () => {
+    test('a workbook with no snapshot yet names what the batches of its log bring in', () => {
         const doc = new Y.Doc();
-        const sheets: Sheet[] = [{ id: 's1', name: 'One', order: 0, celldata: [] }];
-        writeSheetsSnapshot(doc, encodeSheetsSnapshot(sheets, { computed: true }), null);
-        const batches: Op[][] = [
-            [{ op: 'replace', id: 's1', path: ['data', 2, 3], value: { v: 'a', commentCardIds: ['c-cell'] } }],
-            [{ op: 'replace', id: 's1', path: ['data', 4], value: [null, { v: 'b', commentCardIds: ['c-row'] }] }],
-            [{ op: 'remove', id: 's1', path: ['images', 'i1'] }],
-        ];
-        for (const batch of batches) doc.getArray<Op[]>('ops').push([batch]);
-        for (const id of ['c-cell', 'c-row']) addCard(doc, 'comments', id, { chatName: `thread-${id}` });
+        batchLog(doc).push([entry([imageMade('sheet-1', 'i1', 'first.png'), commentMade('sheet-1', 'c-first')], 0)]);
+        addCard(doc, 'comments', 'c-first', { chatName: 'thread-first' });
+        expect(documentReferences('sheets', doc)).toEqual({ media: ['first.png'], chat: ['thread-first'] });
+        expect(documentReferences('sheets', new Y.Doc())).toEqual({ media: [], chat: [] });
+    });
+
+    // An undo is a batch like any other, so the image it brings back is named from the moment it is in the log. A
+    // batch the load skips, of another generation or one the book refuses, still names what it would bring in.
+    test('a batch names what it brings in whether the load lands it or not, and a delete or a move names nothing', () => {
+        const doc = new Y.Doc();
+        writeBookSnapshot(doc, encodeBook({ ...workbookOf({ id: 's1' }).content(), g: 1 }), null);
+        batchLog(doc).push([
+            entry([imageMade('s1', 'i1', 'made.png')]),
+            entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1' }]),
+            entry([imageMade('s1', 'i1', 'undone.png')]),
+            entry([imageMade('s1', 'i2', 'stale.png')], 7),
+            entry([imageMade('s1', 'i3', 'refused.png'), { kind: 'sheet', delete: 's1' }]),
+            entry([imageMade('gone', 'i4', 'no-sheet.png')]),
+            entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1', set: { x: 4 } }]),
+            entry([{ kind: 'record', sheet: 's1', type: 'comment', id: 'c-moved', set: { row: 3 } }]),
+        ]);
+        addCard(doc, 'comments', 'c-moved', { chatName: 'thread-moved' });
         expect(documentReferences('sheets', doc)).toEqual({
-            media: [],
-            chat: ['thread-c-cell', 'thread-c-row'],
+            media: ['made.png', 'no-sheet.png', 'refused.png', 'stale.png', 'undone.png'],
+            chat: [],
         });
+    });
+
+    test('a book over a limit, which no reader loads, still names its parts', () => {
+        const [sheet] = workbookOf({ id: 's1', records: { image: { i1: image('heavy.png') } } }).content().sheets;
+        // Five values on row 900,001 hold more slots than a book may.
+        const cells = [0, 1, 2, 3, 4].map((column) => [900_000, column, { v: 1 }] as const);
+        const doc = new Y.Doc();
+        writeBookSnapshot(
+            doc,
+            encodeBook({ g: 1, now: 45_000, seed: 1, computed: true, sheets: [{ ...sheet, cells }] }),
+            null,
+        );
+        expect(documentReferences('sheets', doc).media).toEqual(['heavy.png']);
     });
 
     test('a card whose id is a property of every object is still a card', () => {
@@ -289,21 +324,32 @@ describe('documentReferences', () => {
         expect(() => documentReferences('stickies', doc)).toThrow();
     });
 
-    test('a workbook snapshot it cannot read throws', () => {
+    test.each([
+        ['of another format', '{"f":"eigensheets/0"}'],
+        ['of the format before', '{"version":2,"computed":true,"sheets":[]}'],
+        ['that is no JSON', '{"f":"eigensheets/3",'],
+        ['that is empty', ''],
+    ])('a workbook snapshot %s throws, so a sweep deletes nothing', (_, text) => {
         const snapshot = buildSheets();
-        snapshot.getMap('state').set('snapshot', '{"f":"eigensheets/0"}');
+        snapshot.getMap('state').set('snapshot', text);
         expect(() => documentReferences('sheets', snapshot)).toThrow();
     });
 
     // Every reader skips such an entry whole, so no workbook holds what it names.
-    test('a log entry that is no op batch names nothing, and the batches around it still do', () => {
+    test('a log entry that is no batch names nothing, and the batches around it still do', () => {
         const doc = buildSheets();
         const before = documentReferences('sheets', doc);
-        const image = { op: 'add', id: 's1', path: ['images', 'i9'], value: { mediaName: 'late.png' } };
-        doc.getArray<unknown>('ops').push([
+        const late = imageMade('s1', 'i9', 'late.png');
+        const never = imageMade('s1', 'i8', 'never.png');
+        batchLog(doc).push([
             'not a batch',
-            [{ ...image, value: { mediaName: 'never.png', n: 1n } }],
-            [image],
+            42,
+            [entry([never])],
+            { g: 1, now: 45_000, seed: 1, ops: [never] },
+            entry([never, { kind: 'paint', sheet: 's1' } as unknown as Op]),
+            // One code unit past the bound on a batch's text.
+            entry([never]).padEnd(MAX_BATCH_JSON + 1, ' '),
+            entry([late]),
         ]);
         expect(documentReferences('sheets', doc).media.sort()).toEqual([...before.media, 'late.png'].sort());
     });
@@ -319,6 +365,7 @@ describe('runDocumentReferences', () => {
         for (const [documentType, build] of [
             ['stickies', buildStickies],
             ['doc', buildDoc],
+            ['sheets', buildSheets],
         ] as const) {
             const references = await runDocumentReferences({ documentType, source: payloadOf(build()) }, {});
             expect(references).toEqual(documentReferences(documentType, build()));

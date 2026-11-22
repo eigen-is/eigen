@@ -61,12 +61,6 @@ const FOLD_MARGIN_MS = 5_000;
 // stopped, so many short passes would cost a tall column of formulas a walk each.
 const RECALC_PASS = 20_000;
 
-// Computes what is left to compute until the book is settled or the clock passes `until`. A book that is not settled
-// by then says so itself, and its formulas hold the values they last had.
-function settle(book: Workbook, until: number): void {
-    while (book.engine.recalc(RECALC_PASS).stopped && performance.now() < until);
-}
-
 // A stored workbook as every server reader takes it: the book with its log landed and its formulas computed, or the
 // key of why no book loads from it, as the load answers. A recalc past the read's time leaves `engine.settled()` false.
 export function readBook(doc: Y.Doc): Workbook | RefusalKey {
@@ -88,13 +82,14 @@ export function compactBook(
     // The child's own clock from here, since the wall clock is the one both processes share but can be set.
     const start = performance.now();
     const end = start + deadlineAt - Date.now() - FOLD_MARGIN_MS;
+    const landBy = (start + end) / 2;
     let folded = 0;
     // Each entry is read as the load asks for it, so one batch's parse is held at a time.
     const head = function* () {
         for (const entry of entries) {
             folded += 1;
             yield readEntry(entry);
-            if (performance.now() >= (start + end) / 2) return;
+            if (performance.now() >= landBy) return;
         }
     };
     const book = loadBook(snapshot, head());
@@ -118,6 +113,12 @@ export function replaceBook(
     settle(book, end);
     const replaced = current === undefined ? null : decodeBook(current);
     return { snapshot: encodeBook({ ...book.content(), g: Math.max(replaced?.g ?? 0, book.g) + 1 }) };
+}
+
+// Computes what is left to compute until the book is settled or the clock passes `until`. A book that is not settled
+// by then says so itself, and its formulas hold the values they last had.
+function settle(book: Workbook, until: number): void {
+    while (book.engine.recalc(RECALC_PASS).stopped && performance.now() < until);
 }
 
 // A stored workbook is read in the transform process, which loads the Yjs doc first. `recalcError` is set when the

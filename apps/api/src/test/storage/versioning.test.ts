@@ -278,24 +278,24 @@ describe('versions HTTP routes', () => {
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
-        const sheetsPath = await drive.create(aliceMountId, aliceRootId, 'versions-yjs-surgery', 'sheets', home.user);
+        const boardPath = await drive.create(aliceMountId, aliceRootId, 'versions-yjs-surgery', 'vector', home.user);
 
-        const collab = await drive.getCollabDocument(aliceMountId, sheetsPath.id);
-        collab.doc.getMap('state').set('marker', 'V1');
+        const collab = await drive.getCollabDocument(aliceMountId, boardPath.id);
+        collab.doc.getMap('meta').set('marker', 'V1');
 
-        const savedV1 = await drive.saveVersion(aliceMountId, sheetsPath.id);
-        const dataDbBefore = await drive.getChildByName(aliceMountId, sheetsPath.id, 'data.db');
+        const savedV1 = await drive.saveVersion(aliceMountId, boardPath.id);
+        const dataDbBefore = await drive.getChildByName(aliceMountId, boardPath.id, 'data.db');
 
-        collab.doc.getMap('state').set('marker', 'V2');
-        expect(collab.doc.getMap('state').get('marker')).toBe('V2');
+        collab.doc.getMap('meta').set('marker', 'V2');
+        expect(collab.doc.getMap('meta').get('marker')).toBe('V2');
 
-        await drive.restoreContainer(aliceMountId, sheetsPath.id, savedV1.name, home.user);
+        await drive.restoreContainer(aliceMountId, boardPath.id, savedV1.name, home.user);
 
         // Same live Y.Doc instance, now with V1's content — no eviction.
-        expect(collab.doc.getMap('state').get('marker')).toBe('V1');
+        expect(collab.doc.getMap('meta').get('marker')).toBe('V1');
 
         // data.db row identity preserved (no file swap).
-        const dataDbAfter = await drive.getChildByName(aliceMountId, sheetsPath.id, 'data.db');
+        const dataDbAfter = await drive.getChildByName(aliceMountId, boardPath.id, 'data.db');
         expect(dataDbAfter?.id).toBe(dataDbBefore?.id);
     });
 
@@ -308,15 +308,15 @@ describe('versions HTTP routes', () => {
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
-        const sheetsPath = await drive.create(aliceMountId, aliceRootId, 'versions-corrupt-blob', 'sheets', home.user);
-        const collab = await drive.getCollabDocument(aliceMountId, sheetsPath.id);
-        collab.doc.getMap('state').set('marker', 'V1');
-        const saved = await drive.saveVersion(aliceMountId, sheetsPath.id);
-        collab.doc.getMap('state').set('marker', 'V2');
+        const boardPath = await drive.create(aliceMountId, aliceRootId, 'versions-corrupt-blob', 'vector', home.user);
+        const collab = await drive.getCollabDocument(aliceMountId, boardPath.id);
+        collab.doc.getMap('meta').set('marker', 'V1');
+        const saved = await drive.saveVersion(aliceMountId, boardPath.id);
+        collab.doc.getMap('meta').set('marker', 'V2');
 
         // Corrupt every Yjs blob inside the saved version file on storage.
         const mount = (drive as unknown as { getMount(id: string): Mount }).getMount(aliceMountId);
-        const versionsFolder = await mount.getChildByName(sheetsPath.id, 'versions');
+        const versionsFolder = await mount.getChildByName(boardPath.id, 'versions');
         const versionFile = await mount.getChildByName(versionsFolder!.id, saved.name);
         const versionLocalPath = join(mount.dataDir, await mount.getStorageKey(versionFile!.id));
         const rawDb = new Database(versionLocalPath);
@@ -329,13 +329,13 @@ describe('versions HTTP routes', () => {
 
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${sheetsPath.id}/versions/${encodeURIComponent(saved.name)}/restore`,
+            `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${boardPath.id}/versions/${encodeURIComponent(saved.name)}/restore`,
             { method: 'POST' },
         );
         expect(res.status).toBe(422);
 
         // The live doc must be untouched — not half-emptied by a "successful" restore.
-        expect(collab.doc.getMap('state').get('marker')).toBe('V2');
+        expect(collab.doc.getMap('meta').get('marker')).toBe('V2');
     });
 
     test('eigendoc: concurrent restores of the same snapshot do not share a temp file', async () => {
@@ -350,25 +350,25 @@ describe('versions HTTP routes', () => {
         const home = await getHome(ctx.alice.user.id);
         const drive = home.drive;
 
-        const sheetsPath = await drive.create(
+        const boardPath = await drive.create(
             aliceMountId,
             aliceRootId,
             'versions-concurrent-restore',
-            'sheets',
+            'vector',
             home.user,
         );
         // Hold the doc open for the whole test so restores never open/close it themselves.
-        const collab = await drive.getCollabDocument(aliceMountId, sheetsPath.id);
-        collab.doc.getMap('state').set('marker', 'V1');
-        const saved = await drive.saveVersion(aliceMountId, sheetsPath.id);
+        const collab = await drive.getCollabDocument(aliceMountId, boardPath.id);
+        collab.doc.getMap('meta').set('marker', 'V1');
+        const saved = await drive.saveVersion(aliceMountId, boardPath.id);
 
-        collab.doc.getMap('state').set('marker', 'V2');
+        collab.doc.getMap('meta').set('marker', 'V2');
         const results = await Promise.allSettled([
-            drive.restoreContainer(aliceMountId, sheetsPath.id, saved.name, home.user),
-            drive.restoreContainer(aliceMountId, sheetsPath.id, saved.name, home.user),
+            drive.restoreContainer(aliceMountId, boardPath.id, saved.name, home.user),
+            drive.restoreContainer(aliceMountId, boardPath.id, saved.name, home.user),
         ]);
         expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
-        expect(collab.doc.getMap('state').get('marker')).toBe('V1');
+        expect(collab.doc.getMap('meta').get('marker')).toBe('V1');
     });
 
     test('eigendoc: restore from the file list does not leak an open collab doc', async () => {

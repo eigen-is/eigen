@@ -158,7 +158,7 @@ describe('a sheet version no book loads from', () => {
     ])(
         '%s is refused with 409, and the open sheet keeps its content, its log and its versions',
         async (_name, text) => {
-            const sheets = await drive.create(M, rootId, 'Budget', 'sheets', owner);
+            const sheets = await drive.create(M, rootId, `Budget ${crypto.randomUUID()}`, 'sheets', owner);
             const collab = await drive.getCollabDocument(M, sheets.id);
             const state = collab.doc.getMap<string>('state');
             state.set('snapshot', text);
