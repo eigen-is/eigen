@@ -42,9 +42,8 @@ export type EditResult = { readonly rewrites: readonly Rewrite[] };
 const BUDGET = 640;
 const CELL = 6;
 
-// The most elements one array stores, which bounds memory, and the most work one formula does, which bounds time:
-// array elements, characters of texts made for them and numbers added one by one. An array past the first is
-// #CALC!, alone; a formula past the second stops, #CALC! whole.
+// The most elements one array stores, which bounds memory: an array past it is #CALC!, alone. And the most work one
+// formula does (elements, characters of texts made, numbers added), which bounds time: past it the formula is #CALC!.
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 

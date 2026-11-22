@@ -64,6 +64,19 @@ describe('a formula past its work stops', () => {
         expect(valueAt(engine, 'A4')).toBe(2 * 2048 * 31000);
     });
 
+    test('an array whose making passes the work stops the formula too, where one too large to store is caught', () => {
+        const rows = 'SUM(ROW(Sheet2!A1:A1048576)*1)';
+        const engine = engineOf({
+            s1: {
+                A1: `=IFERROR(${of(140, rows)},7)`,
+                A2: '=IFERROR(SUM(ROW(Sheet2!A1:A1048576)*COLUMN(Sheet2!A1:Q1)),7)',
+            },
+            s2: { A1: 1 },
+        });
+        engine.recalc(ALL);
+        expect([valueAt(engine, 'A1'), valueAt(engine, 'A2')]).toEqual([CALC, 7]);
+    });
+
     test('a cell that reads one past its work reads #CALC! as a value, also while that one runs inside it', () => {
         // A1 and A2 compute B1 and B2 while calls of their own are in progress, which go on after the stop.
         const engine = engineOf({
