@@ -255,7 +255,7 @@ One column of more than one cell compared with one value by `=` or `<>`, on eith
 
 **What changed for a formula, by choice.** Such a comparison spends against the formula's work and the pass's cap what it does, where the range and the result each counted every row: at a first ask the rows it is about to read, before it reads them, and after it the runs it stored from the index. A formula of many long comparisons that was `#CALC!` now computes, as in Excel, and a capped pass computes more such formulas before it stops. A comparison of a block, a row or two ranges asks its room after its right operand is evaluated, where it asked before; no formula can tell, since one past its work is `#CALC!` whole.
 
-**What it costs.** The index is held until the column changes: about 100 bytes a row where every key is distinct, and nothing to speak of for a column of a thousand distinct keys. At a million rows its build takes about 100 ms, once per version, at the second ask.
+**What it costs.** The index is held until the column changes: about 100 bytes a row where every key is distinct, and nothing to speak of for a column of a thousand distinct keys. At a million rows its build takes about 100 ms, once per version, at the second ask. The errors and empty stretches it adds are two numbers a stretch: at a million rows nothing for a full column, and 12 MB and 6 ms for one empty every other row. A key a blank equals now counts as an ask, so a column asked twice at a version, once for 0, builds the index where both asks read the cells before.
 
 ## `room` bounds bytes, not elements
 
