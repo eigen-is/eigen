@@ -89,7 +89,8 @@ export function selection(
             const step = kind === CellKind.Empty ? 2 : 1;
             let i = at[next];
             for (; i < list.length && list[i] < until; i += step) {
-                const row = Math.max(list[i], top);
+                // A stretch that starts above the range adds nothing for the rows above it.
+                const row = list[i];
                 // The rows of a number also list the text cells that read as it, which do not equal it.
                 if ((cells[row] & KIND_MASK) !== kind) continue;
                 runs.add(row - top, other);
