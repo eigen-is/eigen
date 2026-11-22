@@ -1,0 +1,65 @@
+diff --git a/dist/index.js b/dist/index.js
+index 43fb618d4d66c698b5a2a0632a9037fd29aa6095..2d0ba31dd85557648c449be3b92b2a64943334b0 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -3514,6 +3514,7 @@ function parseTimeNf(value, l10n) {
+ var LRUCache = class {
+ 	maxSize;
+ 	entries = /* @__PURE__ */ new Map();
++	newest;
+ 	/**
+ 	* @param maxSize The number of entries to keep before evicting the least recently used.
+ 	*/
+@@ -3522,15 +3523,18 @@ var LRUCache = class {
+ 	}
+ 	get(key) {
+ 		const value = this.entries.get(key);
+-		if (value !== void 0) {
++		// Patched (Eigen, patches/): the newest key is already last, so a read of it does not move it again.
++		if (value !== void 0 && key !== this.newest) {
+ 			this.entries.delete(key);
+ 			this.entries.set(key, value);
++			this.newest = key;
+ 		}
+ 		return value;
+ 	}
+ 	set(key, value) {
+ 		this.entries.delete(key);
+ 		this.entries.set(key, value);
++		this.newest = key;
+ 		if (this.entries.size > this.maxSize) this.entries.delete(this.entries.keys().next().value);
+ 	}
+ 	getOrSet(key, callback) {
+@@ -5744,8 +5748,20 @@ function getFormatFromId(fmtId, l10n) {
+ 
+ * @returns A formatted value
+ */
+-function format(pattern, value, options = {}) {
++// Patched (Eigen, patches/): a frozen options object cannot change, so the last one's merge with the defaults is kept.
++let frozenOptions;
++let frozenOpts;
++function resolveOptions(options) {
++	if (options === frozenOptions) return frozenOpts;
+ 	const opts = Object.assign({}, defaultOptions, options);
++	if (Object.isFrozen(options)) {
++		frozenOptions = options;
++		frozenOpts = opts;
++	}
++	return opts;
++}
++function format(pattern, value, options = {}) {
++	const opts = resolveOptions(options);
+ 	const data = prepareFormatterData(pattern, opts.throws);
+ 	return formatValue(dateToSerial(value, opts) ?? value, data, opts);
+ }
+@@ -5784,8 +5800,8 @@ function format(pattern, value, options = {}) {
+ *    A string color value as described by the pattern or a number if the
+ *    indexColors option has been set to false.
+ */
+-function formatColor(pattern, value, options) {
+-	const opts = Object.assign({}, defaultOptions, options);
++function formatColor(pattern, value, options = {}) {
++	const opts = resolveOptions(options);
+ 	const data = prepareFormatterData(pattern, opts.throws);
+ 	return formatColor$1(dateToSerial(value, opts) ?? value, data, opts);
+ }
