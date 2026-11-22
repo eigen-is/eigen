@@ -50,7 +50,9 @@ A filter adds a dropdown arrow to each column header in your data. Click an arro
 1. Click any cell in your data.
 2. Open the **Data** menu and click **Create filter**.
 
-A dropdown arrow appears in each header cell of the data range. The range is highlighted with a blue border.
+The filter covers the whole table around that cell, up to the first empty row and column. A dropdown arrow appears in each header cell of the data range. The range is highlighted with a blue border.
+
+To filter only some columns, select their header cells first. The filter takes those columns and every row of the table below them.
 
 You can also right-click a cell and choose **Create a filter**.
 

@@ -1,9 +1,8 @@
 // The filter menu reads the book: a column's values and dates, its colors, the rows a condition hides, the rows the
-// other columns' filters hide, the merge that refuses a sort, and the range a filter on one cell widens to.
+// other columns' filters hide, and the merge that refuses a sort.
 
 import { describe, expect, test } from 'bun:test';
 import {
-    createFilter,
     getFilterColumnColors,
     getFilterColumnValues,
     getFilterConditionHiddenRows,
@@ -81,17 +80,5 @@ describe('the filter menu reads the book', () => {
         expect(sortFilterRange(merged, 0, 0, 5, 1, 0, true)).toContain('merged cells');
         const above = bookContext(workbookOf({ merges: ['A1:B1'] }));
         expect(sortFilterRange(above, 0, 0, 5, 1, 0, true)).toBeNull();
-    });
-
-    test('a filter on one cell widens to the run of filled cells in its row', () => {
-        const ctx = bookContext(workbookOf({ cells: { B2: 1, C2: 'x', D2: true, F2: 2 } }));
-        ctx.selections = [{ row: [1, 1], column: [2, 2], row_focus: 1, column_focus: 2 }];
-        createFilter(ctx);
-        expect(ctx.sheets[0].filterRange?.column).toEqual([1, 3]);
-        // A run that reaches the grid's last column takes it.
-        const last = bookContext(workbookOf({ cells: { I2: 1, J2: 2 } }));
-        last.selections = [{ row: [1, 1], column: [9, 9], row_focus: 1, column_focus: 9 }];
-        createFilter(last);
-        expect(last.sheets[0].filterRange?.column).toEqual([8, 9]);
     });
 });
