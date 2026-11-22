@@ -38,7 +38,7 @@ function images(book: Workbook): [string, string, string][] {
 function session(random: Random, seed: number): { sweeps: number; undone: number; swept: number } {
     const doc = new Y.Doc();
     const start = workbookOf({ id: 'S' }, { id: 'T', records: { image: { first: image('first.png') } } }).content();
-    writeBookSnapshot(doc, encodeBook({ ...start, g: 1 }), null);
+    writeBookSnapshot(doc, encodeBook({ ...start, g: 1 }), undefined, null);
     // The media folder, and every part a sweep deleted from it.
     const files = new Set(['first.png']);
     const swept = new Set<string>();
@@ -81,9 +81,10 @@ function session(random: Random, seed: number): { sweeps: number; undone: number
         } else if (draw < 0.86 && batchLog(doc).length > 0) {
             const entries = batchLog(doc).toArray();
             const head = entries.slice(0, 1 + below(random, entries.length));
-            const fold = compactBook(readSheetsSnapshotJson(doc), head, Date.now() + 60_000);
+            const base = readSheetsSnapshotJson(doc);
+            const fold = compactBook(base, head, Date.now() + 60_000);
             if (typeof fold === 'string') throw new Error(`refused: ${fold}`);
-            expect(writeBookSnapshot(doc, fold.snapshot, head)).toBe(true);
+            expect(writeBookSnapshot(doc, fold.snapshot, base, head)).toBe(true);
             tab = read(doc);
             undo = [];
         } else {

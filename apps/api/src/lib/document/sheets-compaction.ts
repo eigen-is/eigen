@@ -1,7 +1,7 @@
 // The main thread's side of a workbook's compaction, which folds the head of the log into a new snapshot when the
 // collab document closes. It decides whether a close compacts, runs the fold in the transform process, and stops
 // trying a workbook whose compactions keep failing. The collab document asks for it at the end of its linger, and swaps
-// the new snapshot in only while the log still starts with the entries it folded.
+// the new snapshot in only while the document still holds the snapshot the run read and the entries it folded.
 
 import { batchLog, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -33,14 +33,15 @@ export async function compactSheets(
     path: DrivePath,
     doc: Y.Doc,
     signal: AbortSignal,
-): Promise<{ snapshot: string; folded: readonly unknown[] } | null> {
-    // Read from the live doc in one step, as data.db can lag behind. The swap compares the entries themselves.
+): Promise<{ snapshot: string; base: string | undefined; folded: readonly unknown[] } | null> {
+    // Read from the live doc in one step, as data.db can lag behind. The swap compares this state with the doc's.
+    const base = readSheetsSnapshotJson(doc);
     const entries = batchLog(doc).toArray();
     try {
         const budget = AbortSignal.any([signal, AbortSignal.timeout(COMPACTION_BUDGET_MS)]);
-        const { snapshot, folded } = await runSheetsCompaction(readSheetsSnapshotJson(doc), entries, budget);
+        const { snapshot, folded } = await runSheetsCompaction(base, entries, budget);
         compactionFailures.delete(path.id);
-        return { snapshot, folded: entries.slice(0, folded) };
+        return { snapshot, base, folded: entries.slice(0, folded) };
     } catch (err) {
         if (err instanceof ApiError && err.status === 503) return null;
         if (err instanceof TransformFailedError && (err.code === 'canceled' || err.code === 'shutdown')) return null;

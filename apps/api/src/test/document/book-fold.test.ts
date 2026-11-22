@@ -72,7 +72,7 @@ function folded(snapshot: string | undefined, entries: readonly unknown[], deadl
 
 function docOf(snapshot: string | undefined, entries: readonly unknown[]): Y.Doc {
     const doc = new Y.Doc();
-    if (snapshot !== undefined) writeBookSnapshot(doc, snapshot, null);
+    if (snapshot !== undefined) writeBookSnapshot(doc, snapshot, undefined, null);
     batchLog(doc).push([...entries]);
     return doc;
 }
@@ -343,7 +343,7 @@ describe('a fold racing a peer', () => {
         server.clientID = serverId;
         const tab = new Y.Doc();
         tab.clientID = tabId;
-        writeBookSnapshot(server, encodeBook({ ...workbookOf({ id: 'S' }).content(), g: 1 }), null);
+        writeBookSnapshot(server, encodeBook({ ...workbookOf({ id: 'S' }).content(), g: 1 }), undefined, null);
         batchLog(server).push(entries);
         Y.applyUpdate(tab, Y.encodeStateAsUpdate(server));
         return { server, tab };
@@ -361,11 +361,11 @@ describe('a fold racing a peer', () => {
             for (const arrives of ['before the swap', 'after the swap']) {
                 for (let k = 1; k <= 3; k += 1) {
                     const { server, tab } = pair(serverId, tabId, ['a', 'b', 'c'].map(named));
-                    const read = batchLog(server).toArray();
-                    const fold = folded(readSheetsSnapshotJson(server), read.slice(0, k));
+                    const [base, read] = [readSheetsSnapshotJson(server), batchLog(server).toArray()];
+                    const fold = folded(base, read.slice(0, k));
                     batchLog(tab).push([named('late')]);
                     if (arrives === 'before the swap') sync(tab, server);
-                    expect(writeBookSnapshot(server, fold.snapshot, read.slice(0, fold.folded))).toBe(true);
+                    expect(writeBookSnapshot(server, fold.snapshot, base, read.slice(0, fold.folded))).toBe(true);
                     sync(tab, server);
                     sync(server, tab);
                     expect(names(server), `${arrives}, folded ${k}`).toEqual(['late', 'c', 'b', 'a']);
@@ -378,19 +378,18 @@ describe('a fold racing a peer', () => {
         test(`an entry an offline tab wrote among the folded ones stops the swap, and the next fold holds it once (${ids})`, () => {
             for (let at = 0; at <= 2; at += 1) {
                 const { server, tab } = pair(serverId, tabId, ['a', 'b', 'c'].map(named));
-                const read = batchLog(server).toArray();
-                const fold = folded(readSheetsSnapshotJson(server), read);
+                const [base, read] = [readSheetsSnapshotJson(server), batchLog(server).toArray()];
+                const fold = folded(base, read);
                 batchLog(tab).insert(at, [named('offline')]);
                 sync(tab, server);
-                const before = readSheetsSnapshotJson(server);
-                expect(writeBookSnapshot(server, fold.snapshot, read.slice(0, fold.folded))).toBe(false);
-                expect(readSheetsSnapshotJson(server)).toBe(before);
+                expect(writeBookSnapshot(server, fold.snapshot, base, read.slice(0, fold.folded))).toBe(false);
+                expect(readSheetsSnapshotJson(server)).toBe(base);
                 expect(batchLog(server).length).toBe(4);
 
                 const order = names(server);
                 const again = batchLog(server).toArray();
-                const next = folded(readSheetsSnapshotJson(server), again);
-                expect(writeBookSnapshot(server, next.snapshot, again.slice(0, next.folded))).toBe(true);
+                const next = folded(base, again);
+                expect(writeBookSnapshot(server, next.snapshot, base, again.slice(0, next.folded))).toBe(true);
                 expect(batchLog(server).length).toBe(0);
                 expect(names(server)).toEqual(order);
                 expect([...order].sort()).toEqual(['a', 'b', 'c', 'offline']);
@@ -400,10 +399,10 @@ describe('a fold racing a peer', () => {
         test(`an entry written among the folded ones that arrives after the swap lands once, on every reader alike (${ids})`, () => {
             for (let at = 0; at <= 2; at += 1) {
                 const { server, tab } = pair(serverId, tabId, ['a', 'b', 'c'].map(named));
-                const read = batchLog(server).toArray();
-                const fold = folded(readSheetsSnapshotJson(server), read);
+                const [base, read] = [readSheetsSnapshotJson(server), batchLog(server).toArray()];
+                const fold = folded(base, read);
                 batchLog(tab).insert(at, [named('offline')]);
-                expect(writeBookSnapshot(server, fold.snapshot, read.slice(0, fold.folded))).toBe(true);
+                expect(writeBookSnapshot(server, fold.snapshot, base, read.slice(0, fold.folded))).toBe(true);
                 sync(tab, server);
                 sync(server, tab);
                 // The folded entries are in the snapshot, so the late one lands after them, for the tab too.
@@ -415,12 +414,12 @@ describe('a fold racing a peer', () => {
 
         test(`two folds of one log, as two servers would run, never land a batch twice (${ids})`, () => {
             const { server, tab } = pair(serverId, tabId, ['a', 'b', 'c'].map(named));
-            const read = batchLog(server).toArray();
-            const first = folded(readSheetsSnapshotJson(server), read.slice(0, 2));
+            const [base, read] = [readSheetsSnapshotJson(server), batchLog(server).toArray()];
+            const first = folded(base, read.slice(0, 2));
             const second = folded(readSheetsSnapshotJson(tab), read);
-            expect(writeBookSnapshot(server, first.snapshot, read.slice(0, 2))).toBe(true);
-            // The second fold read the same entries, which the log no longer starts with.
-            expect(writeBookSnapshot(server, second.snapshot, read)).toBe(false);
+            expect(writeBookSnapshot(server, first.snapshot, base, read.slice(0, 2))).toBe(true);
+            // The second fold read the same state, which the document no longer holds.
+            expect(writeBookSnapshot(server, second.snapshot, base, read)).toBe(false);
             expect(names(server)).toEqual(['c', 'b', 'a']);
         });
     }
@@ -475,6 +474,23 @@ describe('replaceBook', () => {
             g2(entry(45_006, typed(6, 0, 'on the replaced')), 4),
         ];
         expect(bytes(loaded(text, late))).toBe(bytes(loaded(text, [])));
+    });
+
+    // Two restores that read one state build books of one generation: the review's repro, through the one door.
+    test('of two replacements built on one state, only the first writes, and a batch made on it stays on it', () => {
+        const doc = docOf(g(START, 2), []);
+        const base = readSheetsSnapshotJson(doc);
+        const first = replaced(base, START, [entry(45_001, typed(0, 0, 'A'))], jobDeadline());
+        const second = replaced(base, START, [entry(45_001, typed(0, 0, 'B'))], jobDeadline());
+        expect(decodeBook(first)?.g).toBe(decodeBook(second)?.g);
+        expect(writeBookSnapshot(doc, first, base, null)).toBe(true);
+        const onFirst = g2(entry(45_002, typed(5, 0, 'made on A')), 3);
+        batchLog(doc).push([onFirst]);
+        expect(bytes(loaded(first, [onFirst]))).not.toBe(bytes(loaded(first, [])));
+        expect(writeBookSnapshot(doc, second, base, null)).toBe(false);
+        expect(bytes(loaded(readSheetsSnapshotJson(doc), batchLog(doc).toArray()))).toBe(
+            bytes(loaded(first, [onFirst])),
+        );
     });
 
     test.each(UNLOADABLE)('answers the key of why no book loads from %s', (_name, text, key) => {

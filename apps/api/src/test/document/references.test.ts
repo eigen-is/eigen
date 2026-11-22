@@ -163,7 +163,7 @@ function buildSheets(): Y.Doc {
         entry([{ kind: 'sheet', add: added }]),
     ];
     const doc = new Y.Doc();
-    writeBookSnapshot(doc, encodeBook({ ...book.content(), g: 1 }), null);
+    writeBookSnapshot(doc, encodeBook({ ...book.content(), g: 1 }), undefined, null);
     batchLog(doc).push(entries);
     for (const id of ['c-snapshot', 'c-tab-two', 'c-op', 'c-added-sheet']) {
         addCard(doc, 'comments', id, { chatName: `thread-${id}` });
@@ -255,7 +255,7 @@ describe('documentReferences', () => {
     // batch the load skips, of another generation or one the book refuses, still names what it would bring in.
     test('a batch names what it brings in whether the load lands it or not, and a delete or a move names nothing', () => {
         const doc = new Y.Doc();
-        writeBookSnapshot(doc, encodeBook({ ...workbookOf({ id: 's1' }).content(), g: 1 }), null);
+        writeBookSnapshot(doc, encodeBook({ ...workbookOf({ id: 's1' }).content(), g: 1 }), undefined, null);
         batchLog(doc).push([
             entry([imageMade('s1', 'i1', 'made.png')]),
             entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1' }]),
@@ -281,6 +281,7 @@ describe('documentReferences', () => {
         writeBookSnapshot(
             doc,
             encodeBook({ g: 1, now: 45_000, seed: 1, computed: true, sheets: [{ ...sheet, cells }] }),
+            undefined,
             null,
         );
         expect(documentReferences('sheets', doc).media).toEqual(['heavy.png']);

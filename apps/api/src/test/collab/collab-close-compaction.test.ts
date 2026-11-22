@@ -663,7 +663,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         const versionSaved = new Promise<void>((resolve) => (saved = resolve));
         home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
             // A log as long as the one the run folded, but not its batches.
-            writeBookSnapshot(sheet.doc.doc, imported, null);
+            writeBookSnapshot(sheet.doc.doc, imported, readSheetsSnapshotJson(sheet.doc.doc), null);
             sheet.ops.push([edit(0, 1, 2)]);
             const version = await originalSave(...args);
             saved();
@@ -694,7 +694,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         let saved = () => {};
         const versionSaved = new Promise<void>((resolve) => (saved = resolve));
         home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
-            writeBookSnapshot(sheet.doc.doc, imported, null);
+            writeBookSnapshot(sheet.doc.doc, imported, readSheetsSnapshotJson(sheet.doc.doc), null);
             const version = await originalSave(...args);
             saved();
             return version;
@@ -707,6 +707,37 @@ describe('CollabDocument compacts a workbook at close', () => {
 
             expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
             expect(sheet.ops.length).toBe(0);
+            expect(sheet.closes()).toBe(0);
+        } finally {
+            home.drive.saveVersion = originalSave;
+            stub.restore();
+            sheet.restore();
+            sheet.doc.destruct();
+        }
+    });
+
+    // A writer that replaces the snapshot and leaves the log, as the import still does, leaves the log as the run read it.
+    test('a snapshot replaced during the version with the log kept drops the swap too', async () => {
+        const stub = stubRunner();
+        const sheet = await openLingeringSheet('compaction-snapshot-replaced', [edit(0, 0, 1)]);
+        const imported = encodeBook({ ...workbookOf({ id: 'imported' }).content(), g: 2 });
+        const originalSave = home.drive.saveVersion.bind(home.drive);
+        let saved = () => {};
+        const versionSaved = new Promise<void>((resolve) => (saved = resolve));
+        home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
+            sheetsStateMap(sheet.doc.doc).set('snapshot', imported);
+            const version = await originalSave(...args);
+            saved();
+            return version;
+        };
+        try {
+            lingerOut(sheet.doc);
+            succeed(stub.runs[0]);
+            await versionSaved;
+            await tick();
+
+            expect(readSheetsSnapshotJson(sheet.doc.doc)).toBe(imported);
+            expect(sheet.ops.toArray()).toEqual([edit(0, 0, 1)]);
             expect(sheet.closes()).toBe(0);
         } finally {
             home.drive.saveVersion = originalSave;
@@ -889,7 +920,8 @@ describe('CollabDocument compacts a workbook at close', () => {
             for (let i = 0; i < 2; i++) expect(await sheet.closeOnce(fail)).toBe(true);
             expect(await sheet.closeOnce(fail)).toBe(false);
             // The import still writes the old state's snapshot, which no book loads from, so the version is a book's.
-            writeBookSnapshot((await sheet.open()).doc, SNAPSHOT, null);
+            const { doc } = await sheet.open();
+            writeBookSnapshot(doc, SNAPSHOT, readSheetsSnapshotJson(doc), null);
             const version = await home.drive.saveVersion(mountId, sheet.id);
             await home.drive.restoreContainer(mountId, sheet.id, version.name, home.user);
             await pushEdit();
@@ -1054,7 +1086,7 @@ describe('a version restore on an open workbook', () => {
     test("a version restore writes the version's book, its log landed, and empties the log in one update", async () => {
         const created = await home.drive.create(mountId, rootId, 'restore-one-update', 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, created.id);
-        writeBookSnapshot(collab.doc, SNAPSHOT, null);
+        writeBookSnapshot(collab.doc, SNAPSHOT, readSheetsSnapshotJson(collab.doc), null);
         batchLog(collab.doc).push([edit(0, 0, 1)]);
         const version = await home.drive.saveVersion(mountId, created.id);
         batchLog(collab.doc).push([edit(0, 0, 2), edit(1, 0, 3)]);

@@ -339,10 +339,10 @@ export class CollabDocument {
             if (this.closed || this.connections.size > 0) return;
             // A version that failed stops the swap, and the document closes with its log, as after a failed run.
             if (compacted !== null && saved) {
-                // The swap writes only while the log still starts with the folded entries, and leaves the ones after
-                // them. An entry among them or a replaced state makes it stale: the document lingers for the next close.
+                // The swap writes only while the doc holds the snapshot and the folded entries the run read, and
+                // leaves the entries after them. A stale swap writes nothing: the document lingers for the next close.
                 const swapped = this.doc.transact(
-                    () => writeBookSnapshot(this.doc, compacted.snapshot, compacted.folded),
+                    () => writeBookSnapshot(this.doc, compacted.snapshot, compacted.base, compacted.folded),
                     COMPACTION_ORIGIN,
                 );
                 if (!swapped) {
