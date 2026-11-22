@@ -12,10 +12,8 @@ import { generateKeyBetween } from '@workspace/lib/vector';
 import { applyOps } from './apply-ops';
 import { Workbook } from './workbook';
 
-// `batches` is the log from its first entry, null where an entry is no batch. A batch is skipped whole, on every
-// reader alike, when it is of another generation than the snapshot or when the book refuses it, and the clock stays
-// that of the last batch that landed. A snapshot over a limit answers with that limit's key, and a text that is no
-// book with `unreadable`. A throw is a defect, never an answer.
+// `batches` is the log from its first entry, null where an entry is no batch; a batch of another generation or one the
+// book refuses is skipped whole. A throw is a defect, never an answer.
 export function loadBook(snapshot: string | undefined, batches: readonly (Batch | null)[]): Workbook | RefusalKey {
     const content =
         snapshot === undefined

@@ -67,6 +67,7 @@ export {
     appendBatch,
     batchLog,
     readBatches,
+    readEntry,
     readSheetsLog,
     readSheetsSnapshotJson,
     sheetsBatchOf,
