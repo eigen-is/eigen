@@ -12,6 +12,7 @@ import type {
 import { a1RangeRef, findSheetByName, parseA1Range, rangeToA1, sheetRefName } from './a1-notation';
 import type { Book, Sheet } from './book/handle';
 import { cellLabel, resolveRangeChartData, seriesName } from './chart-data';
+import { regionAround } from './region';
 
 // Google's Setup of a range chart: one block, its series down the columns or along the rows, and whether its first row
 // and column hold names. The flags name the block's own row and column, so switching rows and columns keeps them.
@@ -97,7 +98,7 @@ export function chartRangeChange({ categories, series }: RangeChartData): ChartS
 
 // The fewest values a block charts, its first row and column both names. Past what a chart draws, the block
 // is refused before a cell is read, so a whole column costs nothing.
-function fewestPoints({ row, column }: CellRangeRef): number {
+function fewestPoints({ row, column }: Pick<CellRangeRef, 'row' | 'column'>): number {
     return Math.max(1, row[1] - row[0]) * Math.max(1, column[1] - column[0]);
 }
 
@@ -186,31 +187,16 @@ export function suggestChartSpec(ref: CellRangeRef, book: Book): ChartSpec | Cha
     return { ...defaults, title: { text: title }, axes: { ...defaults.axes, x: { ...x, title: { text: axisTitle } } } };
 }
 
-// Excel's current region: a single cell grows to the filled block around it, as Google charts the cursor's table. Each
-// edge grows as far as it goes in turn, so a long side is read once a turn, and growing stops past what a chart draws.
+// Insert → Chart's block from the cursor, as Google charts the cursor's table: a single cell that shows something grows
+// to its current region, and growing stops past what a chart draws, so a whole column costs nothing.
 export function currentRegion(ref: CellRangeRef, book: Book): CellRangeRef {
-    if (ref.row[0] !== ref.row[1] || ref.column[0] !== ref.column[1]) return ref;
-    const { sheetId } = ref;
+    const { sheetId, row, column } = ref;
     const sheet = book.sheet(sheetId);
-    const filled = (r: number, c: number) => r >= 0 && c >= 0 && cellLabel(sheet, r, c) !== '';
-    const anyIn = (rows: [number, number], columns: [number, number]) => {
-        for (let r = rows[0]; r <= rows[1]; r += 1) {
-            for (let c = columns[0]; c <= columns[1]; c += 1) if (filled(r, c)) return true;
-        }
-        return false;
-    };
-    let [top, bottom] = ref.row;
-    let [left, right] = ref.column;
-    if (!filled(top, left)) return ref;
-    const region = (): CellRangeRef => ({ sheetId, row: [top, bottom], column: [left, right] });
-    const room = () => fewestPoints(region()) <= MAX_CHART_POINTS;
-    for (let grown = true; grown; ) {
-        grown = false;
-        while (room() && top > 0 && anyIn([top - 1, top - 1], [left - 1, right + 1])) [top, grown] = [top - 1, true];
-        while (room() && anyIn([bottom + 1, bottom + 1], [left - 1, right + 1])) [bottom, grown] = [bottom + 1, true];
-        while (room() && left > 0 && anyIn([top - 1, bottom + 1], [left - 1, left - 1]))
-            [left, grown] = [left - 1, true];
-        while (room() && anyIn([top - 1, bottom + 1], [right + 1, right + 1])) [right, grown] = [right + 1, true];
-    }
-    return region();
+    if (!sheet || row[0] !== row[1] || column[0] !== column[1] || sheet.display(row[0], column[0]) === '') return ref;
+    const [top, left, bottom, right] = regionAround(
+        sheet,
+        [row[0], column[0], row[0], column[0]],
+        ([t, l, b, r]) => fewestPoints({ row: [t, b], column: [l, r] }) <= MAX_CHART_POINTS,
+    );
+    return { sheetId, row: [top, bottom], column: [left, right] };
 }

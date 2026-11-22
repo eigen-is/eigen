@@ -267,6 +267,10 @@ describe('currentRegion', () => {
         expect(currentRegion(ref([8, 8], [8, 8]), book)).toEqual(ref([8, 8], [8, 8]));
     });
 
+    test('an empty cell beside a table stays itself', () => {
+        expect(currentRegion(ref([1, 1], [4, 4]), book)).toEqual(ref([1, 1], [4, 4]));
+    });
+
     test('a 10,000-row table stops growing past the values a chart draws, in linear reads', () => {
         const rows = Array.from({ length: 10_000 }, (_, r) => Array.from({ length: 5 }, (_, c) => r * c));
         const tall = cellsOf(workbookOf(grid('t', 'Tall', rows)));
