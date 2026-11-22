@@ -18,7 +18,7 @@ export class ColumnIndex {
     private numbers: Rows | null = null;
     private texts: Rows | null = null;
     private booleans: readonly [number[], number[]] | null = null;
-    private stretches: readonly [number[], number[]] | null = null;
+    private errorsAndEmpties: readonly [number[], number[]] | null = null;
 
     private constructor(version: number) {
         this.version = version;
@@ -42,7 +42,7 @@ export class ColumnIndex {
             return null;
         }
         if (kind === CellKind.Error || kind === CellKind.Empty) {
-            return (index.stretches ??= stretchesOf(column))[kind === CellKind.Error ? 0 : 1];
+            return (index.errorsAndEmpties ??= errorsAndEmpties(column))[kind === CellKind.Error ? 0 : 1];
         }
         if (kind === CellKind.Boolean) return (index.booleans ??= booleanRows(column))[ref];
         if (kind === CellKind.Text) return (index.texts ??= textRows(column, strings)).get(ref) ?? NO_ROWS;
@@ -98,7 +98,7 @@ function booleanRows(column: Column): readonly [number[], number[]] {
 }
 
 // The rows that hold an error, then where each stretch of empty cells starts and ends, in one look at the column.
-function stretchesOf(column: Column): readonly [number[], number[]] {
+function errorsAndEmpties(column: Column): readonly [number[], number[]] {
     const { kind, length } = column;
     const errors: number[] = [];
     const empty: number[] = [];

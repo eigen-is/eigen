@@ -58,7 +58,8 @@ export function selection(
             lists.push(listed);
         }
     }
-    // Where each list's rows in the range start, and how many stretches they make, each of them at most two runs.
+    // Where each list's rows in the range start. The answers make at most a run per row read, or two per stretch
+    // of rows listed, and one more under the column's last cell.
     let stretches = 0;
     const at: number[] = [];
     for (const [s, list] of lists.entries()) {
@@ -80,9 +81,9 @@ export function selection(
             ends.push(to);
         }
     };
-    if (column !== undefined && scan) {
+    if (column !== undefined) {
         const { kind: cells, ref } = column;
-        for (let row = top; row < end; row += 1) {
+        for (let row = top; scan && row < end; row += 1) {
             const cell = cells[row] & KIND_MASK;
             const value = sought[cell];
             const found =
@@ -91,26 +92,34 @@ export function selection(
                     : !Number.isNaN(value) && holds(strings, column, row, cell, value, value);
             add(row - top + 1, cell === CellKind.Error ? workbook.error(ref[row]) : found ? equal : other);
         }
-    } else if (column !== undefined) {
-        const { kind: cells, ref } = column;
-        // The lists are merged in the order of their rows, as no row is in two of them.
+        // The lists are merged in the order of their rows, as no row is in two of them: the one whose next row
+        // comes first is read up to the next row of any other.
         for (;;) {
             let next = -1;
+            let first = end;
+            let until = end;
             for (let s = 0; s < lists.length; s += 1) {
-                if (at[s] === lists[s].length) continue;
-                const row = lists[s][at[s]];
-                if (row < end && (next < 0 || row < lists[next][at[next]])) next = s;
+                const row = at[s] < lists[s].length ? lists[s][at[s]] : end;
+                if (row < first) {
+                    until = first;
+                    first = row;
+                    next = s;
+                } else if (row < until) until = row;
             }
             if (next < 0) break;
             const kind = kinds[next];
             const list = lists[next];
-            const row = Math.max(list[at[next]], top);
-            at[next] += kind === CellKind.Empty ? 2 : 1;
-            // The rows of a number also list the text cells that read as it, which do not equal it.
-            if ((cells[row] & KIND_MASK) !== kind) continue;
-            add(row - top, other);
-            if (kind === CellKind.Empty) add(Math.min(list[at[next] - 1], end) - top, equal);
-            else add(row - top + 1, kind === CellKind.Error ? workbook.error(ref[row]) : equal);
+            const step = kind === CellKind.Empty ? 2 : 1;
+            let i = at[next];
+            for (; i < list.length && list[i] < until; i += step) {
+                const row = Math.max(list[i], top);
+                // The rows of a number also list the text cells that read as it, which do not equal it.
+                if ((cells[row] & KIND_MASK) !== kind) continue;
+                add(row - top, other);
+                if (kind === CellKind.Empty) add(Math.min(list[i + 1], end) - top, equal);
+                else add(row - top + 1, kind === CellKind.Error ? workbook.error(ref[row]) : equal);
+            }
+            at[next] = i;
         }
     }
     add(held, other);
