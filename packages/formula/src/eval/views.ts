@@ -38,32 +38,23 @@ export function firstError(ctx: Evaluator, area: Reference, skips: number): Form
 }
 
 // A range as the array it is read as, with its cells left on the sheet: the size that was written and the rows
-// and columns the array stores, each for a run of written ones. It stores nothing until it is laid out.
+// and columns the array stores, each for a run of written ones.
 export class Banded {
-    public readonly area: Reference;
     public readonly rows: number;
     public readonly columns: number;
-    // What the array stores, once `layOut` has looked through the cells.
-    public height = 0;
-    public width = 0;
-    public rowEnds: Int32Array | null = null;
-    public columnEnds: Int32Array | null = null;
+    public readonly height: number;
+    public readonly width: number;
+    public readonly rowEnds: Int32Array | null;
+    public readonly columnEnds: Int32Array | null;
     private readonly held: readonly Column[];
     private readonly top: number;
     private readonly left: number;
 
-    public constructor(held: readonly Column[], area: Reference) {
-        this.held = held;
-        this.area = area;
-        this.top = area.top;
-        this.left = area.left;
-        this.rows = heightOf(area);
-        this.columns = widthOf(area);
-    }
-
-    // Works out the rows and columns the array stores: false when the formula has no room for that many elements.
-    public layOut(ctx: Evaluator): boolean {
-        const { held, top, left, rows, columns } = this;
+    public constructor(ctx: Evaluator, area: Reference) {
+        const held = ctx.workbook.sheets[area.sheet].columns;
+        const { top, left } = area;
+        const rows = heightOf(area);
+        const columns = widthOf(area);
         const across = Math.max(0, Math.min(columns, held.length - left));
         let down = 0;
         for (let c = 0; c < across; c += 1) down = Math.max(down, Math.min(rows, held[left + c].length - top));
@@ -79,11 +70,15 @@ export class Banded {
                 filledColumns[c] = 1;
             }
         }
+        this.held = held;
+        this.top = top;
+        this.left = left;
+        this.rows = rows;
+        this.columns = columns;
         this.rowEnds = runs(filledRows, down, rows);
         this.columnEnds = runs(filledColumns, across, columns);
         this.height = this.rowEnds?.length ?? rows;
         this.width = this.columnEnds?.length ?? columns;
-        return ctx.recalc.room(this.height * this.width);
     }
 
     // The row of the sheet that a stored row reads: the first of the rows it stands for.
@@ -99,17 +94,17 @@ export class Banded {
     }
 }
 
-// One area of more than one cell with its formulas computed, banded as the array of its cells. With `unread` it
-// is not laid out: an `=` or `<>` may answer without its cells, and lays it out when it may not.
-export function band(ctx: Evaluator, area: Reference, unread: boolean): Banded | FormulaError {
-    ctx.recalc.settleArea(area);
-    const banded = new Banded(ctx.workbook.sheets[area.sheet].columns, area);
-    return unread || banded.layOut(ctx) ? banded : CALC;
+// One area of more than one cell, its formulas computed, banded as the array of its cells: `#CALC!` when the
+// formula has no room for that many elements.
+export function band(ctx: Evaluator, area: Reference): Banded | FormulaError {
+    const banded = new Banded(ctx, area);
+    return ctx.recalc.room(banded.height * banded.width) ? banded : CALC;
 }
 
 // The cells of one area of more than one cell as an array of their values.
 export function toArray(ctx: Evaluator, area: Reference): ArrayValue | FormulaError {
-    const banded = band(ctx, area, false);
+    ctx.recalc.settleArea(area);
+    const banded = band(ctx, area);
     if (!(banded instanceof Banded)) return banded;
     const { rows, columns, height, width, rowEnds, columnEnds } = banded;
     // Filled with blanks one by one and never made at its size, which would slow every reference read after it.
