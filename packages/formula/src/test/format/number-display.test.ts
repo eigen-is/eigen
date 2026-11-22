@@ -22,6 +22,10 @@ const WEEKDAYS_BEFORE_DAY_0 = [
 // A time that rounds up to midnight at the last unit shown is midnight of the next day. Excel's rows.
 const MIDNIGHT_CARRIES = [
     [45000.999995, 'yyyy-mm-dd hh:mm:ss', '2023-03-16 00:00:00'],
+    // Excel for the web, 22 Nov 2026.
+    [45000.999995, 'dddd', 'Thursday'],
+    [45000.999995, 'yyyy-mm-dd', '2023-03-16'],
+    [45292.9999999, 'm/d/yy', '1/2/24'],
     [45657.999999, 'm/d/yyyy h:mm', '1/1/2025 0:00'],
     [45000.9999999, 'yyyy-mm-dd hh:mm:ss.0', '2023-03-16 00:00:00.0'],
     [45000.999999, 'yyyy-mm-dd hh:mm:ss.00', '2023-03-15 23:59:59.91'],
@@ -54,14 +58,26 @@ const FRACTIONS = [
     [5.5, '# ?/?', '5 1/2'],
     [0.96, '?/?', '1/1'],
     [5.96, '# ?/8', '6    '],
+    // Excel for the web, 22 Nov 2026.
+    [1.005, '?/?', '1/1'],
+    [1528382.024, '?/?', '1528382/1'],
+    [0.996, '?/?', '1/1'],
+    [2.999, '?/?', '3/1'],
 ] as const;
 
-// numfmt defects, each with what it answers today and Excel's row. A date alone does not carry a time that rounds
-// up to midnight, and half a second whose double lies under the half rounds up.
-const NUMFMT_DEFECTS = [
-    [45000.999995, 'dddd', 'Wednesday', 'Thursday'],
-    [0.5 + 0.5 / 86400, 'hh:mm:ss', '12:00:01', '12:00:00'],
+// A thousands comma before a percent divides by a thousand too; one after it is a literal comma. Excel for the web,
+// 22 Nov 2026.
+const PERCENT_SCALES = [
+    [1, '0,%', '0%'],
+    [1, '#,##0,%', '0%'],
+    [1234, '0,%', '123%'],
+    [1234567, '#,##0,%', '123,457%'],
+    [1, '0%,', '100%,'],
 ] as const;
+
+// numfmt defects, each with what it answers today and Excel's row. Half a second whose double lies under the half
+// rounds up.
+const NUMFMT_DEFECTS = [[0.5 + 0.5 / 86400, 'hh:mm:ss', '12:00:01', '12:00:00']] as const;
 
 describe('a number is shown as its 15 digit decimal', () => {
     test.each(TIES)('%p under %s rounds its half away from zero', (value, fa, right) => {
@@ -203,6 +219,10 @@ describe('valueAsText', () => {
 
     test('half a second rounds up to the next second', () => {
         expect(valueAsText(41787 + (10 * 3600 + 32 * 60 + 11.5) / 86400, 'hh:mm:ss')).toBe('10:32:12');
+    });
+
+    test.each(PERCENT_SCALES)('%p under %s scales by the commas before the percent', (value, fa, right) => {
+        expect(valueAsText(value, fa)).toBe(right);
     });
 
     test.each(NUMFMT_DEFECTS)('numfmt defect: %p under %s', (value, fa, today, right) => {
