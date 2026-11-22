@@ -297,13 +297,17 @@ describe('the answers come from the index of the column', () => {
         expect([valueAt(engine, 'D1'), valueAt(engine, 'D2')]).toEqual([1, 1]);
     });
 
-    test('a range that has no room is #CALC! alone, before its operator runs', () => {
-        // The texts leave two elements of the formula's work: a range of three has no room, an array of two has.
+    test('a range the formula has no work left for stops it, before its operator runs', () => {
+        // The texts leave two elements of the formula's work: a range of three passes it, an array of two does not.
         const cells: Record<string, Literal> = { B1: 1, B2: 2, B3: 3 };
         for (let row = 1; row <= 4096; row += 1) cells[`A${row}`] = 'a'.repeat(row === 1 ? 32763 : 32765);
-        const engine = engineOf({ s1: { A1: '=SUM(LEN(Sheet2!A1:A4096&""))+ROWS(Sheet2!B1:B3+{1;2})' }, s2: cells });
+        const texts = 'SUM(LEN(Sheet2!A1:A4096&""))';
+        const engine = engineOf({
+            s1: { A1: `=${texts}+ROWS(Sheet2!B1:B3+{1;2})`, A2: `=${texts}+ROWS({1;2}*1)` },
+            s2: cells,
+        });
         engine.recalc(ALL);
-        expect(valueAt(engine, 'A1')).toBe(4096 * 32765);
+        expect([valueAt(engine, 'A1'), valueAt(engine, 'A2')]).toEqual([CALC, 4096 * 32765]);
     });
 });
 
