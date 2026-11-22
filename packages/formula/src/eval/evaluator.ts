@@ -101,7 +101,7 @@ export class Evaluator {
             case NodeKind.Postfix: {
                 // Nothing spills in this build, so no cell is an anchor.
                 if (node.op === Token.Hash) return REF;
-                const value = this.term(node.children[0], sheet, row, column);
+                const value = this.term(node.children[0], sheet, row, column, false);
                 return isSpread(value) ? elementwise(this, Token.Percent, value) : percent(value);
             }
             case NodeKind.Binary:
@@ -133,7 +133,7 @@ export class Evaluator {
     // What a unary plus gives: nothing is changed, not even a text into a number, but it is a value and no cell,
     // so the cells of a range become a computed array.
     public valued(node: FormulaNode, sheet: Sheet, row: number, column: number): Value {
-        const value = this.term(node, sheet, row, column);
+        const value = this.term(node, sheet, row, column, false);
         return isSpread(value) ? elementwise(this, Token.Plus, value) : value;
     }
 
@@ -206,7 +206,7 @@ export class Evaluator {
         const child = node.children[0];
         if (node.op === Token.Plus) return this.valued(child, sheet, row, column);
         if (node.op === Token.Minus) {
-            const value = this.term(child, sheet, row, column);
+            const value = this.term(child, sheet, row, column, false);
             return isSpread(value) ? elementwise(this, Token.Minus, value) : negate(value);
         }
         const value = this.evaluate(child, sheet, row, column);
@@ -252,20 +252,22 @@ export class Evaluator {
             if (op === Token.Colon && isReference(joined)) this.recalc.record(joined);
             return joined;
         }
-        const a = this.inPlace(left);
-        const b = this.term(node.children[1], sheet, row, column);
+        // The cells of a range that is compared for equality are left unread: one column answers from its index.
+        const unread = op === Token.Equal || op === Token.NotEqual;
+        const a = this.inPlace(left, unread);
+        const b = this.term(node.children[1], sheet, row, column, unread);
         return isSpread(a) || isSpread(b) ? elementwise(this, op, a, b) : operate(op, a, b, snap);
     }
 
     // An operand of an operator: a value that is read, but a range stays on its sheet, banded as its array.
-    private term(node: FormulaNode, sheet: Sheet, row: number, column: number): Term {
+    private term(node: FormulaNode, sheet: Sheet, row: number, column: number, unread: boolean): Term {
         if (node.kind === NodeKind.Ref && node.op === RefKind.Cell) return this.operand(node, sheet, row, column);
-        return this.inPlace(this.evaluate(node, sheet, row, column));
+        return this.inPlace(this.evaluate(node, sheet, row, column), unread);
     }
 
-    private inPlace(value: Value): Term {
+    private inPlace(value: Value, unread: boolean): Term {
         if (!isReference(value) || isCell(value)) return this.read(value);
-        return value.next === null ? band(this, value) : VALUE;
+        return value.next === null ? band(this, value, unread) : VALUE;
     }
 
     private constant(node: FormulaNode): Scalar | ArrayValue {
