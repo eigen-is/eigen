@@ -64,11 +64,15 @@ export {
 } from './snapshot-codec';
 export * from './types';
 export {
+    appendBatch,
+    batchLog,
+    readBatches,
     readSheetsLog,
     readSheetsSnapshotJson,
     sheetsBatchOf,
     sheetsLogStartsWith,
     sheetsOpLog,
     sheetsStateMap,
+    writeBookSnapshot,
     writeSheetsSnapshot,
 } from './yjs-state';

@@ -1,7 +1,18 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
+import { MAX_BATCH_JSON } from '../../sheets/limits';
+import type { Batch } from '../../sheets/ops';
 import type { Op } from '../../sheets/types';
-import { readSheetsLog, sheetsLogStartsWith, sheetsOpLog } from '../../sheets/yjs-state';
+import {
+    appendBatch,
+    batchLog,
+    readBatches,
+    readSheetsLog,
+    readSheetsSnapshotJson,
+    sheetsLogStartsWith,
+    sheetsOpLog,
+    writeBookSnapshot,
+} from '../../sheets/yjs-state';
 
 const typed = (v: string): Op[] => [{ op: 'replace', id: 's1', path: ['data', 0, 0], value: { v, m: v } }];
 
@@ -49,4 +60,169 @@ test('a value nested past any call stack is walked without a throw', () => {
     for (let i = 0; i < 200_000; i += 1) deep = [deep];
     const entry = [{ op: 'replace', id: 's1', path: ['data', 0, 0], value: deep }];
     expect(readSheetsLog(docWith(entry))).toEqual([[]]);
+});
+
+// A batch that types `v` into A1 of sheet `s`.
+const batch = (v: number, g = 0): Batch => ({
+    g,
+    now: 45_000 + v,
+    seed: v,
+    ops: [{ kind: 'input', sheet: 's', cells: [[0, 0, { v }]] }],
+});
+
+function logOf(...batches: Batch[]): Y.Doc {
+    const doc = new Y.Doc();
+    for (const each of batches) appendBatch(doc, each);
+    return doc;
+}
+
+// Hands each doc what the other holds, as two tabs that come back online do.
+function sync(a: Y.Doc, b: Y.Doc): void {
+    const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
+    const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
+    Y.applyUpdate(b, toB);
+    Y.applyUpdate(a, toA);
+}
+
+describe('the batch log', () => {
+    test('holds each batch as its JSON text under the key `batches`, in the order appended', () => {
+        const doc = logOf(batch(1), batch(2), batch(3));
+        expect(doc.getArray('batches').toArray()).toEqual([batch(1), batch(2), batch(3)].map((b) => JSON.stringify(b)));
+        expect(batchLog(doc).length).toBe(3);
+        expect(readBatches(doc)).toEqual([batch(1), batch(2), batch(3)]);
+    });
+
+    test('reads from an index on, each batch at its place', () => {
+        const doc = logOf(batch(1), batch(2), batch(3));
+        expect(readBatches(doc, 1)).toEqual([batch(2), batch(3)]);
+        expect(readBatches(doc, 3)).toEqual([]);
+    });
+
+    test('never reads the old `ops` key', () => {
+        const doc = logOf(batch(1));
+        doc.getArray('ops').push([
+            JSON.stringify(batch(9)),
+            [{ op: 'replace', id: 's', path: ['color'], value: 'red' }],
+        ]);
+        expect(readBatches(doc)).toEqual([batch(1)]);
+    });
+
+    const overBudget = JSON.stringify({
+        ...batch(1),
+        ops: [{ kind: 'input', sheet: 's', cells: [[0, 0, { v: 'x'.repeat(MAX_BATCH_JSON) }]] }],
+    });
+    test.each([
+        ['a number', 42],
+        ['null', null],
+        ['a batch as an object, not its text', batch(5)],
+        ['a list of ops', batch(5).ops],
+        ['text that is no JSON', '{"g":0,'],
+        ['an empty text', ''],
+        ['a batch with a key too many', JSON.stringify({ ...batch(5), extra: 1 })],
+        [
+            'a batch with one op of no known kind',
+            JSON.stringify({ ...batch(5), ops: [...batch(5).ops, { kind: 'x' }] }),
+        ],
+        ['a batch with no clock', JSON.stringify({ g: 0, seed: 1, ops: batch(5).ops })],
+        ['a batch over the budget', overBudget],
+        [
+            'a text nested past any call stack',
+            `{"g":0,"now":1,"seed":0,"ops":${'['.repeat(200_000)}${']'.repeat(200_000)}}`,
+        ],
+    ])('an entry that holds %s reads as null at its place', (_name, forged) => {
+        const doc = logOf(batch(1));
+        batchLog(doc).push([forged]);
+        appendBatch(doc, batch(2));
+        expect(readBatches(doc)).toEqual([batch(1), null, batch(2)]);
+        expect(readBatches(doc, 2)).toEqual([batch(2)]);
+    });
+
+    test('reads a batch as fresh data, never the entry of another read', () => {
+        const doc = logOf(batch(1));
+        const [first] = readBatches(doc);
+        first?.ops.pop();
+        expect(readBatches(doc)).toEqual([batch(1)]);
+    });
+
+    test('two docs that append at once read the same batches in the same order once they sync', () => {
+        const a = logOf(batch(1));
+        const b = new Y.Doc();
+        sync(a, b);
+        appendBatch(a, batch(2));
+        appendBatch(a, batch(3));
+        appendBatch(b, batch(4));
+        batchLog(b).push([42]);
+        appendBatch(b, batch(5));
+        expect(readBatches(a)).not.toEqual(readBatches(b));
+        sync(a, b);
+        const read = readBatches(a);
+        expect(readBatches(b)).toEqual(read);
+        expect(read).toHaveLength(6);
+        expect(read[0]).toEqual(batch(1));
+        // Each doc's own appends keep their order among the other's.
+        const seeds = read.map((each) => each?.seed ?? null);
+        expect(seeds.indexOf(2)).toBeLessThan(seeds.indexOf(3));
+        expect(seeds.indexOf(4)).toBeLessThan(seeds.indexOf(null));
+        expect(seeds.indexOf(null)).toBeLessThan(seeds.indexOf(5));
+    });
+
+    test('a third doc that joins later from one update reads the same log', () => {
+        const a = logOf(batch(1));
+        const b = new Y.Doc();
+        sync(a, b);
+        appendBatch(a, batch(2));
+        appendBatch(b, batch(3));
+        sync(a, b);
+        const late = new Y.Doc();
+        Y.applyUpdate(late, Y.encodeStateAsUpdate(b));
+        expect(readBatches(late)).toEqual(readBatches(a));
+    });
+});
+
+describe('the book snapshot', () => {
+    test('is the text under `state.snapshot`, and none before the first write', () => {
+        const doc = logOf(batch(1));
+        expect(readSheetsSnapshotJson(doc)).toBeUndefined();
+        writeBookSnapshot(doc, 'book text', 0);
+        expect(doc.getMap('state').get('snapshot')).toBe('book text');
+        expect(readSheetsSnapshotJson(doc)).toBe('book text');
+    });
+
+    test('a fold drops the batches it folded and keeps the ones appended since', () => {
+        const doc = logOf(batch(1), batch(2), batch(3));
+        writeBookSnapshot(doc, 'folded two', 2);
+        expect(readBatches(doc)).toEqual([batch(3)]);
+        expect(readSheetsSnapshotJson(doc)).toBe('folded two');
+    });
+
+    test('a replacement passes null and empties the log', () => {
+        const doc = logOf(batch(1), batch(2), batch(3));
+        writeBookSnapshot(doc, 'replaced', null);
+        expect(readBatches(doc)).toEqual([]);
+    });
+
+    test('the snapshot and the shorter log reach a peer as one change', () => {
+        const doc = logOf(batch(1), batch(2));
+        const peer = new Y.Doc();
+        sync(doc, peer);
+        const seen: [string | undefined, number][] = [];
+        peer.on('afterTransaction', () => seen.push([readSheetsSnapshotJson(peer), batchLog(peer).length]));
+        let updates = 0;
+        doc.on('update', (update: Uint8Array) => {
+            updates += 1;
+            Y.applyUpdate(peer, update);
+        });
+        writeBookSnapshot(doc, 'folded', 1);
+        expect(updates).toBe(1);
+        // The peer never sees the new snapshot beside the whole log, or the old one beside the shorter log.
+        expect(seen.length).toBeGreaterThan(0);
+        for (const state of seen) expect(state).toEqual(['folded', 1]);
+    });
+
+    test('leaves the old `ops` key as it is', () => {
+        const doc = logOf(batch(1));
+        doc.getArray('ops').push([[], []]);
+        writeBookSnapshot(doc, 'replaced', null);
+        expect(doc.getArray('ops').length).toBe(2);
+    });
 });
