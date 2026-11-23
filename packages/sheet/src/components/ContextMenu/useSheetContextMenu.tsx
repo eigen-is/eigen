@@ -1,8 +1,10 @@
 // The grid's right-click menu, with items for a cell, a row header or a column header, such as the clipboard, inserting
 // and deleting rows and columns, hiding, sorting and filters. useSheetContextMenu selects what was clicked and opens
-// the menu for one area, on a right click or a long press on touch.
+// the menu for one area, on a right click or a long press on touch. A read-only grid opens it too, with only the rows
+// that write nothing.
 
 import { CommentLifecycleMenuItems, DeleteCommentDialog } from '@workspace/ui/components/comments';
+import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import {
     ClipboardMenuItems,
     ContextMenuAnchor,
@@ -52,17 +54,21 @@ import { ResizeDialog } from '../ResizeDialog';
 
 type RowColType = 'row' | 'column';
 
-// The shared Cut, Copy, Paste rows on the grid's own clipboard handlers.
+// The shared Cut, Copy, Paste rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
 function ClipboardItems() {
     const { context, setContext, pasteClipboard } = useContext(WorkbookContext);
     const { showNotice } = useDialog();
+    const { allowEdit } = context;
     return (
         <ClipboardMenuItems
-            onCut={() =>
-                setContext((d) => {
-                    handleCut(d);
-                    flushPendingCopy();
-                })
+            onCut={
+                allowEdit
+                    ? () =>
+                          setContext((d) => {
+                              handleCut(d);
+                              flushPendingCopy();
+                          })
+                    : undefined
             }
             onCopy={() => {
                 if ((context.selections?.length ?? 0) > 1) {
@@ -74,7 +80,7 @@ function ClipboardItems() {
                     flushPendingCopy();
                 });
             }}
-            onPaste={() => pasteFromClipboard(pasteClipboard, showNotice)}
+            onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard, showNotice) : undefined}
         />
     );
 }
@@ -278,9 +284,16 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     );
 }
 
+// The menus of the three areas, each in the shared section order. A read-only grid opens the same menus with only the
+// sections that write nothing: the clipboard, and the comment rows that open a card.
+function GridMenu({ clipboard, collaborate, ...writing }: MenuSectionsProps) {
+    const { context } = useContext(WorkbookContext);
+    return <MenuSections clipboard={clipboard} collaborate={collaborate} {...(context.allowEdit ? writing : {})} />;
+}
+
 function CellMenu() {
     return (
-        <MenuSections
+        <GridMenu
             clipboard={<ClipboardItems />}
             create={
                 <>
@@ -314,7 +327,7 @@ function CellMenu() {
 
 function RowMenu() {
     return (
-        <MenuSections
+        <GridMenu
             clipboard={<ClipboardItems />}
             create={
                 <>
@@ -339,7 +352,7 @@ function RowMenu() {
 
 function ColumnMenu() {
     return (
-        <MenuSections
+        <GridMenu
             clipboard={<ClipboardItems />}
             create={
                 <>
@@ -372,36 +385,33 @@ const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader' } as
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.
 export function useSheetContextMenu(area: SheetMenuArea) {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
     const contextMenu = useContextMenu<boolean>();
     const refocusCellEditor = useCellEditorRefocus();
-    const { allowEdit } = context;
     const openMenu = contextMenu.handleContextMenu;
     const openMenuAt = contextMenu.openAt;
 
     const onContextMenu = useCallback(
         (e: React.MouseEvent) => {
-            if (!allowEdit) return;
             setContext((d) => {
                 const cellArea = refs.cellArea.current;
                 if (cellArea) handleContextMenu(d, e.nativeEvent, cellArea, STATE_AREA[area]);
             });
             openMenu(e, true);
         },
-        [allowEdit, setContext, refs.cellArea, area, openMenu],
+        [setContext, refs.cellArea, area, openMenu],
     );
 
     // A long press on touch selects and opens the same way, at a point on screen.
     const openAtPoint = useCallback(
         (x: number, y: number) => {
-            if (!allowEdit) return;
             setContext((d) => {
                 const cellArea = refs.cellArea.current;
                 if (cellArea) handleContextMenu(d, { clientX: x, clientY: y }, cellArea, STATE_AREA[area]);
             });
             openMenuAt(true, x, y);
         },
-        [allowEdit, setContext, refs.cellArea, area, openMenuAt],
+        [setContext, refs.cellArea, area, openMenuAt],
     );
 
     return {

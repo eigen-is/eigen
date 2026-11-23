@@ -482,9 +482,6 @@ export function handleContextMenu(
     cellArea: HTMLDivElement,
     area: 'cell' | 'rowHeader' | 'columnHeader',
 ) {
-    if (!ctx.allowEdit) {
-        return;
-    }
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
 

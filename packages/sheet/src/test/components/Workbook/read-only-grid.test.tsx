@@ -1,6 +1,6 @@
 // A read-only grid offers nothing that a reload would take back: its hidden cell input takes no text, a double click on
-// a tab opens no rename, and its headers have no resize handle and a freeze bar that takes no press. A grid that edits
-// has each of them.
+// a tab opens no rename, its headers have no resize handle and a freeze bar that takes no press, and its selection has
+// no fill handle and no band that moves the cells. A grid that edits has each of them.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
@@ -44,6 +44,12 @@ const freezeBars = (container: HTMLElement) =>
         (bar) => bar.style.pointerEvents,
     );
 
+// The selection's fill handle and its four move bands, as a fill or a move drag starts from them.
+const selectionHandles = (container: HTMLElement) => ({
+    fill: container.querySelectorAll('.sheet-cell-selected .sheet-cs-fillhandle').length,
+    move: container.querySelectorAll('.sheet-cell-selected .sheet-cs-draghandle').length,
+});
+
 const resizeHandles = (container: HTMLElement) =>
     container.querySelectorAll('.sheet-cols-change-size, .sheet-rows-change-size').length;
 
@@ -53,6 +59,7 @@ test('a read-only grid has a cell input that takes no text, no tab rename and no
     expect(await doubleClickTab(container)).toBe('false');
     expect(resizeHandles(container)).toBe(0);
     expect(freezeBars(container)).toEqual(['none', 'none']);
+    expect(selectionHandles(container)).toEqual({ fill: 0, move: 0 });
 });
 
 test('a grid that edits has each of them', async () => {
@@ -61,4 +68,5 @@ test('a grid that edits has each of them', async () => {
     expect(await doubleClickTab(container)).toBe('true');
     expect(resizeHandles(container)).toBe(2);
     expect(freezeBars(container)).toEqual(['', '']);
+    expect(selectionHandles(container)).toEqual({ fill: 1, move: 4 });
 });
