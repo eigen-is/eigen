@@ -1,7 +1,8 @@
 import type { Literal, SheetSource } from '../../index';
 import { Engine } from '../../index';
-import { sheetFinder, storedText } from '../../text';
+import { sheetFinder } from '../../text';
 import { random } from '../store/support';
+import { keyOf } from '../text/support';
 
 // The law of the clock: whoever reads one log of batches ends with the same values, whenever its passes ran and
 // wherever they stopped. A log is random batches over two sheets, each with a clock of its own: values, formulas
@@ -116,7 +117,7 @@ class Reader {
                 this.secondFirst = op.place === 0;
             } else if (op.sheet === 's2' && this.held !== null) {
             } else if (op.kind === 'formula') {
-                engine.setFormula(op.sheet, op.row, op.column, storedText(op.text, op.row, op.column, find));
+                engine.setFormula(op.sheet, op.row, op.column, keyOf(op.text, op.row, op.column, find));
             } else if (op.kind === 'value') {
                 engine.setValue(op.sheet, op.row, op.column, op.value);
             } else {

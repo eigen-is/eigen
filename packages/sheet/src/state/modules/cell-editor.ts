@@ -1,7 +1,7 @@
 // Opening the in-cell editor, in one step inside the opener's recipe: the position, the editor's text with the formula
 // bar's copy of it, and the caret, so nothing is left for a render to finish. Every opener comes here, such as a typed
-// key, a double click, the formula bar or Insert function. It loads the cell only as it opens: from then on the text is
-// the person's, whatever a peer does to the cell or its row.
+// key, a double click, the formula bar or Insert function, so a read-only grid refuses them all here. It loads the cell
+// only as it opens: from then on the text is the person's, whatever a peer does to the cell or its row.
 
 import { escapeHtml } from '@workspace/lib/html';
 import type { Sheet } from '../../engine/book/handle';
@@ -19,7 +19,7 @@ export function openCellEditor(
     c: number,
     { html, caret }: { html?: string; caret?: number | 'end' } = {},
 ) {
-    if (html === undefined && ctx.editingCellPosition.length > 0) return;
+    if (!ctx.allowEdit || (html === undefined && ctx.editingCellPosition.length > 0)) return;
     ctx.editingCellPosition = [r, c];
     const input = ctx.getRefs().cellInput.current;
     if (!input) return;

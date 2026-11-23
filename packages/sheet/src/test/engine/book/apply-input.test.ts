@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { Batch, CellContent, InputOp, Op, RecordOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { entryAt, inputOfBlocks } from '../../../engine/book/apply-input';
@@ -490,11 +491,11 @@ describe('engine/book/apply-input — the book keeps what the engine reads back'
     });
 
     test('a formula too long to store bound holds #REF! in place of the name, and undo brings that back', () => {
-        const long = `="${'a'.repeat(131_010)}"&'N'!R1C1`;
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
         const content = bookOf(sheetOf('a'), sheetOf(LONG_ID, { fields: { name: 'N', order: 'a1' } }));
         const book = new Workbook(content);
         applyOps(book, [input({ cells: [[0, 0, { f: long }]] })]);
-        const stored = `="${'a'.repeat(131_010)}"&#REF!`;
+        const stored = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&#REF!`;
         expect(book.engine.formulaOf('a', 0, 0)).toBe(stored);
         expect(applyOps(book, [input({ cells: [[0, 0, null]] })])).toEqual([input({ cells: [[0, 0, { f: stored }]] })]);
         expectLaw2(content, [input({ cells: [[0, 0, { f: long }]] })]);

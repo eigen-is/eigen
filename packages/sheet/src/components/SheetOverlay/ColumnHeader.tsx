@@ -1,7 +1,8 @@
 // The column header strip above the grid: the column letters, the hovered and selected columns, the
 // resize handle (a drag resizes, a double click fits the width) and the freeze handle. Its mouse
 // handlers hand the press to the state layer, such as handleColumnHeaderMouseDown, and a right click
-// or long press opens the column menu. RowHeader is its twin on the other axis.
+// or long press opens the column menu. A read-only grid resizes and freezes nothing. RowHeader is its twin on the
+// other axis.
 
 import { SHEET_COLUMN_HEADER_HEIGHT } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
@@ -35,7 +36,6 @@ export const ColumnHeader: React.FC = () => {
     // so without it a header has no menu there.
     const longPress = useLongPress<null>((_item, x, y) => openAtPoint(x, y));
     const contentRef = useRef<HTMLDivElement>(null);
-    const colChangeSizeRef = useRef<HTMLDivElement>(null);
     const [hoverLocation, setHoverLocation] = useState({
         col: -1,
         col_pre: -1,
@@ -198,20 +198,22 @@ export const ColumnHeader: React.FC = () => {
                         ))}
                     </OverlayRegion>
                 ))}
-                {/* The hover highlight and the resize handle exist once, in the region that holds the hovered column. */}
+                {/* The hover highlight and the resize handle exist once, in the region that holds the hovered column. A
+                    read-only grid has no resize handle, as a resize there would be dropped. */}
                 <OverlayRegion {...hoverRegion}>
-                    <div
-                        className="sheet-cols-change-size"
-                        ref={colChangeSizeRef}
-                        id="sheet-cols-change-size"
-                        onMouseDown={onColSizeHandleMouseDown}
-                        onDoubleClick={onColSizeHandleDoubleClick}
-                        style={{
-                            left: hoverLocation.col - 5,
-                            height: headerHeight,
-                            opacity: context.colsResizing ? 1 : 0,
-                        }}
-                    />
+                    {context.allowEdit && (
+                        <div
+                            className="sheet-cols-change-size"
+                            id="sheet-cols-change-size"
+                            onMouseDown={onColSizeHandleMouseDown}
+                            onDoubleClick={onColSizeHandleDoubleClick}
+                            style={{
+                                left: hoverLocation.col - 5,
+                                height: headerHeight,
+                                opacity: context.colsResizing ? 1 : 0,
+                            }}
+                        />
+                    )}
                     {!context.colsResizing && hoverLocation.col_index >= 0 ? (
                         <div
                             className="sheet-col-header-hover"
@@ -249,13 +251,14 @@ export const ColumnHeader: React.FC = () => {
                 </OverlayRegion>
                 {/* The freeze handle's position adds the scroll offset, so it stays put while the content scrolls. It
                     sits outside the panes, so no clip cuts it, as none cuts the body's drag lines. A freeze drag moves
-                    it directly. */}
+                    it directly. On a read-only grid it only shows the split and takes no press. */}
                 <div ref={contentRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                     <div
                         className="sheet-cols-freeze-handle"
                         onMouseDown={onColFreezeHandleMouseDown}
                         style={{
                             left: freezeHandleLeft || 0,
+                            pointerEvents: context.allowEdit ? undefined : 'none',
                         }}
                     />
                 </div>

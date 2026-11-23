@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { isSheetContent, readBatch } from '@workspace/lib/sheets/ops-validate';
@@ -146,8 +146,8 @@ describe('engine/book — the model, rule by rule', () => {
 
     test('a formula typed with a held sheet’s name enters bound, or with #REF! where bound it is too long', () => {
         const id = 'b'.repeat(60);
-        const long = `="${'a'.repeat(131_010)}"&'N'!R1C1`;
-        const broken = `="${'a'.repeat(131_010)}"&#REF!`;
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
+        const broken = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&#REF!`;
         const typed: SheetContent['cells'] = [
             [0, 0, { f: "='Data'!R1C1+1" }],
             [1, 0, { f: "='DATA'!R1C1:R2C2" }],

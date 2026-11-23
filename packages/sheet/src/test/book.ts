@@ -43,6 +43,7 @@ export function workbookOf(...specs: SheetSpec[]): Workbook {
             const typed = typeof held === 'string' && held.startsWith('=');
             const cell: CellContent = typeof held === 'object' ? held : typed ? { f: held } : { v: held };
             const f = typed ? storedText(cell.f ?? '', row, column, findSheet) : cell.f;
+            if (typeof f === 'object') throw new Error(`${address} is ${f.reason}`);
             return [row, column, f === undefined ? cell : { ...cell, f }];
         });
         cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);

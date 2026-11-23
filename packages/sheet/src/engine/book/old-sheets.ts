@@ -143,8 +143,9 @@ export function bookContentOf(sheets: readonly ShiftedSheet[]): BookContent {
                 } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
                     record.v = v;
                 }
-                // A peer's old op can store any `f`, and the old engine reads only text.
-                if (typeof f === 'string' && f) record.f = storedText(f, row, column, findSheet);
+                // A peer's old op can store any `f`, and the old engine reads only text. One too long to store goes.
+                const stored = typeof f === 'string' && f ? storedText(f, row, column, findSheet) : undefined;
+                if (typeof stored === 'string') record.f = stored;
                 // An error is a formula's error result or a value the old state marks as one: a text `#N/A` is text.
                 if (typeof v === 'string' && (record.f || ct?.t === 'e') && valueIsError(v)) record.e = 1;
                 if (link) record.link = link;

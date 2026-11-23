@@ -271,7 +271,8 @@ export class Evaluator {
         return isSpread(a) || isSpread(b) ? elementwise(this, op, a, b) : operate(op, a, b, snap);
     }
 
-    // An operand of an operator: a value that is read, but a range stays on its sheet, banded as its array.
+    // An operand of an operator: a value that is read, but a range stays on its sheet, its formulas computed. It
+    // is banded as its array, or with `unread` handed on as the reference it is.
     private term(node: FormulaNode, sheet: Sheet, row: number, column: number, unread: boolean): Term {
         if (node.kind === NodeKind.Ref && node.op === RefKind.Cell) return this.operand(node, sheet, row, column);
         return this.inPlace(this.evaluate(node, sheet, row, column), unread);
@@ -279,7 +280,9 @@ export class Evaluator {
 
     private inPlace(value: Value, unread: boolean): Term {
         if (!isReference(value) || isCell(value)) return this.read(value);
-        return value.next === null ? band(this, value, unread) : VALUE;
+        if (value.next !== null) return VALUE;
+        this.recalc.settleArea(value);
+        return unread ? value : band(this, value);
     }
 
     private constant(node: FormulaNode): Scalar | ArrayValue {

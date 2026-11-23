@@ -12,6 +12,7 @@ import { parseArgs } from 'node:util';
 import type { CellSink, LineEdit, SheetSource } from '../src/index';
 import { Engine } from '../src/index';
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder, storedText } from '../src/text';
+import type { SheetFinder } from '../src/text/parser';
 import type { Book, BookCell } from './xlsx';
 import { readBook, sourcesOf } from './xlsx';
 
@@ -209,10 +210,17 @@ function bookEdit(
     };
 }
 
+// A bench formula's stored text, every one short enough to store.
+function keyOf(typed: string, row: number, column: number, find: SheetFinder): string {
+    const key = storedText(typed, row, column, find);
+    if (typeof key !== 'string') throw new Error(`${typed}: ${key.reason}`);
+    return key;
+}
+
 // One formula per row in column H, down 100,000 rows of numbers.
 function perCall(formula: string) {
     return (reps: number): Measured => {
-        const text = storedText(`=${formula}`, 0, 7, sheetFinder(ONE_SHEET));
+        const text = keyOf(`=${formula}`, 0, 7, sheetFinder(ONE_SHEET));
         const sheet = sheetOf('s1', (sink) => {
             for (let r = 0; r < 100_000; r += 1) {
                 sink(r, 0, (r % 100) + 1, null);
@@ -245,7 +253,7 @@ function aggregates(rows: number, count: number, formula: (i: number) => string)
                 sink(r, 5, `v${r}`, null);
                 sink(r, 6, 1 + (r % 5) / 1000, null);
             }
-            for (let i = 0; i < count; i += 1) sink(i, 7, null, storedText(formula(i), i, 7, find));
+            for (let i = 0; i < count; i += 1) sink(i, 7, null, keyOf(formula(i), i, 7, find));
         });
         return recalcOf([sheet], reps);
     };
@@ -255,7 +263,7 @@ function aggregates(rows: number, count: number, formula: (i: number) => string)
 function products(lengths: readonly number[], count: number, formula: string) {
     return (reps: number): Measured => {
         const at = lengths.length >= 2000 ? 3000 : 300;
-        const text = storedText(formula, 0, at, sheetFinder(TWO_SHEETS));
+        const text = keyOf(formula, 0, at, sheetFinder(TWO_SHEETS));
         const sheet = sheetOf('s', (sink) => {
             for (const [k, length] of lengths.entries()) {
                 for (let r = 0; r < length; r += 1) sink(r, k, ((r * 31 + k * 17) % 97) + 1.25, null);
@@ -269,7 +277,7 @@ function products(lengths: readonly number[], count: number, formula: string) {
 // One formula over whole columns of a sheet whose few cells sit far apart.
 function far(formula: string, cells: (sink: CellSink) => void) {
     return (reps: number): Measured => {
-        const text = storedText(formula, 0, 9, sheetFinder(TWO_SHEETS));
+        const text = keyOf(formula, 0, 9, sheetFinder(TWO_SHEETS));
         return recalcOf(
             [
                 { id: 's', name: 'S', cells: (sink) => sink(0, 9, null, text) },

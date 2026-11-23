@@ -91,7 +91,9 @@ export class OursEngine implements CellEngine {
     }
 
     private stored(typed: string, row: number, column: number): string {
-        return storedText(typed, row, column, this.find);
+        const key = storedText(typed, row, column, this.find);
+        if (typeof key !== 'string') throw new Error(`${typed}: ${key.reason}`);
+        return key;
     }
 }
 

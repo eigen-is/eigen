@@ -1020,28 +1020,26 @@ describe('limits', () => {
     const nested = (levels: number) => `=${'('.repeat(levels)}1${')'.repeat(levels)}`;
     const args = (count: number) => `=SUM(${Array.from({ length: count }, () => '1').join(',')})`;
 
-    test('one bound on length for typed, stored and file text', () => {
-        expect(MAX_STORED_LENGTH).toBe(131072);
+    test('one bound on length, on the stored text: typed and file text are bounded by the key they store', () => {
+        expect(MAX_STORED_LENGTH).toBe(8192);
         const longest = `=${'1+'.repeat((MAX_STORED_LENGTH - 2) / 2)}1`;
         expect(longest).toHaveLength(MAX_STORED_LENGTH);
-        expect(failure(longest)).toBe('parsed');
-        expect(failure(`${longest} `)).toBe('too-long');
         expect(printStored(treeStored(longest))).toBe(longest);
-        expect(parseStored(`${longest} `)).toEqual({ reason: 'too-long', at: MAX_STORED_LENGTH });
-        expect('reason' in parseXlsx(longest.slice(1), 0, 0, findSheet)).toBe(false);
-        expect(parseXlsx(`${longest} `, 0, 0, findSheet)).toEqual({ reason: 'too-long', at: MAX_STORED_LENGTH });
+        expect(parseStored(`${longest}2`)).toEqual({ reason: 'too-long', at: MAX_STORED_LENGTH });
+        expect(failure(`${longest}2`)).toBe('parsed');
+        expect('reason' in parseXlsx(`${longest.slice(1)}2`, 0, 0, findSheet)).toBe(false);
     });
 
-    test('a formula of 8,190 typed characters reads again where it shows longer, and from its own file', () => {
-        const typed = `=${'B2+'.repeat(2729)}B2`;
-        expect(typed).toHaveLength(8190);
+    test('a formula that shows longer than the bound where it sits reads again to the key it stores', () => {
+        const typed = `=${'B2+'.repeat(909)}B2`;
+        expect(storedText(typed, 0, 0, findSheet)).toHaveLength(8190);
         const far = printA1(treeA1(typed, 'A1'), 1048570, 16370, sheetName);
-        expect(far).toHaveLength(30030);
+        expect(far).toHaveLength(10010);
         expect(storedText(far, 1048570, 16370, findSheet)).toBe(storedText(typed, 0, 0, findSheet));
         const wide = sheetFinder([{ id: '0b9f6c1e-6a4d-4c1b-9a53-3f1f0c9d2e77', name: 'a' }]);
-        const tree = parseA1(`=${'a!A1+'.repeat(1638)}1`, 1048575, 16383, wide);
+        const tree = parseA1(`=${'a!A1+'.repeat(136)}1`, 1048575, 16383, wide);
         if ('reason' in tree) throw new Error(tree.reason);
-        expect(printStored(tree)).toHaveLength(1638 * 60 + 2);
+        expect(printStored(tree)).toHaveLength(136 * 60 + 2);
         expect(parseStored(printStored(tree))).toEqual(tree);
     });
 

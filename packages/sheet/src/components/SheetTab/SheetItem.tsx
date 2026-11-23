@@ -1,5 +1,6 @@
 // One tab in the sheet tab strip: its name, renamed in place on a double click, its color, its context menu,
-// and the drag and drop that moves it. A drop renumbers every sheet's order from 0.
+// and the drag and drop that moves it. A drop renumbers every sheet's order from 0. On a read-only grid a tab only
+// switches the sheet, as the rename, the menu, the drag and the drop each start from a gate on allowEdit.
 
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -96,10 +97,10 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
 
     const onDragStart = useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
-            if (context.allowEdit === true) e.dataTransfer.setData('sheetId', id);
+            e.dataTransfer.setData('sheetId', id);
             e.stopPropagation();
         },
-        [context.allowEdit, id],
+        [id],
     );
 
     const onDrop = useCallback(
@@ -131,7 +132,6 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
 
     const moveSheet = useCallback(
         (delta: number) => {
-            if (context.allowEdit === false) return;
             setContext((ctx) => {
                 let currentOrder = -1;
                 const sorted = ctx.sheets.slice().sort((a, b) => sheetOrder(a) - sheetOrder(b));
@@ -142,7 +142,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 api.setSheetOrder(ctx, { [id]: currentOrder + delta });
             });
         },
-        [context.allowEdit, setContext, id],
+        [setContext, id],
     );
 
     const menuItems = (
@@ -156,12 +156,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     >
                         Rename
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                        onClick={() => {
-                            if (context.allowEdit === false) return;
-                            setContext((ctx) => api.copySheet(ctx, id));
-                        }}
-                    >
+                    <DropdownMenuItem onClick={() => setContext((ctx) => api.copySheet(ctx, id))}>
                         Duplicate
                     </DropdownMenuItem>
                 </>
@@ -173,13 +168,12 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                         value={sheet.fields.color ?? ''}
                         resetLabel="Reset color"
                         contentClassName="sheet-mousedown-cancel"
-                        onChange={(color) => {
-                            if (context.allowEdit === false) return;
+                        onChange={(color) =>
                             setContext((ctx) => {
                                 const index = getSheetIndex(ctx, id);
                                 if (index != null) ctx.sheets[index].color = color || undefined;
-                            });
-                        }}
+                            })
+                        }
                     />
                     <DropdownMenuItem onClick={() => setContext((ctx) => api.hideSheet(ctx, id))}>
                         Hide
@@ -289,7 +283,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 spellCheck="false"
                 suppressContentEditableWarning
                 contentEditable={editing}
-                onDoubleClick={() => setEditing(true)}
+                onDoubleClick={context.allowEdit ? () => setEditing(true) : undefined}
                 onBlur={onBlur}
                 onKeyDown={onKeyDown}
                 ref={editable}

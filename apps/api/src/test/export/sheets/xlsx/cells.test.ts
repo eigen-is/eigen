@@ -88,9 +88,10 @@ describe("a sheet's grid", () => {
         expect(xml).toBe('<row r="1"><c r="A1" s="1"><v>45366</v></c></row>');
     });
 
-    test("a formula past Excel's 8,192 characters writes its value alone, counted", () => {
-        const { xml, lost } = gridOf({ cells: { A1: `=${'1+'.repeat(5000)}1` } });
-        expect(xml).toBe('<row r="1"><c r="A1"><v>5001</v></c></row>');
+    test("a formula that stores in 8,192 characters and shows in more, past Excel's limit, writes its value alone", () => {
+        // XFD1048576 from XFC1048575 stores as R[1]C[1], so 900 terms store in 8,102 characters and show in 9,902.
+        const { xml, lost } = gridOf({ cells: { XFC1048575: `=${'XFD1048576+'.repeat(900)}1` } });
+        expect(xml).toBe('<row r="1048575"><c r="XFC1048575"><v>1</v></c></row>');
         expect(lost).toEqual(['formulas-dropped']);
     });
 

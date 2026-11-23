@@ -713,3 +713,29 @@ describe('engine/book/handle — a line before the grid', () => {
         expect([sheet.value(0, 0), sheet.value(0, 1)]).toEqual([1, 2]);
     });
 });
+
+describe('engine/book/handle — an ask', () => {
+    test('a typed formula answers at each asked cell, and one too long to store answers nothing', () => {
+        const sheet = only(
+            new Workbook(
+                bookOf(
+                    sheetOf('a', {
+                        cells: [
+                            [0, 0, { v: 5 }],
+                            [1, 0, { v: 50 }],
+                        ],
+                    }),
+                ),
+            ),
+        );
+        const ask = sheet.ask('=A1>10', 0, 0);
+        expect([ask(0, 0), ask(1, 0)]).toEqual([false, true]);
+        // 8,190 typed characters of references to the last cell store at several times that, past the bound.
+        const long = sheet.ask(
+            `=${Array.from({ length: 2730 }, () => 'A1').join('+')}`,
+            GRID_ROWS - 1,
+            GRID_COLUMNS - 1,
+        );
+        expect([long(0, 0), long(1, 0)]).toEqual([null, null]);
+    });
+});

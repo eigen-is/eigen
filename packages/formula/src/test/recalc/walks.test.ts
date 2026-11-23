@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { Sheet } from '../../store/sheet';
-import { GRID_COLUMNS, sheetFinder, storedText } from '../../text';
+import { GRID_COLUMNS, sheetFinder } from '../../text';
+import { keyOf } from '../text/support';
 
 // The work law of the recalc: what an edit, a `settled()` and a pass cost is counted, not timed, as the columns
 // they visit through `Sheet.columns`. On a workbook of one narrow sheet and N sheets that each reach the last
@@ -25,7 +26,7 @@ function book(wide: number): { engine: Engine; source: (id: string, cells: reado
         name: tabs.find((tab) => tab.id === id)?.name ?? id,
         cells: (cell) => {
             for (const [row, column, value, formula] of cells) {
-                cell(row, column, value, formula === null ? null : storedText(formula, row, column, find));
+                cell(row, column, value, formula === null ? null : keyOf(formula, row, column, find));
             }
         },
     });

@@ -1,7 +1,8 @@
-// What a pass found in the rows of a range from its top down, so a call whose range reaches further, as each
-// formula of a running total does, computes, checks and walks only the rows below. Within a pass a settled cell
-// keeps its value, so what one call found holds for every call that reads the same rows. The recalc's era moves
-// with every pass and every loop that closes, and a carry of another era is started over.
+// What a call found in the rows of a range from its top down, so a call whose range reaches further, as each
+// formula of a running total does, computes, checks and walks only the rows below, and an ask of the same range
+// at the next cell reads none. A cell keeps its value until a write, an edit or a pass, and the recalc's era moves
+// with each of those, with a change of the rows a sheet leaves out and with every loop that closes: a carry of
+// another era is started over.
 
 import type { FormulaError } from '../values/errors';
 import type { Reference } from '../values/value';
