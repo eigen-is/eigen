@@ -1,0 +1,64 @@
+// A read-only grid offers nothing that a reload would take back: its hidden cell input takes no text, a double click on
+// a tab opens no rename, and its headers have no resize handle and a freeze bar that takes no press. A grid that edits
+// has each of them.
+import { afterEach, expect, test } from 'bun:test';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+
+installHappyDom();
+
+const { act, createElement } = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { Workbook } = await import('../../../components/Workbook');
+
+let cleanup: (() => Promise<void>) | undefined;
+afterEach(async () => {
+    await cleanup?.();
+    cleanup = undefined;
+});
+
+async function mount(allowEdit: boolean) {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+        root.render(createElement(Workbook, { snapshot: undefined, batches: [], allowEdit, hooks: {} }));
+    });
+    cleanup = async () => {
+        await act(async () => root.unmount());
+        container.remove();
+    };
+    return container;
+}
+
+async function doubleClickTab(container: HTMLElement) {
+    const name = container.querySelector('[role="button"][aria-current] > span');
+    if (!name) throw new Error('no tab');
+    await act(async () => {
+        name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    return name.getAttribute('contenteditable');
+}
+
+const freezeBars = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>('.sheet-cols-freeze-handle, .sheet-rows-freeze-handle')].map(
+        (bar) => bar.style.pointerEvents,
+    );
+
+const resizeHandles = (container: HTMLElement) =>
+    container.querySelectorAll('.sheet-cols-change-size, .sheet-rows-change-size').length;
+
+test('a read-only grid has a cell input that takes no text, no tab rename and no resize or freeze press', async () => {
+    const container = await mount(false);
+    expect(container.querySelector('#sheet-rich-text-editor')?.getAttribute('contenteditable')).toBe('false');
+    expect(await doubleClickTab(container)).toBe('false');
+    expect(resizeHandles(container)).toBe(0);
+    expect(freezeBars(container)).toEqual(['none', 'none']);
+});
+
+test('a grid that edits has each of them', async () => {
+    const container = await mount(true);
+    expect(container.querySelector('#sheet-rich-text-editor')?.getAttribute('contenteditable')).toBe('true');
+    expect(await doubleClickTab(container)).toBe('true');
+    expect(resizeHandles(container)).toBe(2);
+    expect(freezeBars(container)).toEqual(['', '']);
+});
