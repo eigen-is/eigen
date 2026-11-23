@@ -294,7 +294,14 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
 }
 
 // Whether a cell holds the key: a value of its kind that equals it, a text by the id of its upper-cased form.
-function holds(strings: StringTable, column: Column, row: number, kind: number, num: number, ref: number): boolean {
+export function holds(
+    strings: StringTable,
+    column: Column,
+    row: number,
+    kind: number,
+    num: number,
+    ref: number,
+): boolean {
     if (row >= column.length || (column.kind[row] & KIND_MASK) !== kind) return false;
     if (kind === CellKind.Number) return equal15(column.num[row], num);
     return kind === CellKind.Text ? strings.upper(column.ref[row]) === ref : column.ref[row] === ref;

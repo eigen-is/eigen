@@ -24,6 +24,7 @@ const POOLS: readonly (readonly Entry[])[] = [
     [5, 5, 5, 6, '5', VALUE],
     [true, false, 1, 0, 'TRUE', null],
     [0, 0, 0, null, null, '', 1],
+    [NA, DIV0, NA, null, null, 0, 1, '', false, 'a'],
 ];
 
 // Formulas a key cell can hold: some read a later key cell, a key or a comparison of a key column.
@@ -151,16 +152,24 @@ test('every reader of a column compared with one value gets what it gets of the 
         const keyCell = (pool: readonly Entry[]) => (random() < 0.1 ? pick(KEY_FORMULAS) : pick(pool));
         for (let row = 0; row < 3; row += 1) put(S, row, 7, pick(pools[row % 2]));
         const sorted = random() < 0.3;
-        const fill = random() < 0.5 ? 0.9 : 0.4;
+        // Key columns filled at random, every other row, or in stretches with long empty ones between.
+        const mode = Math.floor(random() * 4);
+        const stretch = 2 + Math.floor(random() * 30);
+        const filled = (row: number) =>
+            mode === 2
+                ? row % 2 === 0
+                : mode === 3
+                  ? Math.floor(row / stretch) % 3 === 0
+                  : random() < (mode ? 0.9 : 0.4);
         for (let row = 0; row < n; row += 1) {
-            if (random() < fill) {
+            if (filled(row)) {
                 put(S, row, 0, sorted ? pools[0][Math.floor((row / n) * pools[0].length)] : keyCell(pools[0]));
             }
-            if (random() < fill) put(S, row, 1, keyCell(pools[1]));
+            if (filled(row)) put(S, row, 1, keyCell(pools[1]));
             if (random() < 0.9) put(S, row, 2, pick([1, 2, 3.5, 'v', null, true, row]));
             put(S, row, 3, pick(POOLS[3]));
-            if (random() < fill) put(S2, row, 0, keyCell(pools[0]));
-            if (random() < fill) put(S2, row, 1, keyCell(pools[1]));
+            if (filled(row)) put(S2, row, 0, keyCell(pools[0]));
+            if (filled(row)) put(S2, row, 1, keyCell(pools[1]));
         }
         put(S2, 0, 4, pick(pools[1]));
         const taken = shapes(n, TAKEN);
@@ -192,7 +201,9 @@ test('every reader of a column compared with one value gets what it gets of the 
                 else if (what < 0.55) put(S, Math.floor(random() * n), 1, keyCell(pools[1]));
                 else if (what < 0.65) put(S2, Math.floor(random() * n), Math.floor(random() * 2), keyCell(pools[0]));
                 else if (what < 0.75) put(S, Math.floor(random() * 3), 7, pick(POOLS[1]));
-                else if (what < 0.8) {
+                else if (what < 0.78)
+                    put(S, Math.floor(random() * n), Math.floor(random() * 2), pick([null, NA, DIV0]));
+                else if (what < 0.85) {
                     const index = HOSTS + Math.floor(random() * (n - HOSTS));
                     engine.editLines({ insert: random() < 0.5, index, count: 1, sheet: S, rows: true });
                 } else put(S, Math.floor(random() * HOSTS), 4 + Math.floor(random() * 2), pick(POOLS[1]));

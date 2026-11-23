@@ -176,7 +176,7 @@ describe('a column compared with one value', () => {
 });
 
 describe('the answers come from the index of the column', () => {
-    test('the rows that hold the key are asked of the index, and no index is asked for a key a blank equals', () => {
+    test('the rows that hold the key are asked of the index, and so are the empty cells and the errors', () => {
         const rows = spyOn(ColumnIndex, 'rows');
         const cells = {
             A1: 1,
@@ -192,12 +192,44 @@ describe('the answers come from the index of the column', () => {
         expect(rows).toHaveBeenCalledTimes(3);
         expect(rows.mock.results.map((result) => result.value)).toEqual([null, [1], [0, 2]]);
         rows.mockClear();
-        expect(evaluate('=SUM(--(A1:A3=0))+SUM(--(A1:A3=""))+SUM(--(A1:A3=FALSE))+SUM(--(A1:A3=Z9))', { A1: 1 })).toBe(
-            8,
-        );
-        expect(evaluate('=SUM(--ISNA(A1:A3=2))+SUM(--ISNA(A1:A3=2))', { A1: NA })).toBe(2);
-        expect(rows).not.toHaveBeenCalled();
+        const sparse = { A1: 0, A3: NA, A4: '', A6: false, A7: 1 };
+        const formula = '=SUM(IFERROR(--(A1:A9=1),0))+SUM(IFERROR(--(A1:A9=0),0))+SUM(--ISNA(A1:A9=Z9))';
+        expect(evaluate(formula, sparse)).toBe(1 + 5 + 1);
+        // The first ask reads the cells. The next asks for the rows of 0, the empty stretches and the errors, the
+        // last for the rows of 0, "" and FALSE, the stretches and the errors.
+        expect(rows.mock.results.map((result) => result.value)).toEqual([
+            null,
+            [0],
+            [1, 2, 4, 5],
+            [2],
+            [0],
+            [3],
+            [5],
+            [1, 2, 4, 5],
+            [2],
+        ]);
         rows.mockRestore();
+    });
+
+    test('a comparison spends the runs it stores, the same at a first ask as from the index', () => {
+        const ctx = evaluatorOf([[...Array.from({ length: 5000 }, (_, row) => row % 50), NA, 'x']]);
+        const column = ctx.workbook.sheets[0].columns[0];
+        const rows = spyOn(ColumnIndex, 'rows');
+        const spend = spyOn(ctx.recalc, 'spend');
+        const area = areaOf(0, 9999);
+        for (const key of [7, 0, null, '', false, DIV0]) {
+            const runs = key === DIV0 ? 3 : typeof key === 'number' || key === null ? 203 : 4;
+            column.version += 1;
+            for (const indexed of [false, true]) {
+                const made = selection(ctx, area, key, key !== 7, false);
+                expect(rows.mock.results.at(-1)?.value !== null).toBe(indexed);
+                expect(isArray(made) && made.rowEnds?.length).toBe(runs);
+                expect(spend.mock.calls.at(-1)).toEqual([runs]);
+            }
+        }
+        expect(spend).toHaveBeenCalledTimes(12);
+        rows.mockRestore();
+        spend.mockRestore();
     });
 
     test('with the index and without it the array is the same, runs and all, and each run is as long as it can be', () => {
@@ -212,12 +244,19 @@ describe('the answers come from the index of the column', () => {
             return (state >>> 8) % below;
         };
         let indexed = 0;
+        let blankOrError = 0;
         const rows = spyOn(ColumnIndex, 'rows');
-        for (let book = 0; book < 300; book += 1) {
-            const length = dice(40);
-            // Every third column holds an error, so the cells are read at every ask.
-            const values = Array.from({ length }, () =>
-                book % 3 === 0 && dice(9) === 0 ? NA : pool[dice(pool.length)],
+        for (let book = 0; book < 400; book += 1) {
+            const length = dice(book % 5 === 4 ? 120 : 40);
+            // Columns with an error now and then or in every third cell, empty every other row or in long stretches.
+            const empty = (row: number) =>
+                book % 4 === 1 ? row % 2 === 1 : book % 4 === 2 ? Math.trunc(row / (3 + (book % 7))) % 2 === 0 : false;
+            const values = Array.from({ length }, (_, row) =>
+                empty(row)
+                    ? undefined
+                    : (book % 3 === 0 && dice(9) === 0) || (book % 6 === 5 && dice(3) === 0)
+                      ? [NA, DIV0][dice(2)]
+                      : pool[dice(pool.length)],
             );
             const ctx = evaluatorOf([values]);
             const column = ctx.workbook.sheets[0].columns[0];
@@ -233,7 +272,11 @@ describe('the answers come from the index of the column', () => {
                 const scanned = storedOf(selection(ctx, area, key, equal, keyFirst));
                 const again = storedOf(selection(ctx, area, key, equal, keyFirst));
                 expect(again).toEqual(scanned);
-                if (rows.mock.results.at(-1)?.value !== null && rows.mock.calls.length > 0) indexed += 1;
+                if (rows.mock.results.at(-1)?.value !== null && rows.mock.calls.length > 0) {
+                    indexed += 1;
+                    if (key === null || key === 0 || key === '' || key === false || column.errors > 0)
+                        blankOrError += 1;
+                }
                 const high = area.bottom - area.top + 1;
                 const made = selection(ctx, area, key, equal, keyFirst);
                 const at = (row: number): Scalar => {
@@ -256,7 +299,7 @@ describe('the answers come from the index of the column', () => {
             }
         }
         rows.mockRestore();
-        expect(indexed).toBeGreaterThan(1000);
+        expect([indexed > 1000, blankOrError > 500]).toEqual([true, true]);
     });
 
     test('an array stores one element per run, so a formula of many long comparisons has the room to compute', () => {
@@ -284,7 +327,8 @@ describe('the answers come from the index of the column', () => {
         for (let row = 1; row <= 20; row += 1) cells[`D${row}`] = '=SUM(--(A1:A20000=7))+F1';
         for (let row = 21; row <= 40; row += 1) cells[`D${row}`] = '=SUM(--(7=A1:A20000))+F1';
         const engine = engineOf({ s1: cells });
-        expect(engine.recalc(40000).stopped).toBe(false);
+        // The cap is below the rows of the column: the first ask, which reads the cells, is charged its runs too.
+        expect(engine.recalc(2000).stopped).toBe(false);
         for (let row = 1; row <= 40; row += 1) expect(valueAt(engine, `D${row}`)).toBe(2);
     });
 
@@ -312,6 +356,37 @@ describe('the answers come from the index of the column', () => {
 });
 
 describe('every other comparison is read cell by cell', () => {
+    test('a block with no room for its elements is #CALC! as one value, for an equality as for an order', () => {
+        // A diagonal of 4,097 cells stores 4,097 rows of 4,097 columns: more than one array may.
+        const block = 'Sheet2!R1C1:R4097C4097';
+        const shapes = (op: string) => [`=${block}${op}1`, `=#N/A${op}${block}`, `=ROWS(${block}${op}R1C1:R3C1)`];
+        const formulas = ['=', '<>', '<'].flatMap(shapes);
+        const engine = new Engine(
+            [
+                {
+                    id: 's1',
+                    name: 'Sheet1',
+                    cells: (cell) => {
+                        for (const [row, text] of formulas.entries()) cell(row, 2, null, text);
+                    },
+                },
+                {
+                    id: 's2',
+                    name: 'Sheet2',
+                    cells: (cell) => {
+                        for (let at = 0; at < 4097; at += 1) cell(at, at, 1, null);
+                    },
+                },
+            ],
+            0,
+            0,
+            false,
+        );
+        engine.recalc(ALL);
+        const values = formulas.map((_, row) => engine.valueOf('s1', row, 2));
+        expect(values).toEqual([CALC, NA, 3, CALC, NA, 3, CALC, NA, 3]);
+    });
+
     test('an order, a row, a block, two ranges and a range against an array take no selection', () => {
         const taken = spyOn(selectionModule, 'selection');
         const cells = { A1: 1, A2: 2, A3: 1, B1: 1, B2: 1, B3: 1, C1: 1 };
