@@ -1,7 +1,8 @@
 // What every transform of formula text shares. The walk: a tree goes in, each node without children is offered to
 // the caller, and a tree comes out that is the same object where nothing changed and shares every untouched branch;
-// a transform, such as the one for inserted rows, is one function over a leaf on top of it. And the questions they
-// ask of a reference leaf, such as which sheet it reads and whether it fell off the grid.
+// a transform, such as the one for inserted rows, is one function over a leaf on top of it. A transform of a shape
+// asks its listed references first, so a tree it changes nothing of costs no walk. And the questions they ask of a
+// reference leaf, such as which sheet it reads and whether it fell off the grid.
 
 import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
 import { REF_ERROR } from '../text/lexer';
@@ -35,6 +36,19 @@ export function mapLeaves(node: FormulaNode, map: (leaf: FormulaNode) => Formula
         mapped[i] = child;
     }
     return mapped ? branch(node.kind, node.op, node.text, mapped, node.space, node.spaceOpen, node.spaceEnd) : node;
+}
+
+// mapLeaves for a map that changes only references, given the tree's reference leaves as its shape lists them: the
+// tree is walked only once one of them changes, so the map is asked again for the references before that one.
+export function mapReferences(
+    tree: FormulaNode,
+    references: readonly FormulaNode[],
+    map: (leaf: FormulaNode) => FormulaNode,
+): FormulaNode {
+    for (const reference of references) {
+        if (map(reference) !== reference) return mapLeaves(tree, map);
+    }
+    return tree;
 }
 
 // What a reference becomes when the cells it named are gone: #REF! in its place, on the sheet it named.

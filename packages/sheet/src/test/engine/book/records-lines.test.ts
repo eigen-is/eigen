@@ -4,10 +4,10 @@
 // charts) are ported from it.
 
 import { describe, expect, test } from 'bun:test';
-import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { MAX_STORED_LENGTH, parseStored } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
-import type { LinesOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import type { LinesOp, MoveOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { LineMap, mergeAfter } from '../../../engine/book/record-lines';
 import {
     applyRecordOps,
@@ -22,6 +22,7 @@ import {
     keyOfRule,
     LAST_COLUMN,
     LAST_ROW,
+    moveBlock,
     ref,
     rowsAt,
     storeOf,
@@ -439,6 +440,55 @@ describe('the formula of a conditional format', () => {
         const before = store.records('S', 'conditionalFormat').get('r');
         editLines(store, rowsAt(true, 0, 2, 'T'));
         expect(store.records('S', 'conditionalFormat').get('r')).toBe(before);
+    });
+
+    test('a rule on another sheet that spells the edited sheet only in a text stays the same record', () => {
+        const store = storeOfSheets([
+            ['S', {}],
+            ['T', { conditionalFormat: { r: formulaRule([column([0, 3])], '="[S]!R5C1"&R5C1') } }],
+        ]);
+        const before = store.records('T', 'conditionalFormat').get('r');
+        expect(editLines(store, rowsAt(true, 0, 2))).toEqual([]);
+        expect(store.records('T', 'conditionalFormat').get('r')).toBe(before);
+    });
+
+    test('a rule on another sheet whose formula names the edited sheet is read where the rule stands', () => {
+        const onT = { conditionalFormat: { r: formulaRule([column([6, 9])], keyOf('=S!A5+S!$A$5+A5', 6, 0)) } };
+        const store = storeOfSheets([
+            ['S', {}],
+            ['T', onT],
+        ]);
+        expect(editLines(store, rowsAt(false, 4, 1)).map((op) => [op.type, op.whole])).toEqual([
+            ['conditionalFormat', 1],
+        ]);
+        expect(typedAt(String(keyOfRule(store.records('T', 'conditionalFormat').get('r'))), 6, 0)).toBe(
+            '=S!#REF!+S!#REF!+A5',
+        );
+        roundTrips({}, rowsAt(false, 4, 1), {}, onT);
+    });
+
+    test('an edit on a sheet no rule names parses no rule: forty long formulas cost less than ten parses', () => {
+        const long = `=1${'+1'.repeat(40_000)}`;
+        const rules = Object.fromEntries(
+            Array.from({ length: 40 }, (_, i) => [`r${i}`, formulaRule([column([i, i])], long)]),
+        );
+        const store = storeOfSheets([
+            ['S', {}],
+            ['T', { conditionalFormat: rules }],
+        ]);
+        const least = (run: () => void) => {
+            let best = Number.POSITIVE_INFINITY;
+            for (let round = 0; round < 5; round += 1) {
+                const start = performance.now();
+                run();
+                best = Math.min(best, performance.now() - start);
+            }
+            return best;
+        };
+        const parse = least(() => parseStored(long));
+        expect(least(() => expect(editLines(store, rowsAt(true, 0, 2))).toEqual([]))).toBeLessThan(10 * parse);
+        const move: MoveOp = { kind: 'move', sheet: 'S', from: [0, 0, 1, 1], toSheet: 'S', toRow: 4, toColumn: 4 };
+        expect(least(() => expect(moveBlock(store, move)).toEqual([]))).toBeLessThan(10 * parse);
     });
 
     test('a key the edit would take past the stored bound refuses the edit and writes nothing', () => {

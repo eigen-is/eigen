@@ -27,14 +27,14 @@ import {
     commentAfter,
     filterAfter,
     filterColumnAfter,
+    formulaThrough,
     LineMap,
     lineSpan,
     mergeAfter,
+    namesSheet,
     ruleAfter,
-    ruleFormula,
     sheetAfter,
     validationAfter,
-    withFormula,
 } from './record-lines';
 import { RectIndex } from './rect-index';
 
@@ -101,7 +101,7 @@ const CHANGE_OP: { readonly [T in ChangedKind]: (body: ChangeBody<T>) => RecordO
 
 export class BookRecords {
     private readonly sheets = new Map<string, Held>();
-    // The sheet that holds each record, under its type and id: an id names one record of its type in the whole book.
+    // The sheet that holds each record, under its type and id.
     private readonly owner: { readonly [T in Kind]: Map<string, Held> } = {
         merge: new Map(),
         filter: new Map(),
@@ -148,6 +148,12 @@ export class BookRecords {
 
     public fields(sheet: string): SheetFields {
         return this.held(sheet).fields;
+    }
+
+    // Whether a sheet other than this one is shown: a book keeps one that is.
+    public shownBeside(sheet: string): boolean {
+        for (const held of this.sheets.values()) if (held.sheet !== sheet && !held.fields.hide) return true;
+        return false;
     }
 
     public records<T extends Kind>(sheet: string, type: T): ReadonlyMap<string, Records[T]> {
@@ -445,18 +451,22 @@ export class BookRecords {
                 const ranges = carries ? moved(rule.ranges) : rule.ranges;
                 const ruled = ranges === rule.ranges ? rule : { ...rule, ranges };
                 const host = moveHost(rule.ranges, block, on === from, ranges[0] !== rule.ranges[0]);
-                const formula = host
-                    ? withFormula(ruled, (tree) => transformMove(tree, move, on.sheet, ...host).tree)
-                    : ruled;
-                if (formula === 'key-too-long') return formula;
-                const lands = carries && within(formula.ranges[0], target);
-                const backHost = moveHost(formula.ranges, target, on === to, lands);
-                const back = backHost
-                    ? withFormula(formula, (tree) => transformMove(tree, reverse, on.sheet, ...backHost).tree)
-                    : formula;
+                const lands = carries && within(ranges[0], target);
+                const backHost = moveHost(ranges, target, on === to, lands);
+                // From a third sheet a formula reads the block's sheets only by their ids.
+                const reads = on === from || on === to || namesSheet(rule, op.sheet) || namesSheet(rule, op.toSheet);
+                const through =
+                    reads && (host || backHost)
+                        ? formulaThrough(
+                              ruled,
+                              (tree) => (host ? transformMove(tree, move, on.sheet, ...host).tree : tree),
+                              (tree) => (backHost ? transformMove(tree, reverse, on.sheet, ...backHost).tree : tree),
+                          )
+                        : ([ruled, true] as const);
+                if (through === 'key-too-long') return through;
+                const [formula, returned] = through;
                 if (formula !== rule) writes.push(() => this.replace('conditionalFormat', on, id, formula));
-                const returned = carries && returns(rule.ranges);
-                if (back === 'key-too-long' || ruleFormula(back) !== ruleFormula(rule) || returned) {
+                if (!returned || (carries && returns(rule.ranges))) {
                     restore.push(wholeOp('conditionalFormat', on.sheet, id, rule));
                 }
             }

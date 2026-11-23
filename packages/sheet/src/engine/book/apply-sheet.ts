@@ -16,8 +16,7 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
         const sheet = book.sheets.get(op.delete);
         // A peer may have deleted the sheet first: every reader skips the op alone.
         if (!sheet) return [];
-        const shown = [...book.sheets.keys()].some((id) => id !== op.delete && !book.records.fields(id).hide);
-        if (!shown) throw new Refusal('last-sheet');
+        if (!book.records.shownBeside(op.delete)) throw new Refusal('last-sheet');
         const add = book.sheetContent(op.delete, sheet);
         book.removeSheet(op.delete);
         return [{ kind: 'sheet', add }];

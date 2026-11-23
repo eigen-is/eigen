@@ -227,6 +227,49 @@ describe('the formula of a conditional format', () => {
         roundTrips({}, move('T'), onT);
     });
 
+    test('a rule on a third sheet follows the block it reads, and reads #REF! for what the block lands on', () => {
+        const onU: Records = {
+            conditionalFormat: {
+                follows: formulaRule([[0, 0, 0, 0]], keyOf('=S!B2+C3', 0, 0)),
+                landedOn: formulaRule([[1, 0, 1, 0]], keyOf('=T!$E$5+C3', 1, 0)),
+            },
+        };
+        const build = () =>
+            storeOfSheets([
+                ['S', {}],
+                ['T', {}],
+                ['U', onU],
+            ]);
+        const store = build();
+        const restore = moveBlock(store, move('T'));
+        const rules = store.records('U', 'conditionalFormat');
+        expect(typedAt(String(keyOfRule(rules.get('follows'))), 0, 0)).toBe('=T!E5+C3');
+        expect(typedAt(String(keyOfRule(rules.get('landedOn'))), 1, 0)).toBe('=T!#REF!+C3');
+        expect(restore.map((op) => [op.sheet, op.id, op.whole])).toEqual([['U', 'landedOn', 1]]);
+        moveBlock(store, reverseOf(move('T')));
+        applyRecordOps(store, build(), restore);
+        expect(contentOf(store, 'U')).toEqual(contentOf(build(), 'U'));
+    });
+
+    test('a rule whose cells all leave for another sheet stays unread, and comes back whole as the move back breaks it', () => {
+        const records = rule([[1, 1, 2, 2]], '=B2>0');
+        const { s, restore } = moved(records, move('T'));
+        expect(keyAt(s, 1, 1)).toBe('=B2>0');
+        expect(restore.map((op) => [op.type, op.whole])).toEqual([['conditionalFormat', 1]]);
+        roundTrips(records, move('T'));
+    });
+
+    test('a rule on a third sheet that reads the block’s sheet outside the block stays the same record', () => {
+        const store = storeOfSheets([
+            ['S', {}],
+            ['T', {}],
+            ['U', rule([[0, 0, 0, 0]], '=S!A1+T!A1+"[S]!"')],
+        ]);
+        const before = store.records('U', 'conditionalFormat').get('r');
+        expect(moveBlock(store, move('T'))).toEqual([]);
+        expect(store.records('U', 'conditionalFormat').get('r')).toBe(before);
+    });
+
     test('a rule that reads where the block lands reads #REF!, and the old rule comes back whole in the restore ops', () => {
         const records = rule([[8, 0, 8, 0]], '=$E$5');
         const { s, restore } = moved(records, move());

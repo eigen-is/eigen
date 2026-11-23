@@ -102,20 +102,23 @@ export class LineMap {
         return after;
     }
 
-    // A rule's formula through the edit, read at `host`; `rule` is the record before the edit, which the inverse edit
-    // read at the formula's new host must give back.
+    // A rule's formula through the edit, read at `host`: the inverse edit, read at the formula's new host, must give
+    // the old key back. `rule` holds its ranges as the edit leaves them.
     public formula(
         rule: ConditionalFormatRecord,
-        ruled: ConditionalFormatRecord,
         sheet: string,
         host: number,
     ): ConditionalFormatRecord | 'key-too-long' {
-        const formula = withFormula(ruled, (tree) => transformLines(tree, this.edit, sheet, host).tree);
-        if (formula === 'key-too-long') return formula;
-        const backHost = lineSpan(formula.ranges[0], this.rows)[0];
-        const back = withFormula(formula, (tree) => transformLines(tree, this.back, sheet, backHost).tree);
-        if (back === 'key-too-long' || ruleFormula(back) !== ruleFormula(rule)) this.kept = false;
-        return formula;
+        if (sheet !== this.edit.sheet && !namesSheet(rule, this.edit.sheet)) return rule;
+        const backHost = lineSpan(rule.ranges[0], this.rows)[0];
+        const through = formulaThrough(
+            rule,
+            (tree) => transformLines(tree, this.edit, sheet, host).tree,
+            (tree) => transformLines(tree, this.back, sheet, backHost).tree,
+        );
+        if (through === 'key-too-long') return through;
+        if (!through[1]) this.kept = false;
+        return through[0];
     }
 }
 
@@ -198,7 +201,7 @@ export function ruleAfter(
     const first = here ? rule.ranges.findIndex((range) => map.rect(range, 'whole')) : 0;
     const [start] = lineSpan(rule.ranges[first], rows);
     const host = here && map.gone(start) ? edit.index + edit.count : start;
-    return map.formula(rule, ruled, sheet, host);
+    return map.formula(ruled, sheet, host);
 }
 
 // A chart on any sheet, whose refs follow the lines they name on the edited sheet.
@@ -247,19 +250,33 @@ function frozenAfter({ insert, index, count, lines }: Edit, frozen: number): num
     return insert ? Math.min(frozen + count, lines) : frozen - Math.min(count, frozen - index);
 }
 
-// A formula rule with its stored key transformed: the rule as it came when its key stays.
-export function withFormula(
+// A formula rule with its stored key through an edit, the rule as it came when its key stays, and whether the edit
+// that undoes it gives the old key back. The key is parsed once, and `back` takes the tree `forward` made.
+export function formulaThrough(
     rule: ConditionalFormatRecord,
-    transform: (tree: FormulaNode) => FormulaNode,
-): ConditionalFormatRecord | 'key-too-long' {
+    forward: (tree: FormulaNode) => FormulaNode,
+    back: (tree: FormulaNode) => FormulaNode,
+): readonly [after: ConditionalFormatRecord, returned: boolean] | 'key-too-long' {
     const text = ruleFormula(rule);
-    if (text === undefined || rule.type !== 'default') return rule;
-    const key = keyThrough(text, transform);
-    if (key === null) return 'key-too-long';
-    return key === text ? rule : { ...rule, conditionValue: rule.conditionValue.with(0, key) };
+    if (text === undefined || rule.type !== 'default') return [rule, true];
+    const tree = parseStored(text);
+    // Text that does not parse reads as an error on every reader, and stays.
+    if ('reason' in tree) return [rule, true];
+    const next = forward(tree);
+    const key = next === tree ? text : storedKey(next);
+    if (typeof key !== 'string') return 'key-too-long';
+    const home = back(next);
+    const returned = (home === next ? key : storedKey(home)) === text;
+    return [key === text ? rule : { ...rule, conditionValue: rule.conditionValue.with(0, key) }, returned];
 }
 
-export function ruleFormula(rule: ConditionalFormatRecord): string | undefined {
+// Whether a rule's formula can read a sheet from another one: there it names the sheet by its id, which the stored
+// key spells, so a rule that does not is known to stay without a parse.
+export function namesSheet(rule: ConditionalFormatRecord, sheet: string): boolean {
+    return ruleFormula(rule)?.includes(`[${sheet}]!`) === true;
+}
+
+function ruleFormula(rule: ConditionalFormatRecord): string | undefined {
     if (rule.type !== 'default' || rule.conditionName !== 'formula') return undefined;
     const [text] = rule.conditionValue;
     return typeof text === 'string' ? text : undefined;
