@@ -215,7 +215,8 @@ export class Column {
     public pendingFrom(from: number, end: number): number {
         if (this.pending === 0 || from >= end) return end;
         const { flagged, kind } = this;
-        let at = this.spanAt(from);
+        // A pass walks from the top of the column, so most often the first span is the one.
+        let at = flagged[1] > from ? 0 : this.spanAt(from);
         while (at < flagged.length && flagged[at] < end) {
             const first = flagged[at];
             const after = flagged[at + 1];
@@ -279,7 +280,9 @@ export class Column {
     // Puts the rows from `top` up to `bottom` in the spans, as one span with those they touch.
     private flag(top: number, bottom: number): void {
         const { flagged } = this;
-        const at = this.spanAt(top - 1);
+        const last = flagged.length - 1;
+        // Rows are most often flagged down a column, so below every span.
+        const at = last > 0 && flagged[last] < top ? flagged.length : this.spanAt(top - 1);
         if (at < flagged.length && flagged[at] <= bottom) {
             let next = at + 2;
             while (next < flagged.length && flagged[next] <= bottom) next += 2;

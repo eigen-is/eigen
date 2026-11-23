@@ -48,6 +48,10 @@ describe('a column keeps the spans of rows that may hold a pending cell', () => 
         column.markDirty(10);
         column.markDirty(1);
         expect(flaggedOf(column)).toEqual([0, 13, 15, 16]);
+        const apart = columnOf(20, [3, 4, 5, 12, 7]);
+        expect(flaggedOf(apart)).toEqual([3, 6, 7, 8, 12, 13]);
+        expect(apart.pendingFrom(6, 20)).toBe(7);
+        expect(flaggedOf(apart)).toEqual([3, 6, 7, 8, 12, 13]);
     });
 
     test('the first flag after the last pending cell was computed starts the spans again', () => {
