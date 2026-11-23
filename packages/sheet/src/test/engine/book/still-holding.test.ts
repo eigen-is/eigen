@@ -499,6 +499,13 @@ describe('engine/book/still-holding — stillHolding', () => {
                     clear: ['size'],
                 },
             ]);
+            // Lines that hold side by side are one span, whatever other key parts them.
+            const parted = edited(written, rows(4, 5, { size: 44 }), rows(7, 7, { hidden: 1 }));
+            const [held] = stillHolding(parted.book, parted.apply, written);
+            expect('spans' in held && held.spans).toEqual([
+                [2, 3],
+                [6, 9],
+            ]);
             // Columns are another axis.
             const columns: FormatOp = {
                 kind: 'format',

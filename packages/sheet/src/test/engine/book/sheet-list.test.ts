@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -119,6 +120,26 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
         const before = bytes(book);
         expect(applyOps(book, [{ kind: 'sheet', add: [north] }])).toEqual([]);
         expect(bytes(book)).toBe(before);
+    });
+
+    test('a list that would leave a sheet too many is refused before one sheet of it is built', () => {
+        const book = new Workbook(WAITING());
+        const before = bytes(book);
+        const built = spyOn(book, 'addSheet');
+        const add = Array.from({ length: MAX_SHEETS }, (_, at) => sheetOf(`x${at}`));
+        let key = '';
+        try {
+            applyOps(book, [{ kind: 'sheet', add }]);
+        } catch (error) {
+            if (!(error instanceof Refusal)) throw error;
+            key = error.key;
+        }
+        expect(key).toBe('too-many-sheets');
+        expect(built).toHaveBeenCalledTimes(0);
+        expect(bytes(book)).toBe(before);
+        // One sheet fewer fills the book to the limit and lands.
+        applyOps(book, [{ kind: 'sheet', add: add.slice(1) }]);
+        expect(book.sheets.size).toBe(MAX_SHEETS);
     });
 
     test('a list is refused whole when one sheet is: the sheets before it are taken back with what they bound', () => {
