@@ -24,7 +24,7 @@ const SLACK_MIN = 64;
 const SLACK_MAX = 65_536;
 
 // What a sheet counts over all its columns: the formulas still to compute and the cells on a loop.
-type Flagged = { pending: number; loops: number };
+type Counts = { pending: number; loops: number };
 
 export class Column {
     public kind: Uint8Array;
@@ -45,9 +45,9 @@ export class Column {
     public version = 0;
     // What exact lookups keep of the column, true for one version of it.
     public index: ColumnIndex | null = null;
-    private readonly sheet: Flagged;
+    private readonly sheet: Counts;
 
-    public constructor(length: number, sheet: Flagged) {
+    public constructor(length: number, sheet: Counts) {
         this.sheet = sheet;
         this.kind = new Uint8Array(length);
         this.num = new Float64Array(length);
