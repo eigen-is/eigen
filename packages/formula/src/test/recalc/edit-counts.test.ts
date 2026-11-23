@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { Engine } from '../../index';
-import { EditRefusal } from '../../index';
+import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS } from '../../text';
 import { oneSpan } from '../edit/support';
 import { engineOf } from './support';
@@ -23,19 +22,46 @@ function show(value: unknown): string {
     return `${typeof value}:${String(value)}`;
 }
 
-// Per cell of the first rows and columns of both sheets its text, its value and whether it waits.
+// Per cell that holds something, wherever the edit left it: its text, its value and whether it waits.
 function read(engine: Engine): string[] {
     const cells: string[] = [];
     for (const sheet of ['s1', 's2']) {
-        for (let row = 0; row < 8; row += 1) {
-            for (let column = 0; column < 8; column += 1) {
+        for (let column = 0; column <= engine.lastColumn(sheet); column += 1) {
+            for (let row = 0; row < engine.columnLength(sheet, column); row += 1) {
                 const text = engine.formulaOf(sheet, row, column);
+                const value = show(engine.valueOf(sheet, row, column));
                 const waits = engine.isPending(sheet, row, column);
-                cells.push(`${sheet} ${row},${column} ${text} ${show(engine.valueOf(sheet, row, column))} ${waits}`);
+                if (text !== null || value !== '') cells.push(`${sheet} ${row},${column} ${text} ${value} ${waits}`);
             }
         }
     }
     return cells;
+}
+
+// A workbook loaded with the cells an engine holds, where it holds them: what the edit left, built without the edit.
+function loaded(engine: Engine): Engine {
+    const sheets = [
+        { id: 's1', name: 'Sheet1' },
+        { id: 's2', name: 'Sheet2' },
+    ].map(({ id, name }) => {
+        const cells: [number, number, number | null, string | null][] = [];
+        for (let column = 0; column <= engine.lastColumn(id); column += 1) {
+            for (let row = 0; row < engine.columnLength(id, column); row += 1) {
+                const text = engine.formulaOf(id, row, column);
+                const value = engine.valueOf(id, row, column);
+                if (text !== null) cells.push([row, column, null, text]);
+                else if (typeof value === 'number') cells.push([row, column, value, null]);
+            }
+        }
+        return {
+            id,
+            name,
+            cells: (cell: (row: number, column: number, value: number | null, text: string | null) => void) => {
+                for (const each of cells) cell(...each);
+            },
+        };
+    });
+    return new Engine(sheets, 0, 0, false);
 }
 
 const COUNTS = [
@@ -83,11 +109,18 @@ describe('lines up to the end of the grid are edited, or push a cell off it; lin
             return;
         }
         engine.editLines(edit);
+        const direct = loaded(engine);
         engine.recalc(NO_CAP);
+        direct.recalc(NO_CAP);
+        expect(read(engine)).toEqual(read(direct));
+        expect(read(engine)).not.toEqual(read(twin));
         // What the edit left takes writes and edits as any workbook does.
-        engine.setValue('s1', 0, 0, 6);
-        engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows });
-        engine.recalc(NO_CAP);
-        expect(engine.valueOf('s1', insert ? 1 : 0, 0)).not.toBeUndefined();
+        for (const each of [engine, direct]) {
+            each.setValue('s1', 0, 0, 6);
+            each.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows });
+            each.recalc(NO_CAP);
+        }
+        expect(read(engine)).toEqual(read(direct));
+        expect(engine.slots()).toBe(direct.slots());
     });
 });
