@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { Engine, REF } from '../../index';
 import { parseStored } from '../../text';
+import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
 
 // The law of incremental recalc: after any sequence of writes, line edits, moves, clocks and changes of the rows a
@@ -299,7 +300,12 @@ function run(seed: number, steps: number): Counts {
             if (kind === 20) {
                 const byRows = pick(3) > 0;
                 const index = pick(byRows ? ROWS : COLUMNS);
-                engine.editLines({ insert: pick(2) === 0, index, count: 1 + pick(2), sheet: id, rows: byRows });
+                engine.editLines({
+                    insert: pick(2) === 0,
+                    spans: oneSpan(index, 1 + pick(2)),
+                    sheet: id,
+                    rows: byRows,
+                });
                 if (byRows && leavesOut(id)) counts.rowEdits += 1;
             } else {
                 const toSheet = SHEETS[pick(2)];

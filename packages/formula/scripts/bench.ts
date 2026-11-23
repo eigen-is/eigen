@@ -149,11 +149,11 @@ function sheetOf(id: string, cells: (sink: CellSink) => void): SheetSource {
 }
 
 const LINE_EDITS = {
-    'row-insert-top': (sheet) => ({ insert: true, index: 2, count: 1, sheet, rows: true }),
-    'row-delete-top': (sheet) => ({ insert: false, index: 2, count: 1, sheet, rows: true }),
-    'column-insert-D': (sheet) => ({ insert: true, index: 3, count: 1, sheet, rows: false }),
-    'column-delete-D': (sheet) => ({ insert: false, index: 3, count: 1, sheet, rows: false }),
-    'column-delete-A': (sheet) => ({ insert: false, index: 0, count: 1, sheet, rows: false }),
+    'row-insert-top': (sheet) => ({ insert: true, spans: [[2, 2]], sheet, rows: true }),
+    'row-delete-top': (sheet) => ({ insert: false, spans: [[2, 2]], sheet, rows: true }),
+    'column-insert-D': (sheet) => ({ insert: true, spans: [[3, 3]], sheet, rows: false }),
+    'column-delete-D': (sheet) => ({ insert: false, spans: [[3, 3]], sheet, rows: false }),
+    'column-delete-A': (sheet) => ({ insert: false, spans: [[0, 0]], sheet, rows: false }),
 } satisfies Record<string, (sheet: string) => LineEdit>;
 
 // One sheet of a workbook edited: by name, or the one with the most formulas. The engine starts with its index
@@ -182,7 +182,7 @@ function bookEdit(
                 engine.recalc(INF);
                 engine.setValue(loaded.sheets[0].id, 1048000, 16000, 1);
                 engine.recalc(INF);
-                if (stale) engine.editLines({ insert: true, index: 5, count: 1, sheet, rows: true });
+                if (stale) engine.editLines({ insert: true, spans: [[5, 5]], sheet, rows: true });
                 return engine;
             },
             (engine) => {
@@ -311,7 +311,7 @@ function readers(formula: string, insert: boolean) {
                 return engine;
             },
             (engine) => {
-                engine.editLines({ insert, index: 100, count: 1, sheet: 'd', rows: true });
+                engine.editLines({ insert, spans: [[100, 100]], sheet: 'd', rows: true });
                 return `${pendingIn(engine, 'a', 2, 4000)} of 4000 to compute`;
             },
         );
@@ -475,7 +475,7 @@ const ROWS: Row[] = [
                     return engine;
                 },
                 (engine) => {
-                    const { rewrites } = engine.editLines({ insert: true, index: 1, count: 1, sheet: 'a', rows: true });
+                    const { rewrites } = engine.editLines({ insert: true, spans: [[1, 1]], sheet: 'a', rows: true });
                     return `${rewrites.length} rewrites, ${pendingIn(engine, 'a', 1, 1_000_000)} pending`;
                 },
             ),
@@ -489,7 +489,7 @@ const ROWS: Row[] = [
                 reps,
                 () => ownShapes(new Engine([sheetOf('a', EMPTY)], 0, 0, false)),
                 (engine) =>
-                    `${engine.editLines({ insert: true, index: 0, count: 1, sheet: 'a', rows: true }).rewrites.length} rewrites`,
+                    `${engine.editLines({ insert: true, spans: [[0, 0]], sheet: 'a', rows: true }).rewrites.length} rewrites`,
             ),
     },
     {
@@ -503,7 +503,7 @@ const ROWS: Row[] = [
             const start = performance.now();
             for (let i = 0; i < 100; i += 1) {
                 engine.setClock(1, i);
-                engine.editLines({ insert: true, index: 0, count: 1, sheet: 'a', rows: true });
+                engine.editLines({ insert: true, spans: [[0, 0]], sheet: 'a', rows: true });
             }
             const ms = performance.now() - start;
             const after = process.memoryUsage();
@@ -538,7 +538,7 @@ const ROWS: Row[] = [
         reps: 5,
         run: resolving(
             (engine) =>
-                `${engine.editLines({ insert: true, index: 2, count: 1, sheet: 'a', rows: true }).rewrites.length} rewrites`,
+                `${engine.editLines({ insert: true, spans: [[2, 2]], sheet: 'a', rows: true }).rewrites.length} rewrites`,
         ),
     },
     ...(
@@ -614,7 +614,7 @@ const ROWS: Row[] = [
                     return engine;
                 },
                 (engine) => {
-                    engine.editLines({ insert: true, index: 60_000, count: 1, sheet: 'a', rows: true });
+                    engine.editLines({ insert: true, spans: [[60_000, 60_000]], sheet: 'a', rows: true });
                     return `${pendingIn(engine, 'a', 2, 4001)} of 4000 readers to compute`;
                 },
             ),

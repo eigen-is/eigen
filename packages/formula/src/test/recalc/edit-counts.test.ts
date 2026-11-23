@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Engine } from '../../index';
 import { EditRefusal } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS } from '../../text';
+import { oneSpan } from '../edit/support';
 import { engineOf } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
@@ -64,29 +65,29 @@ const EDITS = [true, false].flatMap((rows) =>
     ),
 );
 
-describe('a count of lines past the end of the grid is the count that reaches its end, or pushes a cell off it', () => {
+describe('lines up to the end of the grid are edited, or push a cell off it; lines past its end are no lines', () => {
     test.each(EDITS)('%s %s, %d of them', (_, __, count, insert, rows) => {
-        const fits = Math.min(count, (rows ? GRID_ROWS : GRID_COLUMNS) - INDEX);
+        const lines = rows ? GRID_ROWS : GRID_COLUMNS;
         const engine = workbook();
         const twin = workbook();
-        // The last cell of the sheet is on its sixth row and in its sixth column.
-        if (insert && count >= (rows ? GRID_ROWS : GRID_COLUMNS) - 5) {
-            expect(() => engine.editLines({ insert, index: INDEX, count, sheet: 's1', rows })).toThrow(EditRefusal);
+        const edit = { insert, spans: oneSpan(INDEX, count), sheet: 's1', rows };
+        if (count > lines - INDEX) {
+            expect(() => engine.editLines(edit)).toThrow(RangeError);
             expect(read(engine)).toEqual(read(twin));
             return;
         }
-        const edited = engine.editLines({ insert, index: INDEX, count, sheet: 's1', rows });
-        expect(edited).toEqual(twin.editLines({ insert, index: INDEX, count: fits, sheet: 's1', rows }));
-        expect(read(engine)).toEqual(read(twin));
-        engine.recalc(NO_CAP);
-        twin.recalc(NO_CAP);
-        expect(read(engine)).toEqual(read(twin));
-        // What the edit left takes writes and edits as any workbook does.
-        for (const each of [engine, twin]) {
-            each.setValue('s1', 0, 0, 6);
-            each.editLines({ insert: true, index: 0, count: 1, sheet: 's1', rows });
-            each.recalc(NO_CAP);
+        // The last cell of the sheet is on its sixth row and in its sixth column.
+        if (insert && count >= lines - 5) {
+            expect(() => engine.editLines(edit)).toThrow(EditRefusal);
+            expect(read(engine)).toEqual(read(twin));
+            return;
         }
-        expect(read(engine)).toEqual(read(twin));
+        engine.editLines(edit);
+        engine.recalc(NO_CAP);
+        // What the edit left takes writes and edits as any workbook does.
+        engine.setValue('s1', 0, 0, 6);
+        engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows });
+        engine.recalc(NO_CAP);
+        expect(engine.valueOf('s1', insert ? 1 : 0, 0)).not.toBeUndefined();
     });
 });

@@ -5,7 +5,7 @@
 // came from. `apply` is the one way cells move and sheets come and go.
 
 import type { Move } from '../edit/move';
-import type { LineEdit } from '../edit/transform';
+import type { SheetEdit } from '../edit/transform';
 import { GRID_COLUMNS, GRID_ROWS, isLine } from '../text/a1';
 import { ShapeTable } from '../text/shapes';
 import { sheetNameKey } from '../text/sheet-name';
@@ -50,7 +50,7 @@ export type Draft = {
 export const ChangeKind = { Lines: 0, Move: 1, AddSheet: 2, RemoveSheet: 3, RenameSheet: 4, MoveSheet: 5 } as const;
 
 export type Change =
-    | { readonly kind: typeof ChangeKind.Lines; readonly edit: LineEdit }
+    | { readonly kind: typeof ChangeKind.Lines; readonly edit: SheetEdit }
     | { readonly kind: typeof ChangeKind.Move; readonly move: Move }
     | { readonly kind: typeof ChangeKind.AddSheet; readonly sheet: Sheet; readonly place: number }
     | { readonly kind: typeof ChangeKind.RemoveSheet; readonly sheet: string }
@@ -227,12 +227,11 @@ export class Workbook {
         }
         switch (change.kind) {
             case ChangeKind.Lines: {
-                const { insert, index, count, rows } = change.edit;
+                const { rows, axis } = change.edit;
                 const sheet = this.known(change.edit.sheet);
-                if (insert && rows) sheet.insertRows(index, count);
-                else if (insert) sheet.insertColumns(index, count);
-                else if (rows) sheet.deleteRows(index, count);
-                else sheet.deleteColumns(index, count);
+                if (rows) sheet.editRows(axis);
+                else if (axis.insert) sheet.insertColumns(axis);
+                else sheet.deleteColumns(axis);
                 return;
             }
             case ChangeKind.Move:

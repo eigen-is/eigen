@@ -295,10 +295,10 @@ describe('settled', () => {
         const engine = opened(chain, false);
         engine.recalc(NO_CAP);
         // An inserted row inside the sum changes no value, yet every structural edit waits for a pass: it may move a draw.
-        engine.editLines({ insert: true, index: 1, count: 1, sheet: 's', rows: true });
+        engine.editLines({ insert: true, spans: [[1, 1]], sheet: 's', rows: true });
         expect(engine.settled()).toBe(false);
         engine.recalc(NO_CAP);
-        engine.editLines({ insert: false, index: 0, count: 1, sheet: 's', rows: false });
+        engine.editLines({ insert: false, spans: [[0, 0]], sheet: 's', rows: false });
         expect(engine.settled()).toBe(false);
         engine.recalc(NO_CAP);
         expect(engine.settled()).toBe(true);
@@ -318,7 +318,7 @@ describe('settled', () => {
             const trusted = new Engine(walked(engine), 0, 0, engine.settled());
             expect(trusted.valueOf('s', row, column)).toBe(fresh.valueOf('s', row, column));
         };
-        engine.editLines({ insert: true, index: 0, count: 1, sheet: 's', rows: true });
+        engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's', rows: true });
         held(1, 0);
         const move = { fromSheet: 's', row: 1, column: 0, rows: 1, columns: 1, toSheet: 's', toRow: 3, toColumn: 2 };
         engine.moveCells(move);

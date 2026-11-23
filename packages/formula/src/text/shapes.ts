@@ -107,6 +107,13 @@ export class ShapeTable {
     }
 }
 
+// The reference leaves of a tree, in the order a walk of its leaves meets them, as a shape lists its own.
+export function referencesOf(tree: FormulaNode): FormulaNode[] {
+    const refs: FormulaNode[] = [];
+    collect(tree, refs);
+    return refs;
+}
+
 // A sum of thousands of terms is a chain that deep down its left operands, so that side is read in a loop.
 function collect(node: FormulaNode, refs: FormulaNode[]): boolean {
     const rights: FormulaNode[] = [];

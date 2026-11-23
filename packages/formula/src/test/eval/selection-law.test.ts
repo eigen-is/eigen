@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { FormulaError, Literal } from '../../index';
 import { DIV0, Engine, NA, NAME, VALUE } from '../../index';
+import { oneSpan } from '../edit/support';
 
 // A long run by hand: SELECTION_LAW_SEED=7 SELECTION_LAW_BOOKS=2000 bun test ./src/test/eval/selection-law.test.ts
 const SEED = Number(process.env['SELECTION_LAW_SEED'] ?? 1);
@@ -205,7 +206,7 @@ test('every reader of a column compared with one value gets what it gets of the 
                     put(S, Math.floor(random() * n), Math.floor(random() * 2), pick([null, NA, DIV0]));
                 else if (what < 0.85) {
                     const index = HOSTS + Math.floor(random() * (n - HOSTS));
-                    engine.editLines({ insert: random() < 0.5, index, count: 1, sheet: S, rows: true });
+                    engine.editLines({ insert: random() < 0.5, spans: oneSpan(index, 1), sheet: S, rows: true });
                 } else put(S, Math.floor(random() * HOSTS), 4 + Math.floor(random() * 2), pick(POOLS[1]));
             }
         };

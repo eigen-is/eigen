@@ -4,7 +4,8 @@ import type { Engine, Literal } from '../../index';
 import { EditRefusal, Engine as Loaded } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { ChangeKind, Workbook } from '../../store/workbook';
-import { MAX_STORED_LENGTH } from '../../text';
+import { MAX_STORED_LENGTH, sheetEdit } from '../../text';
+import { oneSpan } from '../edit/support';
 import { engineOf, stored } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
@@ -83,12 +84,12 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         const steps = [
             () => {},
             () => engine.setValue('s1', 1, 0, 50),
-            () => engine.editLines({ insert: true, index: 5, count: 1, sheet: 's1', rows: true }),
-            () => engine.editLines({ insert: true, index: 0, count: 2, sheet: 's1', rows: true }),
+            () => engine.editLines({ insert: true, spans: [[5, 5]], sheet: 's1', rows: true }),
+            () => engine.editLines({ insert: true, spans: [[0, 1]], sheet: 's1', rows: true }),
             () => engine.setValue('s1', 4, 0, 30),
-            () => engine.editLines({ insert: false, index: 6, count: 1, sheet: 's1', rows: true }),
+            () => engine.editLines({ insert: false, spans: [[6, 6]], sheet: 's1', rows: true }),
             () => engine.moveCells({ ...BLOCK, row: 4, toRow: 9 }),
-            () => engine.editLines({ insert: false, index: 0, count: 1, sheet: 's1', rows: true }),
+            () => engine.editLines({ insert: false, spans: [[0, 0]], sheet: 's1', rows: true }),
         ];
         for (const step of steps) {
             step();
@@ -107,7 +108,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         recalc.pass(NO_CAP);
         expect(workbook.shapes.size).toBe(count);
         for (let i = 0; i < 100; i += 1) {
-            const edit = { insert: true, index: 0, count: 1, sheet: 'a', rows: true };
+            const edit = sheetEdit({ insert: true, spans: [[0, 0]], sheet: 'a', rows: true });
             expect(recalc.edit({ kind: ChangeKind.Lines, edit }).rewrites).toHaveLength(count);
         }
         // The shapes in the cells and those the last edit left behind, which the next rebuild forgets.
@@ -129,14 +130,14 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         recalc.pass(NO_CAP);
         expect(workbook.shapes.size).toBe(51);
         for (let count = 1; count <= 30; count += 1) {
-            const edit = { insert: true, index: 5, count, sheet: 'a', rows: true };
+            const edit = sheetEdit({ insert: true, spans: oneSpan(5, count), sheet: 'a', rows: true });
             expect(() => recalc.edit({ kind: ChangeKind.Lines, edit })).toThrow(EditRefusal);
         }
         // Each refused edit made fifty shapes before it met the long one, and the next edit forgot them.
         expect(workbook.shapes.size).toBe(101);
         const { rewrites } = recalc.edit({
             kind: ChangeKind.Lines,
-            edit: { insert: false, index: 5, count: 1, sheet: 'a', rows: true },
+            edit: sheetEdit({ insert: false, spans: [[5, 5]], sheet: 'a', rows: true }),
         });
         expect(rewrites).toHaveLength(51);
         recalc.pass(NO_CAP);
@@ -167,7 +168,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         recalc.pass(NO_CAP);
         expect(workbook.shapes.size).toBe(21);
         for (let count = 9; count < 109; count += 1) {
-            const edit = { insert: true, index: 0, count, sheet: 'x', rows: true };
+            const edit = sheetEdit({ insert: true, spans: oneSpan(0, count), sheet: 'x', rows: true });
             expect(() => recalc.edit({ kind: ChangeKind.Lines, edit })).toThrow(EditRefusal);
         }
         recalc.pass(NO_CAP);

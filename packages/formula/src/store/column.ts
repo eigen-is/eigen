@@ -4,6 +4,7 @@
 // sheet too, so a loop can skip a column or a sheet, and holds a row above which none is to compute, where a pass
 // starts. The high bits of `kind` are the recalc's own flags, which move with the cell when rows do.
 
+import type { Edit } from '../edit/map';
 import { GRID_ROWS } from '../text/a1';
 import type { ColumnIndex } from './column-index';
 
@@ -120,28 +121,43 @@ export class Column {
         this.sheet.pending -= 1;
     }
 
-    // The rows from `index` on go `count` rows down, and stay on the grid: an insert that would push a cell off
-    // it never reaches the store.
-    public insertRows(index: number, count: number): void {
-        if (index >= this.length) return;
-        const length = this.length + count;
+    // Every span's rows are new and empty, and the rows from each on go down by the spans up to it, in one pass per
+    // plane from the last row. They stay on the grid: an insert that would push a cell off it never reaches the store.
+    public insertRows({ at, before }: Edit): void {
+        let spans = 0;
+        while (spans < at.length && at[spans] < this.length) spans += 1;
+        if (spans === 0) return;
+        const length = this.length + before[spans];
         if (length > this.kind.length) this.resize(capacityFor(length));
         for (const plane of [this.kind, this.num, this.ref, this.shape]) {
-            plane.copyWithin(index + count, index, this.length);
-            plane.fill(0, index, index + count);
+            let end = this.length;
+            for (let span = spans - 1; span >= 0; span -= 1) {
+                plane.copyWithin(at[span] + before[span + 1], at[span], end);
+                plane.fill(0, at[span] + before[span], at[span] + before[span + 1]);
+                end = at[span];
+            }
         }
         this.length = length;
         this.version += 1;
     }
 
-    public deleteRows(index: number, count: number): void {
-        if (index >= this.length) return;
-        const end = Math.min(index + count, this.length);
-        if (index < this.settledAbove) this.settledAbove = index;
-        this.tally(index, end, -1);
-        const length = this.length - (end - index);
+    // The rows after each span close up over it, in one pass per plane from the first span.
+    public deleteRows({ at, before }: Edit): void {
+        if (at[0] >= this.length) return;
+        if (at[0] < this.settledAbove) this.settledAbove = at[0];
+        let spans = 0;
+        for (; spans < at.length && at[spans] < this.length; spans += 1) {
+            this.tally(at[spans], Math.min(at[spans] + before[spans + 1] - before[spans], this.length), -1);
+        }
+        let length = at[0];
         for (const plane of [this.kind, this.num, this.ref, this.shape]) {
-            plane.copyWithin(index, end, this.length);
+            length = at[0];
+            for (let span = 0; span < spans; span += 1) {
+                const from = Math.min(at[span] + before[span + 1] - before[span], this.length);
+                const to = span + 1 < spans ? at[span + 1] : this.length;
+                plane.copyWithin(length, from, to);
+                length += to - from;
+            }
             plane.fill(0, length, this.length);
         }
         this.length = length;

@@ -5,6 +5,7 @@
 // too long for a cell to store refuses the whole edit, by a throw from here, before a cell moved.
 
 import { sheetOf } from '../edit/leaves';
+import { keptSpans } from '../edit/map';
 import { moveClasses } from '../edit/move';
 import { bindSheet } from '../edit/sheets';
 import { hostClasses } from '../edit/transform';
@@ -42,6 +43,8 @@ export class EditRefusal extends Error {
     }
 }
 
+type Block = readonly [top: number, left: number, bottom: number, right: number];
+
 type EditPlan = {
     // The blocks that get another shape: sheet, first and last column, first and last row, and shape.
     readonly fills: number[];
@@ -67,69 +70,73 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
         if (tree === null) continue;
         const host = sheets[place];
         const positional = (shapes.facts[id] & Fact.Positional) !== 0;
-        // One class of hosts, in the places before the edit, then the sheet and the distance it goes to.
-        const outcome = (
-            next: FormulaNode,
-            lossy: boolean,
-            seed: boolean,
-            block: readonly [top: number, left: number, bottom: number, right: number],
-            sheet: string,
-            down: number,
-            across: number,
-        ) => {
+        const seed = (block: Block) => {
+            for (let c = block[1]; c <= block[3]; c += 1) plan.seeds.push(place, c, block[0], block[2]);
+        };
+        // One class of hosts in the places before the edit gets its shape, which is returned, and is a seed when its
+        // value can change or it reads its own place and `moved`.
+        const reshape = (next: FormulaNode, seeded: boolean, block: Block, moved: boolean): number => {
             const changed = next !== tree;
             const shaped = changed ? rewritten(shapes, next) : id;
             if (changed) plan.fills.push(place, block[1], block[3], block[0], block[2], shaped);
-            if (changed || lossy) {
-                plan.rewrites.push({
-                    sheet,
-                    top: block[0] + down,
-                    left: block[1] + across,
-                    bottom: block[2] + down,
-                    right: block[3] + across,
-                    formula: shapes.shape(shaped).text,
-                    lost: lossy ? shape.text : null,
-                });
-            }
-            if (seed || (positional && (changed || down !== 0 || across !== 0 || sheet !== host.id))) {
-                for (let c = block[1]; c <= block[3]; c += 1) plan.seeds.push(place, c, block[0], block[2]);
-            }
+            if (seeded || (positional && (changed || moved))) seed(block);
+            return shaped;
+        };
+        // The class where the edit puts it, reported when its text changed or undo cannot derive it back.
+        const report = (shaped: number, lossy: boolean, sheet: string, [top, left, bottom, right]: Block) => {
+            if (shaped === id && !lossy) return;
+            const formula = shapes.shape(shaped).text;
+            plan.rewrites.push({ sheet, top, left, bottom, right, formula, lost: lossy ? shape.text : null });
         };
         switch (change.kind) {
             case ChangeKind.Lines: {
                 const { edit } = change;
-                const { rows, index, insert, count } = edit;
+                const { rows, axis } = edit;
                 const sized = (shapes.facts[id] & Fact.Sized) !== 0;
                 const edited = workbook.known(edit.sheet);
-                const distance = insert ? count : -count;
+                const firstSpan = axis.at[0];
                 const first = rows ? left : top;
                 const last = rows ? right : top;
                 for (const found of hostClasses(tree, refs, edit, host.id, rows ? top : left, rows ? bottom : right)) {
                     const { start, end } = found;
-                    const shift = host === edited && start >= index ? distance : 0;
+                    const along = (from: number, to: number): Block =>
+                        rows ? [from, left, to, right] : [top, from, bottom, to];
                     // The cells an insert moves keep their order and lose none, so a formula that only passes
                     // over the empty ones answers as before.
                     const slides =
-                        found.slid && (!insert || sized) && holds(edited, refs, host.id, rows, index, first, last);
-                    const seed = found.recompute || (found.resized && sized) || slides;
-                    if (rows) outcome(found.tree, found.lossy, seed, [start, left, end, right], host.id, shift, 0);
-                    else outcome(found.tree, found.lossy, seed, [top, start, bottom, end], host.id, 0, shift);
+                        found.slid &&
+                        (!axis.insert || sized) &&
+                        holds(edited, refs, host.id, rows, firstSpan, first, last);
+                    const seeded = found.recompute || (found.resized && sized) || slides;
+                    const shaped = reshape(found.tree, seeded, along(start, end), false);
+                    if (host !== edited) {
+                        report(shaped, found.lossy, host.id, along(start, end));
+                        continue;
+                    }
+                    // Only the hosts from the first span on change place.
+                    if (positional && end >= firstSpan) seed(along(Math.max(start, firstSpan), end));
+                    if (shaped === id && !found.lossy) continue;
+                    for (const [from, to] of keptSpans(axis, start, end)) {
+                        report(shaped, found.lossy, host.id, along(from, to));
+                    }
                 }
                 break;
             }
             case ChangeKind.Move: {
                 const { move } = change;
                 for (const found of moveClasses(tree, refs, move, host.id, top, bottom, left, right)) {
-                    const { carried } = found;
-                    outcome(
-                        found.tree,
-                        found.lossy,
-                        found.recompute,
-                        [found.top, found.left, found.bottom, found.right],
-                        carried ? move.toSheet : host.id,
-                        carried ? move.toRow - move.row : 0,
-                        carried ? move.toColumn - move.column : 0,
-                    );
+                    const down = found.carried ? move.toRow - move.row : 0;
+                    const across = found.carried ? move.toColumn - move.column : 0;
+                    const sheet = found.carried ? move.toSheet : host.id;
+                    const block: Block = [found.top, found.left, found.bottom, found.right];
+                    const moved = down !== 0 || across !== 0 || sheet !== host.id;
+                    const shaped = reshape(found.tree, found.recompute, block, moved);
+                    report(shaped, found.lossy, sheet, [
+                        found.top + down,
+                        found.left + across,
+                        found.bottom + down,
+                        found.right + across,
+                    ]);
                 }
                 break;
             }
@@ -148,7 +155,8 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
                     (ref) =>
                         ref.sheetKind === SheetKind.Span || (ref.sheetKind === SheetKind.Id && ref.sheet === named),
                 );
-                outcome(bound, bound !== tree, reads || bound !== tree, [top, left, bottom, right], host.id, 0, 0);
+                const block: Block = [top, left, bottom, right];
+                report(reshape(bound, reads || bound !== tree, block, false), bound !== tree, host.id, block);
             }
         }
     }

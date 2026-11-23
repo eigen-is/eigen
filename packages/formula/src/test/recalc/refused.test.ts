@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { Literal, SheetSource } from '../../index';
+import type { LineEdit, Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '../../text';
+import { oneSpan } from '../edit/support';
 import { engineOf, stored } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
@@ -50,7 +51,7 @@ function read(engine: Engine): string[] {
     return cells;
 }
 
-const lines = { insert: true, index: 1, count: 1, sheet: 's1', rows: true };
+const lines: LineEdit = { insert: true, spans: [[1, 1]], sheet: 's1', rows: true };
 const block = { fromSheet: 's1', row: 0, column: 0, rows: 1, columns: 1, toSheet: 's1', toRow: 3, toColumn: 3 };
 const none = { id: 's9', name: 'Later', cells: () => {} };
 const numbers: [string, number][] = [
@@ -112,8 +113,11 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
     ['a fill whose last row is above its first', (engine) => engine.fillFormula('s1', 3, 0, 2, 1, '=1')],
     ['a fill whose last column is left of its first', (engine) => engine.fillFormula('s1', 0, 3, 1, 2, '=1')],
     ['lines on a sheet that is gone', (engine) => engine.editLines({ ...lines, sheet: 'nope' })],
-    ['rows past the last row', (engine) => engine.editLines({ ...lines, index: GRID_ROWS })],
-    ['columns past the last column', (engine) => engine.editLines({ ...lines, rows: false, index: GRID_COLUMNS })],
+    ['rows past the last row', (engine) => engine.editLines({ ...lines, spans: oneSpan(GRID_ROWS, 1) })],
+    [
+        'columns past the last column',
+        (engine) => engine.editLines({ ...lines, rows: false, spans: oneSpan(GRID_COLUMNS, 1) }),
+    ],
     ['a move from a sheet that is gone', (engine) => engine.moveCells({ ...block, fromSheet: 'nope' })],
     ['a move to a sheet that is gone', (engine) => engine.moveCells({ ...block, toSheet: 'nope' })],
     ['a sheet added under an id in use', (engine) => engine.addSheet({ ...none, id: 's2' }, 0)],
@@ -130,10 +134,10 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
         [`a clear on a row that is ${what}`, (engine) => engine.clear('s1', row, 0)],
         [`a fill from a row that is ${what}`, (engine) => engine.fillFormula('s1', row, 0, 5, 1, '=1')],
         [`a fill to a row that is ${what}`, (engine) => engine.fillFormula('s1', 0, 0, row, 1, '=1')],
-        [`rows at a line that is ${what}`, (engine) => engine.editLines({ ...lines, index: row })],
+        [`rows at a line that is ${what}`, (engine) => engine.editLines({ ...lines, spans: oneSpan(row, 1) })],
         [
             `rows deleted at a line that is ${what}`,
-            (engine) => engine.editLines({ ...lines, insert: false, index: row }),
+            (engine) => engine.editLines({ ...lines, insert: false, spans: oneSpan(row, 1) }),
         ],
         [`a move from a row that is ${what}`, (engine) => engine.moveCells({ ...block, row })],
         [`a move to a row that is ${what}`, (engine) => engine.moveCells({ ...block, toRow: row })],
@@ -149,7 +153,10 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
         [`a clear on a column that is ${what}`, (engine) => engine.clear('s1', 0, column)],
         [`a fill from a column that is ${what}`, (engine) => engine.fillFormula('s1', 0, column, 1, 5, '=1')],
         [`a fill to a column that is ${what}`, (engine) => engine.fillFormula('s1', 0, 0, 1, column, '=1')],
-        [`columns at a line that is ${what}`, (engine) => engine.editLines({ ...lines, rows: false, index: column })],
+        [
+            `columns at a line that is ${what}`,
+            (engine) => engine.editLines({ ...lines, rows: false, spans: oneSpan(column, 1) }),
+        ],
         [`a move from a column that is ${what}`, (engine) => engine.moveCells({ ...block, column })],
         [`a move to a column that is ${what}`, (engine) => engine.moveCells({ ...block, toColumn: column })],
         [
@@ -171,10 +178,10 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
         (engine) => engine.addSheet(sheetThatDiffers(row, column, value), 0),
     ]),
     ...counts.flatMap(([what, count]): [string, (engine: Engine) => unknown][] => [
-        [`rows inserted, their count ${what}`, (engine) => engine.editLines({ ...lines, count })],
+        [`rows inserted, their count ${what}`, (engine) => engine.editLines({ ...lines, spans: oneSpan(1, count) })],
         [
             `columns deleted, their count ${what}`,
-            (engine) => engine.editLines({ ...lines, insert: false, rows: false, count }),
+            (engine) => engine.editLines({ ...lines, insert: false, rows: false, spans: oneSpan(1, count) }),
         ],
         [`a move of rows, their count ${what}`, (engine) => engine.moveCells({ ...block, rows: count })],
         [`a move of columns, their count ${what}`, (engine) => engine.moveCells({ ...block, columns: count })],
@@ -244,14 +251,16 @@ describe('a write or an edit the engine refuses changes nothing', () => {
         const engine = new Engine([sheetWith(Number.NaN, -1, null, null)], 0, 0, false);
         expect([engine.valueOf('s9', 0, 0), engine.valueOf('s9', 2, 2)]).toEqual(['kept', 'more']);
     });
-    test('the last cell of the grid, and lines that reach past it, are not refused', () => {
+    test('the last cell of the grid and its last line are not refused', () => {
         const engine = workbook();
         engine.setValue('s1', GRID_ROWS - 1, GRID_COLUMNS - 1, 1);
         engine.addSheet(sheetWith(GRID_ROWS - 1, GRID_COLUMNS - 1, Number.MAX_VALUE, null), 2);
         engine.fillFormula('s2', GRID_ROWS - 2, GRID_COLUMNS - 2, GRID_ROWS - 1, GRID_COLUMNS - 1, '=1');
         engine.clear('s1', GRID_ROWS - 1, GRID_COLUMNS - 1);
-        expect(engine.editLines({ ...lines, index: GRID_ROWS - 1, count: 3 }).rewrites).toEqual([]);
-        expect(engine.editLines({ ...lines, insert: false, index: GRID_ROWS - 1, count: 3 }).rewrites).toEqual([]);
+        expect(engine.editLines({ ...lines, spans: [[GRID_ROWS - 1, GRID_ROWS - 1]] }).rewrites).toEqual([]);
+        expect(engine.editLines({ ...lines, insert: false, spans: [[GRID_ROWS - 1, GRID_ROWS - 1]] }).rewrites).toEqual(
+            [],
+        );
         const far = { ...block, fromSheet: 's2', row: GRID_ROWS - 2, column: GRID_COLUMNS - 2, rows: 2, columns: 2 };
         engine.moveCells({ ...far, toSheet: 's2' });
         engine.moveCells({
@@ -344,8 +353,8 @@ const named = (id: string, text: string): SheetSource => ({
 const blockOf = { fromSheet: 'first', row: 9, column: 10, rows: 1, columns: 1, toSheet: 'first' };
 
 const TOO_LONG: [string, (engine: Engine) => unknown][] = [
-    ['rows inserted', (engine) => engine.editLines({ ...lines, sheet: 'first', index: 5 })],
-    ['columns inserted', (engine) => engine.editLines({ ...lines, sheet: 'first', rows: false, index: 5 })],
+    ['rows inserted', (engine) => engine.editLines({ ...lines, sheet: 'first', spans: oneSpan(5, 1) })],
+    ['columns inserted', (engine) => engine.editLines({ ...lines, sheet: 'first', rows: false, spans: oneSpan(5, 1) })],
     ['a block moved a row down', (engine) => engine.moveCells({ ...blockOf, toRow: 10, toColumn: 10 })],
     [
         'a block moved to another sheet',
@@ -359,20 +368,20 @@ const TOO_LONG: [string, (engine: Engine) => unknown][] = [
 ];
 
 describe('an edit that would lose a cell or a formula is refused, and changes nothing', () => {
-    const insert = { ...lines, index: 0 };
-    const PUSHES: [string, object, boolean][] = [
-        ['rows that push the last cell of a column off the grid', { count: GRID_ROWS - 10 }, true],
-        ['rows that push it onto the last row', { count: GRID_ROWS - 11 }, false],
-        ['rows at the last cell, as many as the grid has', { index: 10, count: GRID_ROWS }, true],
-        ['rows under the last cell, as many as the grid has', { index: 11, count: GRID_ROWS }, false],
+    const insert = { ...lines, spans: oneSpan(0, 1) };
+    const PUSHES: [string, Partial<LineEdit>, boolean][] = [
+        ['rows that push the last cell of a column off the grid', { spans: oneSpan(0, GRID_ROWS - 10) }, true],
+        ['rows that push it onto the last row', { spans: oneSpan(0, GRID_ROWS - 11) }, false],
+        ['rows at the last cell, as many as fit under it', { spans: [[10, GRID_ROWS - 1]] }, true],
+        ['rows under the last cell, as many as fit under it', { spans: [[11, GRID_ROWS - 1]] }, false],
         [
             'columns that push the last column that holds a cell off the grid',
-            { rows: false, count: GRID_COLUMNS - 4 },
+            { rows: false, spans: oneSpan(0, GRID_COLUMNS - 4) },
             true,
         ],
-        ['columns that push it onto the last column', { rows: false, count: GRID_COLUMNS - 5 }, false],
-        ['columns at the last one that holds a cell', { rows: false, index: 4, count: GRID_COLUMNS }, true],
-        ['columns past the last one that holds a cell', { rows: false, index: 5, count: GRID_COLUMNS }, false],
+        ['columns that push it onto the last column', { rows: false, spans: oneSpan(0, GRID_COLUMNS - 5) }, false],
+        ['columns at the last one that holds a cell', { rows: false, spans: [[4, GRID_COLUMNS - 1]] }, true],
+        ['columns past the last one that holds a cell', { rows: false, spans: [[5, GRID_COLUMNS - 1]] }, false],
     ];
     test.each(PUSHES)('%s', (_, edit, refused) => {
         const engine = reaching();
@@ -424,7 +433,7 @@ describe('an edit that would lose a cell or a formula is refused, and changes no
         expect(thrown).toMatchObject({ reason: 'too-long' });
         expect(held(engine, sheets)).toEqual(held(untouched, sheets));
         // The edits that take a digit away, and one that adds none, go through as on a workbook that met no refusal.
-        const shorter = { ...lines, sheet: 'first', insert: false, index: 5 };
+        const shorter = { ...lines, sheet: 'first', insert: false, spans: oneSpan(5, 1) };
         expect(engine.editLines(shorter)).toEqual(untouched.editLines(shorter));
         expect(engine.editLines({ ...lines, sheet: 'second-sheet' })).toEqual(
             untouched.editLines({ ...lines, sheet: 'second-sheet' }),
@@ -446,7 +455,7 @@ describe('an edit that would lose a cell or a formula is refused, and changes no
         const text = head + '+1'.repeat((length - head.length) / 2);
         const engine = new Engine([{ id: 's', name: 'S', cells: (cell) => cell(0, 0, null, text) }], 0, 0, false);
         expect(engine.formulaOf('s', 0, 0)).toHaveLength(length);
-        const edit = () => engine.editLines({ insert: true, index: 5, count: 1, sheet: 's', rows: true });
+        const edit = () => engine.editLines({ insert: true, spans: [[5, 5]], sheet: 's', rows: true });
         if (refused) expect(edit).toThrow(EditRefusal);
         else expect(edit().rewrites[0].formula).toHaveLength(MAX_STORED_LENGTH);
     });

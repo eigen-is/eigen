@@ -3,6 +3,7 @@ import type { Literal, SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { StringTable } from '../../store/strings';
 import { columnLabel, parseA1, printStored, sheetFinder } from '../../text';
+import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
 
 // The law of the string table's sweep: whatever was written, edited and recalculated, a cell that holds no formula
@@ -179,13 +180,13 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                 else if (kind < 560) engine.setFormula(id, row, column, formula(row, column));
                 else if (kind < 620) engine.clear(id, row, column);
                 else if (kind < 700) {
-                    const edit = { sheet: id, rows: true, insert: kind < 660, index: row, count: 1 + pick(2) };
-                    if (edit.insert) rows += edit.count;
+                    const edit = { sheet: id, rows: true, insert: kind < 660, spans: oneSpan(row, 1 + pick(2)) };
+                    if (edit.insert) rows += edit.spans[0][1] - row + 1;
                     engine.editLines(edit);
                 } else if (kind < 730) {
                     const insert = kind < 715;
                     if (insert) columns += 1;
-                    engine.editLines({ sheet: id, rows: false, insert, index: column, count: 1 });
+                    engine.editLines({ sheet: id, rows: false, insert, spans: [[column, column]] });
                 } else if (kind < 800) {
                     const block = { fromSheet: id, row, column, rows: 1 + pick(8), columns: 1 + pick(3) };
                     engine.moveCells({ ...block, toSheet: one(sheets).id, toRow: pick(ROWS), toColumn: pick(COLUMNS) });

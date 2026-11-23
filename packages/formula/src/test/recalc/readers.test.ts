@@ -90,9 +90,9 @@ function ring(sheets: number): Work {
         'a typed formula': () => engine.setFormula('e', 4, 1, '=R1C1*3'),
         'a formula typed over a formula': () => engine.setFormula('e', 0, 1, '=RC[-1]+2'),
         'a formula cleared': () => engine.clear('e', 4, 1),
-        'a row insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: true, index: 0, count: 1 }),
-        'a row delete': () => void engine.editLines({ sheet: 'e', insert: false, rows: true, index: 0, count: 1 }),
-        'a column insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: false, index: 0, count: 1 }),
+        'a row insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: true, spans: [[0, 0]] }),
+        'a row delete': () => void engine.editLines({ sheet: 'e', insert: false, rows: true, spans: [[0, 0]] }),
+        'a column insert': () => void engine.editLines({ sheet: 'e', insert: true, rows: false, spans: [[0, 0]] }),
         'a move on one sheet': () => {
             engine.moveCells({
                 fromSheet: 'e',
@@ -168,7 +168,7 @@ describe('what an edit visits and lists', () => {
             const sources = [source('hub', [[0, 0, 1, null]])];
             for (let at = 0; at < sheets; at += 1) sources.push(source(`t${at}`, [[0, 1, null, '=[hub]!R1C1+1']]));
             const engine = new Engine(sources, 0, 0, false);
-            const insert = () => void engine.editLines({ sheet: 't3', insert: true, rows: true, index: 0, count: 1 });
+            const insert = () => void engine.editLines({ sheet: 't3', insert: true, rows: true, spans: [[0, 0]] });
             return work(engine, { insert })['insert'];
         };
         const [visited, listed] = hub(10);
@@ -184,10 +184,9 @@ describe('what an edit visits and lists', () => {
             const engine = new Engine([source('a', cells), source('b', [[0, 0, 1, null]])], 0, 0, false);
             return work(engine, {
                 'a typed value': () => engine.setValue('b', 3, 3, 1),
-                'a row insert': () =>
-                    void engine.editLines({ sheet: 'b', insert: true, rows: true, index: 0, count: 1 }),
+                'a row insert': () => void engine.editLines({ sheet: 'b', insert: true, rows: true, spans: [[0, 0]] }),
                 'a column delete': () => {
-                    engine.editLines({ sheet: 'b', insert: false, rows: false, index: 0, count: 1 });
+                    engine.editLines({ sheet: 'b', insert: false, rows: false, spans: [[0, 0]] });
                 },
                 'a move': () => {
                     engine.moveCells({

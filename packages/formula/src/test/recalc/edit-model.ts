@@ -142,17 +142,27 @@ function apply(
     return { model: model.map((sheet) => ({ ...sheet, cells: cells.get(sheet.id) ?? sheet.cells })), kept, gone };
 }
 
-// Where a line goes, or -1 when it is deleted or pushed off the axis.
+// Where a line goes, or -1 when it is deleted or pushed off the axis. The spans go one by one, as a person would
+// edit them: deleted from the last, inserted from the first.
 function lineAfter(edit: LineEdit, line: number): number {
     const lines = edit.rows ? GRID_ROWS : GRID_COLUMNS;
-    if (line < edit.index) return line;
-    if (edit.insert) return line + edit.count < lines ? line + edit.count : -1;
-    return line < edit.index + edit.count ? -1 : line - edit.count;
+    let at = line;
+    for (const [first, last] of edit.insert ? edit.spans : edit.spans.toReversed()) {
+        if (at < first) continue;
+        if (edit.insert) at += last - first + 1;
+        else if (at <= last) return -1;
+        else at -= last - first + 1;
+    }
+    return at < lines ? at : -1;
 }
 
 export function applyLines(model: Model, edit: LineEdit): Applied {
     const lines = edit.rows ? GRID_ROWS : GRID_COLUMNS;
-    const last = edit.index + edit.count;
+    // The nearest line a delete keeps: after a deleted span for a range's first line, before it for its last.
+    const kept = (line: number, start: boolean) => {
+        const span = edit.spans.find(([first, last]) => line >= first && line <= last);
+        return span === undefined ? line : start ? span[1] + 1 : span[0] - 1;
+    };
     return apply(
         model,
         (sheet, row, column) => {
@@ -172,13 +182,14 @@ export function applyLines(model: Model, edit: LineEdit): Applied {
             let low = Math.min(first, second);
             let high = Math.max(first, second);
             if (edit.insert) {
-                if (low >= edit.index) low += edit.count;
-                if (low >= lines) return { ...ref, dead: true };
-                if (high >= edit.index) high = Math.min(high + edit.count, lines - 1);
+                low = lineAfter(edit, low);
+                if (low < 0) return { ...ref, dead: true };
+                high = lineAfter(edit, high);
+                if (high < 0) high = lines - 1;
             } else {
-                if (low >= edit.index && high < last) return { ...ref, dead: true };
-                low = low < edit.index ? low : low < last ? edit.index : low - edit.count;
-                high = high < edit.index ? high : high < last ? edit.index - 1 : high - edit.count;
+                if (kept(low, true) > kept(high, false)) return { ...ref, dead: true };
+                low = lineAfter(edit, kept(low, true));
+                high = lineAfter(edit, kept(high, false));
             }
             const one = first <= second ? low : high;
             const two = first <= second ? high : low;

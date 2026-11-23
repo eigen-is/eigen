@@ -4,8 +4,8 @@
 
 import type { Engine as EngineType, LineEdit, Move, Rewrite, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
-import { GRID_COLUMNS, GRID_ROWS } from '../../text';
-import { random } from '../edit/support';
+import { GRID_COLUMNS, GRID_ROWS, mapIndex, sheetEdit as onAxis } from '../../text';
+import { oneSpan, random } from '../edit/support';
 import type { Applied, Cell, Formula, Kept, Model, ModelSheet, Ref } from './edit-model';
 import {
     applyAdd,
@@ -437,10 +437,14 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         const lineEdit = (): Op => {
             const onRows = pick(2) === 0;
             const index = pick(8) === 0 ? 40 : one(onRows ? rows : columns);
-            return {
-                kind: 'lines',
-                edit: { insert: pick(2) === 0, index, count: 1 + pick(3), sheet: present(), rows: onRows },
-            };
+            // One span, or a few that never touch.
+            const end = (onRows ? GRID_ROWS : GRID_COLUMNS) - 1;
+            const spans: [number, number][] = [[index, Math.min(index + pick(3), end)]];
+            for (let more = pick(2) === 0 ? 0 : pick(4); more > 0; more -= 1) {
+                const first = spans[spans.length - 1][1] + 2 + pick(3);
+                if (first <= end) spans.push([first, Math.min(first + pick(3), end)]);
+            }
+            return { kind: 'lines', edit: { insert: pick(2) === 0, spans, sheet: present(), rows: onRows } };
         };
         const blockMove = (): Op => {
             const fromSheet = present();
@@ -502,9 +506,11 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             const gone = removed.length > 0 ? one(removed).id : 's0';
             const from = { fromSheet: present(), row: one(rows), column: one(columns), rows: 1, columns: 1 };
             const refused = one([
-                () => engine.editLines({ insert: true, index: one(rows), count: 1, sheet: gone, rows: true }),
-                () => engine.editLines({ insert: false, index: -1 - pick(3), count: 1, sheet: present(), rows: true }),
-                () => engine.editLines({ insert: true, index: one(columns), count: 0, sheet: present(), rows: false }),
+                () => engine.editLines({ insert: true, spans: oneSpan(one(rows), 1), sheet: gone, rows: true }),
+                () =>
+                    engine.editLines({ insert: false, spans: oneSpan(-1 - pick(3), 1), sheet: present(), rows: true }),
+                () =>
+                    engine.editLines({ insert: true, spans: oneSpan(one(columns), 0), sheet: present(), rows: false }),
                 () => engine.moveCells({ ...from, toSheet: gone, toRow: one(rows), toColumn: one(columns) }),
                 () => engine.moveCells({ ...from, toSheet: present(), toRow: GRID_ROWS, toColumn: one(columns) }),
                 () => engine.moveCells({ ...from, rows: 2, toSheet: present(), toRow: GRID_ROWS - 1, toColumn: 0 }),
@@ -551,8 +557,9 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                 case 'lines': {
                     const { edit } = op;
                     engine.editLines({ ...edit, insert: !edit.insert });
-                    const line = (at: number) =>
-                        at < edit.index ? at : edit.insert ? at - edit.count : at + edit.count;
+                    // A block the edit closed up over deleted lines held one formula on them too.
+                    const { axis } = onAxis({ ...edit, insert: !edit.insert });
+                    const line = (at: number) => mapIndex(axis, at);
                     back = (rewrite) => {
                         if (rewrite.sheet !== edit.sheet) return rewrite;
                         return edit.rows

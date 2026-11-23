@@ -1,6 +1,16 @@
 import { expect, test } from 'bun:test';
-import type { FormulaNode, LineEdit, Move } from '../../text';
-import { GONE, parseA1, parseStored, printA1, printStored, toA1, transformLines, transformMove } from '../../text';
+import type { FormulaNode, Move } from '../../text';
+import {
+    GONE,
+    parseA1,
+    parseStored,
+    printA1,
+    printStored,
+    sheetEdit,
+    toA1,
+    transformLines,
+    transformMove,
+} from '../../text';
 import { findSheet, sheetName, showsAsAnother } from '../text/support';
 import { lineAfter, random, shapes } from './support';
 
@@ -43,13 +53,13 @@ test('a formula taken through line edits and moves is, after each, text that rea
             if (pick(3) === 0) {
                 const rows = pick(2) === 0;
                 const insert = pick(2) === 0;
-                const edit: LineEdit = {
+                const first = pick(9);
+                const edit = sheetEdit({
                     insert,
-                    index: pick(9),
-                    count: 1 + pick(3),
+                    spans: [[first, first + pick(3)]],
                     sheet: SHEET_IDS[pick(3)],
                     rows,
-                };
+                });
                 const line = rows ? host.row : host.column;
                 const after = host.sheet === edit.sheet ? lineAfter(edit, line) : line;
                 if (after === GONE) break;

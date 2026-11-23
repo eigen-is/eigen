@@ -4,6 +4,7 @@ import type { Literal, SheetSource } from '../../index';
 import { DIV0, Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import type { Reference } from '../../values/value';
+import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
 
 // An ask of a formula that aggregates a fixed range goes on from what the last ask or pass found in it, as a stored
@@ -157,13 +158,13 @@ describe('an ask is never stale', () => {
         const engine = numbers();
         const ask = engine.compile('s1', SUM);
         expect(ask(4, 3)).toBe(11_000);
-        engine.editLines({ insert: true, index: 0, count: 10, sheet: 's1', rows: true });
+        engine.editLines({ insert: true, spans: [[0, 9]], sheet: 's1', rows: true });
         expect(ask(4, 3)).toBe(11_000 - 55);
-        engine.editLines({ insert: false, index: 0, count: 20, sheet: 's1', rows: true });
+        engine.editLines({ insert: false, spans: [[0, 19]], sheet: 's1', rows: true });
         expect(ask(4, 3)).toBe(11_000 - 55);
-        engine.editLines({ insert: false, index: 0, count: 1, sheet: 's1', rows: false });
+        engine.editLines({ insert: false, spans: [[0, 0]], sheet: 's1', rows: false });
         expect(ask(4, 3)).toBe(1_990);
-        engine.editLines({ insert: true, index: 0, count: 1, sheet: 's1', rows: false });
+        engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows: false });
         expect(ask(4, 3)).toBe(0);
     });
 
@@ -425,8 +426,7 @@ describe('the law of asks that carry', () => {
                     const rows = pick(3) > 0;
                     const edit = {
                         insert: pick(2) === 0,
-                        index: pick(rows ? SIZE : WIDTH),
-                        count: 1 + pick(2),
+                        spans: oneSpan(pick(rows ? SIZE : WIDTH), 1 + pick(2)),
                         sheet: sheet.id,
                         rows,
                     };

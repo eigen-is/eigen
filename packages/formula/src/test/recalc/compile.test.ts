@@ -4,7 +4,7 @@ import type { Literal, SheetSource } from '../../index';
 import { CALC, DIV0, Engine, ERROR, REF } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { ChangeKind, Workbook } from '../../store/workbook';
-import { MAX_STORED_LENGTH } from '../../text';
+import { MAX_STORED_LENGTH, sheetEdit } from '../../text';
 import { random } from '../store/support';
 
 // Engine.compile: a formula's stored text compiled once and asked at cells, each computed as if it sat there, against
@@ -365,7 +365,7 @@ describe('compiled once, asked per cell', () => {
         expect(rule(0, 1)).toBe(21);
         // Typed with the name it had, the text now names no sheet, as a cell typed with it would.
         expect(fresh(0, 1)).toBe(REF);
-        engine.editLines({ sheet: 's1', rows: true, insert: true, index: 0, count: 1 });
+        engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 0]] });
         engine.moveCells({
             fromSheet: 's1',
             toSheet: 's1',
@@ -500,7 +500,7 @@ describe('nothing is computed or stored', () => {
             recalc.setValue(sheet, 3, 0, 40);
             recalc.edit({
                 kind: ChangeKind.Lines,
-                edit: { insert: true, index: 1, count: 2, sheet: 's1', rows: true },
+                edit: sheetEdit({ insert: true, spans: [[1, 2]], sheet: 's1', rows: true }),
             });
             recalc.setValue(sheet, 0, 0, 7);
         }

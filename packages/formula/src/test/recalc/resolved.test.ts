@@ -198,7 +198,7 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
                 E1: '=INDIRECT("A"&C1)',
             },
         });
-        book.engine.editLines({ insert: true, index: 1, count: 1, sheet: 's', rows: true });
+        book.engine.editLines({ insert: true, spans: [[1, 1]], sheet: 's', rows: true });
         holds(book, 'a row inserted inside the area and above a formula');
         book.set('s', 'A2', 50);
         book.set('s', 'A4', 70);
@@ -215,7 +215,7 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
         });
         book.set('s', 'A3', 51);
         holds(book, 'the formulas moved, then a write to their area');
-        book.engine.editLines({ insert: false, index: 0, count: 1, sheet: 's', rows: false });
+        book.engine.editLines({ insert: false, spans: [[0, 0]], sheet: 's', rows: false });
         book.set('s', 'A3', 52);
         holds(book, 'the column under the area deleted');
     });
@@ -413,7 +413,7 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
 
     test('a structural edit flags every one, and the next marking does not', () => {
         const book = new Book({ S: HOSTS });
-        book.engine.editLines({ insert: true, index: 30, count: 1, sheet: 's', rows: true });
+        book.engine.editLines({ insert: true, spans: [[30, 30]], sheet: 's', rows: true });
         expect(book.engine.isPending('s', 0, 2) && book.engine.isPending('s', 1, 2)).toBe(true);
         holds(book, 'the edit');
         expect(book.flagged('s', ['C1', 'C2'], () => book.set('s', 'F9', 9))).toEqual([]);
@@ -427,7 +427,7 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
         const book = new Book({ S: HOSTS });
         book.engine.setFormula('s', 0, 6, long);
         holds(book, 'the long formula');
-        expect(() => book.engine.editLines({ insert: true, index: 5, count: 1, sheet: 's', rows: true })).toThrow(
+        expect(() => book.engine.editLines({ insert: true, spans: [[5, 5]], sheet: 's', rows: true })).toThrow(
             EditRefusal,
         );
         expect(book.engine.isPending('s', 0, 2)).toBe(false);

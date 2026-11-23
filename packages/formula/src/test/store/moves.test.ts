@@ -5,6 +5,7 @@ import { ColumnIndex } from '../../store/column-index';
 import type { Sheet } from '../../store/sheet';
 import { ChangeKind, Workbook } from '../../store/workbook';
 import type { Move } from '../../text';
+import { sheetEdit } from '../../text';
 import { DIV0 } from '../../values/errors';
 import { random } from '../edit/support';
 import { NO_SHEET } from '../text/support';
@@ -121,14 +122,10 @@ describe('a block moved in the store', () => {
         const [sheet] = workbook.sheets;
         workbook.fillFormula(sheet, 2, 1, 4, 2, '=R1C1');
         const other = workbook.shapes.intern('=R1C1+1', NO_SHEET);
-        workbook.apply({ kind: ChangeKind.Lines, edit: { insert: true, index: 3, count: 2, sheet: 'a', rows: true } }, [
-            0,
-            1,
-            2,
-            3,
-            4,
-            other,
-        ]);
+        workbook.apply(
+            { kind: ChangeKind.Lines, edit: sheetEdit({ insert: true, spans: [[3, 4]], sheet: 'a', rows: true }) },
+            [0, 1, 2, 3, 4, other],
+        );
         expect([...sheet.columns[1].shape.slice(2, 7)]).toEqual([1, 0, 0, other, other]);
         expect([...sheet.columns[2].shape.slice(2, 7)]).toEqual([1, 0, 0, other, other]);
         expect(sheet.columns[1].pending).toBe(3);
@@ -146,22 +143,22 @@ describe('what lookups keep of a column across an edit', () => {
         expect(ask()).toBeNull();
         expect(ask()).toEqual([2, 5]);
         workbook.apply(
-            { kind: ChangeKind.Lines, edit: { insert: true, index: 1, count: 2, sheet: 'a', rows: false } },
+            { kind: ChangeKind.Lines, edit: sheetEdit({ insert: true, spans: [[1, 2]], sheet: 'a', rows: false }) },
             [],
         );
         workbook.apply(
-            { kind: ChangeKind.Lines, edit: { insert: false, index: 0, count: 1, sheet: 'a', rows: false } },
+            { kind: ChangeKind.Lines, edit: sheetEdit({ insert: false, spans: [[0, 0]], sheet: 'a', rows: false }) },
             [],
         );
         expect(sheet.columns[4]).toBe(column);
         expect(ask()).toEqual([2, 5]);
         workbook.apply(
-            { kind: ChangeKind.Lines, edit: { insert: true, index: 9, count: 1, sheet: 'a', rows: true } },
+            { kind: ChangeKind.Lines, edit: sheetEdit({ insert: true, spans: [[9, 9]], sheet: 'a', rows: true }) },
             [],
         );
         expect(ask()).toEqual([2, 5]);
         workbook.apply(
-            { kind: ChangeKind.Lines, edit: { insert: true, index: 4, count: 1, sheet: 'a', rows: true } },
+            { kind: ChangeKind.Lines, edit: sheetEdit({ insert: true, spans: [[4, 4]], sheet: 'a', rows: true }) },
             [],
         );
         expect(ask()).toBeNull();

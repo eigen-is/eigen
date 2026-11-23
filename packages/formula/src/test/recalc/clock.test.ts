@@ -97,7 +97,7 @@ describe('the clock of a batch', () => {
 
     test('a structural edit computes every clock formula again with the clock it holds, as it may move a draw', () => {
         const engine = loaded({ A1: ['=NOW()', 5], B1: 1 }, 100, 1);
-        engine.editLines({ sheet: 's1', rows: true, insert: true, index: 9, count: 1 });
+        engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[9, 9]] });
         expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 0, 0]);
         expect(valueAt(engine, 'A1')).toBe(100);
     });
@@ -128,7 +128,7 @@ describe('the clock of a batch', () => {
         engine.recalc(NO_CAP);
         engine.fillFormula('s1', 4, 1, 6, 1, '=NOW()+R1C3');
         engine.recalc(NO_CAP);
-        engine.editLines({ sheet: 's1', rows: true, insert: true, index: 0, count: 2 });
+        engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 1]] });
         engine.setClock(300, 3);
         engine.recalc(NO_CAP);
         expect(values(engine, 'A3', 'B7', 'B8', 'B9')).toEqual([300, 301, 301, 301]);
@@ -315,7 +315,7 @@ describe('the draws of a cell', () => {
         const engine = loaded({ A1: ['=RAND()', null] });
         engine.setClock(46000, 7);
         engine.recalc(NO_CAP);
-        engine.editLines({ sheet: 's1', rows: true, insert: true, index: 0, count: 2 });
+        engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 1]] });
         engine.setClock(46000, 7);
         engine.recalc(NO_CAP);
         expect(valueAt(engine, 'A3')).toBe(nth(1, 7, 'A3'));
@@ -449,7 +449,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
         engine.setFormula('s1', 0, 0, KEPT, 42);
         engine.recalc(NO_CAP);
         engine.setValue('s1', 0, 1, 2);
-        engine.editLines({ sheet: 's1', rows: true, insert: true, index: 0, count: 1 });
+        engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 0]] });
         engine.setClock(46000, 7);
         engine.recalc(NO_CAP);
         expect(valueAt(engine, 'A2')).toBe(42);
