@@ -149,9 +149,9 @@ export class BookRecords {
         return this.held(sheet).fields;
     }
 
-    // Whether a sheet other than this one is shown: a book keeps one that is.
-    public shownBeside(sheet: string): boolean {
-        for (const held of this.sheets.values()) if (held.sheet !== sheet && !held.fields.hide) return true;
+    // Whether a sheet other than these is shown: a book keeps one that is.
+    public shownBeside(gone: ReadonlySet<string>): boolean {
+        for (const held of this.sheets.values()) if (!gone.has(held.sheet) && !held.fields.hide) return true;
         return false;
     }
 

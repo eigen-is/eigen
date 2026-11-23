@@ -19,7 +19,8 @@ export function applyRecord(book: Workbook, op: RecordOp): (RecordOp | InputOp)[
     if (op.type === 'sheet') {
         const fields = book.records.fields(op.sheet);
         const { name, order, hide } = op.set;
-        if (hide === 1 && !fields.hide && !book.records.shownBeside(op.sheet)) throw new Refusal('last-sheet');
+        if (hide === 1 && !fields.hide && !book.records.shownBeside(new Set([op.sheet])))
+            throw new Refusal('last-sheet');
         // Only a new name and a new tab place read every other sheet.
         const others = () =>
             [...book.sheets.keys()].filter((id) => id !== op.sheet).map((id) => ({ id, ...book.records.fields(id) }));

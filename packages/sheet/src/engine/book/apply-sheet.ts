@@ -20,27 +20,27 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
         });
         if (add.length === 0) return [];
         const gone = new Set(add.map(({ id }) => id));
-        const shown = [...book.sheets.keys()].some((id) => !gone.has(id) && !book.records.fields(id).hide);
-        if (!shown) throw new Refusal('last-sheet');
+        if (!book.records.shownBeside(gone)) throw new Refusal('last-sheet');
         for (const id of gone) book.removeSheet(id);
         return [{ kind: 'sheet', add }];
     }
     const added: string[] = [];
     // The texts each sheet's name bound, the last sheet's first: undo writes them back in that order.
     const lost: InputOp[][] = [];
+    const taken = new Set([...book.sheets.keys()].map((id) => sheetNameKey(book.records.fields(id).name)));
     try {
         for (const sheet of op.add) {
             // Two peers may add one sheet, as two undos of one delete do: the second is skipped alone.
             if (book.sheets.has(sheet.id)) continue;
             // An id names one record of its type in the whole book.
             if (book.records.inUse(sheet.records)) throw new Refusal('id-in-use');
-            const taken = new Set([...book.sheets.keys()].map((id) => sheetNameKey(book.records.fields(id).name)));
             let { name } = sheet.fields;
             for (let n = 2; taken.has(sheetNameKey(name)); n += 1) {
                 const suffix = ` (${n})`;
                 name = `${sheet.fields.name.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
             }
             const result = book.addSheet({ ...sheet, fields: { ...sheet.fields, name } }, checked);
+            taken.add(sheetNameKey(name));
             added.push(sheet.id);
             lost.unshift(lostInputs(book, result));
         }
