@@ -8,7 +8,6 @@ import type { Edit } from '../edit/map';
 import { firstPushed } from '../edit/map';
 import type { Move } from '../edit/move';
 import type { SheetEdit } from '../edit/transform';
-import { GRID_COLUMNS } from '../text/a1';
 import { Column } from './column';
 
 // Frozen, so a write into it throws: a column is made by `reach` before a write. Its planes hold no row.
@@ -111,8 +110,8 @@ export class Sheet {
         }
     }
 
-    // Adds no row: the columns pushed past the last one hold nothing, as `pushesOff` refuses the insert otherwise,
-    // and the new ones are columns that were never written. The sheet still ends at its last written column.
+    // Adds no row: no column is pushed past the last one, as `pushesOff` refuses the insert otherwise, and the new
+    // ones are columns that were never written. The sheet still ends at its last written column.
     public insertColumns(edit: Edit): void {
         const { at, before } = edit;
         const held = this.held.slice();
@@ -124,7 +123,6 @@ export class Sheet {
             for (let n = before[span + 1] - before[span]; n > 0; n -= 1) this.held.push(EMPTY);
             from = to;
         }
-        this.held.length = Math.min(this.held.length, GRID_COLUMNS);
     }
 
     public deleteColumns(edit: Edit): void {

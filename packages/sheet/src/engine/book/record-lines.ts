@@ -219,7 +219,7 @@ export function chartAfter<C extends Readonly<Record<string, unknown>>>(chart: C
 }
 
 // The lines `start` to `end` after the edit, or null when none is left.
-export function spanAfter(edit: Edit, start: number, end: number, reach: Reach): Span | null {
+function spanAfter(edit: Edit, start: number, end: number, reach: Reach): Span | null {
     const toEnd = reach !== 'closed' && end === edit.lines - 1;
     if (toEnd && reach === 'whole' && start === 0) return [start, end];
     const into = { start: 0, end: 0 };
