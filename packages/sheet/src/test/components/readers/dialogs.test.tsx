@@ -122,10 +122,11 @@ test('Split text asks before its pieces overwrite a value right of the column', 
     });
     await act(async () => {
         const comma = [...document.querySelectorAll('[role="dialog"] label')].find((l) => l.textContent === 'Comma');
-        comma?.querySelector<HTMLElement>('[role="checkbox"]')?.click();
+        document.getElementById(comma?.getAttribute('for') ?? '')?.click();
     });
     await dialog.click('OK');
-    expect(document.body.textContent).toContain('There is already data here. Do you want to replace it?');
+    expect(dialog.title()).toBe('Replace data?');
+    expect(document.body.textContent).toContain("There's already data in B1. Do you want to replace it?");
 });
 
 test("Custom number formats open on the anchor cell's format and preview its value", async () => {
