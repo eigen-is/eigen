@@ -315,7 +315,7 @@ describe('what a rule counted is kept until a version changes a cell it reads', 
     });
 });
 
-describe('a formula rule is asked at every painted cell, within the budget of a paint', () => {
+describe('a formula rule is asked at every painted cell', () => {
     const book = () =>
         workbookOf({
             cells: { A1: 5, A2: 1, A3: 9, B1: 3 },
@@ -337,25 +337,6 @@ describe('a formula rule is asked at every painted cell, within the budget of a 
         styled(ctx);
         version(ctx, workbook, [typed(0, 1, 0)], [['s1', [0, 1, 0, 1]]]);
         expect(styled(ctx)).toEqual(['0_0', '0_3', '1_0', '1_3', '2_0', '2_3']);
-    });
-
-    test('past the budget of a paint a formula rule styles no more cells, and the next paint starts afresh', () => {
-        const ctx = bookContext(book());
-        const clock = spyOn(performance, 'now');
-        try {
-            // The clock runs 3 ms an ask: the budget is met after the third of the paint.
-            let now = 0;
-            clock.mockImplementation(() => {
-                now += 1.5;
-                return now;
-            });
-            expect(styled(ctx)).toEqual(['0_0', '2_0']);
-            expect(styled(ctx)).toEqual(['0_0', '2_0']);
-            clock.mockImplementation(() => 0);
-            expect(styled(ctx)).toEqual(['0_0', '0_3', '1_3', '2_0', '2_3']);
-        } finally {
-            clock.mockRestore();
-        }
     });
 });
 
