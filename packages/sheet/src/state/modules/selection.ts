@@ -531,6 +531,24 @@ export function focusCell(ctx: Context, r: number, c: number) {
     scrollToHighlightCell(ctx, top, left);
 }
 
+// Spans the last range from its focus to row `to.row` or column `to.column`, then grows it over every merge it meets,
+// a merged focus's own included; an axis left out keeps its span. The view follows the range's far end.
+export function extendFocusTo(ctx: Context, to: { row?: number; column?: number }) {
+    const last = ctx.selections?.at(-1);
+    const rf = last?.row_focus;
+    const cf = last?.column_focus;
+    if (!last || rf == null || cf == null) return;
+    let rows = to.row == null ? last.row : [Math.min(rf, to.row), Math.max(rf, to.row)];
+    let columns = to.column == null ? last.column : [Math.min(cf, to.column), Math.max(cf, to.column)];
+    // Only the lines matter here: normalizeSelection sets the pixels again.
+    const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
+    if (grown) [columns, rows] = grown;
+    last.row = rows;
+    last.column = columns;
+    normalizeSelection(ctx, ctx.selections);
+    scrollToHighlightCell(ctx, to.row ?? -1, to.column ?? -1);
+}
+
 // The selection arm and the formula arm look like clones but differ inside several merge branches and in how they
 // write back. Unifying them would change behavior.
 export function moveHighlightRange(

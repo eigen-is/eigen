@@ -26,7 +26,14 @@ import { cellFocus, checkboxChange, getCellDataValidation } from '../modules/dat
 import { fillFromEdge } from '../modules/drop-cell';
 import { freezeOf } from '../modules/freeze';
 import { rowLocation } from '../modules/location';
-import { focusCell, moveHighlightCell, moveHighlightRange, normalizeSelection, selectAll } from '../modules/selection';
+import {
+    extendFocusTo,
+    focusCell,
+    moveHighlightCell,
+    moveHighlightRange,
+    normalizeSelection,
+    selectAll,
+} from '../modules/selection';
 import { handleBold, handleClearFormat, handleItalic, handleUnderline } from '../modules/toolbar';
 import { clearSelectedContents } from './clear';
 import { handleCopy, handleCut } from './copy';
@@ -151,21 +158,10 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed:
         ? moveToEdge(sheet, e.key, currC, delta, 0, startR, endR, startC, endC, maxRow, maxCol)
         : moveToEdge(sheet, e.key, currR, 0, delta, startR, endR, startC, endC, maxRow, maxCol);
     if (shiftPressed) {
-        extendTo(ctx, direction, limit);
+        extendFocusTo(ctx, vertical ? { row: limit } : { column: limit });
     } else {
         moveHighlightCell(ctx, direction, limit - curr, 'rangeOfSelect');
     }
-}
-
-// Grows the last range from its focus to line `to` on one axis, over the merges it meets: the range first shrinks back
-// to the focus, so a range that ran the other way does not turn inside out.
-function extendTo(ctx: Context, direction: 'down' | 'right', to: number) {
-    const last = ctx.selections?.at(-1);
-    const focus = direction === 'down' ? last?.row_focus : last?.column_focus;
-    if (!last || focus == null) return;
-    const [start, end] = direction === 'down' ? last.row : last.column;
-    moveHighlightRange(ctx, direction, focus - end || focus - start, 'rangeOfSelect');
-    moveHighlightRange(ctx, direction, to - focus, 'rangeOfSelect');
 }
 
 // The first line from `from` on, walking `step`, that takes room on screen: a hidden line or one a filter leaves out
@@ -200,13 +196,12 @@ function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
         focusCell(ctx, toRow, column);
         return;
     }
-    if (whole) extendTo(ctx, 'down', toRow);
-    extendTo(ctx, 'right', column);
+    extendFocusTo(ctx, whole ? { row: toRow, column } : { column });
 }
 
-// Page Down and Page Up move the focus, or with Shift the range's moving end, by the height of the part of the screen
-// that scrolls, and scroll the view as far, so the cell stays where it was on screen. They stop at the grid's last row
-// and at its first row past the frozen ones, or at its first row when they start among those.
+// Page Down and Page Up scroll the view by the part of the screen that scrolls, and move the focus, or with Shift the
+// range's moving end, by as many rows as passed the view's top, so down then up comes back to the same cell. Where the
+// view cannot scroll further they go to the grid's last row, or its first past the frozen ones, as in Excel.
 function handlePage(ctx: Context, e: KeyboardEvent) {
     const last = ctx.selections?.at(-1);
     if (last?.row_focus == null || last.column_focus == null) return;
@@ -214,16 +209,27 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
     const frozen = freezeOf(ctx)?.rows;
     const [start, end] = last.row;
     const from = e.shiftKey && last.row_focus === start ? end : e.shiftKey ? start : last.row_focus;
-    const top = (line: number) => (line === 0 ? 0 : rows[line - 1]);
-    const screen = ctx.cellmainHeight - (frozen?.pos ?? 0);
+    const down = e.key === 'PageDown';
+    const band = frozen?.pos ?? 0;
+    const screen = ctx.cellmainHeight - band;
+    const scroll = Math.min(
+        Math.max(ctx.scrollTop + (down ? screen : -screen), 0),
+        Math.max(ctx.rh_height - ctx.cellmainHeight, 0),
+    );
     const first = shownLine(rows, frozen && from >= frozen.boundary ? frozen.boundary : 0, 1);
     const lastShown = shownLine(rows, rows.length - 1, -1);
-    // The row that holds the pixel a screen away: its far edge lies past that pixel.
-    const pixel = top(from) + (e.key === 'PageDown' ? screen : -screen);
-    const to = Math.min(Math.max(rowLocation(pixel + 1, rows)[2], first), lastShown);
-    if (e.shiftKey) extendTo(ctx, 'down', to);
+    // The row at the top of the part that scrolls, at a scroll position.
+    const topRow = (at: number) => rowLocation(at + band + 1, rows)[2];
+    const passed = topRow(scroll) - topRow(ctx.scrollTop);
+    const to =
+        scroll === ctx.scrollTop
+            ? down
+                ? lastShown
+                : first
+            : Math.min(Math.max(shownLine(rows, from + passed, down ? 1 : -1), first), lastShown);
+    if (e.shiftKey) extendFocusTo(ctx, { row: to });
     else focusCell(ctx, to, last.column_focus);
-    ctx.scrollRequest = { ...ctx.scrollRequest, top: Math.max(0, ctx.scrollTop + top(to) - top(from)) };
+    ctx.scrollRequest = { ...ctx.scrollRequest, top: scroll };
 }
 
 const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;

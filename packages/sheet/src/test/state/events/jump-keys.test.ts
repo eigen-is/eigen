@@ -115,6 +115,20 @@ describe('Home and End', () => {
         expect(selected(ctx)).toBe('A1:B2 B2');
     });
 
+    test('⌘+Shift+Home from a merged focus grows to the first cell past the panes, never into them', () => {
+        const { ctx, input } = grid({ fields: { frozenRows: 2, frozenColumns: 5 }, merges: ['F3:F4'] }, [2, 5]);
+        ctx.selections = [{ row: [2, 3], column: [5, 25], row_focus: 2, column_focus: 5 }];
+        press(ctx, input, 'Home', { shiftKey: true, metaKey: true });
+        expect(selected(ctx)).toBe('F3:F4 F3');
+    });
+
+    test('⌘+Shift+Down from a merged focus grows from the merge, not from the row above it', () => {
+        const { ctx, input } = grid({ merges: ['B2:B3'] }, [1, 1]);
+        ctx.selections = [{ row: [1, 2], column: [1, 1], row_focus: 1, column_focus: 1 }];
+        press(ctx, input, 'ArrowDown', { shiftKey: true, metaKey: true });
+        expect(selected(ctx)).toBe('B2:B100 B2');
+    });
+
     test('in an open cell the keys are the editor’s', () => {
         const { ctx, input } = grid({}, [2, 3], true);
         ctx.editingCellPosition = [2, 3];
@@ -124,50 +138,97 @@ describe('Home and End', () => {
     });
 });
 
+// A page key, then the scroll it asked for, as the cell area makes it.
+function page(ctx: Context, input: HTMLDivElement, key: string, init: KeyboardEventInit = {}) {
+    const handled = press(ctx, input, key, init);
+    ctx.scrollTop = ctx.scrollRequest?.top ?? ctx.scrollTop;
+    return handled;
+}
+
 describe('Page Down and Page Up', () => {
-    test('move the selection one screen and scroll the view with it', () => {
+    test('move the selection by the rows the view scrolls, a screen, and scroll the view with it', () => {
         const { ctx, input } = grid({}, [3, 2]);
-        expect(press(ctx, input, 'PageDown')).toBe(true);
+        expect(page(ctx, input, 'PageDown')).toBe(true);
         expect(selected(ctx)).toBe('C14');
-        expect(ctx.scrollRequest?.top).toBe(200);
-
-        ctx.scrollTop = 200;
-        expect(press(ctx, input, 'PageUp')).toBe(true);
+        expect(ctx.scrollTop).toBe(200);
+        expect(page(ctx, input, 'PageUp')).toBe(true);
         expect(selected(ctx)).toBe('C4');
-        expect(ctx.scrollRequest?.top).toBe(0);
+        expect(ctx.scrollTop).toBe(0);
     });
 
-    test('stop at the grid’s first and last row', () => {
-        const { ctx, input } = grid({}, [95, 2]);
-        press(ctx, input, 'PageDown');
-        expect(selected(ctx)).toBe('C100');
-        for (let i = 0; i < 10; i += 1) press(ctx, input, 'PageUp');
+    test('down then up comes back to the same cell under frozen rows and uneven row heights', () => {
+        const rows: SheetSpec['rows'] = [
+            [[4, 4], { size: 33, custom: 1 }],
+            [[9, 11], { size: 47, custom: 1 }],
+            [[30, 30], { size: 61, custom: 1 }],
+        ];
+        const { ctx, input } = grid({ rows, fields: { frozenRows: 2, frozenColumns: 5 }, merges: ['F3:F4'] }, [6, 5]);
+        ctx.scrollTop = 7;
+        page(ctx, input, 'PageDown');
+        const down = selected(ctx);
+        expect(down).not.toBe('F7');
+        page(ctx, input, 'PageDown');
+        page(ctx, input, 'PageUp');
+        expect(selected(ctx)).toBe(down);
+        page(ctx, input, 'PageUp');
+        expect(selected(ctx)).toBe('F7');
+        expect(ctx.scrollTop).toBe(7);
+    });
+
+    test('the rows passed are counted under the frozen ones, not from the sheet’s top', () => {
+        const { ctx, input } = grid({ rows: [[[2, 4], { size: 100, custom: 1 }]], fields: { frozenRows: 2 } }, [6, 1]);
+        page(ctx, input, 'PageDown');
+        expect(selected(ctx)).toBe('B8');
+    });
+
+    test('where the view cannot scroll, they move to the grid’s first or last row', () => {
+        const { ctx, input } = grid({}, [5, 2]);
+        expect(page(ctx, input, 'PageUp')).toBe(true);
         expect(selected(ctx)).toBe('C1');
-        expect(ctx.scrollRequest?.top).toBe(0);
+        ctx.scrollTop = ctx.rh_height - ctx.cellmainHeight;
+        ctx.selections = [{ row: [90, 90], column: [2, 2], row_focus: 90, column_focus: 2 }];
+        page(ctx, input, 'PageDown');
+        expect(selected(ctx)).toBe('C100');
+        page(ctx, input, 'PageDown');
+        expect(selected(ctx)).toBe('C100');
     });
 
-    test('a screen under frozen rows is the part that scrolls, and Page Up stops below them', () => {
+    test('a short scroll at the top moves the cell by the rows it passed', () => {
+        const { ctx, input } = grid({}, [8, 2]);
+        ctx.scrollTop = 45;
+        page(ctx, input, 'PageUp');
+        expect(ctx.scrollTop).toBe(0);
+        expect(selected(ctx)).toBe('C7');
+    });
+
+    test('Page Up stops below the frozen rows, and from among them at the first row', () => {
         const { ctx, input } = grid({ fields: { frozenRows: 2 } }, [5, 1]);
-        press(ctx, input, 'PageDown');
+        page(ctx, input, 'PageDown');
         expect(selected(ctx)).toBe('B14');
-        press(ctx, input, 'PageUp');
-        press(ctx, input, 'PageUp');
+        page(ctx, input, 'PageUp');
+        page(ctx, input, 'PageUp');
         expect(selected(ctx)).toBe('B3');
+        ctx.selections = [{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }];
+        page(ctx, input, 'PageUp');
+        expect(selected(ctx)).toBe('B1');
     });
 
-    test('hidden rows take no room on the screen, and a merge is selected whole', () => {
-        const { ctx, input } = grid({ rows: [[[5, 9], { hidden: 1 }]], merges: ['C18:C20'] }, [3, 2]);
-        press(ctx, input, 'PageDown');
-        expect(selected(ctx)).toBe('C18:C20 C18');
+    test('hidden rows take no room on the screen, a hidden landing row is stepped over, and a merge is taken whole', () => {
+        const hiddenAbove = grid({ rows: [[[5, 9], { hidden: 1 }]], merges: ['C18:C20'] }, [3, 2]);
+        page(hiddenAbove.ctx, hiddenAbove.input, 'PageDown');
+        expect(selected(hiddenAbove.ctx)).toBe('C18:C20 C18');
+        const hiddenLanding = grid({ rows: [[[13, 13], { hidden: 1 }]] }, [3, 2]);
+        page(hiddenLanding.ctx, hiddenLanding.input, 'PageDown');
+        expect(selected(hiddenLanding.ctx)).toBe('C15');
     });
 
     test('Shift grows the range by a screen from its moving end', () => {
         const { ctx, input } = grid({}, [3, 2]);
-        press(ctx, input, 'PageDown', { shiftKey: true });
+        page(ctx, input, 'PageDown', { shiftKey: true });
         expect(selected(ctx)).toBe('C4:C14 C4');
-        press(ctx, input, 'PageDown', { shiftKey: true });
+        page(ctx, input, 'PageDown', { shiftKey: true });
         expect(selected(ctx)).toBe('C4:C24 C4');
-        press(ctx, input, 'PageUp', { shiftKey: true });
+        page(ctx, input, 'PageUp', { shiftKey: true });
         expect(selected(ctx)).toBe('C4:C14 C4');
     });
 });
