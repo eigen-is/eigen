@@ -27,6 +27,7 @@ import {
 } from '@workspace/ui/components/layout/app';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
 import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AddColumnDialog } from './add-column-dialog';
 import { Column } from './column';
@@ -110,7 +111,6 @@ export function StickiesBoard({
     const commentSearchHalf = useDocCommentSearchHalf(ownerId, path.mountId, path.id);
     const commentSearch: DocCommentSearch = {
         ...commentSearchHalf,
-        // A hit whose card was deleted from the board opens as deleted, and an unknown chat name opens nothing.
         reveal: openChat,
     };
 
@@ -143,7 +143,8 @@ export function StickiesBoard({
     useYjsUndoHotkeys(undoManager, canWrite && !dialogOpen);
 
     const { isMobile } = useLayout();
-    const [editColumnId, setEditColumnId] = useState<string | null>(null);
+    const columnSettings = useDialogValue<string>();
+    const editColumnId = columnSettings.value;
     // The board shows resolved cards too by default, and clearing the filter returns to that.
     const commentFilter = useCommentFilter({ status: 'all' });
     const currentUserEmail = user?.email ?? '';
@@ -200,8 +201,6 @@ export function StickiesBoard({
         setAddTargetColumn(columnId);
         setAddOpen(true);
     }, []);
-
-    const handleEditColumn = useCallback((columnId: string) => setEditColumnId(columnId), []);
 
     const { handleContextMenu, openAt: openCardContextMenuAt } = cardContextMenu;
     const handleCardContextMenu = useCallback(
@@ -263,7 +262,7 @@ export function StickiesBoard({
                     unreadChatNames={unreadChatNames}
                     canWrite={canWrite}
                     onAddCard={handleAddCard}
-                    onEditColumn={handleEditColumn}
+                    onEditColumn={columnSettings.openDialog}
                     isMobile={isMobile}
                 />
             );
@@ -301,7 +300,6 @@ export function StickiesBoard({
                                     filter={commentFilter}
                                     members={members}
                                     currentUserEmail={currentUserEmail}
-                                    // The panel only renders off mobile, so the toggle is offered only there.
                                     onToggleActivityPanel={
                                         !isMobile ? () => setActivityPanelOpen((v) => !v) : undefined
                                     }
@@ -353,7 +351,7 @@ export function StickiesBoard({
                                                             unreadChatNames={unreadChatNames}
                                                             canWrite={canWrite}
                                                             onAddCard={handleAddCard}
-                                                            onEditColumn={handleEditColumn}
+                                                            onEditColumn={columnSettings.openDialog}
                                                             onCardOpen={setOpenCardId}
                                                             onCardContextMenu={
                                                                 canWrite ? handleCardContextMenu : undefined
@@ -392,16 +390,16 @@ export function StickiesBoard({
                                     />
 
                                     <AddColumnDialog
-                                        isOpen={isAddColumnDialogOpen}
-                                        onClose={() => setIsAddColumnDialogOpen(false)}
+                                        open={isAddColumnDialogOpen}
+                                        onOpenChange={setIsAddColumnDialogOpen}
                                         onAddColumn={handleAddColumn}
                                     />
 
                                     {editColumnId && (
                                         <ColumnSettingsDialog
                                             key={editColumnId}
-                                            isOpen={!!editColumnId}
-                                            onClose={() => setEditColumnId(null)}
+                                            open={columnSettings.open}
+                                            onOpenChange={columnSettings.setOpen}
                                             columnId={editColumnId}
                                             columnTitle={board.columns[editColumnId]?.title ?? ''}
                                             cardCount={board.columns[editColumnId]?.taskIds.length ?? 0}

@@ -34,8 +34,8 @@ type DriveFilePickerProps = {
 export function DriveFilePicker({ open, onOpenChange, title = 'Attach file', ...body }: DriveFilePickerProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex flex-col p-0 gap-0 sm:max-w-[688px] max-w-[90vw] h-[520px] max-h-[85vh]">
-                <DialogHeader className="px-6 py-4 border-b">
+            <DialogContent className="flex flex-col h-[520px] max-h-[85vh]">
+                <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription className="sr-only">Browse your Drive and pick a file.</DialogDescription>
                 </DialogHeader>
@@ -77,7 +77,8 @@ function DriveFilePickerBody({
 
     return (
         <>
-            <div className="flex-1 overflow-hidden">
+            {/* Edge to edge from sm up. A phone keeps the padding, so the drive select above the folders stays inset. */}
+            <div className="min-h-0 flex-1 overflow-hidden sm:-mx-6">
                 <DriveBrowser
                     value={location}
                     onChange={setLocation}
@@ -92,23 +93,22 @@ function DriveFilePickerBody({
                 />
             </div>
 
-            <DialogFooter className="px-6 py-3 border-t flex-row justify-between sm:justify-between">
-                {onUploadFromDevice ? (
-                    <Button variant="outline" onClick={onUploadFromDevice}>
-                        <Upload className="h-4 w-4 mr-2" />
-                        Upload from device
-                    </Button>
-                ) : (
-                    <div />
-                )}
-                <div className="flex gap-2">
-                    <Button variant="outline" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button onClick={() => confirm(picked)} disabled={picked.length === 0}>
-                        {submitLabel}
-                    </Button>
-                </div>
+            <DialogFooter
+                start={
+                    onUploadFromDevice && (
+                        <Button variant="outline" onClick={onUploadFromDevice}>
+                            <Upload />
+                            Upload from device
+                        </Button>
+                    )
+                }
+            >
+                <Button variant="outline" onClick={onClose}>
+                    Cancel
+                </Button>
+                <Button onClick={() => confirm(picked)} disabled={picked.length === 0}>
+                    {submitLabel}
+                </Button>
             </DialogFooter>
         </>
     );

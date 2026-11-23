@@ -1,9 +1,10 @@
-// The contacts page lists the book, or a label's cards alone, sorted by first or last name. A contact URL
-// opens that contact beside the list; one whose contact is gone, deleted or never there, says so in the
-// detail, as Admin's users and teams do. The detail's Delete confirms first and sends the card's etag,
-// and your own card offers no Delete at all.
+// The contacts page lists the book, or a label's cards alone, sorted by first or last name, and a label that is gone
+// goes back to the book. A contact URL opens that contact beside the list; one whose contact is gone, deleted or never
+// there, says so in the detail, as Admin's users and teams do. The detail's Delete confirms first, keeps naming the card while its
+// dialog closes and sends the card's etag, and your own card offers no Delete at all.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
+import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -29,7 +30,7 @@ const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
     isLoading: false,
     error: null,
 };
-const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }] };
+const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
 const teams = {
     data: [
         { id: 't1', name: 'Design', members: [{ userId: 'u2', name: 'Grace Hopper', email: 'grace@test.eigen.is' }] },
@@ -85,7 +86,11 @@ async function open(url: string) {
     await router.load();
     const rendered = await renderInDocument(createElement(RouterProvider, { router }));
     unmount = rendered.unmount;
-    return { text: () => rendered.container.textContent ?? '', search: () => router.state.location.search };
+    return {
+        text: () => rendered.container.textContent ?? '',
+        search: () => router.state.location.search,
+        pathname: () => router.state.location.pathname,
+    };
 }
 
 const click = (element: Element | null | undefined) =>
@@ -107,6 +112,13 @@ test('the book lists every contact by first name', async () => {
 test('a label lists only its own cards', async () => {
     await open('/label/l1');
     expect(rows()).toEqual(['Grace Hopper']);
+});
+
+test('a label that is gone, such as one just deleted, goes back to All contacts', async () => {
+    const page = await open('/label/gone');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(page.pathname()).toBe('/book/all');
+    expect(rows()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Me Myself']);
 });
 
 test('sorting by last name reorders the list and names each card last name first', async () => {
@@ -147,14 +159,24 @@ test('a team member who is gone says so too', async () => {
 });
 
 test('Delete asks first, then deletes the card with the etag it was read with and closes the detail', async () => {
-    const page = await open('/book/all?contactId=c1');
-    await click(document.querySelector('button[aria-label="Delete"]'));
-    expect(deleteContact.mutateAsync).not.toHaveBeenCalled();
-    const dialog = document.querySelector('[role="alertdialog"], [role="dialog"]');
-    expect(dialog?.textContent).toContain('Ada Lovelace');
-    await click([...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete'));
-    expect(deleteContact.mutateAsync.mock.calls).toEqual([[{ id: 'c1', etag: 'e1' }]]);
-    expect(page.search()).toEqual({});
+    const release = holdClosingDialogs();
+    try {
+        const page = await open('/book/all?contactId=c1');
+        await click(document.querySelector('button[aria-label="Delete"]'));
+        expect(deleteContact.mutateAsync).not.toHaveBeenCalled();
+        const dialog = document.querySelector('[role="dialog"]');
+        const sentence = 'Are you sure you want to delete <strong>Ada Lovelace</strong>?';
+        expect(dialog?.querySelector('h2')?.textContent).toBe('Delete contact');
+        expect(dialog?.querySelector('p')?.innerHTML).toBe(sentence);
+        const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
+        expect(confirm?.getAttribute('data-variant')).toBe('destructive');
+        await click(confirm);
+        expect(deleteContact.mutateAsync.mock.calls).toEqual([[{ id: 'c1', etag: 'e1' }]]);
+        expect(page.search()).toEqual({});
+        expect(closingDialog()?.querySelector('p')?.innerHTML).toBe(sentence);
+    } finally {
+        release();
+    }
 });
 
 test('your own card offers no Delete', async () => {

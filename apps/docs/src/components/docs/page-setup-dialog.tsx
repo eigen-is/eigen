@@ -71,13 +71,7 @@ export function PageSetupDialog({
     onTextWidthChange,
 }: PageSetupDialogProps) {
     return (
-        <FormDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title="Page setup"
-            size="md"
-            onCloseAutoFocus={onCloseAutoFocus}
-        >
+        <FormDialog open={open} onOpenChange={onOpenChange} title="Page setup" onCloseAutoFocus={onCloseAutoFocus}>
             <PageSetupForm
                 setup={setup}
                 canWrite={canWrite}
@@ -291,7 +285,6 @@ export function HeadersAndFootersDialog({
             open={open}
             onOpenChange={onOpenChange}
             title="Headers and footers"
-            size="xs"
             onCloseAutoFocus={onCloseAutoFocus}
         >
             <HeadersAndFootersForm setup={setup} onSetupChange={onSetupChange} />

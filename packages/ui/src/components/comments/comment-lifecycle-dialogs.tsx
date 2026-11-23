@@ -7,11 +7,11 @@ import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import type { useCommentLifecycle } from '@workspace/lib/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { CardDialog } from '../cards/card-dialog';
+import type { ConfirmDialogProps } from '../confirm-dialog';
+import { ConfirmDialog } from '../confirm-dialog';
 import type { useContextMenu } from '../context-menu';
-import type { DeleteDialogProps } from '../delete/delete-dialog';
-import { DeleteDialog } from '../delete/delete-dialog';
 import { CommentContextMenu } from './comment-context-menu';
 import type { CommentContextMenuItem } from './comment-menu-items';
 
@@ -45,10 +45,11 @@ export function CommentLifecycleDialogs({
         setOpenCardId,
         resolveComment,
         assignComment,
+        deleteCardId,
+        requestDelete,
     } = lifecycle;
     const { user } = useAuth();
     const shown = !!openCard || !!openEntry;
-    const [deleteCardId, setDeleteCardId] = useState<string | null>(null);
 
     // A peer's delete can take the open comment away, which hides the dialog without a close. So every close runs
     // here, once the dialog is gone, and the open state clears too: an undo that brings the card back stays closed.
@@ -81,7 +82,7 @@ export function CommentLifecycleDialogs({
                 onUpdate={(patch) => openCard && updateCard(openCard.id, patch)}
                 onResolve={(chatName, next, title) => resolveComment.mutate({ chatName, status: next, title })}
                 onAssign={(chatName, assignee, title) => assignComment.mutate({ chatName, assignee, title })}
-                onDelete={setDeleteCardId}
+                onDelete={requestDelete}
             />
 
             <CommentContextMenu
@@ -89,14 +90,14 @@ export function CommentLifecycleDialogs({
                 lifecycle={lifecycle}
                 canWrite={canWrite}
                 noun={noun}
-                onDelete={setDeleteCardId}
+                onDelete={requestDelete}
             />
 
             <DeleteCommentDialog
                 open={!!deleteCardId}
-                onOpenChange={(open) => !open && setDeleteCardId(null)}
+                onOpenChange={(open) => !open && requestDelete(null)}
                 noun={noun}
-                onDelete={() => {
+                onConfirm={() => {
                     if (deleteCardId) onDelete(deleteCardId);
                     // In a host that keeps a deleted card, the dialog would stay open on the deleted state.
                     setOpenCardId(null);
@@ -106,12 +107,20 @@ export function CommentLifecycleDialogs({
     );
 }
 
-type DeleteCommentDialogProps = Omit<DeleteDialogProps, 'title' | 'description'> & { noun?: string };
+type DeleteCommentDialogProps = Pick<ConfirmDialogProps, 'open' | 'onOpenChange' | 'onConfirm' | 'onCloseAutoFocus'> & {
+    noun?: string;
+};
 
 // The ask before a comment and its replies go, in the words every editor uses. A host that opens it from a menu of
 // its own, such as a sheet's cell menu, mounts it there and says where the focus goes as it closes.
 export function DeleteCommentDialog({ noun = 'comment', ...props }: DeleteCommentDialogProps) {
     return (
-        <DeleteDialog {...props} title={`Delete ${noun}`} description={`This deletes the ${noun} and its replies.`} />
+        <ConfirmDialog
+            {...props}
+            title={`Delete ${noun}`}
+            description={`This deletes the ${noun} and its replies.`}
+            confirmText="Delete"
+            destructive
+        />
     );
 }

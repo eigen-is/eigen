@@ -10,6 +10,12 @@ const RECURRING_ACTIONS = ['this', 'this-and-following', 'all'] as const;
 
 export type RecurringAction = (typeof RECURRING_ACTIONS)[number];
 
+const ACTION_LABELS: Record<RecurringAction, string> = {
+    this: 'This event',
+    'this-and-following': 'This and following events',
+    all: 'All events in series',
+};
+
 type RecurringActionDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -18,15 +24,9 @@ type RecurringActionDialogProps = {
     options?: readonly RecurringAction[];
 };
 
-const ACTION_LABELS: Record<RecurringAction, string> = {
-    this: 'This event',
-    'this-and-following': 'This and following events',
-    all: 'All events in series',
-};
-
 export function RecurringActionDialog({ open, onOpenChange, title, onConfirm, options }: RecurringActionDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title={title} size="xs">
+        <FormDialog open={open} onOpenChange={onOpenChange} title={title} size="sm">
             <RecurringActionForm title={title} onConfirm={onConfirm} options={options ?? RECURRING_ACTIONS} />
         </FormDialog>
     );

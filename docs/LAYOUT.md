@@ -43,9 +43,21 @@ On a phone ([MOBILE.md](MOBILE.md)) a `ColumnLayout` with a `mobileColumn` rende
 
 A sidebar row is selected by its path alone (`includeSearch: false` in `SidebarItem`), because opening an item in a list adds it to the URL's search, and a match on the search would unselect a filter such as **All stickies** the moment a board is picked. A fullscreen view with only the topbar, such as `RequestAccessView`, calls `setSidebarHidden(true)` from `useLayout()` and restores it on unmount.
 
+## A dialog is wide unless it is small and has nothing to type in
+
+**`DialogContent` takes `size="lg"` (672px, the default) or `size="sm"` (448px), and nothing in between.** Every dialog with a box you type in is `lg`: a text, number or email input, a chip or search box, or a rich-text field, such as Rename, Add label or Data validation. So is every dialog with a lot to read or pick from, whatever it holds: a list (Manage rules, Keyboard shortcuts), a picker (file, location, import, the palette, New chat) or a card with its thread. Only a small dialog with nothing to type in is `sm`: a confirm, Custom sort, Slides' Page setup or the calendar's "This event / following / all" choice. The Sheets range picker is `sm` because it floats over the grid it picks from, and About and the upload progress box are `sm` status boxes. `ConfirmDialog` passes `sm` itself, and `FormDialog` is `lg` unless its caller passes `size="sm"`. A middle width makes every new dialog a judgment call, so a form that feels cramped gets a two-column layout inside, not a third size.
+
+**A wide dialog's footer has a line above it and stays in view.** `DialogFooter` in an `lg` dialog runs edge to edge under a top border and sticks to the bottom of the box while the body scrolls; the header has no line under it. A narrow dialog has no lines. The content box says its width as `data-size`, and the footer reads it through the `group/dialog` variant, so no caller passes a class for it. A wide box that holds a footer drops its bottom padding, and the footer's own padding takes its place. The footer has no negative bottom margin: a sticky box is kept inside its parent, so one that hangs 24px below a form's bottom is pushed 24px back up, over the last field. Content that should run edge to edge too, such as a picker's browser, takes `-mx-6` against the box's padding. On a phone the file picker's browser keeps the padding, as the location field's does, so the drive select above its folders doesn't touch the sides.
+
+**There is one footer.** Its right side holds Cancel and the main button, as `DialogFooter`'s children. Its left side holds a tool about the item, such as attach, Upload from device, Back or delete, as its `start`, which `FormDialogForm` fills from `footerStart`. The footer is that one row at every width, its buttons at their normal size, phones included. A row too wide for the box wraps: the tools stay at the left and the right buttons move to the next line together, at the right, because the footer keeps them in one group. The title sits on the left at every width.
+
 ## A dialog never grows to fit what a user typed
 
 `DialogContent` caps its own size and scrolls inside, and its grid track is `minmax(0, 1fr)`, so a long word can't widen the box. Text a user owns still needs `min-w-0 break-words` where it sits in a flex row, or that row overflows the dialog.
+
+## Every yes or no is one `ConfirmDialog`
+
+A question with only a yes and a no, such as Delete calendar, Move to trash or Leave without saving, is `ConfirmDialog`, with no wrapper per kind. Its caller writes the whole description as sentences, the item's name in bold where it reads naturally (`<>Delete <strong>{name}</strong>? All events in it will be lost.</>`), and names its own button. The dialog adds nothing to the text, so a sentence never ends in a stray name or a doubled question mark. `destructive` makes the yes red where it loses work or access: delete, trash, empty trash, remove, delete history, leave a share, and a restore that replaces an account's live data. A restore of a document version saves the current state as a version first, so it stays plain.
 
 ## A closing dialog gives the focus back
 
@@ -123,6 +135,14 @@ A bar trigger is a `role="menuitem"` inside `role="menubar"`, so a test looks fo
 
 The bar of every document app is a `CenteredToolbar`: menus left, the icon row at the true center, the share cluster right. The icon row folds into the menus as the bar narrows, so every icon it folds away is a menu row. Sheets reads the bar's own width through a container query, because a panel beside the workbook narrows the bar; the other editors read the viewport.
 
+## The app switcher is a NavigationMenu that opens on hover
+
+**The grip at the top left of every app is a shadcn `NavigationMenu`, not a `DropdownMenu`, because it is a list of links that opens as the mouse rests on it.** Radix's NavigationMenu waits 200 ms before it opens, so a pointer passing on its way to the browser's tabs opens nothing, and closes 150 ms after the mouse leaves the grip and the panel. It leaves the focus where it was while the mouse opens it, so an editor keeps the keys; a DropdownMenu would take the focus as it opens. A click, a tap or Enter opens it too.
+
+- Radix toggles on every click, so the press aimed at a grip the resting mouse just opened would close it. `NavigationMenuTrigger` keeps an open menu open on a mouse click; a tap or a key still toggles.
+- The panel is not portaled: it sits `absolute` under its trigger, so it needs `w-max` to size to its content instead of to the grip's width.
+- Its panel has no `role="menu"`, so `OPEN_MENU` names its `data-slot` too: a press on the canvas only closes it, and Vector's keys stand down while it is open, as for any menu.
+
 ## The bar's menus come in Google's order
 
 **An editor's bar menus read File, Edit, View, Insert, Format, the app's own menus, Tools and Help, as Google's do, and each app shows the ones it has.** Docs has File, Edit, Insert, Format and Tools; Sheets File, Edit, View, Insert, Format and Data; Slides and Vector File, Edit and Insert; Stickies File, Edit, Insert and Filter. A user who knows Google Docs or Sheets looks for a menu in that place, so an app that adds a menu puts it in its Google place.
@@ -151,7 +171,7 @@ A properties panel has no Delete button. An object's Delete is its menu's last r
 
 A button with text keeps an edge, `outline`, or is filled when it is the main action, so Cancel, Save and Share with team still read as buttons beside flat icons.
 
-An icon that deletes is flat too, and not red. The red is on the Delete of the confirmation it opens (`DeleteDialog`), and on a delete button that has words, which is `variant="destructive"`. A real primary action stays filled, such as chat's Send, and the list and grid switch keeps its edge because it is one control with two options.
+An icon that deletes is flat too, and not red. The red is on the Delete of the confirmation it opens (a `ConfirmDialog` with `destructive`), and on a delete button that has words, which is `variant="destructive"`. A real primary action stays filled, such as chat's Send, and the list and grid switch keeps its edge because it is one control with two options.
 
 `TooltipButton` and `KebabTrigger` take no `outline`, so a bordered icon fails typecheck. A plain `Button` with an icon size can still take one, which review catches.
 
@@ -160,6 +180,8 @@ An icon that deletes is flat too, and not red. The red is on the Delete of the c
 Pink `#f6339a` (`packages/lib/src/constants/colors.ts`) comes first in `EIGEN_ACCENT_COLORS_SHUFFLED`, the order calendars, labels, chart series and presence hand the accents out in, so what Eigen picks for a user starts in its own color. Rose and fuchsia sit close to it, so they come late ([CHARTS.md](CHARTS.md) has the reasoning).
 
 A fixed color mapped onto the palette (`eigenColor(name, step)`) takes the nearest palette color by OKLab distance, and in doubt the lighter, less saturated step, because the originals are muted.
+
+**The theme token `--accent` (`bg-accent`) is not this pink.** It is shadcn's name for the grey hover fill of ghost and outline buttons and menu rows, so a pink element takes its color from `colors.ts`. Each app has its own color too, `--app-current-color` (`packages/ui/src/styles/globals.css`), which tints its selected list rows, the topbar's brackets and the sidebar's New button. The meaning of every theme token is a comment beside it in that file.
 
 ## A document stays white in dark mode
 
@@ -205,7 +227,7 @@ A row or tile takes every class that holds, so a selected tile under the cursor 
 
 One context menu serves the whole list, so a list never draws a `DropdownMenu` per row. A row's button opens it from the button's own rect, because a click made with Enter reports 0,0. `ContextMenuAnchor` portals its trigger to `document.body`, because a transformed ancestor, such as a dialog's centering translate, would otherwise move the menu.
 
-The menu key (Shift+F10 or ContextMenu) opens the same menu from the row's rect, through the list's `onMenu`; a virtualized list finds the row by its `data-index` and opens a frame after scrolling it in. On Windows and Linux the browser follows the key with a native `contextmenu` event that a keydown `preventDefault` can't stop, which would open the browser's menu over ours. `isKeyboardContextMenu` (`use-context-menu.ts`) tells a key's event from a pointer's, and the list's native listener opens the cursor row's menu for it before React's handlers run.
+The menu key (Shift+F10 or ContextMenu) opens the same menu from the row's rect, through the list's `onMenu`; a virtualized list finds the row by its `data-index` and opens a frame after scrolling it in. On Windows and Linux the browser follows the key with a native `contextmenu` event that a keydown `preventDefault` can't stop, which would open the browser's menu over ours. `isKeyboardContextMenu` (`use-context-menu.ts`) tells a key's event from a pointer's, and the list's native listener opens the cursor row's menu for it before React's handlers run. Inside an open menu the event lands on the focused row, and `DropdownMenuContent` cancels it, so the browser's menu never opens over a dropdown or a context menu.
 
 A menu row's icon gap lives in the item primitives (`gap-4`); never add `mr-*` or a `gap-*` override to a menu icon.
 

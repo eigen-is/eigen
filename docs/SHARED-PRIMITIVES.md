@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2394 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2396 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (324)
+## Components (329)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -113,7 +113,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `OrderMenuSub` | `@workspace/ui/components/context-menu` | packages/ui/src/components/context-menu/object-menu-items.tsx |
 | `CopyInput` | `@workspace/ui/components/copy-input` | packages/ui/src/components/copy-input.tsx |
 | `CountBadge` | `@workspace/ui/components/count-badge` | packages/ui/src/components/count-badge.tsx |
-| `DeleteDialog` | `@workspace/ui/components/delete/delete-dialog` | packages/ui/src/components/delete/delete-dialog.tsx |
 | `Dialog` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `DialogContent` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `DialogDescription` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
@@ -255,6 +254,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MenubarTrigger` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `MountForm` | `@workspace/ui/components/mount` | packages/ui/src/components/mount/mount-form.tsx |
 | `S3ConfigCard` | `@workspace/ui/components/mount` | packages/ui/src/components/mount/s3-config-card.tsx |
+| `NavigationMenu` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
+| `NavigationMenuContent` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
+| `NavigationMenuItem` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
+| `NavigationMenuLink` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
+| `NavigationMenuList` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
+| `NavigationMenuTrigger` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
 | `NoteCard` | `@workspace/ui/components/notes` | packages/ui/src/components/notes/note-card.tsx |
 | `NoteCardDialog` | `@workspace/ui/components/notes` | packages/ui/src/components/notes/note-card-dialog.tsx |
 | `Popover` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
@@ -377,7 +382,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (310)
+## Hooks (311)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -676,6 +681,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMenuOpen` | `@workspace/ui/hooks/use-dialog-open` | packages/ui/src/hooks/use-dialog-open.ts |
 | `useDialogPending` | `@workspace/ui/hooks/use-dialog-pending` | packages/ui/src/hooks/use-dialog-pending.ts |
 | `useDialogValue` | `@workspace/ui/hooks/use-dialog-value` | packages/ui/src/hooks/use-dialog-value.ts |
+| `useDragScroll` | `@workspace/ui/hooks/use-drag-scroll` | packages/ui/src/hooks/use-drag-scroll.ts |
 | `useEigenDocEditorRoute` | `@workspace/ui/hooks/use-eigen-doc-editor-route` | packages/ui/src/hooks/use-eigen-doc-editor-route.ts |
 | `useElementSize` | `@workspace/ui/hooks/use-element-size` | packages/ui/src/hooks/use-element-size.ts |
 | `useFileDropTarget` | `@workspace/ui/hooks/use-file-drop-target` | packages/ui/src/hooks/use-file-drop-target.ts |
@@ -692,7 +698,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (471)
+## Types (469)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1119,7 +1125,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ConfirmDialogProps` | `@workspace/ui/components/confirm-dialog` | packages/ui/src/components/confirm-dialog.tsx |
 | `ContactAutosuggestProps` | `@workspace/ui/components/contacts` | packages/ui/src/components/contacts/types.ts |
 | `MenuSectionsProps` | `@workspace/ui/components/context-menu` | packages/ui/src/components/context-menu/menu-sections.tsx |
-| `DeleteDialogProps` | `@workspace/ui/components/delete/delete-dialog` | packages/ui/src/components/delete/delete-dialog.tsx |
 | `DriveAccessListProps` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `DriveListDate` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-table.tsx |
 | `DriveSortControl` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-table.tsx |
@@ -1130,7 +1135,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CreateCallbacks` | `@workspace/ui/components/drive/create-menu` | packages/ui/src/components/drive/create-menu.ts |
 | `FileActionRunner` | `@workspace/ui/components/file-actions` | packages/ui/src/components/file-actions/use-file-action-runner.tsx |
 | `LabelFilterHeaderProps` | `@workspace/ui/components/labels` | packages/ui/src/components/labels/label-filter-header.tsx |
-| `LabelFormValues` | `@workspace/ui/components/labels` | packages/ui/src/components/labels/label-dialog.tsx |
 | `LabelManagerProps` | `@workspace/ui/components/labels` | packages/ui/src/components/labels/types.ts |
 | `ColumnProps` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/column-layout.tsx |
 | `SidebarBodyProps` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-body.tsx |
@@ -1168,7 +1172,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1262)
+## Utilities & constants (1260)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1249,7 +1253,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `contactsApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `DAV_HOST` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `driveApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
-| `emlPreviewRoute` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getAdminAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getBackupArtifactUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getBackupUploadUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1298,11 +1301,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getSupportUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getVectorAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `homeApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
-| `icsPreviewRoute` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `mailApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
-| `mailEmlPreviewRoute` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
-| `mailIcsPreviewRoute` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
-| `mailVCardPreviewRoute` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `notificationApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `openDocument` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `openMailComposeWith` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1314,8 +1313,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `setupApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `spaceApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `teamApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
-| `vcardPreviewRoute` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `waitlistApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `appErrorFrom` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
+| `appErrorFromBody` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `getErrorMessage` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `isRefusal` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `isStaleWrite` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
@@ -1468,6 +1468,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `bundledFontOfCategory` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `bundledFontOfStack` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `CALENDAR_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
+| `CALENDAR_PERMISSION_LABELS` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `canonicalMailbox` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `CANVAS_PREVIEW_HEIGHT` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `CANVAS_PREVIEW_WIDTH` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
@@ -1829,6 +1830,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `serverBackupNotUploadedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `serverBackupWarningsTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `shareTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
+| `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `appendBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
@@ -2027,6 +2029,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FAILED_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
+| `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `isStringList` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `MAX_EMAIL_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `MAX_RESTART_MESSAGE_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
@@ -2175,7 +2178,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isClosedPath` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `isColorToken` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
 | `isLinearElement` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
-| `isSafeMediaName` | `@workspace/lib/vector` | packages/lib/src/vector/media-refs.ts |
 | `isTextBox` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/rectangle.ts |
 | `isTextual` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
 | `isTransparentColor` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |

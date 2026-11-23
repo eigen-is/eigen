@@ -33,6 +33,14 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '../../dropdown-menu';
+import {
+    NavigationMenu,
+    NavigationMenuContent,
+    NavigationMenuItem,
+    NavigationMenuLink,
+    NavigationMenuList,
+    NavigationMenuTrigger,
+} from '../../navigation-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip';
 import { UserAvatar } from '../../user/user-avatar';
 import { UserItem } from '../../user/user-item';
@@ -52,33 +60,75 @@ type TopbarProps = {
 
 const GUEST_APPS = new Set(['Drive', 'Docs', 'Stickies', 'Slides', 'Vector', 'Sheets', 'Chat']);
 
-function LogoutDialog({
-    open,
-    onOpenChange,
-    onLogout,
-}: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onLogout: () => void;
-}) {
+function AppSwitcher({ isGuest }: { isGuest: boolean }) {
+    const { appName } = useLayout();
+    const isAdmin = useIsAdmin();
+    const appList = useEnabledApps().filter((app) => !isGuest || GUEST_APPS.has(app.name));
+
     return (
-        <ConfirmDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title="Log out?"
-            description="Logging out will end your current session. You will be logged out of your account and will need to log in again to continue."
-            cancelText="Go back"
-            confirmText="Log out"
-            onConfirm={onLogout}
-        />
+        <NavigationMenu aria-label="Apps" className="mr-1">
+            <NavigationMenuList>
+                <NavigationMenuItem>
+                    <NavigationMenuTrigger asChild>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Switch app"
+                            className="h-8 w-8 text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
+                        >
+                            <Grip className="h-5 w-5" />
+                        </Button>
+                    </NavigationMenuTrigger>
+                    <NavigationMenuContent className="min-w-56 p-3">
+                        <div className="grid grid-cols-3 w-full gap-2">
+                            {appList.map((app) => {
+                                const isActive = app.name.toLowerCase() === appName.toLowerCase();
+                                const Icon = app.icon;
+                                return (
+                                    <NavigationMenuLink
+                                        key={app.name}
+                                        href={app.href}
+                                        active={isActive}
+                                        className={cn(
+                                            'px-3 py-3 border rounded-md flex flex-col items-center gap-1.5 w-full text-sm',
+                                            isActive ? 'bg-muted font-medium' : '',
+                                        )}
+                                    >
+                                        <Icon className="size-4.5" style={{ color: app.color }} />
+                                        {app.name}
+                                    </NavigationMenuLink>
+                                );
+                            })}
+                        </div>
+
+                        <div className="border-t pt-3 mt-3">
+                            {isAdmin && !isGuest && (
+                                <NavigationMenuLink href={getAdminAppUrl()}>
+                                    <Shield className="size-4.5" />
+                                    Admin
+                                </NavigationMenuLink>
+                            )}
+                            <NavigationMenuLink href={getSupportUrl()}>
+                                <LifeBuoy className="size-4.5" />
+                                Support
+                            </NavigationMenuLink>
+                        </div>
+                    </NavigationMenuContent>
+                </NavigationMenuItem>
+            </NavigationMenuList>
+        </NavigationMenu>
     );
 }
 
-function useLogout(rootRoute: TopbarProps['rootRoute']) {
+function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean }) {
     const router = useRouter();
     const navigate = rootRoute.useNavigate();
     const auth = useAuth();
+    const { theme, setTheme } = useTheme();
     const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+    const [aboutOpen, setAboutOpen] = useState(false);
+
+    if (!auth.isAuthenticated) return null;
 
     const handleLogout = () => {
         auth.logout().then(() => {
@@ -89,170 +139,62 @@ function useLogout(rootRoute: TopbarProps['rootRoute']) {
         });
     };
 
-    return { logoutDialogOpen, setLogoutDialogOpen, handleLogout };
-}
-
-function AppSwitcher({ isGuest }: { isGuest: boolean }) {
-    const { appName } = useLayout();
-    const isAdmin = useIsAdmin();
-    const appList = useEnabledApps().filter((app) => !isGuest || GUEST_APPS.has(app.name));
-
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Switch app"
-                    className="mr-1 h-8 w-8 text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
-                >
-                    <Grip className="h-5 w-5" />
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="min-w-56 p-3" align="start" forceMount>
-                <div className="grid grid-cols-3 w-full gap-2">
-                    {appList.map((app) => {
-                        const isActive = app.name.toLowerCase() === appName.toLowerCase();
-                        const Icon = app.icon;
-                        return (
-                            <DropdownMenuItem
-                                key={app.name}
-                                asChild
-                                className={cn(
-                                    'px-3 py-3 border rounded-md flex flex-col items-center gap-1.5 w-full text-sm',
-                                    isActive ? 'bg-muted font-medium' : '',
-                                )}
-                            >
-                                <a href={app.href}>
-                                    <Icon className="size-4.5" style={{ color: app.color }} />
-                                    {app.name}
+        <>
+            <ConfirmDialog
+                open={logoutDialogOpen}
+                onOpenChange={setLogoutDialogOpen}
+                title="Log out?"
+                description="Logging out will end your current session. You will be logged out of your account and will need to log in again to continue."
+                cancelText="Go back"
+                confirmText="Log out"
+                onConfirm={handleLogout}
+            />
+            <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="relative h-8 w-8 rounded-full overflow-hidden p-0">
+                        <UserAvatar
+                            name={auth.user?.name}
+                            email={auth.user?.email}
+                            userId={auth.user?.email}
+                            size="sm"
+                        />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-56" align="end" forceMount>
+                    <DropdownMenuLabel className="font-normal">
+                        <UserItem name={auth.user?.name} email={auth.user?.email} className="p-0" />
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {!isGuest && (
+                        <>
+                            <DropdownMenuItem asChild>
+                                <a href={getSpaceProfileUrl()}>
+                                    <UserRound />
+                                    Profile
                                 </a>
                             </DropdownMenuItem>
-                        );
-                    })}
-                </div>
-
-                <div className="border-t pt-3 mt-3">
-                    {isAdmin && !isGuest && (
-                        <DropdownMenuItem asChild>
-                            <a href={getAdminAppUrl()}>
-                                <Shield className="size-4.5" />
-                                Admin
-                            </a>
-                        </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                                <a href={getSpacePasswordUrl()}>
+                                    <Settings />
+                                    Settings
+                                </a>
+                            </DropdownMenuItem>
+                            <ChoiceMenuSub
+                                trigger={
+                                    <>
+                                        <Palette />
+                                        Theme
+                                    </>
+                                }
+                                value={theme}
+                                options={THEMES}
+                                onChange={setTheme}
+                            />
+                            <DropdownMenuSeparator />
+                        </>
                     )}
-                    <DropdownMenuItem asChild>
-                        <a href={getSupportUrl()}>
-                            <LifeBuoy className="size-4.5" />
-                            Support
-                        </a>
-                    </DropdownMenuItem>
-                </div>
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
-
-function GuestUserDropdown({ rootRoute }: { rootRoute: TopbarProps['rootRoute'] }) {
-    const auth = useAuth();
-    const { logoutDialogOpen, setLogoutDialogOpen, handleLogout } = useLogout(rootRoute);
-    const [aboutOpen, setAboutOpen] = useState(false);
-
-    if (!auth.isAuthenticated) return null;
-
-    return (
-        <>
-            <LogoutDialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen} onLogout={handleLogout} />
-            <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="relative h-8 w-8 rounded-full overflow-hidden p-0">
-                        <UserAvatar
-                            name={auth.user?.name}
-                            email={auth.user?.email}
-                            userId={auth.user?.email}
-                            size="sm"
-                        />
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="end" forceMount>
-                    <DropdownMenuLabel className="font-normal">
-                        <UserItem name={auth.user?.name} email={auth.user?.email} className="p-0" />
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                        <a href={getSupportUrl()}>
-                            <LifeBuoy />
-                            Support
-                        </a>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setAboutOpen(true)}>
-                        <EigenLogo />
-                        About Eigen
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setLogoutDialogOpen(true)}>
-                        <LogOut />
-                        Log out
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </>
-    );
-}
-
-function UserDropdown({ rootRoute }: { rootRoute: TopbarProps['rootRoute'] }) {
-    const auth = useAuth();
-    const { logoutDialogOpen, setLogoutDialogOpen, handleLogout } = useLogout(rootRoute);
-    const { theme, setTheme } = useTheme();
-    const [aboutOpen, setAboutOpen] = useState(false);
-
-    if (!auth.isAuthenticated) return null;
-
-    return (
-        <>
-            <LogoutDialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen} onLogout={handleLogout} />
-            <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="relative h-8 w-8 rounded-full overflow-hidden p-0">
-                        <UserAvatar
-                            name={auth.user?.name}
-                            email={auth.user?.email}
-                            userId={auth.user?.email}
-                            size="sm"
-                        />
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="end" forceMount>
-                    <DropdownMenuLabel className="font-normal">
-                        <UserItem name={auth.user?.name} email={auth.user?.email} className="p-0" />
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                        <a href={getSpaceProfileUrl()}>
-                            <UserRound />
-                            Profile
-                        </a>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                        <a href={getSpacePasswordUrl()}>
-                            <Settings />
-                            Settings
-                        </a>
-                    </DropdownMenuItem>
-                    <ChoiceMenuSub
-                        trigger={
-                            <>
-                                <Palette />
-                                Theme
-                            </>
-                        }
-                        value={theme}
-                        options={THEMES}
-                        onChange={setTheme}
-                    />
-                    <DropdownMenuSeparator />
                     <DropdownMenuItem asChild>
                         <a href={getSupportUrl()}>
                             <LifeBuoy />
@@ -340,7 +282,7 @@ export function Topbar({ rootRoute }: TopbarProps) {
                 <div className="flex items-center justify-end gap-1 app-gutter-x">
                     {isMobile && auth.isAuthenticated && <CommandPaletteTrigger />}
                     <NotificationBell />
-                    {isGuest ? <GuestUserDropdown rootRoute={rootRoute} /> : <UserDropdown rootRoute={rootRoute} />}
+                    <AccountMenu rootRoute={rootRoute} isGuest={isGuest} />
                     {!auth.isAuthenticated && !auth.isLoading && <LoginButton />}
                 </div>
             </div>

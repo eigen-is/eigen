@@ -91,8 +91,8 @@ const changeElsewhere = (title: string) => changeFieldsElsewhere({ title });
 const invited = (...attendees: [email: string, status: Attendee['status']][]) => ({
     attendees: attendees.map(([email, status]) => ({ email, status, role: 'required' as const })),
 });
-// The list a client reads: a fresh copy each time, as a refetch's JSON is, with the bare occurrence date a Date because
-// Eden's reviver makes one of it. A truncated series no longer has this occurrence.
+// The list a client reads: a fresh copy each time, as a refetch's JSON is. A truncated series no longer has this
+// occurrence.
 const eventList = () =>
     server.event.rrule?.includes('UNTIL')
         ? []
@@ -100,7 +100,6 @@ const eventList = () =>
               {
                   ...server.event,
                   startTime: new Date(server.event.startTime),
-                  occurrenceDate: new Date(server.event.occurrenceDate),
               },
           ];
 
@@ -246,12 +245,14 @@ const click = async (name: string) => {
     await settle();
 };
 const titleField = () => {
-    const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[placeholder="Event title"]');
+    const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[placeholder="Add title"]');
     if (!field) throw new Error('no dialog has a title field');
     return field;
 };
 const descriptionField = () => {
-    const field = document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea[placeholder="Description"]');
+    const field = document.querySelector<HTMLTextAreaElement>(
+        '[role="dialog"] textarea[placeholder="Add description"]',
+    );
     if (!field) throw new Error('no dialog has a description field');
     return field;
 };
@@ -368,7 +369,7 @@ test('a refusal keeps what was typed and follows the rest, and the next Save sen
     await click('Save');
     expect(toasts).toEqual([STALE_TOAST]);
     expect(titleField().value).toBe('Dentist at noon');
-    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[placeholder="Location"]')?.value).toBe(
+    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[placeholder="Add location"]')?.value).toBe(
         'New practice',
     );
 

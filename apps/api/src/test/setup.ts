@@ -270,10 +270,16 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
     return result;
 }
 
-// A cross-home fan-out (an invitation, a share) lands a moment after the call that triggered it
-// answers: the receiving Home writes its own file. Poll for what it promises rather than reading once.
-export async function eventually<T>(read: () => Promise<T | undefined>, what = 'the expected state'): Promise<T> {
-    for (let attempt = 0; attempt < 100; attempt++) {
+// A cross-home fan-out (an invitation, a share) lands a moment after the call that triggered it answers: the receiving
+// Home writes its own file. So does background work, such as a preview regeneration served stale. Poll for what it
+// promises rather than reading once or sleeping a guess; work that spawns a child (a document transform) gets a longer
+// budget.
+export async function eventually<T>(
+    read: () => Promise<T | undefined>,
+    what = 'the expected state',
+    timeoutMs = 2_000,
+): Promise<T> {
+    for (let attempt = 0; attempt < timeoutMs / 20; attempt++) {
         const found = await read();
         if (found !== undefined) return found;
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -304,6 +310,27 @@ export function countLoopTurns(): { read: () => number; stop: () => void } {
     setImmediate(turn);
     return {
         read: () => turns,
+        stop: () => {
+            running = false;
+        },
+    };
+}
+
+// The longest wait between two event-loop turns so far, the one still open included, from a setImmediate chain.
+export function longestLoopGap(): { read: () => number; stop: () => void } {
+    let longest = 0;
+    let lastTurnAt = performance.now();
+    let running = true;
+    const turn = () => {
+        if (!running) return;
+        const now = performance.now();
+        longest = Math.max(longest, now - lastTurnAt);
+        lastTurnAt = now;
+        setImmediate(turn);
+    };
+    setImmediate(turn);
+    return {
+        read: () => Math.max(longest, performance.now() - lastTurnAt),
         stop: () => {
             running = false;
         },

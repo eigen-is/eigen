@@ -1,11 +1,11 @@
 ---
 name: source-file
-description: Use when cleaning up, simplifying or reviewing one source file for readability, when writing or fixing the header comment at the top of a file, when a file has no header comment yet, or when creating a new source file in this repo. Also for a sweep that tidies the files of one folder one by one.
+description: Use before any edit to a `.ts` or `.tsx` source file, however small, including a feature or a fix in an existing file. Also when cleaning up, simplifying or reviewing one source file for readability, when writing or fixing the header comment at the top of a file, when a file has no header comment yet, or when creating a new source file in this repo, and for a sweep that tidies the files of one folder one by one.
 ---
 
 # Source file
 
-A developer who has never seen the file reads it top to bottom and understands it: a short header says what it is and where it sits, and the code is the simplest that works, with few comments. The rules are [CODE-STANDARDS.md § Code Style](../../../docs/CODE-STANDARDS.md#code-style); this is how to apply them.
+A developer who has never seen the file reads it top to bottom and understands it: a short header says what it is and where it sits, and the code is the simplest that works, with few comments. The rules are [CODE-STANDARDS.md](../../../docs/CODE-STANDARDS.md); this is how to apply them. Read it whole before the first edit, not after: it is short, and its Typing rules (explicit hook return types) and Self-Review Checklist (reuse `Button`, `cn()`) are not repeated here.
 
 The shape: a header comment of two to five `//` lines, a blank line, the imports (each on one line), then the code, members grouped as fields, constructor, getters, lifecycle, the rest.
 

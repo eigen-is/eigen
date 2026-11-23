@@ -17,9 +17,9 @@ import type { CalendarOption } from '@workspace/lib/types/calendar';
 import type { FileImportSource, FileSubject } from '@workspace/lib/types/file-subject';
 import { useState } from 'react';
 import { Button } from '../button';
+import { Field, FieldLabel } from '../field';
 import { FormDialog, FormDialogForm } from '../form-dialog';
 import { Input } from '../input';
-import { Label } from '../label';
 import { ErrorState } from '../layout/app/error-state';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '../select';
 
@@ -45,7 +45,6 @@ export function ImportToCalendarPicker({ subject, open, onClose }: ImportToCalen
             }}
             title="Import to Calendar"
             description={`Pick the calendar ${fileName ? `“${fileName}”` : 'this file'} lands in.`}
-            size="sm"
         >
             {source && <ImportToCalendarForm source={source} fileName={fileName} />}
         </FormDialog>
@@ -71,10 +70,8 @@ function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; 
     // A team calendar is never the default: the file is the viewer's own until they say otherwise.
     const defaultCalendarId = calendars?.find((cal) => cal.isDefault)?.id ?? calendars?.[0]?.id;
     const defaultTarget = defaultCalendarId ? `${ownerId}/${defaultCalendarId}` : NEW_CALENDAR;
-    // Until the user picks one, the target follows the default, so a later fetch never overwrites a choice. While the
-    // calendars load there is none, and the Select shows its placeholder. A later fetch can also drop the chosen
-    // calendar, such as a team calendar the viewer may no longer write in. Then nothing is chosen until the user picks
-    // again, rather than a quiet switch to another calendar.
+    // Until the user picks, the target follows the default, so a later fetch never overwrites a choice. A choice a later
+    // fetch drops leaves nothing chosen, rather than a quiet switch to another calendar.
     const [chosenTarget, setChosenTarget] = useState<string>();
     const picked = chosenTarget ?? (calendars ? defaultTarget : '');
     const chosen = options.find((option) => targetValue(option) === picked);
@@ -109,40 +106,36 @@ function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; 
                     }
                 />
             ) : (
-                <div className="space-y-3">
-                    <Select value={target} onValueChange={setChosenTarget} disabled={!calendars}>
-                        <SelectTrigger className="w-full">
-                            <SelectValue placeholder={calendars ? 'Select calendar' : 'Loading calendars…'} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectGroup>
-                                <SelectLabel>My calendars</SelectLabel>
-                                {ownTargets.map(renderTarget)}
-                            </SelectGroup>
-                            {teamTargets.length > 0 && (
+                <>
+                    <Field>
+                        <FieldLabel htmlFor="import-calendar-target">Add to calendar</FieldLabel>
+                        <Select value={target} onValueChange={setChosenTarget} disabled={!calendars}>
+                            <SelectTrigger id="import-calendar-target" className="w-full">
+                                <SelectValue placeholder={calendars ? 'Select calendar' : 'Loading calendars…'} />
+                            </SelectTrigger>
+                            <SelectContent>
                                 <SelectGroup>
-                                    <SelectLabel>Team calendars</SelectLabel>
-                                    {teamTargets.map(renderTarget)}
+                                    <SelectLabel>My calendars</SelectLabel>
+                                    {ownTargets.map(renderTarget)}
                                 </SelectGroup>
-                            )}
-                            <SelectItem value={NEW_CALENDAR}>New calendar</SelectItem>
-                        </SelectContent>
-                    </Select>
+                                {teamTargets.length > 0 && (
+                                    <SelectGroup>
+                                        <SelectLabel>Team calendars</SelectLabel>
+                                        {teamTargets.map(renderTarget)}
+                                    </SelectGroup>
+                                )}
+                                <SelectItem value={NEW_CALENDAR}>New calendar</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </Field>
 
                     {isNew && (
-                        <div>
-                            <Label htmlFor="import-calendar-name" className="text-sm text-muted-foreground">
-                                Calendar name
-                            </Label>
-                            <Input
-                                id="import-calendar-name"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                className="mt-1.5"
-                            />
-                        </div>
+                        <Field>
+                            <FieldLabel htmlFor="import-calendar-name">Calendar name</FieldLabel>
+                            <Input id="import-calendar-name" value={name} onChange={(e) => setName(e.target.value)} />
+                        </Field>
                     )}
-                </div>
+                </>
             )}
         </FormDialogForm>
     );

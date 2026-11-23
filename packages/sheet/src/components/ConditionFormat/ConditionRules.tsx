@@ -6,7 +6,7 @@
 import { eigenColor } from '@workspace/lib/constants/colors';
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
-import { FieldError } from '@workspace/ui/components/field';
+import { FieldError, FieldLegend, FieldSet } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
@@ -64,7 +64,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
     const percent = type === 'top10_percent' || type === 'last10_percent';
 
     return (
-        <FormDialog {...dialogProps} title={label} description={description} size="md">
+        <FormDialog {...dialogProps} title={label} description={description}>
             <FormDialogForm
                 submitLabel="OK"
                 onSubmit={() => {
@@ -124,7 +124,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                         )}
                         {type === 'duplicateValue' && (
                             <Select value={rule.repeatValue} onValueChange={(repeatValue) => edit({ repeatValue })}>
-                                <SelectTrigger size="sm" aria-label="Type of value">
+                                <SelectTrigger aria-label="Type of value">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -155,8 +155,8 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                     </div>
                 )}
 
-                <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Set as:</p>
+                <FieldSet>
+                    <FieldLegend variant="label">Set as</FieldLegend>
                     <div className="rounded-md border p-3 space-y-3">
                         <ColorChoice
                             id="checkTextColor"
@@ -171,7 +171,7 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                             onChange={(cellColor) => edit({ cellColor })}
                         />
                     </div>
-                </div>
+                </FieldSet>
             </FormDialogForm>
         </FormDialog>
     );

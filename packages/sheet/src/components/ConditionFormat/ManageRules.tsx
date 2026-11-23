@@ -3,10 +3,10 @@
 // button per rule removes that rule by its id at once, so the dialog is a list with only Close in its footer.
 
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
-import { Button } from '@workspace/ui/components/button';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
-import { X } from 'lucide-react';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { Trash2 } from 'lucide-react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { rangeToA1 } from '../../engine/a1-notation';
@@ -31,7 +31,15 @@ export function ManageRules() {
     const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
 
     return (
-        <FormDialog {...dialogProps} title="Manage rules" size="md">
+        <FormDialog
+            {...dialogProps}
+            title="Manage rules"
+            // Enter or Space on the first delete button would remove a rule, so the dialog itself takes the focus.
+            onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+            }}
+        >
             {rules.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-6 text-center">No rules on this sheet.</p>
             ) : (
@@ -49,15 +57,12 @@ export function ManageRules() {
                                         .join(', ')}
                                 </div>
                             </div>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Delete rule"
+                            <TooltipButton
+                                icon={Trash2}
+                                tooltipText="Delete rule"
                                 className="h-7 w-7 shrink-0"
                                 onClick={() => setContext((ctx) => deleteSheetRule(ctx, id))}
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </Button>
+                            />
                         </div>
                     ))}
                 </div>
@@ -66,6 +71,47 @@ export function ManageRules() {
             <DialogFooter showCloseButton />
         </FormDialog>
     );
+}
+
+function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
+    if (rule.type === 'default') {
+        return (
+            <div
+                className="w-8 h-6 rounded border border-border text-2xs font-medium flex items-center justify-center shrink-0"
+                style={{
+                    backgroundColor: rule.format.cellColor ?? undefined,
+                    color: rule.format.textColor ?? undefined,
+                }}
+            >
+                Ab
+            </div>
+        );
+    }
+    if (rule.type === 'colorGradation') {
+        return (
+            <div
+                className="w-8 h-6 rounded border border-border shrink-0"
+                style={{ background: `linear-gradient(to right, ${rule.format.join(', ')})` }}
+            />
+        );
+    }
+    const [color] = rule.format;
+    return (
+        <div className="w-8 h-6 rounded border border-border shrink-0 flex items-center px-0.5">
+            <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: color }} />
+        </div>
+    );
+}
+
+function describeRule(rule: Readonly<ConditionalFormatRecord>): string {
+    switch (rule.type) {
+        case 'colorGradation':
+            return 'Color scale';
+        case 'dataBar':
+            return 'Data bar';
+        case 'default':
+            return describeDefaultRule(rule);
+    }
 }
 
 function describeDefaultRule(rule: Readonly<DefaultRuleRecord>): string {
@@ -99,48 +145,4 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>): string {
         default:
             return label;
     }
-}
-
-function describeRule(rule: Readonly<ConditionalFormatRecord>): string {
-    switch (rule.type) {
-        case 'colorGradation':
-            return 'Color scale';
-        case 'dataBar':
-            return 'Data bar';
-        case 'default':
-            return describeDefaultRule(rule);
-    }
-}
-
-function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
-    if (rule.type === 'default') {
-        return (
-            <div
-                className="w-8 h-6 rounded border border-border text-[10px] font-medium flex items-center justify-center shrink-0"
-                style={{
-                    backgroundColor: rule.format.cellColor ?? undefined,
-                    color: rule.format.textColor ?? undefined,
-                }}
-            >
-                Ab
-            </div>
-        );
-    }
-    if (rule.type === 'colorGradation') {
-        return (
-            <div
-                className="w-8 h-6 rounded border border-border shrink-0"
-                style={{ background: `linear-gradient(to right, ${rule.format.join(', ')})` }}
-            />
-        );
-    }
-    if (rule.type === 'dataBar') {
-        const [color] = rule.format;
-        return (
-            <div className="w-8 h-6 rounded border border-border shrink-0 flex items-center px-0.5">
-                <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: color }} />
-            </div>
-        );
-    }
-    return <div className="w-8 h-6 rounded border border-border shrink-0" />;
 }

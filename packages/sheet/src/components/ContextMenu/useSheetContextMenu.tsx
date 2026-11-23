@@ -57,7 +57,6 @@ type RowColType = 'row' | 'column';
 // The shared Cut, Copy, Paste rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
 function ClipboardItems() {
     const { context, setContext, pasteClipboard } = useContext(WorkbookContext);
-    const { showNotice } = useDialog();
     const { allowEdit } = context;
     return (
         <ClipboardMenuItems
@@ -70,17 +69,17 @@ function ClipboardItems() {
                           })
                     : undefined
             }
-            onCopy={() => {
-                if ((context.selections?.length ?? 0) > 1) {
-                    showNotice(ONE_AREA_ONLY);
-                    return;
-                }
+            onCopy={() =>
                 setContext((d) => {
+                    if ((d.selections?.length ?? 0) > 1) {
+                        d.warning = ONE_AREA_ONLY;
+                        return;
+                    }
                     handleCopy(d);
                     flushPendingCopy();
-                });
-            }}
-            onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard, showNotice) : undefined}
+                })
+            }
+            onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard) : undefined}
         />
     );
 }
@@ -119,7 +118,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
         if (!sel) return;
         const [start, end] = type === 'row' ? sel.row : sel.column;
         setContext((d) => {
-            if ((d.selections?.length ?? 0) > 1) d.warnDialog = ONE_AREA_ONLY;
+            if ((d.selections?.length ?? 0) > 1) d.warning = ONE_AREA_ONLY;
             else tryDeleteRowCol(d, { type, start, end, id: context.currentSheetId });
         });
     };
@@ -254,16 +253,16 @@ function TickBoxItem() {
 
 // A dialog of the sheet's slot, which outlives the menu and hands the focus back to the grid as it closes.
 function DeleteCommentAsk({ onDelete }: { onDelete: () => void }) {
-    return <DeleteCommentDialog {...useDialogProps()} onDelete={onDelete} />;
+    return <DeleteCommentDialog {...useDialogProps()} onConfirm={onDelete} />;
 }
 
 function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const { context, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
     const { getCommentInfo, onAddComment, onDeleteComment, commentLifecycle } = refs.hooks.current;
-    const last = context.selections?.[context.selections.length - 1];
-    const row = last ? (last.row_focus ?? last.row[0]) : 0;
-    const col = last ? (last.column_focus ?? last.column[0]) : 0;
+    const last = context.selections?.at(-1);
+    const row = last?.row_focus ?? last?.row[0] ?? 0;
+    const col = last?.column_focus ?? last?.column[0] ?? 0;
     const commented = hasComment(context, row, col);
     const info = commented ? getCommentInfo?.(row, col) : null;
 

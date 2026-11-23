@@ -40,6 +40,7 @@ Setup is lazy: the setup wizard runs once per file, when a test first awaits `en
 
 - A unit test that needs a setup side effect (the mail domain, the org owner, the auth schema) awaits one of those in a `beforeAll`, never counting on another file having booted the server.
 - `await collectSSE(userId)` resolves once the Home is open and the listener attached. Never sleep before the action you observe.
+- Background work (a fan-out, a preview regenerated while a stale one is served) is awaited with `eventually(read, what, timeoutMs)` (`setup.ts`), never a `for … Bun.sleep` loop. A test that asserts what callers see while the work runs holds it first: a `spyOn` on the step it calls awaits a `Promise.withResolvers` gate, released after the assertions. A fast job, such as a text preview, otherwise lands between two requests' cache checks, and the test fails on a loaded CI runner.
 - A suite that sets `process.env` keys calls `restoreEnvAfterEach(keys)` (`env-test-helpers.ts`): `process.env` survives into the worker's next file.
 - Assertions count only what the test created: a Home has data before the test writes any (the user's own card and default labels, from `Contacts.init`), and other tests add users, so `users.length === 3` breaks.
 
@@ -100,9 +101,11 @@ The drive resilience suites run on doubles at the `src/test/` root, each listing
 
 `.github/workflows/check.yml` runs on a push to `main`, `develop`, `release-*` or `ci-*` (for work on the workflow itself) and on a pull request to `main` or `develop`. Its jobs run side by side:
 
-- `checks`: the gates of `bun run check` except the API suite, then the package suites in turn with `bun --filter '!@apps/api' test --timeout 30000`.
+- `checks`: the gates of `bun run check` except the API suite, then every other suite in turn except formula's and sheet's, with `bun --filter '!@apps/api' --filter '!@workspace/formula' --filter '!@workspace/sheet' test --timeout 30000`.
+- `formula`: the formula suite on its own runner. Together with the sheet suite in `checks` it took that job past its 10 minutes.
+- `sheet 1/3` to `sheet 3/3`: the sheet suite in three shards, one file at a time each, balanced by the per-file times in `packages/sheet/src/test/timings.json`. On one runner it took 10.5 minutes, and two suites side by side on one runner fail the tests that time a run.
 - `api 1/3` to `api 3/3`: the API suite in three shards of four isolated workers each, balanced by the per-file times in `apps/api/src/test/timings.json`. Only these install the PDF engine.
-- `api-files` fails unless the shards together ran every API test file.
+- `api-files` and `sheet-files` fail unless a suite's shards together ran every one of its test files.
 - `launcher` runs `docker/test-launcher.sh`.
 - `cli` runs `docker/test-cli.sh` on a built install, with the checks that Docker Desktop's file share skips on a Mac.
 
@@ -116,7 +119,7 @@ The drive resilience suites run on doubles at the `src/test/` root, each listing
 - `SQLITE_IOERR_VNODE` in a sandboxed run is the sandbox: rerun outside before calling it a failure. A loaded or sleeping machine fakes timeouts: check `uptime`, run no second suite beside the check, and use `caffeinate -ims bun run check` on a Mac.
 - Under `GITHUB_ACTIONS` the preload prints each worker's RSS after every file. Exit code 143 is an out-of-memory kill; `bun --filter` buffers output, so the last test in the log is not the culprit.
 
-Refresh the timings after a batch of new API test files; each shard uploads its times as the artifact `api-shard-<i>`:
+Refresh the timings after a batch of new API or sheet test files; each shard uploads its times as the artifact `api-shard-<i>` or `sheet-shard-<i>`. For the API (for the sheet, `sheet` and `packages/sheet`):
 
 ```bash
 gh run download <run id> -p 'api-shard-*' -D /tmp/api-shards

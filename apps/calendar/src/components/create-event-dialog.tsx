@@ -28,7 +28,7 @@ type CreateEventDialogProps = {
 
 export function CreateEventDialog({ open, onOpenChange, defaultDate, defaultCalendarId }: CreateEventDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title="New event" size="md">
+        <FormDialog open={open} onOpenChange={onOpenChange} title="New event">
             <CreateEventForm defaultDate={defaultDate} defaultCalendarId={defaultCalendarId} />
         </FormDialog>
     );
@@ -88,9 +88,6 @@ function CreateEventForm({ defaultDate, defaultCalendarId }: Omit<CreateEventDia
             }}
         >
             <EventFormFields
-                titlePlaceholder="Add title"
-                locationPlaceholder="Add location"
-                descriptionPlaceholder="Add description"
                 title={title}
                 setTitle={setTitle}
                 allDay={allDay}
@@ -114,7 +111,6 @@ function CreateEventForm({ defaultDate, defaultCalendarId }: Omit<CreateEventDia
                 calendarOptions={calendarOptions}
                 recurrenceStartDate={new Date(`${startDate}T00:00:00`)}
                 timezone={viewerTimeZone()}
-                allDayId="all-day"
                 attendeesSection={
                     <div className="flex items-start gap-3">
                         <UsersRound className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0" />

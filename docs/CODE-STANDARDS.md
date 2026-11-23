@@ -69,6 +69,8 @@ Workspace imports resolve through each package's `exports` map, never tsconfig a
 
 **UI labels are sentence case**: only the first word and proper nouns start with a capital ("Keep aspect ratio"), in buttons, menu items, dialog titles, tabs, field labels, tooltips, placeholders, toasts, empty states and section headings. `bun scripts/check-standards.ts` fails a capital after the first word in a label prop or element; `PROPER_NOUNS` in `scripts/sentence-case.ts` is the one list of names that keep theirs. Help-center articles quote labels exactly, so a renamed label changes the articles that bold it in the same commit.
 
+**Copy follows Google Workspace**: where a label, placeholder, button or message has a counterpart in Google's apps, use Google's words ("Add title", "Add location" in both New event and Edit event), so a question about wording is settled by looking, not by taste.
+
 ## Key Patterns
 
 Worked examples: [CODE-EXAMPLES.md § Key Patterns](CODE-EXAMPLES.md#key-patterns).
@@ -78,11 +80,11 @@ Worked examples: [CODE-EXAMPLES.md § Key Patterns](CODE-EXAMPLES.md#key-pattern
 - **Eden Treaty**: `driveApi({ ownerId })({ mountId }).folder({ pathId }).get()`, typed from the Elysia routes
 - **Errors are handled in hooks**, never app components: every `useMutation` has an `onError` using `onMutationError` from `api-error.ts`; apps add no `try/catch` + `toast.error()` ([NOTIFICATIONS.md](NOTIFICATIONS.md))
 - **Invalidation**: export `invalidateFoo(queryClient, ...)` beside the query keys; apps call it, never `useQueryClient` + `invalidateQueries()`
-- **Timestamps are `Date` end to end**: an `INTEGER` column of Unix seconds with Drizzle `mode: 'timestamp'`, routes that return `Date` (never `.toISOString()`), shared types that say `Date`; Eden's reviver restores it. A path-param time bound stays `t.Numeric()`. `assertJson<T>` in API tests and a raw `fetch` + `res.json()` skip the reviver, so revive there. The reviver also turns a bare `YYYY-MM-DD` into a `Date`, so date-only payloads go through `plainApi`; one that also carries timestamps, such as a calendar occurrence, puts its date back in the read hook
+- **Timestamps are `Date` end to end**: an `INTEGER` column of Unix seconds with Drizzle `mode: 'timestamp'`, routes that return `Date` (never `.toISOString()`), shared types that say `Date`. The treaty's reviver makes a `Date` only of a string in `toJSON`'s exact shape under a key that ends in `At` or `Time` or is `at` or `date`: name every `Date` field so, and a title or a bare `YYYY-MM-DD` stays a string. A path-param time bound stays `t.Numeric()`. `assertJson<T>` in API tests and a raw `fetch` + `res.json()` skip it: parse with `reviveTimestamp` there
 
 ## Self-Review Checklist
 
-Before calling a task complete, check every changed file: 2–3 siblings read first; hooks in `packages/lib/src/core/[domain]/hooks/`; no needless abstraction, helper, wrapper or indirection; existing utilities and components reused (`cn()`, `formatDate`, `TooltipButton`, `DeleteDialog`); theme tokens; no try/catch, null check or fallback for a case that can't happen or on data our own typed code produced; no option, method, setter or reset only a test uses; `enabled` and `staleTime` on new `useQuery` hooks; the neighbours' patterns and naming; owned collections handed out readonly, unchanged ones taken readonly; a header comment that is still true; every comment at most two lines, a why the code can't say, clear on first read; no code for a rare edge case that can't crash or block the server, lose data or leak access; a `z-index` above 50 a documented exception or with a `// Why:` comment.
+Before calling a task complete, check every changed file: 2–3 siblings read first; hooks in `packages/lib/src/core/[domain]/hooks/`; no needless abstraction, helper, wrapper or indirection; existing utilities and components reused (`cn()`, `formatDate`, `TooltipButton`, `ConfirmDialog`); theme tokens; no try/catch, null check or fallback for a case that can't happen or on data our own typed code produced; no option, method, setter or reset only a test uses; `enabled` and `staleTime` on new `useQuery` hooks; the neighbours' patterns and naming; owned collections handed out readonly, unchanged ones taken readonly; a header comment that is still true; every comment at most two lines, a why the code can't say, clear on first read; no code for a rare edge case that can't crash or block the server, lose data or leak access; a `z-index` above 50 a documented exception or with a `// Why:` comment.
 
 ## Standards Gates
 

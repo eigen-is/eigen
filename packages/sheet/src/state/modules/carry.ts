@@ -46,7 +46,7 @@ export function carriedLines(ctx: Context, sheetId: string, ranges: readonly Sin
         }),
     );
     if (filters && straddles) {
-        ctx.warnDialog = FILTERED_MERGE_REFUSAL;
+        ctx.warning = FILTERED_MERGE_REFUSAL;
         return undefined;
     }
     const rows = new Set<number>();
@@ -65,7 +65,7 @@ export function carriedLines(ctx: Context, sheetId: string, ranges: readonly Sin
 export function movedLines(ctx: Context, sheetId: string, range: SingleRange): CarriedLines | undefined {
     const lines = carriedLines(ctx, sheetId, [range]);
     if (lines?.rows.length === range.row[1] - range.row[0] + 1) return lines;
-    ctx.warnDialog = FILTERED_MOVE_REFUSAL;
+    ctx.warning = FILTERED_MOVE_REFUSAL;
     return undefined;
 }
 

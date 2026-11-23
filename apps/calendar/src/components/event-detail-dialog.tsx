@@ -18,7 +18,7 @@ import {
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { Button } from '@workspace/ui/components/button';
 import { EventDetailCard } from '@workspace/ui/components/calendar';
-import { DeleteDialog } from '@workspace/ui/components/delete/delete-dialog';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import {
     Dialog,
     DialogContent,
@@ -73,7 +73,6 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
 
     if (!event) return null;
 
-    const isRecurring = !!event.rrule;
     const isException = !!event.parentEventId;
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
@@ -83,7 +82,7 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
     const attendees = event.data?.attendees ?? [];
     const myAttendeeStatus = attendees.find((a) => a.email.toLowerCase() === user?.email?.toLowerCase())?.status;
 
-    const handleDelete = async (action: RecurringAction) => {
+    const handleRecurringDelete = async (action: RecurringAction) => {
         if (isLinkedEvent && isPartOfSeries) {
             const eventId = event.parentEventId || event.id;
             if (action === 'all') {
@@ -106,7 +105,7 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
                     etag: event.etag,
                     status: 'cancelled',
                 });
-            } else if (isRecurring) {
+            } else {
                 await createEvent.mutateAsync({
                     calendarId: event.calendarId,
                     title: event.title,
@@ -118,14 +117,12 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
                     status: 'cancelled',
                     etag: event.etag,
                 });
-            } else {
-                await deleteEvent.mutateAsync({ id: event.id, calendarId: event.calendarId, etag: event.etag });
             }
         } else if (action === 'this-and-following') {
             if (event.rrule) {
                 const truncated = truncateRRule(event.rrule, event.occurrenceDate, event);
                 await updateEvent.mutateAsync({
-                    id: event.parentEventId || event.id,
+                    id: event.id,
                     calendarId: event.calendarId,
                     etag: event.etag,
                     rrule: truncated,
@@ -147,13 +144,7 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
         onOpenChange(false);
     };
 
-    const handleDeleteClick = () => {
-        if (isPartOfSeries) {
-            setShowRecurringDeleteDialog(true);
-        } else {
-            setShowDeleteDialog(true);
-        }
-    };
+    const handleDeleteClick = () => (isPartOfSeries ? setShowRecurringDeleteDialog(true) : setShowDeleteDialog(true));
 
     const handleRsvpScopeConfirm = (action: RecurringAction) => {
         if (!pendingRsvpStatus) return;
@@ -179,7 +170,7 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
                 open={open && !showDeleteDialog && !showRecurringDeleteDialog && !editOpen && !showRsvpScopeDialog}
                 onOpenChange={onOpenChange}
             >
-                <DialogContent size="md" onOpenAutoFocus={(e) => e.preventDefault()}>
+                <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
                     <DialogHeader>
                         <DialogTitle className="text-xl">{event.title}</DialogTitle>
                         <DialogDescription className="sr-only">
@@ -248,41 +239,44 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
                         )}
                     </div>
 
-                    <DialogFooter>
-                        {(canEdit || canExport) && (
-                            <div className="flex gap-1 mr-auto">
-                                {canEdit && (
-                                    <>
+                    <DialogFooter
+                        start={
+                            (canEdit || canExport) && (
+                                <div className="flex gap-1">
+                                    {canEdit && (
+                                        <>
+                                            <TooltipButton
+                                                icon={Pencil}
+                                                tooltipText="Edit event"
+                                                onClick={() => {
+                                                    setEditMount((mount) => mount + 1);
+                                                    setEditOpen(true);
+                                                }}
+                                            />
+                                            <TooltipButton
+                                                icon={Trash2}
+                                                tooltipText="Delete event"
+                                                onClick={handleDeleteClick}
+                                            />
+                                        </>
+                                    )}
+                                    {canExport && (
                                         <TooltipButton
-                                            icon={Pencil}
-                                            tooltipText="Edit event"
-                                            onClick={() => {
-                                                setEditMount((mount) => mount + 1);
-                                                setEditOpen(true);
-                                            }}
+                                            icon={Download}
+                                            tooltipText="Export event"
+                                            disabled={isExporting}
+                                            // An occurrence is drawn from its series, so the series is what leaves.
+                                            onClick={() =>
+                                                void exportCalendar(eventOwnerId, event.calendarId, [
+                                                    event.parentEventId || event.id,
+                                                ])
+                                            }
                                         />
-                                        <TooltipButton
-                                            icon={Trash2}
-                                            tooltipText="Delete event"
-                                            onClick={handleDeleteClick}
-                                        />
-                                    </>
-                                )}
-                                {canExport && (
-                                    <TooltipButton
-                                        icon={Download}
-                                        tooltipText="Export event"
-                                        disabled={isExporting}
-                                        // An occurrence is drawn from its series, so the series is what leaves.
-                                        onClick={() =>
-                                            void exportCalendar(eventOwnerId, event.calendarId, [
-                                                event.parentEventId || event.id,
-                                            ])
-                                        }
-                                    />
-                                )}
-                            </div>
-                        )}
+                                    )}
+                                </div>
+                            )
+                        }
+                    >
                         <Button variant="outline" onClick={() => onOpenChange(false)}>
                             Close
                         </Button>
@@ -290,20 +284,27 @@ export function EventDetailDialog({ open, onOpenChange, event, calendar, sharedC
                 </DialogContent>
             </Dialog>
 
-            <DeleteDialog
+            <ConfirmDialog
                 open={showDeleteDialog}
                 onOpenChange={setShowDeleteDialog}
                 title="Delete event"
-                description="Are you sure you want to delete this event?"
-                itemName={event.title}
-                onDelete={handleNonRecurringDelete}
+                description={
+                    <>
+                        Are you sure you want to delete <strong>{event.title}</strong>?
+                    </>
+                }
+                onConfirm={handleNonRecurringDelete}
+                confirmText="Delete"
+                destructive
             />
 
             <RecurringActionDialog
                 open={showRecurringDeleteDialog}
                 onOpenChange={setShowRecurringDeleteDialog}
                 title="Delete recurring event"
-                onConfirm={handleDelete}
+                onConfirm={handleRecurringDelete}
+                // A changed occurrence of our own has no rule to cut. An invitation's goes to the series on the server.
+                options={isException && !isLinkedEvent ? ['this', 'all'] : undefined}
             />
 
             <RecurringActionDialog

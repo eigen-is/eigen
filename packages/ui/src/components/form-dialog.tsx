@@ -1,4 +1,4 @@
-// A dialog around a small form, such as Docs' Page setup or Add link. FormDialog draws the shell with its title and
+// A dialog around a form, such as Docs' Page setup or Add link. FormDialog draws the shell with its title and
 // description, and FormDialogForm the fields and the Cancel and submit footer. Enter in a field submits, every way to
 // close waits for a running submit, and a failure or a false result keeps the dialog open. The caller keeps the field
 // state in a child that mounts with the dialog, so every opening starts clean. FormDialog alone is also a titled shell
@@ -16,6 +16,7 @@ type FormDialogProps = {
     onOpenChange: (open: boolean) => void;
     title: string;
     description?: string;
+    // Wide unless the form is small and has nothing to type in, such as the calendar's recurring choice.
     size?: ComponentProps<typeof DialogContent>['size'];
     onOpenAutoFocus?: (event: Event) => void;
     onCloseAutoFocus?: (event: Event) => void;
@@ -27,8 +28,8 @@ type FormDialogFormProps = {
     onSubmit: DialogAction;
     canSubmit?: boolean;
     submitLabel: string;
-    // A button on the left of the footer, such as Delete, which waits while a submit runs. A raw <button> there needs
-    // type="button": it comes before the submit button, so Enter in a field would click it.
+    // Tools on the left of the footer, such as a trash icon or Share with team, which wait while a submit runs. A raw
+    // <button> there needs type="button": it comes before the submit button, so Enter in a field would click it.
     footerStart?: ReactNode;
     // A Close button alone, for someone who may only look.
     readOnly?: boolean;
@@ -104,12 +105,15 @@ export function FormDialogForm({
             {readOnly ? (
                 <DialogFooter showCloseButton />
             ) : (
-                <DialogFooter>
-                    {footerStart && (
-                        <fieldset disabled={pending} className="mr-auto flex gap-2">
-                            {footerStart}
-                        </fieldset>
-                    )}
+                <DialogFooter
+                    start={
+                        footerStart && (
+                            <fieldset disabled={pending} className="flex gap-2">
+                                {footerStart}
+                            </fieldset>
+                        )
+                    }
+                >
                     <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={pending}>
                         Cancel
                     </Button>

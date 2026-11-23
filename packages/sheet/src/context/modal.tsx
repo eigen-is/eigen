@@ -11,15 +11,11 @@ import type { ViewportPoint } from '../state';
 
 // The range picker's shell. It draws no backdrop, and a click on the grid picks a range instead of closing it.
 type NonModalOptions = {
-    // The shell's width in pixels.
-    width?: number;
     // The point on screen where the shell's top-left corner opens, kept on screen. Centered when absent.
     anchor?: ViewportPoint;
     // Escape leaves the shell open until this opens the next dialog, as the picker's Cancel button does.
     onEscape: () => void;
 };
-
-const DEFAULT_WIDTH = 500;
 
 // Distance a clamped dialog keeps from the viewport edges.
 export const VIEWPORT_MARGIN = 8;
@@ -30,11 +26,10 @@ export function clampToViewport(
     point: ViewportPoint,
     size: { width: number; height: number },
     viewport: { width: number; height: number },
-    margin: number = VIEWPORT_MARGIN,
 ): ViewportPoint {
     return {
-        left: Math.max(margin, Math.min(point.left, viewport.width - size.width - margin)),
-        top: Math.max(margin, Math.min(point.top, viewport.height - size.height - margin)),
+        left: Math.max(VIEWPORT_MARGIN, Math.min(point.left, viewport.width - size.width - VIEWPORT_MARGIN)),
+        top: Math.max(VIEWPORT_MARGIN, Math.min(point.top, viewport.height - size.height - VIEWPORT_MARGIN)),
     };
 }
 
@@ -72,13 +67,13 @@ type ModalContextType = {
     pickerOpen: boolean;
 };
 
-const ModalContext = React.createContext<ModalContextType>({
+export const ModalContext = React.createContext<ModalContextType>({
     showModal: () => {},
     showNonModal: () => {},
     pickerOpen: false,
 });
 
-function ModalProvider({ children }: { children?: React.ReactNode }) {
+export function ModalProvider({ children }: { children?: React.ReactNode }) {
     const [state, setState] = useState<ModalState | null>(null);
     const lastId = useRef(0);
 
@@ -126,7 +121,7 @@ function ModalProvider({ children }: { children?: React.ReactNode }) {
 }
 
 function NonModalShell({
-    options: { width = DEFAULT_WIDTH, anchor, onEscape },
+    options: { anchor, onEscape },
     children,
 }: {
     options: NonModalOptions;
@@ -160,6 +155,7 @@ function NonModalShell({
         >
             <DialogContent
                 ref={measure}
+                size="sm"
                 aria-describedby={undefined}
                 showCloseButton={false}
                 // A press on the grid, and the focus that moves there with it, picks a range. Neither may close the
@@ -168,7 +164,7 @@ function NonModalShell({
                 // An anchored picker drops DialogContent's centering translate. The left and top below place it
                 // instead.
                 className={cn(position && 'translate-x-0 translate-y-0')}
-                style={{ width, ...(position && { left: position.left, top: position.top }) }}
+                style={position && { left: position.left, top: position.top }}
                 {...STOP_MOUSE_EVENTS}
             >
                 {children}
@@ -176,5 +172,3 @@ function NonModalShell({
         </Dialog>
     );
 }
-
-export { ModalContext, ModalProvider };

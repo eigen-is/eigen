@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdtempSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { promises as fsPromises, mkdtempSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { EML_MAX_BYTES } from '@workspace/lib/constants/mail';
 import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SLIDES } from '@workspace/lib/types/drive';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import sharp from 'sharp';
@@ -32,7 +33,7 @@ import {
     seedVectorDoc,
 } from '../fixtures/golden-documents';
 import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
-import { authedRequest, driveGet, drivePost, driveUpload, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { authedRequest, driveGet, drivePost, driveUpload, eventually, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 describe('Preview', () => {
     let token: string;
@@ -419,9 +420,11 @@ describe('a written preview', () => {
         writeFileSync(join(mount.previewsDir, other), '{}');
 
         expect((await getTextPreview(mount, path))?.value.body).toContain('current');
-        const ofPath = () => readdirSync(mount.previewsDir).filter((name) => name.startsWith(`${path.id}-`));
-        for (let i = 0; i < 40 && ofPath().length > 1; i++) await Bun.sleep(25);
-        expect(ofPath()).toEqual([`${path.id}-${path.updatedAt.getTime()}.${TEXT_FORMAT}.json`]);
+        const kept = await eventually(async () => {
+            const ofPath = readdirSync(mount.previewsDir).filter((name) => name.startsWith(`${path.id}-`));
+            return ofPath.length === 1 ? ofPath : undefined;
+        }, 'the prune of older versions');
+        expect(kept).toEqual([`${path.id}-${path.updatedAt.getTime()}.${TEXT_FORMAT}.json`]);
         expect(readdirSync(mount.previewsDir)).toContain(other);
     });
 });
@@ -450,6 +453,14 @@ async function previewMount(name: string, fileName: string, mimeType: string, by
     if (!root) throw new Error('no root folder');
     const fileId = await seedFile(mount, root.id, fileName, mimeType, bytes.length, bytes);
     return { mount, path: await mount.getActivePath(fileId) };
+}
+
+// A background regeneration lands a moment after the stale answer, so the current version is polled for.
+function regeneratedTextPreview(mount: Mount, drivePath: DrivePath) {
+    return eventually(async () => {
+        const served = await getTextPreview(mount, drivePath);
+        return served?.stale === false ? served : undefined;
+    }, 'the regenerated text preview');
 }
 
 describe('getTextPreview (stale-while-revalidate)', () => {
@@ -484,13 +495,7 @@ describe('getTextPreview (stale-while-revalidate)', () => {
         expect(stale?.value.body).toContain('version one');
 
         // Background regeneration lands the fresh version; subsequent requests return it as current.
-        let fresh = await getTextPreview(mount, edited);
-        for (let i = 0; i < 40 && fresh?.stale !== false; i++) {
-            await Bun.sleep(25);
-            fresh = await getTextPreview(mount, edited);
-        }
-        expect(fresh?.stale).toBe(false);
-        expect(fresh?.value.body).toContain('version two');
+        expect((await regeneratedTextPreview(mount, edited)).value.body).toContain('version two');
     });
 
     test('a body a previous renderer version cached is never served stale', async () => {
@@ -602,6 +607,32 @@ describe('one generation per preview', () => {
         }
     });
 
+    test('a request still looking for an older body when another finishes reads the written file', async () => {
+        const bytes = Buffer.from('late body');
+        const { mount, path } = await previewMount('late-text-generation', 'notes.txt', 'text/plain', bytes);
+        const readBytes = spyOn(mount, 'readBytes');
+        const { promise: firstDone, resolve: releaseSecond } = Promise.withResolvers<void>();
+        const realReaddir = fsPromises.readdir;
+        let listings = 0;
+        // The second request's listing waits until the first request has its preview.
+        const readdir = spyOn(fsPromises, 'readdir').mockImplementation((async (dir: string) => {
+            listings += 1;
+            if (listings === 2) await firstDone;
+            return realReaddir(dir);
+        }) as typeof fsPromises.readdir);
+        try {
+            const first = getTextPreview(mount, path);
+            const second = getTextPreview(mount, path);
+            expect((await first)?.value.body).toContain('late body');
+            releaseSecond();
+            expect((await second)?.value.body).toContain('late body');
+            expect(readBytes).toHaveBeenCalledTimes(1);
+        } finally {
+            readdir.mockRestore();
+            readBytes.mockRestore();
+        }
+    });
+
     test('a stale body is served at once while it regenerates', async () => {
         const bytes = Buffer.from('version one');
         const { mount, path } = await previewMount('one-stale-regeneration', 'notes.txt', 'text/plain', bytes);
@@ -609,22 +640,25 @@ describe('one generation per preview', () => {
         await overwriteFile(mount, path.id, Buffer.from('version two'));
         const edited = { ...path, updatedAt: new Date(2000) };
 
-        const readBytes = spyOn(mount, 'readBytes');
+        // The regeneration is held until both requests have answered: a text body regenerates in a few milliseconds, so
+        // either request could otherwise find the other's already written when it checks the cache again.
+        const realReadBytes = mount.readBytes.bind(mount);
+        const regeneration = Promise.withResolvers<void>();
+        const readBytes = spyOn(mount, 'readBytes').mockImplementation(async (pathId, limit) => {
+            await regeneration.promise;
+            return realReadBytes(pathId, limit);
+        });
         try {
             const served = await Promise.all([getTextPreview(mount, edited), getTextPreview(mount, edited)]);
             for (const stale of served) {
                 expect(stale?.stale).toBe(true);
                 expect(stale?.value.body).toContain('version one');
             }
-            let fresh = await getTextPreview(mount, edited);
-            for (let i = 0; i < 40 && fresh?.stale !== false; i++) {
-                await Bun.sleep(25);
-                fresh = await getTextPreview(mount, edited);
-            }
-            expect(fresh?.value.body).toContain('version two');
-            // A second request whose stale read outlasted the first regeneration starts one more.
-            expect(readBytes.mock.calls.length).toBeLessThanOrEqual(2);
+            regeneration.resolve();
+            expect((await regeneratedTextPreview(mount, edited)).value.body).toContain('version two');
+            expect(readBytes).toHaveBeenCalledTimes(1);
         } finally {
+            regeneration.resolve();
             readBytes.mockRestore();
         }
     });
@@ -724,9 +758,10 @@ describe('a failed preview', () => {
         try {
             const v2 = { ...path, updatedAt: new Date(2000) };
             expect((await getVCardPreview(mount, v2))?.stale).toBe(true);
-            for (let i = 0; i < 40 && !readdirSync(mount.previewsDir).some((n) => n.endsWith('.failed')); i++) {
-                await Bun.sleep(25);
-            }
+            await eventually(
+                async () => readdirSync(mount.previewsDir).find((name) => name.endsWith('.failed')),
+                'the failure marker',
+            );
             const again = await getVCardPreview(mount, v2);
             expect(again?.stale).toBe(true);
             expect(again?.value.cards[0].contact.firstName).toBe('Jane');

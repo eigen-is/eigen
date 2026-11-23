@@ -4,10 +4,46 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Open recent** — in Docs, Sheets, Slides, Stickies and Vector, File › Open recent lists up to eight of your newest files of that kind, from Drive's Recent files
+
+### Changed
+
+- **App switcher** — on a computer, resting the mouse on the grid button at the top left opens the list of apps. A click opens it too
+- **Dialogs** — a dialog you type in is wide and a short question stays narrow. A wide dialog keeps its buttons in view under a line while you scroll, and on a phone the buttons stay in one row
+- **Delete in settings dialogs** — a trash icon at the bottom left deletes a label in Contacts, a calendar in Calendar and a column in Stickies, and removes data validation in Sheets
+- **Share with team in Calendar** — Edit calendar has **Share with team** at the bottom, as the Share dialog does
+- **Messages in Sheets** — a refusal, such as a blocked paste, shows in the corner instead of a box you have to close
+- **Rows of attachments** — in Stickies, Chat and Mail, a row of files too long to fit scrolls when you drag it with the mouse, or with an arrow button at each end that hides more
+
 ### Fixed
 
 - **Filters in Sheets** — **Create filter** on one cell covers the whole table around it, and on a header row the rows below it, so **Filter by values** lists them and sorting works
 - **Number formats in Sheets** — a date less than half a second before midnight shows the next day under a format without a time, `?/?` of 1.005 shows 1/1, and a comma before % divides by a thousand, as in Excel
+- **Monthly repeats in Calendar** — an event that starts in the fifth week of its month and repeats "Monthly on the last Friday" now comes back on the last Friday of every month, not only in months with five
+- **Repeats in Calendar** — an event set to repeat weekly, daily or another preset shows that choice again when you edit it, instead of Custom
+- **Deleting a changed occurrence in Calendar** — no longer offers **This and following events**, which closed the dialog without deleting anything
+- **Calendar access words** — calendar sharing, shared calendar settings and an admin's team settings name access as Can edit, Can view or Free/busy
+- **Manage rules in Sheets** — opening it no longer puts the focus on a delete button, so Enter can't remove a rule by accident
+- **Labels in Contacts** — deleting the label you are looking at takes you back to all contacts
+- **Confirmations in Mail and Contacts** — keep their text while they close, instead of flashing a count of 0
+- **Edit data on charts** — clicking a row number or a column letter selects it without scrolling the grid to its far edge
+- **Dates as names in Calendar, Drive and Mail** — an event, calendar, file or mail subject written as a date, such as 2026-10-09, shows as you typed it
+- **Refused imports and downloads** — when Eigen refuses an import or a download in Calendar, Contacts, Mail, Docs, Sheets or Slides, the message gives its reason instead of raw code
+- **Guest sign-in** — when a guest's code is wrong or can't be sent, the sign-in page says why instead of showing raw code or only "Verification failed"
+- **Deleting a comment in Docs** — **Delete comment** in the menu of an image, chart, text box, table or equation asks first, as every other comment menu does
+- **Dragging several items in Drive** — dropping them onto a folder moves them together, and when some fail one message says how many and why, as **Move to** does
+- **Failed uploads** — the card of an upload that failed shows the file's name, no longer "Uploading" it
+- **Menus on Windows** — the Menu key or Shift+F10 inside an open menu no longer opens the browser's own menu on top of it
+- **New mail in Mail** — a sync that brings in many messages refreshes the open list once, not once per message
+- **Thumbnails on the server** — an interlaced PNG over 40 megapixels gets no thumbnail or preview and is left out of exports, instead of taking gigabytes of memory. A video whose thumbnail stalls leaves no process running
+- **Deleting a user** — also deletes their profile picture from the server
+- **Backups and restores** — Eigen keeps answering requests while a backup, verify or restore checks a large account, instead of pausing while it reads the documents
+
+### Security
+
+- **Server runtime** — the server runs on Bun 1.4.5, which fixes security issues in its web server, its encrypted connections, its DNS lookups and its decompression
 
 ## [0.4.4] - 2026-11-17
 

@@ -26,13 +26,14 @@ import {
     CodeBlockContent,
     CodeBlockCopyButton,
 } from '@workspace/ui/components/code-block';
-import { DeleteDialog } from '@workspace/ui/components/delete/delete-dialog';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { ErrorState, LoadingState, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { AlertTriangle, Archive, X } from 'lucide-react';
 import { useState } from 'react';
 import { BackupJobStatus } from './backup-job-status';
@@ -40,17 +41,6 @@ import { ServerArchiveRow } from './server-archive-row';
 import { SwitchRow } from './switch-row';
 
 type Backups = ServerSettings['backups'];
-
-// The owner picks an hour of their own day, listed in its order; the schedule runs on UTC.
-function scheduleHours(): { hourUtc: number; label: string }[] {
-    const hours = Array.from({ length: 24 }, (_, hourUtc) => {
-        const at = new Date();
-        at.setUTCHours(hourUtc, 0, 0, 0);
-        return { hourUtc, at, label: `${formatTime(at)} (${String(hourUtc).padStart(2, '0')}:00 UTC)` };
-    });
-    const minuteOfDay = (at: Date) => at.getHours() * 60 + at.getMinutes();
-    return hours.sort((a, b) => minuteOfDay(a.at) - minuteOfDay(b.at));
-}
 
 type ServerBackupSectionProps = {
     value: Backups;
@@ -73,8 +63,8 @@ export function ServerBackupSection({
     onDismissNotice,
 }: ServerBackupSectionProps) {
     const [level, setLevel] = useState<BackupLevel>('full');
-    const [deleting, setDeleting] = useState<string | null>(null);
-    const [deleteOpen, setDeleteOpen] = useState(false);
+    const deleteDialog = useDialogValue<string>();
+    const deleting = deleteDialog.value;
     const [dismissed, setDismissed] = useState<string[]>([]);
 
     const { data, isLoading, isError } = useServerArchives();
@@ -235,10 +225,7 @@ export function ServerBackupSection({
                             archive={archive}
                             uploadable={canUploadServerArchive(archive, { uploadEnabled: uploadSaved, jobs })}
                             onUpload={() => uploadArchive.mutate(archive.name)}
-                            onDelete={() => {
-                                setDeleting(archive.name);
-                                setDeleteOpen(true);
-                            }}
+                            onDelete={() => deleteDialog.openDialog(archive.name)}
                         />
                     ))}
                 </div>
@@ -268,18 +255,36 @@ export function ServerBackupSection({
                 </p>
             </div>
 
-            <DeleteDialog
-                open={deleteOpen}
-                onOpenChange={setDeleteOpen}
-                title="Delete server backup"
-                description="Permanently delete the backup"
-                itemName={deleting ?? undefined}
-                onDelete={async () => {
-                    if (deleting) await deleteArchive.mutateAsync(deleting);
-                }}
-            />
+            {deleting && (
+                <ConfirmDialog
+                    open={deleteDialog.open}
+                    onOpenChange={deleteDialog.setOpen}
+                    title="Delete server backup"
+                    description={
+                        <>
+                            Permanently delete the backup <strong>{deleting}</strong>?
+                        </>
+                    }
+                    onConfirm={async () => {
+                        await deleteArchive.mutateAsync(deleting);
+                    }}
+                    confirmText="Delete"
+                    destructive
+                />
+            )}
         </SettingsSection>
     );
+}
+
+// The owner picks an hour of their own day, listed in its order; the schedule runs on UTC.
+function scheduleHours(): { hourUtc: number; label: string }[] {
+    const hours = Array.from({ length: 24 }, (_, hourUtc) => {
+        const at = new Date();
+        at.setUTCHours(hourUtc, 0, 0, 0);
+        return { hourUtc, at, label: `${formatTime(at)} (${String(hourUtc).padStart(2, '0')}:00 UTC)` };
+    });
+    const minuteOfDay = (at: Date) => at.getHours() * 60 + at.getMinutes();
+    return hours.sort((a, b) => minuteOfDay(a.at) - minuteOfDay(b.at));
 }
 
 // A count the route takes from 1 to BACKUP_KEEP_MAX, clamped as it is typed.
