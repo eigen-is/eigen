@@ -55,9 +55,9 @@ export function FloatingObjectFrame({
     const drag = useRef<AbortController | null>(null);
     useEffect(() => () => drag.current?.abort(), []);
 
+    // The press goes on to the page, where an open menu hears it and closes; the cell area leaves a press here alone.
     const startMove = (e: React.PointerEvent) => {
         if (e.button !== 0) return;
-        e.stopPropagation();
         // A finger on an object not yet selected pans the grid; the tap that follows selects it (onClick).
         if (e.pointerType === 'touch' && !active) return;
         if (!active) setContext((ctx) => selectFloatingObject(ctx, ref));

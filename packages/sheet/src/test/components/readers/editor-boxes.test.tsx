@@ -1,6 +1,6 @@
-// The boxes around the open cell read the book: the name box names a merge's top-left cell alone, both editors load the
-// font of the cell's look as text is typed, the toolbar's caret style starts from that look, and the screen reader
-// hears the focus cell as the book shows it.
+// The boxes around the open cell read the book: the name box names a selected merge by its top-left cell alone and a
+// wider range by its range, both editors load the font of the cell's look as text is typed, the toolbar's caret style
+// starts from that look, and the screen reader hears the focus cell as the book shows it.
 
 import { beforeEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -57,6 +57,24 @@ const nameBox = () => document.querySelector('[dir="ltr"]')?.textContent;
 test("the name box names a merge's top-left cell alone", async () => {
     await render({ merges: ['B3:C4'] }, B3_C4, createElement(NameBox));
     expect(nameBox()).toBe('B3');
+});
+
+test('the name box names a whole column whose first cell starts a merge, not that cell', async () => {
+    const columns: Selection = { row: [0, 99], column: [3, 4], row_focus: 0, column_focus: 3, column_select: true };
+    await render({ merges: ['D1:E1'] }, columns, createElement(NameBox));
+    expect(nameBox()).toBe('D1:E100');
+});
+
+test('the name box names an ordinary column by its whole range', async () => {
+    const column: Selection = { row: [0, 99], column: [3, 3], row_focus: 0, column_focus: 3, column_select: true };
+    await render({}, column, createElement(NameBox));
+    expect(nameBox()).toBe('D1:D100');
+});
+
+test('the name box names rows a header selected across a merge in their first cell by their whole range', async () => {
+    const rows: Selection = { row: [2, 3], column: [0, 25], row_focus: 2, column_focus: 0, row_select: true };
+    await render({ merges: ['A3:B4'] }, rows, createElement(NameBox));
+    expect(nameBox()).toBe('A3:Z4');
 });
 
 test('the name box names the selection where the book holds no merge', async () => {

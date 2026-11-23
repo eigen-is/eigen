@@ -122,7 +122,6 @@ export function contextFactory({
         scrollLeft: 0,
         scrollTop: 0,
         sheetViewRecord: {},
-        shiftKeyDown: false,
         formulaCache: new FormulaCache(),
         ...rest,
     };

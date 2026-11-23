@@ -1,7 +1,8 @@
 // The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula
 // ranges, find matches and peers' cursors, plus the selection's move band and fill handle, whose
-// press starts a cell move or a fill drag. Each pane renders them once in content coordinates, and its
-// overflow clip shows its part. The state layer moves some of them itself, such as the move preview.
+// press starts a cell move or a fill drag on a grid that edits. Each pane renders them once in content
+// coordinates, and its overflow clip shows its part. The state layer moves some of them itself, such as the move
+// preview.
 
 import { PresenceLabel } from '@workspace/ui/components/collab';
 import type React from 'react';
@@ -164,24 +165,24 @@ export function OverlayVisuals({ containerRef }: Props) {
                             onMouseDown={(e) => onHandleMouseDown(e, 'move')}
                         >
                             <div className="sheet-cs-inner-border" />
-                            {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill wins. */}
-                            <div className="sheet-cs-fillhandle" onMouseDown={(e) => onHandleMouseDown(e, 'fill')} />
-                            <div
-                                className="sheet-cs-draghandle-top sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
-                            <div
-                                className="sheet-cs-draghandle-bottom sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
-                            <div
-                                className="sheet-cs-draghandle-left sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
-                            <div
-                                className="sheet-cs-draghandle-right sheet-cs-draghandle"
-                                onMouseDown={(e) => e.preventDefault()}
-                            />
+                            {/* A read-only grid has neither handle, so a press on the selection's edge selects a cell. */}
+                            {context.allowEdit && (
+                                <>
+                                    {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill
+                                        wins. */}
+                                    <div
+                                        className="sheet-cs-fillhandle"
+                                        onMouseDown={(e) => onHandleMouseDown(e, 'fill')}
+                                    />
+                                    {(['top', 'bottom', 'left', 'right'] as const).map((side) => (
+                                        <div
+                                            key={side}
+                                            className={`sheet-cs-draghandle-${side} sheet-cs-draghandle`}
+                                            onMouseDown={(e) => e.preventDefault()}
+                                        />
+                                    ))}
+                                </>
+                            )}
                         </div>
                     ))}
                 </div>

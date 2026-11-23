@@ -16,7 +16,7 @@ import {
     UNDO_HOTKEY,
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
-import { cloneDeep, isNil } from 'es-toolkit/compat';
+import { isNil } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
 import { moveCountPastHiddenRowCol } from '..';
 import type { Context } from '../context';
@@ -24,7 +24,16 @@ import { cancelNormalSelected, updateCell } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { cellFocus, checkboxChange, getCellDataValidation } from '../modules/data-validation';
 import { fillFromEdge } from '../modules/drop-cell';
-import { moveHighlightCell, moveHighlightRange, normalizeSelection, selectAll } from '../modules/selection';
+import { freezeOf } from '../modules/freeze';
+import { rowLocation } from '../modules/location';
+import {
+    extendFocusTo,
+    focusCell,
+    moveHighlightCell,
+    moveHighlightRange,
+    normalizeSelection,
+    selectAll,
+} from '../modules/selection';
 import { handleBold, handleClearFormat, handleItalic, handleUnderline } from '../modules/toolbar';
 import { clearSelectedContents } from './clear';
 import { handleCopy, handleCut } from './copy';
@@ -149,21 +158,84 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed:
         ? moveToEdge(sheet, e.key, currC, delta, 0, startR, endR, startC, endC, maxRow, maxCol)
         : moveToEdge(sheet, e.key, currR, 0, delta, startR, endR, startC, endC, maxRow, maxCol);
     if (shiftPressed) {
-        const offset = vertical ? currR - endR || currR - startR : currC - endC || currC - startC;
-        moveHighlightRange(ctx, direction, offset, 'rangeOfSelect');
-        moveHighlightRange(ctx, direction, limit - curr, 'rangeOfSelect');
+        extendFocusTo(ctx, vertical ? { row: limit } : { column: limit });
     } else {
         moveHighlightCell(ctx, direction, limit - curr, 'rangeOfSelect');
     }
+}
+
+// The first line from `from` on, walking `step`, that takes room on screen: a hidden line or one a filter leaves out
+// has none, and a jump steps over it as the arrows do.
+function shownLine(edges: number[], from: number, step: 1 | -1) {
+    for (let line = from; line >= 0 && line < edges.length; line += step) {
+        if (edges[line] > (line === 0 ? 0 : edges[line - 1])) return line;
+    }
+    return from;
+}
+
+// Home and End move along the row as in Google Sheets: Home to the first column past the frozen ones, End to the
+// grid's last column, and with ⌘ or Ctrl to the first cell past the frozen panes or the grid's last cell. With Shift
+// each grows the range there instead, as in Excel.
+function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
+    const row = ctx.selections?.at(-1)?.row_focus;
+    if (row == null) return;
+    const rows = ctx.visibledatarow;
+    const columns = ctx.visibledatacolumn;
+    const freeze = freezeOf(ctx);
+    const end = e.key === 'End';
+    const column = end
+        ? shownLine(columns, columns.length - 1, -1)
+        : shownLine(columns, freeze?.columns?.boundary ?? 0, 1);
+    const whole = e.ctrlKey || e.metaKey;
+    const toRow = !whole
+        ? row
+        : end
+          ? shownLine(rows, rows.length - 1, -1)
+          : shownLine(rows, freeze?.rows?.boundary ?? 0, 1);
+    if (!e.shiftKey) {
+        focusCell(ctx, toRow, column);
+        return;
+    }
+    extendFocusTo(ctx, whole ? { row: toRow, column } : { column });
+}
+
+// Page Down and Page Up scroll the view by the part of the screen that scrolls, and move the focus, or with Shift the
+// range's moving end, by as many rows as passed the view's top, so down then up comes back to the same cell. Where the
+// view cannot scroll further they go to the grid's last row, or its first past the frozen ones, as in Excel.
+function handlePage(ctx: Context, e: KeyboardEvent) {
+    const last = ctx.selections?.at(-1);
+    if (last?.row_focus == null || last.column_focus == null) return;
+    const rows = ctx.visibledatarow;
+    const frozen = freezeOf(ctx)?.rows;
+    const [start, end] = last.row;
+    const from = e.shiftKey && last.row_focus === start ? end : e.shiftKey ? start : last.row_focus;
+    const down = e.key === 'PageDown';
+    const band = frozen?.pos ?? 0;
+    const screen = ctx.cellmainHeight - band;
+    const scroll = Math.min(
+        Math.max(ctx.scrollTop + (down ? screen : -screen), 0),
+        Math.max(ctx.rh_height - ctx.cellmainHeight, 0),
+    );
+    const first = shownLine(rows, frozen && from >= frozen.boundary ? frozen.boundary : 0, 1);
+    const lastShown = shownLine(rows, rows.length - 1, -1);
+    // The row at the top of the part that scrolls, at a scroll position.
+    const topRow = (at: number) => rowLocation(at + band + 1, rows)[2];
+    const passed = topRow(scroll) - topRow(ctx.scrollTop);
+    const to =
+        scroll === ctx.scrollTop
+            ? down
+                ? lastShown
+                : first
+            : Math.min(Math.max(shownLine(rows, from + passed, down ? 1 : -1), first), lastShown);
+    if (e.shiftKey) extendFocusTo(ctx, { row: to });
+    else focusCell(ctx, to, last.column_focus);
+    ctx.scrollRequest = { ...ctx.scrollRequest, top: scroll };
 }
 
 const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;
 
 function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent, cellInput: HTMLDivElement) {
     if (e.shiftKey) {
-        ctx.shiftAnchor = cloneDeep(ctx.selections?.at(-1));
-        ctx.shiftKeyDown = true;
-
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
             handleControlPlusArrowKey(ctx, e, true);
         } else if ([';', '"', ':', "'"].includes(e.key)) {
@@ -215,9 +287,6 @@ function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent, cellInput: HTML
 
 function handleShiftWithArrowKey(ctx: Context, e: KeyboardEvent) {
     if (ctx.editingCellPosition.length > 0) return;
-
-    ctx.shiftAnchor = cloneDeep(ctx.selections?.at(-1));
-    ctx.shiftKeyDown = true;
 
     switch (e.key) {
         case 'ArrowUp':
@@ -359,6 +428,12 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
     } else if (kstr === 'Escape') {
         // Not editing: the key bubbles to the document, where the find bar's Escape hotkey dismisses it.
         return;
+    } else if (kstr === 'Home' || kstr === 'End') {
+        handleHomeEnd(ctx, e);
+        e.preventDefault();
+    } else if (kstr === 'PageDown' || kstr === 'PageUp') {
+        handlePage(ctx, e);
+        e.preventDefault();
     } else if (e.ctrlKey || e.metaKey) {
         handleWithCtrlOrMetaKey(ctx, e, cellInput);
         return;

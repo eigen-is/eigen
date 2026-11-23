@@ -53,7 +53,13 @@ export const SheetOverlay: React.FC = () => {
         anchor: cellMenuAnchor,
     } = useSheetContextMenu('cell');
     // A long press opens the cell menu on touch. The cell surface has a single menu, so bind carries no item.
-    const cellAreaLongPress = useLongPress<null>((_item, x, y) => cellAreaLongPressOpen(x, y));
+    const cellAreaLongPress = useLongPress<null>((_item, x, y) => cellAreaLongPressOpen(x, y)).bind(null);
+    const {
+        onContextMenu: cornerContextMenu,
+        openAtPoint: cornerOpenAt,
+        anchor: cornerMenuAnchor,
+    } = useSheetContextMenu('corner');
+    const cornerLongPress = useLongPress<null>((_item, x, y) => cornerOpenAt(x, y)).bind(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const bottomAddRowInputRef = useRef<HTMLInputElement>(null);
     const [lastRangeText, setLastRangeText] = useState('');
@@ -351,13 +357,16 @@ export const SheetOverlay: React.FC = () => {
             <div className="sheet-col-header-wrap">
                 <div
                     className="sheet-left-top"
+                    {...cornerLongPress}
                     onClick={onLeftTopClick}
+                    onContextMenu={cornerContextMenu}
                     tabIndex={0}
                     style={{
                         width: SHEET_ROW_HEADER_WIDTH - 1.5,
                         height: SHEET_COLUMN_HEADER_HEIGHT - 1.5,
                     }}
                 />
+                {cornerMenuAnchor}
                 <ColumnHeader />
             </div>
             <div className="sheet-row-body">
@@ -369,7 +378,13 @@ export const SheetOverlay: React.FC = () => {
                     onDoubleClick={cellAreaDoubleClick}
                     onContextMenu={cellAreaContextMenu}
                     onScroll={onCellAreaScroll}
-                    {...cellAreaLongPress.bind(null)}
+                    {...cellAreaLongPress}
+                    // A press on an image or a chart is its own, and a long press there opens the object's menu.
+                    onPointerDown={(e) => {
+                        if (!(e.target instanceof Element && e.target.closest('[data-floating-id]'))) {
+                            cellAreaLongPress.onPointerDown(e);
+                        }
+                    }}
                     // A hovered glyph also stands the drag handles' cursors down.
                     data-glyph-hover={context.cellGlyphHover}
                     style={{
