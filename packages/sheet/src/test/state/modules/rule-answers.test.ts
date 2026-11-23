@@ -506,8 +506,7 @@ describe('a version that may have moved cells shows no answer of the last one', 
         sheet: 's1',
         rows: true,
         insert,
-        index,
-        count: 1,
+        spans: [[index, index]],
     });
     // The view after the version, frame by frame: no cell is ever colored that the new book does not color, and the
     // first frame colors only the cells it asked.
