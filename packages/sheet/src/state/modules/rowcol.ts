@@ -26,7 +26,7 @@ export function insertRowCol(ctx: Context, op: InsertRowColOp, changeSelection =
     applyBatch(ctx, [insertMarker(op)]);
     const data = getFlowdata(ctx, op.id);
     if (changeSelection && data) {
-        const first = editOf(op).index;
+        const [first] = editOf(op).at;
         const span = [first, first + op.count - 1];
         ctx.selections =
             op.type === 'row'
@@ -138,7 +138,7 @@ export function moveCountPastHiddenRowCol(ctx: Context, key: string): number {
 // grid's new last line, whoever deleted it, as in Google Sheets and Excel.
 function movedSelection(selection: Selection, move: RowColMove, data: CellMatrix, last: number): Selection {
     const row = move.type === 'row';
-    const line = Math.min(move.edit.index, last);
+    const line = Math.min(move.edit.at[0], last);
     const shifted =
         shiftRange(selection, move.type, move.edit) ??
         (row ? { ...selection, row: [line, line] } : { ...selection, column: [line, line] });

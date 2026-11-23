@@ -3,7 +3,7 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { Bands } from '../../../engine/book/bands';
 import { rawBands, writeBack } from './bands-fuzz';
-import { linesOp, moveOp } from './book-fixtures';
+import { lineMap, moveOp } from './book-fixtures';
 
 const LAST_ROW = GRID_ROWS - 1;
 const LAST_COLUMN = GRID_COLUMNS - 1;
@@ -98,7 +98,7 @@ describe('engine/book/bands — Bands', () => {
             bands.write([[5, 1, 5, 1]], () => 2);
             bands.write([column(2)], () => 1);
             expect(bands.weight().bands).toBe(4);
-            bands.lines(linesOp(true, false, 5, 1));
+            bands.lines(lineMap(true, false, 5, 1));
             expect(rawBands(bands)).toEqual([0, 0, 1, 1, 0, 1, 3, 0]);
         });
 
@@ -107,7 +107,7 @@ describe('engine/book/bands — Bands', () => {
             bands.write([column(1)], () => 1);
             bands.write([column(2)], () => 2);
             bands.write([column(3)], () => 1);
-            bands.lines(linesOp(false, false, 2, 1));
+            bands.lines(lineMap(false, false, 2, 1));
             expect(rawBands(bands)).toEqual([0, 0, 1, 1, 0, 1, 3, 0]);
         });
     });
@@ -129,8 +129,8 @@ describe('engine/book/bands — Bands', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([[2, 1, 5, 2]], () => 7);
             const spans = [...bands.spans([3, 0, 4, LAST_COLUMN])];
-            expect(bands.lines(linesOp(true, false, 3, 2))).toEqual(spans);
-            expect(bands.lines(linesOp(true, true, 3, 2))).toEqual([]);
+            expect(bands.lines(lineMap(true, false, 3, 2))).toEqual(spans);
+            expect(bands.lines(lineMap(true, true, 3, 2))).toEqual([]);
         });
 
         test('a move lands the looks elsewhere, on these bands or on others, and returns what they covered', () => {
@@ -172,13 +172,13 @@ describe('engine/book/bands — Bands', () => {
 
         test('new rows wear the look of the row above, of the row at the index, or plain', () => {
             const above = striped();
-            above.lines(linesOp(true, true, 10, 5, 9));
+            above.lines(lineMap(true, true, 10, 5, 9));
             expect([9, 10, 14, 15, 24, 25].map((r) => above.look(r, 1))).toEqual([1, 1, 1, 2, 2, 0]);
             const at = striped();
-            at.lines(linesOp(true, true, 10, 5, 10));
+            at.lines(lineMap(true, true, 10, 5, 10));
             expect([9, 10, 14, 15, 24, 25].map((r) => at.look(r, 1))).toEqual([1, 2, 2, 2, 2, 0]);
             const plain = striped();
-            plain.lines(linesOp(true, true, 10, 5, -1));
+            plain.lines(lineMap(true, true, 10, 5, -1));
             expect([9, 10, 14, 15, 24, 25].map((r) => plain.look(r, 1))).toEqual([1, 0, 0, 2, 2, 0]);
             expect([9, 10, 14, 15].map((r) => plain.look(r, 3))).toEqual([3, 0, 0, 3]);
             expect([9, 10, 14, 15].map((r) => above.look(r, 3))).toEqual([3, 3, 3, 3]);
@@ -189,43 +189,43 @@ describe('engine/book/bands — Bands', () => {
 
         test('new columns wear the look of the column before, of the column at the index, or plain', () => {
             const before = striped();
-            before.lines(linesOp(false, true, 3, 2, 2));
+            before.lines(lineMap(false, true, 3, 2, 2));
             expect([2, 3, 4, 5, 6].map((c) => before.look(0, c))).toEqual([0, 0, 0, 3, 0]);
             const at = striped();
-            at.lines(linesOp(false, true, 3, 2, 3));
+            at.lines(lineMap(false, true, 3, 2, 3));
             expect([2, 3, 4, 5, 6].map((c) => at.look(0, c))).toEqual([0, 3, 3, 3, 0]);
             expect(at.weight()).toEqual(striped().weight());
             const plain = striped();
-            plain.lines(linesOp(false, true, 3, 2, -1));
+            plain.lines(lineMap(false, true, 3, 2, -1));
             expect([2, 3, 4, 5, 6].map((c) => plain.look(0, c))).toEqual([0, 0, 0, 3, 0]);
             const inside = striped();
             inside.write([column(4)], () => 3);
-            inside.lines(linesOp(false, true, 4, 2, -1));
+            inside.lines(lineMap(false, true, 4, 2, -1));
             expect([3, 4, 5, 6, 7].map((c) => inside.look(0, c))).toEqual([3, 0, 0, 3, 0]);
             const first = striped();
             first.write([column(0)], () => 5);
-            first.lines(linesOp(false, true, 0, 2, -1));
+            first.lines(lineMap(false, true, 0, 2, -1));
             expect([0, 1, 2, 3].map((c) => first.look(0, c))).toEqual([0, 0, 5, 1]);
             const firstLike = striped();
             firstLike.write([column(0)], () => 5);
-            firstLike.lines(linesOp(false, true, 0, 2, 0));
+            firstLike.lines(lineMap(false, true, 0, 2, 0));
             expect([0, 1, 2, 3].map((c) => firstLike.look(0, c))).toEqual([5, 5, 5, 1]);
         });
 
         test('a column inserted beside a styled one only widens its band', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([column(5)], () => 1);
-            bands.lines(linesOp(false, true, 6, 3, 5));
+            bands.lines(lineMap(false, true, 6, 3, 5));
             expect(rawBands(bands)).toEqual([0, 0, 5, 1, 0, 1, 9, 0]);
-            bands.lines(linesOp(false, true, 5, 3, 5));
+            bands.lines(lineMap(false, true, 5, 3, 5));
             expect(rawBands(bands)).toEqual([0, 0, 5, 1, 0, 1, 12, 0]);
         });
 
         test('deleted columns take their looks with them and the columns after move up', () => {
             const bands = striped();
-            bands.lines(linesOp(false, false, 1, 2));
+            bands.lines(lineMap(false, false, 1, 2));
             expect(rawBands(bands)).toEqual([0, 0, 1, 1, 0, 3, 2, 0]);
-            bands.lines(linesOp(false, false, 0, GRID_COLUMNS));
+            bands.lines(lineMap(false, false, 0, GRID_COLUMNS));
             expect(rawBands(bands)).toEqual([0, 0]);
         });
     });
@@ -235,10 +235,10 @@ describe('engine/book/bands — Bands', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([[LAST_ROW, 0, LAST_ROW, 0]], () => 7);
             const before = rawBands(bands);
-            const lost = bands.lines(linesOp(true, false, LAST_ROW - 1, 2));
+            const lost = bands.lines(lineMap(true, false, LAST_ROW - 1, 2));
             expect([bands.look(LAST_ROW - 1, 0), bands.look(LAST_ROW, 0)]).toEqual([0, 0]);
-            expect(bands.wouldPush(linesOp(true, true, 0, 2))).toBe(false);
-            bands.lines(linesOp(true, true, LAST_ROW - 1, 2, -1));
+            expect(bands.wouldPush(lineMap(true, true, 0, 2))).toBe(false);
+            bands.lines(lineMap(true, true, LAST_ROW - 1, 2, -1));
             writeBack(bands, lost);
             expect(rawBands(bands)).toEqual(before);
         });
@@ -247,22 +247,22 @@ describe('engine/book/bands — Bands', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([[LAST_ROW - 2, 0, LAST_ROW - 2, 0]], () => 5);
             bands.write([[LAST_ROW - 1, 0, LAST_ROW, 0]], () => 7);
-            bands.lines(linesOp(true, false, LAST_ROW - 1, 2));
+            bands.lines(lineMap(true, false, LAST_ROW - 1, 2));
             expect([bands.look(LAST_ROW - 2, 0), bands.look(LAST_ROW - 1, 0), bands.look(LAST_ROW, 0)]).toEqual([
                 5, 5, 5,
             ]);
-            expect(bands.wouldPush(linesOp(true, true, 0, 2))).toBe(false);
+            expect(bands.wouldPush(lineMap(true, true, 0, 2))).toBe(false);
         });
 
         test('a row delete above the end lets the last row’s look in', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([[LAST_ROW, 0, LAST_ROW, 0]], () => 7);
             const before = rawBands(bands);
-            const lost = bands.lines(linesOp(true, false, 10, 3));
+            const lost = bands.lines(lineMap(true, false, 10, 3));
             expect([LAST_ROW - 4, LAST_ROW - 3, LAST_ROW].map((r) => bands.look(r, 0))).toEqual([0, 7, 7]);
-            expect(bands.wouldPush(linesOp(true, true, 0, 3))).toBe(false);
-            expect(bands.wouldPush(linesOp(true, true, 0, 4))).toBe(true);
-            bands.lines(linesOp(true, true, 10, 3, -1));
+            expect(bands.wouldPush(lineMap(true, true, 0, 3))).toBe(false);
+            expect(bands.wouldPush(lineMap(true, true, 0, 4))).toBe(true);
+            bands.lines(lineMap(true, true, 10, 3, -1));
             writeBack(bands, lost);
             expect(rawBands(bands)).toEqual(before);
         });
@@ -272,10 +272,10 @@ describe('engine/book/bands — Bands', () => {
             bands.write([column(LAST_COLUMN - 2)], () => 5);
             bands.write([column(LAST_COLUMN)], () => 7);
             const before = rawBands(bands);
-            const lost = bands.lines(linesOp(false, false, LAST_COLUMN - 1, 2));
+            const lost = bands.lines(lineMap(false, false, LAST_COLUMN - 1, 2));
             expect([LAST_COLUMN - 2, LAST_COLUMN - 1, LAST_COLUMN].map((c) => bands.look(0, c))).toEqual([5, 5, 5]);
-            expect(bands.wouldPush(linesOp(false, true, 0, 2))).toBe(false);
-            bands.lines(linesOp(false, true, LAST_COLUMN - 1, 2, -1));
+            expect(bands.wouldPush(lineMap(false, true, 0, 2))).toBe(false);
+            bands.lines(lineMap(false, true, LAST_COLUMN - 1, 2, -1));
             writeBack(bands, lost);
             expect(rawBands(bands)).toEqual(before);
         });
@@ -283,7 +283,7 @@ describe('engine/book/bands — Bands', () => {
         test('a column delete before the end widens the last band', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([column(LAST_COLUMN)], () => 7);
-            bands.lines(linesOp(false, false, 3, 2));
+            bands.lines(lineMap(false, false, 3, 2));
             expect([LAST_COLUMN - 3, LAST_COLUMN - 2, LAST_COLUMN].map((c) => bands.look(9, c))).toEqual([0, 7, 7]);
             expect(rawBands(bands)).toEqual([0, 0, LAST_COLUMN - 2, 1, 0, 7]);
         });
@@ -292,42 +292,42 @@ describe('engine/book/bands — Bands', () => {
     describe('wouldPush', () => {
         test('rows: a run that starts among the pushed rows would be pushed off', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
-            expect(bands.wouldPush(linesOp(true, true, 0, 1))).toBe(false);
-            expect(bands.wouldPush(linesOp(true, true, 0, GRID_ROWS))).toBe(false);
+            expect(bands.wouldPush(lineMap(true, true, 0, 1))).toBe(false);
+            expect(bands.wouldPush(lineMap(true, true, 0, GRID_ROWS))).toBe(false);
             bands.write([[LAST_ROW - 4, 3, LAST_ROW - 4, 3]], () => 1);
             // The plain run under the cell starts at LAST_ROW - 3.
-            expect(bands.wouldPush(linesOp(true, true, 0, 3))).toBe(false);
-            expect(bands.wouldPush(linesOp(true, true, 0, 4))).toBe(true);
-            expect(bands.wouldPush(linesOp(true, true, 0, 5))).toBe(true);
+            expect(bands.wouldPush(lineMap(true, true, 0, 3))).toBe(false);
+            expect(bands.wouldPush(lineMap(true, true, 0, 4))).toBe(true);
+            expect(bands.wouldPush(lineMap(true, true, 0, 5))).toBe(true);
         });
 
         test('rows: an open run may lose its tail', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([[10, 3, LAST_ROW, 3]], () => 1);
-            expect(bands.wouldPush(linesOp(true, true, 0, 1))).toBe(false);
-            expect(bands.wouldPush(linesOp(true, true, 0, GRID_ROWS - 11))).toBe(false);
-            expect(bands.wouldPush(linesOp(true, true, 0, GRID_ROWS - 10))).toBe(true);
+            expect(bands.wouldPush(lineMap(true, true, 0, 1))).toBe(false);
+            expect(bands.wouldPush(lineMap(true, true, 0, GRID_ROWS - 11))).toBe(false);
+            expect(bands.wouldPush(lineMap(true, true, 0, GRID_ROWS - 10))).toBe(true);
             const whole = new Bands([], [], { runs: 0, bands: 0 });
             whole.write([column(3)], () => 1);
-            expect(whole.wouldPush(linesOp(true, true, 0, GRID_ROWS - 1))).toBe(false);
-            expect(whole.wouldPush(linesOp(true, true, 0, GRID_ROWS))).toBe(true);
+            expect(whole.wouldPush(lineMap(true, true, 0, GRID_ROWS - 1))).toBe(false);
+            expect(whole.wouldPush(lineMap(true, true, 0, GRID_ROWS))).toBe(true);
         });
 
         test('columns: a band that starts among the pushed columns would be pushed off', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
-            expect(bands.wouldPush(linesOp(false, true, 0, 1))).toBe(false);
-            expect(bands.wouldPush(linesOp(false, true, 0, GRID_COLUMNS))).toBe(false);
+            expect(bands.wouldPush(lineMap(false, true, 0, 1))).toBe(false);
+            expect(bands.wouldPush(lineMap(false, true, 0, GRID_COLUMNS))).toBe(false);
             bands.write([column(LAST_COLUMN - 4)], () => 1);
-            expect(bands.wouldPush(linesOp(false, true, 0, 3))).toBe(false);
-            expect(bands.wouldPush(linesOp(false, true, 0, 4))).toBe(true);
+            expect(bands.wouldPush(lineMap(false, true, 0, 3))).toBe(false);
+            expect(bands.wouldPush(lineMap(false, true, 0, 4))).toBe(true);
             const open = new Bands([], [], { runs: 0, bands: 0 });
             open.write([[0, 10, LAST_ROW, LAST_COLUMN]], () => 1);
-            expect(open.wouldPush(linesOp(false, true, 0, GRID_COLUMNS - 11))).toBe(false);
-            expect(open.wouldPush(linesOp(false, true, 0, GRID_COLUMNS - 10))).toBe(true);
+            expect(open.wouldPush(lineMap(false, true, 0, GRID_COLUMNS - 11))).toBe(false);
+            expect(open.wouldPush(lineMap(false, true, 0, GRID_COLUMNS - 10))).toBe(true);
             const whole = new Bands([], [], { runs: 0, bands: 0 });
             whole.write([WHOLE], () => 1);
-            expect(whole.wouldPush(linesOp(false, true, 0, GRID_COLUMNS - 1))).toBe(false);
-            expect(whole.wouldPush(linesOp(false, true, 0, GRID_COLUMNS))).toBe(true);
+            expect(whole.wouldPush(lineMap(false, true, 0, GRID_COLUMNS - 1))).toBe(false);
+            expect(whole.wouldPush(lineMap(false, true, 0, GRID_COLUMNS))).toBe(true);
         });
     });
 
@@ -399,15 +399,15 @@ describe('engine/book/bands — Bands', () => {
             for (let c = 0; c < 26; c += 1) bands.write([[0, c, 999, c]], () => c + 1);
             bands.write([row(5)], (look) => look + 100);
             for (let r = 10; r < 210; r += 2) bands.write([row(r)], (look) => (look % 100) + 200);
-            bands.lines(linesOp(true, true, 1, 1, 0));
+            bands.lines(lineMap(true, true, 1, 1, 0));
             bands.write([[7, 3, 7, 3]], () => 9);
             for (let r = 300; r < 2300; r += 2) bands.write([row(r)], (look) => (look % 100) + 200);
             expect(bands.weight()).toEqual({ runs: 59_482, bands: 27 });
-            bands.lines(linesOp(true, true, 1, 1, 0));
-            bands.lines(linesOp(true, true, 400, 3, 400));
+            bands.lines(lineMap(true, true, 1, 1, 0));
+            bands.lines(lineMap(true, true, 400, 3, 400));
             expect(bands.weight()).toEqual({ runs: 59_482, bands: 27 });
             // A plain row inside a styled run cuts it in two; the 27th band is plain there.
-            bands.lines(linesOp(true, true, 250, 1, -1));
+            bands.lines(lineMap(true, true, 250, 1, -1));
             expect(bands.weight()).toEqual({ runs: 59_482 + 2 * 26, bands: 27 });
         });
 

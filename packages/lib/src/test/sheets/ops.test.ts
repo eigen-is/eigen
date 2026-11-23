@@ -56,9 +56,9 @@ const ADDED: SheetContent = {
 const OF_KIND: { [K in Exclude<Op['kind'], 'record'>]: Op } = {
     input: { kind: 'input', sheet: 's1', cells: [[0, 0, { v: 'photo.png' }]] },
     format: { kind: 'format', sheet: 's1', ranges: [[0, 0, 0, 0]], set: { bl: 1 } },
-    lines: { kind: 'lines', sheet: 's1', rows: true, insert: true, index: 5, count: 2, like: 4 },
+    lines: { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[5, 6]], like: 'before' },
     move: { kind: 'move', sheet: 's1', from: [0, 0, 3, 3], toSheet: 's2', toRow: 10, toColumn: 0 },
-    sheet: { kind: 'sheet', delete: 's2' },
+    sheet: { kind: 'sheet', delete: ['s2'] },
 };
 
 describe('opReferences', () => {
@@ -78,11 +78,17 @@ describe('opReferences', () => {
     });
 
     test('a sheet add names every image of its content and every comment, and nothing else', () => {
-        expect(opReferences({ kind: 'sheet', add: ADDED })).toEqual({
+        expect(opReferences({ kind: 'sheet', add: [ADDED] })).toEqual({
             media: ['photo.png', 'chart.png'],
             comments: ['card-a', 'card-b'],
         });
-        expect(opReferences({ kind: 'sheet', add: { ...ADDED, records: {} } })).toEqual(NONE);
+        expect(opReferences({ kind: 'sheet', add: [{ ...ADDED, records: {} }] })).toEqual(NONE);
+        // Every sheet of the list is named, in list order.
+        const second = { ...ADDED, id: 's9', records: { comment: { 'card-c': { row: 0, column: 0 } } } };
+        expect(opReferences({ kind: 'sheet', add: [ADDED, second] })).toEqual({
+            media: ['photo.png', 'chart.png'],
+            comments: ['card-a', 'card-b', 'card-c'],
+        });
     });
 
     test('of the makes of every record type, only an image names its media and only a comment its id', () => {
@@ -125,7 +131,7 @@ describe('isStructural', () => {
             ['sheet', true],
             ['record', false],
         ]);
-        expect(isStructural({ kind: 'sheet', add: ADDED })).toBe(true);
+        expect(isStructural({ kind: 'sheet', add: [ADDED] })).toBe(true);
     });
 });
 

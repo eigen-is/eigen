@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTIONS } from '../../functions/library';
+import type { LineEdit } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { SETTLED } from '../../store/column';
 import type { Literal, SheetSource } from '../../store/workbook';
 import { ChangeKind, Workbook } from '../../store/workbook';
+import { sheetEdit } from '../../text';
+import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
 
 // The law of a capped pass: a pass goes on below the row each column says no row above is pending, so whatever
@@ -132,8 +135,13 @@ function runLaw(seed: number, steps: number) {
             engine.clear(id, row, c);
             what = 'a clear';
         } else if (drawn === 3) {
-            const edit = { insert: pick(2) === 0, index: pick(ROWS), count: 1 + pick(3), sheet: id, rows: pick(4) > 0 };
-            recalc.edit({ kind: ChangeKind.Lines, edit });
+            const edit: LineEdit = {
+                insert: pick(2) === 0,
+                spans: oneSpan(pick(ROWS), 1 + pick(3)),
+                sheet: id,
+                rows: pick(4) > 0,
+            };
+            recalc.edit({ kind: ChangeKind.Lines, edit: sheetEdit(edit) });
             engine.editLines(edit);
             what = `a line edit ${JSON.stringify(edit)}`;
         } else if (drawn === 4) {

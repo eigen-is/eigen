@@ -121,7 +121,7 @@ class Reader {
             } else if (op.kind === 'value') {
                 engine.setValue(op.sheet, op.row, op.column, op.value);
             } else {
-                engine.editLines({ sheet: op.sheet, rows: true, index: op.row, count: 1, insert: op.insert });
+                engine.editLines({ sheet: op.sheet, rows: true, spans: [[op.row, op.row]], insert: op.insert });
             }
         }
     }

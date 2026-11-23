@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { sheetFinder } from '../../text';
+import { oneSpan } from '../edit/support';
 import { keyOf } from '../text/support';
 
 // The truth law of who reads a sheet: an engine that went through random writes and edits holds, whenever its
@@ -151,8 +152,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                     sheet: tab.id,
                     rows: pick(2) === 0,
                     insert: pick(2) === 0,
-                    index: pick(4),
-                    count: 1,
+                    spans: oneSpan(pick(4), 1),
                 });
                 bump('line edits');
             } else if (what < 16) {

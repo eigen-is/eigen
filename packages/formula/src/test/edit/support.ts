@@ -1,8 +1,8 @@
 // What the tests of the edit transforms share, such as three sheets, a formula typed at a cell and read back at one,
 // edits named as a person names them, the places a reference may stand in, and a seeded generator.
 
-import type { FormulaNode, LineEdit } from '../../text';
-import { GRID_COLUMNS, GRID_ROWS, mapIndex, parseA1, parseStored, printA1, printStored, sheetFinder } from '../../text';
+import type { FormulaNode, SheetEdit } from '../../text';
+import { mapIndex, parseA1, parseStored, printA1, printStored, sheetEdit, sheetFinder } from '../../text';
 import { at } from '../text/support';
 
 export const SHEETS = [
@@ -47,41 +47,41 @@ export const CONTEXTS: ((a: string, b: string, c: string) => string)[] = [
 ];
 
 // Rows and columns are counted from 1 here, as a person names them: "insert 2 rows at 5".
-export const insertRows = (at1: number, count = 1, sheet = 's1'): LineEdit => ({
-    insert: true,
-    index: at1 - 1,
-    count,
-    sheet,
-    rows: true,
-});
+export const insertRows = (at1: number, count = 1, sheet = 's1'): SheetEdit =>
+    sheetEdit({
+        insert: true,
+        spans: [[at1 - 1, at1 + count - 2]],
+        sheet,
+        rows: true,
+    });
 
-export const deleteRows = (from1: number, to1 = from1, sheet = 's1'): LineEdit => ({
-    insert: false,
-    index: from1 - 1,
-    count: to1 - from1 + 1,
-    sheet,
-    rows: true,
-});
+export const deleteRows = (from1: number, to1 = from1, sheet = 's1'): SheetEdit =>
+    sheetEdit({
+        insert: false,
+        spans: [[from1 - 1, to1 - 1]],
+        sheet,
+        rows: true,
+    });
 
-export const insertColumns = (label: string, count = 1, sheet = 's1'): LineEdit => ({
-    insert: true,
-    index: at(`${label}1`)[1],
-    count,
-    sheet,
-    rows: false,
-});
+export const insertColumns = (label: string, count = 1, sheet = 's1'): SheetEdit =>
+    sheetEdit({
+        insert: true,
+        spans: [[at(`${label}1`)[1], at(`${label}1`)[1] + count - 1]],
+        sheet,
+        rows: false,
+    });
 
-export const deleteColumns = (from: string, to = from, sheet = 's1'): LineEdit => ({
-    insert: false,
-    index: at(`${from}1`)[1],
-    count: at(`${to}1`)[1] - at(`${from}1`)[1] + 1,
-    sheet,
-    rows: false,
-});
+export const deleteColumns = (from: string, to = from, sheet = 's1'): SheetEdit =>
+    sheetEdit({
+        insert: false,
+        spans: [[at(`${from}1`)[1], at(`${to}1`)[1]]],
+        sheet,
+        rows: false,
+    });
 
 // Where a line of the edited axis is after the edit, or GONE.
-export function lineAfter({ insert, index, count, rows }: LineEdit, line: number): number {
-    return mapIndex({ insert, index, count, lines: rows ? GRID_ROWS : GRID_COLUMNS }, line);
+export function lineAfter(edit: SheetEdit, line: number): number {
+    return mapIndex(edit.axis, line);
 }
 
 export function random(seed: number): (below: number) => number {
@@ -156,3 +156,6 @@ export function shapes(pick: (below: number) => number): () => string {
     };
     return () => `=${expression(2)}`;
 }
+
+// One span of `count` lines from `index` on, as a line edit lists its spans.
+export const oneSpan = (index: number, count: number): [[number, number]] => [[index, index + count - 1]];

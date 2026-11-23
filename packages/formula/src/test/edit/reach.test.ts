@@ -25,6 +25,8 @@ function unwalked(tree: FormulaNode): FormulaNode {
     });
 }
 
+const same = (next: FormulaNode) => next;
+
 // 400 references two columns over, each to a row further up, so each is cut off at the grid's top at another host.
 const upward = `=${Array.from({ length: REFERENCES }, (_, i) => `R[${-2 * (i + 1)}]C[2]`).join('+')}`;
 const move = (column: number, toColumn: number, fromSheet = 's1', toSheet = 's1'): Move => ({
@@ -42,11 +44,19 @@ describe('a line edit costs the classes it changes', () => {
     test('references that leave the grid at its top cut no class where the edit is below them all', () => {
         const { tree, refs } = shapeOf(upward);
         for (const edit of [insertRows(3001), deleteRows(3001, 3003)]) {
-            expect(hostClasses(unwalked(tree), refs, edit, 's1', 0, 2999)).toEqual([
+            // One class, found in one transform: `shaped` is asked once per transform.
+            let transforms = 0;
+            const counted = (next: FormulaNode) => {
+                transforms += 1;
+                return next;
+            };
+            expect(hostClasses(unwalked(tree), refs, edit, 's1', 0, 2999, counted)).toHaveLength(1);
+            expect(transforms).toBe(1);
+            expect(hostClasses(unwalked(tree), refs, edit, 's1', 0, 2999, same)).toEqual([
                 {
                     start: 0,
                     end: 2999,
-                    tree: expect.anything(),
+                    shape: expect.anything(),
                     lossy: false,
                     recompute: false,
                     resized: false,
@@ -58,8 +68,8 @@ describe('a line edit costs the classes it changes', () => {
 
     test('they cut none either where an edit between them shifts the hosts below it', () => {
         const { tree, refs } = shapeOf('=R[-8]C+R[-5]C[1]');
-        const classes = hostClasses(tree, refs, insertRows(21), 's1', 0, 99);
-        expect(classes.map(({ start, end, tree: next }) => [start, end, printStored(next)])).toEqual([
+        const classes = hostClasses(tree, refs, insertRows(21), 's1', 0, 99, printStored);
+        expect(classes.map(({ start, end, shape }) => [start, end, shape])).toEqual([
             [0, 19, '=R[-8]C+R[-5]C[1]'],
             [20, 24, '=R[-9]C+R[-6]C[1]'],
             [25, 27, '=R[-9]C+R[-5]C[1]'],
@@ -69,8 +79,8 @@ describe('a line edit costs the classes it changes', () => {
 
     test('a range that comes onto the grid with an end at the edit starts a class there', () => {
         const { tree, refs } = shapeOf('=SUM(R[-5]C:R30C)');
-        const classes = hostClasses(tree, refs, insertRows(30), 's1', 0, 20);
-        expect(classes.map(({ start, end, tree: next }) => [start, end, printStored(next)])).toEqual([
+        const classes = hostClasses(tree, refs, insertRows(30), 's1', 0, 20, printStored);
+        expect(classes.map(({ start, end, shape }) => [start, end, shape])).toEqual([
             [0, 4, '=SUM(R[-5]C:R30C)'],
             [5, 20, '=SUM(R[-5]C:R31C)'],
         ]);
@@ -78,9 +88,9 @@ describe('a line edit costs the classes it changes', () => {
 
     test('a formula with no reference is not walked, and one the edit reaches is', () => {
         const { tree, refs } = shapeOf(`=1${'+1'.repeat(50)}+R9C1`);
-        expect(hostClasses(unwalked(tree), refs, insertRows(20), 's1', 0, 5)).toHaveLength(1);
-        expect(() => hostClasses(unwalked(tree), refs, insertRows(5), 's1', 0, 5)).toThrow('the tree was walked');
-        expect(printStored(hostClasses(tree, refs, insertRows(5), 's1', 0, 5)[0].tree)).toBe(
+        expect(hostClasses(unwalked(tree), refs, insertRows(20), 's1', 0, 5, same)).toHaveLength(1);
+        expect(() => hostClasses(unwalked(tree), refs, insertRows(5), 's1', 0, 5, same)).toThrow('the tree was walked');
+        expect(hostClasses(tree, refs, insertRows(5), 's1', 0, 5, printStored)[0].shape).toBe(
             `=1${'+1'.repeat(50)}+R10C1`,
         );
     });

@@ -23,8 +23,8 @@ import { LookTable } from './look-table';
 import { BookRecords } from './records';
 import { ColumnSweep } from './rect-index';
 
-// The parts of one sheet; its cells are the engine's, its fields and records the record store's. Each part takes an
-// op itself, `lines(op)`, `wouldPush(op)` and `move(op, source)`, the last called on the part a block lands on.
+// The parts of one sheet; its cells are the engine's, its fields and records the record store's. Each part takes a
+// line op as the op's one map and a move itself, called on the part a block lands on.
 export type BookSheet = {
     readonly bands: Bands;
     readonly rows: LineRuns;
@@ -286,6 +286,11 @@ export class Workbook {
     }
 }
 
+// A cell with a value, a formula or a rich text is the engine's; one with only a link or a mark is not.
+export function reachesEngine({ v, f, s }: CellContent): boolean {
+    return v !== undefined || f !== undefined || s !== undefined;
+}
+
 // The slots the engine gives a sheet's cells: they come in column order, so a column's last cell says its length.
 function slotsOf({ cells }: SheetContent): number {
     let slots = 0;
@@ -322,9 +327,4 @@ function sourceOf({ id, fields, cells }: SheetContent): SheetSource {
             }
         },
     };
-}
-
-// A cell with a value, a formula or a rich text is the engine's; one with only a link or a mark is not.
-export function reachesEngine({ v, f, s }: CellContent): boolean {
-    return v !== undefined || f !== undefined || s !== undefined;
 }

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { Edit } from '../../text';
-import { GONE, mapIndex, mapSpan } from '../../text';
+import { editOf, GONE, mapIndex, mapSpan } from '../../text';
 
 const ROWS = 1048576;
 const COLUMNS = 16384;
 
-const insert = (index: number, count: number, lines = 10): Edit => ({ insert: true, index, count, lines });
-const remove = (index: number, count: number, lines = 10): Edit => ({ insert: false, index, count, lines });
+const insert = (index: number, count: number, lines = 10): Edit => editOf(true, [[index, index + count - 1]], lines);
+const remove = (index: number, count: number, lines = 10): Edit => editOf(false, [[index, index + count - 1]], lines);
 
 type After = [number, number] | null;
 
@@ -19,8 +19,8 @@ function spanAfter(edit: Edit, start: number, end: number): After {
 // pushed past the last one cut off, or the deleted lines spliced out.
 function linesAfter(edit: Edit): (number | null)[] {
     const lines: (number | null)[] = Array.from({ length: edit.lines }, (_, i) => i);
-    if (!edit.insert) lines.splice(edit.index, edit.count);
-    else lines.splice(edit.index, 0, ...new Array<null>(edit.count).fill(null));
+    if (!edit.insert) lines.splice(edit.at[0], edit.before[1]);
+    else lines.splice(edit.at[0], 0, ...new Array<null>(edit.before[1]).fill(null));
     return lines.slice(0, edit.lines);
 }
 
@@ -30,7 +30,7 @@ function slowIndex(edit: Edit, i: number): number {
 
 // A new line joins the span when the lines on both sides of it belong to it.
 function slowSpan(edit: Edit, start: number, end: number): After {
-    const between = edit.insert && start < edit.index && edit.index <= end;
+    const between = edit.insert && start < edit.at[0] && edit.at[0] <= end;
     const places = linesAfter(edit).flatMap((line, place) =>
         (line === null ? between : line >= start && line <= end) ? [place] : [],
     );

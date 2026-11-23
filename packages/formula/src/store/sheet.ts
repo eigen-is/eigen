@@ -1,13 +1,13 @@
 // One sheet of the store: its id, its name, its place among the sheets, its columns and what it counts over them:
-// their rows, their formulas still to compute and their cells on a loop. No column exists past the last one
-// written, and every one before it that holds nothing is one shared empty column, so a sheet costs its cells and a
-// pointer per column before the last. Line edits and moves move the cells only: what a formula's text becomes is the
-// transform's work. The place is the workbook's to write, and the rows left out the host's to say: no edit moves one.
+// their rows, their formulas still to compute and their cells on a loop. No column exists past the last one ever
+// written or past the grid, and every one that holds nothing is one shared empty column, so a sheet costs its cells
+// and a pointer per column before the last. Line edits and moves move the cells only: what a formula's text becomes
+// is the transform's work. The place is the workbook's to write, and the rows left out the host's to say.
 
-import { firstPushed } from '../edit/map';
+import type { Edit } from '../edit/map';
+import { firstPushed, spanEnd } from '../edit/map';
 import type { Move } from '../edit/move';
-import type { LineEdit } from '../edit/transform';
-import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
+import type { SheetEdit } from '../edit/transform';
 import { Column } from './column';
 
 // Frozen, so a write into it throws: a column is made by `reach` before a write. Its planes hold no row.
@@ -92,46 +92,55 @@ export class Sheet {
 
     // Whether an insert would push a cell that holds a value or a formula past the last line of the grid. The
     // two inserts take only one that would not.
-    public pushesOff({ rows, index, count }: LineEdit): boolean {
-        const first = firstPushed(index, count, rows ? GRID_ROWS : GRID_COLUMNS);
+    public pushesOff({ rows, axis }: SheetEdit): boolean {
+        const first = firstPushed(axis);
         for (let c = rows ? 0 : first; c < this.held.length; c += 1) {
             if (this.held[c].length > (rows ? first : 0)) return true;
         }
         return false;
     }
 
-    // Both line edits on rows visit every column, so they count the rows afresh.
-    public insertRows(index: number, count: number): void {
+    // A line edit on rows visits every column, so it counts the rows afresh.
+    public editRows(edit: Edit): void {
         this.total = 0;
         for (const column of this.held) {
-            column.insertRows(index, count);
-            this.total += column.length;
-        }
-    }
-
-    public deleteRows(index: number, count: number): void {
-        this.total = 0;
-        for (const column of this.held) {
-            column.deleteRows(index, count);
+            if (edit.insert) column.insertRows(edit);
+            else column.deleteRows(edit);
             this.total += column.length;
         }
     }
 
     // Adds no row: the columns pushed past the last one hold nothing, as `pushesOff` refuses the insert otherwise,
-    // and with none left to push along, the new ones are columns that were never written.
-    public insertColumns(index: number, count: number): void {
-        if (index >= this.held.length) return;
-        const kept = Math.min(this.held.length, firstPushed(index, count, GRID_COLUMNS));
-        this.held.length = kept;
-        if (kept > index) this.held.splice(index, 0, ...Array.from({ length: count }, () => EMPTY));
+    // so they are dropped, and the new ones are columns that were never written.
+    public insertColumns(edit: Edit): void {
+        const { at, before } = edit;
+        const held = this.held.slice(0, firstPushed(edit));
+        this.held.length = 0;
+        for (let span = 0, from = 0; from < held.length; span += 1) {
+            const to = span < at.length ? Math.min(at[span], held.length) : held.length;
+            for (let c = from; c < to; c += 1) this.held.push(held[c]);
+            if (to === held.length) break;
+            for (let n = before[span + 1] - before[span]; n > 0; n -= 1) this.held.push(EMPTY);
+            from = to;
+        }
     }
 
-    public deleteColumns(index: number, count: number): void {
-        for (const column of this.held.splice(index, count)) {
+    public deleteColumns(edit: Edit): void {
+        const { at } = edit;
+        let kept = 0;
+        for (let c = 0, span = 0; c < this.held.length; c += 1) {
+            while (span < at.length && c >= spanEnd(edit, span)) span += 1;
+            const column = this.held[c];
+            if (span === at.length || c < at[span]) {
+                this.held[kept] = column;
+                kept += 1;
+                continue;
+            }
             this.total -= column.length;
             this.pending -= column.pending;
             this.loops -= column.loops;
         }
+        this.held.length = kept;
     }
 
     // Takes a move's block from `source`, which may be this sheet, over whatever it lands on.

@@ -4,6 +4,7 @@ import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@work
 import type { Op, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { isSheetContent, readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
+import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
 import { Workbook } from '../../../engine/book/workbook';
 import { batchOf, randomBookContent, randomLinesOp, randomMoveOp, randomOp, randomRecordOp } from './batches';
@@ -104,7 +105,7 @@ describe('engine/book — the model and the batches the appliers are held to', (
                 op.kind === 'move' && op.sheet === op.toSheet && op.toRow === op.from[0] && op.toColumn === op.from[1];
             if (still) continue;
             const expected = modelAfter(model, { now: 1, seed: 1, ops: [op] });
-            const plan = op.kind === 'move' ? store.planMove(op) : store.planLines(op);
+            const plan = op.kind === 'move' ? store.planMove(op) : store.planLines(new LineMap(op));
             if (typeof plan === 'string') {
                 const refused = plan;
                 expect(expected).toBe(refused);
@@ -116,7 +117,7 @@ describe('engine/book — the model and the batches the appliers are held to', (
                 expect(expected).toBe('grid-end');
                 continue;
             }
-            expect(op.kind === 'lines' && op.insert && store.wouldPush(op)).toBe(false);
+            expect(op.kind === 'lines' && op.insert && store.wouldPush(new LineMap(op))).toBe(false);
             plan.commit();
             for (const sheet of contentOfModel(expected).sheets) {
                 expect({ fields: store.fields(sheet.id), records: store.content(sheet.id) }).toEqual({
@@ -134,7 +135,7 @@ describe('engine/book — the model and the batches the appliers are held to', (
 describe('engine/book — the model, rule by rule', () => {
     test('a sheet added with a name in use takes a suffix within the 31 characters a name may have', () => {
         const long = 'x'.repeat(31);
-        const add = (id: string, order: string): Op => ({ kind: 'sheet', add: sheetOf(id, { name: long, order }) });
+        const add = (id: string, order: string): Op => ({ kind: 'sheet', add: [sheetOf(id, { name: long, order })] });
         const sheets = sheetsAfter([sheetOf('a', { name: long })], add('b', 'a1'), add('c', 'a2'));
         expect(sheets.map((sheet) => sheet.fields.name)).toEqual([
             long,
@@ -178,7 +179,7 @@ describe('engine/book — the model, rule by rule', () => {
         const own: SheetContent['cells'] = [...typed, [4, 0, { f: "='later'!R1C1" }]];
         const added = sheetOf('c', { name: 'Later', order: 'a3' }, { cells: own });
         const waiting = sheetOf('a', {}, { cells: [[0, 0, { f: "='Later'!R1C1" }]] });
-        const sheets = sheetsAfter([waiting, ...held], { kind: 'sheet', add: added });
+        const sheets = sheetsAfter([waiting, ...held], { kind: 'sheet', add: [added] });
         expect(sheets.map((sheet) => [sheet.id, sheet.cells])).toEqual([
             ['a', [[0, 0, { f: '=[c]!R1C1' }]]],
             ['b', []],
@@ -206,9 +207,9 @@ describe('engine/book — the model, rule by rule', () => {
 
     test('deleting the last shown sheet is refused, and deleting a hidden one is not', () => {
         const sheets = [sheetOf('a'), sheetOf('b', { hide: 1, order: 'a1' })];
-        expect(after(sheets, { kind: 'sheet', delete: 'a' })).toBe('last-sheet');
-        expect(after([sheetOf('a')], { kind: 'sheet', delete: 'a' })).toBe('last-sheet');
-        expect(sheetsAfter(sheets, { kind: 'sheet', delete: 'b' }).map((sheet) => sheet.id)).toEqual(['a']);
+        expect(after(sheets, { kind: 'sheet', delete: ['a'] })).toBe('last-sheet');
+        expect(after([sheetOf('a')], { kind: 'sheet', delete: ['a'] })).toBe('last-sheet');
+        expect(sheetsAfter(sheets, { kind: 'sheet', delete: ['b'] }).map((sheet) => sheet.id)).toEqual(['a']);
     });
 
     test('an insert before the freeze freezes the new lines too, up to the grid', () => {
@@ -218,8 +219,7 @@ describe('engine/book — the model, rule by rule', () => {
             sheet: 'a',
             rows: true,
             insert: true,
-            index: 0,
-            count: 1000,
+            spans: [[0, 999]],
         });
         expect(rows.fields.frozenRows).toBe(GRID_ROWS);
         const [columns] = sheetsAfter([frozen], {
@@ -227,8 +227,7 @@ describe('engine/book — the model, rule by rule', () => {
             sheet: 'a',
             rows: false,
             insert: true,
-            index: 3,
-            count: 2,
+            spans: [[3, 4]],
         });
         expect(columns.fields.frozenColumns).toBe(GRID_COLUMNS);
         for (const sheet of [rows, columns]) expect(isSheetContent(JSON.parse(JSON.stringify(sheet)))).toBe(true);
@@ -365,8 +364,7 @@ describe('engine/book — the model, rule by rule', () => {
                                     sheet: 'a',
                                     rows,
                                     insert,
-                                    index,
-                                    count,
+                                    spans: [[index, index + count - 1]],
                                 });
                                 const at = axis.indexOf(start);
                                 expect(sheet.records.validation?.v?.ranges ?? null).toEqual(
@@ -408,8 +406,7 @@ describe('engine/book — the model, rule by rule', () => {
             sheet,
             rows: true,
             insert: true,
-            index: 0,
-            count: 1_000_000,
+            spans: [[0, 999_999]],
         });
         expect(after(sheets, insert('a'))).toBe('key-too-long');
         expect(sheetsAfter(sheets, insert('b'))[0].records.chart?.g).toEqual(chart(low));

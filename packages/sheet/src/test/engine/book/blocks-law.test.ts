@@ -15,6 +15,12 @@ import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
 
+// What the blocks of a sheet hold, as the op that writes it back: none on a sheet a batch deleted.
+function blocksOf(book: Workbook, sheet: string, rects: readonly Rect[]): InputOp | undefined {
+    const part = book.sheets.get(sheet);
+    return part && inputOfBlocks(book, sheet, part.extras, rects);
+}
+
 const SEEDS = Number(process.env['BLOCKS_LAW_SEEDS'] ?? 8);
 const STEPS = 20;
 const FROM = Number(process.env['BLOCKS_LAW_FROM'] ?? 0);
@@ -250,7 +256,7 @@ test('engine/book — the law of blocks: inputs over disjoint rectangle sets lan
             // inputOfBlocks against the model, and as the inverse of a clear.
             if (random() < 0.5) {
                 const rects = rectSet(random, row0);
-                const held = inputOfBlocks(book, first.id, rects);
+                const held = blocksOf(book, first.id, rects);
                 const expected = cellsOf(model, first.id, rects);
                 const got = new Map<string, CellContent>();
                 for (const [[t, l, b, r], c] of held?.runs ?? []) {

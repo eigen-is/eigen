@@ -9,6 +9,13 @@ import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 
+// What the blocks of a sheet the book holds hold, as the op that writes it back.
+function blocksOf(book: Workbook, sheet: string, rects: readonly Rect[]): InputOp | undefined {
+    const part = book.sheets.get(sheet);
+    if (!part) throw new Error(`no sheet ${sheet}`);
+    return inputOfBlocks(book, sheet, part.extras, rects);
+}
+
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH = [
     { v: 'bold ', bl: 1 },
@@ -626,7 +633,7 @@ describe('engine/book/apply-input — what blocks hold', () => {
             [0, 0, 20, 1],
             [4, 3, 5, 9],
         ];
-        expect(inputOfBlocks(new Workbook(content()), 'a', blocks)).toEqual(
+        expect(blocksOf(new Workbook(content()), 'a', blocks)).toEqual(
             input({
                 runs: [[[2, 0, 3, 1], { v: 1 }]],
                 cells: [
@@ -638,11 +645,10 @@ describe('engine/book/apply-input — what blocks hold', () => {
         );
     });
 
-    test('is none for blocks that hold nothing, for no block and for a sheet the book does not hold', () => {
+    test('is none for blocks that hold nothing and for no block', () => {
         const book = new Workbook(content());
-        expect(inputOfBlocks(book, 'a', [[0, 4, 50, 9]])).toBeUndefined();
-        expect(inputOfBlocks(book, 'a', [])).toBeUndefined();
-        expect(inputOfBlocks(book, 'nosheet', [[0, 0, 9, 9]])).toBeUndefined();
+        expect(blocksOf(book, 'a', [[0, 4, 50, 9]])).toBeUndefined();
+        expect(blocksOf(book, 'a', [])).toBeUndefined();
     });
 
     test('written onto the blocks once they are empty, gives back what they held', () => {
@@ -653,7 +659,7 @@ describe('engine/book/apply-input — what blocks hold', () => {
             [9, 1, 9, 1],
             [4, 2, 6, 3],
         ];
-        const held = inputOfBlocks(book, 'a', blocks);
+        const held = blocksOf(book, 'a', blocks);
         applyOps(book, [input({ runs: blocks.map((rect) => [rect, null]) })]);
         if (held) applyOps(book, [held]);
         expect(bytes(book)).toBe(before);

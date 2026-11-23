@@ -224,12 +224,12 @@ describe('text/tables: a table reference that reaches the engine was not resolve
             s2: { A1: '=Sheet1!A1+T[a]' },
         });
         engine.recalc(Number.POSITIVE_INFINITY);
-        engine.editLines({ insert: true, index: 0, count: 2, sheet: 's1', rows: true });
-        engine.editLines({ insert: true, index: 0, count: 1, sheet: 's1', rows: false });
+        engine.editLines({ insert: true, spans: [[0, 1]], sheet: 's1', rows: true });
+        engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows: false });
         engine.recalc(Number.POSITIVE_INFINITY);
         expect(engine.formulaOf('s1', 6, 2)).toBe('=SUM(Sales[Amount])+R[-4]C[-1]');
         expect(valueAt(engine, 'D7')).toBe(REF);
-        engine.editLines({ insert: false, index: 2, count: 1, sheet: 's1', rows: true });
+        engine.editLines({ insert: false, spans: [[2, 2]], sheet: 's1', rows: true });
         const block = { fromSheet: 's1', row: 5, column: 2, rows: 1, columns: 3 };
         engine.moveCells({ ...block, toSheet: 's2', toRow: 9, toColumn: 0 });
         engine.renameSheet('s2', 'Other');

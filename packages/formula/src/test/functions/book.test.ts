@@ -431,14 +431,14 @@ describe('a formula that asks the book answers anew when what it asked about cha
     test('a row inserted above what a formula names changes its text and no value', () => {
         const [edited] = both(
             (engine) => {
-                engine.editLines({ sheet: 's1', rows: true, index: 3, insert: true, count: 1 });
+                engine.editLines({ sheet: 's1', rows: true, spans: [[3, 3]], insert: true });
             },
             { s1: cells, s2: { A1: 5 } },
         );
         // B7 moved to B8 and reads A7, whose formula now names A6.
         const engine = engineOf({ s1: cells, s2: { A1: 5 } });
         engine.recalc(Number.POSITIVE_INFINITY);
-        engine.editLines({ sheet: 's1', rows: true, index: 3, insert: true, count: 1 });
+        engine.editLines({ sheet: 's1', rows: true, spans: [[3, 3]], insert: true });
         engine.recalc(Number.POSITIVE_INFINITY);
         expect(valueAt(engine, 'B8')).toBe('=A6*2');
         expect(valueAt(engine, 'B9')).toBe('$A$6');

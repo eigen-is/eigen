@@ -112,7 +112,7 @@ describe('engine/book/still-holding — stillHolding', () => {
         test('an inverse that holds a structural op comes back whole, whatever a peer wrote', () => {
             const written: Op[] = [
                 input([[0, 0, { v: 5 }]]),
-                { kind: 'lines', sheet: 'a', rows: true, insert: false, index: 1, count: 1 },
+                { kind: 'lines', sheet: 'a', rows: true, insert: false, spans: [[1, 1]] },
             ];
             const { book, apply } = edited(written, input([[0, 0, { v: 'peer' }]]));
             expect(stillHolding(book, apply, written)).toEqual(apply);
@@ -120,7 +120,7 @@ describe('engine/book/still-holding — stillHolding', () => {
 
         test('an op on a sheet that is gone leaves the inverse', () => {
             const written: Op[] = [input([[0, 0, { v: 5 }]], 'b'), input([[0, 0, { v: 5 }]])];
-            const { book, apply } = edited(written, { kind: 'sheet', delete: 'b' });
+            const { book, apply } = edited(written, { kind: 'sheet', delete: ['b'] });
             expect(stillHolding(book, apply, written)).toEqual([input([[0, 0, { v: 1 }]])]);
         });
 
@@ -498,6 +498,13 @@ describe('engine/book/still-holding — stillHolding', () => {
                     ],
                     clear: ['size'],
                 },
+            ]);
+            // Lines that hold side by side are one span, whatever other key parts them.
+            const parted = edited(written, rows(4, 5, { size: 44 }), rows(7, 7, { hidden: 1 }));
+            const [held] = stillHolding(parted.book, parted.apply, written);
+            expect('spans' in held && held.spans).toEqual([
+                [2, 3],
+                [6, 9],
             ]);
             // Columns are another axis.
             const columns: FormatOp = {

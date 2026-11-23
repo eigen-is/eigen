@@ -89,15 +89,15 @@ function visits(wide: number): Record<string, number> {
         count('the pass of a typed cell', () => engine.recalc(NO_CAP));
         count('a typed formula', () => engine.setFormula('e', 3, 0, '=R1C1+1'));
         count('the pass of a typed formula', () => engine.recalc(NO_CAP));
-        count('a row insert', () => engine.editLines({ sheet: 'e', insert: true, rows: true, index: 5, count: 1 }));
+        count('a row insert', () => engine.editLines({ sheet: 'e', insert: true, rows: true, spans: [[5, 5]] }));
         count('settled after an edit', () => engine.settled());
         count('the pass of a row insert', () => engine.recalc(NO_CAP));
         count('a second row insert', () => {
-            engine.editLines({ sheet: 'e', insert: true, rows: true, index: 5, count: 1 });
+            engine.editLines({ sheet: 'e', insert: true, rows: true, spans: [[5, 5]] });
         });
-        count('a row delete', () => engine.editLines({ sheet: 'e', insert: false, rows: true, index: 5, count: 2 }));
+        count('a row delete', () => engine.editLines({ sheet: 'e', insert: false, rows: true, spans: [[5, 6]] }));
         count('a column insert', () => {
-            engine.editLines({ sheet: 'e', insert: true, rows: false, index: 6, count: 1 });
+            engine.editLines({ sheet: 'e', insert: true, rows: false, spans: [[6, 6]] });
         });
         count('a move', () => {
             const block = { fromSheet: 'e', row: 0, column: 0, rows: 1, columns: 1 };
@@ -144,7 +144,7 @@ function visits(wide: number): Record<string, number> {
         engine.setFormula('e', 0, 8, '=R[1]C');
         engine.setFormula('e', 1, 8, '=R[-1]C');
         expect(engine.recalc(NO_CAP).loops).toHaveLength(2);
-        engine.editLines({ sheet: 'e', insert: false, rows: false, index: 8, count: 1 });
+        engine.editLines({ sheet: 'e', insert: false, rows: false, spans: [[8, 8]] });
         expect(engine.recalc(NO_CAP).loops).toHaveLength(0);
         count('an empty pass after the column of a loop went', () => engine.recalc(NO_CAP));
     } finally {

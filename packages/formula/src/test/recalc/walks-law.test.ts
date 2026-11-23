@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { Literal, SheetSource } from '../../index';
+import type { LineEdit, Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
-import { GRID_COLUMNS, sheetFinder } from '../../text';
+import { GRID_COLUMNS, GRID_ROWS, sheetFinder } from '../../text';
 import { keyOf } from '../text/support';
 
 // The truth law of what the recalc keeps between edits: the blocks of formulas of each sheet, which a rebuild finds
@@ -239,7 +239,8 @@ function run(seed: number, steps: number, counts: Counts): void {
     const lineEdit = (tab: Tab): Done => {
         const onRows = pick(2) === 0;
         const index = onRows ? pick(ROWS + 2) : column();
-        const edit = { sheet: tab.id, rows: onRows, index, count: 1 + pick(2) };
+        const last = Math.min(index + pick(2), (onRows ? GRID_ROWS : GRID_COLUMNS) - 1);
+        const edit: Omit<LineEdit, 'insert'> = { sheet: tab.id, rows: onRows, spans: [[index, last]] };
         const insert = pick(2) === 0;
         engine.editLines({ ...edit, insert });
         const what = `${insert ? 'an insert' : 'a delete'} of ${onRows ? 'rows' : 'columns'}`;

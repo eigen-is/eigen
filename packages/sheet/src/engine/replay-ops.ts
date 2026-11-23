@@ -176,7 +176,7 @@ function seedsOf(
     for (const { op } of moved) {
         const { id, type } = op;
         const edit = editOf(op);
-        const at = edit.index;
+        const [at] = edit.at;
         // A later op moves the lines an earlier one opened or closed, as it moves the cells on them.
         for (const [i, seed] of lines.entries()) {
             if (seed.id !== id || seed.type !== type) continue;

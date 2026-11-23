@@ -249,7 +249,7 @@ describe('the rows left out are part of what a value depends on, so a change uns
         engine.setFormula('s', 0, 2, '=SUBTOTAL(109,R1C1:R9C1)');
         engine.recalc(NO_CAP);
         expect(engine.valueOf('s', 0, 2)).toBe(29);
-        engine.editLines({ sheet: 's', rows: true, insert: true, index: 0, count: 1 });
+        engine.editLines({ sheet: 's', rows: true, insert: true, spans: [[0, 0]] });
         // The 2 sits on row 3 now, and the engine still leaves out row 2, where the 1 is.
         engine.setRowsOut('s', [2, 2], []);
         expect(engine.settled()).toBe(false);
@@ -264,23 +264,23 @@ describe('the rows left out are part of what a value depends on, so a change uns
         engine.setFormula('s', 1, 2, '=SUBTOTAL(109,R1C1:R9C1)');
         engine.recalc(NO_CAP);
         expect([engine.valueOf('s', 0, 2), engine.valueOf('s', 1, 2)]).toEqual([29, 29]);
-        engine.editLines({ sheet: 's', rows: true, insert: true, index: 1, count: 1 });
+        engine.editLines({ sheet: 's', rows: true, insert: true, spans: [[1, 1]] });
         engine.setRowsOut('s', [1, 1], []);
         expect(engine.settled()).toBe(false);
         engine.recalc(NO_CAP);
         expect([engine.valueOf('s', 0, 2), engine.valueOf('s', 2, 2)]).toEqual([31, 31]);
-        engine.editLines({ sheet: 's', rows: true, insert: false, index: 0, count: 1 });
+        engine.editLines({ sheet: 's', rows: true, insert: false, spans: [[0, 0]] });
         engine.recalc(NO_CAP);
         expect(engine.valueOf('s', 1, 2)).toBe(28);
     });
 
     test('a line edit of columns, and one of the rows of a sheet that leaves none out, flag nothing for the rows', () => {
         const { engine, flagged } = opened(withRows(source('s', S), [1, 1], []));
-        engine.editLines({ sheet: 's', rows: false, insert: true, index: 8, count: 1 });
-        engine.editLines({ sheet: 't', rows: true, insert: true, index: 20, count: 1 });
+        engine.editLines({ sheet: 's', rows: false, insert: true, spans: [[8, 8]] });
+        engine.editLines({ sheet: 't', rows: true, insert: true, spans: [[20, 20]] });
         // An edit drops the records, so what works a range out is flagged, as after any edit.
         expect(flagged()).toEqual(['s!6', 's!7', 't!4']);
-        engine.editLines({ sheet: 's', rows: true, insert: true, index: 20, count: 1 });
+        engine.editLines({ sheet: 's', rows: true, insert: true, spans: [[20, 20]] });
         expect(flagged()).toEqual(['s!1', 's!3', 's!5', 's!6', 's!7', 's!9', 't!1', 't!4']);
     });
 

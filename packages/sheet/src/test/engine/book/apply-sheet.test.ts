@@ -106,7 +106,7 @@ function fullSheet(id: string, fields: Partial<SheetFields> = {}): SheetContent 
 }
 
 function addOf(content: SheetContent): SheetOp {
-    return { kind: 'sheet', add: content };
+    return { kind: 'sheet', add: [content] };
 }
 
 // LAW 2 on one batch: the inverse passes the validators and restores the bytes, and its inverse gives the bytes after.
@@ -140,7 +140,7 @@ describe('engine/book/apply-sheet — an add', () => {
         const full = fullSheet('b', { order: 'a1', name: 'Added' });
         const added: SheetContent = { ...full, cells: [...full.cells, [0, 2, { f: TAB_PLACE }]] };
         const book = new Workbook(base);
-        expect(applyOps(book, [addOf(added)])).toEqual([{ kind: 'sheet', delete: 'b' }]);
+        expect(applyOps(book, [addOf(added)])).toEqual([{ kind: 'sheet', delete: ['b'] }]);
         const loaded = new Workbook({ ...base, sheets: [...base.sheets, added] });
         expect(bytes(book)).toBe(bytes(loaded));
         expect(engineTabs(book)).toEqual(['a', 'b', 'z']);
@@ -182,10 +182,10 @@ describe('engine/book/apply-sheet — an add', () => {
         // A delete takes the sheet's ids out of the book, so the add that undoes it lands, in its batch or after.
         const listed = book.content().sheets[1];
         expectLaw2(base, [
-            { kind: 'sheet', delete: 'b' },
+            { kind: 'sheet', delete: ['b'] },
             addOf({ ...listed, fields: { ...listed.fields, name: 'B' } }),
         ]);
-        const inverse = applyOps(book, [{ kind: 'sheet', delete: 'b' }]);
+        const inverse = applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
         applyOps(book, inverse);
         expect(bytes(book)).toBe(before);
     });
@@ -226,7 +226,7 @@ describe('engine/book/apply-sheet — an add', () => {
         bytes(book);
         expect(book.engine.valueOf('a', 0, 0)).toBe(42);
         const lost: InputOp = { kind: 'input', sheet: 'a', cells: [[0, 0, { f: typed, link: LINK }]] };
-        expect(inverse).toEqual([{ kind: 'sheet', delete: 'b' }, lost]);
+        expect(inverse).toEqual([{ kind: 'sheet', delete: ['b'] }, lost]);
         expectModel(base, book, [addOf(added)]);
         expectLaw2(base, [addOf(added)]);
     });
@@ -251,28 +251,28 @@ describe('engine/book/apply-sheet — a delete', () => {
     test('a sheet the book does not hold is skipped alone', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         const before = bytes(book);
-        expect(applyOps(book, [{ kind: 'sheet', delete: 'gone' }])).toEqual([]);
+        expect(applyOps(book, [{ kind: 'sheet', delete: ['gone'] }])).toEqual([]);
         expect(bytes(book)).toBe(before);
     });
 
     test('deleting the last shown sheet is refused, hidden sheets counted, and deleting a hidden one is not', () => {
         const alone = new Workbook(bookOf(sheetOf('a')));
-        expect(refusalOf(() => applyOps(alone, [{ kind: 'sheet', delete: 'a' }]))).toBe('last-sheet');
+        expect(refusalOf(() => applyOps(alone, [{ kind: 'sheet', delete: ['a'] }]))).toBe('last-sheet');
         const content = bookOf(sheetOf('a'), sheetOf('b', { hide: 1, order: 'a1' }), sheetOf('c', { order: 'a2' }));
         const book = new Workbook(content);
         const before = bytes(book);
         expect(
             refusalOf(() =>
                 applyOps(book, [
-                    { kind: 'sheet', delete: 'c' },
-                    { kind: 'sheet', delete: 'a' },
+                    { kind: 'sheet', delete: ['c'] },
+                    { kind: 'sheet', delete: ['a'] },
                 ]),
             ),
         ).toBe('last-sheet');
         expect(bytes(book)).toBe(before);
         applyOps(book, [
-            { kind: 'sheet', delete: 'b' },
-            { kind: 'sheet', delete: 'c' },
+            { kind: 'sheet', delete: ['b'] },
+            { kind: 'sheet', delete: ['c'] },
         ]);
         expect([...book.sheets.keys()]).toEqual(['a']);
         expect(() => book.engine.valueOf('b', 0, 0)).toThrow('No sheet b');
@@ -283,11 +283,11 @@ describe('engine/book/apply-sheet — a delete', () => {
         const book = new Workbook(content);
         bytes(book);
         const listed = book.content().sheets[1];
-        const inverse = applyOps(book, [{ kind: 'sheet', delete: 'b' }]);
-        expect(inverse).toEqual([{ kind: 'sheet', add: listed }]);
+        const inverse = applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
+        expect(inverse).toEqual([{ kind: 'sheet', add: [listed] }]);
         expect([...book.sheets.keys()]).toEqual(['a']);
         expect(opReferences(inverse[0])).toEqual({ media: ['picture.png'], comments: ['c1.b', 'c2.b'] });
-        expectLaw2(content, [{ kind: 'sheet', delete: 'b' }]);
+        expectLaw2(content, [{ kind: 'sheet', delete: ['b'] }]);
     });
 
     test('a formula that reads the deleted sheet reads #REF!, and the undo brings its value back', () => {
@@ -296,20 +296,20 @@ describe('engine/book/apply-sheet — a delete', () => {
         const book = new Workbook(content);
         bytes(book);
         expect(book.engine.valueOf('a', 0, 0)).toBe(42);
-        const inverse = applyOps(book, [{ kind: 'sheet', delete: 'b' }]);
+        const inverse = applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
         bytes(book);
         expect(book.engine.valueOf('a', 0, 0)).toMatchObject({ text: '#REF!' });
         expect(book.engine.formulaOf('a', 0, 0)).toBe('=[b]!R1C1*2');
         applyOps(book, inverse);
         bytes(book);
         expect(book.engine.valueOf('a', 0, 0)).toBe(42);
-        expectLaw2(content, [{ kind: 'sheet', delete: 'b' }]);
+        expectLaw2(content, [{ kind: 'sheet', delete: ['b'] }]);
     });
 
     test('the undo of a delete brings the sheet back under its own name, which an add in its batch took', () => {
         const content = bookOf(sheetOf('a'), fullSheet('b', { name: 'Data', order: 'a1' }));
         const ops: Op[] = [
-            { kind: 'sheet', delete: 'b' },
+            { kind: 'sheet', delete: ['b'] },
             addOf(sheetOf('c', { name: 'DATA', order: 'a2' }, { cells: [[0, 0, { v: 1 }]] })),
         ];
         const book = new Workbook(content);
@@ -329,14 +329,14 @@ describe('engine/book/apply-sheet — LAW 2 within one batch', () => {
         );
         const added = fullSheet('n', { name: 'New', order: 'a2' });
         // The delete leaves the formula the add bound reading the id, and the inverse writes back its typed text.
-        expectLaw2(content, [addOf(added), { kind: 'sheet', delete: 'n' }]);
+        expectLaw2(content, [addOf(added), { kind: 'sheet', delete: ['n'] }]);
 
         const listed = new Workbook(content).content().sheets[1];
         const back = { ...listed, fields: { ...listed.fields, name: 'Back', order: 'a3' } };
-        expectLaw2(content, [{ kind: 'sheet', delete: 'b' }, addOf(back)]);
+        expectLaw2(content, [{ kind: 'sheet', delete: ['b'] }, addOf(back)]);
         expectLaw2(content, [
             addOf(added),
-            { kind: 'sheet', delete: 'b' },
+            { kind: 'sheet', delete: ['b'] },
             { kind: 'record', sheet: 'n', type: 'sheet', id: 'n', set: { name: 'Renamed' } },
         ]);
     });
@@ -347,7 +347,7 @@ describe('engine/book/apply-sheet — the look table', () => {
         const content = bookOf(sheetOf('a'), fullSheet('b', { order: 'a1' }));
         const book = new Workbook(content);
         for (let i = 0; i < 100; i += 1) book.looks.intern({ fs: 100 + i });
-        applyOps(book, [{ kind: 'sheet', delete: 'b' }]);
+        applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
         expect(book.looks.size).toBe(1);
         const added = fullSheet('n', { order: 'a2' });
         const loaded = new Workbook({ ...content, sheets: [sheetOf('a'), added] });
@@ -361,9 +361,9 @@ describe('engine/book/apply-sheet — the content read', () => {
     test('every part of a sheet rides in the add its delete gives back', () => {
         const content = bookOf(sheetOf('a'), fullSheet('b', { order: 'a1' }));
         const book = new Workbook(content);
-        const [inverse] = applyOps(book, [{ kind: 'sheet', delete: 'b' }]);
+        const [inverse] = applyOps(book, [{ kind: 'sheet', delete: ['b'] }]);
         if (inverse.kind !== 'sheet' || !('add' in inverse)) throw new Error('no add');
-        const { add } = inverse;
+        const [add] = inverse.add;
         expect(add.cells).toHaveLength(11);
         expect(add.looks).toHaveLength(2);
         expect(add.bands.length).toBeGreaterThan(0);
@@ -385,7 +385,7 @@ describe('engine/book/apply-sheet — the content read', () => {
 });
 
 describe('engine/book/apply-sheet — the limit on sheets', () => {
-    const add = (id: string): SheetOp => ({ kind: 'sheet', add: sheetOf(id) });
+    const add = (id: string): SheetOp => ({ kind: 'sheet', add: [sheetOf(id)] });
     // A book of as many sheets as a book may hold.
     const full = () => new Workbook(bookOf(...Array.from({ length: MAX_SHEETS }, (_, at) => sheetOf(`x${at}`))));
 
@@ -405,10 +405,10 @@ describe('engine/book/apply-sheet — the limit on sheets', () => {
 
     test('the limit holds after every op, so an add on a full book is refused though a delete follows it', () => {
         const book = full();
-        expect(refusalOf(() => applyOps(book, [add('c'), { kind: 'sheet', delete: 'x0' }]))).toBe('too-many-sheets');
+        expect(refusalOf(() => applyOps(book, [add('c'), { kind: 'sheet', delete: ['x0'] }]))).toBe('too-many-sheets');
         expect(book.sheets.has('x0')).toBe(true);
         // The delete first makes room, and the undo of that batch lands too, as it walks the same counts back.
-        const inverse = applyOps(book, [{ kind: 'sheet', delete: 'x0' }, add('c')]);
+        const inverse = applyOps(book, [{ kind: 'sheet', delete: ['x0'] }, add('c')]);
         expect(book.sheets.has('c')).toBe(true);
         applyOps(book, inverse);
         expect([book.sheets.has('c'), book.sheets.has('x0'), book.sheets.size]).toEqual([false, true, MAX_SHEETS]);
@@ -417,7 +417,7 @@ describe('engine/book/apply-sheet — the limit on sheets', () => {
     test('an add of a sheet the book holds and a delete of one it does not count for nothing', () => {
         const book = full();
         const before = bytes(book);
-        expect(applyOps(book, [add('x1'), add('x2'), { kind: 'sheet', delete: 'gone' }, add('x3')])).toEqual([]);
+        expect(applyOps(book, [add('x1'), add('x2'), { kind: 'sheet', delete: ['gone'] }, add('x3')])).toEqual([]);
         expect(bytes(book)).toBe(before);
     });
 });

@@ -139,8 +139,7 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
                 sheet: id,
                 rows: random() < 0.7,
                 insert,
-                index,
-                count: 1 + below(random, 2),
+                spans: [[index, index + below(random, 2)]],
             });
         },
         () => tagged('move', randomMoveOp(random, model)),
@@ -162,12 +161,12 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
 function withoutValues(inverse: readonly Op[]): Op[] {
     return inverse.map((op): Op => {
         if (op.kind !== 'sheet' || !('add' in op)) return op;
-        const cells = op.add.cells.map(([row, column, cell]): Placed<CellRecord> => {
+        const bare = ([row, column, cell]: Placed<CellRecord>): Placed<CellRecord> => {
             if (cell.f === undefined) return [row, column, cell];
             const { v: _, e: __, ...rest } = cell;
             return [row, column, rest];
-        });
-        return { ...op, add: { ...op.add, cells } };
+        };
+        return { ...op, add: op.add.map((sheet) => ({ ...sheet, cells: sheet.cells.map(bare) })) };
     });
 }
 

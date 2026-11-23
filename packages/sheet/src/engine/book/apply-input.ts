@@ -6,12 +6,13 @@
 
 import type { EditResult, Literal } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
+import type { SheetEdit } from '@workspace/formula/text';
+import { keptSpans, sheetEdit } from '@workspace/formula/text';
 import type { CellContent, InputOp, LinesOp, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { covers } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { Extra, Extras } from './extras';
 import { contentOf, literalOf, unitsOf } from './extras';
-import { axisOf, spansAfter } from './record-lines';
 import { ColumnSweep } from './rect-index';
 import type { Workbook } from './workbook';
 import { reachesEngine } from './workbook';
@@ -121,10 +122,18 @@ export function filled(op: InputOp, column: (column: number, length: number) => 
             for (let at = left; at <= right; at += 1) reach.set(at, length);
         });
     }
-    for (const [row, at, content] of op.cells ?? []) {
-        if (!content) continue;
-        units += unitsOf(content);
-        if (reachesEngine(content)) reach.set(at, Math.max(reach.get(at) ?? 0, row + 1));
+    // The listed cells come in column order, rows down, so the last one of a column that reaches the engine is its lowest.
+    const cells = op.cells ?? [];
+    for (let next = 0; next < cells.length; ) {
+        const [, at] = cells[next];
+        let length = reach.get(at) ?? 0;
+        for (; next < cells.length && cells[next][1] === at; next += 1) {
+            const [row, , content] = cells[next];
+            if (!content) continue;
+            units += unitsOf(content);
+            if (reachesEngine(content)) length = Math.max(length, row + 1);
+        }
+        if (length > 0) reach.set(at, length);
     }
     for (const [at, length] of reach) column(at, length);
     return units;
@@ -165,12 +174,13 @@ export function entryAt(op: InputOp, row: number, column: number): CellContent |
 // They apply after the edit's own inverse, so with a line edit `after` each cell is said where it stands then.
 export function lostInputs(book: Workbook, { rewrites }: EditResult, after?: LinesOp): InputOp[] {
     const bySheet = Map.groupBy(rewrites, ({ sheet }) => sheet);
+    const axis = after && sheetEdit(after);
     const ops: InputOp[] = [];
     // In tab order, as the workbook holds its sheets, not in the order of the engine's rewrites.
     for (const [sheet, { extras }] of book.sheets) {
         const blocks = bySheet.get(sheet);
         if (!blocks) continue;
-        const moves = after?.sheet === sheet ? after : undefined;
+        const moves = after?.sheet === sheet ? axis : undefined;
         const gathered: Gathered = { runs: [], cells: [] };
         const rects: Rect[] = [];
         const texts: string[] = [];
@@ -191,11 +201,14 @@ export function lostInputs(book: Workbook, { rewrites }: EditResult, after?: Lin
 
 // What disjoint rectangles of a sheet hold, as the one op that writes it back onto them once they are empty: their
 // cells that hold something, read as the inverse of an input reads its runs. None when they hold nothing.
-export function inputOfBlocks(book: Workbook, sheet: string, rects: readonly Rect[]): InputOp | undefined {
-    const part = book.sheets.get(sheet);
-    if (!part) return undefined;
+export function inputOfBlocks(
+    book: Workbook,
+    sheet: string,
+    extras: Extras,
+    rects: readonly Rect[],
+): InputOp | undefined {
     const gathered: Gathered = { runs: [], cells: [] };
-    readBlocks(book, sheet, part.extras, new ColumnSweep(rects), (group) => {
+    readBlocks(book, sheet, extras, new ColumnSweep(rects), (group) => {
         if (group.held !== EMPTY) gather(gathered, group, contentOfGroup(group));
     });
     return inputOf(sheet, gathered);
@@ -208,10 +221,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
 
 // A rectangle where its cells stand after a line edit: in two parts when lines are inserted inside it. A delete here
 // undoes an insert, whose rewrites the engine never lays over the empty lines it inserted.
-function afterLines(edit: LinesOp, group: Group): Group[] {
-    const { rows } = edit;
+function afterLines({ rows, axis }: SheetEdit, group: Group): Group[] {
     const [first, last] = rows ? [group.top, group.bottom] : [group.left, group.right];
-    return spansAfter(axisOf(edit), first, last, 'closed').map(([start, end]) =>
+    return keptSpans(axis, first, last).map(([start, end]) =>
         rows ? { ...group, top: start, bottom: end } : { ...group, left: start, right: end },
     );
 }

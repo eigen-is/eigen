@@ -27,19 +27,23 @@ function input(runs: InputOp['runs'], cells?: InputOp['cells'], sheet = 'S'): In
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count: number): Op {
-    return { kind: 'lines', sheet: 'S', rows, insert, index, count };
+    return { kind: 'lines', sheet: 'S', rows, insert, spans: [[index, index + count - 1]] };
 }
 
 function move(from: Rect, toRow: number, toColumn: number, toSheet = 'S'): Op {
     return { kind: 'move', sheet: 'S', from, toSheet, toRow, toColumn };
 }
 
-// Spies on every door that writes a cell, an extra or a look, on any sheet the book holds now or is given.
+// Spies on every door that writes a cell, an extra or a look, on any sheet the book holds now or is given. A door
+// that is called throws, so a write that would fill the workbook fails the test and never runs.
 function watched(book: Workbook) {
+    const written = (door: string) => () => {
+        throw new Error(`${door} was called`);
+    };
     return [
-        ...ENGINE_WRITES.map((door) => spyOn(book.engine, door)),
-        ...EXTRAS_WRITES.map((door) => spyOn(Extras.prototype, door)),
-        ...BANDS_WRITES.map((door) => spyOn(Bands.prototype, door)),
+        ...ENGINE_WRITES.map((door) => spyOn(book.engine, door).mockImplementation(written(door))),
+        ...EXTRAS_WRITES.map((door) => spyOn(Extras.prototype, door).mockImplementation(written(door))),
+        ...BANDS_WRITES.map((door) => spyOn(Bands.prototype, door).mockImplementation(written(door))),
     ];
 }
 
@@ -141,7 +145,7 @@ describe('engine/book/room — the six old attacks: a small batch that would fil
     test('a sheet added with a cell on the last row of every column', () => {
         const cells = EVERY_COLUMN.map((column): Placed<CellRecord> => [LAST_ROW, column, { v: 1 }]);
         const add = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells });
-        expectRefusedUnwritten(bookOf(sheetOf('S')), [{ kind: 'sheet', add }], 'too-many-cells');
+        expectRefusedUnwritten(bookOf(sheetOf('S')), [{ kind: 'sheet', add: [add] }], 'too-many-cells');
     });
 
     test('a link formatted over the whole grid', () => {
@@ -573,7 +577,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
 });
 
 describe('engine/book/room — a refused batch is taken back within four limits, for at most three times its work', () => {
-    const refusedLater: Op = { kind: 'sheet', delete: 'S' };
+    const refusedLater: Op = { kind: 'sheet', delete: ['S'] };
     // The way back of the columns eaten out of a band is a staircase over tall lists: each of its steps moves the
     // runs after the row it writes, in every band it crosses. It is held to eight times, not three: the law is open.
     const cases: [string, () => SheetContent, Op, number?][] = [

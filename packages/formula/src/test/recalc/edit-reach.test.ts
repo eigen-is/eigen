@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Engine } from '../../index';
-import { parseStored, transformLines } from '../../text';
+import { parseStored, sheetEdit, transformLines } from '../../text';
 
 const BLOCKS = 1000;
 const NO_CAP = Number.MAX_SAFE_INTEGER;
@@ -45,7 +45,9 @@ function least(rounds: number, run: () => void): number {
 function walk(text: string): number {
     const tree = parseStored(text);
     if ('reason' in tree) throw new Error(tree.reason);
-    return least(5, () => transformLines(tree, { insert: true, index: 0, count: 1, sheet: 's2', rows: true }, 's1', 0));
+    return least(5, () =>
+        transformLines(tree, sheetEdit({ insert: true, spans: [[0, 0]], sheet: 's2', rows: true }), 's1', 0),
+    );
 }
 
 describe('a structural edit does not walk a formula it changes no reference of', () => {
@@ -59,7 +61,8 @@ describe('a structural edit does not walk a formula it changes no reference of',
         const edit = least(4, () => {
             insert = !insert;
             expect(
-                engine.editLines({ insert, index: 2 * BLOCKS + 10, count: 1, sheet: 's1', rows: true }).rewrites,
+                engine.editLines({ insert, spans: [[2 * BLOCKS + 10, 2 * BLOCKS + 10]], sheet: 's1', rows: true })
+                    .rewrites,
             ).toEqual([]);
         });
         expect(edit).toBeLessThan(budget);
@@ -81,9 +84,7 @@ describe('a structural edit does not walk a formula it changes no reference of',
 
     test('the edit that reaches the reference rewrites every block', () => {
         const engine = engineOf(READING, 3);
-        expect(engine.editLines({ insert: true, index: 0, count: 1, sheet: 's1', rows: true }).rewrites).toHaveLength(
-            3,
-        );
+        expect(engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows: true }).rewrites).toHaveLength(3);
         expect([1, 3, 5].map((row) => engine.formulaOf('s1', row, 0))).toEqual(Array(3).fill(`${LONG}+R2C5`));
     });
 });

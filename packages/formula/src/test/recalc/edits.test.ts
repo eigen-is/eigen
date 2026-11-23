@@ -4,6 +4,7 @@ import { FUNCTIONS } from '../../functions/library';
 import type { LineEdit, Move, SheetSource } from '../../index';
 import { DIV0, Engine, ERROR, REF } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, parseA1, sheetFinder } from '../../text';
+import { oneSpan } from '../edit/support';
 import type { Cells } from './support';
 import { at, engineOf, stored, valueAt } from './support';
 
@@ -20,15 +21,13 @@ function placeOf(engine: Engine, sheet: string): number {
 
 const rows = (insert: boolean, row1: number, count = 1, sheet = 's1'): LineEdit => ({
     insert,
-    index: row1 - 1,
-    count,
+    spans: oneSpan(row1 - 1, count),
     sheet,
     rows: true,
 });
 const columns = (insert: boolean, label: string, count = 1, sheet = 's1'): LineEdit => ({
     insert,
-    index: at(`${label}1`)[1],
-    count,
+    spans: oneSpan(at(`${label}1`)[1], count),
     sheet,
     rows: false,
 });
@@ -426,7 +425,7 @@ describe('rows and columns', () => {
             ];
             const before = read();
             expect(before).toEqual([...formulas, `=SUM([s1]!${close})`]);
-            const edit = { insert: true, index: 10, count: 5, sheet: 's1', rows: onRows };
+            const edit: LineEdit = { insert: true, spans: [[10, 14]], sheet: 's1', rows: onRows };
             const { rewrites } = engine.editLines(edit);
             // A range to the last line ends where it ended, and one that ends four lines short of it ends there too:
             // each names fewer cells than it did, and the cell on the last line is gone. The inverse delete brings
@@ -756,7 +755,7 @@ describe('a formula handed in a spelling that is not the stored one', () => {
     test('the spellings are one shape: an edit rewrites them as one block', () => {
         const engine = new Engine([sheet(() => {})], 0, 0, false);
         for (const [row, text] of SPELLINGS.entries()) engine.setFormula('a', row, 0, text);
-        const { rewrites } = engine.editLines({ insert: true, index: 4, count: 2, sheet: 'a', rows: true });
+        const { rewrites } = engine.editLines({ insert: true, spans: [[4, 5]], sheet: 'a', rows: true });
         expect(rewrites).toEqual([
             { sheet: 'a', top: 0, left: 0, bottom: 2, right: 0, formula: '=SUM(R[7]C,1)*[a]!R1C1=TRUE', lost: null },
         ]);

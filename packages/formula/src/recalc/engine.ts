@@ -6,6 +6,7 @@
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
+import { sheetEdit } from '../edit/transform';
 import { Fact } from '../eval/facts';
 import { FUNCTIONS } from '../functions/library';
 import { SETTLED } from '../store/column';
@@ -83,10 +84,18 @@ export class Engine {
     // push a cell that holds a value or a formula past the last line of the grid is refused.
     public editLines(edit: LineEdit): EditResult {
         const sheet = this.workbook.known(edit.sheet);
-        if (!isLine(edit.index, edit.rows ? GRID_ROWS : GRID_COLUMNS)) throw new RangeError(`No line ${edit.index}`);
-        counted(edit.count);
-        if (edit.insert && sheet.pushesOff(edit)) throw new EditRefusal('grid-end');
-        return this.calc.edit({ kind: ChangeKind.Lines, edit });
+        const lines = edit.rows ? GRID_ROWS : GRID_COLUMNS;
+        // A span starts past the line after the one before it, so the spans ascend and no two touch.
+        let free = 0;
+        for (const [first, last] of edit.spans) {
+            if (!isLine(first, lines) || !isLine(last, lines) || first < free || last < first)
+                throw new RangeError(`No lines ${first}:${last}`);
+            free = last + 2;
+        }
+        if (free === 0) throw new RangeError('No lines');
+        const lined = sheetEdit(edit);
+        if (edit.insert && sheet.pushesOff(lined)) throw new EditRefusal('grid-end');
+        return this.calc.edit({ kind: ChangeKind.Lines, edit: lined });
     }
 
     // Moves a block of cells, as a cut and paste does, over whatever it lands on. The whole block lies on the
@@ -148,8 +157,7 @@ export class Engine {
     }
 
     // A formula's stored text compiled once to be asked at cells of a sheet: an ask is its value as if it sat in the
-    // cell, which it does not replace, against the values the cells hold now, and stores nothing. A name it was typed
-    // with that no sheet had reads whichever sheet has that name at the ask.
+    // cell, against the values held now, and stores nothing. A name no sheet had reads the sheet that has it then.
     public compile(sheet: string, text: string): (row: number, column: number) => Scalar {
         this.workbook.known(sheet);
         const asked = this.calc.compile(text);

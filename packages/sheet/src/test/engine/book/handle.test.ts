@@ -193,9 +193,9 @@ describe('engine/book/handle — tab order', () => {
         };
         applyOps(book, record({ kind: 'record', sheet: 'c', type: 'sheet', id: 'c', set: { order: 'a0V' } }));
         holds(['a', 'c', 'b']);
-        applyOps(book, [{ kind: 'sheet', add: at('d', 'a0') }]);
+        applyOps(book, [{ kind: 'sheet', add: [at('d', 'a0')] }]);
         holds(['a', 'd', 'c', 'b']);
-        const undo = applyOps(book, [{ kind: 'sheet', delete: 'c' }]);
+        const undo = applyOps(book, [{ kind: 'sheet', delete: ['c'] }]);
         holds(['a', 'd', 'b']);
         applyOps(book, undo);
         holds(['a', 'd', 'c', 'b']);
@@ -231,7 +231,7 @@ describe('engine/book/handle — a book held across batches', () => {
         const book = fresh();
         const held = cellsOf(book);
         expect(reads(held.sheet('a'))).toEqual([5, { bl: 1 }, [], ['ca'], 'a']);
-        expect(() => applyOps(book, [{ kind: 'sheet', delete: 'a' }, ...merges])).toThrow(Refusal);
+        expect(() => applyOps(book, [{ kind: 'sheet', delete: ['a'] }, ...merges])).toThrow(Refusal);
         applyOps(book, [
             { kind: 'format', sheet: 'a', ranges: [[0, 0, 0, 0]], set: { it: 1 } },
             { kind: 'record', sheet: 'a', type: 'comment', id: 'cz', set: { row: 0, column: 0 }, whole: 1 },
@@ -244,7 +244,7 @@ describe('engine/book/handle — a book held across batches', () => {
     test('the undo of a delete brings the sheet back to a book held before, and a read of a gone sheet throws', () => {
         const book = fresh();
         const held = cellsOf(book);
-        const undo = applyOps(book, [{ kind: 'sheet', delete: 'a' }]);
+        const undo = applyOps(book, [{ kind: 'sheet', delete: ['a'] }]);
         expect(() => held.sheet('a')?.look(0, 0)).toThrow('No sheet a');
         expect(() => held.sheet('a')?.value(0, 0)).toThrow('No sheet a');
         applyOps(book, undo);

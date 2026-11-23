@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { compareRules } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, Span, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { LAST_COLUMN, LAST_ROW, planned, rowsAt, storeOf } from './records-fixtures';
 
@@ -169,9 +170,10 @@ function editLines(store: BookRecords, random: Random): void {
     const last = rows ? LAST_ROW : LAST_COLUMN;
     const count = pick(random, [1, 2, 31, 32, 100, 5000]);
     const index = clamp((rows ? rowOn(random) : columnOn(random)) - below(random, 3), last + 1 - count);
-    const edit: LinesOp = { kind: 'lines', insert: random() < 0.5, index, count, sheet: 'S', rows };
-    if (edit.insert && store.wouldPush(edit)) return;
-    planned(store.planLines(edit)).commit();
+    const spans: Span[] = [[index, index + count - 1]];
+    const edit: LinesOp = { kind: 'lines', insert: random() < 0.5, spans, sheet: 'S', rows };
+    if (edit.insert && store.wouldPush(new LineMap(edit))) return;
+    planned(store.planLines(new LineMap(edit))).commit();
 }
 
 // A move on the sheet of a block around a range or a comment, with the ranges the model expects.
@@ -267,11 +269,11 @@ describe('the conditional formats of a rectangle', () => {
         });
         expect(ids([0, 0, 9, 9])).toEqual(['a']);
         expect(ids([20, 0, 20, 0])).toEqual(['b']);
-        planned(store.planLines(rowsAt(true, 10, 5))).commit();
+        planned(store.planLines(new LineMap(rowsAt(true, 10, 5)))).commit();
         expect(ids([20, 0, 24, 0])).toEqual([]);
         expect(ids([25, 0, 25, 0])).toEqual(['b']);
         expect(ids([LAST_ROW, 0, LAST_ROW, 0])).toEqual(['far']);
-        planned(store.planLines(rowsAt(false, 0, 1))).commit();
+        planned(store.planLines(new LineMap(rowsAt(false, 0, 1)))).commit();
         expect(store.rulesIn('S', 'conditionalFormat', [0, 0, 8, 9]).map(({ ranges }) => ranges)).toEqual([
             [[7, 2, 8, 3]],
         ]);
@@ -284,13 +286,13 @@ describe('the conditional formats of a rectangle', () => {
 
 test('a comment is read at its cell through a line edit, and is gone with its line', () => {
     const store = storeOf({ comment: { a: { row: 31, column: 7 }, b: { row: 32, column: 8 } } });
-    planned(store.planLines(rowsAt(true, 32, 1))).commit();
+    planned(store.planLines(new LineMap(rowsAt(true, 32, 1)))).commit();
     expect([store.comments('S', 31, 7), store.comments('S', 32, 8), store.comments('S', 33, 8)]).toEqual([
         ['a'],
         [],
         ['b'],
     ]);
-    planned(store.planLines(rowsAt(false, 31, 1))).commit();
+    planned(store.planLines(new LineMap(rowsAt(false, 31, 1)))).commit();
     expect([store.comments('S', 31, 7), store.comments('S', 32, 8), store.comments('S', 33, 8)]).toEqual([
         [],
         ['b'],

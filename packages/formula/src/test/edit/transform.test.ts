@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { LineEdit } from '../../text';
+import type { SheetEdit } from '../../text';
 import { GONE, parseStored, printStored, toA1, transformLines } from '../../text';
 import { at, treeStored } from '../text/support';
 import { deleteColumns, deleteRows, insertColumns, insertRows, lineAfter, shown, tree } from './support';
@@ -7,7 +7,7 @@ import { deleteColumns, deleteRows, insertColumns, insertRows, lineAfter, shown,
 type Outcome = { text: string; changed: boolean; lossy: boolean; recompute: boolean; resized: boolean; slid: boolean };
 
 // A formula typed at `host` on `hostSheet`, taken through the edit and read back at the host's new place.
-function after(text: string, host: string, edit: LineEdit, hostSheet = 's1'): Outcome {
+function after(text: string, host: string, edit: SheetEdit, hostSheet = 's1'): Outcome {
     const before = tree(text, host);
     const [row, column] = at(host);
     const result = transformLines(before, edit, hostSheet, edit.rows ? row : column);
@@ -130,7 +130,7 @@ describe('the three flags', () => {
     );
     test('a running total filled down is resized where the row lands in its range, and a seed only for a lost row', () => {
         const filled = tree('=SUM(A$1:A9)', 'B9');
-        const outcomes = (edit: LineEdit) =>
+        const outcomes = (edit: SheetEdit) =>
             [4, 5, 6, 7].map((host) => {
                 const { tree: mapped, lossy, recompute, resized } = transformLines(filled, edit, 's1', host);
                 const flags = [lossy && 'lossy', recompute && 'seed', resized && 'resized'].filter(Boolean);

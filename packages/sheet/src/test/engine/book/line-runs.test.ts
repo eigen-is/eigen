@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { LineAttrs, Span } from '@workspace/lib/sheets/ops';
-import { LineRuns } from '../../../engine/book/line-runs';
-import { below, linesOp, randomOf } from './book-fixtures';
+import { joinedSpans, LineRuns } from '../../../engine/book/line-runs';
+import { below, lineMap, randomOf } from './book-fixtures';
 
 const TALL: LineAttrs = { size: 30, custom: 1 };
 const HIDDEN: LineAttrs = { hidden: 1 };
@@ -69,14 +69,12 @@ describe('engine/book/line-runs — LineRuns', () => {
         expect(runs.content()).toEqual([]);
     });
 
-    test('spans that overlap or come out of order report each line once, with what it held before the write', () => {
+    test('several spans report each line with what it held before the write', () => {
         const runs = new LineRuns([[[5, 5], TALL]]);
         const before = runs.write(
             [
-                [4, 8],
                 [0, 1],
-                [6, 9],
-                [5, 5],
+                [4, 9],
             ],
             { hidden: 1 },
             [],
@@ -85,8 +83,7 @@ describe('engine/book/line-runs — LineRuns', () => {
             [[0, 1], {}],
             [[4, 4], {}],
             [[5, 5], TALL],
-            [[6, 8], {}],
-            [[9, 9], {}],
+            [[6, 9], {}],
         ]);
         expect(runs.content()).toEqual([
             [[0, 1], HIDDEN],
@@ -101,19 +98,19 @@ describe('engine/book/line-runs — LineRuns', () => {
             [[2, 4], TALL],
             [[8, 8], HIDDEN],
         ]);
-        runs.lines(linesOp(true, true, 3, 2));
+        runs.lines(lineMap(true, true, 3, 2));
         expect(runs.content()).toEqual([
             [[2, 2], TALL],
             [[5, 6], TALL],
             [[10, 10], HIDDEN],
         ]);
-        runs.lines(linesOp(true, true, 2, 1));
+        runs.lines(lineMap(true, true, 2, 1));
         expect(runs.content()).toEqual([
             [[3, 3], TALL],
             [[6, 7], TALL],
             [[11, 11], HIDDEN],
         ]);
-        runs.lines(linesOp(true, true, 12, 5));
+        runs.lines(lineMap(true, true, 12, 5));
         expect(runs.content()[2]).toEqual([[11, 11], HIDDEN]);
     });
 
@@ -123,24 +120,24 @@ describe('engine/book/line-runs — LineRuns', () => {
             [[3, 5], HIDDEN],
             [[6, 9], TALL],
         ]);
-        expect(runs.lines(linesOp(true, false, 2, 5))).toEqual([
+        expect(runs.lines(lineMap(true, false, 2, 5))).toEqual([
             [[2, 2], TALL],
             [[3, 5], HIDDEN],
             [[6, 6], TALL],
         ]);
         expect(runs.content()).toEqual([[[0, 4], TALL]]);
-        expect(runs.lines(linesOp(true, false, 5, 3))).toEqual([]);
-        expect(runs.lines(linesOp(true, false, 0, 5))).toEqual([[[0, 4], TALL]]);
+        expect(runs.lines(lineMap(true, false, 5, 3))).toEqual([]);
+        expect(runs.lines(lineMap(true, false, 0, 5))).toEqual([[[0, 4], TALL]]);
         expect(runs.content()).toEqual([]);
     });
 
     test('an insert would push a line off the grid only when that line holds a key', () => {
         const runs = new LineRuns([[[GRID_COLUMNS - 3, GRID_COLUMNS - 3], TALL]]);
-        expect(runs.wouldPush(linesOp(false, true, 0, 2))).toBe(false);
-        expect(runs.wouldPush(linesOp(false, true, 0, 3))).toBe(true);
-        expect(runs.wouldPush(linesOp(true, true, 0, GRID_ROWS - GRID_COLUMNS + 2))).toBe(false);
-        expect(runs.wouldPush(linesOp(true, true, 0, GRID_ROWS - GRID_COLUMNS + 3))).toBe(true);
-        expect(new LineRuns([]).wouldPush(linesOp(true, true, 0, GRID_ROWS))).toBe(false);
+        expect(runs.wouldPush(lineMap(false, true, 0, 2))).toBe(false);
+        expect(runs.wouldPush(lineMap(false, true, 0, 3))).toBe(true);
+        expect(runs.wouldPush(lineMap(true, true, 0, GRID_ROWS - GRID_COLUMNS + 2))).toBe(false);
+        expect(runs.wouldPush(lineMap(true, true, 0, GRID_ROWS - GRID_COLUMNS + 3))).toBe(true);
+        expect(new LineRuns([]).wouldPush(lineMap(true, true, 0, GRID_ROWS))).toBe(false);
     });
 });
 
@@ -199,10 +196,13 @@ describe('engine/book/line-runs — the runs are the per-line model’s runs', (
                 let undo: () => void;
                 if (kind < 3) {
                     counts.write += 1;
-                    const spans: Span[] = Array.from({ length: 1 + below(random, 3) }, () => {
-                        const first = below(random, LAST);
-                        return [first, Math.min(LAST, first + below(random, 6))];
-                    });
+                    // As a line op lists them: in line order, two that touch or share a line as one.
+                    const spans = joinedSpans(
+                        Array.from({ length: 1 + below(random, 3) }, (): Span => {
+                            const first = below(random, LAST);
+                            return [first, Math.min(LAST, first + below(random, 6))];
+                        }),
+                    );
                     const set = SETS[below(random, SETS.length)];
                     const clear = KEYS.filter((key) => !(key in set) && random() < 0.3);
                     const held = new Map(model.lines);
@@ -226,15 +226,15 @@ describe('engine/book/line-runs — the runs are the per-line model’s runs', (
                     };
                 } else if (kind === 3) {
                     counts.insert += 1;
-                    expect(runs.lines(linesOp(true, true, index, count))).toEqual([]);
+                    expect(runs.lines(lineMap(true, true, index, count))).toEqual([]);
                     model.shift(index, count);
-                    undo = () => expect(runs.lines(linesOp(true, false, index, count))).toEqual([]);
+                    undo = () => expect(runs.lines(lineMap(true, false, index, count))).toEqual([]);
                 } else {
                     counts.remove += 1;
-                    const removed = runs.lines(linesOp(true, false, index, count));
+                    const removed = runs.lines(lineMap(true, false, index, count));
                     model.shift(index, -count);
                     undo = () => {
-                        runs.lines(linesOp(true, true, index, count));
+                        runs.lines(lineMap(true, true, index, count));
                         for (const [span, attrs] of removed) runs.write([span], attrs, []);
                     };
                 }
@@ -256,7 +256,7 @@ describe('engine/book/line-runs — the runs are the per-line model’s runs', (
                 // The lines stay near the start: what an insert pushed far away is deleted again.
                 const far = runs.content().at(-1)?.[0][1] ?? 0;
                 if (far > LAST + 20) {
-                    runs.lines(linesOp(true, false, LAST, far));
+                    runs.lines(lineMap(true, false, LAST, far));
                     model.shift(LAST, -far);
                 }
             }

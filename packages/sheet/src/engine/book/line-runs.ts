@@ -4,8 +4,9 @@
 // keys of a line format and shift the runs when lines are inserted or deleted. Two runs side by side never hold equal
 // keys, so equal sheets are equal lists.
 
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { LineAttrs, LinesOp, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import { firstPushed, keptSpans, spanEnd } from '@workspace/formula/text';
+import type { LineAttrs, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import type { LineMap } from './record-lines';
 
 type Run = { readonly first: number; last: number; readonly attrs: Readonly<LineAttrs> };
 
@@ -34,17 +35,15 @@ export class LineRuns {
         return this.runs.map(({ first, last, attrs }) => [[first, last], attrs]);
     }
 
-    // Sets and clears keys on every line of the spans, which may overlap. Returns the keys those lines held, each
-    // line once and the lines with no key included, in line order.
+    // Sets and clears keys on every line of the spans, which ascend and share no line. Returns the keys those lines
+    // held, the lines with no key included, in line order.
     public write(spans: readonly Span[], set: LineAttrs, clear: readonly (keyof LineAttrs)[]): LineRun[] {
         const before: LineRun[] = [];
         const next: Run[] = [];
         let line = 0;
-        for (const span of spans.toSorted((a, b) => a[0] - b[0])) {
-            const first = Math.max(span[0], line);
-            if (first > span[1]) continue;
-            for (const [[from, to], attrs] of this.tiles(line, first - 1)) append(next, from, to, attrs);
-            for (const tile of this.tiles(first, span[1])) {
+        for (const span of spans) {
+            for (const [[from, to], attrs] of this.tiles(line, span[0] - 1)) append(next, from, to, attrs);
+            for (const tile of this.tiles(span[0], span[1])) {
                 const attrs = { ...tile[1], ...set };
                 for (const key of clear) delete attrs[key];
                 append(next, tile[0][0], tile[0][1], keysOf(attrs));
@@ -58,24 +57,34 @@ export class LineRuns {
     }
 
     // Whether the insert would push a line with a key off the grid's end.
-    public wouldPush({ rows, count }: LinesOp): boolean {
-        return (this.runs.at(-1)?.last ?? -1) >= (rows ? GRID_ROWS : GRID_COLUMNS) - count;
+    public wouldPush({ axis }: LineMap): boolean {
+        return (this.runs.at(-1)?.last ?? -1) >= firstPushed(axis);
     }
 
     // The new lines hold no key, nor do the lines that enter at the grid's end on a delete. Returns the keys of the
-    // deleted lines, where they were.
-    public lines({ insert, index, count }: LinesOp): LineRun[] {
-        const end = insert ? index : index + count;
-        const shift = insert ? count : -count;
+    // deleted lines, where they were. One pass over the runs takes them through every span.
+    public lines({ axis, edit }: LineMap): LineRun[] {
+        const { insert, spans } = edit;
+        const { at, before } = axis;
         const held = this.runs;
         const removed: LineRun[] = [];
         this.runs = [];
+        let span = 0;
+        // How many spans start at or before the run, in the places before the edit.
+        let passed = 0;
         for (const { first, last, attrs } of held) {
-            if (first < index) append(this.runs, first, Math.min(last, index - 1), attrs);
-            if (!insert && last >= index && first < end) {
-                removed.push([[Math.max(first, index), Math.min(last, end - 1)], attrs]);
+            while (span < spans.length && spans[span][1] < first) span += 1;
+            for (let cut = span; !insert && cut < spans.length && spans[cut][0] <= last; cut += 1) {
+                removed.push([[Math.max(first, spans[cut][0]), Math.min(last, spans[cut][1])], attrs]);
             }
-            if (last >= end) append(this.runs, Math.max(first, end) + shift, last + shift, attrs);
+            while (passed < at.length && at[passed] <= first) passed += 1;
+            // A run that no span parts or cuts moves whole, by the lines of the spans before it.
+            const whole =
+                (passed === at.length || at[passed] > last) &&
+                (insert || passed === 0 || first >= spanEnd(axis, passed - 1));
+            const shift = insert ? before[passed] : -before[passed];
+            if (whole) append(this.runs, first + shift, last + shift, attrs);
+            else for (const [start, end] of keptSpans(axis, first, last)) append(this.runs, start, end, attrs);
         }
         return removed;
     }
@@ -102,6 +111,17 @@ export class LineRuns {
         }
         return low;
     }
+}
+
+// Spans in line order with two that touch or share a line as one: the one form a line op lists its spans in.
+export function joinedSpans(spans: readonly Span[]): Span[] {
+    const joined: Span[] = [];
+    for (const span of spans.toSorted((a, b) => a[0] - b[0])) {
+        const end = joined.at(-1);
+        if (end && end[1] + 1 >= span[0]) joined[joined.length - 1] = [end[0], Math.max(end[1], span[1])];
+        else joined.push(span);
+    }
+    return joined;
 }
 
 // A run after every run of the list, joined to the last one when they touch and hold equal keys. Lines with no key

@@ -250,7 +250,7 @@ export function randomInputOp(random: Random, model: Model): InputOp {
     return op;
 }
 
-// A line format over spans that may overlap, or a cell format over one to five rectangles that share no cell: single
+// A line format over spans that ascend and never touch, or a cell format over one to five rectangles that share no cell: single
 // cells, small blocks, whole columns, whole rows or the whole sheet. Now and then it sets or clears a link, over
 // blocks that hold rich, marked and plain cells, or clears every look key it does not set, as a paste does.
 export function randomFormatOp(random: Random, model: Model): FormatOp {
@@ -259,10 +259,11 @@ export function randomFormatOp(random: Random, model: Model): FormatOp {
         const set = pick(random, [...LINE_PARTS, undefined]);
         const free = (['size', 'custom', 'hidden'] as const).filter((name) => set?.[name] === undefined);
         const clear = set === undefined ? [pick(random, free)] : free.filter(() => random() < 0.3);
-        const spans = Array.from({ length: 1 + below(random, 3) }, (): Span => {
-            const first = below(random, 16);
-            return [first, first + below(random, 4)];
-        });
+        const spans: Span[] = [];
+        for (let first = below(random, 12), more = 1 + below(random, 3); more > 0; more -= 1) {
+            spans.push([first, first + below(random, 4)]);
+            first = spans[spans.length - 1][1] + 2 + below(random, 4);
+        }
         return { kind: 'format', sheet, lines: random() < 0.5 ? 'rows' : 'columns', spans, set, clear };
     }
     // The model writes a link cell by cell, so a link goes over blocks of a few hundred cells at most.
@@ -437,8 +438,15 @@ export function randomLinesOp(random: Random, model: Model): LinesOp {
     const place = random();
     const end = (rows ? GRID_ROWS : GRID_COLUMNS) - count;
     const index = place < 0.1 ? 0 : place < 0.3 ? end - below(random, 4) : below(random, rows ? 20 : 9);
-    const op: LinesOp = { kind: 'lines', sheet: sheetId(random, model), rows, insert, index, count };
-    if (insert && random() < 0.7) op.like = index > 0 && random() < 0.6 ? index - 1 : index;
+    // One span, or a few that never touch, as a selection of several ranges or the rows a filter shows.
+    const spans: Span[] = [[index, index + count - 1]];
+    for (let more = random() < 0.5 ? 0 : below(random, 4); more > 0; more -= 1) {
+        const first = spans[spans.length - 1][1] + 2 + below(random, 3);
+        const last = first + below(random, 3);
+        if (last <= end + count - 1) spans.push([first, last]);
+    }
+    const op: LinesOp = { kind: 'lines', sheet: sheetId(random, model), rows, insert, spans };
+    if (insert && random() < 0.7) op.like = random() < 0.6 ? 'before' : 'after';
     return op;
 }
 
@@ -594,8 +602,8 @@ export function randomRowsOutOp(random: Random, model: Model): FormatOp | Record
             return { kind: 'record', sheet, type: 'filterColumn', id, set, whole: 1 };
         },
         () => ({ kind: 'record', sheet, type: 'filter', id: filter ?? `${sheet}fr` }),
-        () => ({ kind: 'lines', sheet, rows: true, insert: true, index: first, count: 1 + below(random, 2) }),
-        () => ({ kind: 'lines', sheet, rows: true, insert: false, index: first, count: 1 + below(random, 2) }),
+        () => ({ kind: 'lines', sheet, rows: true, insert: true, spans: [[first, first + below(random, 2)]] }),
+        () => ({ kind: 'lines', sheet, rows: true, insert: false, spans: [[first, first + below(random, 2)]] }),
     ])();
 }
 
@@ -728,7 +736,21 @@ export function randomLandingReaderOp(random: Random, model: Model): InputOp {
 // hidden; or a delete of a sheet, shown or
 // hidden, the last shown one, one that formulas read, or one the book does not hold.
 export function randomSheetOp(random: Random, model: Model): SheetOp {
-    if (random() < 0.4) return { kind: 'sheet', delete: sheetId(random, model) };
+    // One sheet or a few in one op, no id twice.
+    if (random() < 0.4) {
+        const ids = new Set([sheetId(random, model)]);
+        while (random() < 0.3) ids.add(sheetId(random, model));
+        return { kind: 'sheet', delete: [...ids] };
+    }
+    const add = [addedSheet(random, model)];
+    while (random() < 0.3) {
+        const next = addedSheet(random, model);
+        if (add.every(({ id }) => id !== next.id)) add.push(next);
+    }
+    return { kind: 'sheet', add };
+}
+
+function addedSheet(random: Random, model: Model): SheetContent {
     const id = random() < 0.05 ? someSheet(random, model).id : `n${below(random, 1_000_000)}`;
     // A writer that copies a sheet mints new ids for its records; now and then one keeps the ids of a sheet the book
     // holds.
@@ -748,5 +770,5 @@ export function randomSheetOp(random: Random, model: Model): SheetOp {
     cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
     const fields: SheetFields = { ...sheet.fields, name, order: pick(random, ORDERS) };
     if (random() < 0.2) fields.hide = 1;
-    return { kind: 'sheet', add: { ...sheet, id, cells, fields } };
+    return { ...sheet, id, cells, fields };
 }

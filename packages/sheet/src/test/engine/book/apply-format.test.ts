@@ -472,15 +472,16 @@ describe('engine/book/apply-format — a line format', () => {
             lines(
                 'rows',
                 [
-                    [2, 5],
-                    [4, 6],
+                    [2, 3],
+                    [5, 6],
                 ],
                 { size: 50 },
                 ['custom'],
             ),
         ]);
         expect(sheetContent(book)?.rows).toEqual([
-            [[2, 4], { size: 50 }],
+            [[2, 3], { size: 50 }],
+            [[4, 4], { size: 30, custom: 1 }],
             [[5, 5], { size: 50, hidden: 1 }],
             [[6, 6], { size: 50 }],
         ]);

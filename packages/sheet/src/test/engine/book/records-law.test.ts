@@ -7,6 +7,7 @@ import { expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { LinesOp, MoveOp, RecordOp, Rect, SheetContent, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import {
     applyRecordOps,
@@ -151,19 +152,18 @@ function* lineCases(): Generator<Case> {
         const edit: LinesOp = {
             kind: 'lines',
             insert: random() < 0.5,
-            index,
-            count,
+            spans: [[index, index + count - 1]],
             sheet: random() < 0.8 ? 'S' : 'T',
             rows,
         };
         const store = build();
-        if (edit.insert && store.wouldPush(edit)) continue;
-        if (store.planLines(edit) === 'key-too-long') continue;
+        if (edit.insert && store.wouldPush(new LineMap(edit))) continue;
+        if (store.planLines(new LineMap(edit)) === 'key-too-long') continue;
         yield {
             build,
             run: (store) => {
                 const restore = editLines(store, edit);
-                if (!edit.insert) expect(store.wouldPush({ ...edit, insert: true })).toBe(false);
+                if (!edit.insert) expect(store.wouldPush(new LineMap({ ...edit, insert: true }))).toBe(false);
                 editLines(store, inverseOf(edit));
                 return restore;
             },

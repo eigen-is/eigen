@@ -160,7 +160,7 @@ function buildSheets(): Y.Doc {
         entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1', set: { mediaName: 'renamed.png' } }]),
         entry([commentMade('s1', 'c-op')]),
         entry([{ kind: 'record', sheet: 's2', type: 'image', id: 'i2' }]),
-        entry([{ kind: 'sheet', add: added }]),
+        entry([{ kind: 'sheet', add: [added] }]),
     ];
     const doc = new Y.Doc();
     writeBookSnapshot(doc, encodeBook({ ...book.content(), g: 1 }), undefined, null);
@@ -261,7 +261,7 @@ describe('documentReferences', () => {
             entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1' }]),
             entry([imageMade('s1', 'i1', 'undone.png')]),
             entry([imageMade('s1', 'i2', 'stale.png')], 7),
-            entry([imageMade('s1', 'i3', 'refused.png'), { kind: 'sheet', delete: 's1' }]),
+            entry([imageMade('s1', 'i3', 'refused.png'), { kind: 'sheet', delete: ['s1'] }]),
             entry([imageMade('gone', 'i4', 'no-sheet.png')]),
             entry([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1', set: { x: 4 } }]),
             entry([{ kind: 'record', sheet: 's1', type: 'comment', id: 'c-moved', set: { row: 3 } }]),

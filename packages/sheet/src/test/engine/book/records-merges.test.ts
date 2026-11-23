@@ -4,7 +4,8 @@
 // grow with the size of a merge.
 
 import { expect, spyOn, test } from 'bun:test';
-import type { LinesOp, MoveOp, Rect } from '@workspace/lib/sheets/ops';
+import type { LinesOp, MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { LAST_COLUMN, LAST_ROW, storeOf } from './records-fixtures';
 
@@ -151,9 +152,10 @@ function editLines(store: BookRecords, random: Random): void {
     const last = rows ? LAST_ROW : LAST_COLUMN;
     const count = pick(random, [1, 2, 3, 64, 100, 5000]);
     const index = clamp((rows ? rowOn(random) : columnOn(random)) - below(random, 3), last + 1 - count);
-    const edit: LinesOp = { kind: 'lines', insert: random() < 0.5, index, count, sheet: 'S', rows };
-    if (edit.insert && store.wouldPush(edit)) return;
-    const plan = store.planLines(edit);
+    const spans: Span[] = [[index, index + count - 1]];
+    const edit: LinesOp = { kind: 'lines', insert: random() < 0.5, spans, sheet: 'S', rows };
+    if (edit.insert && store.wouldPush(new LineMap(edit))) return;
+    const plan = store.planLines(new LineMap(edit));
     if (typeof plan === 'string') throw new Error(plan);
     plan.commit();
 }

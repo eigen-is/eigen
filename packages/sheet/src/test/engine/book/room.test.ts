@@ -38,7 +38,7 @@ function input(runs: InputOp['runs'], cells?: InputOp['cells']): InputOp {
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count: number, sheet = 'S'): Op {
-    return { kind: 'lines', sheet, rows, insert, index, count };
+    return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]] };
 }
 
 function move(from: Rect, toRow: number, toColumn: number): Op {
@@ -244,7 +244,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         const content = bookOf(sheetOf('S', striped(1_000_000)), plain, ...ballast(0, MAX_STYLE_RUNS - 1_000_064));
         const added = (id: string, runs: number): Op => {
             const sheet = sheetOf(id, { fields: { name: id, order: `b${id}` }, ...striped(runs) });
-            return { kind: 'sheet', add: sheet };
+            return { kind: 'sheet', add: [sheet] };
         };
         const adds = [added('A', 1_000_000), added('B', 1_000_000), added('C', 1_000_000), added('D', 990_000)];
         const block: Op = { kind: 'move', sheet: 'S', from: [0, 0, LAST_ROW, 0], toSheet: 'P', toRow: 0, toColumn: 0 };
@@ -275,9 +275,9 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
                 fields: { ...sheet.fields, name: `Added ${at}` },
             }));
             return [
-                ...added.map((add): Op => ({ kind: 'sheet', add })),
+                ...added.map((add): Op => ({ kind: 'sheet', add: [add] })),
                 op,
-                ...added.map(({ id }): Op => ({ kind: 'sheet', delete: id })),
+                ...added.map(({ id }): Op => ({ kind: 'sheet', delete: [id] })),
             ];
         };
         const near = () => new Workbook(bookOf(source, ...ballast(0, MAX_STYLE_RUNS - grown - start)));
@@ -299,8 +299,8 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             const last: Placed<CellRecord> = [cells[3][0] + more, 13, { v: 1 }];
             const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, cells: [...cells.slice(0, 3), last] });
             return [
-                { kind: 'sheet', add: sheet },
-                { kind: 'sheet', delete: 'T' },
+                { kind: 'sheet', add: [sheet] },
+                { kind: 'sheet', delete: ['T'] },
             ];
         };
         const book = full();
@@ -313,8 +313,8 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             for (let row = 0; row < runs; row += 1) bands.push(row, 1 + (row % 2));
             const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, looks: [{ bl: 1 }, { it: 1 }], bands });
             return [
-                { kind: 'sheet', add: sheet },
-                { kind: 'sheet', delete: 'T' },
+                { kind: 'sheet', add: [sheet] },
+                { kind: 'sheet', delete: ['T'] },
             ];
         };
         const light = () => new Workbook(bookOf(sheetOf('S'), ...ballast(0, MAX_STYLE_RUNS - 32)));
@@ -489,13 +489,17 @@ describe('engine/book/room — the inverse of a delete restores only what differ
         const tall = striped(1000);
         for (const index of [0, 5, LAST_COLUMN]) {
             const inverse = inverseOf(tall, lines(false, false, index, 1));
-            expect(inverse).toEqual([{ ...lines(false, true, index, 1), like: Math.max(0, index - 1) } as Op]);
+            expect(inverse).toEqual([{ ...lines(false, true, index, 1), like: 'before' } as Op]);
             expect(JSON.stringify(inverse).length).toBeLessThan(1000);
         }
         // Rows 10 to 19 wear one look across the sheet: a row deleted inside them, and the first of the sheet.
         const wide: Partial<SheetContent> = { looks: [{ bl: 1 }], bands: [0, 3, 0, 1, 10, 1, 20, 0] };
-        expect(inverseOf(wide, lines(true, false, 12, 3))).toEqual([{ ...lines(true, true, 12, 3), like: 11 } as Op]);
-        expect(inverseOf(wide, lines(true, false, 0, 2))).toEqual([{ ...lines(true, true, 0, 2), like: 0 } as Op]);
+        expect(inverseOf(wide, lines(true, false, 12, 3))).toEqual([
+            { ...lines(true, true, 12, 3), like: 'before' } as Op,
+        ]);
+        expect(inverseOf(wide, lines(true, false, 0, 2))).toEqual([
+            { ...lines(true, true, 0, 2), like: 'before' } as Op,
+        ]);
     });
 
     test('a span that differs is written back whole, a plain one beside a look included', () => {
@@ -503,12 +507,12 @@ describe('engine/book/room — the inverse of a delete restores only what differ
         const part: Partial<SheetContent> = { looks: [{ bl: 1 }], bands: [3, 2, 0, 1, 10, 0, 4, 0, 5, 1, 0, 1, 6, 0] };
         // Column 4 goes: beside column 3 its rows 0 to 9 differ, being plain.
         expect(inverseOf(part, lines(false, false, 4, 1))).toEqual([
-            { ...lines(false, true, 4, 1), like: 3 } as Op,
+            { ...lines(false, true, 4, 1), like: 'before' } as Op,
             format([[0, 4, 9, 4]], {}, [...LOOK_KEYS]),
         ]);
         // Column 5 goes: beside the plain column 4 all of it differs.
         expect(inverseOf(part, lines(false, false, 5, 1))).toEqual([
-            { ...lines(false, true, 5, 1), like: 4 } as Op,
+            { ...lines(false, true, 5, 1), like: 'before' } as Op,
             format(
                 [[0, 5, LAST_ROW, 5]],
                 { bl: 1 },

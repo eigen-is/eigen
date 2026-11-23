@@ -496,7 +496,7 @@ describe('the formula of a conditional format', () => {
         const groups = Math.floor((MAX_STORED_LENGTH - 6) / (inner.length + 1));
         const long = `=SUM(${Array.from({ length: groups }, () => inner).join(',')})`;
         const store = storeOf({ conditionalFormat: { r: formulaRule([column([0, 0])], long) } });
-        expect(store.planLines(rowsAt(true, 1, 1000))).toBe('key-too-long');
+        expect(store.planLines(new LineMap(rowsAt(true, 1, 1000)))).toBe('key-too-long');
         expect(keyOfRule(store.records('S', 'conditionalFormat').get('r'))).toBe(long);
     });
 });
@@ -560,9 +560,9 @@ describe('charts and images', () => {
         while (!exceedsChartSpecBytes(padded(length + 1))) length += 1;
         const big = padded(length);
         const store = storeOf({ chart: { c: big } });
-        expect(store.planLines(rowsAt(true, 0, 1_000_000))).toBe('key-too-long');
+        expect(store.planLines(new LineMap(rowsAt(true, 0, 1_000_000)))).toBe('key-too-long');
         expect(store.records('S', 'chart').get('c')).toBe(big);
-        expect(typeof store.planLines(rowsAt(true, 0, 1))).toBe('object');
+        expect(typeof store.planLines(new LineMap(rowsAt(true, 0, 1)))).toBe('object');
     });
 });
 
@@ -645,7 +645,9 @@ describe('what an insert would push off the grid', () => {
     ];
     for (const [name, records, rows, count, blocks] of cases) {
         test(`${name}: ${blocks ? 'blocks' : 'passes'}`, () => {
-            expect(storeOf(records).wouldPush(rows ? rowsAt(true, 0, count) : columnsAt(true, 0, count))).toBe(blocks);
+            expect(
+                storeOf(records).wouldPush(new LineMap(rows ? rowsAt(true, 0, count) : columnsAt(true, 0, count))),
+            ).toBe(blocks);
         });
     }
 });

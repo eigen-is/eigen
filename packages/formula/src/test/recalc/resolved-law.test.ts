@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { parseStored, sheetFinder } from '../../text';
+import { oneSpan } from '../edit/support';
 import { keyOf } from '../text/support';
 
 // The law of formulas that work a reference out as they run: a workbook of OFFSET, INDIRECT, colons between calls
@@ -285,7 +286,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                 );
             } else if (op < 60) {
                 what = 'editLines';
-                const edit = { insert: pick(2) === 0, index: pick(ROWS), count: 1 + pick(2), sheet: tab.id };
+                const edit = { insert: pick(2) === 0, spans: oneSpan(pick(ROWS), 1 + pick(2)), sheet: tab.id };
                 engine.editLines({ ...edit, rows: pick(3) > 0 });
                 unrecorded = false;
             } else if (op < 66) {

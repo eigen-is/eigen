@@ -105,7 +105,7 @@ export function storedCopy(sheet: Sheet): Sheet {
 export function inverseRowColOptions({ insertRowColOp, deleteRowColOp }: RowColOptions): RowColOptions {
     if (insertRowColOp) {
         const { type, id, count } = insertRowColOp;
-        const start = editOf(insertRowColOp).index;
+        const [start] = editOf(insertRowColOp).at;
         return { deleteRowColOp: { type, id, start, end: start + count - 1 } };
     }
     if (deleteRowColOp) {

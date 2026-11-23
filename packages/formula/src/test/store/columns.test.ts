@@ -47,7 +47,7 @@ describe('a column that holds nothing costs nothing', () => {
         for (let at = 0; at < SHEETS; at += 1) {
             const sheet = `t${at}`;
             engine.setValue(sheet, 0, 100, 1);
-            engine.editLines({ sheet, insert: true, rows: false, index: 0, count: 10_000 });
+            engine.editLines({ sheet, insert: true, rows: false, spans: [[0, 9999]] });
             const block = { fromSheet: sheet, row: 1, column: 0, rows: 1, columns: 10_000 };
             engine.moveCells({ ...block, toSheet: sheet, toRow: 2, toColumn: 1 });
         }

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { editOf } from '../../edit/map';
 import { CellKind } from '../../store/column';
 import { ChangeKind, Workbook } from '../../store/workbook';
-import { GRID_ROWS } from '../../text/a1';
+import { GRID_COLUMNS, GRID_ROWS } from '../../text/a1';
 import { DIV0, NA } from '../../values/errors';
 import type { Scalar } from '../../values/value';
+import { oneSpan } from '../edit/support';
 import type { TestCell } from './support';
 import { random, source } from './support';
 
@@ -195,11 +197,11 @@ describe('writes', () => {
         expect(second.length).toBe(8);
         workbook.setValue(sheet, 20, 0, 7);
         workbook.setValue(sheet, 30, 0, 8);
-        sheet.deleteRows(25, 10);
+        sheet.editRows(editOf(false, oneSpan(25, 10), GRID_ROWS));
         expect(first.length).toBe(21);
-        sheet.deleteRows(3, 100);
+        sheet.editRows(editOf(false, oneSpan(3, 100), GRID_ROWS));
         expect([first.length, second.length]).toEqual([3, 0]);
-        sheet.insertRows(1, 1);
+        sheet.editRows(editOf(true, oneSpan(1, 1), GRID_ROWS));
         expect(first.length).toBe(4);
         expect(read(workbook, 3, 0)).toBe(1);
         workbook.clear(sheet, 500, 9);
@@ -281,7 +283,7 @@ describe('rows and columns', () => {
             const what = pick(5);
             if (what === 0) {
                 const index = pick(70);
-                sheet.insertRows(index, count);
+                sheet.editRows(editOf(true, oneSpan(index, count), GRID_ROWS));
                 model.splice(
                     index,
                     0,
@@ -289,15 +291,15 @@ describe('rows and columns', () => {
                 );
             } else if (what === 1) {
                 const index = pick(70);
-                sheet.deleteRows(index, count);
+                sheet.editRows(editOf(false, oneSpan(index, count), GRID_ROWS));
                 model.splice(index, count);
             } else if (what === 2) {
                 const index = pick(14);
-                sheet.insertColumns(index, count);
+                sheet.insertColumns(editOf(true, oneSpan(index, count), GRID_COLUMNS));
                 for (const row of model) row.splice(index, 0, ...Array.from({ length: count }, () => BLANK));
             } else if (what === 3) {
                 const index = pick(14);
-                sheet.deleteColumns(index, count);
+                sheet.deleteColumns(editOf(false, oneSpan(index, count), GRID_COLUMNS));
                 for (const row of model) row.splice(index, count);
             } else {
                 const row = pick(60);
@@ -325,6 +327,28 @@ describe('rows and columns', () => {
         }
     });
 
+    test('a sheet holds no column past the grid, whatever empty ones an insert pushes off', () => {
+        const workbook = new Workbook([source('s1', [[0, 0, 1]])], false);
+        const sheet = sheetOf(workbook);
+        workbook.setValue(sheet, 5, GRID_COLUMNS - 1, 7);
+        workbook.clear(sheet, 5, GRID_COLUMNS - 1);
+        const lists: [number, number][][] = [
+            [[0, 2]],
+            [
+                [1, 1],
+                [5, 9],
+            ],
+            [[1, 16_000]],
+            [[GRID_COLUMNS - 1, GRID_COLUMNS - 1]],
+        ];
+        for (const spans of lists) {
+            sheet.insertColumns(editOf(true, spans, GRID_COLUMNS));
+            expect(sheet.columns.length).toBeLessThanOrEqual(GRID_COLUMNS);
+        }
+        expect(read(workbook, 0, 16_004)).toBe(1);
+        expect(sheet.slots).toBe(1);
+    });
+
     test('an insert bumps the version of the columns it moves, and of no other', () => {
         const workbook = new Workbook(
             [
@@ -338,7 +362,7 @@ describe('rows and columns', () => {
         const sheet = sheetOf(workbook);
         const [long, short] = sheet.columns;
         const versions = [long.version, short.version];
-        sheet.insertRows(3, 2);
+        sheet.editRows(editOf(true, oneSpan(3, 2), GRID_ROWS));
         expect(long.version).toBeGreaterThan(versions[0]);
         expect(short.version).toBe(versions[1]);
         expect(read(workbook, 7, 0)).toBe(1);
@@ -350,7 +374,7 @@ describe('rows and columns', () => {
             const workbook = new Workbook([source('s1', [[rows - 1, 0, 1]])], false);
             const sheet = sheetOf(workbook);
             expect(sheet.columns[0].kind.length).toBe(rows);
-            sheet.insertRows(0, 1);
+            sheet.editRows(editOf(true, oneSpan(0, 1), GRID_ROWS));
             expect(sheet.columns[0].length).toBe(rows + 1);
             return sheet.columns[0].kind.length;
         };
@@ -373,7 +397,7 @@ describe('rows and columns', () => {
         const [inserted, written] = sheet.columns;
         workbook.setValue(sheet, 1_000_000, 1, 2);
         expect(written.kind.length).toBe(GRID_ROWS);
-        sheet.insertRows(0, 1);
+        sheet.editRows(editOf(true, oneSpan(0, 1), GRID_ROWS));
         expect(inserted.length).toBe(1_000_001);
         expect(inserted.kind.length).toBe(GRID_ROWS);
     });
@@ -385,7 +409,7 @@ describe('rows and columns', () => {
         let resizes = 0;
         for (let i = 0; i < 20_000; i += 1) {
             const capacity = column.kind.length;
-            sheet.insertRows(0, 1);
+            sheet.editRows(editOf(true, oneSpan(0, 1), GRID_ROWS));
             if (column.kind.length !== capacity) resizes += 1;
             expect(column.kind.length).toBeLessThanOrEqual(column.length + Math.max(64, column.length >> 3));
         }

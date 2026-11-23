@@ -87,7 +87,7 @@ export class OursEngine implements CellEngine {
     }
 
     public insertLines(sheet: number, index: number, count: number, rows: boolean): void {
-        this.engine.editLines({ insert: true, index, count, sheet: this.ids[sheet], rows });
+        this.engine.editLines({ insert: true, spans: [[index, index + count - 1]], sheet: this.ids[sheet], rows });
     }
 
     private stored(typed: string, row: number, column: number): string {

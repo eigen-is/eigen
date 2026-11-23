@@ -51,7 +51,7 @@ describe('the order of an inverse', () => {
         // The tabs turn round, sheet `b` goes and comes back by the undo of its delete, and records are made in an
         // order that is not the order of their ids.
         landed(replayed, batch({ kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { order: 'a9' } }));
-        const back = landed(replayed, batch({ kind: 'sheet', delete: 'b' }));
+        const back = landed(replayed, batch({ kind: 'sheet', delete: ['b'] }));
         if (typeof back === 'string') throw new Error(back);
         landed(replayed, batch(...back));
         for (const sheet of ['c', 'a', 'b']) {
@@ -75,7 +75,7 @@ describe('the order of an inverse', () => {
         const joined = folded(replayed);
         expect(bytes(joined)).toBe(bytes(replayed));
 
-        const lines = batch({ kind: 'lines', sheet: 'a', rows: true, insert: false, index: 2, count: 2 });
+        const lines = batch({ kind: 'lines', sheet: 'a', rows: true, insert: false, spans: [[2, 3]] });
         const fromReplay = landed(replayed, lines);
         expect(landed(joined, lines)).toEqual(fromReplay);
         // One input per sheet for the formulas the delete broke, and the rules and comments of every sheet.

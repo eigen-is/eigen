@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal } from '../../index';
 import { Engine, errorOf, NA } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS } from '../../text';
+import { oneSpan } from '../edit/support';
 import type { TestCell } from './support';
 import { random, source } from './support';
 
@@ -78,7 +79,12 @@ function edited(seed: number, steps: number): Engine {
         else if (what < 6) engine.fillFormula(sheet, row, column, row + pick(3), column + pick(2), formulas[pick(6)]);
         else if (what < 8) engine.clear(sheet, row, column);
         else if (what === 8) {
-            engine.editLines({ sheet, rows: pick(2) === 0, insert: pick(2) === 0, index: pick(8), count: 1 + pick(3) });
+            engine.editLines({
+                sheet,
+                rows: pick(2) === 0,
+                insert: pick(2) === 0,
+                spans: oneSpan(pick(8), 1 + pick(3)),
+            });
         } else if (what === 9) {
             const to = { toSheet: SHEETS[pick(2)], toRow: pick(12), toColumn: pick(6) };
             engine.moveCells({ fromSheet: sheet, row, column, rows: 1 + pick(4), columns: 1 + pick(3), ...to });
@@ -321,7 +327,7 @@ describe('the extents of a sheet', () => {
         engine.clear('s1', 3, 3);
         // The columns the sheet still has past its last cell are no content.
         expect([engine.lastRow('s1'), engine.lastColumn('s1'), engine.slots()]).toEqual([2, 1, 4 + 10]);
-        engine.editLines({ sheet: 's1', rows: true, insert: false, index: 2, count: 1 });
+        engine.editLines({ sheet: 's1', rows: true, insert: false, spans: [[2, 2]] });
         expect(lengths()).toEqual([1, 2, 0, 0, 0]);
         engine.moveCells({
             fromSheet: 's1',
@@ -367,7 +373,7 @@ describe('the extents of a sheet', () => {
             [0, 0, 1, null],
             [2, 1, null, '=R1C1+1'],
         ]);
-        engine.editLines({ sheet: 's1', rows: true, insert: true, index: 0, count: 1 });
+        engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 0]] });
         expect([engine.lastRow('s1'), engine.slots()]).toEqual([3, 6]);
     });
 
