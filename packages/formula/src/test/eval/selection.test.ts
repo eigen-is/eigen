@@ -7,6 +7,7 @@ import { FUNCTIONS } from '../../functions/library';
 import type { Literal, SheetSource } from '../../index';
 import { CALC, DIV0, Engine, NA, VALUE } from '../../index';
 import { Recalc } from '../../recalc/recalc';
+import { CellKind } from '../../store/column';
 import { ColumnIndex } from '../../store/column-index';
 import { Workbook } from '../../store/workbook';
 import { Token } from '../../text/lexer';
@@ -99,6 +100,8 @@ describe('a column compared with one value', () => {
         expect(answers('C1<>A1:A8', cells, 8)).toEqual([F, F, F, F, T, T, F, F]);
         expect(answers('A1:A8<>0', cells, 8)).toEqual([F, T, T, F, T, T, F, F]);
         expect(answers('A1:A8=1', cells, 8)).toEqual([F, F, F, F, T, F, F, F]);
+        // The column's last cell holds a formula whose value is a blank.
+        expect(answers('A1:A4=0', { A1: 1, A3: '=Z9' }, 4)).toEqual([F, T, T, T]);
     });
 
     test('a cell that holds an error answers it, and an error key comes first only from the left', () => {
@@ -195,20 +198,47 @@ describe('the answers come from the index of the column', () => {
         const sparse = { A1: 0, A3: NA, A4: '', A6: false, A7: 1 };
         const formula = '=SUM(IFERROR(--(A1:A9=1),0))+SUM(IFERROR(--(A1:A9=0),0))+SUM(--ISNA(A1:A9=Z9))';
         expect(evaluate(formula, sparse)).toBe(1 + 5 + 1);
-        // The first ask reads the cells. The next asks for the rows of 0, the empty stretches and the errors, the
-        // last for the rows of 0, "" and FALSE, the stretches and the errors.
+        // Each list is read from the cells at its first ask. The first comparison asks for the rows of 1 and the
+        // errors, the next for the rows of 0, the empty stretches and the errors, the last for the rows of 0, ""
+        // and FALSE, the stretches and the errors.
         expect(rows.mock.results.map((result) => result.value)).toEqual([
-            null,
-            [0],
-            [1, 2, 4, 5],
-            [2],
-            [0],
-            [3],
-            [5],
-            [1, 2, 4, 5],
-            [2],
+            ...[null, null],
+            ...[null, null, [2]],
+            ...[[0], null, null, [1, 2, 4, 5], [2]],
         ]);
         rows.mockRestore();
+    });
+
+    test('a key a blank equals asks only for its own rows, and leaves the lists of the other keys unbuilt', () => {
+        const ctx = evaluatorOf([
+            [...Array.from({ length: 200 }, (_, row) => (row % 3 === 0 ? undefined : row)), '', 'x'],
+        ]);
+        const column = ctx.workbook.sheets[0].columns[0];
+        const rows = spyOn(ColumnIndex, 'rows');
+        const area = areaOf(0, 299);
+        for (const blank of [0, '', null, false]) {
+            column.version += 1;
+            selection(ctx, area, blank, true, false);
+            selection(ctx, area, blank, true, false);
+            expect(rows.mock.results.at(-1)?.value).not.toBeNull();
+            // A number and a text asked once each at this version: their first ask, so the cells are read.
+            for (const key of [7, 'x']) {
+                rows.mockClear();
+                selection(ctx, area, key, true, false);
+                expect(rows.mock.results.map((result) => result.value)).toEqual([null]);
+            }
+        }
+        rows.mockRestore();
+    });
+
+    test('a text no cell holds is answered at once, and the first ask of a text that one does is still its first', () => {
+        const ctx = evaluatorOf([['a', 'b', undefined, 'a']]);
+        const column = ctx.workbook.sheets[0].columns[0];
+        expect(ColumnIndex.rows(column, ctx.workbook.strings, CellKind.Text, 0, -1)).toEqual([]);
+        expect(ColumnIndex.rows(column, ctx.workbook.strings, CellKind.Text, 0, -1)).toEqual([]);
+        const a = ctx.workbook.strings.find('A');
+        expect(ColumnIndex.rows(column, ctx.workbook.strings, CellKind.Text, 0, a)).toBeNull();
+        expect(ColumnIndex.rows(column, ctx.workbook.strings, CellKind.Text, 0, a)).toEqual([0, 3]);
     });
 
     test('a comparison spends the runs it stores, the same at a first ask as from the index', () => {
@@ -266,8 +296,11 @@ describe('the answers come from the index of the column', () => {
                 const key = keys[dice(keys.length)];
                 const equal = dice(2) === 0;
                 const keyFirst = dice(2) === 0;
-                // The first ask at a version reads the cells, the next ones the index.
+                // The first ask of a list at a version reads the cells, the next ones the index. Another key asked
+                // first, once or twice, leaves some lists asked or built and others not, so one array reads both.
                 if (column !== undefined) column.version += 1;
+                const other = keys[dice(keys.length)];
+                for (let first = dice(3); first > 0; first -= 1) selection(ctx, area, other, equal, keyFirst);
                 rows.mockClear();
                 const scanned = storedOf(selection(ctx, area, key, equal, keyFirst));
                 const again = storedOf(selection(ctx, area, key, equal, keyFirst));
