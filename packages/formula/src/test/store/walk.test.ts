@@ -43,6 +43,20 @@ function stepped(engine: Engine, sheet: string, column: number): number[] {
     return rows;
 }
 
+// The content columns of a row as the row cursor finds them, from `column` toward `last`.
+function alongRow(engine: Engine, sheet: string, row: number, column: number, last: number): number[] {
+    const columns: number[] = [];
+    const step = last < column ? -1 : 1;
+    for (
+        let at = engine.nextInRow(sheet, row, column, last);
+        at >= 0;
+        at = at === last ? -1 : engine.nextInRow(sheet, row, at + step, last)
+    ) {
+        columns.push(at);
+    }
+    return columns;
+}
+
 // A workbook of two sheets after `steps` random writes, edits and recalcs on its first lines.
 function edited(seed: number, steps: number): Engine {
     const next = random(seed);
@@ -98,6 +112,11 @@ describe('the walk of a sheet', () => {
                     expect(stepped(engine, sheet, column)).toEqual(rows);
                     expect(engine.columnLength(sheet, column)).toBe(rows.length === 0 ? 0 : rows[rows.length - 1] + 1);
                     slots += engine.columnLength(sheet, column);
+                }
+                for (let row = 0; row <= bottom + 2; row += 1) {
+                    const columns = all.filter((cell) => cell[0] === row).map((cell) => cell[1]);
+                    expect(alongRow(engine, sheet, row, 0, right + 2)).toEqual(columns);
+                    expect(alongRow(engine, sheet, row, right + 2, 0)).toEqual(columns.toReversed());
                 }
                 expect(bottom).toBe(Math.max(-1, ...all.map((cell) => cell[0])));
                 expect(right).toBe(Math.max(-1, ...all.map((cell) => cell[1])));
@@ -231,10 +250,48 @@ describe('the walk of a sheet', () => {
         expect(engine.nextCell('s1', 1, 0, GRID_ROWS)).toBe(GRID_ROWS - 1);
     });
 
+    test('the row cursor finds the first cell from a column toward the last, to either side, and none past it', () => {
+        // Row 2 holds a formula whose blank result a computed load gave, an error and an empty text: each is a cell.
+        const engine = new Engine(
+            [
+                source('s1', [
+                    [2, 1, null, '=R1C9'],
+                    [2, 3, NA],
+                    [2, 6, ''],
+                    [2, GRID_COLUMNS - 1, 4],
+                    [0, 2, 1],
+                ]),
+            ],
+            0,
+            0,
+            true,
+        );
+        const last = GRID_COLUMNS - 1;
+        expect(engine.nextInRow('s1', 2, 0, last)).toBe(1);
+        expect(engine.nextInRow('s1', 2, 1, last)).toBe(1);
+        expect(engine.nextInRow('s1', 2, 2, last)).toBe(3);
+        expect(engine.nextInRow('s1', 2, 4, last)).toBe(6);
+        expect(engine.nextInRow('s1', 2, 7, last)).toBe(last);
+        expect(engine.nextInRow('s1', 2, 7, last - 1)).toBe(-1);
+        expect(engine.nextInRow('s1', 2, 2, 2)).toBe(-1);
+        expect(engine.nextInRow('s1', 2, 3, 3)).toBe(3);
+        expect(engine.nextInRow('s1', 2, last, 0)).toBe(last);
+        expect(engine.nextInRow('s1', 2, last - 1, 0)).toBe(6);
+        expect(engine.nextInRow('s1', 2, 5, 0)).toBe(3);
+        expect(engine.nextInRow('s1', 2, 5, 4)).toBe(-1);
+        expect(engine.nextInRow('s1', 2, 2, 0)).toBe(1);
+        expect(engine.nextInRow('s1', 2, 0, 0)).toBe(-1);
+        expect(engine.nextInRow('s1', 1, last, 0)).toBe(-1);
+        expect(engine.nextInRow('s1', 3, 0, last)).toBe(-1);
+        expect(engine.nextInRow('s1', -1, 0, last)).toBe(-1);
+        expect(engine.nextInRow('s1', GRID_ROWS, 0, last)).toBe(-1);
+    });
+
     test('a sheet that is not there is refused by every question', () => {
         const engine = new Engine([source('s1', BOOK)], 0, 0, false);
         expect(() => engine.cells('nope', () => {})).toThrow('No sheet nope');
         expect(() => engine.nextCell('nope', 0, 0, 0)).toThrow('No sheet nope');
+        expect(() => engine.nextInRow('nope', 0, 0, 0)).toThrow('No sheet nope');
         expect(() => engine.columnLength('nope', 0)).toThrow('No sheet nope');
         expect(() => engine.lastRow('nope')).toThrow('No sheet nope');
         expect(() => engine.lastColumn('nope')).toThrow('No sheet nope');

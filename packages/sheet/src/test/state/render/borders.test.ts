@@ -1,14 +1,15 @@
 // A shared edge two neighbors both declare (A1.r vs B1.l) must paint deterministically: the
 // higher-index neighbor's facing side wins, regardless of the order drawCellBorders happens to
 // walk the map in. Without the rule the last stroke wins and the winner flips with the viewport
-// (forEachInRect's walk mode), so the edge changes color on zoom.
+// (forEachInRect's walk mode), so the edge changes color on zoom. Under spilling text only a
+// span's outer sides show.
 
 import { describe, expect, test } from 'bun:test';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { cellsOf } from '../../../engine/book/handle';
 import type { Context } from '../../../state/index';
 import { drawCellBorders } from '../../../state/render/borders';
-import type { RenderPass } from '../../../state/render/types';
+import type { CellOverflowMap, RenderPass } from '../../../state/render/types';
 import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
@@ -19,7 +20,11 @@ const BLUE = { style: 1, color: '#00f' };
 type Stroke = { color: string; from: [number, number]; to: [number, number] };
 
 // The strokes of a paint of A1:D4 over a sheet of these looks.
-function strokesOf(looks: readonly (readonly [string, CellAttrs])[], more: SheetSpec = {}): Stroke[] {
+function strokesOf(
+    looks: readonly (readonly [string, CellAttrs])[],
+    more: SheetSpec = {},
+    cellOverflowMap: CellOverflowMap = {},
+): Stroke[] {
     const ctx = contextFactory() as Context;
     const sheet = cellsOf(workbookOf({ looks, ...more })).sheet('s1');
     if (!sheet) throw new Error('No sheet');
@@ -51,6 +56,7 @@ function strokesOf(looks: readonly (readonly [string, CellAttrs])[], more: Sheet
         sheetCtx: ctx,
         sheet,
         mergeAt: (r: number, c: number) => sheet.merge(r, c),
+        lookSpans: [...sheet.lookSpans([0, 0, 3, 3])],
         renderCtx: renderCtx as unknown as CanvasRenderingContext2D,
         offsetLeft: 0,
         offsetTop: 0,
@@ -60,7 +66,7 @@ function strokesOf(looks: readonly (readonly [string, CellAttrs])[], more: Sheet
         rowEnd: 3,
         colStart: 0,
         colEnd: 3,
-        cellOverflowMap: {},
+        cellOverflowMap,
     } as unknown as RenderPass;
     drawCellBorders(pass);
     return strokes;
@@ -98,6 +104,16 @@ describe('drawCellBorders shared-edge determinism', () => {
             ['A2', { bdl: BLUE }],
         ]);
         expect(verticals(atEdge).map(({ color }) => color)).toEqual(['#f00', '#00f']);
+    });
+});
+
+describe('drawCellBorders under spilling text', () => {
+    test('a span keeps the left side of its first column and the right side of its last', () => {
+        const strokes = strokesOf([['A1:C1', { bdl: RED, bdr: BLUE }]], {}, { 0: { 0: { r: 0, stc: 0, edc: 2 } } });
+        expect(verticals(strokes).map(({ color, from }) => [color, from[0]])).toEqual([
+            ['#f00', -1.5],
+            ['#00f', 220.5],
+        ]);
     });
 });
 

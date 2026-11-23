@@ -11,6 +11,8 @@ import { RunList } from './run-list';
 // The columns from `first` up to the next band's first, or to the grid's last column.
 type Band = { first: number; list: RunList };
 
+const asId = (look: number) => look;
+
 // A rectangle of cells that wear one look, by its id or as it is, every bound inclusive.
 export type LookSpan<L = number> = {
     readonly c0: number;
@@ -48,11 +50,14 @@ export class Bands {
         return this.bands[this.bandAt(column)].list.lookAt(row);
     }
 
-    // The spans that tile a rectangle, plain ones included, in column order then row order.
-    public *spans([top, left, bottom, right]: Rect): Generator<LookSpan> {
+    // The spans that tile a rectangle, plain ones included, in column order then row order, each with its look's id
+    // or what `read` makes of it.
+    public spans(rect: Rect): Generator<LookSpan>;
+    public spans<L>(rect: Rect, read: (look: number) => L): Generator<LookSpan<L>>;
+    public *spans([top, left, bottom, right]: Rect, read = asId): Generator<LookSpan<unknown>> {
         const { bands } = this;
         for (let b = this.bandAt(left); b < bands.length && bands[b].first <= right; b += 1) {
-            yield* this.under(b, top, left, bottom, right);
+            yield* this.under(b, top, left, bottom, right, read);
         }
     }
 
@@ -151,7 +156,7 @@ export class Bands {
         for (; b < bands.length && bands[b].first <= right; b += 1) {
             const before = replaced.length;
             for (const [top, bottom] of rows) {
-                for (const span of this.under(b, top, left, bottom, right)) {
+                for (const span of this.under(b, top, left, bottom, right, asId)) {
                     if (to(span.look) !== span.look) replaced.push(span);
                 }
             }
@@ -246,15 +251,23 @@ export class Bands {
     }
 
     // The spans of one band that tile the part of a rectangle in its columns, rows down, a list with no run as one.
-    private *under(b: number, top: number, left: number, bottom: number, right: number): Generator<LookSpan> {
+    private *under<L>(
+        b: number,
+        top: number,
+        left: number,
+        bottom: number,
+        right: number,
+        read: (look: number) => L,
+    ): Generator<LookSpan<L>> {
         const { bands } = this;
         const { first, list } = bands[b];
         const c0 = Math.max(left, first);
         const c1 = Math.min(right, (b + 1 < bands.length ? bands[b + 1].first : GRID_COLUMNS) - 1);
-        if (list.count === 0) yield { c0, c1, r0: top, r1: bottom, look: 0 };
+        if (list.count === 0) yield { c0, c1, r0: top, r1: bottom, look: read(0) };
         for (let i = list.runAt(top); i < list.count && list.startOf(i) <= bottom; i += 1) {
             const end = i + 1 < list.count ? list.startOf(i + 1) : GRID_ROWS;
-            yield { c0, c1, r0: Math.max(top, list.startOf(i)), r1: Math.min(bottom, end - 1), look: list.lookOf(i) };
+            const r1 = Math.min(bottom, end - 1);
+            yield { c0, c1, r0: Math.max(top, list.startOf(i)), r1, look: read(list.lookOf(i)) };
         }
     }
 

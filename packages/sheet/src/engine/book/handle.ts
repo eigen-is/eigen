@@ -42,6 +42,11 @@ export function cellsOf(book: Workbook): Book {
     return { sheets: () => sheets, sheet: (id) => byId.get(id) };
 }
 
+// What a value shows in a look, for a reader that holds the look already.
+export function shown(value: Literal, look: Readonly<CellAttrs>): string {
+    return numberDisplay(value, look.fa);
+}
+
 export class Sheet {
     public constructor(
         public readonly id: string,
@@ -107,7 +112,7 @@ export class Sheet {
     // An empty cell shows nothing whatever its format, so a screen of them formats nothing.
     public display(row: number, column: number): string {
         const value = this.value(row, column);
-        return value === null ? '' : numberDisplay(value, this.look(row, column).fa);
+        return value === null ? '' : shown(value, this.look(row, column));
     }
 
     // What a cell shows as plain text, as an export or the search index reads it: a rich cell's runs joined, which a
@@ -122,11 +127,9 @@ export class Sheet {
     }
 
     // The spans that tile a rectangle, plain ones included, in column order then row order.
-    public *lookSpans(rect: Rect): Generator<LookSpan<Readonly<CellAttrs>>> {
+    public lookSpans(rect: Rect): Generator<LookSpan<Readonly<CellAttrs>>> {
         const { looks } = this.book;
-        for (const { c0, c1, r0, r1, look } of this.parts.bands.spans(rect)) {
-            yield { c0, c1, r0, r1, look: looks.look(look) };
-        }
+        return this.parts.bands.spans(rect, (look) => looks.look(look));
     }
 
     // The cells of a rectangle that hold a link, a cell that holds nothing else among them, in column order then row
@@ -150,6 +153,12 @@ export class Sheet {
                 yield { r, c };
             }
         }
+    }
+
+    // The first column from `column` toward `last`, to either side, where a row holds a value or a formula, or -1:
+    // the cells `values` walks, read along a row.
+    public nextInRow(row: number, column: number, last: number): number {
+        return this.book.engine.nextInRow(this.id, row, column, last);
     }
 
     // The used range: the styled part joined with the last row and column that hold a value or a formula, -1 for

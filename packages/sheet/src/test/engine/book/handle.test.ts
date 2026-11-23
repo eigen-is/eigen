@@ -342,6 +342,45 @@ describe('engine/book/handle — a cell', () => {
         ]);
     });
 
+    test('nextInRow finds the cells values walks, along a row to either side, ends included', () => {
+        // An error, an empty result and an empty text are cells; a link alone and a look alone are not.
+        const row = only(
+            new Workbook(
+                bookOf(
+                    sheetOf('a', {
+                        cells: [
+                            [0, 0, { v: '#DIV/0!', e: 1 }],
+                            [0, 1, { link: LINK }],
+                            [0, 2, { f: '=""' }],
+                            [0, 3, { v: '' }],
+                            [0, 6, { v: 4 }],
+                        ],
+                        looks: [{ bg: '#ff0000' }],
+                        bands: [0, 0, 4, 1, 0, 5, 0],
+                    }),
+                ),
+            ),
+        );
+        const along = (column: number, last: number) => {
+            const step = last < column ? -1 : 1;
+            const found: number[] = [];
+            for (let at = row.nextInRow(0, column, last); at >= 0; ) {
+                found.push(at);
+                at = at === last ? -1 : row.nextInRow(0, at + step, last);
+            }
+            return found;
+        };
+        const held = [...row.values()].map(({ c }) => c);
+        expect(held).toEqual([0, 2, 3, 6]);
+        expect(along(0, LAST_COLUMN)).toEqual(held);
+        expect(along(LAST_COLUMN, 0)).toEqual(held.toReversed());
+        expect(along(1, 5)).toEqual([2, 3]);
+        expect(along(5, 1)).toEqual([3, 2]);
+        expect(along(4, 5)).toEqual([]);
+        expect(along(6, 6)).toEqual([6]);
+        expect(row.nextInRow(1, 0, LAST_COLUMN)).toBe(-1);
+    });
+
     test('values stop at the rectangle’s bottom row, however far the next cell lies', () => {
         const far = only(
             new Workbook(
@@ -612,6 +651,15 @@ describe('engine/book/handle — reads against the model', () => {
                         expect([...sheet.values(rect)]).toEqual(modelValues(modelSheet, rect));
                     }
                     expect([...sheet.values()]).toEqual(modelValues(modelSheet, [0, 0, LAST_ROW, LAST_COLUMN]));
+                    for (let r = 0; r < 6; r += 1) {
+                        const held = modelValues(modelSheet, [r, 0, r, LAST_COLUMN]).map(({ c }) => c);
+                        const first = held[0] ?? -1;
+                        const last = held.at(-1) ?? -1;
+                        expect(sheet.nextInRow(r, 0, LAST_COLUMN)).toBe(first);
+                        expect(sheet.nextInRow(r, LAST_COLUMN, 0)).toBe(last);
+                        if (first >= 0 && first < LAST_COLUMN)
+                            expect(sheet.nextInRow(r, first + 1, LAST_COLUMN)).toBe(held[1] ?? -1);
+                    }
                     expect(sheet.extent()).toEqual(modelExtent(modelSheet));
                 }
                 const ops = batchOf(random, model, randomRecordOp);

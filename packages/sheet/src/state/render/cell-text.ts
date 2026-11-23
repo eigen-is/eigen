@@ -5,6 +5,7 @@
 
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
+import { shown } from '../../engine/book/handle';
 import { checkCF } from '../modules/condition-format';
 import { cellTextBox } from '../modules/data-validation';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
@@ -14,12 +15,17 @@ import { rgbToHex } from '../utils';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
 
-// An empty cell is its look alone, and only a text can hold runs or be a number kept as text.
-export function textPartsAt(sheet: Sheet, r: number, c: number): CellTextParts<Readonly<CellAttrs>> {
+// A cell in the look its caller read, the pass's or the sheet's. An empty cell is its look alone, and only a text can
+// hold runs or be a number kept as text.
+export function textPartsAt(
+    sheet: Sheet,
+    r: number,
+    c: number,
+    look: Readonly<CellAttrs>,
+): CellTextParts<Readonly<CellAttrs>> {
     const value = sheet.value(r, c);
-    const look = sheet.look(r, c);
     if (value === null) return { value, display: '', look };
-    const parts: CellTextParts<Readonly<CellAttrs>> = { value, display: sheet.display(r, c), look };
+    const parts: CellTextParts<Readonly<CellAttrs>> = { value, display: shown(value, look), look };
     if (typeof value !== 'string') return parts;
     const content = sheet.content(r, c);
     if (content?.s) parts.runs = content.s;
@@ -31,7 +37,7 @@ export function textPartsAt(sheet: Sheet, r: number, c: number): CellTextParts<R
 // the sheet's pixel grid, not the canvas's, so they move with the text when a scroll moves by half a pixel.
 export function cellTextRender(
     textInfo: CellTextInfo | null | undefined,
-    ctx: CanvasRenderingContext2D,
+    renderCtx: CanvasRenderingContext2D,
     option: { pos_x: number; pos_y: number; origin: { x: number; y: number } },
 ) {
     if (!textInfo) {
@@ -48,35 +54,35 @@ export function cellTextRender(
         textLeftAll !== undefined &&
         textTopAll !== undefined;
     if (rotated) {
-        ctx.save();
-        ctx.translate(pos_x + textLeftAll, pos_y + textTopAll);
-        ctx.rotate((-rotate * Math.PI) / 180);
-        ctx.translate(-(textLeftAll + pos_x), -(pos_y + textTopAll));
+        renderCtx.save();
+        renderCtx.translate(pos_x + textLeftAll, pos_y + textTopAll);
+        renderCtx.rotate((-rotate * Math.PI) / 180);
+        renderCtx.translate(-(textLeftAll + pos_x), -(pos_y + textTopAll));
     }
 
     for (const word of values) {
         const { style } = word;
         if (typeof style === 'string') {
-            ctx.font = style;
+            renderCtx.font = style;
         } else if (word.inline === true) {
-            ctx.font = style.fontset;
-            ctx.fillStyle = style.fc;
+            renderCtx.font = style.fontset;
+            renderCtx.fillStyle = style.fc;
         }
 
-        ctx.fillText(word.content, pos_x + word.left, pos_y + word.top);
+        renderCtx.fillText(word.content, pos_x + word.left, pos_y + word.top);
 
         for (const line of [word.cancelLine ?? [], word.underLine ?? []].flat()) {
-            ctx.beginPath();
-            ctx.moveTo(snapX(pos_x + line.startX) + 0.5, snapY(pos_y + line.startY) + 0.5);
-            ctx.lineTo(snapX(pos_x + line.endX) + 0.5, snapY(pos_y + line.endY) + 0.5);
-            ctx.lineWidth = Math.floor(line.fs / 9);
-            ctx.strokeStyle = ctx.fillStyle;
-            ctx.stroke();
-            ctx.closePath();
+            renderCtx.beginPath();
+            renderCtx.moveTo(snapX(pos_x + line.startX) + 0.5, snapY(pos_y + line.startY) + 0.5);
+            renderCtx.lineTo(snapX(pos_x + line.endX) + 0.5, snapY(pos_y + line.endY) + 0.5);
+            renderCtx.lineWidth = Math.floor(line.fs / 9);
+            renderCtx.strokeStyle = renderCtx.fillStyle;
+            renderCtx.stroke();
+            renderCtx.closePath();
         }
     }
     if (rotated) {
-        ctx.restore();
+        renderCtx.restore();
     }
 }
 
@@ -88,7 +94,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
     const startX = colStartX(sheetCtx.visibledatacolumn, startColumn, scrollWidth);
     const endX = colEndX(sheetCtx.visibledatacolumn, endColumn, scrollWidth);
 
-    const parts = textPartsAt(sheet, r, c);
+    const parts = textPartsAt(sheet, r, c, sheet.look(r, c));
     // The text box of a single cell, stretched over the whole spill, so the text stays off the grid lines.
     const {
         left: pos_x,
@@ -96,8 +102,6 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
         width: cellWidth,
         height: cellHeight,
     } = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
-    const space_width = 2;
-    const space_height = 2;
 
     renderCtx.font = getFontSet(parts.look);
 
@@ -106,7 +110,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
     renderCtx.rect(pos_x, pos_y, cellWidth, cellHeight);
     renderCtx.clip();
 
-    const textInfo = getCellTextInfo(parts, renderCtx, { cellWidth, cellHeight, space_width, space_height });
+    const textInfo = getCellTextInfo(parts, renderCtx, { cellWidth, cellHeight });
 
     const checksCF = checkCF(r, c, cfCompute);
 

@@ -119,9 +119,10 @@ describe('a corner mark', () => {
         expect(colour).toBe('#487f1e');
     });
 
-    test('a number that is not kept as text has no mark, and a hidden row paints none', () => {
+    test('a number that is not kept as text has no mark, and a hidden row or column paints none', () => {
         expect(paintedTriangles(grid({ cells: { A1: 12 } }))).toEqual([]);
-        const hidden = grid({ rows: [[[0, 0], { hidden: 1 }]], records: { comment: { card: { row: 0, column: 0 } } } });
-        expect(paintedTriangles(hidden)).toEqual([]);
+        const records = { comment: { card: { row: 0, column: 0 } } };
+        expect(paintedTriangles(grid({ rows: [[[0, 0], { hidden: 1 }]], records }))).toEqual([]);
+        expect(paintedTriangles(grid({ columns: [[[0, 0], { hidden: 1 }]], records }))).toEqual([]);
     });
 });
