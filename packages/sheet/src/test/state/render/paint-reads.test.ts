@@ -1,6 +1,7 @@
 // A scroll right paints a tall strip of a few columns, and the text overflow looks out 256 columns past each side of
 // every row. The painter asks the book in ranges and runs, so the reads a painted cell costs stay a handful however
 // far the walk looks: a pixel-art sheet of looks alone, and a planning sheet of labels, numbers, formulas and merges.
+// It counts calls to the sheet handle, not their cost: a door that walks 512 columns inside counts as one read.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
@@ -86,17 +87,17 @@ function readsACell(spec: SheetSpec): number {
 }
 
 describe('the reads a painted cell costs on a scroll right', () => {
-    test('a sheet of colours in blocks, as pixel art is, costs at most 5', () => {
+    test('a sheet of colours in blocks, as pixel art is, costs at most 4', () => {
         const looks: [string, CellAttrs][] = [];
         for (let r = 0; r < ROWS; r += 4) {
             for (let c = 0; c < COLUMNS; c += 3) {
                 looks.push([`${at(r, c)}:${at(r + 3, c + 2)}`, { bg: (r + c) % 2 === 0 ? '#ff0000' : '#00ff00' }]);
             }
         }
-        expect(readsACell({ looks, cells: { A1: 'Skulls', [at(30, 500)]: 1 } })).toBeLessThanOrEqual(5);
+        expect(readsACell({ looks, cells: { A1: 'Skulls', [at(30, 500)]: 1 } })).toBeLessThanOrEqual(4);
     });
 
-    test('a planning sheet of labels, numbers, formulas, empty texts and merges costs at most 12', () => {
+    test('a planning sheet of labels, numbers, formulas, empty texts and merges costs at most 5', () => {
         const cells: Record<string, Scalar> = {};
         for (let r = 1; r < ROWS; r += 1) {
             cells[at(r, 0)] = `Order line ${r} of the production plan`;
@@ -107,6 +108,6 @@ describe('the reads a painted cell costs on a scroll right', () => {
         }
         const merges = ['B1:Z1', `${at(0, 310)}:${at(0, 340)}`];
         const looks: [string, CellAttrs][] = [[`A1:${at(ROWS - 1, COLUMNS - 1)}`, { fs: 11, ff: 'Inter' }]];
-        expect(readsACell({ cells, merges, looks })).toBeLessThanOrEqual(12);
+        expect(readsACell({ cells, merges, looks })).toBeLessThanOrEqual(5);
     });
 });

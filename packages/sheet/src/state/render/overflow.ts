@@ -107,7 +107,9 @@ export function computeCellOverflowMap(
 ): CellOverflowMap {
     const { sheetCtx, sheet, validationAt, renderCtx } = pass;
     const map: CellOverflowMap = {};
-    for (let r = rowStart; r <= rowEnd; r += 1) {
+    // A row past the last one that holds a cell has no source to spill.
+    const last = Math.min(rowEnd, sheet.extent().lastRow);
+    for (let r = rowStart; r <= last; r += 1) {
         const spans = rowOverflowSpans(
             sheet,
             merges.filter(([top, , bottom]) => top <= r && r <= bottom),

@@ -3,7 +3,7 @@
 // style, and stops at the first cell with a value or a merge. A source that
 // has scrolled off-screen still spills into the visible empty cells.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
 import { cellsOf } from '../../../engine/book/handle';
@@ -16,7 +16,7 @@ import { contextFactory } from '../factories/context';
 
 // 100px columns: the right edge of column c sits at (c + 1) * 100.
 const edges = (count: number) => Array.from({ length: count }, (_, c) => (c + 1) * 100);
-const at = (c: number) => `${columnIndexToLabel(c)}1`;
+const at = (c: number, r = 0) => `${columnIndexToLabel(c)}${r + 1}`;
 // What the xlsx import writes into the empty cells of a styled range.
 const STYLED: CellAttrs = { fs: 11, ff: 'Inter', bg: '#FFFFFF', vt: 0 };
 // A long text is 350px wide: it covers its own column and reaches 2.5 more.
@@ -24,18 +24,18 @@ const wide = (text: string): number => (text.length > 2 ? 350 : 10);
 
 type Cells = Record<number, Scalar | { v?: Scalar; look?: CellAttrs }>;
 
-// The spans of the first row of a sheet of these cells, the view from colStart to colEnd, the text as wide as `width`
-// makes what the cell shows, measured on a canvas that knows no other width.
-function spans(cells: Cells, { colStart = 0, colEnd = 9, count = 10, width = wide, more = {} as SheetSpec } = {}) {
+// A sheet of these cells on one row, its text as wide as `width` makes what the cell shows, measured on a canvas that
+// knows no other width, and the pass the painter would hand the overflow.
+function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as SheetSpec } = {}) {
     const spec: SheetSpec = { cells: {}, looks: [], ...more };
     const held: Record<string, Scalar> = {};
     const looks: (readonly [string, CellAttrs])[] = [...(spec.looks ?? [])];
     for (const [c, cell] of Object.entries(cells)) {
         const column = Number(c);
-        if (typeof cell !== 'object') held[at(column)] = cell;
+        if (typeof cell !== 'object') held[at(column, row)] = cell;
         else {
-            if (cell.v !== undefined) held[at(column)] = cell.v;
-            if (cell.look) looks.push([at(column), cell.look]);
+            if (cell.v !== undefined) held[at(column, row)] = cell.v;
+            if (cell.look) looks.push([at(column, row), cell.look]);
         }
     }
     const sheet = cellsOf(workbookOf({ ...spec, cells: held, looks })).sheet('s1');
@@ -49,9 +49,17 @@ function spans(cells: Cells, { colStart = 0, colEnd = 9, count = 10, width = wid
     // A canvas the layout only measures on.
     const renderCtx = { measureText } as unknown as CanvasRenderingContext2D;
     const sheetCtx = contextFactory({ visibledatacolumn: edges(count) }) as Context;
-    const pass = { sheetCtx, sheet, validationAt: () => undefined, renderCtx };
+    return { sheet, pass: { sheetCtx, sheet, validationAt: () => undefined, renderCtx } };
+}
+
+// The spans of the cells' row, the view from colStart to colEnd.
+function spans(
+    cells: Cells,
+    { colStart = 0, colEnd = 9, row = 0, count = 10, width = wide, more = {} as SheetSpec } = {},
+) {
+    const { sheet, pass } = passOf(cells, { row, count, width, more });
     // The merges of the rows around too, as the painter's list holds them for every row of a pass.
-    return computeCellOverflowMap(pass, sheet.mergesIn([0, 0, 9, count - 1]), colStart, colEnd, 0, 0)[0];
+    return computeCellOverflowMap(pass, sheet.mergesIn([0, 0, 9, count - 1]), colStart, colEnd, row, row)[row];
 }
 
 describe('computeCellOverflowMap', () => {
@@ -96,6 +104,15 @@ describe('computeCellOverflowMap', () => {
         expect(spans(right, { colEnd: 7, more: { merges: ['B1:C1'] } })).toEqual({ 9: { r: 0, stc: 6, edc: 9 } });
     });
 
+    test('a merge stops the spill on its own rows only, and one in view hides no source scrolled off to the left', () => {
+        expect(spans({ 0: 'Before September' }, { row: 1, more: { merges: ['C1:D1'] } })?.[0]?.edc).toBe(3);
+        expect(spans({ 0: 'Before September' }, { row: 1, more: { merges: ['C1:D2'] } })?.[0]?.edc).toBe(1);
+        expect(spans({ 0: 'Before September' }, { colStart: 2, more: { merges: ['F1:G1'] } })).toEqual({
+            0: { r: 0, stc: 0, edc: 3 },
+        });
+        expect(spans({ 0: 'Before September' }, { colStart: 5, more: { merges: ['B1:C1'] } })).toBe(undefined);
+    });
+
     test('text in the view’s last column spills out of it, past a value before it', () => {
         expect(spans({ 8: 'x', 9: 'Before September' }, { colEnd: 9, count: 12 })).toEqual({
             9: { r: 0, stc: 9, edc: 11 },
@@ -105,6 +122,13 @@ describe('computeCellOverflowMap', () => {
     test('a merge stops the spill, and text in a merge stays in it', () => {
         expect(spans({ 0: 'Before September' }, { more: { merges: ['C1:D1'] } })?.[0]?.edc).toBe(1);
         expect(spans({ 0: 'Before September' }, { more: { merges: ['A1:B1'] } })).toBe(undefined);
+    });
+
+    test('text in a merge stays in it where the cell beside the merge is empty', () => {
+        expect(spans({ 0: 'Before September' }, { more: { merges: ['A1:A2'] } })).toBe(undefined);
+        expect(spans({ 1: { v: 'Before September', look: { ht: 2 } } }, { more: { merges: ['B1:C1'] } })).toBe(
+            undefined,
+        );
     });
 
     test('wrapped and clipped text stays in its cell; explicit overflow spills', () => {
@@ -157,6 +181,18 @@ describe('computeCellOverflowMap', () => {
             spans({ 0: 'Very long' }, { colStart: gap, colEnd: count - 1, count, width: () => count * 100 });
         expect(far(OVERFLOW_REACH_COLUMNS)?.[0]?.stc).toBe(0);
         expect(far(OVERFLOW_REACH_COLUMNS + 1)).toBe(undefined);
+        const right = { [count - 1]: { v: 'Very long', look: { ht: 2 } } };
+        const farRight = (gap: number) => spans(right, { colEnd: count - 1 - gap, count, width: () => count * 100 });
+        expect(farRight(OVERFLOW_REACH_COLUMNS)?.[count - 1]?.edc).toBe(count - 1);
+        expect(farRight(OVERFLOW_REACH_COLUMNS + 1)).toBe(undefined);
+    });
+
+    test('rows past the last one that holds a cell ask the sheet nothing', () => {
+        const { sheet, pass } = passOf({ 0: 'Before September', 3: 'x' });
+        const asks = spyOn(sheet, 'nextInRow');
+        expect(computeCellOverflowMap(pass, [], 0, 9, 1, 40)).toEqual({});
+        expect(asks).not.toHaveBeenCalled();
+        expect(computeCellOverflowMap(pass, [], 0, 9, 0, 40)).toEqual({ 0: { 0: { r: 0, stc: 0, edc: 2 } } });
     });
 });
 
