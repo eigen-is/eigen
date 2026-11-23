@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
-import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, sheetFinder, storedText } from '../../text';
+import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, sheetFinder } from '../../text';
+import { keyOf } from '../text/support';
 import { at } from './support';
 
 // A formula that works a reference out at run time, as OFFSET and INDIRECT do, is computed again when a cell of
@@ -110,7 +111,7 @@ class Book {
     }
 
     private stored(typed: string, row: number, column: number): string {
-        return storedText(typed, row, column, sheetFinder(this.tabs));
+        return keyOf(typed, row, column, sheetFinder(this.tabs));
     }
 
     private walk(engine: Engine, values: boolean): SheetSource[] {

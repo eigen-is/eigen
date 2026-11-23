@@ -10,6 +10,7 @@ import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
 import { bytes, fold } from './bytes';
 import { modelAfter, modelOf } from './model';
+import { formulaRule } from './records-fixtures';
 import { bookOf, sheetOf } from './room-fixtures';
 
 const SEEDS = Number(process.env['LOAD_LAW_SEEDS'] ?? 300);
@@ -232,5 +233,36 @@ describe('the load law', () => {
             expect(loadBook(texts[0], batches)).toBe('unreadable');
             expect(loadBook(encodeBook(randomBookContent(random)).slice(0, -1), batches)).toBe('unreadable');
         }
+    });
+});
+
+describe('a formula past 8,192 stored characters', () => {
+    // A stored key at the bound, or one character past it.
+    const at = (length: 8192 | 8193) => `=${'1+'.repeat(4095)}1${length === 8193 ? '2' : ''}`;
+    const snapshot = (f: string, rule?: string) =>
+        encodeBook(
+            new Workbook(
+                bookOf(
+                    sheetOf('S', {
+                        cells: [[0, 0, { f }]],
+                        records: rule ? { conditionalFormat: { r: formulaRule([[0, 0, 1, 1]], rule) } } : {},
+                    }),
+                ),
+            ).content(),
+        );
+
+    test('loads at 8,192 in a cell and in a rule, and makes the snapshot unreadable at 8,193', () => {
+        expect(at(8193)).toHaveLength(8193);
+        expect(bytes(loaded(snapshot(at(8192), at(8192)), []))).toContain(at(8192));
+        expect(loadBook(snapshot(at(8193)), [])).toBe('unreadable');
+        expect(loadBook(snapshot('=1', at(8193)), [])).toBe('unreadable');
+    });
+
+    test('reads a logged batch at 8,192 and no batch at 8,193, which the load skips', () => {
+        const text = (f: string) => JSON.stringify(batch(45_001, typed(1, f)));
+        expect(readBatch(text(at(8192)))).not.toBeNull();
+        expect(readBatch(text(at(8193)))).toBeNull();
+        const book = loaded(START, [readBatch(text(at(8193))), batch(45_002, typed(2, 7))]);
+        expect(column(book)).toEqual([1, undefined, 7]);
     });
 });

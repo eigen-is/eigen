@@ -254,6 +254,29 @@ describe('engine/book/old-sheets', () => {
         expect(sheet?.content(0, 2)?.f).toBe('==SUM(');
     });
 
+    test('a formula whose stored text would pass 8,192 characters is dropped, and its cell keeps the old value', () => {
+        // A1 at B1 stores as RC[-1], so 2,047 terms typed in 6,143 characters store 14,331.
+        const fits = `=${'1+'.repeat(4095)}1`;
+        const long = `=${'A1+'.repeat(2047)}1`;
+        const broken = `=${'1+'.repeat(4096)}`;
+        const sheets: Sheet[] = [
+            {
+                id: 'a',
+                name: 'A',
+                data: [
+                    [
+                        { f: fits, v: 1 },
+                        { f: long, v: 2 },
+                        { f: broken, v: 'old' },
+                    ],
+                ],
+            },
+        ];
+        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
+        expect(sheet?.content(0, 0)?.f).toBe(fits);
+        expect([sheet?.content(0, 1), sheet?.content(0, 2)]).toEqual([{ v: 2 }, { v: 'old' }]);
+    });
+
     // The importer numbers rules per sheet, so three sheets each hold `format-1`; a tab move must not rename one.
     test('a rule id is scoped by its sheet on every sheet, whatever the tab order', () => {
         const rule = { type: 'dataBar' as const, ranges: [{ row: [0, 0], column: [0, 0] }], format: ['#f00'] };

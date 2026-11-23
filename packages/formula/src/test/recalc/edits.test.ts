@@ -782,9 +782,9 @@ describe('a formula handed in a spelling that is not the stored one', () => {
             'as handed',
             '=0.5+0.5',
         ]);
-        expect([engine.valueOf('a', 0, 0), engine.valueOf('a', 1, 0)]).toEqual([21845, 21845]);
+        expect([engine.valueOf('a', 0, 0), engine.valueOf('a', 1, 0)]).toEqual([1365, 1365]);
         const again = new Engine([sheet((cell) => cell(0, 0, null, read[0]))], 0, 0, false);
         again.recalc(NO_CAP);
-        expect(again.valueOf('a', 0, 0)).toBe(21845);
+        expect(again.valueOf('a', 0, 0)).toBe(1365);
     });
 });

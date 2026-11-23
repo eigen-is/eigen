@@ -78,7 +78,8 @@ describe('the limits', () => {
     test('hold the ruled numbers', () => {
         expect([MAX_VALUE_SLOTS, MAX_STYLE_RUNS, BAND_WEIGHT, EXTRA_WEIGHT]).toEqual([4_000_000, 4_000_000, 32, 5]);
         expect([MAX_ID_LENGTH, MAX_ORDER_KEY, MAX_SHORT_TEXT]).toEqual([64, 64, 256]);
-        expect(MAX_TEXT_LENGTH).toBe(MAX_STORED_LENGTH);
+        // A text value and a formula have their own bounds: a formula is 8,192 characters stored, a text 131,072.
+        expect([MAX_TEXT_LENGTH, MAX_STORED_LENGTH]).toEqual([131_072, 8192]);
         expect(MAX_BATCH_JSON).toBe(16 * 1024 * 1024);
     });
 

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
-import { GRID_COLUMNS, sheetFinder, storedText } from '../../text';
+import { GRID_COLUMNS, sheetFinder } from '../../text';
+import { keyOf } from '../text/support';
 
 // The truth law of what the recalc keeps between edits: the blocks of formulas of each sheet, which a rebuild finds
 // again only on the sheets an edit named or rewrote, and the count of flagged formulas of each sheet. A workbook of
@@ -125,7 +126,7 @@ function run(seed: number, steps: number, counts: Counts): void {
     let now = 45000;
     let clock = seed;
     const out = new Map<string, readonly [hidden: number[], filtered: number[]]>();
-    const stored = (typed: string, r: number, c: number) => storedText(typed, r, c, sheetFinder(tabs));
+    const stored = (typed: string, r: number, c: number) => keyOf(typed, r, c, sheetFinder(tabs));
     // The cells of a sheet as they are typed, stored: the two last sheets of the first five reach the last columns.
     const typed = (wide: boolean): Cell[] => {
         const cells: Cell[] = [];

@@ -9,6 +9,7 @@ import path from 'node:path';
 import type { CellSink, Literal } from '../src/index';
 import { Engine } from '../src/index';
 import { parseA1Range, sheetFinder, storedText } from '../src/text';
+import type { SheetFinder } from '../src/text/parser';
 
 export type Cells = Readonly<Record<string, Literal>>;
 type Fixture = {
@@ -342,6 +343,13 @@ const PLANS: ReadonlyMap<string, readonly [string, Plan]> = new Map([
     ],
 ]);
 
+// A recorded formula's stored text: Excel took it, and none comes near the bound on a stored text.
+function keyOf(typed: string, row: number, column: number, find: SheetFinder): string {
+    const key = storedText(typed, row, column, find);
+    if (typeof key !== 'string') throw new Error(`${typed}: ${key.reason}`);
+    return key;
+}
+
 function cellAt(label: string): [number, number] {
     const range = parseA1Range(label);
     if (!range) throw new Error(`${label} is no cell`);
@@ -359,13 +367,13 @@ function evaluateAll(formulas: readonly string[], fixture: Fixture, named: reado
     const fill = (sink: CellSink, cells: Cells) => {
         for (const [label, input] of Object.entries(cells)) {
             const [row, at] = cellAt(label);
-            const text = typeof input === 'string' && input.startsWith('=') ? storedText(input, row, at, find) : null;
+            const text = typeof input === 'string' && input.startsWith('=') ? keyOf(input, row, at, find) : null;
             sink(row, at, text === null ? input : null, text);
         }
     };
     const [hostRow, hostColumn] = cellAt(HOST);
     return formulas.map((formula) => {
-        const text = storedText(formula, hostRow, hostColumn, find);
+        const text = keyOf(formula, hostRow, hostColumn, find);
         const engine = new Engine(
             [
                 {

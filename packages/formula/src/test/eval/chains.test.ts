@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { NA, NULL, VALUE } from '../../index';
 import { evaluate } from '../recalc/support';
 
-// The longest formula a person can type is 8,192 characters, so each chain below is about as long as one can be.
+// A formula holds at most 8,192 characters as stored, so each chain below, which stores as long as it is typed, is
+// about as long as one can be.
 function links(first: string, link: string): number {
     return Math.floor((8000 - first.length) / link.length);
 }
@@ -31,8 +32,8 @@ describe('a chain of operators as long as a formula can be', () => {
     });
 
     test('of unions', () => {
-        const formula = `=SUM((${chain('A1', ',A1:A2').slice(1)}))`;
-        expect(evaluate(formula, { A1: 1, A2: 2 })).toBe(1 + 3 * links('A1', ',A1:A2'));
+        const formula = `=SUM((${chain('$A$1', ',$A$1:$A$2').slice(1)}))`;
+        expect(evaluate(formula, { A1: 1, A2: 2 })).toBe(1 + 3 * links('$A$1', ',$A$1:$A$2'));
     });
 
     test('in a cell that another cell reads', () => {

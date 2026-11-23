@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL, MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL } from '@workspace/formula/text';
 import { MAX_CHART_SPEC_BYTES } from '../../charts/limits';
 import { isRecord } from '../../core/guards';
 import {
@@ -469,11 +469,13 @@ describe('4. values and formulas', () => {
         expect(accepts(cell({ v: '#N/A' }))).toBe(true);
     });
 
-    test('a formula starts with = and is at most MAX_STORED_LENGTH, parsed or not', () => {
+    test('a formula starts with = and is at most 8,192 characters, parsed or not, where a text value is 131,072', () => {
         expect(accepts(cell({ f: '=1' }))).toBe(true);
         expect(accepts(cell({ f: '=(' }))).toBe(true);
-        expect(accepts(cell({ f: `=${'1'.repeat(MAX_STORED_LENGTH - 1)}` }))).toBe(true);
-        expect(accepts(cell({ f: `=${'1'.repeat(MAX_STORED_LENGTH)}` }))).toBe(false);
+        expect(accepts(cell({ f: `=${'1'.repeat(8191)}` }))).toBe(true);
+        expect(accepts(cell({ f: `=${'1'.repeat(8192)}` }))).toBe(false);
+        expect(accepts(cell({ v: 'x'.repeat(131_072) }))).toBe(true);
+        expect(accepts(cell({ v: 'x'.repeat(131_073) }))).toBe(false);
         expect(accepts(cell({ f: '1' }))).toBe(false);
         expect(accepts(cell({ f: '' }))).toBe(false);
         expect(accepts(cell({ f: '=NOW()', v: 4, e: undefined }))).toBe(true);
@@ -792,7 +794,8 @@ describe('8. record', () => {
         );
         expect(accepts(formula(['=A1>1']))).toBe(true);
         expect(accepts(formula(['A1>1']))).toBe(false);
-        expect(accepts(formula([`=${'1'.repeat(MAX_STORED_LENGTH)}`]))).toBe(false);
+        expect(accepts(formula([`=${'1'.repeat(8191)}`]))).toBe(true);
+        expect(accepts(formula([`=${'1'.repeat(8192)}`]))).toBe(false);
     });
 
     test('a conditional format changes only whole, so a field edit never leaves a rule of no kind', () => {

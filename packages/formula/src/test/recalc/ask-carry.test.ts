@@ -101,11 +101,11 @@ describe('the asks of one screen read a fixed range about once', () => {
         });
     }
 
-    test('a text of thousands of sums of one range reads it once', () => {
+    test('a text of hundreds of sums of one range, as many as it holds, reads it once', () => {
         const engine = numbers();
-        const terms = Array.from({ length: 3_000 }, () => 'SUM(R1C1:R2000C1)');
+        const terms = Array.from({ length: 450 }, () => 'SUM(R1C1:R2000C1)');
         const ask = engine.compile('s1', `=${terms.join('+')}`);
-        expect(work(() => expect(ask(0, 3)).toBe(3_000 * 11_000))).toBeLessThan(8 * ROWS);
+        expect(work(() => expect(ask(0, 3)).toBe(450 * 11_000))).toBeLessThan(8 * ROWS);
     });
 
     test('an ask goes on from what a pass found, and a pass from nothing an ask found', () => {

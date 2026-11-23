@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { RecordOp, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -130,7 +131,7 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
         const id = 'b'.repeat(60);
         const cells: SheetContent['cells'] = [
             [0, 0, { f: TAB_PLACE }],
-            [1, 0, { f: `="${'a'.repeat(131_010)}"&'N'!R1C1` }],
+            [1, 0, { f: `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1` }],
         ];
         const book = bookOf(
             sheetOf('a', {}, { cells }),
