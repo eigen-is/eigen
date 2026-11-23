@@ -92,7 +92,7 @@ describe('a copy under a slow rule', () => {
             expect(filled).toBe(answered.has(key) && alternate(r, c) > 5);
         }
         expect(copy.cellText.split('\n')).toHaveLength(ROWS);
-        expect(ctx.warnDialog).toBe(SLOW_RULE_COPY);
+        expect(ctx.warning).toBe(SLOW_RULE_COPY);
     });
 
     test('keeps what it asked: a second copy and the grid ask none of those cells again', () => {
@@ -140,7 +140,7 @@ describe('a copy under a fast rule', () => {
             const [r, c] = key.split('_').map(Number);
             expect(filled).toBe(alternate(r, c) > 5);
         }
-        expect(ctx.warnDialog).toBeUndefined();
+        expect(ctx.warning).toBeUndefined();
     });
 
     test('of several ranges none colors is copied', () => {

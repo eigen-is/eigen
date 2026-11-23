@@ -143,7 +143,7 @@ describe('a copy over a filter', () => {
         });
         handleCopy(ctx);
         expect(consumePendingCopy()).toBeNull();
-        expect(ctx.warnDialog).toContain('a filter partly hides');
+        expect(ctx.warning).toContain('a filter partly hides');
     });
 
     test('a merge the filter leaves out whole is no refusal', () => {

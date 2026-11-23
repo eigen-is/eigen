@@ -122,7 +122,7 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         plainText: cellsToTsv(text),
         cellText: text.map((row) => row.join('\t')).join('\n'),
     };
-    if (frame.late) ctx.warnDialog = SLOW_RULE_COPY;
+    if (frame.late) ctx.warning = SLOW_RULE_COPY;
 }
 
 // A merge's td carries the sides of its cells on its outer edge, the cells inside the copied rectangle read row by row,
