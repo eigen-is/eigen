@@ -196,6 +196,8 @@ let answerBytes = 0;
 
 // The time the formula rules get in one frame, which every paint of the frame shares.
 const ASK_BUDGET_MS = 8;
+// The time they get from a copy or a filter by color, which reads every cell at once and passes a frame that ends then.
+export const READ_BUDGET_MS = 1000;
 // The clock is read before every 8th ask of a rule, so a cheap rule pays little for it and a frame runs at most 8 asks
 // past its time.
 const CLOCK_STRIDE = 8;
@@ -210,8 +212,9 @@ type Block = { key: number; bytes: Uint8Array; top: number; left: number; width:
 // The styles the current sheet's rules give the cells of `rects`, on each cell the rules applied first to last. A
 // formula rule styles a cell by the answer held for it, and is asked first wherever this version has none: the rule
 // that was cheapest when last timed first, and within a rule the cells that never had an answer. A paint passes its
-// `frame`, and once the frame's time is up the cells left keep what they held and the frame is late; a caller without
-// one asks every cell before it returns.
+// `frame`, its time starting at its first ask, and a copy or a filter by color one whose `until` it set. Once the time
+// is up the cells left keep what they held and the frame is late; a caller without one asks every cell before it
+// returns.
 export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: RuleFrame): ComputeMap {
     const map: ComputeMap = {};
     const sheet = ctx.book.sheet(ctx.currentSheetId);
