@@ -51,6 +51,7 @@ function strokesOf(looks: readonly (readonly [string, CellAttrs])[], more: Sheet
         sheetCtx: ctx,
         sheet,
         mergeAt: (r: number, c: number) => sheet.merge(r, c),
+        lookSpans: [...sheet.lookSpans([0, 0, 3, 3])],
         renderCtx: renderCtx as unknown as CanvasRenderingContext2D,
         offsetLeft: 0,
         offsetTop: 0,

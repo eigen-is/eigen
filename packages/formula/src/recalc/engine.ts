@@ -224,6 +224,21 @@ export class Engine {
         return -1;
     }
 
+    // The first column from `column` toward `last`, to either side, where a row holds a value or a formula, or -1:
+    // nextCell's walk along a row, or lastCell's when `last` lies before `column`.
+    public nextInRow(sheet: string, row: number, column: number, last: number): number {
+        const { columns } = this.workbook.known(sheet);
+        if (!isLine(row, GRID_ROWS)) return -1;
+        const step = last < column ? -1 : 1;
+        const from = step > 0 ? Math.max(column, 0) : Math.min(column, columns.length - 1);
+        const end = step > 0 ? Math.min(last, columns.length - 1) : Math.max(last, 0);
+        for (let at = from; (end - at) * step >= 0; at += step) {
+            const cells = columns[at];
+            if (row < cells.length && (cells.kind[row] !== 0 || cells.shape[row] !== 0)) return at;
+        }
+        return -1;
+    }
+
     // The rows a column holds: one past its last cell that holds a value or a formula.
     public columnLength(sheet: string, column: number): number {
         return this.workbook.known(sheet).columns[column]?.length ?? 0;

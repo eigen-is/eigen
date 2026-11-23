@@ -12,8 +12,13 @@ export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
     const { sheetCtx, sheet, mergeAt, rowStart, rowEnd, colStart, colEnd, scrollWidth, scrollHeight } = pass;
     const cells: CellRenderItem[] = [];
     const mergeCache: Record<string, number> = {};
-    const hiddenColumns = new Set<number>();
-    for (let c = colStart; c <= colEnd; c += 1) if (sheet.column(c).hidden) hiddenColumns.add(c);
+    // The columns that show and where each lies, the same for every row.
+    const columns: { c: number; startX: number; endX: number }[] = [];
+    for (let c = colStart; c <= colEnd; c += 1) {
+        if (sheet.column(c).hidden) continue;
+        const startX = colStartX(sheetCtx.visibledatacolumn, c, scrollWidth);
+        columns.push({ c, startX, endX: colEndX(sheetCtx.visibledatacolumn, c, scrollWidth) });
+    }
 
     for (let r = rowStart; r <= rowEnd; r += 1) {
         const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);
@@ -23,14 +28,7 @@ export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
             continue;
         }
 
-        for (let c = colStart; c <= colEnd; c += 1) {
-            const startX = colStartX(sheetCtx.visibledatacolumn, c, scrollWidth);
-            const endX = colEndX(sheetCtx.visibledatacolumn, c, scrollWidth);
-
-            if (hiddenColumns.has(c)) {
-                continue;
-            }
-
+        for (const { c, startX, endX } of columns) {
             const merge = mergeAt(r, c);
             if (merge) {
                 const key = `r${merge[0]}c${merge[1]}`;
@@ -65,7 +63,7 @@ export function collectVisibleCells(pass: RenderPass): CellRenderItem[] {
 
 // Renders every collected cell and returns the cells of merges, which renderMergedCells draws again whole.
 export function renderCells(pass: RenderPass, cells: CellRenderItem[]): CellRenderItem[] {
-    const { sheet } = pass;
+    const { sheet, lookAt } = pass;
     const mergedCells: CellRenderItem[] = [];
 
     for (const item of cells) {
@@ -73,10 +71,10 @@ export function renderCells(pass: RenderPass, cells: CellRenderItem[]): CellRend
 
         if (item.merge) {
             mergedCells.push(item);
-            nullCellRender(pass, r, c, startY, startX, endY, endX, sheet.look(r, c));
+            nullCellRender(pass, r, c, startY, startX, endY, endX, lookAt(r, c));
             continue;
         }
-        const cell = textPartsAt(sheet, r, c);
+        const cell = textPartsAt(sheet, r, c, lookAt(r, c));
         if (cell.display === '') {
             nullCellRender(pass, r, c, startY, startX, endY, endX, cell.look);
         } else {
@@ -94,7 +92,8 @@ export function renderMergedCells(pass: RenderPass, mergedCells: CellRenderItem[
     for (const { merge } of mergedCells) {
         if (!merge) continue;
         const [r, c, bottom, right] = merge;
-        const cell = textPartsAt(sheet, r, c);
+        // A merge's first cell may lie outside the view.
+        const cell = textPartsAt(sheet, r, c, sheet.look(r, c));
 
         const startX = colStartX(sheetCtx.visibledatacolumn, c, scrollWidth);
         const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);

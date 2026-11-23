@@ -49,8 +49,9 @@ function spans(cells: Cells, { colStart = 0, colEnd = 9, count = 10, width = wid
     // A canvas the layout only measures on.
     const renderCtx = { measureText } as unknown as CanvasRenderingContext2D;
     const sheetCtx = contextFactory({ visibledatacolumn: edges(count) }) as Context;
-    const pass = { sheetCtx, sheet, mergeAt: sheet.merge.bind(sheet), validationAt: () => undefined, renderCtx };
-    return computeCellOverflowMap(pass, colStart, colEnd, 0, 0)[0];
+    const pass = { sheetCtx, sheet, validationAt: () => undefined, renderCtx };
+    // The merges of the rows around too, as the painter's list holds them for every row of a pass.
+    return computeCellOverflowMap(pass, sheet.mergesIn([0, 0, 9, count - 1]), colStart, colEnd, 0, 0)[0];
 }
 
 describe('computeCellOverflowMap', () => {
@@ -72,6 +73,33 @@ describe('computeCellOverflowMap', () => {
     test('an empty text is no value, and a value its format hides still stops the spill', () => {
         expect(spans({ 0: 'Before September', 2: '' })?.[0]?.edc).toBe(3);
         expect(spans({ 0: 'Before September', 2: { v: 5, look: { fa: ';;;' } } })?.[0]?.edc).toBe(1);
+    });
+
+    test('an empty text with no formula stops no spill, on either side, in view or past its edges', () => {
+        expect(spans({ 0: 'Before September', 1: '', 2: '' })).toEqual({ 0: { r: 0, stc: 0, edc: 3 } });
+        expect(spans({ 3: '', 4: '', 5: { v: 'Before September', look: { ht: 2 } } })).toEqual({
+            5: { r: 0, stc: 2, edc: 5 },
+        });
+        expect(spans({ 0: '', 1: { v: 'Before September', look: { ht: 2 } } }, { colStart: 1 })).toEqual({
+            1: { r: 0, stc: 0, edc: 1 },
+        });
+        expect(spans({ 0: 'Before September', 1: '' }, { colStart: 2 })).toEqual({ 0: { r: 0, stc: 0, edc: 3 } });
+        const behind = { 8: '', 9: { v: 'Before September', look: { ht: 2 } } };
+        expect(spans(behind, { colEnd: 7 })).toEqual({ 9: { r: 0, stc: 6, edc: 9 } });
+    });
+
+    test('a merge past the view’s edge stops the source behind it, and one on another row stops nothing', () => {
+        expect(spans({ 0: 'Before September' }, { colStart: 3, more: { merges: ['B1:C1'] } })).toBe(undefined);
+        const right = { 9: { v: 'Before September', look: { ht: 2 } } };
+        expect(spans(right, { colEnd: 6, more: { merges: ['H1:I1'] } })).toBe(undefined);
+        expect(spans({ 0: 'Before September' }, { more: { merges: ['C2:D2'] } })?.[0]?.edc).toBe(3);
+        expect(spans(right, { colEnd: 7, more: { merges: ['B1:C1'] } })).toEqual({ 9: { r: 0, stc: 6, edc: 9 } });
+    });
+
+    test('text in the view’s last column spills out of it, past a value before it', () => {
+        expect(spans({ 8: 'x', 9: 'Before September' }, { colEnd: 9, count: 12 })).toEqual({
+            9: { r: 0, stc: 9, edc: 11 },
+        });
     });
 
     test('a merge stops the spill, and text in a merge stays in it', () => {

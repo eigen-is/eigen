@@ -5,6 +5,7 @@
 
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
+import { shown } from '../../engine/book/handle';
 import { checkCF } from '../modules/condition-format';
 import { cellTextBox } from '../modules/data-validation';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
@@ -14,12 +15,17 @@ import { rgbToHex } from '../utils';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
 
-// An empty cell is its look alone, and only a text can hold runs or be a number kept as text.
-export function textPartsAt(sheet: Sheet, r: number, c: number): CellTextParts<Readonly<CellAttrs>> {
+// A cell in the look its caller read, the pass's or the sheet's. An empty cell is its look alone, and only a text can
+// hold runs or be a number kept as text.
+export function textPartsAt(
+    sheet: Sheet,
+    r: number,
+    c: number,
+    look: Readonly<CellAttrs>,
+): CellTextParts<Readonly<CellAttrs>> {
     const value = sheet.value(r, c);
-    const look = sheet.look(r, c);
     if (value === null) return { value, display: '', look };
-    const parts: CellTextParts<Readonly<CellAttrs>> = { value, display: sheet.display(r, c), look };
+    const parts: CellTextParts<Readonly<CellAttrs>> = { value, display: shown(value, look), look };
     if (typeof value !== 'string') return parts;
     const content = sheet.content(r, c);
     if (content?.s) parts.runs = content.s;
@@ -88,7 +94,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
     const startX = colStartX(sheetCtx.visibledatacolumn, startColumn, scrollWidth);
     const endX = colEndX(sheetCtx.visibledatacolumn, endColumn, scrollWidth);
 
-    const parts = textPartsAt(sheet, r, c);
+    const parts = textPartsAt(sheet, r, c, sheet.look(r, c));
     // The text box of a single cell, stretched over the whole spill, so the text stays off the grid lines.
     const {
         left: pos_x,

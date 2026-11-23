@@ -1,6 +1,7 @@
 // Text-overflow geometry: which text cells spill across their empty neighbors, as in Google Sheets and Excel. The
 // painter works the spans out once a pass, row by row, and asks of a cell whether text from another covers it.
 
+import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { horizontalAlign } from '../../engine/format';
 import { getCellTextInfo } from '../modules/text';
@@ -16,28 +17,39 @@ export const OVERFLOW_REACH_COLUMNS = 256;
 const TEXT_INSET = 4;
 
 // The columns one row's spilling text covers, by source column, only the spans that reach the view. Past the view's
-// edges only the first value can reach in, since it blocks everything behind it.
+// edges only the first value can reach in, since it blocks everything behind it. `merges` are the ones across the row.
 function rowOverflowSpans(
     sheet: Sheet,
-    mergeAt: RenderPass['mergeAt'],
+    merges: readonly Rect[],
     r: number,
     edges: number[],
     colStart: number,
     colEnd: number,
-    textWidth: (c: number) => number,
+    textWidth: (c: number, look: Readonly<CellAttrs>) => number,
 ): Record<number, CellOverflowItem> | undefined {
     const lastColumn = edges.length - 1;
-    // A value of any kind stops a spill, a space or a formula's empty result included, and so does a merge; style
-    // doesn't. An empty text is no value.
-    const blocks = (c: number) => {
-        const value = sheet.value(r, c);
-        return (value !== null && value !== '') || sheet.hasFormula(r, c) || mergeAt(r, c) !== undefined;
+    // The first cell from `from` toward `to` that stops a spill, or -1. A value of any kind stops one, a space or a
+    // formula's empty result included, and so does a merge; style doesn't. An empty text is no value.
+    const blocker = (from: number, to: number) => {
+        const step = to < from ? -1 : 1;
+        let found = sheet.nextInRow(r, from, to);
+        while (found >= 0 && sheet.value(r, found) === '' && !sheet.hasFormula(r, found)) {
+            found = found === to ? -1 : sheet.nextInRow(r, found + step, to);
+        }
+        for (const [, left, , right] of merges) {
+            const near = step > 0 ? Math.max(left, from) : Math.min(right, from);
+            if (near < left || near > right || (to - near) * step < 0) continue;
+            if (found < 0 || (found - near) * step > 0) found = near;
+        }
+        return found;
     };
+    const blocks = (c: number) => blocker(c, c) >= 0;
     let spans: Record<number, CellOverflowItem> | undefined;
 
     const consider = (c: number) => {
         const value = sheet.value(r, c);
-        if (typeof value !== 'string' || value === '' || mergeAt(r, c) || sheet.column(c).hidden) return;
+        if (typeof value !== 'string' || value === '' || sheet.column(c).hidden) return;
+        if (merges.some(([, left, , right]) => left <= c && c <= right)) return;
         const look = sheet.look(r, c);
         // Text overflows unless set to clip ('0') or wrap ('2'), as in Google Sheets and Excel.
         if ((look.tb || '1') !== '1') return;
@@ -48,7 +60,7 @@ function rowOverflowSpans(
 
         const start = colStartX(edges, c, 0);
         const end = colEndX(edges, c, 0);
-        const width = textWidth(c);
+        const width = textWidth(c, look);
         const extra = width + TEXT_INSET - (end - start);
         if (extra <= 0) return;
 
@@ -65,46 +77,51 @@ function rowOverflowSpans(
         }
     };
 
-    for (let c = Math.max(0, colStart - 1); c >= Math.max(0, colStart - OVERFLOW_REACH_COLUMNS); c -= 1) {
-        if (blocks(c)) {
-            consider(c);
-            break;
-        }
+    if (colStart > 0) {
+        const before = blocker(colStart - 1, Math.max(0, colStart - OVERFLOW_REACH_COLUMNS));
+        if (before >= 0) consider(before);
     }
-    for (let c = colStart; c <= colEnd; c += 1) consider(c);
-    for (let c = colEnd + 1; c <= Math.min(lastColumn, colEnd + OVERFLOW_REACH_COLUMNS); c += 1) {
-        if (blocks(c)) {
-            consider(c);
-            break;
-        }
+    for (
+        let c = sheet.nextInRow(r, colStart, colEnd);
+        c >= 0;
+        c = c === colEnd ? -1 : sheet.nextInRow(r, c + 1, colEnd)
+    ) {
+        consider(c);
+    }
+    if (colEnd < lastColumn) {
+        const after = blocker(colEnd + 1, Math.min(lastColumn, colEnd + OVERFLOW_REACH_COLUMNS));
+        if (after >= 0) consider(after);
     }
 
     return spans;
 }
 
+// The spans of the rows in view that have one, from the merges along the overflow's reach.
 export function computeCellOverflowMap(
-    pass: Pick<RenderPass, 'sheetCtx' | 'sheet' | 'mergeAt' | 'validationAt' | 'renderCtx'>,
+    pass: Pick<RenderPass, 'sheetCtx' | 'sheet' | 'validationAt' | 'renderCtx'>,
+    merges: readonly Rect[],
     colStart: number,
     colEnd: number,
     rowStart: number,
     rowEnd: number,
 ): CellOverflowMap {
-    const { sheetCtx, sheet, mergeAt, validationAt, renderCtx } = pass;
+    const { sheetCtx, sheet, validationAt, renderCtx } = pass;
     const map: CellOverflowMap = {};
     for (let r = rowStart; r <= rowEnd; r += 1) {
-        map[r] = rowOverflowSpans(
+        const spans = rowOverflowSpans(
             sheet,
-            mergeAt,
+            merges.filter(([top, , bottom]) => top <= r && r <= bottom),
             r,
             sheetCtx.visibledatacolumn,
             colStart,
             colEnd,
             // A tick box shows a glyph; its label never spills.
-            (c) =>
+            (c, look) =>
                 validationAt(r, c)?.type === 'checkbox'
                     ? 0
-                    : (getCellTextInfo(textPartsAt(sheet, r, c), renderCtx, {})?.textWidthAll ?? 0),
+                    : (getCellTextInfo(textPartsAt(sheet, r, c, look), renderCtx, {})?.textWidthAll ?? 0),
         );
+        if (spans) map[r] = spans;
     }
     return map;
 }

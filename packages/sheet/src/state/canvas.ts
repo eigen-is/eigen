@@ -2,7 +2,7 @@
 // lines and the borders. drawMain runs them over one rect of one pane, and each pane, or part of one, is its own call
 // with its own offsets.
 
-import type { Rect } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import type { Context } from './context';
 import { conditionalStyles } from './modules/condition-format';
@@ -100,10 +100,10 @@ export class Canvas {
             rowEnd,
             Math.min(lastColumn, colEnd + OVERFLOW_REACH_COLUMNS),
         ];
-        // The overflow asks about merges all along its reach, and they are few, so they are laid out over all of it.
+        // The overflow walks the merges along its reach as a list; the cells in view ask of one through the grid.
         const merges = sheet.mergesIn(reach);
         const mergeAt = inViewLookup(
-            reach,
+            window,
             merges.map((merge) => ({ ranges: [merge], value: merge })),
         );
         const validationAt = inViewLookup(
@@ -118,8 +118,19 @@ export class Canvas {
                 .toReversed()
                 .map(({ id, row, column }) => ({ ranges: [[row, column, row, column] as const], value: id })),
         );
-        const lookups = { sheetCtx: this.sheetCtx, sheet, renderCtx, mergeAt, validationAt };
-        const cellOverflowMap = computeCellOverflowMap(lookups, colStart, colEnd, rowStart, rowEnd);
+        // A cell's look in view is one read of a grid laid out from the spans, not two searches of the bands.
+        const lookSpans = [...sheet.lookSpans(window)];
+        const width = colEnd - colStart + 1;
+        const looks = new Array<Readonly<CellAttrs>>((rowEnd - rowStart + 1) * width);
+        for (const { r0, c0, r1, c1, look } of lookSpans) {
+            for (let r = r0; r <= r1; r += 1) {
+                const from = (r - rowStart) * width - colStart;
+                looks.fill(look, from + c0, from + c1 + 1);
+            }
+        }
+        const lookAt = (r: number, c: number) => looks[(r - rowStart) * width + c - colStart];
+        const lookups = { sheetCtx: this.sheetCtx, sheet, renderCtx, mergeAt, validationAt, lookSpans, lookAt };
+        const cellOverflowMap = computeCellOverflowMap(lookups, merges, colStart, colEnd, rowStart, rowEnd);
         // The rules style the window and the cells outside it that paint into it: a merge's first cell, and a cell
         // whose text spills in.
         const styled: Rect[] = [window];

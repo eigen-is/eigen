@@ -76,7 +76,7 @@ export function drawCellBorders(pass: RenderPass) {
     const width = colEnd - colStart + 1;
     const placeOf = (r: number, c: number) => (r - rowStart) * width + c - colStart;
     const bordered = new Map<number, { r: number; c: number; sides: CellBorderSides }>();
-    for (const { r0, c0, r1, c1, look } of sheet.lookSpans([rowStart, colStart, rowEnd, colEnd])) {
+    for (const { r0, c0, r1, c1, look } of pass.lookSpans) {
         const own = lookBorderSides(look);
         if (!own) continue;
         for (let row = r0; row <= r1; row += 1) {
