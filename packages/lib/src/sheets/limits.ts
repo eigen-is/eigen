@@ -4,7 +4,6 @@
 // what a peer or a file wrote, and the workbook's load and its appliers weigh the result with `fits`, so every
 // reader refuses one edit.
 
-import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { RefusalKey } from './refusal';
 
 // Slots count each column's length, never its capacity.
@@ -18,10 +17,10 @@ export const EXTRA_WEIGHT = 5;
 export const MAX_ID_LENGTH = 64;
 export const MAX_ORDER_KEY = 64;
 
-// A batch's text as a log entry holds it, in UTF-16 code units; a text a cell or a field holds; a short text such as a
-// color, a number format or a font name.
+// A batch's text as a log entry holds it, in UTF-16 code units; a text a cell or a field holds, where a formula has
+// the engine's own bound (`MAX_STORED_LENGTH`); a short text such as a color, a number format or a font name.
 export const MAX_BATCH_JSON = 16 * 1024 * 1024;
-export const MAX_TEXT_LENGTH = MAX_STORED_LENGTH;
+export const MAX_TEXT_LENGTH = 131_072;
 export const MAX_SHORT_TEXT = 256;
 
 // Records of one type on one sheet.

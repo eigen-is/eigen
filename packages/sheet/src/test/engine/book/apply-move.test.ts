@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type {
     Batch,
     CellAttrs,
@@ -375,7 +375,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
 });
 
 describe('engine/book/apply-move — refusals leave the book as it was', () => {
-    const LONG = `="${'a'.repeat(131_050)}"&R1C1`;
+    const LONG = `="${'a'.repeat(MAX_STORED_LENGTH - 22)}"&R1C1`;
     const ID = 'c'.repeat(60);
     const cases: [RefusalKey, Book, MoveOp][] = [
         ['merge-cut', bookOf(A, B), moveOf([0, 0, 0, 0], 10, 10)],

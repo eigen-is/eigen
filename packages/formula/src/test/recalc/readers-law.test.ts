@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
-import { sheetFinder, storedText } from '../../text';
+import { sheetFinder } from '../../text';
+import { keyOf } from '../text/support';
 
 // The truth law of who reads a sheet: an engine that went through random writes and edits holds, whenever its
 // passes ran to the end, the values and the loops of an engine that loads the same cells fresh and computes them
@@ -81,7 +82,7 @@ function run(seed: number, steps: number, counts: Counts): void {
         ];
         const typed = of(kinds)();
         if (/![A-Z$]/.test(typed)) bump('cross-sheet formulas');
-        return storedText(typed, row, column, sheetFinder(tabs));
+        return keyOf(typed, row, column, sheetFinder(tabs));
     };
     const cellsOf = (count: number): Held[] => {
         const cells: Held[] = [];

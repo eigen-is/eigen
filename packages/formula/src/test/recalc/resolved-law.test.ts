@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
-import { parseStored, sheetFinder, storedText } from '../../text';
+import { parseStored, sheetFinder } from '../../text';
+import { keyOf } from '../text/support';
 
 // The law of formulas that work a reference out as they run: a workbook of OFFSET, INDIRECT, colons between calls
 // and SUMIF ranges sized by another, beside plain and clock formulas, under random writes, structural and sheet
@@ -131,7 +132,7 @@ function run(seed: number, steps: number, counts: Counts): void {
     let made = 0;
     let now = 45000;
     let clock = seed;
-    const stored = (typed: string, row: number, column: number) => storedText(typed, row, column, sheetFinder(tabs));
+    const stored = (typed: string, row: number, column: number) => keyOf(typed, row, column, sheetFinder(tabs));
     // The cells of a sheet, as they are typed: the formulas of one that is added are typed with it in the workbook.
     const typed = (dense: number): Cell[] => {
         const cells: Cell[] = [];
@@ -375,7 +376,7 @@ describe('formulas that resolve a reference, held against a fresh load', () => {
         const { formula } = generator(random(1));
         const tabs = NAMES.map((name) => ({ id: name, name }));
         for (let i = 0; i < 2000; i += 1) {
-            expect(parseStored(storedText(formula(), 3, 3, sheetFinder(tabs)))).not.toHaveProperty('reason');
+            expect(parseStored(keyOf(formula(), 3, 3, sheetFinder(tabs)))).not.toHaveProperty('reason');
         }
     });
 

@@ -646,7 +646,7 @@ const DROPDOWN = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
 // A formula as long as a cell stores, made of one term. A row inserted between a cell and the row it reads nine rows
 // up grows every such term by a character, and rows inserted above a row that is named grow its number.
 function longOf(term: string): string {
-    const inner = `SUM(${Array.from({ length: 200 }, () => term).join(',')})`;
+    const inner = `SUM(${Array.from({ length: 20 }, () => term).join(',')})`;
     const groups = Math.floor((MAX_STORED_LENGTH - 6) / (inner.length + 1));
     return `=SUM(${Array.from({ length: groups }, () => inner).join(',')})`;
 }

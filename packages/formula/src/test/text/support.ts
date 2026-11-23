@@ -1,6 +1,7 @@
 import type { FormulaNode } from '../../text';
 import {
     ERROR_LITERALS,
+    MAX_STORED_LENGTH,
     NodeKind,
     parseA1,
     parseStored,
@@ -14,6 +15,7 @@ import {
     Token,
     typedText,
 } from '../../text';
+import type { SheetFinder } from '../../text/parser';
 import { ShapeTable } from '../../text/shapes';
 
 // What a shape table outside a workbook is handed: no sheet has a name.
@@ -55,6 +57,13 @@ export function treeStored(text: string): FormulaNode {
     const parsed = parseStored(text);
     if ('reason' in parsed) throw new Error(`${text}: ${parsed.reason} at ${parsed.at}`);
     return parsed;
+}
+
+// The key a typed formula stores at a cell, row and column from 0, for a test whose formulas all fit.
+export function keyOf(typed: string, row: number, column: number, find: SheetFinder): string {
+    const key = storedText(typed, row, column, find);
+    if (typeof key !== 'string') throw new Error(`${typed.slice(0, 40)}: ${key.reason}`);
+    return key;
 }
 
 // The stored text a typed formula becomes at its cell.
@@ -497,8 +506,12 @@ export function keepsLaws(
     const tree = typed ? parseA1(text, row, column, findSheet) : parseStored(text);
     if ('reason' in tree) {
         if (!typed) return false;
-        // Text that fails as typed never comes back as a formula, and shows as it was typed.
+        // Text that fails as typed never comes back as a formula, and shows as it was typed, or is too long to keep.
         const kept = storedText(text, row, column, findSheet);
+        if (typeof kept !== 'string') {
+            if (text.length < MAX_STORED_LENGTH) throw broke('unparsable text refused', kept.reason);
+            return false;
+        }
         const table = new ShapeTable();
         const shape = table.shape(table.intern(kept, NO_SHEET));
         if (shape.tree !== null || !('reason' in parseStored(kept))) throw broke('unparsable text came alive', kept);
@@ -508,10 +521,16 @@ export function keepsLaws(
     const stored = printStored(tree);
     const back = parseStored(stored);
     const json = JSON.stringify(tree);
-    if ('reason' in back) throw broke('stored text does not parse back', stored);
-    if (JSON.stringify(back) !== json) throw broke('stored text parses back to another tree', stored);
-    if ((seen.get(stored) ?? json) !== json) throw broke('two trees print one stored text', stored);
-    seen.set(stored, json);
+    // A key past the bound is refused where it is made and where it is read, alike.
+    if (stored.length > MAX_STORED_LENGTH) {
+        if (!('reason' in back) || typeof storedText(text, row, column, findSheet) === 'string')
+            throw broke('a key past the bound is taken', stored);
+    } else {
+        if ('reason' in back) throw broke('stored text does not parse back', stored);
+        if (JSON.stringify(back) !== json) throw broke('stored text parses back to another tree', stored);
+        if ((seen.get(stored) ?? json) !== json) throw broke('two trees print one stored text', stored);
+        seen.set(stored, json);
+    }
     const a1 = printA1(tree, row, column, sheetName);
     const again = parseA1(a1, row, column, findSheet);
     if ('reason' in again) throw broke('A1 text does not parse back', a1);

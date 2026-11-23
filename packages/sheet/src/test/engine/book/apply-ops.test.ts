@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { BAND_WEIGHT, formatsOf, MAX_RECORDS_PER_TYPE, MAX_SHEETS, MAX_STYLE_RUNS } from '@workspace/lib/sheets/limits';
 import type {
@@ -74,7 +74,7 @@ function sheetOf(id: string, part: Partial<SheetContent> = {}): SheetContent {
 // size bound, and formulas that read the clock, draw, read the other sheet and wait for a sheet named N, the last so
 // long that the id of the second sheet does not fit it.
 function twoSheets(): Book {
-    const long = `="${'a'.repeat(131_010)}"&'N'!R1C1`;
+    const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
     const a = sheetOf('a', {
         cells: [
             [0, 0, { v: 2 }],
@@ -161,7 +161,7 @@ function twoSheetsWith(
     return { ...book, sheets };
 }
 // A formula a cell stores as long as it may be, but for the id of the second sheet, which a move of R1C1 there adds.
-const NEAR_BOUND = `="${'a'.repeat(131_050)}"&R1C1`;
+const NEAR_BOUND = `="${'a'.repeat(MAX_STORED_LENGTH - 22)}"&R1C1`;
 const moveOf = (from: Rect, toRow: number, toColumn: number, toSheet = 'a'): MoveOp => ({
     kind: 'move',
     sheet: 'a',

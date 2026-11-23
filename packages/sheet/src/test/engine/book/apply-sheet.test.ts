@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Batch, InputOp, Op, SheetContent, SheetFields, SheetOp } from '@workspace/lib/sheets/ops';
@@ -231,7 +232,7 @@ describe('engine/book/apply-sheet — an add', () => {
     });
 
     test('an add the engine refuses, as a formula it binds would be too long, writes nothing and weighs nothing', () => {
-        const long = `="${'a'.repeat(131_010)}"&'N'!R1C1`;
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
         const base = bookOf(sheetOf('a', {}, { cells: [[0, 0, { f: long }]] }));
         const book = new Workbook(base);
         const before = bytes(book);
