@@ -430,7 +430,6 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     ) {
         return;
     }
-    if (ctx.allowEdit === false) return;
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
 

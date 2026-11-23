@@ -26,8 +26,9 @@ export function handleCopy(ctx: Context, { cut = false }: { cut?: boolean } = {}
     copy(ctx, { cut });
 }
 
+// A read-only grid moves nothing, so its cut is a copy: the clipboard gets the cells and no box promises a move.
 export function handleCut(ctx: Context) {
-    handleCopy(ctx, { cut: true });
+    handleCopy(ctx, { cut: ctx.allowEdit });
 }
 
 function holdsConditionalFormat(ctx: Context, ranges: readonly SingleRange[]): boolean {
