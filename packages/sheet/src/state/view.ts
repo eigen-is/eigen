@@ -3,6 +3,7 @@
 // a load changes everything, a recalc pass names the cells whose value it changed, and an edit will name its own. The
 // rule counts and chart drawings kept from version to version are dropped where the version changed what they read.
 
+import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../engine/book/handle';
@@ -89,18 +90,56 @@ function layOut(ctx: Context): void {
     createFilterOptions(ctx);
 }
 
-// How much of the grid a sheet shows. The book holds no size, so the view shows the sheet's used part and its merges,
-// and never less than the default grid. A line past that shows nothing, whatever key it holds: a file that hides every
-// row below its data keeps its million rows off the screen.
+// The grid a sheet shows reaches everything the sheet draws or anchors: its used part, merges, frozen panes, comments,
+// the validations that draw a tick box or a chevron, and the far edge of its images and charts, never less than the
+// default grid. A line that only holds a key shows nothing: a file that hides every row below its data keeps its
+// million rows off the screen.
 export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
-    let rows = Math.max(DEFAULT_SHEET_ROW_COUNT, lastRow + 1);
-    let columns = Math.max(DEFAULT_SHEET_COLUMN_COUNT, lastColumn + 1);
-    for (const { rect } of sheet.records('merge').values()) {
-        rows = Math.max(rows, rect[2] + 1);
-        columns = Math.max(columns, rect[3] + 1);
+    const { frozenRows = 0, frozenColumns = 0, defaultRowHeight, defaultColWidth } = sheet.fields;
+    let rows = Math.max(DEFAULT_SHEET_ROW_COUNT, lastRow + 1, frozenRows);
+    let columns = Math.max(DEFAULT_SHEET_COLUMN_COUNT, lastColumn + 1, frozenColumns);
+    const reach = (row: number, column: number) => {
+        rows = Math.max(rows, row + 1);
+        columns = Math.max(columns, column + 1);
+    };
+    for (const { rect } of sheet.records('merge').values()) reach(rect[2], rect[3]);
+    for (const { row, column } of sheet.records('comment').values()) reach(row, column);
+    for (const { rule, ranges } of sheet.records('validation').values()) {
+        if (rule.type === 'checkbox' || rule.type === 'dropdown') for (const rect of ranges) reach(rect[2], rect[3]);
     }
+    let bottom = 0;
+    let right = 0;
+    for (const { x, y, width, height } of [...sheet.records('image').values(), ...sheet.records('chart').values()]) {
+        bottom = Math.max(bottom, y + height);
+        right = Math.max(right, x + width);
+    }
+    reach(
+        lineAt(sheet.lines('rows'), defaultRowHeight ?? SHEET_DEFAULT_ROW_HEIGHT, bottom, GRID_ROWS - 1),
+        lineAt(sheet.lines('columns'), defaultColWidth ?? SHEET_DEFAULT_COL_WIDTH, right, GRID_COLUMNS - 1),
+    );
     return { rows, columns };
+}
+
+// The line an axis's pixel lies on, each line at its stored size and a hidden one at none, or the axis's last line
+// when the pixel lies past them all. A filter's rows count at their size: their room is the scroller's margin.
+function lineAt(runs: readonly (readonly [Span, Readonly<LineAttrs>])[], size: number, pixel: number, last: number) {
+    let edge = 0;
+    let line = 0;
+    // The lines from `line` up to `end`, each `each` pixels: true once the pixel lies on one of them.
+    const walk = (end: number, each: number): boolean => {
+        if (each > 0 && edge + (end - line) * each > pixel) {
+            line += Math.floor((pixel - edge) / each);
+            return true;
+        }
+        edge += (end - line) * each;
+        line = end;
+        return false;
+    };
+    for (const [[first, end], attrs] of runs) {
+        if (walk(first, size) || walk(end + 1, attrs.hidden ? 0 : (attrs.size ?? size))) return Math.min(line, last);
+    }
+    return walk(last + 1, size) ? line : last;
 }
 
 // The far edge of each of an axis's first `count` lines, in pixels from the sheet's corner. A line is its stored size

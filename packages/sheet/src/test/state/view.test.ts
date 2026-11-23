@@ -12,6 +12,7 @@ import * as chartData from '../../engine/chart-data';
 import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
 import { conditionalStyles } from '../../state/modules/condition-format';
+import { getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
 import type { Changed } from '../../state/view';
 import { changeSheet, firstVisibleSheetId, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
@@ -92,6 +93,52 @@ describe('the layout of a load', () => {
         expect(laidOut({ looks: [['A1:A200', { bl: 1 }]] }).visibledatarow).toHaveLength(200);
         expect(laidOut({ merges: ['A400:AZ401'] }).visibledatarow).toHaveLength(401);
         expect(laidOut({ merges: ['A400:AZ401'] }).visibledatacolumn).toHaveLength(52);
+    });
+
+    const shown = (spec: SheetSpec) => {
+        const ctx = laidOut(spec);
+        return [ctx.visibledatarow.length, ctx.visibledatacolumn.length];
+    };
+    const floating = { index: 'a0', x: 0, y: 0, width: 10, height: 10 };
+    const marked = (type: string, range: Rect) => ({
+        validation: { v: { order: 'a0', ranges: [range], rule: { type, type2: '', value1: '', value2: '' } } },
+    });
+
+    test('the grid reaches the frozen panes and the last comment', () => {
+        const frozen = laidOut({ fields: { frozenRows: 150, frozenColumns: 40 } });
+        expect([frozen.visibledatarow.length, frozen.visibledatacolumn.length]).toEqual([150, 40]);
+        // The handles sit under the last frozen row and beside the last frozen column, past the default grid.
+        expect(getFrozenHandleTop(frozen)).toBe(150 * frozen.defaultrowlen);
+        expect(getFrozenHandleLeft(frozen)).toBe(40 * frozen.defaultcollen - 2);
+        expect(shown({ records: { comment: { k: { row: 300, column: 2 } } } })).toEqual([301, 26]);
+        expect(shown({ records: { comment: { k: { row: 2, column: 60 } } } })).toEqual([100, 61]);
+    });
+
+    test('the grid reaches a validation where it draws a tick box or a chevron, and no other', () => {
+        expect(shown({ records: marked('checkbox', [0, 0, 499, 0]) })).toEqual([500, 26]);
+        expect(shown({ records: marked('dropdown', [3, 30, 4, 31]) })).toEqual([100, 32]);
+        expect(shown({ records: marked('number', [0, 0, 899, 99]) })).toEqual([100, 26]);
+    });
+
+    test('the grid reaches the far edge of every image and chart, the lines at their own sizes', () => {
+        // 6,090 px down lies on row 305; 3,050 px across on column 31.
+        const image = { i: { ...floating, y: 6000, height: 90, mediaName: 'm' } };
+        expect(shown({ records: { image } })).toEqual([305, 26]);
+        const chart = { ...floating, x: 3000, width: 50, ...newChartSpecParts(sampleChartSpec('column')) };
+        expect(shown({ records: { chart: { c: chart } } })).toEqual([100, 31]);
+        // Ten rows of 40 px and five hidden ones put the same edge on row 300.
+        const rows: SheetSpec['rows'] = [
+            [[0, 9], { size: 40 }],
+            [[10, 14], { hidden: 1 }],
+        ];
+        expect(shown({ rows, records: { image } })).toEqual([300, 26]);
+    });
+
+    test('an image past the grid end, or on lines of no size, stops the grid at its last line', () => {
+        const far = { image: { i: { ...floating, y: 1e300, x: 1e300, mediaName: 'm' } } };
+        expect(shown({ records: far })).toEqual([1_048_576, 16_384]);
+        const flat = { image: { i: { ...floating, y: 50, height: 10, mediaName: 'm' } } };
+        expect(shown({ fields: { defaultRowHeight: 0 }, records: flat })).toEqual([1_048_576, 26]);
     });
 
     test('a line past the used part shows nothing, whatever key it holds', () => {
