@@ -90,8 +90,8 @@ export class Recalc {
     private readonly drew: number[] = [];
     // The area each cell in progress is having computed, which a throw for depth leaves for the pass, or null.
     private readonly areas: (Reference | null)[] = [];
-    // Moves with every pass and every loop that closes: what a pass carried from one formula to the next holds
-    // only within one era.
+    // Moves with every pass, every loop that closes and every write or edit: what one formula or ask carried to
+    // the next holds only within one era, in which no cell that was read changes.
     public era = 0;
     // The clock of the last batch of edits: its author's date and time as a serial, and what its draws are made
     // of beside the cell that draws.
@@ -135,7 +135,9 @@ export class Recalc {
     // The rows a sheet hides and filters, whole. Other rows than it held are a change the next pass follows: it
     // computes again every formula that leaves rows out and can read the sheet.
     public setRowsOut(sheet: Sheet, hidden: readonly number[], filtered: readonly number[]): void {
-        if (sheet.leaveOut(hidden, filtered)) this.rowed.add(sheet);
+        if (!sheet.leaveOut(hidden, filtered)) return;
+        this.era += 1;
+        this.rowed.add(sheet);
     }
 
     public setValue(sheet: Sheet, row: number, c: number, value: Literal): void {
@@ -159,6 +161,7 @@ export class Recalc {
         text: string,
         given: Literal | null,
     ): void {
+        this.era += 1;
         this.index.forget(sheet);
         for (let c = left; c <= right; c += 1) this.seeds.push(sheet.place, c, top, bottom);
         this.workbook.fillFormula(sheet, top, left, bottom, right, text);
@@ -182,6 +185,7 @@ export class Recalc {
     // the index still describes the cells as they are: so only the flags, which move with their cells, cross the edit.
     public edit(change: Change): EditResult {
         const { workbook } = this;
+        this.era += 1;
         // The marking below flags every formula that resolves a reference. An edit that is refused leaves that to
         // the next marking.
         this.records.drop();
@@ -351,6 +355,7 @@ export class Recalc {
         const facts = shapeFacts(tree, this.functions);
         if ((facts & Fact.Kept) !== 0) return () => REF;
         const resolves = (facts & Fact.Resolves) !== 0;
+        const anchored = (facts & Fact.Anchored) !== 0;
         return (sheet, row, c) => {
             // It runs as the first cell in progress while the list stays empty, which no pass leaves it: so a read
             // starts no cell (`resolve`), and its draws, its work and what it resolves are its own.
@@ -362,8 +367,7 @@ export class Recalc {
             this.drew[0] = 0;
             if (resolves) this.records.start(0);
             try {
-                // Not anchored: a carry a pass left can be stale after a write, and only a pass moves the era.
-                return this.evaluator.result(tree, sheet, row, c, false);
+                return this.evaluator.result(tree, sheet, row, c, anchored);
             } finally {
                 this.current = -1;
             }
@@ -468,6 +472,7 @@ export class Recalc {
 
     // A cell is about to be written: it is a seed of the next pass or edit.
     private touch(sheet: Sheet, row: number, c: number): void {
+        this.era += 1;
         const column = sheet.columns[c];
         if (column !== undefined && column.shape[row] > 0) this.index.forget(sheet);
         extend(this.seeds, sheet.place, c, row);
