@@ -1,7 +1,7 @@
-// The grid's right-click menu, with items for a cell, a row header or a column header, such as the clipboard, inserting
-// and deleting rows and columns, hiding, sorting and filters. useSheetContextMenu selects what was clicked and opens
-// the menu for one area, on a right click or a long press on touch. A read-only grid opens it too, with only the rows
-// that write nothing.
+// The grid's right-click menu, with items for a cell, a row header, a column header or the select-all corner, such as
+// the clipboard, inserting and deleting rows and columns, hiding, sorting and filters. useSheetContextMenu selects what
+// was clicked and opens the menu for one area, on a right click or a long press on touch. A read-only grid opens it
+// too, with only the rows that write nothing.
 
 import { CommentLifecycleMenuItems, DeleteCommentDialog } from '@workspace/ui/components/comments';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
@@ -284,7 +284,7 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     );
 }
 
-// The menus of the three areas, each in the shared section order. A read-only grid opens the same menus with only the
+// The menus of the four areas, each in the shared section order. A read-only grid opens the same menus with only the
 // sections that write nothing: the clipboard, and the comment rows that open a card.
 function GridMenu({ clipboard, collaborate, ...writing }: MenuSectionsProps) {
     const { context } = useContext(WorkbookContext);
@@ -377,10 +377,15 @@ function ColumnMenu() {
     );
 }
 
-export type SheetMenuArea = 'cell' | 'row' | 'column';
+// The corner selects the whole sheet, so it holds only the rows that act on any selection.
+function CornerMenu() {
+    return <GridMenu clipboard={<ClipboardItems />} />;
+}
+
+export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
 
 // The state layer names the right-click areas by the surface clicked, and the menus by the axis.
-const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader' } as const;
+const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader', corner: 'corner' } as const;
 
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.
@@ -422,6 +427,7 @@ export function useSheetContextMenu(area: SheetMenuArea) {
                 {area === 'cell' && <CellMenu />}
                 {area === 'row' && <RowMenu />}
                 {area === 'column' && <ColumnMenu />}
+                {area === 'corner' && <CornerMenu />}
             </ContextMenuAnchor>
         ),
     };

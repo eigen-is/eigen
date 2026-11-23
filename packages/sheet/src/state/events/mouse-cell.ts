@@ -25,7 +25,7 @@ import { cellGlyphAt } from '../modules/cell-glyph';
 import { getFilterButtonAtPosition } from '../modules/filter';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from '../modules/location';
-import { normalizeSelection } from '../modules/selection';
+import { normalizeSelection, selectAll } from '../modules/selection';
 import type { GlobalCache } from '../types';
 import { extendSelectionGeometry } from './mouse-drag';
 
@@ -480,7 +480,7 @@ export function handleContextMenu(
     ctx: Context,
     point: ContextMenuPoint,
     cellArea: HTMLDivElement,
-    area: 'cell' | 'rowHeader' | 'columnHeader',
+    area: 'cell' | 'rowHeader' | 'columnHeader' | 'corner',
 ) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
@@ -639,5 +639,7 @@ export function handleContextMenu(
             column_focus: col_index,
             column_select: true,
         });
+    } else if (area === 'corner') {
+        selectAll(ctx);
     }
 }

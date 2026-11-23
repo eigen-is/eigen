@@ -1,7 +1,8 @@
 // Images and charts on a mounted Workbook go through one frame: each case runs for both kinds. A click selects and
 // focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete removes, the grips
-// resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, and Cut and Copy reach the
-// clipboard from the keys, the object's menu and Edit. Both kinds draw in one paint order.
+// resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
+// grid menu, and Cut and Copy reach the clipboard from the keys, the object's menu and Edit. Both kinds draw in one
+// paint order.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
@@ -208,6 +209,29 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(container.querySelector('.eigen-selection-handle')).toBeNull();
         await rightClick(content(id));
         expect(menuRows()).toEqual([download]);
+    });
+
+    test('a press on it closes an open grid menu, from a mouse and from a finger', async () => {
+        for (const pointerType of ['mouse', 'touch']) {
+            const { container, content } = await mount({ allowEdit: false });
+            const cellArea = container.querySelector<HTMLElement>('.sheet-cell-area');
+            if (!cellArea) throw new Error('no cell area');
+            await rightClick(cellArea);
+            // Radix listens for the press outside from a timer after the menu opens.
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+            expect(menuRows()).toContain('Copy');
+            await click(content(id), pointerType);
+            expect(document.querySelector('[role="menu"]')).toBeNull();
+        }
+    });
+
+    test('a long press on it opens its own menu alone, not the cell’s', async () => {
+        const { content } = await mount();
+        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 5, clientY: 5 });
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+        await fire(content(id), 'pointerup', { pointerType: 'touch' });
+        expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
+        expect(menuRows()).toEqual(rows);
     });
 
     test('Edit › Copy copies it, not the cells behind it', async () => {

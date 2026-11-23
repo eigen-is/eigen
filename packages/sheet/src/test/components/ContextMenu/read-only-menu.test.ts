@@ -1,6 +1,6 @@
-// A read-only grid opens the same right-click menu as a grid that edits, on a cell, a row header and a column header,
-// by right click or long press, with only the rows that write nothing: Copy, and a comment card's View. The click
-// selects what it lands on first, as it does when the grid edits.
+// A read-only grid opens the same right-click menu as a grid that edits, on a cell, a row header, a column header and
+// the corner, by right click or long press, with only the rows that write nothing: Copy, and a comment card's View.
+// The click selects what it lands on first, as it does when the grid edits.
 
 import { describe, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -91,9 +91,22 @@ describe('a read-only grid', () => {
         expect(rows).toEqual(['Copy']);
         expect(selected[1]).toEqual([2, 2]);
     });
+    test('the corner opens Copy alone, and selects the whole sheet', async () => {
+        const { rows, selected } = await openMenu('corner', false);
+        expect(rows).toEqual(['Copy']);
+        expect(selected).toEqual([
+            [0, 3],
+            [0, 3],
+        ]);
+    });
 });
 
 describe('a grid that edits', () => {
+    test('the corner opens the clipboard rows alone', async () => {
+        const { rows } = await openMenu('corner', true);
+        expect(rows).toEqual(['Cut', 'Copy', 'Paste']);
+    });
+
     test('a cell opens the clipboard, the inserts, the deletes and the card', async () => {
         const { rows } = await openMenu('cell', true);
         expect(rows).toEqual(
