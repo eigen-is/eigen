@@ -1,7 +1,8 @@
 // What the grid's view owes to the book: which sheet is on screen, and that sheet's geometry, laid out from the lines
 // the book holds. settleView runs once for every version of the book, whoever made it, with what that version changed:
 // a load changes everything, a recalc pass names the cells whose value it changed, and an edit will name its own. The
-// rule counts and chart drawings kept from version to version are dropped where the version changed what they read.
+// rule counts, rule answers and chart drawings kept from version to version are dropped where the version changed what
+// they read.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
@@ -11,15 +12,16 @@ import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT } from '../engine/d
 import type { Context } from './context';
 import { cancelNormalSelected } from './modules/cell';
 import { forgetChartDrawings } from './modules/chart';
-import { forgetRuleCounts } from './modules/condition-format';
+import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
 import { normalizeSelection } from './modules/selection';
 
-// The cells a version changed, as rectangles by sheet id: their content, their look or their value.
+// The cells a version changed, as rectangles by sheet id: their content, their look or their value. A writer whose
+// version moves cells (lines, a sheet-list change, a sort, a cut-paste move) passes 'all'; a filter does not.
 export type Changed = 'all' | readonly (readonly [sheet: string, rect: Rect])[];
 
 export function settleView(ctx: Context, changed: Changed): void {
-    forgetRuleCounts(ctx.book, changed);
+    forgetRules(ctx.book, changed);
     forgetChartDrawings(ctx.book, changed);
     if (changed !== 'all') return;
     settleCurrentSheet(ctx);

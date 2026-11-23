@@ -8,7 +8,8 @@ import type { SingleRange } from '../../engine/types';
 import type { Context } from '../context';
 import { movedLines } from '../modules/carry';
 import { copy } from '../modules/clipboard';
-import { conditionalStyles } from '../modules/condition-format';
+import type { RuleFrame } from '../modules/condition-format';
+import { conditionalStyles, READ_BUDGET_MS } from '../modules/condition-format';
 import { selectIsOverlap } from '../modules/selection';
 import { cancelPaintModel } from '../modules/toolbar';
 
@@ -20,7 +21,7 @@ export function handleCopy(ctx: Context, { cut = false }: { cut?: boolean } = {}
     if (ranges.length === 0 || !sheet) return;
     const rects = ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
     if (rects.some((rect) => sheet.mergesIn(rect).some((merge) => !within(merge, rect)))) return;
-    if (ranges.length > 1 && (holdsConditionalFormat(ctx, ranges) || !linedUp(ranges) || selectIsOverlap(ctx))) return;
+    if (ranges.length > 1 && (holdsConditionalFormat(ctx, rects) || !linedUp(ranges) || selectIsOverlap(ctx))) return;
     if (cut && ranges.some((range) => !movedLines(ctx, ctx.currentSheetId, range))) return;
 
     copy(ctx, { cut });
@@ -31,9 +32,10 @@ export function handleCut(ctx: Context) {
     handleCopy(ctx, { cut: ctx.allowEdit });
 }
 
-function holdsConditionalFormat(ctx: Context, ranges: readonly SingleRange[]): boolean {
-    const rects = ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
-    return Object.keys(conditionalStyles(ctx, rects)).length > 0;
+// A formula rule too slow to answer every cell in READ_BUDGET_MS may color one the rest did not reach, so it refuses.
+function holdsConditionalFormat(ctx: Context, rects: readonly Rect[]): boolean {
+    const frame: RuleFrame = { until: performance.now() + READ_BUDGET_MS, late: false };
+    return Object.keys(conditionalStyles(ctx, rects, frame)).length > 0 || frame.late;
 }
 
 // Several ranges paste as one block only when they all span the same rows or the same columns.

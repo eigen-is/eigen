@@ -26,6 +26,7 @@ import {
     getFilterColumnValues,
     getFilterConditionHiddenRows,
     getFilterHiddenRows,
+    SLOW_RULE_FILTER,
     saveFilter,
     sortFilterRange,
 } from '../../state';
@@ -178,7 +179,8 @@ export const FilterMenu: React.FC = () => {
     const [filterColors, setFilterColors] = useState<{
         bgColors: FilterColor[];
         fcColors: FilterColor[];
-    }>({ bgColors: [], fcColors: [] });
+        late: boolean;
+    }>({ bgColors: [], fcColors: [], late: false });
     const [conditionExpanded, setConditionExpanded] = useState(false);
     const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>('none');
     const [conditionValues, setConditionValues] = useState<[string, string]>(['', '']);
@@ -372,7 +374,11 @@ export const FilterMenu: React.FC = () => {
                                     onMouseEnter={openSubMenu}
                                     onMouseLeave={closeSubMenu}
                                 >
-                                    {filterColors.bgColors.length < 2 && filterColors.fcColors.length < 2 ? (
+                                    {filterColors.late ? (
+                                        <div className="max-w-64 px-2 py-1 text-muted-foreground">
+                                            {SLOW_RULE_FILTER}
+                                        </div>
+                                    ) : filterColors.bgColors.length < 2 && filterColors.fcColors.length < 2 ? (
                                         <div className="px-2 py-1 text-muted-foreground">
                                             This column contains only one color
                                         </div>
@@ -424,9 +430,10 @@ export const FilterMenu: React.FC = () => {
                                                 onClick={() => {
                                                     if (col == null) return;
                                                     setContext((draftCtx) => {
-                                                        const uncheckedRows = Object.values(filterColors)
-                                                            .flat()
-                                                            .flatMap((v) => (v.checked ? [] : v.rows));
+                                                        const uncheckedRows = [
+                                                            ...filterColors.bgColors,
+                                                            ...filterColors.fcColors,
+                                                        ].flatMap((v) => (v.checked ? [] : v.rows));
                                                         const rowHidden = rowMap(uncheckedRows);
                                                         saveFilter(
                                                             draftCtx,

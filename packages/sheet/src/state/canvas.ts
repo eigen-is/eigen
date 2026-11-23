@@ -5,6 +5,7 @@
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import type { Context } from './context';
+import type { RuleFrame } from './modules/condition-format';
 import { conditionalStyles } from './modules/condition-format';
 import { clearMeasureTextCache, defaultFont } from './modules/text';
 import { drawCellBorders } from './render/borders';
@@ -26,9 +27,12 @@ export class Canvas {
 
     private sheetCtx: Context;
 
-    public constructor(canvasElement: HTMLCanvasElement, ctx: Context) {
+    private frame: RuleFrame;
+
+    public constructor(canvasElement: HTMLCanvasElement, ctx: Context, frame: RuleFrame) {
         this.canvasElement = canvasElement;
         this.sheetCtx = ctx;
+        this.frame = frame;
     }
 
     public drawRowHeader(scrollHeight: number, drawHeight: number, offsetTop: number) {
@@ -152,7 +156,7 @@ export class Canvas {
             rowEnd,
             colStart,
             colEnd,
-            cfCompute: conditionalStyles(this.sheetCtx, styled),
+            cfCompute: conditionalStyles(this.sheetCtx, styled, this.frame),
             commentAt,
             cellOverflowMap,
             drawGridLines: this.sheetCtx.showGridLines,
