@@ -12,6 +12,7 @@ import type { ComputeMap } from '../../../engine/conditional-format';
 import type { Context } from '../../../state/context';
 import type { RuleFrame } from '../../../state/modules/condition-format';
 import { conditionalStyles } from '../../../state/modules/condition-format';
+import { drawFrame, scrollFrame } from '../../../state/render/frame';
 import type { Changed } from '../../../state/view';
 import { settleView } from '../../../state/view';
 import { workbookOf } from '../../book';
@@ -133,7 +134,7 @@ describe('the colors of a screen never depend on the clock', () => {
             const asked = slowAsks(workbook, (index) => (index === cut ? 1000 : 0.6));
             const ctx = bookContext(workbook);
             const ends: number[] = [];
-            for (let late = true; late; ) {
+            for (let late = true; late && ends.length < 100; ) {
                 const frame = paint(ctx);
                 late = frame.late;
                 ends.push(asked.length);
@@ -195,6 +196,9 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         expect(asked.length).toBe(36);
         expect(reads).not.toHaveBeenCalled();
         expect(frame).toEqual({ until: 0, late: false });
+        // A part of the screen, as a scroll or a pane paints one, finds the same answers.
+        expect(colored(paint(ctx, [[5, 1, 7, 2]]).map)).toEqual(['5_1', '5_2', '7_1', '7_2']);
+        expect(asked.length).toBe(36);
     });
 
     test('the paints of one frame share its time: once it is late, no pane asks', () => {
@@ -286,15 +290,62 @@ describe('answers are held in blocks of a range, each cell its own', () => {
     });
 
     test('two ranges of one rule keep their answers apart', () => {
-        const two = formulaRule('=A1>5', [
+        // Two ranges from one corner, as a rule over A1:A10 that was later widened to A1:F10 can hold.
+        const two = formulaRule('=$A1>5', [
             [0, 0, 9, 0],
-            [0, 5, 9, 5],
+            [0, 0, 9, 5],
         ]);
         const workbook = book({ two });
         slowAsks(workbook, () => 3);
         const ctx = bookContext(workbook);
-        // F1:F10 read their own empty cells.
-        expect(colored(framesUntilWhole(ctx, [[0, 0, 9, 5]]).at(-1) ?? {})).toEqual(truth(ctx, [0, 0, 9, 0]));
+        expect(colored(framesUntilWhole(ctx, [[0, 0, 9, 5]]).at(-1) ?? {})).toEqual(truth(ctx, [0, 0, 9, 5]));
+    });
+});
+
+describe('the painter gives every pane the frame it was handed', () => {
+    Object.assign(globalThis, {
+        getComputedStyle: () => ({ getPropertyValue: () => '' }),
+        Path2D: class {
+            public moveTo() {}
+            public lineTo() {}
+            public rect() {}
+        },
+    });
+    // A canvas that draws nothing and measures a text by its length.
+    const context = new Proxy<Record<string | symbol, unknown>>(
+        {},
+        {
+            get: (target, key) =>
+                key in target ? target[key] : (text: unknown) => ({ width: String(text).length * 7 }),
+            set: (target, key, value) => Reflect.set(target, key, value),
+        },
+    );
+    const canvas = { width: 800, height: 400, getContext: () => context } as unknown as HTMLCanvasElement;
+    const laidOut = (workbook: Workbook) =>
+        bookContext(workbook, { devicePixelRatio: 1, tableContentSize: [800, 400] });
+
+    test('a whole frame asks for its 8 ms and says it is late', () => {
+        const workbook = book();
+        const asked = slowAsks(workbook, () => 3);
+        const ctx = laidOut(workbook);
+        const rules: RuleFrame = { until: 0, late: false };
+        drawFrame(canvas, ctx, { scrollLeft: 0, scrollTop: 0 }, undefined, rules);
+        expect(asked.length).toBe(3);
+        expect(rules.late).toBe(true);
+    });
+
+    test('a scrolled frame asks the rows that came into view for its 8 ms, and says it is late', () => {
+        const workbook = book({ row: highlight() }, 60);
+        const asked = slowAsks(workbook, (index) => (index <= 60 ? 0 : 3));
+        const ctx = laidOut(workbook);
+        const top = { scrollLeft: 0, scrollTop: 0 };
+        drawFrame(canvas, ctx, top, undefined, { until: 0, late: false });
+        // 20 rows of 3 columns are in view.
+        expect(asked.length).toBe(60);
+        const rules: RuleFrame = { until: 0, late: false };
+        expect(scrollFrame(canvas, ctx, undefined, top, { scrollLeft: 0, scrollTop: 100 }, rules)).toBe(true);
+        expect(asked.length).toBe(63);
+        expect(rules.late).toBe(true);
     });
 });
 

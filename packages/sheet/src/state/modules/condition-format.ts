@@ -296,7 +296,6 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
                     for (let c = cells[1]; c <= cells[3]; c += 1) {
                         const i = (r - top) * width + c - start;
                         if (bytes[i] >= below) continue;
-                        if (frame?.late) break asking;
                         if (frame && left === 0) {
                             const now = performance.now();
                             // The frame's first ask starts its time, so every frame asks at least one cell.
