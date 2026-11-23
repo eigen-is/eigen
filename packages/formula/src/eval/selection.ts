@@ -1,8 +1,8 @@
 // One column of a sheet compared with one value, `column = key` or `column <> key`: the array of the answers,
 // stored as an array stores a range, one element for every run of rows that answer the same. Every row answers
 // the same but those that hold the key, an error or, for a key a blank equals, no cell. Those rows are lists the
-// column's index has, and one walk over the lists in row order makes the array: no cell is compared. Only the
-// first ask at a version, when the index has no answer yet, reads the same lists from the cells.
+// column's index has, and one walk over the lists in row order makes the array: no cell is compared. A list the
+// index has no answer for yet, at its first ask of a version, is read from the cells.
 
 import type { Column } from '../store/column';
 import { CellKind, KIND_MASK } from '../store/column';
@@ -56,18 +56,16 @@ export function selection(
         if (typeof key === 'boolean' || key === null) kinds.push(CellKind.Boolean);
         if (blank) kinds.push(CellKind.Empty);
         if (column.errors > 0 && !(failed !== null && keyFirst)) kinds.push(CellKind.Error);
-        // The rows of each kind that do, and where those of the range start. Once the index has no answer, at the
-        // first ask of a version, every list is read from the cells.
+        // The rows of each kind that do, and where those of the range start.
         const lists: (readonly number[])[] = [];
         const at: number[] = [];
         const num = typeof key === 'number' ? key : 0;
         const text = typeof key === 'string' ? key : '';
-        let scan = false;
         for (const kind of kinds) {
             const sought = kind === CellKind.Text ? strings.find(textKey(text)) : Number(key === true);
-            const listed: readonly number[] | null = scan ? null : ColumnIndex.rows(column, strings, kind, num, sought);
-            scan = listed === null;
-            const list = listed ?? read(strings, column, top, end, kind, num, sought);
+            const list =
+                ColumnIndex.rows(column, strings, kind, num, sought) ??
+                read(strings, column, top, end, kind, num, sought);
             lists.push(list);
             at.push(kind === CellKind.Empty ? firstFrom(list, top + 1) & ~1 : firstFrom(list, top));
         }
