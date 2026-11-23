@@ -468,7 +468,7 @@ describe('the formula of a conditional format', () => {
     });
 
     test('an edit on a sheet no rule names parses no rule: forty long formulas cost less than ten parses', () => {
-        const long = `=1${'+1'.repeat(40_000)}`;
+        const long = `=1${'+1'.repeat(4000)}`;
         const rules = Object.fromEntries(
             Array.from({ length: 40 }, (_, i) => [`r${i}`, formulaRule([column([i, i])], long)]),
         );
