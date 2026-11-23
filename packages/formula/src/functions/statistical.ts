@@ -4,7 +4,7 @@
 
 import { DIV0, NA, NUM, VALUE } from '../values/errors';
 import { rootOfProduct } from '../values/powers';
-import { coDeviations, interpolated, mean, rankAmong, squaredDeviations } from '../values/statistics';
+import { coDeviations, interpolated, mean, squaredDeviations } from '../values/statistics';
 import { isError } from '../values/value';
 import type { Numbers, Pairs } from './registry';
 import {
@@ -55,7 +55,7 @@ function smallest(numbers: Numbers) {
 // From the largest down, or with an order that is not 0 from the smallest up. A number the range does not hold has
 // no rank.
 function rank(value: number, numbers: Numbers, order: number) {
-    return rankAmong(numbers.list(), value, order !== 0, false) || NA;
+    return numbers.rank(value, order !== 0, false) || NA;
 }
 
 // The quarter is cut to a whole number after its sign is tested: QUARTILE(D1:D8,-0.5) is #NUM!.
@@ -65,13 +65,13 @@ function quartile(numbers: Numbers, quarter: number) {
 
 // From the smallest number at 0 to the largest at 1.
 function percentile(numbers: Numbers, k: number) {
-    const sorted = numbers.list().sort();
+    const sorted = numbers.sorted();
     return k < 0 || k > 1 || sorted.length === 0 ? NUM : interpolated(sorted, k * (sorted.length - 1));
 }
 
 // As if one more number lay on each side: a k that falls before the smallest or past the largest has no answer.
 function percentileBetween(numbers: Numbers, k: number) {
-    const sorted = numbers.list().sort();
+    const sorted = numbers.sorted();
     const place = k * (sorted.length + 1);
     return place < 1 || place > sorted.length ? NUM : interpolated(sorted, place - 1);
 }
@@ -135,18 +135,18 @@ export const STATISTICAL = [
     fn('MINA', [rest(NUMBERS_A)], smallest),
     // With no number at all the middle is no number, which is #NUM!.
     fn('MEDIAN', [rest(referring(NUMBERS, VALUE))], (numbers) => {
-        const sorted = numbers.list().sort();
+        const sorted = numbers.sorted();
         const half = sorted.length >> 1;
         return sorted.length % 2 === 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
     }),
     // LARGE rounds a place that is no whole number up and SMALL cuts it, so 1.5 is the second largest and the
     // smallest.
     fn('LARGE', [referring(NUMBERS, VALUE), NUMBER], (numbers, k) => {
-        const sorted = numbers.list().sort();
+        const sorted = numbers.sorted();
         return k < 1 || k > sorted.length ? NUM : sorted[sorted.length - Math.ceil(k)];
     }),
     fn('SMALL', [referring(NUMBERS, VALUE), NUMBER], (numbers, k) => {
-        const sorted = numbers.list().sort();
+        const sorted = numbers.sorted();
         return k < 1 || k > sorted.length ? NUM : sorted[Math.trunc(k) - 1];
     }),
     fn('RANK', [NUMBER, cells(NUMBERS), optional(NUMBER, 0)], rank),
@@ -155,7 +155,7 @@ export const STATISTICAL = [
     fn(
         'RANK.AVG',
         [NUMBER, cells(NUMBERS), optional(NUMBER, 0)],
-        (value, numbers, order) => rankAmong(numbers.list(), value, order !== 0, true) || NA,
+        (value, numbers, order) => numbers.rank(value, order !== 0, true) || NA,
     ),
     fn('PERCENTILE', [referring(NUMBERS, VALUE), NUMBER], percentile),
     fn('PERCENTILE.INC', [referring(NUMBERS, VALUE), NUMBER], percentile),

@@ -4,9 +4,12 @@
 // at its arguments is static, as `Table.over` is: the wrapper has the class, and a body only an instance, whose
 // type has no member that reaches a cell the call does not name.
 
+import { CellKind, KIND_MASK } from '../store/column';
+import { ColumnIndex, numbersBefore } from '../store/column-index';
 import type { FormulaError } from '../values/errors';
 import { CALC, NA, NUM, VALUE } from '../values/errors';
 import { snapSum } from '../values/precision';
+import { rankAmong } from '../values/statistics';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
 import {
     arrayOf,
@@ -203,6 +206,47 @@ export class Numbers {
         }
         this.done();
         return list;
+    }
+
+    // Every number in ascending order, for reading alone: the order its column keeps, or else the list, sorted.
+    public sorted(): Float64Array {
+        return this.order() ?? this.list().sort();
+    }
+
+    // The rank from 1 of `value` among the numbers, or 0 when none equals it: numbers equal in the 15 digits a
+    // comparison reads take the first of their ranks, or with `shared` the mean of them.
+    public rank(value: number, ascending: boolean, shared: boolean): number {
+        const order = this.order();
+        if (order === null) return rankAmong(this.list(), value, ascending, shared);
+        const before = numbersBefore(order, value, false);
+        const ties = numbersBefore(order, value, true) - before;
+        if (ties === 0) return 0;
+        const ahead = ascending ? before : order.length - before - ties;
+        return shared ? ahead + (ties + 1) / 2 : ahead + 1;
+    }
+
+    // The order of the column when the numbers are every number of one column, asked for and spent as the list
+    // is. Null otherwise: for several arguments, a union, cells passed over, and a range that is the lesser part
+    // of its column or leaves a number of it out.
+    private order(): Float64Array | null {
+        const { frame, ctx } = this;
+        const held = frame.held[this.from];
+        if (this.to - this.from !== 1 || this.matched || this.multiplied || frame.skips !== 0) return null;
+        if (this.family.kinds !== Families.Numbers.kinds || !isReference(held) || held.next !== null) return null;
+        const column = held.left === held.right ? ctx.workbook.sheets[held.sheet].columns[held.left] : undefined;
+        if (column === undefined) return null;
+        const { kind, length } = column;
+        const cells = Math.min(held.bottom + 1, length) - held.top;
+        if (length - cells > cells) return null;
+        // The rows above the range, then the rows under it.
+        const { top } = held;
+        for (let row = top === 0 ? cells : 0; row < length; row = row + 1 === top ? top + cells : row + 1) {
+            if ((kind[row] & KIND_MASK) === CellKind.Number) return null;
+        }
+        const order = ColumnIndex.numbers(column);
+        if (ctx.recalc.room(order.length)) return order;
+        frame.failed = CALC;
+        return new Float64Array(0);
     }
 
     // Whether `value` is one of the numbers.

@@ -136,7 +136,7 @@ describe('a body reaches no cell, column or stored array', () => {
             ...{ area: true, column: true, row: true, at: true, part: true },
         };
         const numbers: Record<keyof Numbers, true> = {
-            ...{ sum: true, count: true, min: true, max: true, list: true, holds: true },
+            ...{ sum: true, count: true, min: true, max: true, list: true, holds: true, sorted: true, rank: true },
         };
         const pairs: Record<keyof Pairs, true> = { xs: true, ys: true };
         const matches: Record<keyof Matches, true> = { count: true };
@@ -145,7 +145,7 @@ describe('a body reaches no cell, column or stored array', () => {
             ...{ formula: true, value: true, elsewhere: true, sheets: true, refer: true },
         };
         expect([table, numbers, pairs, matches, room, book].map((members) => Object.keys(members).length)).toEqual([
-            10, 6, 2, 1, 1, 5,
+            10, 8, 2, 1, 1, 5,
         ]);
     });
 

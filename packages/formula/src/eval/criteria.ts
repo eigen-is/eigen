@@ -1,12 +1,12 @@
 // Criteria, as COUNTIF, SUMIFS and their kin take them. A criterion is read once per call: an operator in front if
 // there is one, and an operand typed the way a cell entry is. A tally then walks the criteria ranges row by row
 // over the planes of their columns, stops at the first criterion a cell fails, and keeps the count of the cells
-// that met them all and the numbers beside those. A row costs the columns that reach it, and the blank cells under
-// them are counted without a visit. An equality criterion on a column that has an index gives the rows to walk.
+// that met them all and the numbers beside those. An equality criterion on an indexed column gives the rows to
+// walk, and one criterion that only counts answers from the column's index and walks nothing.
 
 import type { Column } from '../store/column';
 import { CellKind, KIND_MASK } from '../store/column';
-import { ColumnIndex, firstFrom } from '../store/column-index';
+import { ColumnIndex, firstFrom, numbersBefore, textsBefore } from '../store/column-index';
 import type { StringTable } from '../store/strings';
 import { EQUALS, GREATER, HASH, LESS } from '../text/chars';
 import { spelledBoolean } from '../values/coerce';
@@ -106,6 +106,7 @@ export class Tally {
             last = Math.max(last, stops[across]);
             if (open) this.count += rows - stops[across];
         }
+        if (pairs === 1 && values === null && this.placed(strings, rows, width)) return;
         // Of one column an equality criterion can list its rows, and the shortest list is the one walked.
         let driver = -1;
         let listed: readonly number[] | null = null;
@@ -119,6 +120,11 @@ export class Tally {
                 listed = found;
                 driver = i;
             }
+        }
+        // Alone and with no number kept beside it, such a criterion counts its rows of the range and reads none.
+        if (listed !== null && pairs === 1 && values === null) {
+            this.count = firstFrom(listed, ranges[0].top + stops[0]) - firstFrom(listed, ranges[0].top);
+            return;
         }
         // Cells are walked row by row. Of one column all rows are one band, so the loop over its rows is the inner
         // one, which is what a criteria function costs; of several columns every row is a band of its own.
@@ -193,6 +199,59 @@ export class Tally {
         this.count = count;
         this.found = found;
     }
+
+    // One criterion that orders, with no number kept beside it, counted as a place in the order of each column.
+    // False where an order has no answer: the cells are walked.
+    private placed(strings: StringTable, rows: number, width: number): boolean {
+        const { ranges, columns, used } = this;
+        const only = this.read[0];
+        const ordered = only.kind === CellKind.Number || (only.kind === CellKind.Text && only.pattern === null);
+        if (only.op === Op.Equal || !ordered) return false;
+        let met = 0;
+        let known = true;
+        for (let across = 0; across < width; across += 1) {
+            const column = columns[across];
+            const cells = used[across];
+            const inRange =
+                column === undefined || cells === 0 ? 0 : place(strings, only, column, ranges[0].top, cells);
+            known &&= inRange >= 0;
+            met += only.op === Op.NotEqual ? rows - inRange : inRange;
+        }
+        if (known) this.count = met;
+        return known;
+    }
+}
+
+// How many of the `held` cells of a column from the row `top` meet a criterion that orders, and for `<>` how many
+// equal its operand: a place in the column's order, less the cells of the column outside those rows, which are
+// read. -1 where those are the most of the column, and at the first ask of a version for the order of its texts.
+function place(strings: StringTable, criterion: Criterion, column: Column, top: number, held: number): number {
+    const { op } = criterion;
+    const { kind, num, ref, length } = column;
+    if (length - held > held) return -1;
+    const unequal = op === Op.NotEqual;
+    const orEqual = op === Op.LessEqual || op === Op.Greater;
+    let all = 0;
+    let before = 0;
+    let upTo = 0;
+    if (criterion.kind === CellKind.Number) {
+        const numbers = ColumnIndex.numbers(column);
+        all = numbers.length;
+        before = numbersBefore(numbers, criterion.num, orEqual);
+        if (unequal) upTo = numbersBefore(numbers, criterion.num, true);
+    } else {
+        const texts = ColumnIndex.texts(column, strings);
+        if (texts === null) return -1;
+        all = texts.before[texts.keys.length];
+        before = textsBefore(texts, strings, criterion.key, orEqual);
+        if (unequal) upTo = textsBefore(texts, strings, criterion.key, true);
+    }
+    let met = unequal ? upTo - before : op >= Op.Greater ? all - before : before;
+    // The rows above the range, then the rows under it.
+    for (let row = top === 0 ? held : 0; row < length; row = row + 1 === top ? top + held : row + 1) {
+        if (meets(criterion, strings, kind[row] & KIND_MASK, num[row], ref[row]) !== unequal) met -= 1;
+    }
+    return met;
 }
 
 function criterionOf(strings: StringTable, value: Held): Criterion {
