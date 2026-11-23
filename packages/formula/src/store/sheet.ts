@@ -1,8 +1,8 @@
 // One sheet of the store: its id, its name, its place among the sheets, its columns and what it counts over them:
-// their rows, their formulas still to compute and their cells on a loop. No column exists past the last one
-// written, and every one before it that holds nothing is one shared empty column, so a sheet costs its cells and a
-// pointer per column before the last. Line edits and moves move the cells only: what a formula's text becomes is the
-// transform's work. The place is the workbook's to write, and the rows left out the host's to say: no edit moves one.
+// their rows, their formulas still to compute and their cells on a loop. No column exists past the last one ever
+// written or past the grid, and every one that holds nothing is one shared empty column, so a sheet costs its cells
+// and a pointer per column before the last. Line edits and moves move the cells only: what a formula's text becomes is
+// the transform's work. The place is the workbook's to write, and the rows left out the host's to say: no edit moves one.
 
 import type { Edit } from '../edit/map';
 import { firstPushed } from '../edit/map';
@@ -110,11 +110,11 @@ export class Sheet {
         }
     }
 
-    // Adds no row: no column is pushed past the last one, as `pushesOff` refuses the insert otherwise, and the new
-    // ones are columns that were never written. The sheet still ends at its last written column.
+    // Adds no row: the columns pushed past the last one hold nothing, as `pushesOff` refuses the insert otherwise,
+    // so they are dropped, and the new ones are columns that were never written.
     public insertColumns(edit: Edit): void {
         const { at, before } = edit;
-        const held = this.held.slice();
+        const held = this.held.slice(0, firstPushed(edit));
         this.held.length = 0;
         for (let span = 0, from = 0; from < held.length; span += 1) {
             const to = span < at.length ? Math.min(at[span], held.length) : held.length;

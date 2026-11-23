@@ -327,6 +327,28 @@ describe('rows and columns', () => {
         }
     });
 
+    test('a sheet holds no column past the grid, whatever empty ones an insert pushes off', () => {
+        const workbook = new Workbook([source('s1', [[0, 0, 1]])], false);
+        const sheet = sheetOf(workbook);
+        workbook.setValue(sheet, 5, GRID_COLUMNS - 1, 7);
+        workbook.clear(sheet, 5, GRID_COLUMNS - 1);
+        const lists: [number, number][][] = [
+            [[0, 2]],
+            [
+                [1, 1],
+                [5, 9],
+            ],
+            [[1, 16_000]],
+            [[GRID_COLUMNS - 1, GRID_COLUMNS - 1]],
+        ];
+        for (const spans of lists) {
+            sheet.insertColumns(editOf(true, spans, GRID_COLUMNS));
+            expect(sheet.columns.length).toBeLessThanOrEqual(GRID_COLUMNS);
+        }
+        expect(read(workbook, 0, 16_004)).toBe(1);
+        expect(sheet.slots).toBe(1);
+    });
+
     test('an insert bumps the version of the columns it moves, and of no other', () => {
         const workbook = new Workbook(
             [
