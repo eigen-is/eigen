@@ -150,13 +150,13 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
 
     test('rows inserted above a hidden and a filtered row, and those rows deleted', () => {
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED)));
-        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: true, index: 0, count: 2 }]);
+        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: true, spans: [[0, 1]] }]);
         // The totals moved two rows down with the numbers they read.
         expect(book.engine.formulaOf('a', 2, 2)).toBe('=SUBTOTAL(109,R3C1:R8C1)');
         totals(book);
         expect([2, 3, 4, 5].map((row) => book.engine.valueOf('a', row, 2))).toEqual([53, 53, 53, 63]);
         // The hidden row goes, with the 2 and the second total on it.
-        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: false, index: 3, count: 1 }]);
+        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: true, insert: false, spans: [[3, 3]] }]);
         totals(book);
         expect([2, 3, 4].map((row) => book.engine.valueOf('a', row, 2))).toEqual([53, 53, 61]);
     });
@@ -170,7 +170,7 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
             ),
         );
         expect(totals(book)).toEqual([55, 55, 55, 63]);
-        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: false, insert: false, index: 1, count: 1 }]);
+        applyOps(book, [{ kind: 'lines', sheet: 'a', rows: false, insert: false, spans: [[1, 1]] }]);
         expect(totals(book, 'a', 1)).toEqual([63, 63, 63, 63]);
     });
 
@@ -181,7 +181,7 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
         totals(book);
         expect(book.engine.valueOf('a', 0, 4)).toBe(61);
         applyOps(book, [
-            { kind: 'lines', sheet: 'a', rows: true, insert: true, index: 1, count: 1 },
+            { kind: 'lines', sheet: 'a', rows: true, insert: true, spans: [[1, 1]] },
             show(2, 2),
             hide(1, 1),
         ]);
@@ -208,7 +208,7 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
         });
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED), reader));
         expect(totals(book, 'b')).toEqual([53, 53, 53, 63]);
-        const inverse = applyOps(book, [{ kind: 'sheet', delete: 'a' }]);
+        const inverse = applyOps(book, [{ kind: 'sheet', delete: ['a'] }]);
         expect(totals(book, 'b')).toEqual([REF, REF, REF, REF]);
         applyOps(book, inverse);
         expect(totals(book, 'b')).toEqual([53, 53, 53, 63]);
@@ -218,7 +218,8 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
     test('a refused batch that hid a row before it was refused leaves every total', () => {
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED)));
         const before = bytes(book);
-        const refused = () => applyOps(book, [hide(4, 5), filterColumn('j', [[0, 0]]), { kind: 'sheet', delete: 'a' }]);
+        const refused = () =>
+            applyOps(book, [hide(4, 5), filterColumn('j', [[0, 0]]), { kind: 'sheet', delete: ['a'] }]);
         expect(refused).toThrow(Refusal);
         expect(bytes(book)).toBe(before);
         expect(totals(book)).toEqual([53, 53, 53, 63]);
@@ -233,7 +234,7 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
         const book = new Workbook(bookOf(sheetOf('a', HIDDEN_AND_FILTERED), reader));
         const before = bytes(book);
         const refused = () =>
-            applyOps(book, [show(1, 1), { kind: 'sheet', delete: 'a' }, { kind: 'sheet', delete: 'b' }]);
+            applyOps(book, [show(1, 1), { kind: 'sheet', delete: ['a'] }, { kind: 'sheet', delete: ['b'] }]);
         expect(refused).toThrow(Refusal);
         expect(bytes(book)).toBe(before);
         expect(totals(book, 'b')).toEqual([53, 53, 53, 63]);

@@ -7,9 +7,10 @@
 import type { Literal } from '@workspace/formula';
 import { errorOf } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { CellContent, LinesOp, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
+import { firstPushed, GONE, GRID_ROWS, mapIndex } from '@workspace/formula/text';
+import type { CellContent, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import type { LineMap } from './record-lines';
 import { ColumnSweep } from './rect-index';
 
 export type Extra = Readonly<Pick<CellContent, 's' | 'link' | 'qp'>>;
@@ -171,24 +172,31 @@ export class Extras {
     }
 
     // Whether the insert would push an entry off the grid's end.
-    public wouldPush({ rows, count }: LinesOp): boolean {
-        const last = this.places.at(-1) ?? -1;
-        if (!rows) return last >= placeOf(0, GRID_COLUMNS - count);
-        return this.places.some((place) => place % GRID_ROWS >= GRID_ROWS - count);
+    public wouldPush({ rows, axis }: LineMap): boolean {
+        const pushed = firstPushed(axis);
+        if (!rows) return (this.places.at(-1) ?? -1) >= placeOf(0, pushed);
+        return this.places.some((place) => place % GRID_ROWS >= pushed);
     }
 
-    // The new lines hold nothing, and the entries of deleted lines go with them.
-    public lines({ rows, insert, index, count }: LinesOp): void {
-        const last = index + count - 1;
-        if (!insert) this.take(rows ? [index, 0, last, GRID_COLUMNS - 1] : [0, index, GRID_ROWS - 1, last]);
-        const shift = insert ? count : -count;
-        const { places } = this;
+    // The new lines hold nothing, and the entries of deleted lines go with them: one pass takes every entry through
+    // all the spans, and the places still ascend.
+    public lines({ rows, axis }: LineMap): void {
+        const { places, held } = this;
+        let kept = 0;
         for (let at = 0; at < places.length; at += 1) {
             const row = places[at] % GRID_ROWS;
-            if (rows ? row >= index : (places[at] - row) / GRID_ROWS >= index) {
-                places[at] += rows ? shift : shift * GRID_ROWS;
+            const column = (places[at] - row) / GRID_ROWS;
+            const line = mapIndex(axis, rows ? row : column);
+            if (line === GONE) {
+                this.total.extras -= unitsOf(held[at]);
+                continue;
             }
+            places[kept] = rows ? placeOf(line, column) : placeOf(row, line);
+            held[kept] = held[at];
+            kept += 1;
         }
+        places.length = kept;
+        held.length = kept;
     }
 
     // Puts in each cell the sweep covers what `to` makes of its entry and its rectangle's place, `to` of none where it

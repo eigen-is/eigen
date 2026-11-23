@@ -6,7 +6,7 @@ import type { Extra } from '../../../engine/book/extras';
 import { Extras, textOf } from '../../../engine/book/extras';
 import { ColumnSweep } from '../../../engine/book/rect-index';
 import type { Random } from './book-fixtures';
-import { below, linesOp, moveOp, randomOf } from './book-fixtures';
+import { below, lineMap, moveOp, randomOf } from './book-fixtures';
 
 const LINK: Extra = { link: { type: 'webpage', address: 'https://eigen.is' } };
 const QUOTED: Extra = { qp: 1 };
@@ -208,14 +208,14 @@ describe('engine/book/extras — Extras', () => {
             [3, 0, QUOTED],
             [3, 4, RICH],
         ]);
-        extras.lines(linesOp(true, true, 3, 2));
+        extras.lines(lineMap(true, true, 3, 2));
         expect(extras.cells(WHOLE_GRID)).toEqual([
             [2, 0, LINK],
             [5, 0, QUOTED],
             [5, 4, RICH],
         ]);
-        extras.lines(linesOp(false, true, 0, 1));
-        extras.lines(linesOp(false, true, 5, 3));
+        extras.lines(lineMap(false, true, 0, 1));
+        extras.lines(lineMap(false, true, 5, 3));
         expect(extras.cells(WHOLE_GRID)).toEqual([
             [2, 1, LINK],
             [5, 1, QUOTED],
@@ -231,12 +231,12 @@ describe('engine/book/extras — Extras', () => {
             [3, 4, RICH],
             [9, 4, QUOTED],
         ]);
-        extras.lines(linesOp(true, false, 3, 2));
+        extras.lines(lineMap(true, false, 3, 2));
         expect(extras.cells(WHOLE_GRID)).toEqual([
             [2, 0, LINK],
             [7, 4, QUOTED],
         ]);
-        extras.lines(linesOp(false, false, 0, 4));
+        extras.lines(lineMap(false, false, 0, 4));
         expect(extras.cells(WHOLE_GRID)).toEqual([[7, 0, QUOTED]]);
     });
 
@@ -245,11 +245,11 @@ describe('engine/book/extras — Extras', () => {
             [LAST_ROW - 2, 3, LINK],
             [0, LAST_COLUMN - 2, QUOTED],
         ]);
-        expect(extras.wouldPush(linesOp(true, true, 0, 2))).toBe(false);
-        expect(extras.wouldPush(linesOp(true, true, 0, 3))).toBe(true);
-        expect(extras.wouldPush(linesOp(false, true, 0, 2))).toBe(false);
-        expect(extras.wouldPush(linesOp(false, true, 0, 3))).toBe(true);
-        expect(new Extras({ extras: 0 }).wouldPush(linesOp(false, true, 0, GRID_COLUMNS))).toBe(false);
+        expect(extras.wouldPush(lineMap(true, true, 0, 2))).toBe(false);
+        expect(extras.wouldPush(lineMap(true, true, 0, 3))).toBe(true);
+        expect(extras.wouldPush(lineMap(false, true, 0, 2))).toBe(false);
+        expect(extras.wouldPush(lineMap(false, true, 0, 3))).toBe(true);
+        expect(new Extras({ extras: 0 }).wouldPush(lineMap(false, true, 0, GRID_COLUMNS))).toBe(false);
     });
 
     test('a block moved over itself keeps its own entries', () => {
@@ -379,9 +379,9 @@ describe('engine/book/extras — the entries are the per-cell model’s entries'
                         }
                     }
                     before.splice(0, 2, ...sheets.map((sheet) => [...sheet.extras.cells(WHOLE_GRID)]));
-                    extras.lines(linesOp(rows, true, index, count));
+                    extras.lines(lineMap(rows, true, index, count));
                     model.shift(rows, index, count);
-                    undo = () => extras.lines(linesOp(rows, false, index, count));
+                    undo = () => extras.lines(lineMap(rows, false, index, count));
                 } else if (kind === 6) {
                     counts.remove += 1;
                     const band: Rect = rows
@@ -390,10 +390,10 @@ describe('engine/book/extras — the entries are the per-cell model’s entries'
                     const expected = model.within(band);
                     const removed = extras.cells(band);
                     expect(removed).toEqual(expected);
-                    extras.lines(linesOp(rows, false, index, count));
+                    extras.lines(lineMap(rows, false, index, count));
                     model.shift(rows, index, -count);
                     undo = () => {
-                        extras.lines(linesOp(rows, true, index, count));
+                        extras.lines(lineMap(rows, true, index, count));
                         for (const [row, column, extra] of removed) extras.write(row, column, extra);
                     };
                 } else if (kind >= 12) {

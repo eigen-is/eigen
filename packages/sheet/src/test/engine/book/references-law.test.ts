@@ -75,7 +75,7 @@ function referenceOp(random: Random, model: Model, book: Workbook): Op {
             const part = book.sheets.get(sheet);
             if (!part) return randomSheetOp(random, model);
             const add = copyOf(book.sheetContent(sheet, part), `copy${below(random, 1_000_000)}`);
-            return { kind: 'sheet', add: { ...add, fields: { ...add.fields, name: `Copy ${below(random, 1000)}` } } };
+            return { kind: 'sheet', add: [{ ...add, fields: { ...add.fields, name: `Copy ${below(random, 1000)}` } }] };
         },
         () => randomMoveOp(random, model),
         () => randomSheetOp(random, model),
@@ -121,7 +121,7 @@ describe('engine/book — LAW 9: every reference is named by the log or the snap
                     else counts.landed += 1;
                     (stack === undo ? redo : undo).push(inverse);
                     for (const op of ops) {
-                        if (op.kind === 'sheet' && 'add' in op && op.add.id.startsWith('copy')) counts.copies += 1;
+                        if (op.kind === 'sheet' && 'add' in op && op.add[0].id.startsWith('copy')) counts.copies += 1;
                         const { media, comments } = opReferences(op);
                         for (const name of media) named.media.add(name);
                         for (const id of comments) named.comments.add(id);

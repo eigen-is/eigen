@@ -4,8 +4,9 @@
 // defaults. The workbook holds one per sheet for its appliers, and each write adds what it changed to the workbook's
 // count. Neighbouring bands never hold equal lists, so equal sheets are equal arrays.
 
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { LinesOp, MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import { firstPushed, GRID_COLUMNS, GRID_ROWS, keptFrom, mapIndex } from '@workspace/formula/text';
+import type { MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { LineMap } from './record-lines';
 import { RunList } from './run-list';
 
 // The columns from `first` up to the next band's first, or to the grid's last column.
@@ -198,43 +199,60 @@ export class Bands {
 
     // Whether the insert would push off the grid's end a line that does not wear the look of the last line that
     // stays, or of plain when none stays. Such an insert has no delete that undoes it.
-    public wouldPush({ rows, count }: LinesOp): boolean {
-        if (rows) {
-            return this.bands.some(({ list }) => list.count > 0 && list.startOf(list.count - 1) >= GRID_ROWS - count);
-        }
+    public wouldPush({ rows, axis }: LineMap): boolean {
+        const pushed = firstPushed(axis);
+        if (rows) return this.bands.some(({ list }) => list.count > 0 && list.startOf(list.count - 1) >= pushed);
         const last = this.bands[this.bands.length - 1];
-        return last.first >= GRID_COLUMNS - count && (last.first > 0 || last.list.count > 0);
+        return last.first >= pushed && (last.first > 0 || last.list.count > 0);
     }
 
-    // New lines wear the look of the line `like`: the one before them, the one they push on, or plain when there is
-    // none. Lines that enter at the grid's end on a delete wear the look of the last line that stays.
-    public lines({ rows, insert, index, count, like = -1 }: LinesOp): LookSpan[] {
+    // The new lines of each span wear the look of the line before them, of the line they push on for `after` and at
+    // the grid's start, or plain with no `like`. Lines that enter at the grid's end on a delete wear the look of the
+    // last line that stays. Returns the spans of the deleted lines, where they were.
+    public lines({ rows, axis, edit }: LineMap): LookSpan[] {
         const { bands } = this;
-        const last = index + count - 1;
+        const { insert, spans, like } = edit;
         if (insert) {
-            if (rows) for (const band of bands) this.rewrite(band.list, (list) => list.insertRows(index, count, like));
+            if (rows) for (const band of bands) this.rewrite(band.list, (list) => list.insertRows(axis, like));
             else {
-                // Beside the column `like` the new columns only widen its band.
-                const from = like === index ? index + 1 : index;
-                for (let i = bands.length - 1; i > 0 && bands[i].first >= from; i -= 1) bands[i].first += count;
-                if (like < 0) this.each(index, last, (list) => list.format([[0, GRID_ROWS - 1]], () => 0));
+                // Beside the column they are like, the new columns only widen its band.
+                for (let i = bands.length - 1; i > 0 && bands[i].first >= axis.at[0]; i -= 1) {
+                    const { first } = bands[i];
+                    bands[i].first = like === 'after' ? mapIndex(axis, first - 1) + 1 : mapIndex(axis, first);
+                }
+                if (like === undefined) {
+                    for (const [first, last] of spans) {
+                        this.each(first, last, (list) => list.format([[0, GRID_ROWS - 1]], () => 0));
+                    }
+                }
             }
             return [];
         }
-        const removed = [...this.spans(rows ? [index, 0, last, GRID_COLUMNS - 1] : [0, index, GRID_ROWS - 1, last])];
+        const removed = spans.flatMap(([first, last]) => [
+            ...this.spans(rows ? [first, 0, last, GRID_COLUMNS - 1] : [0, first, GRID_ROWS - 1, last]),
+        ]);
         if (rows) {
-            for (const band of bands) this.rewrite(band.list, (list) => list.deleteRows(index, count));
+            for (const band of bands) this.rewrite(band.list, (list) => list.deleteRows(axis));
             this.join(1, bands.length - 1);
-        } else {
-            const low = this.split(index);
-            const high = this.split(index + count);
-            const before = bands.length;
-            for (const { list } of bands.splice(low, high - low)) this.held.runs -= list.count;
-            for (let i = low; i < bands.length; i += 1) bands[i].first -= count;
-            if (bands.length === 0) bands.push({ first: 0, list: new RunList() });
-            this.held.bands += bands.length - before;
-            this.join(low, low);
+            return removed;
         }
+        // A band starts at the first of its columns that stays, and is gone with none.
+        const held = bands.splice(0);
+        for (const band of held) {
+            const first = keptFrom(axis, band.first);
+            const start = first < GRID_COLUMNS ? mapIndex(axis, first) : GRID_COLUMNS;
+            const before = bands[bands.length - 1];
+            if (start === GRID_COLUMNS || before?.first === start) {
+                const gone = start === GRID_COLUMNS ? band : bands.splice(-1, 1, { ...band, first: start })[0];
+                this.held.runs -= gone.list.count;
+                this.held.bands -= 1;
+            } else bands.push({ ...band, first: start });
+        }
+        if (bands.length === 0) {
+            bands.push({ first: 0, list: new RunList() });
+            this.held.bands += 1;
+        }
+        this.join(1, bands.length - 1);
         return removed;
     }
 

@@ -9,7 +9,7 @@ import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, intersect, outsideOf } from '@workspace/lib/sheets/rect';
 import { Areas, keyOf, names, restyled } from './apply-format';
 import { cellAt, entryAt, inputOf, sameJson } from './apply-input';
-import { LINE_KEYS } from './line-runs';
+import { joinedSpans, LINE_KEYS } from './line-runs';
 import type { BookSheet, Workbook } from './workbook';
 
 type CellFormat = Extract<FormatOp, { ranges: unknown }>;
@@ -228,7 +228,7 @@ function linesHolding(part: BookSheet, op: LineFormat, written: readonly Op[]): 
             return all ? null : held;
         });
         if (ranges) whole = false;
-        const spans = ranges?.map(([first, , last]): Span => [first, last]) ?? op.spans;
+        const spans = ranges ? joinedSpans(ranges.map(([first, , last]): Span => [first, last])) : op.spans;
         const set = op.set?.[key] === undefined ? { clear: [key] } : { set: { [key]: op.set[key] } };
         if (spans.length > 0) parts.push({ kind: 'format', sheet, lines, spans, ...set });
     }

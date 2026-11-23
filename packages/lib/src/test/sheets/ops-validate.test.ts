@@ -43,11 +43,10 @@ const lines = (fields: object) => ({
     sheet: 's1',
     rows: true,
     insert: true,
-    index: 5,
-    count: 1,
+    spans: [[5, 5]],
     ...fields,
 });
-const added = (fields: object) => ({ kind: 'sheet', add: { ...SHEET, ...fields } });
+const added = (fields: object) => ({ kind: 'sheet', add: [{ ...SHEET, ...fields }] });
 
 const SHEET: SheetContent = {
     id: 's2',
@@ -164,7 +163,7 @@ const EXAMPLES: Batch[] = [
             { kind: 'record', sheet: 's1', type: 'chart', id: 'c1', set: { fill: null, x: 10 } },
             { kind: 'record', sheet: 's1', type: 'sheet', id: 's1', set: { name: 'Sales', frozenRows: 1 } },
             { kind: 'record', sheet: 's1', type: 'image', id: 'i1' },
-            { kind: 'lines', sheet: 's1', rows: true, insert: true, index: 5, count: 2, like: 4 },
+            { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[5, 6]], like: 'before' },
             { kind: 'move', sheet: 's1', from: [0, 0, 3, 3], toSheet: 's2', toRow: 10, toColumn: 0 },
         ],
     },
@@ -206,8 +205,8 @@ const EXAMPLES: Batch[] = [
         g: 3,
         ...CLOCK,
         ops: [
-            { kind: 'sheet', add: SHEET },
-            { kind: 'sheet', delete: 's1' },
+            { kind: 'sheet', add: [SHEET] },
+            { kind: 'sheet', delete: ['s1'] },
         ],
     },
 ];
@@ -262,16 +261,16 @@ describe('readBatch', () => {
 
 describe('1. ids', () => {
     test('are text of at most MAX_ID_LENGTH', () => {
-        expect(accepts({ kind: 'sheet', delete: 'a'.repeat(MAX_ID_LENGTH) })).toBe(true);
-        expect(accepts({ kind: 'sheet', delete: 'a'.repeat(MAX_ID_LENGTH + 1) })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: '' })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: 1 })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['a'.repeat(MAX_ID_LENGTH)] })).toBe(true);
+        expect(accepts({ kind: 'sheet', delete: ['a'.repeat(MAX_ID_LENGTH + 1)] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: [''] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: [1] })).toBe(false);
         expect(accepts(record('merge', { id: 'b'.repeat(MAX_ID_LENGTH + 1) }))).toBe(false);
     });
 
     test('of a sheet hold no bracket', () => {
         for (const id of ['a[1', 'a]', '[']) {
-            expect(accepts({ kind: 'sheet', delete: id })).toBe(false);
+            expect(accepts({ kind: 'sheet', delete: [id] })).toBe(false);
             expect(accepts(input({ sheet: id, cells: [[0, 0, null]] }))).toBe(false);
             expect(accepts(added({ id }))).toBe(false);
             expect(accepts({ kind: 'move', sheet: 's1', from: [0, 0, 0, 0], toSheet: id, toRow: 0, toColumn: 0 })).toBe(
@@ -429,7 +428,7 @@ describe('3. closed shapes', () => {
         expect(accepts(record('merge', { set: { rect: [0, 0, 1, 1], extra: 1 } }))).toBe(false);
         expect(accepts(added({ fields: { name: 'S', order: 'a0', zoom: 1 } }))).toBe(false);
         expect(accepts({ ...added({}), extra: 1 })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: 's1', extra: 1 })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1'], extra: 1 })).toBe(false);
     });
 
     test('refuse a prototype key in place of a listed one', () => {
@@ -569,18 +568,40 @@ describe('6. format', () => {
                 [7, 0, 7, LAST_COLUMN],
             ]),
         ).toBe(false);
-        // The spans of a line format may still overlap.
-        const lines = {
-            kind: 'format',
-            sheet: 's1',
-            lines: 'rows',
-            spans: [
-                [0, 4],
-                [2, 6],
-            ],
-            set: { hidden: 1 },
-        };
-        expect(accepts(lines)).toBe(true);
+        // The spans of a line format share no line either, and stand in the one form a lines op lists them in.
+        const hide = (spans: unknown) => ({ kind: 'format', sheet: 's1', lines: 'rows', spans, set: { hidden: 1 } });
+        expect(
+            accepts(
+                hide([
+                    [0, 4],
+                    [2, 6],
+                ]),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                hide([
+                    [0, 4],
+                    [5, 6],
+                ]),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                hide([
+                    [6, 8],
+                    [0, 4],
+                ]),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                hide([
+                    [0, 4],
+                    [6, 8],
+                ]),
+            ),
+        ).toBe(true);
     });
 
     test('has exactly one of ranges or lines with spans', () => {
@@ -675,10 +696,24 @@ describe('6. format', () => {
 
 describe('7. sheet', () => {
     test('has exactly one of add and delete', () => {
-        expect(accepts({ kind: 'sheet', add: SHEET, delete: 's1' })).toBe(false);
+        expect(accepts({ kind: 'sheet', add: [SHEET], delete: ['s1'] })).toBe(false);
         expect(accepts({ kind: 'sheet' })).toBe(false);
-        expect(accepts({ kind: 'sheet', delete: 's1' })).toBe(true);
-        expect(accepts({ kind: 'sheet', add: SHEET })).toBe(true);
+        expect(accepts({ kind: 'sheet', delete: ['s1'] })).toBe(true);
+        expect(accepts({ kind: 'sheet', add: [SHEET] })).toBe(true);
+    });
+
+    test('lists its sheets: at least one, none twice, and never one sheet bare', () => {
+        const other = { ...SHEET, id: 's3' };
+        expect(accepts({ kind: 'sheet', add: [SHEET, other] })).toBe(true);
+        expect(accepts({ kind: 'sheet', add: [SHEET, SHEET] })).toBe(false);
+        expect(accepts({ kind: 'sheet', add: [] })).toBe(false);
+        expect(accepts({ kind: 'sheet', add: SHEET })).toBe(false);
+        expect(accepts({ kind: 'sheet', add: [SHEET, { ...other, cells: [[0, 0, {}]] }] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1', 's2'] })).toBe(true);
+        expect(accepts({ kind: 'sheet', delete: ['s1', 's1'] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: [] })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: 's1' })).toBe(false);
+        expect(accepts({ kind: 'sheet', delete: ['s1', 'a[1'] })).toBe(false);
     });
 });
 
@@ -917,25 +952,127 @@ describe('9. a sheet name', () => {
 });
 
 describe('10. lines', () => {
-    test('count is at least 1 and the lines end on the grid', () => {
-        expect(accepts(lines({ count: 0 }))).toBe(false);
-        expect(accepts(lines({ index: GRID_ROWS - 3, count: 3 }))).toBe(true);
-        expect(accepts(lines({ index: GRID_ROWS - 3, count: 4 }))).toBe(false);
-        expect(accepts(lines({ rows: false, index: GRID_COLUMNS - 1, count: 1 }))).toBe(true);
-        expect(accepts(lines({ rows: false, index: GRID_COLUMNS, count: 1 }))).toBe(false);
-        expect(accepts(lines({ index: -1 }))).toBe(false);
+    test('the spans end on the grid of their axis', () => {
+        expect(accepts(lines({ spans: [[GRID_ROWS - 3, GRID_ROWS - 1]] }))).toBe(true);
+        expect(accepts(lines({ spans: [[GRID_ROWS - 3, GRID_ROWS]] }))).toBe(false);
+        expect(accepts(lines({ rows: false, spans: [[GRID_COLUMNS - 1, GRID_COLUMNS - 1]] }))).toBe(true);
+        expect(accepts(lines({ rows: false, spans: [[GRID_COLUMNS, GRID_COLUMNS]] }))).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    rows: false,
+                    spans: [
+                        [0, 0],
+                        [GRID_COLUMNS - 1, GRID_COLUMNS],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(lines({ spans: [[-1, 0]] }))).toBe(false);
+        expect(accepts(lines({ spans: [[0.5, 1]] }))).toBe(false);
         expect(accepts(lines({ rows: 1 }))).toBe(false);
         expect(accepts(lines({ insert: 'yes' }))).toBe(false);
     });
 
-    test('like stands only on an insert, as index − 1 or index', () => {
-        expect(accepts(lines({ like: 4 }))).toBe(true);
-        expect(accepts(lines({ like: 5 }))).toBe(true);
-        expect(accepts(lines({ like: 6 }))).toBe(false);
-        expect(accepts(lines({ like: 3 }))).toBe(false);
-        expect(accepts(lines({ insert: false, like: 5 }))).toBe(false);
-        expect(accepts(lines({ index: 0, like: -1 }))).toBe(false);
-        expect(accepts(lines({ index: 0, like: 0 }))).toBe(true);
+    test('the spans stand in one form: at least one, each in order, ascending, no two sharing a line or touching', () => {
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [9, 9],
+                    ],
+                }),
+            ),
+        ).toBe(true);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [0, 0],
+                        [2, 2],
+                        [4, 4],
+                    ],
+                }),
+            ),
+        ).toBe(true);
+        expect(accepts(lines({ spans: [] }))).toBe(false);
+        expect(accepts(lines({ spans: [[5, 3]] }))).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [9, 9],
+                        [3, 5],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [5, 9],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [4, 4],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [6, 9],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                lines({
+                    spans: [
+                        [3, 5],
+                        [3, 5],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(lines({ spans: [[3, 5, 7]] }))).toBe(false);
+        expect(accepts(lines({ spans: [3, 5] }))).toBe(false);
+        expect(accepts(lines({ spans: [[3, 5], null] }))).toBe(false);
+    });
+
+    test('an op in the single-span form the list form replaced is no op', () => {
+        const old = { kind: 'lines', sheet: 's1', rows: true, insert: true, index: 5, count: 1 };
+        expect(accepts(old)).toBe(false);
+        expect(accepts({ ...old, spans: [[5, 5]] })).toBe(false);
+        expect(accepts(lines({ like: 4 }))).toBe(false);
+    });
+
+    test('the most spans an axis can list is every other line of it', () => {
+        const everyOther = (lines: number) => Array.from({ length: lines / 2 }, (_, at) => [2 * at, 2 * at]);
+        expect(accepts(lines({ insert: false, spans: everyOther(GRID_ROWS) }))).toBe(true);
+        expect(accepts(lines({ insert: false, rows: false, spans: everyOther(GRID_COLUMNS) }))).toBe(true);
+        expect(accepts(lines({ insert: false, rows: false, spans: everyOther(GRID_COLUMNS + 2) }))).toBe(false);
+    });
+
+    test('like stands only on an insert, as the line before or the line after', () => {
+        expect(accepts(lines({ like: 'before' }))).toBe(true);
+        expect(accepts(lines({ like: 'after' }))).toBe(true);
+        expect(accepts(lines({ like: 'beside' }))).toBe(false);
+        expect(accepts(lines({ insert: false, like: 'before' }))).toBe(false);
+        expect(accepts(lines({ spans: [[0, 0]], like: 'before' }))).toBe(true);
     });
 });
 
@@ -944,7 +1081,7 @@ describe('11. the batch budget', () => {
     const cells = Array.from({ length: Math.ceil(MAX_BATCH_JSON / text.length) }, (_, row) => [row, 0, { v: text }]);
     // A batch of one sheet op whose text is `length` code units long, padded where the parse drops it.
     const padded = (length: number) => {
-        const batch = JSON.stringify(batchOf({ kind: 'sheet', delete: 's1' }));
+        const batch = JSON.stringify(batchOf({ kind: 'sheet', delete: ['s1'] }));
         return `${batch}${' '.repeat(length - batch.length)}`;
     };
 
@@ -980,7 +1117,7 @@ describe('11. the batch budget', () => {
         const batch = JSON.stringify(batchOf());
         expect(readBatch(batch.replace('"ops":', `"ops":${' '.repeat(MAX_BATCH_JSON)}`))).toBeNull();
         const repeated = (count: number) =>
-            `{"g":0,"now":1,"seed":0,"ops":[{"kind":"sheet"${',"delete":"s1"'.repeat(count)}}]}`;
+            `{"g":0,"now":1,"seed":0,"ops":[{"kind":"sheet"${',"delete":["s1"]'.repeat(count)}}]}`;
         expect(readBatch(repeated(1_000_000))).not.toBeNull();
         expect(readBatch(repeated(1_200_000))).toBeNull();
     });

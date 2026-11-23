@@ -23,8 +23,9 @@ import { LookTable } from './look-table';
 import { BookRecords } from './records';
 import { ColumnSweep } from './rect-index';
 
-// The parts of one sheet; its cells are the engine's, its fields and records the record store's. Each part takes an
-// op itself, `lines(op)`, `wouldPush(op)` and `move(op, source)`, the last called on the part a block lands on.
+// The parts of one sheet; its cells are the engine's, its fields and records the record store's. Each part takes a
+// line op as the op's one map, `lines(map)` and `wouldPush(map)`, and a move itself, `move(op, source)`, called on the
+// part a block lands on.
 export type BookSheet = {
     readonly bands: Bands;
     readonly rows: LineRuns;

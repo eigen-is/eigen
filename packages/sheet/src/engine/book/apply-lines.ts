@@ -1,53 +1,64 @@
-// The applier of a `lines` op, which the frame calls for each op of a batch: rows or columns of a sheet inserted or
-// deleted. Every part of the workbook follows: the engine's cells and every formula that reads the lines, the looks,
-// the line keys, what cells hold beyond a value, and the records of every sheet. An insert that would push anything
-// off the grid's end is refused, so its inverse is the delete. The inverse of a delete inserts the lines like the line
-// beside them, then writes back the looks that differ from it and what the deleted lines held, and last the formulas
-// the edit could not keep.
+// The applier of a `lines` op, which the frame calls for each op of a batch: spans of rows or columns of a sheet
+// inserted or deleted, all in one pass. Every part of the workbook follows through one map of the op: the engine's
+// cells and every formula that reads the lines, the looks, the line keys, what cells hold beyond a value, and the
+// records of every sheet. An insert that would push anything off the grid's end is refused, so its inverse is the
+// delete. The inverse of a delete inserts the same spans like the line before each, then writes back the looks that
+// differ from it and what the deleted lines held, and last the formulas the edit could not keep.
 
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, mapIndex } from '@workspace/formula/text';
 import type { FormatOp, InputOp, LinesOp, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { wornLooks } from './apply-format';
 import { inputOfBlocks, lostInputs } from './apply-input';
+import { LineMap } from './record-lines';
 import type { Workbook } from './workbook';
 
 // `checked`, an insert of rows throws before a write when the cells it pushes down would leave the workbook over the
-// limit inside a batch: each column that holds a cell at or below the first new row grows by the rows inserted.
+// limit inside a batch: each column grows by the rows inserted above its last cell.
 export function applyLines(book: Workbook, op: LinesOp, checked: boolean): (LinesOp | FormatOp | InputOp | RecordOp)[] {
     const part = book.sheets.get(op.sheet);
     // A peer may have deleted the sheet after the op was written: every reader skips the op alone.
     if (!part) return [];
-    const { sheet, rows, insert, index, count } = op;
+    const { sheet, rows, insert, spans } = op;
     const { bands, extras } = part;
     const keys = rows ? part.rows : part.columns;
+    const map = new LineMap(op);
+    const { axis } = map;
     // The lines an insert pushes off the grid must be empty, or no delete brings them back. The engine refuses the
     // insert for a value or a formula on them, the parts for what they hold.
-    if (insert && (bands.wouldPush(op) || keys.wouldPush(op) || extras.wouldPush(op) || book.records.wouldPush(op))) {
+    if (
+        insert &&
+        (bands.wouldPush(map) || keys.wouldPush(map) || extras.wouldPush(map) || book.records.wouldPush(map))
+    ) {
         throw new Refusal('grid-end');
     }
-    const plan = book.records.planLines(op);
+    const plan = book.records.planLines(map);
     if (plan === 'key-too-long') throw new Refusal(plan);
     if (checked && insert && rows) {
-        let pushed = 0;
+        let slots = 0;
         for (let column = book.engine.lastColumn(sheet); column >= 0; column -= 1) {
-            if (book.engine.columnLength(sheet, column) > index) pushed += 1;
+            const last = book.engine.columnLength(sheet, column) - 1;
+            if (last >= axis.at[0]) slots += mapIndex(axis, last) - last;
         }
-        const over = book.over({ slots: pushed * count });
+        const over = book.over({ slots });
         if (over) throw new Refusal(over);
     }
-    const last = index + count - 1;
-    const deleted: Rect = rows ? [index, 0, last, GRID_COLUMNS - 1] : [0, index, GRID_ROWS - 1, last];
+    const deleted = spans.map(
+        ([first, last]): Rect => (rows ? [first, 0, last, GRID_COLUMNS - 1] : [0, first, GRID_ROWS - 1, last]),
+    );
     // Read before the write, as the engine held it: where the lines stand again once the inverse has inserted them.
-    const content = insert ? undefined : inputOfBlocks(book, sheet, [deleted]);
+    const content = insert ? undefined : inputOfBlocks(book, sheet, deleted);
 
     // The engine refuses with nothing written, here or in a part, and after it nothing refuses.
-    const result = book.engine.editLines({ sheet, rows, insert, index, count });
-    // The inverse of a delete inserts the lines like the line before them, or at the grid's start like the line they
-    // push on, so only a span that wore another look than that line wears beside it is written back, plain included.
-    const like = Math.max(0, index - 1);
+    const result = book.engine.editLines({ sheet, rows, insert, spans });
+    // The inverse of a delete inserts each span like the line before it, or at the grid's start like the line it
+    // pushes on, so only a span that wore another look than that line wears beside it is written back, plain included.
     const worn: [look: number, rect: Rect][] = [];
-    for (const { c0, c1, r0, r1, look } of bands.lines(op)) {
+    let span = 0;
+    for (const { c0, c1, r0, r1, look } of bands.lines(map)) {
+        while (spans[span][1] < (rows ? r0 : c0)) span += 1;
+        const [first] = spans[span];
+        const like = first > 0 ? mapIndex(axis, first - 1) : 0;
         for (const beside of bands.spans(rows ? [like, c0, like, c1] : [r0, like, r1, like])) {
             if (beside.look !== look) {
                 worn.push([look, rows ? [r0, beside.c0, r1, beside.c1] : [beside.r0, c0, beside.r1, c1]]);
@@ -55,16 +66,16 @@ export function applyLines(book: Workbook, op: LinesOp, checked: boolean): (Line
         }
     }
     const keyed = new Map<string, FormatOp & { spans: Span[] }>();
-    for (const [span, attrs] of keys.lines(op)) {
+    for (const [lines, attrs] of keys.lines(map)) {
         const held = JSON.stringify(attrs);
         const format = keyed.get(held);
-        if (format) format.spans.push(span);
-        else keyed.set(held, { kind: 'format', sheet, lines: rows ? 'rows' : 'columns', spans: [span], set: attrs });
+        if (format) format.spans.push(lines);
+        else keyed.set(held, { kind: 'format', sheet, lines: rows ? 'rows' : 'columns', spans: [lines], set: attrs });
     }
-    extras.lines(op);
+    extras.lines(map);
     plan.commit();
 
-    const back: LinesOp = { kind: 'lines', sheet, rows, insert: !insert, index, count, ...(!insert && { like }) };
+    const back: LinesOp = { kind: 'lines', sheet, rows, insert: !insert, spans, ...(!insert && { like: 'before' }) };
     return [
         back,
         ...wornLooks(book, sheet, worn),

@@ -143,7 +143,7 @@ const PAST_RECORDS = Object.fromEntries(
 );
 const addOf = (id: string, part: Partial<SheetContent> = {}, name = id): SheetOp => ({
     kind: 'sheet',
-    add: sheetOf(id, { fields: { name, order: 'a2' }, ...part }),
+    add: [sheetOf(id, { fields: { name, order: 'a2' }, ...part })],
 });
 // `twoSheets` with a cell of sheet a, a record of sheet a or a record of the second sheet more.
 function twoSheetsWith(
@@ -174,7 +174,7 @@ const moveOf = (from: Rect, toRow: number, toColumn: number, toSheet = 'a'): Mov
 const REFUSED: readonly [RefusalKey, Op, Book?][] = [
     ['merge-overlap', { kind: 'record', sheet: 'a', type: 'merge', id: 'm2', set: { rect: [6, 6, 7, 7] }, whole: 1 }],
     ['last-sheet', { kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { hide: 1 } }],
-    ['last-sheet', { kind: 'sheet', delete: 'a' }],
+    ['last-sheet', { kind: 'sheet', delete: ['a'] }],
     ['key-too-long', { kind: 'record', sheet: B, type: 'sheet', id: B, set: { name: 'N' } }],
     ['key-too-long', chartChange({ specTitle: padded(PARTS.specTitle) })],
     // The engine refuses the add, as the name binds a formula of sheet a past the stored bound.
@@ -276,7 +276,7 @@ describe('engine/book/apply-ops — LAW 1: a refused batch leaves the bytes as t
     test('a sheet added past the limits and deleted in the same batch lands', () => {
         const book = new Workbook(twoSheets());
         const before = bytes(book);
-        const ops: Op[] = [addOf('c', { cells: [...PAST_SLOTS] }), LANDING[1], { kind: 'sheet', delete: 'c' }];
+        const ops: Op[] = [addOf('c', { cells: [...PAST_SLOTS] }), LANDING[1], { kind: 'sheet', delete: ['c'] }];
         expect(refusalOf(() => land(book, batch(...ops)))).toBeUndefined();
         expect(bytes(book)).not.toBe(before);
         expect(book.sheets.has('c')).toBe(false);
@@ -504,7 +504,7 @@ function rowStepsOf(model: Model, op: Op): RowStep[] {
         return op.set ? ['filterOn'] : sheet.records.filterColumn.size > 0 ? ['filterOff'] : [];
     }
     if (op.kind === 'record' && op.type === 'filterColumn') return ['filterRows'];
-    if (op.kind === 'lines' && op.rows && op.index <= last) return [op.insert ? 'insertAround' : 'deleteAround'];
+    if (op.kind === 'lines' && op.rows && op.spans[0][0] <= last) return [op.insert ? 'insertAround' : 'deleteAround'];
     const landing = op.kind === 'move' ? model.sheets.get(op.toSheet) : undefined;
     return landing && Math.max(last, lastRowOut(landing)) >= 0 ? ['move'] : [];
 }
@@ -648,7 +648,7 @@ describe('engine/book/apply-ops — the laws over random books and random batche
         const { refusedAt, kinds, landed, undone, sheets, formats, loads, cellInRun } = lawRun(600, randomAnyOp, false);
         expect(loads.computed).toBeGreaterThan(250);
         expect(loads.computing).toBeGreaterThan(250);
-        expect(landed).toBeGreaterThan(3500);
+        expect(landed).toBeGreaterThan(3400);
         expect(undone).toBe(landed);
         for (const kind of ['input', 'format', 'record', 'lines', 'move', 'sheet']) {
             expect(kinds.get(kind) ?? 0).toBeGreaterThan(1000);

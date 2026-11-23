@@ -63,8 +63,8 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
                 for (const file of names.media) media.add(file);
                 for (const card of names.comments) inUse.add(card);
             };
-            // A stored sheet names what the add of it would.
-            for (const add of book.sheets) name({ kind: 'sheet', add });
+            // The stored sheets name what the add of them would.
+            name({ kind: 'sheet', add: book.sheets });
             // One entry's batch is held at a time.
             for (const entry of batchLog(doc).toArray()) readEntry(entry)?.ops.forEach(name);
             break;

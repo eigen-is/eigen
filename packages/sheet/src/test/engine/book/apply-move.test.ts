@@ -215,7 +215,7 @@ describe('engine/book/apply-move — what a move writes', () => {
         });
         const twin = sheetOf('n', { records: { merge: { in: { rect: [0, 0, 1, 1] } } } });
         expect(refusalOf(book, [make('a')])).toBe('id-in-use');
-        expect(refusalOf(book, [{ kind: 'sheet', add: twin }])).toBe('id-in-use');
+        expect(refusalOf(book, [{ kind: 'sheet', add: [twin] }])).toBe('id-in-use');
         expect(bytes(book)).toBe(after);
         // On the sheet that holds it now, the make replaces the comment, and its undo puts it back.
         applyOps(book, applyOps(book, [make('b')]));
@@ -446,8 +446,7 @@ describe('engine/book/apply-move — beside the line edits of one batch', () => 
         sheet,
         rows,
         insert,
-        index,
-        count,
+        spans: [[index, index + count - 1]],
     });
     // A filter from row 3 to the grid's last, with filtered rows, over the cells the moves cross.
     const FILTERED = sheetOf('a', {

@@ -18,6 +18,7 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import { LineMap } from '../../../engine/book/record-lines';
 import type { Workbook } from '../../../engine/book/workbook';
 import { chartOf, formulaRule, ref } from './records-fixtures';
 
@@ -50,9 +51,17 @@ export function randomOf(seed: number): Random {
     };
 }
 
-// The op of a line insert or delete on sheet S, its new lines plain when `like` is below 0.
+// The op of one span of lines inserted or deleted on sheet S. Its new lines look like the line `like`, the one before
+// them or the one they push on, and are plain when it is below 0.
 export function linesOp(rows: boolean, insert: boolean, index: number, count: number, like = -1): LinesOp {
-    return { kind: 'lines', sheet: 'S', rows, insert, index, count, ...(like >= 0 && { like }) };
+    const beside = like < 0 ? undefined : like === index ? 'after' : 'before';
+    const spans: Span[] = [[index, index + count - 1]];
+    return { kind: 'lines', sheet: 'S', rows, insert, spans, ...(beside && { like: beside }) };
+}
+
+// That op as the parts of a sheet take it.
+export function lineMap(rows: boolean, insert: boolean, index: number, count: number, like = -1): LineMap {
+    return new LineMap(linesOp(rows, insert, index, count, like));
 }
 
 // The op of a block of sheet S moved to (toRow, toColumn), on S or on `toSheet`.

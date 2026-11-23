@@ -6,7 +6,7 @@
 // engine what it computes.
 
 import { expect } from 'bun:test';
-import type { FormulaNode, LineEdit, Move } from '@workspace/formula/text';
+import type { FormulaNode, Move } from '@workspace/formula/text';
 import {
     bindSheet,
     ERROR_LITERALS,
@@ -16,6 +16,7 @@ import {
     NodeKind,
     parseStored,
     SheetKind,
+    sheetEdit,
     sheetNameKey,
     storedKey,
     transformLines,
@@ -528,7 +529,7 @@ function rewrite(
 }
 
 // Where a line stands after the edit, or -1 for a deleted one.
-function lineAfter({ insert, index, count }: LinesOp, line: number): number {
+function lineAfter({ insert, index, count }: OneSpan, line: number): number {
     if (line < index) return line;
     if (insert) return line + count;
     return line < index + count ? -1 : line - count;
@@ -537,7 +538,7 @@ function lineAfter({ insert, index, count }: LinesOp, line: number): number {
 // The lines `start` to `end` after the edit, or null when none is left, worked out line by line: the first and the
 // last of them that the edit leaves, where they stand after it, so an insert between them grows the span. With `open`,
 // an end on the axis's last line stays there: the lines that enter there join the span.
-function spanAfter(op: LinesOp, start: number, end: number, open: boolean): [number, number] | null {
+function spanAfter(op: OneSpan, start: number, end: number, open: boolean): [number, number] | null {
     const last = op.rows ? LAST_ROW : LAST_COLUMN;
     const first = lineAfter(op, start) < 0 ? op.index + op.count : start;
     const final = lineAfter(op, end) < 0 ? op.index - 1 : end;
@@ -546,12 +547,26 @@ function spanAfter(op: LinesOp, start: number, end: number, open: boolean): [num
 }
 
 // A rule's or a chart's range over the whole axis, Excel's `A:A`, names the axis rather than lines, so it stays whole.
-function rangeAfter(op: LinesOp, start: number, end: number): [number, number] | null {
+function rangeAfter(op: OneSpan, start: number, end: number): [number, number] | null {
     const whole = start === 0 && end === (op.rows ? LAST_ROW : LAST_COLUMN);
     return whole ? [start, end] : spanAfter(op, start, end, true);
 }
 
-function applyLines(model: Model, op: LinesOp): RefusalKey | null {
+// One span of lines as an op of its own: `like` is the line the new lines look like, none for plain.
+type OneSpan = { sheet: string; rows: boolean; insert: boolean; index: number; count: number; like?: number };
+
+// A lines op is its spans one by one, each as the model has always applied one: deleted from the last, inserted from
+// the first. So the workbook, which takes all the spans at once, is held to the sequence.
+function applyLines(model: Model, { sheet, rows, insert, spans, like }: LinesOp): RefusalKey | null {
+    for (const [index, last] of insert ? spans : spans.toReversed()) {
+        const beside = like === undefined ? undefined : like === 'after' || index === 0 ? index : index - 1;
+        const refusal = applySpan(model, { sheet, rows, insert, index, count: last - index + 1, like: beside });
+        if (refusal) return refusal;
+    }
+    return null;
+}
+
+function applySpan(model: Model, op: OneSpan): RefusalKey | null {
     const sheet = model.sheets.get(op.sheet);
     if (!sheet) return null;
     const { rows, insert, index, count } = op;
@@ -578,7 +593,7 @@ function applyLines(model: Model, op: LinesOp): RefusalKey | null {
             [...conditionalFormat.values(), ...validation.values()].some(({ ranges }) => ranges.some(rangeOff));
         if (blocked) return 'grid-end';
     }
-    const edit: LineEdit = { insert, index, count, sheet: op.sheet, rows };
+    const edit = sheetEdit({ insert, spans: [[index, index + count - 1]], sheet: op.sheet, rows });
     const refusal =
         rewrite(model.sheets.values(), (tree, host, row, column) =>
             host === sheet && lineAfter(op, rows ? row : column) < 0
@@ -684,8 +699,8 @@ function applyLines(model: Model, op: LinesOp): RefusalKey | null {
 
 // The formula of every rule through the lines edit, before the ranges move. A rule's formula is read at the top left
 // of its first range: when the edit deletes that line, at the first line it leaves of the first range it leaves.
-function linesOfRules(model: Model, op: LinesOp): RefusalKey | null {
-    const edit: LineEdit = { insert: op.insert, index: op.index, count: op.count, sheet: op.sheet, rows: op.rows };
+function linesOfRules(model: Model, op: OneSpan): RefusalKey | null {
+    const edit = sheetEdit({ ...op, spans: [[op.index, op.index + op.count - 1]] });
     for (const sheet of model.sheets.values()) {
         const here = sheet.id === op.sheet;
         for (const [id, rule] of sheet.records.conditionalFormat) {
@@ -846,32 +861,43 @@ function moveOfRules(sheet: ModelSheet, op: MoveOp, move: Move): RefusalKey | nu
     return null;
 }
 
+// A sheet op is its sheets one by one, in list order, each as the model has always applied one.
 function applySheet(model: Model, op: SheetOp): RefusalKey | null {
     if ('delete' in op) {
-        if (!model.sheets.has(op.delete)) return null;
-        const others = [...model.sheets.values()].filter((sheet) => sheet.id !== op.delete);
-        if (others.every((sheet) => sheet.fields.hide)) return 'last-sheet';
-        model.sheets.delete(op.delete);
+        for (const id of op.delete) {
+            if (!model.sheets.has(id)) continue;
+            const others = [...model.sheets.values()].filter((sheet) => sheet.id !== id);
+            if (others.every((sheet) => sheet.fields.hide)) return 'last-sheet';
+            model.sheets.delete(id);
+        }
         return null;
     }
+    for (const add of op.add) {
+        const refusal = addSheet(model, add);
+        if (refusal) return refusal;
+    }
+    return null;
+}
+
+function addSheet(model: Model, add: SheetContent): RefusalKey | null {
     // A sheet whose id the workbook holds is skipped alone.
-    if (model.sheets.has(op.add.id)) return null;
+    if (model.sheets.has(add.id)) return null;
     // One whose records bring an id the book holds for their type is refused.
     const ids = (records: SheetContent['records']) =>
         Object.entries(records).flatMap(([type, of]) => Object.keys(of ?? {}).map((id) => `${type} ${id}`));
     const held = new Set([...model.sheets.values()].flatMap((sheet) => ids(listed(sheet.records))));
-    if (ids(op.add.records).some((id) => held.has(id))) return 'id-in-use';
+    if (ids(add.records).some((id) => held.has(id))) return 'id-in-use';
     // A name in use takes the first free suffix, from ` (2)`, with the name cut to make room for it.
     const taken = new Set([...model.sheets.values()].map((sheet) => sheetNameKey(sheet.fields.name)));
-    let name = op.add.fields.name;
+    let name = add.fields.name;
     for (let n = 2; taken.has(sheetNameKey(name)); n += 1) {
         const suffix = ` (${n})`;
-        name = `${op.add.fields.name.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+        name = `${add.fields.name.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
     }
     // The new sheet's formulas enter as a load's do. A formula of the workbook typed with the new sheet's name binds to
     // it, and is refused where that is too long a text.
-    const sheet = sheetOf(model, { ...op.add, fields: { ...op.add.fields, name } }, [
-        { id: op.add.id, name },
+    const sheet = sheetOf(model, { ...add, fields: { ...add.fields, name } }, [
+        { id: add.id, name },
         ...namedOf(model),
     ]);
     const refusal = rewrite(model.sheets.values(), (tree) => bindSheet(tree, name, sheet.id));

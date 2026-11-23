@@ -23,7 +23,8 @@ import { chartData, chartOf, formulaRule, keyOfRule, ref } from './records-fixtu
 const LAST_ROW = GRID_ROWS - 1;
 
 function lines(rows: boolean, insert: boolean, index: number, count = 1, sheet = 'a', like?: number): LinesOp {
-    return { kind: 'lines', sheet, rows, insert, index, count, ...(like !== undefined && { like }) };
+    const beside = like === undefined ? undefined : like === index ? 'after' : 'before';
+    return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
 }
 
 function sheetOf(id: string, order: string, part: Partial<SheetContent> = {}): SheetContent {
@@ -78,7 +79,7 @@ describe('engine/book/shift-ops — shiftOps', () => {
         test.each<[string, Op]>([
             ['lines', lines(true, true, 2)],
             ['move', { kind: 'move', sheet: 'a', from: [0, 0, 1, 1], toSheet: 'a', toRow: 4, toColumn: 4 }],
-            ['sheet', { kind: 'sheet', delete: 'b' }],
+            ['sheet', { kind: 'sheet', delete: ['b'] }],
         ])('an entry that holds a %s op is null', (_, op) => {
             expect(shiftOps([input([[0, 0, { v: 1 }]]), op], lines(true, true, 2))).toBeNull();
         });
@@ -507,18 +508,22 @@ describe('engine/book/shift-ops — shiftOps', () => {
                 if (ranges(shifted) > ranges(ops)) kinds.cut += 1;
                 // New lines wear the look of the line they are like: where a format of the entry holds that line,
                 // they wear it only when the format came first.
-                const { like } = edit;
-                const inherits =
-                    like !== undefined &&
-                    ops.some(
-                        (op) =>
-                            op.kind === 'format' &&
-                            op.sheet === edit.sheet &&
-                            'ranges' in op &&
-                            op.ranges.some(
-                                (rect) => rect[edit.rows ? 0 : 1] <= like && like <= rect[edit.rows ? 2 : 3],
-                            ),
-                    );
+                let inserted = 0;
+                const likes = edit.spans.flatMap(([from, to]) => {
+                    const pushed = from - inserted;
+                    inserted += to - from + 1;
+                    if (edit.like === undefined) return [];
+                    return [edit.like === 'after' || pushed === 0 ? pushed : pushed - 1];
+                });
+                const inherits = ops.some(
+                    (op) =>
+                        op.kind === 'format' &&
+                        op.sheet === edit.sheet &&
+                        'ranges' in op &&
+                        op.ranges.some((rect) =>
+                            likes.some((like) => rect[edit.rows ? 0 : 1] <= like && like <= rect[edit.rows ? 2 : 3]),
+                        ),
+                );
                 if (inherits) {
                     const back: LinesOp = { ...edit, insert: false, like: undefined };
                     applyOps(first, [back]);

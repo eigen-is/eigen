@@ -6,12 +6,13 @@
 
 import type { EditResult, Literal } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
+import type { SheetEdit } from '@workspace/formula/text';
+import { keptSpans, sheetEdit } from '@workspace/formula/text';
 import type { CellContent, InputOp, LinesOp, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { covers } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { Extra, Extras } from './extras';
 import { contentOf, literalOf, unitsOf } from './extras';
-import { axisOf, spansAfter } from './record-lines';
 import { ColumnSweep } from './rect-index';
 import type { Workbook } from './workbook';
 import { reachesEngine } from './workbook';
@@ -165,12 +166,13 @@ export function entryAt(op: InputOp, row: number, column: number): CellContent |
 // They apply after the edit's own inverse, so with a line edit `after` each cell is said where it stands then.
 export function lostInputs(book: Workbook, { rewrites }: EditResult, after?: LinesOp): InputOp[] {
     const bySheet = Map.groupBy(rewrites, ({ sheet }) => sheet);
+    const axis = after && sheetEdit(after);
     const ops: InputOp[] = [];
     // In tab order, as the workbook holds its sheets, not in the order of the engine's rewrites.
     for (const [sheet, { extras }] of book.sheets) {
         const blocks = bySheet.get(sheet);
         if (!blocks) continue;
-        const moves = after?.sheet === sheet ? after : undefined;
+        const moves = after?.sheet === sheet ? axis : undefined;
         const gathered: Gathered = { runs: [], cells: [] };
         const rects: Rect[] = [];
         const texts: string[] = [];
@@ -208,10 +210,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
 
 // A rectangle where its cells stand after a line edit: in two parts when lines are inserted inside it. A delete here
 // undoes an insert, whose rewrites the engine never lays over the empty lines it inserted.
-function afterLines(edit: LinesOp, group: Group): Group[] {
-    const { rows } = edit;
+function afterLines({ rows, axis }: SheetEdit, group: Group): Group[] {
     const [first, last] = rows ? [group.top, group.bottom] : [group.left, group.right];
-    return spansAfter(axisOf(edit), first, last, 'closed').map(([start, end]) =>
+    return keptSpans(axis, first, last).map(([start, end]) =>
         rows ? { ...group, top: start, bottom: end } : { ...group, left: start, right: end },
     );
 }

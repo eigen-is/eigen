@@ -2,7 +2,7 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { LookSpan } from '../../../engine/book/bands';
 import { Bands } from '../../../engine/book/bands';
-import { linesOp, moveOp } from './book-fixtures';
+import { lineMap, moveOp } from './book-fixtures';
 import { LooksGrid } from './looks-grid';
 
 const LAST_ROW = GRID_ROWS - 1;
@@ -102,28 +102,28 @@ export function fuzzBands(seed: number, steps: number): FuzzCounts {
             const index = Math.min(point(a.grid, rows), total - 1);
             const count = Math.min(total - index, rnd(4) === 0 ? 1 + rnd(total) : 1 + rnd(3));
             const like = [index - 1, index, -1][rnd(3)];
-            const op = linesOp(rows, true, index, count, like);
-            const pushes = a.bands.wouldPush(op);
+            const map = lineMap(rows, true, index, count, like);
+            const pushes = a.bands.wouldPush(map);
             if (pushes !== a.grid.wouldPush(rows, count)) throw new Error(`${where}: wouldPush(${count}) is ${pushes}`);
             if (pushes) {
                 counts.refused += 1;
                 a.grid.tidy();
                 continue;
             }
-            if (a.bands.lines(op).length > 0) throw new Error(`${where}: an insert removed spans`);
+            if (a.bands.lines(map).length > 0) throw new Error(`${where}: an insert removed spans`);
             a.grid.insert(rows, index, count, like);
-            undo = () => a.bands.lines(linesOp(rows, false, index, count));
+            undo = () => a.bands.lines(lineMap(rows, false, index, count));
         } else if (kind === 'deleteRows' || kind === 'deleteColumns') {
             const rows = kind === 'deleteRows';
             const [index, far] = span(a.grid, rows);
             const count = rnd(3) === 0 ? far - index + 1 : Math.min(far - index + 1, 1 + rnd(3));
-            const lost = a.bands.lines(linesOp(rows, false, index, count));
+            const lost = a.bands.lines(lineMap(rows, false, index, count));
             a.grid.delete(rows, index, count);
-            if (a.bands.wouldPush(linesOp(rows, true, index, count))) {
+            if (a.bands.wouldPush(lineMap(rows, true, index, count))) {
                 throw new Error(`${where}: the inverse of a delete would be refused`);
             }
             undo = () => {
-                a.bands.lines(linesOp(rows, true, index, count));
+                a.bands.lines(lineMap(rows, true, index, count));
                 writeBack(a.bands, lost);
             };
         } else if (kind === 'move' || kind === 'moveAcross') {

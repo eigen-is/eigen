@@ -32,8 +32,8 @@ export function applyOps(book: Workbook, ops: readonly Op[]): Op[] {
         const ids = new Set(book.sheets.keys());
         for (const op of ops) {
             if (op.kind !== 'sheet') continue;
-            if ('add' in op) ids.add(op.add.id);
-            else ids.delete(op.delete);
+            if ('add' in op) for (const { id } of op.add) ids.add(id);
+            else for (const id of op.delete) ids.delete(id);
             if (ids.size > MAX_SHEETS) throw new Refusal('too-many-sheets');
         }
     }

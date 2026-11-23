@@ -29,7 +29,7 @@ const typed = (row: number, column: number, v: number | string, sheet = 'S'): Op
 const batch = (now: number, ...ops: Op[]): Batch => ({ g: 1, now, seed: now, ops });
 const entry = (now: number, ...ops: Op[]): string => JSON.stringify(batch(now, ...ops));
 // The book refuses the delete of its last sheet, and with it the whole batch.
-const REFUSED = entry(45_009, typed(9, 9, 'lost'), { kind: 'sheet', delete: 'S' });
+const REFUSED = entry(45_009, typed(9, 9, 'lost'), { kind: 'sheet', delete: ['S'] });
 // A snapshot as a book writes it: A1 holds 1.
 const START = encodeBook({ ...workbookOf({ id: 'S', cells: { A1: 1 } }).content(), g: 1, now: 45_000 });
 // Five values on row 900,001 hold more slots than the limit, as each column then holds every row above.
@@ -325,7 +325,7 @@ describe('the fold law', () => {
 // Each batch inserts a row at the top and writes its own name there, so column A lists every batch that landed once: a
 // batch lost is a name missing, and a batch landed twice a name twice.
 const named = (name: string): string =>
-    entry(45_001, { kind: 'lines', sheet: 'S', rows: true, insert: true, index: 0, count: 1 }, typed(0, 0, name));
+    entry(45_001, { kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] }, typed(0, 0, name));
 
 // The names column A holds, top down, of the book the doc's snapshot and log load to.
 function names(doc: Y.Doc): unknown[] {

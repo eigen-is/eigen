@@ -4,12 +4,11 @@
 // records go when lines are inserted or deleted or a block moves, with the record ops undo puts after the inverse
 // edit; the workbook's appliers call it, and it checks and plans first and writes only once nothing can refuse.
 
-import { GRID_COLUMNS, GRID_ROWS, transformMove } from '@workspace/formula/text';
+import { firstPushed, transformMove } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import { compareRules } from '@workspace/lib/sheets';
 import type {
     FieldsOf,
-    LinesOp,
     MoveOp,
     RecordOp,
     Records,
@@ -22,13 +21,13 @@ import type {
 import { covers, within } from '@workspace/lib/sheets/rect';
 import { mapChartRefs } from '../chart-data';
 import { moveOf } from './apply-move';
+import type { LineMap } from './record-lines';
 import {
     chartAfter,
     commentAfter,
     filterAfter,
     filterColumnAfter,
     formulaThrough,
-    LineMap,
     lineSpan,
     mergeAfter,
     namesSheet,
@@ -295,12 +294,14 @@ export class BookRecords {
     }
 
     // Whether the insert would push a record off the grid's end: a comment or a merge on a pushed line, or a record
-    // range that starts or ends on one. A range that reaches the last line is open and passes.
-    public wouldPush({ sheet, rows, count }: LinesOp): boolean {
-        const { stored } = this.held(sheet);
-        const last = (rows ? GRID_ROWS : GRID_COLUMNS) - 1;
-        const pushed = last + 1 - count;
-        const spanPushed = (start: number, end: number) => start >= pushed || (end >= pushed && end !== last);
+    // range that starts or ends on one. A range that reaches the last line is open and passes, and so does one whose
+    // end the first spans of the op leave on the last line, as it would when they came one by one.
+    public wouldPush({ edit, rows, axis }: LineMap): boolean {
+        const { stored } = this.held(edit.sheet);
+        const last = axis.lines - 1;
+        const pushed = firstPushed(axis);
+        const spanPushed = (start: number, end: number) =>
+            start >= pushed || (end >= pushed && !axis.before.includes(last - end));
         const rectPushed = (rect: Rect) => spanPushed(...lineSpan(rect, rows));
         for (const { rect } of stored.merge.values()) if (rect[rows ? 2 : 3] >= pushed) return true;
         for (const { row, column } of stored.comment.values()) if ((rows ? row : column) >= pushed) return true;
@@ -316,9 +317,9 @@ export class BookRecords {
 
     // Lines inserted or deleted on one sheet: there every range, place and the frozen panes move; on every sheet, a
     // rule's formula and a chart's refs follow the lines they name.
-    public planLines(edit: LinesOp): Planned | 'key-too-long' {
+    public planLines(map: LineMap): Planned | 'key-too-long' {
+        const { edit } = map;
         const held = this.held(edit.sheet);
-        const map = new LineMap(edit);
         const writes: (() => void)[] = [];
         const restore: RecordOp[] = [];
         // Undo puts back a record the inverse edit does not give back as it was.

@@ -164,17 +164,21 @@ export type RecordOp =
     | Make<'conditionalFormat'>
     | Change<'conditionalFormat', never>
     | { kind: 'record'; sheet: string; type: 'sheet'; id: string; set: FieldsOf<SheetFields>; whole?: undefined };
+// Rows or columns inserted or deleted, as spans that ascend with no two touching: the lines a delete takes, or the
+// lines that are new once an insert has landed. So an insert undoes the delete of the same spans, and the op equals its
+// spans deleted one by one from the last, or inserted one by one from the first. `like` says which neighbour the new
+// lines of each span look like: the line before them, at the grid's start the line they push on, or the line after.
 export type LinesOp = {
     kind: 'lines';
     sheet: string;
     rows: boolean;
     insert: boolean;
-    index: number;
-    count: number;
-    like?: number;
+    spans: Span[];
+    like?: 'before' | 'after';
 };
 export type MoveOp = { kind: 'move'; sheet: string; from: Rect; toSheet: string; toRow: number; toColumn: number };
-export type SheetOp = { kind: 'sheet'; add: SheetContent } | { kind: 'sheet'; delete: string };
+// Sheets added whole, in list order, or the sheets of these ids deleted: an import or an undo is one op.
+export type SheetOp = { kind: 'sheet'; add: SheetContent[] } | { kind: 'sheet'; delete: string[] };
 export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | SheetOp;
 // `now` is the author's clock as a serial of the engine's day line, days with the time of day as the fraction, and
 // `seed` a 32-bit integer the author drew: every reader recomputes the clock and random cells with them.
@@ -196,9 +200,9 @@ export function opReferences(op: Op): OpReferences {
             if (op.type === 'comment' && op.whole) names.comments.push(op.id);
             return names;
         case 'sheet':
-            if ('add' in op) {
-                for (const image of Object.values(op.add.records.image ?? {})) names.media.push(image.mediaName);
-                names.comments.push(...Object.keys(op.add.records.comment ?? {}));
+            for (const { records } of 'add' in op ? op.add : []) {
+                for (const image of Object.values(records.image ?? {})) names.media.push(image.mediaName);
+                names.comments.push(...Object.keys(records.comment ?? {}));
             }
             return names;
     }

@@ -68,7 +68,8 @@ function bookOf(...sheets: SheetContent[]): Book {
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count = 1, like?: number, sheet = 'a'): LinesOp {
-    return { kind: 'lines', sheet, rows, insert, index, count, ...(like !== undefined && { like }) };
+    const beside = like === undefined ? undefined : like === index ? 'after' : 'before';
+    return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
 }
 
 function refusalOf(run: () => unknown): RefusalKey | undefined {
@@ -331,7 +332,7 @@ describe('engine/book/apply-lines — a delete', () => {
             { kind: 'format', sheet: 'a', lines: 'rows', spans: [[6, 6]], set: { hidden: 1 } },
         ]);
         expect(landed(book, lines(false, false, 0, 2)).slice(0, 2)).toEqual([
-            lines(false, true, 0, 2, 0),
+            { ...lines(false, true, 0, 2), like: 'before' },
             { kind: 'format', sheet: 'a', lines: 'columns', spans: [[0, 0]], set: { size: 80, custom: 1 } },
         ]);
     });
@@ -554,7 +555,7 @@ describe('engine/book/apply-lines — a filter’s first line moves as a line, i
 
     test('a filter from row 2 to the last row: a delete above it, its undo and the undo of that', () => {
         const book = bookOf(sheetOf('a', { records: { filter: { f: { rect: [2, 0, LAST_ROW, 4] } } } }));
-        expect(landed(book, lines(true, false, 0, 2))).toEqual([lines(true, true, 0, 2, 0)]);
+        expect(landed(book, lines(true, false, 0, 2))).toEqual([{ ...lines(true, true, 0, 2), like: 'before' }]);
         const after = new Workbook(book);
         applyOps(after, [lines(true, false, 0, 2)]);
         expect(after.records.records('a', 'filter').get('f')).toEqual({ rect: [0, 0, LAST_ROW, 4] });
@@ -957,7 +958,7 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
         const count = { rowInsert: 0, rowDelete: 0, columnInsert: 0, columnDelete: 0, liked: 0, atEnd: 0 };
         // Line edits at or above the first line of a filter that reaches the grid's last line.
         let filterToEnd = 0;
-        const reachesUnder = (book: Workbook, { sheet, rows, index }: LinesOp) =>
+        const reachesUnder = (book: Workbook, { sheet, rows, spans: [[index]] }: LinesOp) =>
             book.sheets.has(sheet) &&
             [...book.records.records(sheet, 'filter').values()].some(({ rect: [top, left, bottom, right] }) =>
                 rows ? index <= top && bottom === LAST_ROW : index <= left && right === LAST_COLUMN,
@@ -1023,16 +1024,15 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
                         op.rows ? (op.insert ? 'rowInsert' : 'rowDelete') : op.insert ? 'columnInsert' : 'columnDelete'
                     ] += 1;
                     if (op.like !== undefined) count.liked += 1;
-                    if (op.index + op.count > (op.rows ? GRID_ROWS : GRID_COLUMNS) - 8) count.atEnd += 1;
+                    if ((op.spans.at(-1)?.[1] ?? 0) >= (op.rows ? GRID_ROWS : GRID_COLUMNS) - 8) count.atEnd += 1;
                     const [first, ...rest] = inverses[at];
                     expect(first).toEqual({
                         kind: 'lines',
                         sheet: op.sheet,
                         rows: op.rows,
                         insert: !op.insert,
-                        index: op.index,
-                        count: op.count,
-                        ...(!op.insert && { like: Math.max(0, op.index - 1) }),
+                        spans: op.spans,
+                        ...(!op.insert && { like: 'before' }),
                     });
                     const names = kinds(rest);
                     // The parts stand in their one order.

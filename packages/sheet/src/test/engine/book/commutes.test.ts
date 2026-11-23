@@ -410,9 +410,9 @@ describe('engine/book/commutes — commutes', () => {
         });
 
         test.each<[string, Op]>([
-            ['lines', { kind: 'lines', sheet: 'b', rows: true, insert: true, index: 0, count: 1 }],
+            ['lines', { kind: 'lines', sheet: 'b', rows: true, insert: true, spans: [[0, 0]] }],
             ['move', { kind: 'move', sheet: 'b', from: [0, 0, 1, 1], toSheet: 'b', toRow: 4, toColumn: 4 }],
-            ['sheet', { kind: 'sheet', add: sheetOf('n', 'a7') }],
+            ['sheet', { kind: 'sheet', add: [sheetOf('n', 'a7')] }],
         ])('a %s op on either side, against anything', (_, op) => {
             const book = new Workbook(twoSheets());
             const other = input([[50, 50, { v: 1 }]]);

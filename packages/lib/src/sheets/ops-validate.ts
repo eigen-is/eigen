@@ -105,11 +105,10 @@ function isOp(value: unknown): value is Op {
             return isOf(value, INPUT) && (value.runs?.length ?? 0) + (value.cells?.length ?? 0) > 0;
         case 'format':
             if (!('lines' in value)) return isOf(value, CELL_FORMAT) && namesKeys(value.set, value.clear);
-            // Every span is held to the rows, the longer line, so columns hold it to theirs here.
             return (
                 isOf(value, LINE_FORMAT) &&
                 namesKeys(value.set, value.clear) &&
-                (value.lines === 'rows' || value.spans.every(([, last]) => last < GRID_COLUMNS))
+                endsOn(value.spans, value.lines === 'rows')
             );
         case 'record': {
             if (!isOf(value, RECORD_OP)) return false;
@@ -118,12 +117,8 @@ function isOp(value: unknown): value is Op {
             if (type === 'sheet') return sheet === id && whole === undefined && kind.change(set);
             return whole === 1 ? kind.whole(set) : set === undefined || kind.change(set);
         }
-        case 'lines': {
-            if (!isOf(value, LINES)) return false;
-            const { rows, insert, index, count, like } = value;
-            if (index + count > (rows ? GRID_ROWS : GRID_COLUMNS)) return false;
-            return like === undefined || (insert && (like === index - 1 || like === index));
-        }
+        case 'lines':
+            return isOf(value, LINES) && endsOn(value.spans, value.rows) && (value.insert || value.like === undefined);
         case 'move': {
             if (!isOf(value, MOVE)) return false;
             const [top, left, bottom, right] = value.from;
@@ -234,6 +229,34 @@ function isAscending(value: unknown, count: number, spanOf: (item: unknown) => u
         last = span[1];
     }
     return true;
+}
+
+// The spans of a line op: at least one, ascending, and no two touching, as two that touch are one span. So an op has
+// one form, and the most spans it can list is every other line of its axis.
+function isLineSpans(value: unknown): boolean {
+    if (!Array.isArray(value) || value.length === 0) return false;
+    let free = 0;
+    for (const span of value) {
+        if (!isSpan(span, GRID_ROWS) || span[0] < free) return false;
+        free = span[1] + 2;
+    }
+    return true;
+}
+
+// Every span of a line op is held to the rows, the longer line, so columns hold the last one to theirs here.
+function endsOn(spans: readonly (readonly number[])[], rows: boolean): boolean {
+    return rows || spans[spans.length - 1][1] < GRID_COLUMNS;
+}
+
+// Sheets a `sheet` op adds: at least one, and no id twice.
+function isSheetList(value: unknown): boolean {
+    if (!Array.isArray(value) || value.length === 0 || !value.every(isSheetContent)) return false;
+    return new Set(value.map(({ id }) => id)).size === value.length;
+}
+
+// The ids a `sheet` op deletes: at least one, and none twice.
+function isSheetIds(value: unknown): boolean {
+    return Array.isArray(value) && value.length > 0 && value.every(isSheetId) && new Set(value).size === value.length;
 }
 
 // A line run's span, when the run is a span beside the attributes of its lines.
@@ -465,10 +488,7 @@ const LINE_FORMAT = table<LineFormatOp>({
     kind: [(value) => value === 'format', true],
     sheet: [isSheetId, true],
     lines: [(value) => value === 'rows' || value === 'columns', true],
-    spans: [
-        (value) => Array.isArray(value) && value.length > 0 && value.every((span) => isSpan(span, GRID_ROWS)),
-        true,
-    ],
+    spans: [isLineSpans, true],
     set: [(value) => isOf(value, LINE), false],
     clear: [(value) => isKeyList(value, LINE), false],
 });
@@ -485,9 +505,8 @@ const LINES = table<LinesOp>({
     sheet: [isSheetId, true],
     rows: [isBoolean, true],
     insert: [isBoolean, true],
-    index: [isRow, true],
-    count: [(value) => isCount(value, GRID_ROWS) && value > 0, true],
-    like: [isRow, false],
+    spans: [isLineSpans, true],
+    like: [(value) => value === 'before' || value === 'after', false],
 });
 const MOVE = table<MoveOp>({
     kind: [(value) => value === 'move', true],
@@ -499,11 +518,11 @@ const MOVE = table<MoveOp>({
 });
 const SHEET_ADD = table<Extract<SheetOp, { add: unknown }>>({
     kind: [(value) => value === 'sheet', true],
-    add: [isSheetContent, true],
+    add: [isSheetList, true],
 });
 const SHEET_DELETE = table<Extract<SheetOp, { delete: unknown }>>({
     kind: [(value) => value === 'sheet', true],
-    delete: [isSheetId, true],
+    delete: [isSheetIds, true],
 });
 
 const SHEET_FIELDS: Fields<SheetFields> = {

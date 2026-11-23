@@ -4,7 +4,8 @@
 // search. Two runs side by side never wear one look and a list of plain rows holds no run, so equal rows are always
 // equal lists.
 
-import { GRID_ROWS } from '@workspace/formula/text';
+import type { Edit } from '@workspace/formula/text';
+import { GRID_ROWS, keptFrom, mapIndex } from '@workspace/formula/text';
 import type { Span } from '@workspace/lib/sheets/ops';
 
 // The array of every list with no run: a plain band costs no array of its own.
@@ -142,45 +143,46 @@ export class RunList {
         }
     }
 
-    // The new rows wear the look of the row `like`, which is the row above them or the row they push down, or plain
-    // for -1. The caller refused an insert that pushes a run off the grid, so every run stays on it.
-    public insertRows(index: number, count: number, like: number): void {
-        const from = like === index ? index + 1 : index;
-        for (let i = this.size - 1; i > 0 && this.pairs[2 * i] >= from; i -= 1) this.pairs[2 * i] += count;
-        if (like < 0) this.format([[index, index + count - 1]], () => 0);
-    }
-
-    // The rows that enter at the grid's end wear the look of the last row that stays: its run reaches them.
-    public deleteRows(index: number, count: number): void {
-        const low = this.split(index);
-        const high = this.split(index + count);
-        this.pairs.copyWithin(2 * low, 2 * high, 2 * this.size);
-        this.size -= high - low;
-        for (let i = low; i < this.size; i += 1) this.pairs[2 * i] -= count;
-        this.join(low, low);
-    }
-
-    // The run that starts at `row`, cut from the run that holds the row when none does; the run count for the row
-    // past the grid. A list with no run is first one plain run.
-    private split(row: number): number {
-        if (row >= GRID_ROWS) return this.size;
-        if (this.size === 0) this.insert(0, 0, 0);
-        const at = this.runAt(row);
-        if (this.pairs[2 * at] === row) return at;
-        this.insert(at + 1, row, this.pairs[2 * at + 1]);
-        return at + 1;
-    }
-
-    private insert(at: number, start: number, look: number): void {
-        if (2 * this.size === this.pairs.length) {
-            const grown = new Int32Array(Math.max(8, 4 * this.size));
-            grown.set(this.pairs);
-            this.pairs = grown;
+    // The new rows of each span wear the look of the row before them, of the row they push down for `after` and at the
+    // grid's start, or plain with no `like`. The caller refused an insert that pushes a run off the grid, so every run
+    // stays on it.
+    public insertRows(edit: Edit, like: 'before' | 'after' | undefined): void {
+        const { pairs } = this;
+        for (let i = this.size - 1; i > 0 && pairs[2 * i] >= edit.at[0]; i -= 1) {
+            // A run that starts on a pushed row stays for `after`, so it reaches up over the new rows.
+            pairs[2 * i] = like === 'after' ? mapIndex(edit, pairs[2 * i] - 1) + 1 : mapIndex(edit, pairs[2 * i]);
         }
-        this.pairs.copyWithin(2 * at + 2, 2 * at, 2 * this.size);
-        this.pairs[2 * at] = start;
-        this.pairs[2 * at + 1] = look;
-        this.size += 1;
+        if (like === undefined) {
+            const { at, before } = edit;
+            this.format(
+                at.map((first, span): Span => [first + before[span], first + before[span + 1] - 1]),
+                () => 0,
+            );
+        }
+    }
+
+    // The rows after each span close up over it, in one pass: a run starts at the first of its rows that stays and
+    // is gone with none. The rows that enter at the grid's end wear the look of the last row that stays: its run
+    // reaches them.
+    public deleteRows(edit: Edit): void {
+        const { pairs } = this;
+        let kept = 0;
+        for (let i = 0; i < this.size; i += 1) {
+            const first = keptFrom(edit, pairs[2 * i]);
+            if (first >= GRID_ROWS) break;
+            const start = mapIndex(edit, first);
+            const look = pairs[2 * i + 1];
+            if (kept > 0 && pairs[2 * kept - 2] === start) kept -= 1;
+            if (kept > 0 && pairs[2 * kept - 1] === look) continue;
+            pairs[2 * kept] = start;
+            pairs[2 * kept + 1] = look;
+            kept += 1;
+        }
+        this.size = kept;
+        if (kept === 0 || (kept === 1 && pairs[1] === 0)) {
+            this.pairs = NO_PAIRS;
+            this.size = 0;
+        }
     }
 
     // Drops each of the runs `low` to `high` that wears the look of the run before it, then the one plain run of a

@@ -112,7 +112,7 @@ describe('engine/book/still-holding — stillHolding', () => {
         test('an inverse that holds a structural op comes back whole, whatever a peer wrote', () => {
             const written: Op[] = [
                 input([[0, 0, { v: 5 }]]),
-                { kind: 'lines', sheet: 'a', rows: true, insert: false, index: 1, count: 1 },
+                { kind: 'lines', sheet: 'a', rows: true, insert: false, spans: [[1, 1]] },
             ];
             const { book, apply } = edited(written, input([[0, 0, { v: 'peer' }]]));
             expect(stillHolding(book, apply, written)).toEqual(apply);
@@ -120,7 +120,7 @@ describe('engine/book/still-holding — stillHolding', () => {
 
         test('an op on a sheet that is gone leaves the inverse', () => {
             const written: Op[] = [input([[0, 0, { v: 5 }]], 'b'), input([[0, 0, { v: 5 }]])];
-            const { book, apply } = edited(written, { kind: 'sheet', delete: 'b' });
+            const { book, apply } = edited(written, { kind: 'sheet', delete: ['b'] });
             expect(stillHolding(book, apply, written)).toEqual([input([[0, 0, { v: 1 }]])]);
         });
 

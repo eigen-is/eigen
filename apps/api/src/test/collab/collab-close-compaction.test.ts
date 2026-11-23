@@ -67,7 +67,7 @@ const typed = (r: number, c: number, v: string | number): Op => ({
 });
 const edit = (r: number, c: number, v: string | number): string => entry(typed(r, c, v));
 // The book refuses the delete of its last sheet, and with it the whole batch.
-const POISON = entry(typed(5, 5, 'lost'), { kind: 'sheet', delete: 'sheet-1' });
+const POISON = entry(typed(5, 5, 'lost'), { kind: 'sheet', delete: ['sheet-1'] });
 
 type StubbedRun = {
     request: DocumentTransformRequest;
@@ -154,9 +154,9 @@ function structuralLog(count: number): string[] {
             );
         } else if (i % 5 === 4) {
             const add = workbookOf({ id: `sheet-x${i}`, name: `Added${i}` }).content().sheets[0];
-            log.push(entry({ kind: 'sheet', add }));
+            log.push(entry({ kind: 'sheet', add: [add] }));
         } else {
-            log.push(entry({ kind: 'lines', sheet: 'sheet-1', rows: true, insert: i % 2 === 0, index: 1, count: 1 }));
+            log.push(entry({ kind: 'lines', sheet: 'sheet-1', rows: true, insert: i % 2 === 0, spans: [[1, 1]] }));
         }
         log.push(edit(i % 6, 0, i * 10));
     }

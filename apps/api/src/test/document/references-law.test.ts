@@ -73,7 +73,7 @@ function session(random: Random, seed: number): { sweeps: number; undone: number
             const [sheet, id] = held[below(random, held.length)];
             send([{ kind: 'record', sheet, type: 'image', id, set: { mediaName: `m${minted}.png` } }]);
         } else if (draw < 0.56 && sheets.length > 1) {
-            send([{ kind: 'sheet', delete: sheets[below(random, sheets.length)] }]);
+            send([{ kind: 'sheet', delete: [sheets[below(random, sheets.length)]] }]);
         } else if (draw < 0.74 && undo.length > 0) {
             // An undo is a batch like any other: what it brings back must still have its file.
             send(undo.pop() ?? [], false);
