@@ -260,8 +260,9 @@ export class Recalc {
                 const { columns } = sheet;
                 for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
                     const column = columns[c];
-                    for (let row = 0; column.pending > 0 && row < column.length; row += 1) {
+                    for (let row = column.settledAbove; column.pending > 0 && row < column.length; row += 1) {
                         if (column.kind[row] <= SETTLED) continue;
+                        column.settledAbove = row;
                         this.enter(sheet, column, c, row);
                         // After a throw for depth the innermost cell in progress goes first, with no call above it.
                         while (this.current >= 0) {
@@ -331,7 +332,7 @@ export class Recalc {
         for (let c = area.left; c <= right; c += 1) {
             const column = sheet.columns[c];
             const end = Math.min(area.bottom + 1, column.length);
-            for (let row = top; column.pending > 0 && row < end; row += 1) {
+            for (let row = Math.max(top, column.settledAbove); column.pending > 0 && row < end; row += 1) {
                 if (column.kind[row] > SETTLED) this.resolve(sheet, column, c, row);
             }
         }
