@@ -5,13 +5,17 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch, CellRecord, Placed } from '@workspace/lib/sheets/ops';
+import type { Batch, CellRecord, ConditionalFormatRecord, Placed } from '@workspace/lib/sheets/ops';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
 import type { Context } from '../../../state/context';
+import { sheetChartSvg } from '../../../state/modules/chart';
+import { conditionalStyles } from '../../../state/modules/condition-format';
 import { Session } from '../../../state/session';
+import { changeSheet } from '../../../state/view';
 import { workbookOf } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { randomOf } from '../../engine/book/book-fixtures';
@@ -79,7 +83,7 @@ describe('Session.load', () => {
         const ctx = settled(undefined);
         expect(ctx.refusal).toBeUndefined();
         expect(ctx.allowEdit).toBe(true);
-        expect(ctx.book.sheets().map(({ id }) => id)).toEqual(['sheet-1']);
+        expect(ctx.book.sheets().map(({ id, fields }) => [id, fields.name])).toEqual([['sheet-1', 'Sheet1']]);
         expect(ctx.currentSheetId).toBe('sheet-1');
         expect(ctx.visibledatarow).toHaveLength(100);
         expect(ctx.visibledatacolumn).toHaveLength(26);
@@ -190,6 +194,85 @@ describe('Session.load', () => {
             workbookOf({ id: 'a', fields: { hide: 1 } }, { id: 'b', cells: { A1: 1 } }, { id: 'c' }).content(),
         );
         expect(settled(text).currentSheetId).toBe('b');
+    });
+});
+
+// A pass names the runs of cells it changed by sheet; the counts a rule keeps and the drawings a chart keeps on another
+// sheet than the first, below the first row of the run, must be dropped by it.
+describe('what a pass computed reaches the kept counts and drawings', () => {
+    const chart = {
+        index: 'a0',
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 300,
+        ...newChartSpecParts({
+            ...sampleChartSpec('column'),
+            series: { one: { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
+            data: {
+                source: 'range',
+                categories: { sheetId: 'T', row: [2, 4], column: [0, 0] },
+                series: [
+                    {
+                        id: 'one',
+                        name: { sheetId: 'T', row: [0, 0], column: [3, 3] },
+                        values: { sheetId: 'T', row: [2, 4], column: [1, 1] },
+                    },
+                ],
+            },
+        }),
+    };
+    const top: ConditionalFormatRecord = {
+        type: 'default',
+        order: 'a0',
+        format: { textColor: null, cellColor: '#ff0000' },
+        conditionName: 'top10',
+        conditionValue: ['1'],
+        ranges: [[2, 1, 4, 1]],
+    };
+    // Column B of the second sheet becomes formulas the load leaves to compute: one run of five rows.
+    const formulas: Batch = {
+        g: 0,
+        now: 45_001,
+        seed: 1,
+        ops: [{ kind: 'input', sheet: 'T', runs: [[[0, 1, 4, 1], { f: '=RC[-1]*10' }]] }],
+    };
+    const text = encodeBook(
+        workbookOf(
+            { id: 'S', cells: { A1: 1 } },
+            {
+                id: 'T',
+                cells: { A1: 1, A2: 2, A3: 3, A4: 4, A5: 5, D1: 'Points' },
+                records: { conditionalFormat: { top }, chart: { c: chart } },
+            },
+        ).content(),
+    );
+
+    test('a top-N rule on the second sheet counts again once the pass changed the cells it reads', () => {
+        const session = Session.load(blankView(), text, [formulas]);
+        session.step((ctx) => changeSheet(ctx, 'T'));
+        const styled = () => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]]));
+        // The formulas are pending, so the first paint counts nothing.
+        expect(styled()).toEqual([]);
+        const stop = session.run();
+        frames.run();
+        stop();
+        expect(styled()).toEqual(['4_1']);
+    });
+
+    test('a chart over formulas on the second sheet draws again once the pass changed them', () => {
+        const session = Session.load(blankView(), text, [formulas]);
+        const drawn = () => {
+            const ctx = session.context();
+            const record = ctx.book.sheet('T')?.records('chart').get('c');
+            if (!record) throw new Error('no chart');
+            return sheetChartSvg(ctx, 'c', record);
+        };
+        const before = drawn();
+        const stop = session.run();
+        frames.run();
+        stop();
+        expect(drawn()).not.toBe(before);
     });
 });
 

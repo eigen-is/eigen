@@ -10,14 +10,13 @@ import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
-const { act, createElement, createRef } = await import('react');
+const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { AppBarMenu } = await import('@workspace/ui/components/layout/toolbar');
 const { DropdownMenuItem } = await import('@workspace/ui/components/dropdown-menu');
 const { Workbook } = await import('../../../components/Workbook');
 type Sheet = import('../../../state').Sheet;
 type CellWithRowAndCol = import('@workspace/lib/sheets').CellWithRowAndCol;
-type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 type Hooks = import('../../../state').Hooks;
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -39,12 +38,10 @@ async function mountWorkbook({
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const workbook = createRef<WorkbookInstance>();
     const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata, config: {} }];
     await act(async () => {
         root.render(
             createElement(Workbook, {
-                ref: workbook,
                 ...stored(data),
                 allowEdit,
                 hooks,
@@ -60,8 +57,7 @@ async function mountWorkbook({
         await act(async () => root.unmount());
         container.remove();
     };
-    const cell = (r: number, c: number) => workbook.current?.getAllSheets()[0]?.data?.[r]?.[c];
-    return { container, cell };
+    return { container };
 }
 
 const menuTriggers = (container: HTMLElement) =>

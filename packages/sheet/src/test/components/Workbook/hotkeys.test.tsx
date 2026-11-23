@@ -8,12 +8,11 @@ import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
-const { act, createElement, createRef } = await import('react');
+const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { DocSearchProvider } = await import('@workspace/ui/components/search/doc-search-provider');
 const { Workbook } = await import('../../../components/Workbook');
 type Sheet = import('../../../state').Sheet;
-type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -25,7 +24,6 @@ async function mount() {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const workbook = createRef<WorkbookInstance>();
     const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata: [], config: {} }];
     const controller = { search: () => [], highlightAll: () => {}, reveal: () => {}, canReplace: true };
     await act(async () => {
@@ -33,7 +31,6 @@ async function mount() {
             createElement(DocSearchProvider, {
                 controller,
                 children: createElement(Workbook, {
-                    ref: workbook,
                     ...stored(data),
                     hooks: {},
                 }),
@@ -47,8 +44,7 @@ async function mount() {
     const input = container.querySelector<HTMLDivElement>('#sheet-rich-text-editor');
     if (!input) throw new Error('no cell editor');
     input.focus();
-    const a1 = () => workbook.current?.getAllSheets()[0]?.data?.[0]?.[0];
-    return { container, input, a1 };
+    return { container, input };
 }
 
 async function openMenu(container: HTMLElement, label: string) {
