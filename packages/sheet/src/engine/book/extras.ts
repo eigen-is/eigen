@@ -15,11 +15,6 @@ import { ColumnSweep } from './rect-index';
 
 export type Extra = Readonly<Pick<CellContent, 's' | 'link' | 'qp'>>;
 
-// A cell's place: its column times the grid's rows plus its row, so the places ascend in column order.
-function placeOf(row: number, column: number): number {
-    return column * GRID_ROWS + row;
-}
-
 // The text a rich cell shows, which is the value the engine holds for it.
 export function textOf(runs: readonly Run[]): string {
     return runs.map((run) => run.v).join('');
@@ -54,6 +49,12 @@ export function literalOf({ v, e, s }: CellContent): Literal | null {
     if (s) return textOf(s);
     if (v === undefined) return null;
     return e && typeof v === 'string' ? errorOf(v) : v;
+}
+
+// What the limits count of what a cell holds beyond its value, in units of about the bytes of one rich-text run: an
+// entry weighs two, its link three more and each run of its text one; a cell with none of the three weighs nothing.
+export function unitsOf({ s, link, qp }: Extra): number {
+    return s || link || qp ? 2 + (link ? 3 : 0) + (s?.length ?? 0) : 0;
 }
 
 export class Extras {
@@ -119,6 +120,7 @@ export class Extras {
         const old = this.places[at] === place ? this.held[at] : undefined;
         const replaced = old ? 1 : 0;
         const entry = entryOf(extra);
+        if (!old && !entry) return;
         this.total.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
         if (entry) {
             this.places.splice(at, replaced, place);
@@ -307,14 +309,13 @@ export class Extras {
     }
 }
 
+// A cell's place: its column times the grid's rows plus its row, so the places ascend in column order.
+function placeOf(row: number, column: number): number {
+    return column * GRID_ROWS + row;
+}
+
 // The entry of a cell that holds what is given, with only the keys it holds; none when it holds none of the three.
 function entryOf({ s, link, qp }: Extra): Extra | undefined {
     if (!s && !link && !qp) return undefined;
     return Object.freeze({ ...(s && { s }), ...(link && { link }), ...(qp && { qp }) });
-}
-
-// What the limits count of what a cell holds beyond its value, in units of about the bytes of one rich-text run: an
-// entry weighs two, its link three more and each run of its text one; a cell with none of the three weighs nothing.
-export function unitsOf({ s, link, qp }: Extra): number {
-    return s || link || qp ? 2 + (link ? 3 : 0) + (s?.length ?? 0) : 0;
 }

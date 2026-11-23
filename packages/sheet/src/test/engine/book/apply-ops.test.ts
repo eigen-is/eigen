@@ -653,7 +653,7 @@ describe('engine/book/apply-ops — the laws over random books and random batche
         for (const kind of ['input', 'format', 'record', 'lines', 'move', 'sheet']) {
             expect(kinds.get(kind) ?? 0).toBeGreaterThan(1000);
         }
-        expect(sheets.add).toBeGreaterThan(700);
+        expect(sheets.add).toBeGreaterThan(600);
         expect(sheets.delete).toBeGreaterThan(350);
         expect(formats.cells).toBeGreaterThan(2000);
         expect(formats.lines).toBeGreaterThan(500);

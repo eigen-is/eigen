@@ -1,9 +1,8 @@
 // Where a row or column index goes when rows or columns are inserted or deleted, the one rule for everything that
 // holds such an index, such as a formula's references and the ranges of merges and charts. One edit holds many spans
-// of lines, such as every row a filter shows, and maps an index through all of them at once: the result is that of
-// the spans deleted one by one from the last, or inserted one by one from the first.
-// Both maps are blind to the axis, so the caller picks rows or columns and builds one edit for them. A span is never
-// mapped as two single indices, because its ends clamp where a lone index would be gone.
+// of lines and maps an index through all of them at once, as the spans deleted one by one from the last or inserted
+// one by one from the first would. The maps are blind to the axis, so the caller builds one edit for rows or columns.
+// A span is never mapped as two single indices, because its ends clamp where a lone index would be gone.
 
 // Spans of lines deleted, or inserted so that they are the new lines, on an axis that holds `lines` lines. The spans
 // ascend and no two touch. `at` says each span in the places before the edit: the first line a delete takes, or the

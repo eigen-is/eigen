@@ -65,16 +65,26 @@ export class LineRuns {
     // deleted lines, where they were. One pass over the runs takes them through every span.
     public lines({ axis, edit }: LineMap): LineRun[] {
         const { insert, spans } = edit;
+        const { at, before } = axis;
         const held = this.runs;
         const removed: LineRun[] = [];
         this.runs = [];
         let span = 0;
+        // How many spans start at or before the run, in the places before the edit.
+        let passed = 0;
         for (const { first, last, attrs } of held) {
             while (span < spans.length && spans[span][1] < first) span += 1;
-            for (let at = span; !insert && at < spans.length && spans[at][0] <= last; at += 1) {
-                removed.push([[Math.max(first, spans[at][0]), Math.min(last, spans[at][1])], attrs]);
+            for (let cut = span; !insert && cut < spans.length && spans[cut][0] <= last; cut += 1) {
+                removed.push([[Math.max(first, spans[cut][0]), Math.min(last, spans[cut][1])], attrs]);
             }
-            for (const [from, to] of keptSpans(axis, first, last)) append(this.runs, from, to, attrs);
+            while (passed < at.length && at[passed] <= first) passed += 1;
+            // A run that no span parts or cuts moves whole, by the lines of the spans before it.
+            const whole =
+                (passed === at.length || at[passed] > last) &&
+                (insert || passed === 0 || first >= at[passed - 1] + before[passed] - before[passed - 1]);
+            const shift = insert ? before[passed] : -before[passed];
+            if (whole) append(this.runs, first + shift, last + shift, attrs);
+            else for (const [start, end] of keptSpans(axis, first, last)) append(this.runs, start, end, attrs);
         }
         return removed;
     }

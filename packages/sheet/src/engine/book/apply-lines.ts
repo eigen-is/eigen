@@ -1,9 +1,8 @@
 // The applier of a `lines` op, which the frame calls for each op of a batch: spans of rows or columns of a sheet
 // inserted or deleted, all in one pass. Every part of the workbook follows through one map of the op: the engine's
-// cells and every formula that reads the lines, the looks, the line keys, what cells hold beyond a value, and the
-// records of every sheet. An insert that would push anything off the grid's end is refused, so its inverse is the
-// delete. The inverse of a delete inserts the same spans like the line before each, then writes back the looks that
-// differ from it and what the deleted lines held, and last the formulas the edit could not keep.
+// cells and formulas, the looks, the line keys, what cells hold beyond a value, and the records of every sheet. An
+// insert that would push anything off the grid's end is refused, so its inverse is the delete. A delete's inverse
+// inserts the same spans, then writes back the looks, the keys, the cells and the formulas the edit could not keep.
 
 import { GRID_COLUMNS, GRID_ROWS, mapIndex } from '@workspace/formula/text';
 import type { FormatOp, InputOp, LinesOp, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
@@ -47,7 +46,7 @@ export function applyLines(book: Workbook, op: LinesOp, checked: boolean): (Line
         ([first, last]): Rect => (rows ? [first, 0, last, GRID_COLUMNS - 1] : [0, first, GRID_ROWS - 1, last]),
     );
     // Read before the write, as the engine held it: where the lines stand again once the inverse has inserted them.
-    const content = insert ? undefined : inputOfBlocks(book, sheet, deleted);
+    const content = insert ? undefined : inputOfBlocks(book, sheet, extras, deleted);
 
     // The engine refuses with nothing written, here or in a part, and after it nothing refuses.
     const result = book.engine.editLines({ sheet, rows, insert, spans });
@@ -56,13 +55,18 @@ export function applyLines(book: Workbook, op: LinesOp, checked: boolean): (Line
     const worn: [look: number, rect: Rect][] = [];
     let span = 0;
     for (const { c0, c1, r0, r1, look } of bands.lines(map)) {
+        // The deleted spans come in line order within each stretch of columns.
+        if (spans[span][0] > (rows ? r0 : c0)) span = 0;
         while (spans[span][1] < (rows ? r0 : c0)) span += 1;
         const [first] = spans[span];
         const like = first > 0 ? mapIndex(axis, first - 1) : 0;
-        for (const beside of bands.spans(rows ? [like, c0, like, c1] : [r0, like, r1, like])) {
-            if (beside.look !== look) {
-                worn.push([look, rows ? [r0, beside.c0, r1, beside.c1] : [beside.r0, c0, beside.r1, c1]]);
-            }
+        if (rows) {
+            // The columns of one deleted span wear one look on any row, before the delete and after.
+            if (bands.look(like, c0) !== look) worn.push([look, [r0, c0, r1, c1]]);
+            continue;
+        }
+        for (const beside of bands.spans([r0, like, r1, like])) {
+            if (beside.look !== look) worn.push([look, [beside.r0, c0, beside.r1, c1]]);
         }
     }
     const keyed = new Map<string, FormatOp & { spans: Span[] }>();

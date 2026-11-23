@@ -47,7 +47,7 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     }
     // The move back leaves the landed-on cells outside the block plain and empty, so only those are written back.
     const outside = oneSheet ? outsideOf(target, op.from) : [target];
-    const held = inputOfBlocks(book, op.toSheet, outside);
+    const held = inputOfBlocks(book, op.toSheet, landing.extras, outside);
 
     const result = book.engine.moveCells(moveOf(op));
     const covered = landing.bands.move(op, source.bands);

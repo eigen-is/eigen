@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2386 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2393 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -692,7 +692,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (470)
+## Types (471)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -707,6 +707,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SheetSource` | `@workspace/formula` | packages/formula/src/store/workbook.ts |
 | `Edit` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `FormulaNode` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `SheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `Span` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `Table` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
 | `TableFinder` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
@@ -1167,7 +1168,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1255)
+## Utilities & constants (1261)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1191,8 +1192,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `bindSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `columnIndex` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `columnLabel` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `editOf` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
+| `firstPushed` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `foreignAsFiled` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `GONE` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `GRID_COLUMNS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
@@ -1200,6 +1203,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `hostClasses` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `intersect` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLine` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `keptFrom` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
+| `keptSpans` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `LAST_SERIAL` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `mapIndex` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `mapSpan` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -1217,9 +1222,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `printXlsx` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `quoteSheetName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `rangeToA1` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `referencesOf` | `@workspace/formula/text` | packages/formula/src/text/shapes.ts |
 | `RefFlag` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `RefKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `resolveTables` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
+| `sheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `sheetFinder` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `SheetKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `sheetNameKey` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |

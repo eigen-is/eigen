@@ -1,9 +1,8 @@
-// What a formula's stored text becomes when rows or columns are inserted or deleted: each reference keeps naming the
-// cells it named, wherever they went. An absolute index goes through the edit's map on the target's sheet, and an
-// offset becomes the distance between the mapped target and the mapped host, each on its own sheet. One edit holds
-// many spans of lines and a reference goes through all of them at once. A formula only depends on its host through the
-// host's line on the edited axis, so hostClasses cuts a span of host lines into stretches with one outcome each: a
-// filled column costs its references once per stretch, not a walk per cell.
+// What a formula's stored text becomes when rows or columns are inserted or deleted, as many spans of lines at once:
+// each reference keeps naming the cells it named, wherever they went. An absolute index goes through the edit's map on
+// the target's sheet, and an offset becomes the distance between the mapped target and the mapped host. A formula
+// depends on its host only through the host's line on the edited axis, so hostClasses cuts a span of host lines into
+// stretches with one outcome each: a filled column costs its references once per stretch, not a walk per cell.
 
 import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
 import type { Ends, FormulaNode } from '../text/tree';
@@ -66,21 +65,12 @@ export function hostClasses(
     to: number,
 ): HostClass[] {
     const { rows, axis } = edit;
-    const { lines, at, before } = axis;
+    const { lines, at } = axis;
     const hostOnSheet = hostSheet === edit.sheet;
     const absolute = rows ? RefFlag.RowAbsolute : RefFlag.ColumnAbsolute;
     const absolute2 = rows ? RefFlag.Row2Absolute : RefFlag.Column2Absolute;
-    // A class starts where the host, or a target that travels with it, crosses a line the edit treats differently:
-    // a span's first line and the line after it, counted `offset` lines from the host.
+    // A class starts where the host, or a target that travels with it, crosses a line the edit treats differently.
     const starts = [from];
-    const cut = (offset: number) => {
-        for (let span = Math.max(0, spansUpTo(axis, from + offset) - 1); span < at.length; span += 1) {
-            if (at[span] - offset > to) break;
-            starts.push(at[span] - offset);
-            if (!axis.insert) starts.push(at[span] + before[span + 1] - before[span] - offset);
-        }
-        if (axis.insert) starts.push(firstPushed(axis) - offset);
-    };
     // Whether a host's own place among the spans can change its outcome. It cannot where every reference names
     // fixed lines or the host's own line, so there one class reaches over the spans.
     let hostCuts = false;
@@ -103,7 +93,7 @@ export function hostClasses(
             const moving = end === 0 ? offset : offset2;
             starts.push(lines - moving);
             // The host's own crossings are cut once below.
-            if (moving !== 0 || !hostOnSheet) cut(moving);
+            if (moving !== 0 || !hostOnSheet) cut(starts, axis, moving, from, to);
             // Off the grid's start and before the edit a reference stays as it is alike, so where it comes onto
             // the grid is a start only when it then reaches the edit.
             const enters = 0 - moving;
@@ -112,22 +102,35 @@ export function hostClasses(
             }
         }
     }
-    if (hostCuts) cut(0);
+    if (hostCuts) cut(starts, axis, 0, from, to);
     starts.sort((a, b) => a - b);
     const classes: HostClass[] = [];
     for (let i = 0; i < starts.length; i += 1) {
         const start = starts[i];
         if (start < from || start > to || start === starts[i + 1]) continue;
-        const end = i + 1 < starts.length ? Math.min(to, starts[i + 1] - 1) : to;
-        const last = hostOnSheet ? keptTo(axis, end) : end;
+        const until = i + 1 < starts.length ? Math.min(to, starts[i + 1] - 1) : to;
+        const last = hostOnSheet ? keptTo(axis, until) : until;
         for (let host = hostOnSheet ? keptFrom(axis, start) : start; host <= last; ) {
             const { result, perHost } = shift(tree, references, edit, hostSheet, host);
-            const classEnd = perHost ? host : last;
-            classes.push({ start: host, end: classEnd, ...result });
-            host = classEnd + 1;
+            const { lossy, recompute, resized, slid } = result;
+            const end = perHost ? host : last;
+            classes.push({ start: host, end, tree: result.tree, lossy, recompute, resized, slid });
+            host = end + 1;
         }
     }
     return classes;
+}
+
+// The lines where a host, or a target `offset` lines from it, crosses a span between the hosts `from` and `to`: a
+// span's first line and, on a delete, the line after it; on an insert the first line pushed off the grid too.
+function cut(starts: number[], axis: Edit, offset: number, from: number, to: number): void {
+    const { at, before } = axis;
+    for (let span = Math.max(0, spansUpTo(axis, from + offset) - 1); span < at.length; span += 1) {
+        if (at[span] - offset > to) break;
+        starts.push(at[span] - offset);
+        if (!axis.insert) starts.push(at[span] + before[span + 1] - before[span] - offset);
+    }
+    if (axis.insert) starts.push(firstPushed(axis) - offset);
 }
 
 // `perHost` says an end that travels with the host was cut off at a fixed line, so the next host differs. Without

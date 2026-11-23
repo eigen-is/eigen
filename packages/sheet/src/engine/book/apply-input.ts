@@ -122,10 +122,18 @@ export function filled(op: InputOp, column: (column: number, length: number) => 
             for (let at = left; at <= right; at += 1) reach.set(at, length);
         });
     }
-    for (const [row, at, content] of op.cells ?? []) {
-        if (!content) continue;
-        units += unitsOf(content);
-        if (reachesEngine(content)) reach.set(at, Math.max(reach.get(at) ?? 0, row + 1));
+    // The listed cells come in column order, rows down, so the last one of a column that reaches the engine is its lowest.
+    const cells = op.cells ?? [];
+    for (let next = 0; next < cells.length; ) {
+        const [, at] = cells[next];
+        let length = reach.get(at) ?? 0;
+        for (; next < cells.length && cells[next][1] === at; next += 1) {
+            const [row, , content] = cells[next];
+            if (!content) continue;
+            units += unitsOf(content);
+            if (reachesEngine(content)) length = Math.max(length, row + 1);
+        }
+        if (length > 0) reach.set(at, length);
     }
     for (const [at, length] of reach) column(at, length);
     return units;
@@ -193,11 +201,14 @@ export function lostInputs(book: Workbook, { rewrites }: EditResult, after?: Lin
 
 // What disjoint rectangles of a sheet hold, as the one op that writes it back onto them once they are empty: their
 // cells that hold something, read as the inverse of an input reads its runs. None when they hold nothing.
-export function inputOfBlocks(book: Workbook, sheet: string, rects: readonly Rect[]): InputOp | undefined {
-    const part = book.sheets.get(sheet);
-    if (!part) return undefined;
+export function inputOfBlocks(
+    book: Workbook,
+    sheet: string,
+    extras: Extras,
+    rects: readonly Rect[],
+): InputOp | undefined {
     const gathered: Gathered = { runs: [], cells: [] };
-    readBlocks(book, sheet, part.extras, new ColumnSweep(rects), (group) => {
+    readBlocks(book, sheet, extras, new ColumnSweep(rects), (group) => {
         if (group.held !== EMPTY) gather(gathered, group, contentOfGroup(group));
     });
     return inputOf(sheet, gathered);

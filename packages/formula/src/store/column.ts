@@ -133,7 +133,7 @@ export class Column {
             let end = this.length;
             for (let span = spans - 1; span >= 0; span -= 1) {
                 plane.copyWithin(at[span] + before[span + 1], at[span], end);
-                plane.fill(0, at[span] + before[span], at[span] + before[span + 1]);
+                for (let row = at[span] + before[span]; row < at[span] + before[span + 1]; row += 1) plane[row] = 0;
                 end = at[span];
             }
         }

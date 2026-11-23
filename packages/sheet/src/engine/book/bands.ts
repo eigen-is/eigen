@@ -208,7 +208,7 @@ export class Bands {
 
     // The new lines of each span wear the look of the line before them, of the line they push on for `after` and at
     // the grid's start, or plain with no `like`. Lines that enter at the grid's end on a delete wear the look of the
-    // last line that stays. Returns the spans of the deleted lines, where they were.
+    // last line that stays. Returns the spans of the deleted lines, where they were, in column order.
     public lines({ rows, axis, edit }: LineMap): LookSpan[] {
         const { bands } = this;
         const { insert, spans, like } = edit;
@@ -228,13 +228,20 @@ export class Bands {
             }
             return [];
         }
-        const removed = spans.flatMap(([first, last]) => [
-            ...this.spans(rows ? [first, 0, last, GRID_COLUMNS - 1] : [0, first, GRID_ROWS - 1, last]),
-        ]);
+        const removed: LookSpan[] = [];
         if (rows) {
-            for (const band of bands) this.rewrite(band.list, (list) => list.deleteRows(axis));
+            // Band by band, the spans down each: one band's runs are walked once for all of them.
+            for (let b = 0; b < bands.length; b += 1) {
+                for (const [first, last] of spans) {
+                    for (const span of this.under(b, first, 0, last, GRID_COLUMNS - 1, asId)) removed.push(span);
+                }
+                this.rewrite(bands[b].list, (list) => list.deleteRows(axis));
+            }
             this.join(1, bands.length - 1);
             return removed;
+        }
+        for (const [first, last] of spans) {
+            for (const span of this.spans([0, first, GRID_ROWS - 1, last])) removed.push(span);
         }
         // A band starts at the first of its columns that stays, and is gone with none.
         const held = bands.splice(0);

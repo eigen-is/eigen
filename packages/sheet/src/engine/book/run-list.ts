@@ -5,7 +5,7 @@
 // equal lists.
 
 import type { Edit } from '@workspace/formula/text';
-import { GRID_ROWS, keptFrom, mapIndex } from '@workspace/formula/text';
+import { GRID_ROWS } from '@workspace/formula/text';
 import type { Span } from '@workspace/lib/sheets/ops';
 
 // The array of every list with no run: a plain band costs no array of its own.
@@ -145,41 +145,58 @@ export class RunList {
 
     // The new rows of each span wear the look of the row before them, of the row they push down for `after` and at the
     // grid's start, or plain with no `like`. The caller refused an insert that pushes a run off the grid, so every run
-    // stays on it.
-    public insertRows(edit: Edit, like: 'before' | 'after' | undefined): void {
+    // stays on it. The runs and the spans both ascend, so one walk takes every run through the spans before it.
+    public insertRows({ at, before }: Edit, like: 'before' | 'after' | undefined): void {
         const { pairs } = this;
-        for (let i = this.size - 1; i > 0 && pairs[2 * i] >= edit.at[0]; i -= 1) {
-            // A run that starts on a pushed row stays for `after`, so it reaches up over the new rows.
-            pairs[2 * i] = like === 'after' ? mapIndex(edit, pairs[2 * i] - 1) + 1 : mapIndex(edit, pairs[2 * i]);
+        // A run that starts on a pushed row stays for `after`, so it reaches up over the new rows.
+        const stays = like === 'after' ? 1 : 0;
+        let span = 0;
+        for (let i = Math.max(1, this.runAt(at[0])); i < this.size; i += 1) {
+            while (span < at.length && at[span] + stays <= pairs[2 * i]) span += 1;
+            pairs[2 * i] += before[span];
         }
         if (like === undefined) {
-            const { at, before } = edit;
             this.format(
-                at.map((first, span): Span => [first + before[span], first + before[span + 1] - 1]),
+                at.map((first, k): Span => [first + before[k], first + before[k + 1] - 1]),
                 () => 0,
             );
         }
     }
 
-    // The rows after each span close up over it, in one pass: a run starts at the first of its rows that stays and
+    // The rows after each span close up over it, in one walk: a run starts at the first of its rows that stays and
     // is gone with none. The rows that enter at the grid's end wear the look of the last row that stays: its run
     // reaches them.
-    public deleteRows(edit: Edit): void {
-        const { pairs } = this;
-        let kept = 0;
-        for (let i = 0; i < this.size; i += 1) {
-            const first = keptFrom(edit, pairs[2 * i]);
-            if (first >= GRID_ROWS) break;
-            const start = mapIndex(edit, first);
-            const look = pairs[2 * i + 1];
+    public deleteRows({ at, before }: Edit): void {
+        const { pairs, size } = this;
+        let kept = this.runAt(at[0]);
+        let span = 0;
+        let run = kept;
+        while (run < size) {
+            const row = pairs[2 * run];
+            while (span < at.length && at[span] + before[span + 1] - before[span] <= row) span += 1;
+            // A start on a deleted row stands for the row after its span.
+            const inside = span < at.length && at[span] <= row;
+            const stays = inside ? at[span] + before[span + 1] - before[span] : row;
+            if (stays >= GRID_ROWS) {
+                run = size;
+                break;
+            }
+            const start = stays - before[inside ? span + 1 : span];
+            const look = pairs[2 * run + 1];
             if (kept > 0 && pairs[2 * kept - 2] === start) kept -= 1;
-            if (kept > 0 && pairs[2 * kept - 1] === look) continue;
-            pairs[2 * kept] = start;
-            pairs[2 * kept + 1] = look;
-            kept += 1;
+            if (kept === 0 || pairs[2 * kept - 1] !== look) {
+                pairs[2 * kept] = start;
+                pairs[2 * kept + 1] = look;
+                kept += 1;
+            }
+            run += 1;
+            // Once a run starts past the last span, those after it keep their neighbours and only move up.
+            if (span === at.length) break;
         }
-        this.size = kept;
-        if (kept === 0 || (kept === 1 && pairs[1] === 0)) {
+        pairs.copyWithin(2 * kept, 2 * run, 2 * size);
+        this.size = kept + size - run;
+        for (let moved = kept; moved < this.size; moved += 1) pairs[2 * moved] -= before[at.length];
+        if (this.size === 0 || (this.size === 1 && pairs[1] === 0)) {
             this.pairs = NO_PAIRS;
             this.size = 0;
         }

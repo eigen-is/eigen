@@ -1,8 +1,8 @@
 // Where the fields of a sheet's records go when rows or columns are inserted or deleted: a merge moves as its lines
 // do, a filter that reaches the last line keeps reaching it, a rule's formula follows the lines it names. The record
 // store plans a line edit with it, and `shiftOps` shifts an undo entry's ops with it, so a record and an op that names
-// it land in one place; the input applier splits lost formulas around inserted lines with it. A rule is given the
-// fields an op sets, which may be all of a record or a few.
+// it land in one place. One edit lists many spans of lines, and a field goes through all of them at once. A rule is
+// given the fields an op sets, which may be all of a record or a few.
 
 import type { Edit, FormulaNode, SheetEdit } from '@workspace/formula/text';
 import {

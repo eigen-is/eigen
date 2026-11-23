@@ -736,7 +736,21 @@ export function randomLandingReaderOp(random: Random, model: Model): InputOp {
 // hidden; or a delete of a sheet, shown or
 // hidden, the last shown one, one that formulas read, or one the book does not hold.
 export function randomSheetOp(random: Random, model: Model): SheetOp {
-    if (random() < 0.4) return { kind: 'sheet', delete: [sheetId(random, model)] };
+    // One sheet or a few in one op, no id twice.
+    if (random() < 0.4) {
+        const ids = new Set([sheetId(random, model)]);
+        while (random() < 0.3) ids.add(sheetId(random, model));
+        return { kind: 'sheet', delete: [...ids] };
+    }
+    const add = [addedSheet(random, model)];
+    while (random() < 0.3) {
+        const next = addedSheet(random, model);
+        if (add.every(({ id }) => id !== next.id)) add.push(next);
+    }
+    return { kind: 'sheet', add };
+}
+
+function addedSheet(random: Random, model: Model): SheetContent {
     const id = random() < 0.05 ? someSheet(random, model).id : `n${below(random, 1_000_000)}`;
     // A writer that copies a sheet mints new ids for its records; now and then one keeps the ids of a sheet the book
     // holds.
@@ -756,5 +770,5 @@ export function randomSheetOp(random: Random, model: Model): SheetOp {
     cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
     const fields: SheetFields = { ...sheet.fields, name, order: pick(random, ORDERS) };
     if (random() < 0.2) fields.hide = 1;
-    return { kind: 'sheet', add: [{ ...sheet, id, cells, fields }] };
+    return { ...sheet, id, cells, fields };
 }
