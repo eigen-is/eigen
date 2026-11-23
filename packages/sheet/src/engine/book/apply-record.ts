@@ -19,18 +19,18 @@ export function applyRecord(book: Workbook, op: RecordOp): (RecordOp | InputOp)[
     if (op.type === 'sheet') {
         const fields = book.records.fields(op.sheet);
         const { name, order, hide } = op.set;
-        const others = [...book.sheets.keys()]
-            .filter((id) => id !== op.sheet)
-            .map((id) => ({ id, ...book.records.fields(id) }));
-        if (hide === 1 && !fields.hide && others.every((other) => other.hide)) throw new Refusal('last-sheet');
+        if (hide === 1 && !fields.hide && !book.records.shownBeside(op.sheet)) throw new Refusal('last-sheet');
+        // Only a new name and a new tab place read every other sheet.
+        const others = () =>
+            [...book.sheets.keys()].filter((id) => id !== op.sheet).map((id) => ({ id, ...book.records.fields(id) }));
         if (name && name !== fields.name) {
             // The engine throws on a name in use, and a peer may have taken it first: the op is skipped alone.
             const key = sheetNameKey(name);
-            if (others.some((other) => sheetNameKey(other.name) === key)) return [];
+            if (others().some((other) => sheetNameKey(other.name) === key)) return [];
             lost = lostInputs(book, book.engine.renameSheet(op.sheet, name));
         }
         if (order && order !== fields.order) {
-            const before = others.filter((other) => compareRules(other.order, other.id, order, op.sheet) < 0);
+            const before = others().filter((other) => compareRules(other.order, other.id, order, op.sheet) < 0);
             book.moveSheet(op.sheet, before.length);
         }
     }

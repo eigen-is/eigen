@@ -81,6 +81,15 @@ describe('engine/book/apply-record — a sheet’s fields', () => {
         expect(book.records.fields('b').color).toBeUndefined();
     });
 
+    test('a sheet is hidden while any other is shown, wherever that one stands among the tabs', () => {
+        for (const shown of ['a', 'c', 'e']) {
+            const ids = ['a', 'b', 'c', 'd', 'e'];
+            const book = bookOf(...ids.map((id) => sheetOf(id, id === shown || id === 'b' ? {} : { hide: 1 })));
+            expect(applyOps(book, [fields('b', { hide: 1 })])).toEqual([fields('b', { hide: null })]);
+            expect(refusalOf(() => applyOps(book, [fields(shown, { hide: 1 })]))).toBe('last-sheet');
+        }
+    });
+
     test('a sheet that is hidden is not the last shown sheet: hiding it again is no refusal', () => {
         const book = bookOf(sheetOf('a', { hide: 1 }), sheetOf('b', { hide: 1 }));
         expect(applyOps(book, [fields('a', { hide: 1, color: '#ff0000' })])).toEqual([fields('a', { color: null })]);
