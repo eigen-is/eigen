@@ -16,6 +16,50 @@ export const OVERFLOW_REACH_COLUMNS = 256;
 // needs 4px more than its own width to show whole.
 const TEXT_INSET = 4;
 
+// The spans of the rows in view that have one, from the merges along the overflow's reach.
+export function computeCellOverflowMap(
+    pass: Pick<RenderPass, 'sheetCtx' | 'sheet' | 'validationAt' | 'renderCtx'>,
+    merges: readonly Rect[],
+    colStart: number,
+    colEnd: number,
+    rowStart: number,
+    rowEnd: number,
+): CellOverflowMap {
+    const { sheetCtx, sheet, validationAt, renderCtx } = pass;
+    const map: CellOverflowMap = {};
+    // A row past the last one that holds a cell has no source to spill.
+    const last = Math.min(rowEnd, sheet.extent().lastRow);
+    for (let r = rowStart; r <= last; r += 1) {
+        const spans = rowOverflowSpans(
+            sheet,
+            merges.filter(([top, , bottom]) => top <= r && r <= bottom),
+            r,
+            sheetCtx.visibledatacolumn,
+            colStart,
+            colEnd,
+            // A tick box shows a glyph; its label never spills.
+            (c, look) =>
+                validationAt(r, c)?.type === 'checkbox'
+                    ? 0
+                    : (getCellTextInfo(textPartsAt(sheet, r, c, look), renderCtx, {})?.textWidthAll ?? 0),
+        );
+        if (spans) map[r] = spans;
+    }
+    return map;
+}
+
+// The spilling text across column c of row r: its source column, its span, and whether c is the last column of the
+// span the view paints. Where two spans cross c, the first that ends there wins, else the last.
+export function overflowAt(map: CellOverflowMap, r: number, c: number, colEnd: number) {
+    let found: { source: number; stc: number; edc: number; last: boolean } | undefined;
+    for (const [source, { stc, edc }] of Object.entries(map[r] ?? {})) {
+        if (c < stc || c > edc) continue;
+        found = { source: Number(source), stc, edc, last: c === edc || c === colEnd };
+        if (found.last) break;
+    }
+    return found;
+}
+
 // The columns one row's spilling text covers, by source column, only the spans that reach the view. Past the view's
 // edges only the first value can reach in, since it blocks everything behind it. `merges` are the ones across the row.
 function rowOverflowSpans(
@@ -94,73 +138,4 @@ function rowOverflowSpans(
     }
 
     return spans;
-}
-
-// The spans of the rows in view that have one, from the merges along the overflow's reach.
-export function computeCellOverflowMap(
-    pass: Pick<RenderPass, 'sheetCtx' | 'sheet' | 'validationAt' | 'renderCtx'>,
-    merges: readonly Rect[],
-    colStart: number,
-    colEnd: number,
-    rowStart: number,
-    rowEnd: number,
-): CellOverflowMap {
-    const { sheetCtx, sheet, validationAt, renderCtx } = pass;
-    const map: CellOverflowMap = {};
-    // A row past the last one that holds a cell has no source to spill.
-    const last = Math.min(rowEnd, sheet.extent().lastRow);
-    for (let r = rowStart; r <= last; r += 1) {
-        const spans = rowOverflowSpans(
-            sheet,
-            merges.filter(([top, , bottom]) => top <= r && r <= bottom),
-            r,
-            sheetCtx.visibledatacolumn,
-            colStart,
-            colEnd,
-            // A tick box shows a glyph; its label never spills.
-            (c, look) =>
-                validationAt(r, c)?.type === 'checkbox'
-                    ? 0
-                    : (getCellTextInfo(textPartsAt(sheet, r, c, look), renderCtx, {})?.textWidthAll ?? 0),
-        );
-        if (spans) map[r] = spans;
-    }
-    return map;
-}
-
-export function overflowColIn(map: CellOverflowMap, r: number, c: number, colEnd: number) {
-    let colIn = false;
-    let colLast = false;
-    let rowIndex: number | undefined;
-    let colIndex: number | undefined;
-    let stc: number | undefined;
-    let edc: number | undefined;
-
-    const row = map[r];
-    if (row) {
-        for (const source of Object.keys(row)) {
-            const mapItem = row[Number(source)];
-            if (c >= mapItem.stc && c <= mapItem.edc) {
-                colIn = true;
-                rowIndex = r;
-                colIndex = Number(source);
-                stc = mapItem.stc;
-                edc = mapItem.edc;
-
-                if (c === mapItem.edc || c === colEnd) {
-                    colLast = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    return {
-        colIn,
-        colLast,
-        rowIndex,
-        colIndex,
-        stc,
-        edc,
-    };
 }

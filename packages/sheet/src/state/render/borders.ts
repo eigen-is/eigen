@@ -1,10 +1,11 @@
 // Cell borders from the sides each cell's look holds, drawn over the finished cells. A cell of a merge shows only the
-// sides on the merge's outer edge, and its diagonal is the first cell's.
+// sides on the merge's outer edge, and its diagonal is the first cell's. Text spilling across cells keeps only the
+// outer sides of its span.
 
 import { BORDER_STYLES, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
 import type { CellBorderSides } from '@workspace/lib/sheets/types';
 import { colEndX, colStartX, HALF_PIXEL, rowEndY, rowStartY } from './geometry';
-import { overflowColIn } from './overflow';
+import { overflowAt } from './overflow';
 import type { RenderPass } from './types';
 
 // Fallback paint for an unknown border ordinal: a plain 1px solid line.
@@ -82,11 +83,10 @@ export function drawCellBorders(pass: RenderPass) {
         const topY = startY + offsetTop;
         const bottomY = endY - 2 + HALF_PIXEL + offsetTop;
 
-        const overflowInfo = overflowColIn(pass.cellOverflowMap, row, column, colEnd);
+        const overflow = overflowAt(pass.cellOverflowMap, row, column, colEnd);
+        const spanStart = !overflow || overflow.stc === column;
 
-        const notOverflowOrFirst = !overflowInfo.colIn || overflowInfo.stc === column;
-
-        if (sides.s && notOverflowOrFirst) {
+        if (sides.s && spanStart) {
             const merge = mergeAt(row, column);
             let slashEndX = rightX;
             let slashEndY = bottomY;
@@ -97,13 +97,13 @@ export function drawCellBorders(pass: RenderPass) {
             renderBorder(sides.s.style, sides.s.color, 'v', leftX, topY, slashEndX, slashEndY);
         }
 
-        if (sides.l && notOverflowOrFirst) {
+        if (sides.l && spanStart) {
             renderBorder(sides.l.style, sides.l.color, 'v', leftX, topY - 1, leftX, bottomY);
         }
 
         // Where two neighbors both set their shared edge, the later one's side wins, so the edge keeps its color
         // however the view moves: this cell's right or bottom gives way to the next cell's left or top.
-        if (sides.r && (!overflowInfo.colIn || overflowInfo.colLast) && !sidesAt(row, column + 1)?.l) {
+        if (sides.r && (!overflow || overflow.last) && !sidesAt(row, column + 1)?.l) {
             renderBorder(sides.r.style, sides.r.color, 'v', rightX, topY - 1, rightX, bottomY);
         }
 

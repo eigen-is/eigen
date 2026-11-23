@@ -21,7 +21,7 @@ import { rgbToHex } from '../utils';
 import { cellOverflowRender, cellTextRender } from './cell-text';
 import { drawDataBar } from './data-bar';
 import { BORDER_FIX, HALF_PIXEL } from './geometry';
-import { overflowColIn } from './overflow';
+import { overflowAt } from './overflow';
 import type { RenderPass } from './types';
 
 // Gray rather than black, the way Google draws the box, and fixed, as the grid is paper and doesn't re-theme.
@@ -45,18 +45,7 @@ export function nullCellRender(
 ) {
     const { renderCtx, cfCompute, offsetLeft, offsetTop, validationAt, cellOverflowMap, colEnd, drawGridLines } = pass;
     const rule = validationAt(r, c);
-    const checksCF = checkCF(r, c, cfCompute);
-
-    renderCtx.fillStyle = (checksCF?.cellColor ?? rgbToHex(look.bg ?? '')) || '#FFFFFF';
-
-    const cellsize = [
-        startX + offsetLeft + BORDER_FIX[0],
-        startY + offsetTop + BORDER_FIX[1],
-        endX - startX + BORDER_FIX[2] - (isMerge ? 1 : 0),
-        endY - startY + BORDER_FIX[3],
-    ];
-
-    renderCtx.fillRect(cellsize[0], cellsize[1], cellsize[2], cellsize[3]);
+    fillCell(pass, look, checkCF(r, c, cfCompute)?.cellColor, startY, startX, endY, endX, isMerge);
 
     const cardId = pass.commentAt(r, c);
     if (cardId) drawCommentIndicator(pass, cardId, startY, endX);
@@ -71,21 +60,12 @@ export function nullCellRender(
         }
     }
 
-    const overflowInfo = overflowColIn(cellOverflowMap, r, c, colEnd);
-
-    if (
-        overflowInfo.colLast &&
-        overflowInfo.rowIndex != null &&
-        overflowInfo.colIndex != null &&
-        overflowInfo.stc != null &&
-        overflowInfo.edc != null
-    ) {
-        cellOverflowRender(pass, overflowInfo.rowIndex, overflowInfo.colIndex, overflowInfo.stc, overflowInfo.edc);
-    }
+    const overflow = overflowAt(cellOverflowMap, r, c, colEnd);
+    if (overflow?.last) cellOverflowRender(pass, r, overflow.source, overflow.stc, overflow.edc);
 
     // Text spilling across this cell hides its right grid line.
     if (drawGridLines) {
-        addGridLines(pass, startY, startX, endY, endX, !overflowInfo.colIn || overflowInfo.colLast);
+        addGridLines(pass, startY, startX, endY, endX, !overflow || overflow.last);
     }
 }
 
@@ -119,17 +99,7 @@ export function cellRender(
     const space_height = 2;
 
     const checksCF = checkCF(r, c, cfCompute);
-
-    renderCtx.fillStyle = (checksCF?.cellColor ?? rgbToHex(look.bg ?? '')) || '#FFFFFF';
-
-    const cellsize = [
-        startX + offsetLeft + BORDER_FIX[0],
-        startY + offsetTop + BORDER_FIX[1],
-        endX - startX + BORDER_FIX[2] - (isMerge ? 1 : 0),
-        endY - startY + BORDER_FIX[3],
-    ];
-
-    renderCtx.fillRect(cellsize[0], cellsize[1], cellsize[2], cellsize[3]);
+    fillCell(pass, look, checksCF?.cellColor, startY, startX, endY, endX, isMerge);
 
     const invalid = rule != null && !sheetCellPassesRule(sheetCtx, rule, pass.sheet, r, c, display);
     if (invalid) {
@@ -155,21 +125,12 @@ export function cellRender(
     }
 
     let drawRightGridLine = true;
-    const overflowInfo = overflowColIn(cellOverflowMap, r, c, colEnd);
+    const overflow = overflowAt(cellOverflowMap, r, c, colEnd);
 
     // Only a spilling source has a value inside its own span.
-    if (overflowInfo.colIn) {
-        if (
-            overflowInfo.colLast &&
-            overflowInfo.rowIndex != null &&
-            overflowInfo.colIndex != null &&
-            overflowInfo.stc != null &&
-            overflowInfo.edc != null
-        ) {
-            cellOverflowRender(pass, overflowInfo.rowIndex, overflowInfo.colIndex, overflowInfo.stc, overflowInfo.edc);
-        } else {
-            drawRightGridLine = false;
-        }
+    if (overflow) {
+        if (overflow.last) cellOverflowRender(pass, r, overflow.source, overflow.stc, overflow.edc);
+        else drawRightGridLine = false;
     }
     // A tick box stands in for a value its rule names. Any other value fails the rule and is painted as text.
     else if (rule?.type === 'checkbox' && !invalid) {
@@ -225,6 +186,27 @@ export function cellRender(
     if (drawGridLines) {
         addGridLines(pass, startY, startX, endY, endX, drawRightGridLine);
     }
+}
+
+// The cell's background: a rule's colour over its own, white without either. A merge's fill stops a pixel short.
+function fillCell(
+    pass: RenderPass,
+    look: Readonly<CellAttrs>,
+    ruleColor: string | null | undefined,
+    startY: number,
+    startX: number,
+    endY: number,
+    endX: number,
+    isMerge: boolean,
+) {
+    const { renderCtx, offsetLeft, offsetTop } = pass;
+    renderCtx.fillStyle = (ruleColor ?? rgbToHex(look.bg ?? '')) || '#FFFFFF';
+    renderCtx.fillRect(
+        startX + offsetLeft + BORDER_FIX[0],
+        startY + offsetTop + BORDER_FIX[1],
+        endX - startX + BORDER_FIX[2] - (isMerge ? 1 : 0),
+        endY - startY + BORDER_FIX[3],
+    );
 }
 
 // The square a corner triangle is drawn in, anchored on the cell corner itself (the 1px is the grid line).

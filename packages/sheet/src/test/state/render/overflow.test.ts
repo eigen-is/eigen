@@ -9,7 +9,7 @@ import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
 import { cellsOf } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { clearMeasureTextCache } from '../../../state/modules/text';
-import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowColIn } from '../../../state/render/overflow';
+import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowAt } from '../../../state/render/overflow';
 import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
@@ -196,12 +196,18 @@ describe('computeCellOverflowMap', () => {
     });
 });
 
-describe('overflowColIn', () => {
+describe('overflowAt', () => {
     test('reads only its own row and marks the last spanned column', () => {
         const map = { 0: { 0: { r: 0, stc: 0, edc: 3 } }, 1: { 0: { r: 1, stc: 0, edc: 5 } } };
-        expect(overflowColIn(map, 0, 2, 9)).toMatchObject({ colIn: true, colLast: false, colIndex: 0 });
-        expect(overflowColIn(map, 0, 3, 9)).toMatchObject({ colIn: true, colLast: true, stc: 0, edc: 3 });
-        expect(overflowColIn(map, 0, 4, 9).colIn).toBe(false);
-        expect(overflowColIn(map, 1, 4, 4).colLast).toBe(true);
+        expect(overflowAt(map, 0, 2, 9)).toEqual({ source: 0, stc: 0, edc: 3, last: false });
+        expect(overflowAt(map, 0, 3, 9)).toEqual({ source: 0, stc: 0, edc: 3, last: true });
+        expect(overflowAt(map, 0, 4, 9)).toBe(undefined);
+        expect(overflowAt(map, 1, 4, 4)?.last).toBe(true);
+    });
+
+    test('where two spans cross a column, the first that ends there wins, else the last', () => {
+        const map = { 0: { 2: { r: 0, stc: 0, edc: 4 }, 6: { r: 0, stc: 3, edc: 6 } } };
+        expect(overflowAt(map, 0, 4, 9)).toMatchObject({ source: 2, last: true });
+        expect(overflowAt(map, 0, 3, 9)).toMatchObject({ source: 6, last: false });
     });
 });
