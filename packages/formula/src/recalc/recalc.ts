@@ -264,9 +264,14 @@ export class Recalc {
                 const { columns } = sheet;
                 for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
                     const column = columns[c];
-                    for (let row = column.settledAbove; column.pending > 0 && row < column.length; row += 1) {
-                        if (column.kind[row] <= SETTLED) continue;
-                        column.settledAbove = row;
+                    let row = column.pendingFrom(0, column.length);
+                    while (row < column.length) {
+                        // Down a block the next row is pending too. Where it is not, the rows the pass computed
+                        // leave the spans and the walk goes on at the next span.
+                        if (column.kind[row] <= SETTLED) {
+                            row = column.pendingFrom(0, column.length);
+                            continue;
+                        }
                         this.enter(sheet, column, c, row);
                         // After a throw for depth the innermost cell in progress goes first, with no call above it.
                         while (this.current >= 0) {
@@ -285,6 +290,7 @@ export class Recalc {
                             }
                         }
                         if (this.looped.size > 0) this.looped.clear();
+                        row += 1;
                     }
                 }
             }
@@ -336,8 +342,13 @@ export class Recalc {
         for (let c = area.left; c <= right; c += 1) {
             const column = sheet.columns[c];
             const end = Math.min(area.bottom + 1, column.length);
-            for (let row = Math.max(top, column.settledAbove); column.pending > 0 && row < end; row += 1) {
-                if (column.kind[row] > SETTLED) this.resolve(sheet, column, c, row);
+            let row = column.pendingFrom(top, end);
+            while (row < end) {
+                this.resolve(sheet, column, c, row);
+                // A cell still pending once it was read is in progress, or read by a compiled text: the walk passes
+                // it. Down a block the next row is pending too, and the rows computed leave the spans at a later walk.
+                row += 1;
+                if (row < end && column.kind[row] <= SETTLED) row = column.pendingFrom(row, end);
             }
         }
         this.areas[reader] = null;
