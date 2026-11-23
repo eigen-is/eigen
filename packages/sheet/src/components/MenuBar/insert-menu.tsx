@@ -62,14 +62,9 @@ export function InsertMenu() {
         const { selections, currentSheetId } = getContext();
         const focus = type === 'row' ? selections?.[0]?.row_focus : selections?.[0]?.column_focus;
         if (focus == null) return;
-        const insertRowColOp = {
-            type,
-            index: focus,
-            count: 1,
-            direction,
-            id: currentSheetId,
-        };
-        setContext((draftCtx) => tryInsertRowCol(draftCtx, insertRowColOp), { insertRowColOp });
+        setContext((draftCtx) =>
+            tryInsertRowCol(draftCtx, { type, index: focus, count: 1, direction, id: currentSheetId }),
+        );
     };
 
     return (
@@ -105,7 +100,7 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => setContext((draftCtx) => addSheet(draftCtx), { addSheetOp: true })}>
+            <DropdownMenuItem onClick={() => setContext((draftCtx) => addSheet(draftCtx))}>
                 <Sheet className="h-4 w-4" /> Sheet
             </DropdownMenuItem>
 

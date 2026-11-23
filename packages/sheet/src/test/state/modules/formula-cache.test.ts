@@ -245,15 +245,15 @@ describe('getcellrange', () => {
             ],
         }) as Context;
 
-    it('stops a whole column or row at its sheet, leaving a written end as it is', () => {
-        expect(getcellrange(ctx(), 'A:B')).toEqual({ row: [0, 2], column: [0, 1], sheetId: 's' });
-        expect(getcellrange(ctx(), '2:2')).toEqual({ row: [1, 1], column: [0, 1], sheetId: 's' });
+    it('stops a whole column or row at the end of the grid its sheet shows, leaving a written end as it is', () => {
+        expect(getcellrange(ctx(), 'A:B')).toEqual({ row: [0, 99], column: [0, 1], sheetId: 's' });
+        expect(getcellrange(ctx(), '2:2')).toEqual({ row: [1, 1], column: [0, 25], sheetId: 's' });
         expect(getcellrange(ctx(), 'A1:C9')).toEqual({ row: [0, 8], column: [0, 2], sheetId: 's' });
+        expect(getcellrange(ctx(), 'Empty!A:A')).toEqual({ row: [0, 99], column: [0, 0], sheetId: 'e' });
     });
 
-    it('covers nothing on a sheet with no rows, or on one with no matrix', () => {
-        expect(getcellrange(ctx(), 'Empty!A:A')).toBeNull();
-        expect(getcellrange(ctx(), 'Fresh!A1')).toBeNull();
+    it('covers nothing on a sheet the book does not hold', () => {
+        expect(getcellrange(ctx(), 'Nowhere!A1')).toBeNull();
     });
 });
 

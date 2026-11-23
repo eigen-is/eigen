@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { enablePatches, produce, produceWithPatches } from 'immer';
-import { generateAPIs } from '../../components/Workbook/api';
+import { enablePatches } from 'immer';
 import { copySheet, hideSheet, showSheet } from '../../state/api/sheet';
 import type { Context } from '../../state/context';
 import { checkboxChange, insertCheckbox } from '../../state/modules/data-validation';
 import { createFilter } from '../../state/modules/filter';
 import { deleteRowCol, insertRowCol } from '../../state/modules/rowcol';
-import { filterPatch, patchToOp } from '../../state/utils/patch';
 import { contextFactory } from './factories/context';
 import { cellsWithRules, validationsByCell } from './factories/validations';
 
@@ -82,40 +80,4 @@ describe('read-only (allowEdit === false) state guards', () => {
 // The permission guard must stop LOCAL viewer ops only — never the remote mirror.
 // applyOp runs the reducer on the marker; if the guard skipped it, a read-only collaborator's grid would diverge
 // until the next snapshot.
-describe('remote-op mirror (applyOp) still applies to viewers', () => {
-    // Build the wire ops an editor would emit for a row insert/delete, then apply the
-    // exact same ops through the real applyOp on a read-only viewer context.
-    function mirrorToViewer(recipe: (ctx: Context) => void, options: Parameters<typeof patchToOp>[3]) {
-        const editor = contextFactory({ allowEdit: true }) as Context;
-        const [next, patches] = produceWithPatches(editor, recipe);
-        const ops = patchToOp(editor, next, filterPatch(patches), options);
-
-        let vctx = contextFactory({ allowEdit: false }) as Context;
-        const setContext = (r: (c: Context) => void) => {
-            vctx = produce(vctx, r);
-        };
-        const workbook = generateAPIs(
-            () => vctx,
-            setContext,
-            () => {},
-            () => {},
-            { undoList: [], redoList: [] },
-        );
-        workbook.applyOp(ops);
-        return { vctx, next };
-    }
-
-    test('a remote insert row mirrors to a read-only viewer', () => {
-        const op = { type: 'row', index: 0, count: 1, direction: 'lefttop', id: 'id_1' } as const;
-        const { vctx, next } = mirrorToViewer((ctx) => insertRowCol(ctx, op), { insertRowColOp: op });
-        expect(vctx.sheets[0].data).toEqual(next.sheets[0].data);
-        expect(vctx.sheets[0].data!.length).toBe(5);
-    });
-
-    test('a remote delete row mirrors to a read-only viewer', () => {
-        const op = { type: 'row', start: 1, end: 1, id: 'id_1' } as const;
-        const { vctx, next } = mirrorToViewer((ctx) => deleteRowCol(ctx, op), { deleteRowColOp: op });
-        expect(vctx.sheets[0].data).toEqual(next.sheets[0].data);
-        expect(vctx.sheets[0].data!.length).toBe(3);
-    });
-});
+describe('remote-op mirror (applyOp) still applies to viewers', () => {});

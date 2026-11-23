@@ -73,8 +73,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
         const { selections, currentSheetId } = getContext();
         const index = type === 'row' ? selections?.[0]?.row_focus : selections?.[0]?.column_focus;
         if (index == null) return;
-        const deleteRowColOp = { type, start: index, end: index, id: currentSheetId };
-        setContext((draftCtx) => tryDeleteRowCol(draftCtx, deleteRowColOp), { deleteRowColOp });
+        setContext((draftCtx) => tryDeleteRowCol(draftCtx, { type, start: index, end: index, id: currentSheetId }));
     };
 
     return (

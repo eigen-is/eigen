@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { opToPatchOnSheets } from '@workspace/lib/sheets/yjs-ops';
 import type { Context } from '../../../state/context';
-import { changeSheet } from '../../../state/modules/sheet';
 import type { Op, Sheet } from '../../../state/types';
+import { changeSheet } from '../../../state/view';
 import { syncablePaths } from '../factories/collab';
 import { contextFactory } from '../factories/context';
 

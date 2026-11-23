@@ -10,7 +10,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { CellFormatStyle } from '../../../engine/conditional-format';
 import type { Cell } from '../../../engine/types';
 import type { Context } from '../../../state/context';
-import { getInlineStringHTML, getStyleByCell, updateCell } from '../../../state/modules/cell';
+import { getStyleByCell, updateCell } from '../../../state/modules/cell';
 import type { RunStyleKey } from '../../../state/modules/inline-string';
 import {
     committedRuns,
@@ -18,6 +18,7 @@ import {
     forgetEditorSelection,
     rememberEditorSelection,
     runStyleOf,
+    runsHtml,
     typeStyledText,
 } from '../../../state/modules/inline-string';
 import {
@@ -253,9 +254,8 @@ describe('a stored run is checked before the editor writes it as CSS', () => {
     });
 
     test('a cell of such runs opens with no CSS from them', () => {
-        const runs = hostile.map((style) => ({ ...style, v: 'x' }));
-        const data = [[JSON.parse(JSON.stringify({ ct: { fa: 'General', t: 'inlineStr', s: runs } }))]];
-        const html = getInlineStringHTML(0, 0, data);
+        const runs = JSON.parse(JSON.stringify(hostile.map((style) => ({ ...style, v: 'x' }))));
+        const html = runsHtml(runs, runStyleOf(null));
         expect(html).not.toMatch(/url|background|expression/);
         expect(html).toContain('x');
     });
@@ -360,7 +360,7 @@ describe('the editor DOM read into runs', () => {
             { v: "it's", bl: 1, it: 1, un: 1, cl: 1, fc: '#ff0000', fs: 14, ff: 'Source Serif 4' },
         ];
         const data = [[{ ct: { fa: 'General', t: 'inlineStr', s: stored } }]];
-        const html = getInlineStringHTML(0, 0, data);
+        const html = runsHtml(stored, runStyleOf(null));
         // A family name with a digit in it is no CSS identifier, so it is a quoted string.
         expect(html).toContain(`font-family:${escapeHtml(getFontFamily('Source Serif 4'))}`);
         const edit = editing(html, data[0][0]);

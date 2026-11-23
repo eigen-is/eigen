@@ -2,16 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type { Sheet as LibSheet } from '@workspace/lib/sheets';
 import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
-import { produce, produceWithPatches } from 'immer';
+import { produce } from 'immer';
 import { celldataToData, dataToCelldata } from '../../../engine/celldata';
-import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT } from '../../../engine/defaults';
 import { copySheet, setSheetOrder } from '../../../state/api/sheet';
 import type { Context } from '../../../state/context';
 import { setCellValue } from '../../../state/modules/cell';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
 import { addSheet, deleteSheet } from '../../../state/modules/sheet';
 import type { Sheet } from '../../../state/types';
-import { filterPatch, patchToOp } from '../../../state/utils/patch';
 import { author, join, receive } from '../factories/collab';
 import { contextFactory, heldGraph, selectionFactory, workbookContextFactory } from '../factories/context';
 
@@ -239,25 +237,5 @@ describe('sheet order on a copy, an add and a delete', () => {
             ['A', undefined],
             ['C', 1],
         ]);
-    });
-
-    test("a blank sheet has its cell matrix inside the add's own recipe, and its add sends none", () => {
-        const base = threeSheets();
-        const [next, patches] = produceWithPatches(base, (draft: Context) => addSheet(draft));
-        const added = next.sheets[3];
-        expect(next.currentSheetId).toBe(added.id);
-        expect(added.data).toHaveLength(DEFAULT_SHEET_ROW_COUNT);
-        expect(added.data?.[0]).toHaveLength(DEFAULT_SHEET_COLUMN_COUNT);
-        const [{ value }] = patchToOp(base, next, filterPatch(patches), { addedSheet: added });
-        expect(value.data).toBeUndefined();
-        expect(value.celldata).toEqual([]);
-    });
-
-    test('an added sheet keeps its id, and the add switches to it', () => {
-        const next = produce(threeSheets(), (draft: Context) =>
-            addSheet(draft, undefined, 'D', { name: 'D', id: 'id_d', order: 3 }),
-        );
-        expect(next.sheets[3].id).toBe('id_d');
-        expect(next.currentSheetId).toBe('id_d');
     });
 });

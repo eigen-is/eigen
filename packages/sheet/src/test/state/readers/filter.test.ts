@@ -9,7 +9,7 @@ import {
     sortFilterRange,
 } from '../../../state/modules/filter';
 import { workbookOf } from '../../book';
-import { bookContext } from '../factories/book-context';
+import { bookContext, oldBookContext } from '../factories/book-context';
 
 // A filter over A1:B6, its header on row 0. Column B's filter hides row 3.
 function filtered() {
@@ -76,9 +76,9 @@ describe('the filter menu reads the book', () => {
     });
 
     test('a merge under the header refuses the sort', () => {
-        const merged = bookContext(workbookOf({ merges: ['B3:B4'] }));
+        const merged = oldBookContext(workbookOf({ merges: ['B3:B4'] }));
         expect(sortFilterRange(merged, 0, 0, 5, 1, 0, true)).toContain('merged cells');
-        const above = bookContext(workbookOf({ merges: ['A1:B1'] }));
+        const above = oldBookContext(workbookOf({ merges: ['A1:B1'] }));
         expect(sortFilterRange(above, 0, 0, 5, 1, 0, true)).toBeNull();
     });
 });

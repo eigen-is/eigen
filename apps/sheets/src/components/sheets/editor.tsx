@@ -1,6 +1,7 @@
 // The Sheets editor page: the Workbook grid over its collab document, with the toolbar, comments, chat, find and
 // image and chart panels around it. SheetEditor is what the sheet route renders for one open workbook, and the grid
-// it mounts takes its data and op log from useSheet.
+// it mounts loads the stored document useSheet read. Every workbook opens read-only until the edit door is built, and
+// every hook that uploads or writes follows the grid's flag, so a writer's drop or paste leaves no orphan file behind.
 
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
@@ -37,7 +38,7 @@ import { useAspectLock } from '@workspace/ui/components/properties-panel';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { cn } from '@workspace/ui/lib/utils';
-import { AlertTriangle, Image as ImageIcon } from 'lucide-react';
+import { Image as ImageIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { anchoredComments, stripCommentCard } from './comment-anchors';
 import { FloatingObjectPanel } from './floating-object-panel';
@@ -68,6 +69,8 @@ export function SheetEditor({
     initialSearchTerm,
 }: SheetEditorProps) {
     const workbookRef = useRef<WorkbookInstance>(null);
+    // The grid's read-only flag, which every hook that uploads or writes follows. No one edits until the door lands.
+    const allowEdit = false;
     // The pane's box is the space a new image is fitted into. Sheets has no zoom, so a pixel of the pane
     // is a pixel of the sheet.
     const paneRef = useRef<HTMLDivElement>(null);
@@ -80,19 +83,8 @@ export function SheetEditor({
     );
     const [chartPanel, setChartPanel] = useState<ChartPanelState | null>(null);
 
-    const {
-        initialData,
-        loadFailed,
-        synced,
-        offline,
-        loaded,
-        storageUnavailable,
-        storageGone,
-        unsyncedEdits,
-        handleOp,
-        docRef,
-        provider,
-    } = useSheet(ownerId, path.mountId, path.id, workbookRef);
+    const { stored, synced, offline, loaded, storageUnavailable, storageGone, unsyncedEdits, docRef, provider } =
+        useSheet(ownerId, path.mountId, path.id);
 
     const auth = useAuth();
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced);
@@ -121,7 +113,7 @@ export function SheetEditor({
         setBook(next);
         setCurrentSheetId(sheetId);
     }, []);
-    const searchController = useSheetSearchController(workbookRef, book, canWrite);
+    const searchController = useSheetSearchController(workbookRef, book, allowEdit);
     const activeComments = useMemo(
         () => anchoredComments(book?.sheets() ?? [], currentSheetId),
         [book, currentSheetId],
@@ -135,9 +127,9 @@ export function SheetEditor({
         doc: docRef.current,
         activeCardIds: activeComments.ids,
         initialChatName,
-        // The workbook hands its book over once it loaded, so the active set counts from then. A failed load shows
-        // default cells that anchor nothing, so every comment would read as deleted.
-        ready: book !== null && !loadFailed,
+        // The workbook hands its book over once it loaded, so the active set counts from then. A document it could
+        // not load hands none: its blank cells anchor nothing, so every comment would read as deleted.
+        ready: book !== null,
     });
     const {
         allComments,
@@ -243,7 +235,7 @@ export function SheetEditor({
     // A tab closed during an upload leaves an image with a pending name behind. The sweep removes those
     // images without an undo step, and skips a name that a finished upload has already replaced.
     useZombieMediaSweep({
-        ready: synced,
+        ready: allowEdit && synced,
         scan: () => {
             const workbook = workbookRef.current;
             if (!workbook) return [];
@@ -272,7 +264,7 @@ export function SheetEditor({
     // that is not an image.
     const { targetProps: imageDropProps, isDragging } = useFileDropTarget(
         handleImageFromDevice,
-        canWrite && !!mediaFolderId,
+        allowEdit && !!mediaFolderId,
     );
 
     const handleImagePickFromDrive = useCallback(
@@ -371,15 +363,6 @@ export function SheetEditor({
                 />
             )}
             <div className="flex h-full w-full flex-col overflow-hidden">
-                {/* A sheet that failed to decode shows blank. Without this banner it would look like lost data. */}
-                {loadFailed && (
-                    <div className="flex shrink-0 items-center justify-center gap-2 border-b bg-destructive/10 app-gutter-x py-1.5 text-xs text-destructive">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                        <span>
-                            This spreadsheet could not be loaded. It is shown read-only so nothing gets overwritten.
-                        </span>
-                    </div>
-                )}
                 <div className="flex min-h-0 w-full flex-1 overflow-hidden">
                     {/* Hiding takes the find bar with it: it floats in this wrapper, outside the pane's Column. */}
                     <div className={cn('flex-1 overflow-hidden', mobilePanelOpen && 'hidden')}>
@@ -394,13 +377,13 @@ export function SheetEditor({
                             <div ref={paneRef} className="relative h-full w-full" {...imageDropProps}>
                                 <FileDropOverlay visible={isDragging} label="Drop images to add" icon={ImageIcon} />
                                 {/* Set by the same sync that latches `loaded`; the check only narrows the type. */}
-                                {initialData && (
+                                {stored && (
                                     <Workbook
                                         ref={workbookRef}
-                                        data={initialData}
+                                        snapshot={stored.snapshot}
+                                        batches={stored.batches}
                                         onChange={handleWorkbookChange}
-                                        onOp={handleOp}
-                                        allowEdit={canWrite && !loadFailed}
+                                        allowEdit={allowEdit}
                                         toolbarLeftItems={leftItems}
                                         toolbarRightItems={rightItems}
                                         aspectLocked={aspectLocked}
@@ -413,7 +396,7 @@ export function SheetEditor({
                                             },
                                             onActiveObjectChange: setActiveObject,
                                             onChartPanelChange: setChartPanel,
-                                            ...(canWrite && mediaFolderId
+                                            ...(allowEdit && mediaFolderId
                                                 ? {
                                                       onInsertImage: () => setImagePickerOpen(true),
                                                       onPasteEigenImage: handlePasteEigenImage,
@@ -421,13 +404,13 @@ export function SheetEditor({
                                                       onPasteSvgFile: handlePasteSvgFile,
                                                   }
                                                 : {}),
-                                            ...(canWrite && chatFolderId
+                                            ...(allowEdit && chatFolderId
                                                 ? {
                                                       onAddComment: addComment,
                                                   }
                                                 : {}),
                                             commentLifecycle: lifecycle,
-                                            ...(canWrite ? { onDeleteComment: deleteCard } : {}),
+                                            ...(allowEdit ? { onDeleteComment: deleteCard } : {}),
                                             getCommentInfo: (r: number, c: number) => {
                                                 const sheet = workbookRef.current?.book().sheet(currentSheetId);
                                                 const cardId = sheet?.comments(r, c)[0];
@@ -470,7 +453,7 @@ export function SheetEditor({
                     {activeObject && !panel && !isMobile && (
                         <FloatingObjectPanel
                             item={activeObject}
-                            canWrite={canWrite}
+                            canWrite={allowEdit}
                             aspectLocked={aspectLocked}
                             onAspectLockChange={setAspectLocked}
                             onChange={handleObjectTransform}
@@ -518,7 +501,7 @@ export function SheetEditor({
             <CommentLifecycleDialogs
                 lifecycle={lifecycle}
                 path={path}
-                canWrite={canWrite}
+                canWrite={allowEdit}
                 commentContextMenu={commentContextMenu}
                 onDelete={deleteCard}
             />

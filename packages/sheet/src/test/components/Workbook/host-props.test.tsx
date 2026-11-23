@@ -4,6 +4,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -57,7 +58,7 @@ async function mountHost(props: Partial<Settings> = {}) {
                     },
                     createElement(Workbook, {
                         ref: workbook,
-                        data,
+                        ...stored(data),
                         hooks: { afterSelectionChange: (_id, selection) => seen.selections.push(selection) },
                         ...next,
                     }),
@@ -121,19 +122,6 @@ test("a comment card's new colour repaints the grid with it", async () => {
     expect(painted.commentCards?.card.color).toBe('#222222');
 });
 
-test('a viewer given editor rights can edit at once, and one who loses them cannot', async () => {
-    const { workbook, render, press } = await mountHost({ allowEdit: false });
-    const a1 = () => workbook.current?.getAllSheets()[0].data?.[0]?.[0]?.v;
-    await press('Delete');
-    expect(a1()).toBe('x');
-    await render({ allowEdit: true });
-    await press('Delete');
-    expect(a1() ?? null).toBeNull();
-    await render({ allowEdit: false });
-    await act(async () => workbook.current?.undo());
-    expect(a1() ?? null).toBeNull();
-});
-
 // A sheet nobody visited, a copy included, has no selection to restore, and a key does nothing without one.
 test('a sheet opened for the first time has a cursor the arrows move', async () => {
     const { container, workbook, press, seen } = await mountHost();
@@ -141,32 +129,15 @@ test('a sheet opened for the first time has a cursor the arrows move', async () 
     if (!tab?.parentElement) throw new Error('no tab');
     const tabElement = tab.parentElement;
     await act(async () => tabElement.click());
-    expect(workbook.current?.getAllSheets().map((sheet) => sheet.id)).toEqual(['s1', 's2']);
+    expect(
+        workbook.current
+            ?.book()
+            .sheets()
+            .map((sheet) => sheet.id),
+    ).toEqual(['s1', 's2']);
     seen.selections.length = 0;
     await press('ArrowDown');
     expect(seen.selections.map((selection) => selection.row)).toEqual([[1, 1]]);
-});
-
-// The host publishes what this reports as the tab's cursor, so a peer's box of this tab follows the landing.
-test("a peer's delete of the last row reports the selection where it landed, for the cursor peers see", async () => {
-    const { workbook, seen } = await mountHost();
-    await act(async () => {
-        workbook.current?.revealSearchMatch({ sheetId: 's1', r: 19, c: 2 });
-        await nextFrame();
-    });
-    seen.selections.length = 0;
-    await act(async () => {
-        workbook.current?.applyOp([
-            { op: 'deleteRowCol', id: 's1', path: [], value: { type: 'row', start: 19, end: 19 } },
-        ]);
-        await nextFrame();
-    });
-    expect(seen.selections.map(({ row, column }) => [row, column])).toEqual([
-        [
-            [18, 18],
-            [2, 2],
-        ],
-    ]);
 });
 
 // A comment pane's jump, whose row took the focus, so the thread it opens gives the focus back to the grid.

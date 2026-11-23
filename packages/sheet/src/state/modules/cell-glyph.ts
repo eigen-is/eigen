@@ -3,7 +3,6 @@
 // hover paths ask before a handle gets its say. A corner mark, such as a comment's, takes no press.
 
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import { mergeBorder } from './cell';
 import { cellTextBox, isCheckboxClick, isDropdownChevronClick } from './data-validation';
 import { colLocation, rowLocation } from './location';
@@ -12,11 +11,9 @@ export type CellGlyph = 'dropdown' | 'checkbox';
 
 // Which glyph that takes a press sits under a sheet-space point, if any.
 export function cellGlyphAt(ctx: Context, x: number, y: number): CellGlyph | undefined {
-    const d = getFlowdata(ctx);
-    if (!d) return undefined;
     let [rowPre, row, r] = rowLocation(y, ctx.visibledatarow);
     let [colPre, col, c] = colLocation(x, ctx.visibledatacolumn);
-    const merged = mergeBorder(ctx, d, r, c);
+    const merged = mergeBorder(ctx, r, c);
     if (merged) {
         [rowPre, row, r] = merged.row;
         [colPre, col, c] = merged.column;

@@ -1,8 +1,8 @@
 // The in-cell editor: a contenteditable over the cell being edited. openCellEditor fills it, the grid's
 // keyboard handlers commit it, and it empties itself as it closes. While it is open on text, ⌘B, ⌘I and ⌘U
 // format its selected characters, a format on a bare caret styles the text typed there next, text typed over a
-// selection takes the style of its first character, and a paste inserts plain text. It waits off-screen while the
-// range picker is open, so a press on the grid picks.
+// selection takes the style of its first character, and a paste inserts plain text. It holds the grid's focus but
+// takes no text on a read-only grid, and it waits off-screen while the range picker is open, so a press there picks.
 
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import type React from 'react';
@@ -45,7 +45,6 @@ export const InputBox: React.FC = () => {
     const { pickerOpen } = useDialog();
     const inputRef = useRef<HTMLDivElement>(null);
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
-    const [isOnHiddenRowCol, setIsOnHiddenRowCol] = useState<boolean>(false);
     // The editor opens on the last selected range, so its box and style follow that one.
     const selection = context.selections?.at(-1);
     const focusRow = selection?.row_focus;
@@ -69,11 +68,6 @@ export const InputBox: React.FC = () => {
             forgetEditorSelection(input);
         }
     }, [context.editingCellPosition]);
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only re-checks hidden-row/col status when selection changes
-    useEffect(() => {
-        setIsOnHiddenRowCol(isSelectionOnHiddenRowCol(context));
-    }, [context.selections]);
 
     // The selection is kept for a toolbar control that takes the focus, such as the size box.
     useEffect(() => {
@@ -165,9 +159,7 @@ export const InputBox: React.FC = () => {
                 )
                     return;
                 const input = refs.cellInput.current;
-                if (!input || draftCtx.allowEdit === false) {
-                    return;
-                }
+                if (!input) return;
                 handleFormulaInput(draftCtx, refs.fxInput.current, input, e.keyCode, preText.current);
             });
         },
@@ -232,7 +224,7 @@ export const InputBox: React.FC = () => {
                     onPaste={onPaste}
                     onFocus={() => setInputFocused(true)}
                     onBlur={() => setInputFocused(false)}
-                    allowEdit={!isOnHiddenRowCol}
+                    allowEdit={context.allowEdit && !isSelectionOnHiddenRowCol(context)}
                 />
             </div>
             <FormulaSearch

@@ -1,15 +1,14 @@
 // Opening the in-cell editor, in one step inside the opener's recipe: the position, the editor's text with the formula
 // bar's copy of it, and the caret, so nothing is left for a render to finish. Every opener comes here, such as a typed
-// key, a double click, the formula bar or Insert function. It loads the cell only as it opens: from then on the text is
-// the person's, whatever a peer does to the cell or its row.
+// key, a double click, the formula bar or Insert function, so a read-only grid refuses them all here. It loads the cell
+// only as it opens: from then on the text is the person's, whatever a peer does to the cell or its row.
 
 import { escapeHtml } from '@workspace/lib/html';
-import { valueShowEs } from '../../engine/format';
+import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
-import { getFormulaHtml, getInlineStringHTML } from './cell';
+import { functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
-import { isInlineStringCell, placeEditorCaret } from './inline-string';
+import { placeEditorCaret, runStyleOf, runsHtml } from './inline-string';
 
 // `html` replaces the cell's text and must be markup we built or escaped. The bar gets it too; without it the bar already
 // shows the cell and may hold the caret. Without `caret` the caret stays put, because moving it would break a composition
@@ -20,7 +19,7 @@ export function openCellEditor(
     c: number,
     { html, caret }: { html?: string; caret?: number | 'end' } = {},
 ) {
-    if (html === undefined && ctx.editingCellPosition.length > 0) return;
+    if (!ctx.allowEdit || (html === undefined && ctx.editingCellPosition.length > 0)) return;
     ctx.editingCellPosition = [r, c];
     const input = ctx.getRefs().cellInput.current;
     if (!input) return;
@@ -30,15 +29,27 @@ export function openCellEditor(
     if (caret !== undefined) placeEditorCaret(input, caret);
 }
 
+// A rich cell opens as its runs. The text and the CSS are escaped: both come from the cell, which any collaborator or
+// an uploaded xlsx wrote.
 function loadCellHtml(ctx: Context, r: number, c: number): string {
-    const flowdata = getFlowdata(ctx);
-    const cell = flowdata?.[r]?.[c];
-    if (!flowdata || !cell) return '';
-    if (isInlineStringCell(cell)) return getInlineStringHTML(r, c, flowdata);
-    if (cell.f) {
-        const formulaHtml = getFormulaHtml(r, c, flowdata) ?? '';
-        createRangeHighlight(ctx, formulaHtml);
-        return formulaHtml;
-    }
-    return escapeHtml(String(valueShowEs(r, c, flowdata) ?? ''));
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet) return '';
+    const runs = sheet.content(r, c)?.s;
+    if (runs) return runsHtml(runs, runStyleOf(sheet.look(r, c)));
+    const html = cellTextHtml(sheet, r, c);
+    if (sheet.hasFormula(r, c)) createRangeHighlight(ctx, html);
+    return html;
+}
+
+// A cell as the formula bar shows it and a plain cell's editor opens with it, as markup we built or escaped: a
+// formula as colored references, a date, a boolean or a percent as the grid shows it, any other value as it is held.
+export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
+    const formula = sheet.formula(r, c);
+    if (formula !== null) return functionHTMLGenerate(formula);
+    const value = sheet.value(r, c);
+    if (value === null) return '';
+    if (typeof value === 'string') return escapeHtml(value);
+    const shown = sheet.display(r, c);
+    const asHeld = typeof value === 'number' && sheet.date(r, c) === null && !shown.includes('%');
+    return escapeHtml(asHeld ? String(value) : shown);
 }

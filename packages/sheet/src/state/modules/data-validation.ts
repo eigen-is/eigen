@@ -50,14 +50,13 @@ export function getDropdownList(ctx: Context, txt: string) {
     const list = new Set<string | number | boolean>();
     if (iscelldata(txt)) {
         const range = getcellrange(ctx, txt);
-        const data = getSheet(ctx, { id: range?.sheetId }).data;
-        if (!data || !range) return [];
-        for (let r = range.row[0]; r <= range.row[1]; r += 1) {
-            for (let c = range.column[0]; c <= range.column[1]; c += 1) {
-                const cell = data[r]?.[c];
-                const value = cellValue(cell);
-                if (cell && value) list.add(cellDisplay(cell) || value);
-            }
+        const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+        if (!sheet) return [];
+        // Row by row, as the list shows them: the book walks its cells a column at a time.
+        const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
+        for (const { r, c } of held.sort((a, b) => a.r - b.r || a.c - b.c)) {
+            const value = sheet.scalar(r, c);
+            if (value) list.add(sheet.text(r, c) || value);
         }
     } else {
         for (const item of txt.split(',')) {
@@ -407,9 +406,8 @@ export function describeValidationRule(item: DataValidationRule, kind: Validatio
 export function getValidationHint(ctx: Context, r: number, c: number): ValidationHint | undefined {
     const item = getCellDataValidation(ctx, r, c);
     if (!item) return undefined;
-    const d = getFlowdata(ctx);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!d || !sheet) return undefined;
+    if (!sheet) return undefined;
 
     let kind: ValidationHint['kind'] | undefined;
     let text = '';
@@ -423,7 +421,7 @@ export function getValidationHint(ctx: Context, r: number, c: number): Validatio
     }
     if (!kind || !text) return undefined;
 
-    return { kind, text, position: cellRectAt(ctx, d, r, c) };
+    return { kind, text, position: cellRectAt(ctx, r, c) };
 }
 
 // Moves the hidden list anchor onto the focus cell when its rule is a list, and hides it otherwise.
@@ -436,10 +434,8 @@ export function cellFocus(ctx: Context, r: number, c: number) {
     if (!anchor) return;
     anchor.style.display = 'none';
     if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return;
-    const d = getFlowdata(ctx);
-    if (!d) return;
 
-    const { top, bottom, left, right } = cellRectAt(ctx, d, r, c);
+    const { top, bottom, left, right } = cellRectAt(ctx, r, c);
 
     anchor.style.display = 'block';
     anchor.style.maxWidth = `${right - left}px`;

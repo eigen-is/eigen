@@ -14,7 +14,7 @@ import type { Context } from '../context';
 import type { FilterCondition, FilterConditionName, FilterOptions, SingleRange } from '../types';
 import { rgbToHex } from '../utils';
 import { scalarText } from './cell';
-import { checkCF, getComputeMap } from './condition-format';
+import { checkCF, conditionalStyles } from './condition-format';
 import { normalizeSelection } from './selection';
 import { sortDataRange } from './sort';
 import { isRealNull, isRealNum } from './validation';
@@ -458,7 +458,7 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
     const bgMap: Map<string, FilterColor> = new Map();
     const fcMap: Map<string, FilterColor> = new Map();
 
-    const cfCompute = getComputeMap(ctx);
+    const cfCompute = conditionalStyles(ctx, [[startRow + 1, col, endRow, col]]);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (sheet == null) return { bgColors: [], fcColors: [] };
 

@@ -8,11 +8,12 @@ import { produce } from 'immer';
 import { applySheetsBatch } from '../../engine/replay-ops';
 import type { Context } from '../context';
 import type { Op, Sheet } from '../types';
+import { settleCurrentSheet } from '../view';
 import { snapshotContext } from './formula-cache';
 import type { RowColMove } from './history-shift';
 import { deleteMove, insertMove } from './history-shift';
 import { followView } from './rowcol';
-import { initSheetData, settleCurrentSheet } from './sheet';
+import { initSheetData } from './sheet';
 
 // A row or column op the batch applied, with the sheets it was applied to.
 type AppliedRowCol = { move: RowColMove; sheets: Sheet[] };

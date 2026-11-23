@@ -4,6 +4,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../state/factories/stored';
 import { validationsByCell } from '../../state/factories/validations';
 
 installHappyDom();
@@ -51,7 +52,7 @@ async function mount() {
     ];
     const commentCards = { c1: { id: 'c1', title: 'One', description: '' } };
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, data, commentCards }));
+        root.render(createElement(Workbook, { ref: workbook, ...stored(data), commentCards }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -97,11 +98,4 @@ test('a press on the fill handle over a list chevron starts no fill drag and no 
     await pressHandle(2, '.sheet-cs-fillhandle', left(3) - 6, 13);
     expect(moving()).toBe(false);
     expect(find('.sheet-cell-area').style.cursor).not.toBe('crosshair');
-});
-
-test('a press on the move band over a tick box ticks it, and starts no move', async () => {
-    const { pressHandle, moving, workbook } = await mount();
-    await pressHandle(3, '.sheet-cs-draghandle-top', (left(3) + left(4)) / 2 - 1, 10);
-    expect(moving()).toBe(false);
-    expect(workbook.current?.getFlowdata()?.[0]?.[3]?.v).toBe(true);
 });

@@ -1,8 +1,8 @@
 // The grid's keyboard. The Workbook hands each keydown to handleGlobalKeyDown, which moves the selection, commits an
-// open edit on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it. While a cell is open,
-// the in-cell editor handles every other key, and a key during an IME composition is the IME's. SHEET_HOTKEYS defines
-// every shortcut once: the key handlers match against it through TanStack's hotkey matcher, as the other apps'
-// shortcuts do, and the menus show it.
+// open edit on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only grid opens
+// none, and its Enter moves on. While a cell is open, the in-cell editor handles every other key, and a key during an
+// IME composition is the IME's. SHEET_HOTKEYS defines every shortcut once: the key handlers match against it through
+// TanStack's hotkey matcher, as the other apps' shortcuts do, and the menus show it.
 
 import type { Hotkey } from '@tanstack/react-hotkeys';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
@@ -16,11 +16,10 @@ import {
     UNDO_HOTKEY,
 } from '@workspace/lib/constants/hotkeys';
 import dayjs from 'dayjs';
-import { cloneDeep, isEmpty, isNil } from 'es-toolkit/compat';
+import { cloneDeep, isNil } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
 import { moveCountPastHiddenRowCol } from '..';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import { cancelNormalSelected, updateCell } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { cellFocus, checkboxChange, getCellDataValidation } from '../modules/data-validation';
@@ -161,9 +160,6 @@ function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed:
 const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;
 
 function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent, cellInput: HTMLDivElement) {
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
-
     if (e.shiftKey) {
         ctx.shiftAnchor = cloneDeep(ctx.selections?.at(-1));
         ctx.shiftKeyDown = true;
@@ -172,7 +168,7 @@ function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent, cellInput: HTML
             handleControlPlusArrowKey(ctx, e, true);
         } else if ([';', '"', ':', "'"].includes(e.key)) {
             const last = ctx.selections?.at(-1);
-            if (ctx.allowEdit === false || last?.row_focus == null || last.column_focus == null) return;
+            if (last?.row_focus == null || last.column_focus == null) return;
 
             const html = dayjs().format('YYYY-MM-DD HH:mm:ss');
             openCellEditor(ctx, last.row_focus, last.column_focus, { html, caret: 'end' });
@@ -304,8 +300,6 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
         ctx.formulaRangeSelections = [];
     }
 
-    const allowEdit = ctx.allowEdit !== false;
-
     if (
         ctx.editingCellPosition.length > 0 &&
         kstr !== 'Enter' &&
@@ -338,15 +332,17 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
         e.preventDefault();
     } else if (openFocusedDropdown(ctx, e)) {
         e.preventDefault();
+    } else if (kstr === 'Enter' && !ctx.allowEdit) {
+        // A read-only grid opens no editor, so Enter and Shift+Enter move on as Tab does.
+        moveHighlightCell(ctx, 'down', e.shiftKey ? -1 : 1, 'rangeOfSelect');
+        e.preventDefault();
     } else if (kstr === 'Enter') {
-        if (!allowEdit) return;
         handleGlobalEnter(ctx, cellInput, e);
     } else if (kstr === 'Tab') {
         if (ctx.editingCellPosition.length > 0) commitEdit(ctx, cellInput);
         moveHighlightCell(ctx, 'right', e.shiftKey ? -1 : 1, 'rangeOfSelect');
         e.preventDefault();
     } else if (kstr === 'F2') {
-        if (!allowEdit) return;
         if (ctx.editingCellPosition.length > 0) {
             return;
         }
@@ -372,22 +368,18 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
     ) {
         handleShiftWithArrowKey(ctx, e);
     } else if (kstr === 'Delete' || kstr === 'Backspace') {
-        if (!allowEdit) return;
         clearSelectedContents(ctx);
         e.preventDefault();
     } else if (kstr === 'ArrowUp' || kstr === 'ArrowDown' || kstr === 'ArrowLeft' || kstr === 'ArrowRight') {
         handleArrowKey(ctx, e);
     } else if (typesIntoEditor(e) || e.keyCode === 0) {
-        if (!allowEdit) return;
-        // With no selection a typed key has no cell to open, so it must not land in the hidden editor either. A key
-        // typed into another field of the workbook, such as a toolbar input, still reaches that field.
-        if (isEmpty(ctx.selections)) {
-            if (e.target === cellInput) e.preventDefault();
-        } else {
-            const last = ctx.selections?.at(-1);
-            if (last?.row_focus == null || last.column_focus == null) return;
+        const last = ctx.selections?.at(-1);
+        if (last?.row_focus != null && last.column_focus != null) {
             openCellEditor(ctx, last.row_focus, last.column_focus, { html: '' });
         }
+        // A key that opened no cell, with no selection or on a read-only grid, must not land in the hidden editor. A
+        // key typed into another field of the workbook, such as a toolbar input, still reaches that field.
+        if (ctx.editingCellPosition.length === 0 && e.target === cellInput) e.preventDefault();
     }
 
     if (cellInput !== document.activeElement) cellInput.focus();

@@ -26,9 +26,8 @@ import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { RangeOrWholeAxis } from '../types';
-import { checkCF, getComputeMap } from './condition-format';
+import { checkCF, conditionalStyles } from './condition-format';
 import { describeValidationRule, inputPassesRule } from './data-validation';
-import { functionHTMLGenerate } from './formula-editor';
 import { computeFormula, getcellrange } from './formula-exec';
 import type { RunStyleKey } from './inline-string';
 import {
@@ -37,7 +36,6 @@ import {
     hexColor,
     isInlineStringCell,
     runStyleOf,
-    runsHtml,
     sameRunStyle,
 } from './inline-string';
 import { recomputeCells } from './refresh';
@@ -198,81 +196,16 @@ export function scalarText(sheet: Sheet, r: number, c: number): string {
     return String(sheet.scalar(r, c) ?? '');
 }
 
-export function mergeBorder(ctx: Context, d: CellMatrix, row_index: number, col_index: number) {
-    if (!d[row_index]) {
-        return null;
-    }
-    const value = d[row_index][col_index];
-    if (!value) return null;
-
-    if (value.mc) {
-        col_index = value.mc.c;
-        row_index = value.mc.r;
-
-        if (isNil(d[row_index]?.[col_index])) {
-            return null;
-        }
-        const col_rs = d[row_index]?.[col_index]?.mc?.cs;
-        const row_rs = d[row_index]?.[col_index]?.mc?.rs;
-        const mergeMain = d[row_index]?.[col_index]?.mc;
-
-        if (!mergeMain || isNil(mergeMain?.rs) || isNil(mergeMain?.cs) || isNil(col_rs) || isNil(row_rs)) {
-            return null;
-        }
-
-        let start_r: number;
-        let end_r: number;
-        let row: number | undefined;
-        let row_pre: number | undefined;
-        for (let r = row_index; r < mergeMain.rs + row_index; r += 1) {
-            if (r === 0) {
-                start_r = -1;
-            } else {
-                start_r = ctx.visibledatarow[r - 1] - 1;
-            }
-
-            end_r = ctx.visibledatarow[r];
-
-            if (row_pre === undefined) {
-                row_pre = start_r;
-                row = end_r;
-            } else if (row !== undefined) {
-                row += end_r - start_r - 1;
-            }
-        }
-
-        let start_c: number;
-        let end_c: number;
-        let col: number | undefined;
-        let col_pre: number | undefined;
-
-        for (let c = col_index; c < mergeMain.cs + col_index; c += 1) {
-            if (c === 0) {
-                start_c = 0;
-            } else {
-                start_c = ctx.visibledatacolumn[c - 1];
-            }
-
-            end_c = ctx.visibledatacolumn[c];
-
-            if (col_pre === undefined) {
-                col_pre = start_c;
-                col = end_c;
-            } else if (col !== undefined) {
-                col += end_c - start_c;
-            }
-        }
-
-        if (isNil(row_pre) || isNil(col_pre) || isNil(row) || isNil(col)) {
-            return null;
-        }
-
-        return {
-            row: [row_pre, row, row_index, row_index + row_rs - 1],
-            column: [col_pre, col, col_index, col_index + col_rs - 1],
-        };
-    }
-    return null;
+// The merge over a cell of the current sheet: the pixels it spans down and across, then its first and last line. Its
+// top bound sits a pixel above its first row.
+export function mergeBorder(ctx: Context, row: number, column: number) {
+    const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column);
+    if (!merge) return null;
+    const [top, left, bottom, right] = merge;
+    return {
+        row: [top === 0 ? -1 : ctx.visibledatarow[top - 1] - 1, ctx.visibledatarow[bottom], top, bottom],
+        column: [left === 0 ? 0 : ctx.visibledatacolumn[left - 1], ctx.visibledatacolumn[right], left, right],
+    };
 }
 
 function mergeMove(
@@ -298,10 +231,7 @@ function mergeMove(
         (!(columnSelected[1] < col_st || columnSelected[0] > col_ed) &&
             !(rowSelected[1] < row_st || rowSelected[0] > row_ed))
     ) {
-        const flowdata = getFlowdata(ctx);
-        if (!flowdata) return null;
-
-        const mergeset = mergeBorder(ctx, flowdata, row_st, col_st);
+        const mergeset = mergeBorder(ctx, row_st, col_st);
         if (mergeset) {
             const row = mergeset.row[1];
             const row_pre = mergeset.row[0];
@@ -613,7 +543,7 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const look = sheet?.look(r, c) ?? {};
     if (!sheet || (sheet.content(r, c) === null && Object.keys(look).length === 0)) return {};
-    const checksCF = checkCF(r, c, cfCompute ?? getComputeMap(ctx));
+    const checksCF = checkCF(r, c, cfCompute ?? conditionalStyles(ctx, [[r, c, r, c]]));
 
     const style: Record<string, string> = {};
     const background = hexColor(checksCF?.cellColor) ?? hexColor(look.bg);
@@ -624,20 +554,6 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     else if (look.vt !== undefined && look.vt !== 1) style.alignItems = 'center';
     // A rich cell's box shows its own style too: its spans state only where a run differs from it.
     return Object.assign(style, getFontStyleByCell(look, checksCF));
-}
-
-// The formula as the colored spans the formula bar and the in-cell editor show. Null on a cell with no formula: the
-// two editors disagree about rich text, so the fallback belongs to them.
-export function getFormulaHtml(r: number, c: number, data: CellMatrix): string | null {
-    const f = getCellValue(r, c, data, 'f');
-    return isNil(f) ? null : functionHTMLGenerate(String(f));
-}
-
-// A rich cell's runs as the spans the in-cell editor opens with. The text and the CSS are escaped: both
-// come from the cell, which any collaborator or an uploaded xlsx wrote.
-export function getInlineStringHTML(r: number, c: number, data: CellMatrix) {
-    const cell = data[r]?.[c];
-    return isInlineStringCell(cell) ? runsHtml(cell.ct.s, runStyleOf(cell)) : '';
 }
 
 export function getQKBorder(width: string, type: string, color: string): BorderSide {

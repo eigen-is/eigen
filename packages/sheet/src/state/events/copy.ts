@@ -2,41 +2,38 @@
 // merged cell, several ranges that don't line up or whose conditional formats would not survive the paste, and a cut
 // over a row a filter hides. It hands the rest to copy, and ends a format painter that was on.
 
+import type { Rect } from '@workspace/lib/sheets/ops';
+import { within } from '@workspace/lib/sheets/rect';
 import type { SingleRange } from '../../engine/types';
-import { cancelPaintModel, checkCF, getComputeMap } from '..';
 import type { Context } from '../context';
 import { movedLines } from '../modules/carry';
 import { copy } from '../modules/clipboard';
+import { conditionalStyles } from '../modules/condition-format';
 import { selectIsOverlap } from '../modules/selection';
-import { hasPartMC } from '../modules/validation';
+import { cancelPaintModel } from '../modules/toolbar';
 
 export function handleCopy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
     cancelPaintModel(ctx);
 
     const ranges = ctx.selections ?? [];
-    if (ranges.length === 0) return;
-    if (ranges.some(({ row, column }) => hasPartMC(ctx, row[0], row[1], column[0], column[1]))) return;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (ranges.length === 0 || !sheet) return;
+    const rects = ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
+    if (rects.some((rect) => sheet.mergesIn(rect).some((merge) => !within(merge, rect)))) return;
     if (ranges.length > 1 && (holdsConditionalFormat(ctx, ranges) || !linedUp(ranges) || selectIsOverlap(ctx))) return;
     if (cut && ranges.some((range) => !movedLines(ctx, ctx.currentSheetId, range))) return;
 
     copy(ctx, { cut });
 }
 
+// A read-only grid moves nothing, so its cut is a copy: the clipboard gets the cells and no box promises a move.
 export function handleCut(ctx: Context) {
-    handleCopy(ctx, { cut: true });
+    handleCopy(ctx, { cut: ctx.allowEdit });
 }
 
 function holdsConditionalFormat(ctx: Context, ranges: readonly SingleRange[]): boolean {
-    if (!ctx.book.sheet(ctx.currentSheetId)?.records('conditionalFormat').size) return false;
-    const computed = getComputeMap(ctx);
-    return ranges.some(({ row, column }) => {
-        for (let r = row[0]; r <= row[1]; r += 1) {
-            for (let c = column[0]; c <= column[1]; c += 1) {
-                if (checkCF(r, c, computed) != null) return true;
-            }
-        }
-        return false;
-    });
+    const rects = ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
+    return Object.keys(conditionalStyles(ctx, rects)).length > 0;
 }
 
 // Several ranges paste as one block only when they all span the same rows or the same columns.

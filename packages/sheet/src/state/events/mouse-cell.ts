@@ -6,7 +6,6 @@
 
 import { isNil, last } from 'es-toolkit/compat';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import {
     caretTakesRange,
     cellFocus,
@@ -69,8 +68,6 @@ export function handleCellAreaMouseDown(
     fxInput?: HTMLDivElement | null,
 ) {
     ctx.filterContextMenu = undefined;
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
     if (swallowMenuPress(ctx, globalCache, e)) return;
 
     deselectFloatingObject(ctx);
@@ -106,7 +103,7 @@ export function handleCellAreaMouseDown(
 
     let row_index_ed = row_index;
     let col_index_ed = col_index;
-    const margeset = mergeBorder(ctx, flowdata, row_index, col_index);
+    const margeset = mergeBorder(ctx, row_index, col_index);
     if (margeset) {
         [row_pre, row, row_index, row_index_ed] = margeset.row;
         [col_pre, col, col_index, col_index_ed] = margeset.column;
@@ -425,9 +422,6 @@ export function handleCellAreaMouseDown(
 }
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
-
     if (
         (ctx.editingCellPosition.length > 0 && ctx.formulaCache.rangestart) ||
         ctx.formulaCache.rangedrag_column_start ||
@@ -436,7 +430,6 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     ) {
         return;
     }
-    if (ctx.allowEdit === false) return;
 
     const { x, y } = sheetPoint(ctx, e, cellArea);
 
@@ -449,7 +442,7 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     // A tick-box cell changes only through a click on its box, so a double click opens no cell editor.
     if (getCellDataValidation(ctx, row_index, col_index)?.type === 'checkbox') return;
 
-    const margeset = mergeBorder(ctx, flowdata, row_index, col_index);
+    const margeset = mergeBorder(ctx, row_index, col_index);
     if (margeset) {
         [, , row_index] = margeset.row;
         [, , col_index] = margeset.column;

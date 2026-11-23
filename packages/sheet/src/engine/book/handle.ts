@@ -1,10 +1,11 @@
 // The one way to read a workbook: what a cell holds and shows, the look it wears, its lines, merges and records,
-// sheet by sheet in tab order. A reader takes a book from `bookOf` and reads through it, never through the workbook's
+// sheet by sheet in tab order. A reader takes a book from `cellsOf` and reads through it, never through the workbook's
 // parts. A read hands out what the parts hold, such as the interned look or a stored record, and builds only what it
 // returns, so a screen of reads stays cheap.
 
 import type { Literal } from '@workspace/formula';
 import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
+import { parseStored, printA1, sheetFinder, storedText } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type {
     CellAttrs,
@@ -81,6 +82,24 @@ export class Sheet {
 
     public hasFormula(row: number, column: number): boolean {
         return this.book.engine.formulaOf(this.id, row, column) !== null;
+    }
+
+    // The cell's formula as a person types it there, with its =, or null. Text that never parsed is as it was typed.
+    public formula(row: number, column: number): string | null {
+        const stored = this.book.engine.formulaOf(this.id, row, column);
+        if (stored === null) return null;
+        const tree = parseStored(stored);
+        if ('reason' in tree) return stored.slice(1);
+        return printA1(tree, row, column, (id) =>
+            this.book.sheets.has(id) ? this.book.records.fields(id).name : undefined,
+        );
+    }
+
+    // A formula as a person types it at a cell of this sheet, compiled once. An ask is its value as if it sat in the
+    // asked cell, its relative references reading from there, against the values the cells hold now.
+    public ask(typed: string, row: number, column: number): (row: number, column: number) => Literal | null {
+        const named = [...this.book.sheets.keys()].map((id) => ({ id, name: this.book.records.fields(id).name }));
+        return this.book.engine.compile(this.id, storedText(typed, row, column, sheetFinder(named)));
     }
 
     // An empty cell shows nothing whatever its format, so a screen of them formats nothing.

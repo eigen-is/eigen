@@ -17,9 +17,11 @@ installHappyDom();
 type Props = Record<string, unknown>;
 type GridProps = {
     ref: { current: unknown };
+    allowEdit: boolean;
     toolbarRightItems: ReactNode;
     onChange: (book: Book, shown: string) => void;
     hooks: {
+        onActiveObjectChange: (item: unknown) => void;
         onCommentHover: (target: CommentHoverTarget | null) => void;
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
     };
@@ -29,6 +31,11 @@ type PanelProps = { onOpenCard: (cardId: string) => void; onOpenChat: (chatName:
 
 const seen: {
     grid?: GridProps;
+    dropArmed?: boolean;
+    sweepReady?: boolean;
+    canReplace?: boolean;
+    dialogs?: Props;
+    objectPanel?: Props;
     hoverCard?: HoverCardProps;
     panel?: PanelProps;
     toggleComments?: () => void;
@@ -58,15 +65,13 @@ const lifecycle = {
     },
 };
 const sheet = {
-    initialData: [{ id: 's1', name: 'One', order: 0 }],
-    loadFailed: false,
+    stored: { snapshot: undefined, batches: [] },
     synced: true,
     offline: false,
     loaded: true,
     storageUnavailable: false,
     storageGone: false,
     unsyncedEdits: false,
-    handleOp: () => {},
     docRef: { current: null },
     provider: null,
 };
@@ -84,6 +89,7 @@ const realDropOverlay = { ...(await import('@workspace/ui/components/file-drop-o
 const realUiComments = { ...(await import('@workspace/ui/components/comments')) };
 const realSearch = { ...(await import('@workspace/ui/components/search/doc-search-provider')) };
 const realCards = { ...(await import('@workspace/ui/components/cards')) };
+const realDropTarget = { ...(await import('@workspace/ui/hooks/use-file-drop-target')) };
 
 const Children = ({ children }: { children?: ReactNode }) => children;
 const Nothing = () => null;
@@ -98,7 +104,9 @@ mock.module('@workspace/lib/drive', () => ({
     useCopyToMediaFolder: () => ({ mutateAsync: () => {} }),
     useUploadFile: () => ({ mutateAsync: () => {} }),
     useMediaResolver: () => ({ resolveMediaUrlByPath: () => '', startUpload: () => {} }),
-    useZombieMediaSweep: () => {},
+    useZombieMediaSweep: ({ ready }: { ready: boolean }) => {
+        seen.sweepReady = ready;
+    },
 }));
 mock.module('@workspace/sheet', () => ({
     ...realSheet,
@@ -128,7 +136,10 @@ mock.module('@workspace/ui/components/comments', () => ({
         seen.hoverCard = props;
         return null;
     },
-    CommentLifecycleDialogs: Nothing,
+    CommentLifecycleDialogs: (props: Props) => {
+        seen.dialogs = props;
+        return null;
+    },
     PanelColumn: (props: PanelProps) => {
         seen.panel = props;
         return null;
@@ -139,10 +150,26 @@ mock.module('@workspace/ui/components/search/doc-search-provider', () => ({
     DocSearchProvider: Children,
 }));
 mock.module('@workspace/ui/components/cards', () => ({ ...realCards, CardFormDialog: Nothing }));
+mock.module('@workspace/ui/hooks/use-file-drop-target', () => ({
+    ...realDropTarget,
+    useFileDropTarget: (_onFiles: unknown, armed: boolean) => {
+        seen.dropArmed = armed;
+        return { targetProps: {}, isDragging: false };
+    },
+}));
+mock.module('../../../components/sheets/floating-object-panel', () => ({
+    FloatingObjectPanel: (props: Props) => {
+        seen.objectPanel = props;
+        return null;
+    },
+}));
 mock.module('../../../components/sheets/hooks/use-sheet', () => ({ useSheet: () => sheet }));
 mock.module('../../../components/sheets/hooks/use-presence', () => ({ usePresence: () => () => {} }));
 mock.module('../../../components/sheets/hooks/use-search-controller', () => ({
-    useSheetSearchController: () => null,
+    useSheetSearchController: (_workbook: unknown, _book: unknown, canReplace: boolean) => {
+        seen.canReplace = canReplace;
+        return null;
+    },
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -155,6 +182,7 @@ afterAll(() => {
     mock.module('@workspace/ui/components/comments', () => realUiComments);
     mock.module('@workspace/ui/components/search/doc-search-provider', () => realSearch);
     mock.module('@workspace/ui/components/cards', () => realCards);
+    mock.module('@workspace/ui/hooks/use-file-drop-target', () => realDropTarget);
 });
 
 const { act, createElement } = await import('react');
@@ -192,13 +220,13 @@ beforeEach(() => {
     hover.report.mockClear();
 });
 
-async function renderEditor() {
+async function renderEditor(mediaFolderId: string | null = null) {
     ({ unmount } = await renderInDocument(
         createElement(SheetEditor, {
             ownerId: 'owner-1',
             path,
             canWrite: true,
-            mediaFolderId: null,
+            mediaFolderId,
             chatFolderId: 'chat-1',
             onAccessDialogOpen: () => {},
         }),
@@ -271,4 +299,25 @@ test("the grid's comment lookup reads the open tab's cell in the book", async ()
     await act(async () => grid.onChange(book, 's2'));
     expect(seen.grid?.hooks.getCommentInfo(1, 1)?.card).toBe(cards.c1);
     expect(seen.grid?.hooks.getCommentInfo(0, 0)).toBeNull();
+});
+
+// Until the edit door lands every grid is read-only, so a writer's drop, paste or delete would upload a file or strip a
+// card that never reaches the sheet. None of those hooks is handed over, and the panels show their read-only face.
+test("a writer's grid opens read-only, and nothing that uploads or writes is armed", async () => {
+    const { grid } = await renderEditor('media-1');
+    expect(grid.allowEdit).toBe(false);
+    for (const hook of ['onInsertImage', 'onPasteEigenImage', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
+        expect(grid.hooks).not.toHaveProperty(hook);
+    }
+    expect(grid.hooks).not.toHaveProperty('onDeleteComment');
+    expect(seen.dropArmed).toBe(false);
+    expect(seen.sweepReady).toBe(false);
+    expect(seen.canReplace).toBe(false);
+    expect(seen.dialogs?.canWrite).toBe(false);
+    // The pane is open, and the properties panel shows only once it closes.
+    await act(async () => {
+        seen.toggleComments?.();
+        grid.hooks.onActiveObjectChange({ kind: 'image', id: 'i1', object: {} });
+    });
+    expect(seen.objectPanel?.canWrite).toBe(false);
 });

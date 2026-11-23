@@ -20,7 +20,7 @@ import type { Context } from '../context';
 import { styleObjectToCss } from '../utils';
 import { carriedLines } from './carry';
 import { getStyleByCell, scalarText } from './cell';
-import { getComputeMap } from './condition-format';
+import { conditionalStyles } from './condition-format';
 import { hexColor } from './inline-string';
 
 // Marks clipboard HTML as copied from a sheet.
@@ -67,7 +67,7 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         rect[1] = Math.min(rect[1], range.column[0]);
         rect[3] = Math.max(rect[3], range.column[1]);
     }
-    const cfCompute = getComputeMap(ctx);
+    const cfCompute = conditionalStyles(ctx, [rect]);
 
     let colgroup = '';
     let body = '';

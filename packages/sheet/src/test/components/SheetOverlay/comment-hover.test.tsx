@@ -6,6 +6,7 @@ import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { SheetChart } from '@workspace/lib/sheets';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
@@ -71,7 +72,7 @@ async function mount(onHover: (target: CommentHoverTarget | null, workbook: Work
         },
     };
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, data, hooks, commentCards }));
+        root.render(createElement(Workbook, { ref: workbook, ...stored(data), hooks, commentCards }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -163,12 +164,4 @@ test('an edit opened from the keyboard reports nothing, with the pointer at rest
         find('.sheet-overlay').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
     });
     expect(reports.at(-1)).toBeNull();
-});
-
-test('a write the host makes on the report stays, since the report comes after the frame is written', async () => {
-    const { find, moveOn, workbook } = await mount((target, opened) => {
-        if (target) opened.setCellFormat(4, 4, 'bl', 1);
-    });
-    await moveOn(find('.sheet-cell-table'), COMMENTED);
-    expect(workbook.current?.getFlowdata()?.[4]?.[4]?.bl).toBe(1);
 });

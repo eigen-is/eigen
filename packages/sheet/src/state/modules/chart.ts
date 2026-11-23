@@ -13,6 +13,7 @@ import {
 import { buildChartClipboardItem } from '@workspace/lib/clipboard';
 import { nextFloatingIndex, sheetFloatingBox } from '@workspace/lib/sheets';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
+import { meets } from '@workspace/lib/sheets/rect';
 import type { CellRangeRef, ChartLook, ChartSpec, ChartSpecChange, ChartSpecPartKey } from '@workspace/lib/types/chart';
 import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
 import type { Box } from '@workspace/lib/vector';
@@ -23,6 +24,7 @@ import type { ChartRangeRefusal } from '../../engine/chart-range';
 import { chartRangeChange, currentRegion, setUpChartRange, suggestChartSpec } from '../../engine/chart-range';
 import type { Context } from '../context';
 import { clipToUsedExtent } from '../utils';
+import type { Changed } from '../view';
 import { editableCurrentSheet, selectFloatingObject } from './floating';
 import { selectedCellOrigin } from './image';
 
@@ -101,19 +103,35 @@ export function setChartDataRange(ctx: Context, id: string, ref: CellRangeRef) {
     if (typeof setup !== 'string') setChartSpec(ctx, id, chartRangeChange(setup.data));
 }
 
-// One drawing per chart record, with the book it was read from and what it read: a new book redraws it only when the
-// chart reads other cells from it, such as after an edit that feeds the chart.
-const drawings = new WeakMap<Readonly<ChartRecord>, { book: Book; reads: string; svg: string }>();
+// One drawing per chart record with the ranges it read, kept from version to version of the book: a chart keeps its
+// record while nobody changes it, and forgetChartDrawings drops a drawing when a version changed a cell it read.
+const drawings = new WeakMap<Readonly<ChartRecord>, { svg: string; reads: readonly CellRangeRef[] }>();
 
 export function sheetChartSvg(ctx: Context, id: string, chart: Readonly<ChartRecord>): string {
-    const { book } = ctx;
     const drawn = drawings.get(chart);
-    if (drawn?.book === book) return drawn.svg;
-    const read = readSheetChart(chart, book);
-    const reads = JSON.stringify([read.data, read.sourceFormat]);
-    const svg = drawn?.reads === reads ? drawn.svg : renderSheetChartSvg(id, chart, read);
-    drawings.set(chart, { book, reads, svg });
+    if (drawn) return drawn.svg;
+    const read = readSheetChart(chart, ctx.book);
+    const svg = renderSheetChartSvg(id, chart, read);
+    const data = read.spec?.data;
+    const refs = data?.source === 'range' ? [data.categories, ...data.series.flatMap((s) => [s.values, s.name])] : [];
+    const reads = refs.flatMap((ref) => (ref !== null && typeof ref === 'object' ? [ref] : []));
+    drawings.set(chart, { svg, reads });
     return svg;
+}
+
+export function forgetChartDrawings(book: Book, changed: Changed): void {
+    for (const sheet of book.sheets()) {
+        for (const chart of sheet.records('chart').values()) {
+            const reads = drawings.get(chart)?.reads;
+            if (!reads) continue;
+            const read = ([id, rect]: Changed[number]) =>
+                typeof rect !== 'string' &&
+                reads.some(
+                    (ref) => ref.sheetId === id && meets(rect, [ref.row[0], ref.column[0], ref.row[1], ref.column[1]]),
+                );
+            if (changed === 'all' || changed.some(read)) drawings.delete(chart);
+        }
+    }
 }
 
 // The chart as another app reads it, its ranges read into inline data and its look carried: what a copy writes and

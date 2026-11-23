@@ -44,6 +44,7 @@ function mergedGrid(firstRow = 2): Context {
         for (let c = 1; c < 3; c++) data[r][c] = { mc: { r: firstRow, c: 1 } };
     }
     data[firstRow][1] = { mc: { r: firstRow, c: 1, rs: 3, cs: 2 }, commentCardIds: ['c1'] };
+    ctx.sheets[0].config = { merge: { [`${firstRow}_1`]: { r: firstRow, c: 1, rs: 3, cs: 2 } } };
     return loaded(ctx);
 }
 

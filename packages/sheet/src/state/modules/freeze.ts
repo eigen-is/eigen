@@ -2,10 +2,8 @@
 // canvas, the overlays and the mouse handlers use, on the geometry of the same context, and the helpers here place the
 // overlay panes and the headers' freeze handles.
 
-import { freezesColumns, freezesRows } from '@workspace/lib/sheets';
 import type { Context } from '../context';
 import type { Freeze } from '../types';
-import { getSheetIndex } from '../utils';
 import { colLocationByIndex, rowLocationByIndex } from './location';
 
 export function freezeOf(ctx: Context): Freeze | undefined {
@@ -189,17 +187,15 @@ function farEnd([first, last]: readonly number[], focus: number | undefined) {
     return focus === last ? first : undefined;
 }
 
-// The handles read the old frozen pane, as dropFreeze places one right after it writes the pane, in the same recipe.
+// Where the handle that sets the frozen rows sits: under the last frozen row, or at the top with none frozen.
 export function getFrozenHandleTop(ctx: Context) {
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    const frozen = idx == null ? undefined : ctx.sheets[idx].frozen;
-    if (!freezesRows(frozen)) return ctx.scrollTop;
-    return rowLocationByIndex(frozen?.range?.row_focus ?? 0, ctx.visibledatarow)[1] + ctx.scrollTop;
+    const { frozenRows } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
+    if (!frozenRows) return ctx.scrollTop;
+    return rowLocationByIndex(frozenRows - 1, ctx.visibledatarow)[1] + ctx.scrollTop;
 }
 
 export function getFrozenHandleLeft(ctx: Context) {
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    const frozen = idx == null ? undefined : ctx.sheets[idx].frozen;
-    if (!freezesColumns(frozen)) return ctx.scrollLeft;
-    return colLocationByIndex(frozen?.range?.column_focus ?? 0, ctx.visibledatacolumn)[1] - 2 + ctx.scrollLeft;
+    const { frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
+    if (!frozenColumns) return ctx.scrollLeft;
+    return colLocationByIndex(frozenColumns - 1, ctx.visibledatacolumn)[1] - 2 + ctx.scrollLeft;
 }

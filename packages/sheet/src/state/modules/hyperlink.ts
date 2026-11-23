@@ -11,23 +11,21 @@ import { cellValue, dropRuns } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
+import { changeSheet } from '../view';
 import { mergeBorder, scalarText } from './cell';
 import { getcellrange } from './formula-exec';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
 import { recomputeCells } from './refresh';
 import { normalizeSelection } from './selection';
-import { changeSheet } from './sheet';
 
 // The cell under the pointer, or none in the blank margin a scroll to the end shows past the last row or column.
 export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement) {
-    const flowdata = getFlowdata(ctx);
-    if (flowdata == null) return undefined;
     const { x, y } = sheetPoint(ctx, e, cellArea);
     if (x > (ctx.visibledatacolumn.at(-1) ?? 0) || y > (ctx.visibledatarow.at(-1) ?? 0)) return undefined;
     let r = rowLocation(y, ctx.visibledatarow)[2];
     let c = colLocation(x, ctx.visibledatacolumn)[2];
 
-    const merged = mergeBorder(ctx, flowdata, r, c);
+    const merged = mergeBorder(ctx, r, c);
     if (merged) {
         [, , r] = merged.row;
         [, , c] = merged.column;
@@ -81,9 +79,8 @@ export function removeHyperlink(ctx: Context, r: number, c: number) {
 }
 
 export function showLinkCard(ctx: Context, r: number, c: number, isEditing = false, isMouseDown = false) {
-    const d = getFlowdata(ctx);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (d == null || sheet == null || `${r}_${c}` === ctx.linkCard?.rc) return;
+    if (sheet == null || `${r}_${c}` === ctx.linkCard?.rc) return;
     const link = sheet.content(r, c)?.link;
     if (
         !isEditing &&
@@ -106,7 +103,7 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
             originText: scalarText(sheet, r, c),
             originType: link?.type ?? 'webpage',
             originAddress: link?.address ?? '',
-            position: cellRectAt(ctx, d, r, c),
+            position: cellRectAt(ctx, r, c),
             isEditing,
         };
     }

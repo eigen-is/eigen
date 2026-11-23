@@ -15,7 +15,7 @@ const { handleCopy } = await import('../../../state/events/copy');
 const { commentHoverAt } = await import('../../../state/modules/comment-hover');
 const { consumePendingCopy } = await import('../../../state/modules/clipboard');
 const { workbookOf } = await import('../../book');
-const { bookContext } = await import('../factories/book-context');
+const { bookContext, oldBookContext } = await import('../factories/book-context');
 type Context = import('../../../state/context').Context;
 
 stubMeasuringCanvas(new Window());
@@ -33,18 +33,18 @@ function ctrlArrow(ctx: Context, key: string) {
 
 describe('the handlers read the book', () => {
     test('Ctrl+arrow stops at the edge of a run of values, and at the grid end past the last one', () => {
-        const ctx = bookContext(workbookOf({ cells: { A3: 1, A4: 2, A5: 3, A9: 'x', C1: true } }), { rows: 12 });
+        const ctx = bookContext(workbookOf({ cells: { A3: 1, A4: 2, A5: 3, A9: 'x', C1: true } }));
         ctx.selections = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
         expect(ctrlArrow(ctx, 'ArrowDown')).toEqual([2, 0]);
         expect(ctrlArrow(ctx, 'ArrowDown')).toEqual([4, 0]);
         expect(ctrlArrow(ctx, 'ArrowDown')).toEqual([8, 0]);
-        expect(ctrlArrow(ctx, 'ArrowDown')).toEqual([11, 0]);
+        expect(ctrlArrow(ctx, 'ArrowDown')).toEqual([99, 0]);
         ctx.selections = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
         expect(ctrlArrow(ctx, 'ArrowRight')).toEqual([0, 2]);
     });
 
     test('a column fits its widest shown text, a merge across columns left out', () => {
-        const ctx = bookContext(
+        const ctx = oldBookContext(
             workbookOf({
                 cells: { B1: 'short', B2: 0.5, B3: 'a much longer text', B5: 'x' },
                 looks: [['B2', { fa: '0.00%' }]],
@@ -58,9 +58,6 @@ describe('the handlers read the book', () => {
     test("the comment under the pointer is the book's, on a merge's first cell anywhere in the merge", () => {
         const ctx = bookContext(workbookOf({ merges: ['B2:C3'], records: { comment: { c1: { row: 1, column: 1 } } } }));
         ctx.commentCards = { c1: { id: 'c1', title: 'One', description: '' } };
-        const data = ctx.sheets[0].data ?? [];
-        for (let r = 1; r <= 2; r += 1) for (let c = 1; c <= 2; c += 1) data[r][c] = { mc: { r: 1, c: 1 } };
-        data[1][1] = { mc: { r: 1, c: 1, rs: 2, cs: 2 } };
         const area = document.createElement('div');
         area.getBoundingClientRect = () => new DOMRect(0, 0, 700, 500);
         const table = document.createElement('div');

@@ -4,7 +4,6 @@
 // position into a row or a column, and cellRectAt gives a cell's rectangle, a merge's included.
 
 import { sortedIndex } from 'es-toolkit/compat';
-import type { CellMatrix } from '../../engine/types';
 import type { Context } from '../context';
 import type { CellRect } from '../types';
 import { mergeBorder } from './cell';
@@ -67,14 +66,14 @@ export function colLocation(x: number, visibleCol: number[]) {
     return colLocationByIndex(index >= visibleCol.length && x > 0 ? visibleCol.length - 1 : index, visibleCol);
 }
 
-export function cellRectAt(ctx: Context, d: CellMatrix, r: number, c: number): CellRect {
+export function cellRectAt(ctx: Context, r: number, c: number): CellRect {
     const rect = {
         top: r === 0 ? 0 : ctx.visibledatarow[r - 1],
         bottom: ctx.visibledatarow[r],
         left: c === 0 ? 0 : ctx.visibledatacolumn[c - 1],
         right: ctx.visibledatacolumn[c],
     };
-    const merge = mergeBorder(ctx, d, r, c);
+    const merge = mergeBorder(ctx, r, c);
     if (merge) {
         [rect.top, rect.bottom] = merge.row;
         [rect.left, rect.right] = merge.column;

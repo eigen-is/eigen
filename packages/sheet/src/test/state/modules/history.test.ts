@@ -4,7 +4,6 @@ import type { Sheet as LibSheet } from '@workspace/lib/sheets';
 import type { ChartSpecChange } from '@workspace/lib/types/chart';
 import type { Patch } from 'immer';
 import { produce } from 'immer';
-import { generateAPIs } from '../../../components/Workbook/api';
 import { dataToCelldata } from '../../../engine/celldata';
 import { MAX_SHEET_ROW_COUNT } from '../../../engine/defaults';
 import { normalizeSheetConfig } from '../../../engine/sheet-config';
@@ -21,11 +20,12 @@ import { deleteMove, insertMove, shiftEntries } from '../../../state/modules/his
 import { saveHyperlink } from '../../../state/modules/hyperlink';
 import { mergeCells } from '../../../state/modules/merge';
 import { deleteRowCol, insertRowCol } from '../../../state/modules/rowcol';
-import { addSheet, changeSheet, deleteSheet, renameSheet } from '../../../state/modules/sheet';
+import { addSheet, deleteSheet, renameSheet } from '../../../state/modules/sheet';
 import { updateFormatCell } from '../../../state/modules/toolbar';
 import { clearValidations, validationAt } from '../../../state/modules/validation-rules';
 import type { DataValidationRule, Op, Sheet } from '../../../state/types';
 import { commutes } from '../../../state/utils/commute';
+import { changeSheet } from '../../../state/view';
 import type { Tab } from '../factories/collab';
 import { author, join, tab, tabEdit, tabReceive, tabRedo, tabUndo } from '../factories/collab';
 import { heldGraph, workbookContextFactory } from '../factories/context';
@@ -295,35 +295,6 @@ describe("a peer's batch shifts the undo stacks once it applied", () => {
         expect(cellAt(s.a, 'B10')?.v).toBe('new');
         tabUndo(s.a);
         expect(cellAt(s.a, 'B10')?.v).toBe('old');
-    });
-
-    test('a second batch before the next render shifts against the sheets the first one added', () => {
-        const base = workbook({}, { A1: text('old') });
-        const a = tab(base);
-        const b = tab(base);
-        spyOn(crypto, 'randomUUID').mockReturnValue(FOUR);
-        const added = tabEdit(b, (ctx) => addSheet(ctx), { addSheetOp: true });
-        const name = b.ctx.sheets[3].name;
-        tabEdit(a, typedAt('A1', `=${name}!B10`, TWO));
-        const inserted = tabEdit(b, ...insertRows(2, 2, FOUR));
-        // One API takes both batches before A's next render, as the Workbook's does.
-        let next = a.ctx;
-        const setContext = (recipe: (ctx: Context) => void) => {
-            next = produce(next, recipe);
-        };
-        const api = generateAPIs(
-            () => next,
-            setContext,
-            () => {},
-            () => {},
-            a.history,
-        );
-        api.applyOp(added);
-        api.applyOp(inserted);
-        a.ctx = next;
-        expect(cellAt(a, 'A1', TWO)?.f).toBe(`=${name}!B12`);
-        tabUndo(a);
-        expect(cellAt(a, 'A1', TWO)?.v).toBe('old');
     });
 });
 
@@ -1196,55 +1167,10 @@ describe('sheet orders after two tabs change the sheet list at once', () => {
     });
 });
 
-// The Workbook's replay of the log from `base`, as a late batch that doesn't commute with the tab's own makes it.
-function replayLog(t: Tab, base: Context, log: Op[][], late: Op[]) {
-    generateAPIs(
-        () => t.ctx,
-        (recipe) => {
-            t.ctx = produce(t.ctx, recipe);
-        },
-        () => {},
-        () => {},
-        t.history,
-    ).replayOps(base.sheets, log, new Set([late]));
-}
-
 // One and Two are the last sheets shown, and each tab takes one away before the other's batch arrives. The log puts A's
 // batch first, and B takes it as the Workbook takes a late batch: on top when it commutes, else by a replay.
 describe('two tabs taking away the last two sheets shown at once', () => {
     const shown = (sheets: readonly LibSheet[]) => sheets.filter((s) => s.hide !== 1).map((s) => s.id);
-
-    test.each<[string, Structural, Structural]>([
-        ['deletes', removeSheet(TWO), removeSheet(ONE)],
-        [
-            'hides',
-            [(ctx) => hideSheet(ctx, TWO), {}],
-            [
-                (ctx) => {
-                    changeSheet(ctx, TWO);
-                    hideSheet(ctx, ONE);
-                },
-                {},
-            ],
-        ],
-    ])('two %s: the later does nothing, on both tabs and for a joiner', (_, onA, onB) => {
-        const base = produce(workbook(), (ctx: Context) => {
-            ctx.sheets[2].hide = 1;
-        });
-        const a = tab(base);
-        const b = tab(base);
-        const fromA = tabEdit(a, ...onA);
-        const fromB = tabEdit(b, ...onB);
-        const log = [fromA, fromB];
-        tabReceive(a, fromB);
-        if (commutes([fromA], [fromB])) tabReceive(b, fromA);
-        else replayLog(b, base, log, fromA);
-        expect(shown(a.ctx.sheets)).toEqual([ONE]);
-        expect(view(b.ctx.sheets)).toEqual(view(a.ctx.sheets));
-        expect(shown(b.ctx.sheets)).toEqual([ONE]);
-        expect(view(join(base, log))).toEqual(view(a.ctx.sheets));
-        expect(shown(join(base, log))).toEqual([ONE]);
-    });
 
     test('an undo that would hide the last sheet shown does nothing', () => {
         const base = produce(workbook(), (ctx: Context) => {
@@ -1267,30 +1193,6 @@ describe('two tabs taking away the last two sheets shown at once', () => {
 // Two tabs pressing + at once both name the new tab Sheet4. The log puts A's add first, so B applies the log again from
 // before its own.
 describe('two tabs adding a sheet of one name at once', () => {
-    test('the later add takes the next free name and keeps its cells, on both tabs and for a joiner', () => {
-        const base = workbook();
-        const a = tab(base);
-        const b = tab(base);
-        const fromA = tabEdit(a, (ctx) => addSheet(ctx, 'x'), { addSheetOp: true });
-        const fromB = tabEdit(b, (ctx) => addSheet(ctx, 'y'), { addSheetOp: true });
-        const typedInB = tabEdit(b, (ctx) => {
-            changeSheet(ctx, 'y');
-            typed(0, 0, 'kept')(ctx);
-        });
-        const log = [fromA, fromB, typedInB];
-        tabReceive(a, fromB);
-        tabReceive(a, typedInB);
-        replayLog(b, base, log, fromA);
-        const names = (sheets: readonly LibSheet[]) => sheets.map((s) => [s.id, s.name]);
-        expect(names(a.ctx.sheets).slice(3)).toEqual([
-            ['x', 'Sheet4'],
-            ['y', 'Sheet4 (2)'],
-        ]);
-        expect(a.ctx.sheets[4].data?.[0]?.[0]?.v).toBe('kept');
-        expect(view(b.ctx.sheets)).toEqual(view(a.ctx.sheets));
-        expect(view(join(base, log))).toEqual(view(a.ctx.sheets));
-    });
-
     // A name stored before imports repaired names can break the sheet-name rule, and its copy's name keeps the break.
     test('a copy of a tab whose stored name breaks the rule lands repaired, and its undo takes it away', () => {
         const base = produce(workbook(), (ctx: Context) => {

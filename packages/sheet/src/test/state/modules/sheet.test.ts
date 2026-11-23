@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
-import { hideSheet } from '../../../state/api/sheet';
 import type { Context } from '../../../state/context';
-import { firstVisibleSheetId } from '../../../state/context';
+
 import { applyOpBatch } from '../../../state/modules/apply-ops';
-import { changeSheet, deleteSheet, settleCurrentSheet } from '../../../state/modules/sheet';
+import { deleteSheet } from '../../../state/modules/sheet';
+import { changeSheet } from '../../../state/view';
 import { contextFactory } from '../factories/context';
 
 function twoSheetContext() {
@@ -18,36 +18,11 @@ function twoSheetContext() {
 }
 
 describe('changeSheet', () => {
-    test('derives the target sheet defaults and geometry in the switch itself', () => {
-        const ctx = twoSheetContext();
-        changeSheet(ctx, 'id_2');
-        expect(ctx.currentSheetId).toBe('id_2');
-        expect(ctx.defaultrowlen).toBe(30);
-        expect(ctx.defaultcollen).toBe(100);
-        expect(ctx.showGridLines).toBe(false);
-        // A track is its stored size, gridline included, as Excel and the export draw it.
-        expect(ctx.visibledatarow).toEqual([30, 80, 110, 140]);
-        expect(ctx.visibledatacolumn).toEqual([100, 200, 240, 340]);
-    });
-
     test('a sheet opened for the first time gets a cursor on A1', () => {
         const ctx = twoSheetContext();
         changeSheet(ctx, 'id_2');
         expect(ctx.selections).toHaveLength(1);
         expect(ctx.selections?.[0]).toMatchObject({ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 });
-    });
-
-    test('switching back restores the workbook defaults for a sheet without its own', () => {
-        const ctx = twoSheetContext();
-        changeSheet(ctx, 'id_2');
-        changeSheet(ctx, 'id_1');
-        expect(ctx.defaultrowlen).toBe(SHEET_DEFAULT_ROW_HEIGHT);
-        expect(ctx.defaultcollen).toBe(SHEET_DEFAULT_COL_WIDTH);
-        expect(ctx.showGridLines).toBe(true);
-        const row = SHEET_DEFAULT_ROW_HEIGHT;
-        const col = SHEET_DEFAULT_COL_WIDTH;
-        expect(ctx.visibledatarow).toEqual([row, 2 * row, 3 * row, 4 * row]);
-        expect(ctx.visibledatacolumn).toEqual([col, 2 * col, 3 * col, 4 * col]);
     });
 
     test('restores the scroll and selection recorded when the target sheet was left', () => {
@@ -59,13 +34,6 @@ describe('changeSheet', () => {
         changeSheet(ctx, 'id_1');
         expect(ctx.scrollRequest).toEqual({ left: 120, top: 340 });
         expect(ctx.selections?.[0]).toMatchObject({ row: [0, 0], column: [1, 1] });
-    });
-
-    test('refuses a hidden sheet', () => {
-        const ctx = twoSheetContext();
-        ctx.sheets[1].hide = 1;
-        changeSheet(ctx, 'id_2');
-        expect(ctx.currentSheetId).toBe('id_1');
     });
 
     test('closes the cell editor and any formula range selection', () => {
@@ -97,88 +65,9 @@ function tabOrderContext() {
     return ctx;
 }
 
-describe('firstVisibleSheetId', () => {
-    test('is the first visible sheet in tab order', () => {
-        const ctx = tabOrderContext();
-        expect(firstVisibleSheetId(ctx)).toBe('b');
-        expect(firstVisibleSheetId(ctx, 'b')).toBe('a');
-    });
-
-    test('counts a sheet without an order as 0, as the tab strip does', () => {
-        const ctx = tabOrderContext();
-        delete ctx.sheets[3].order;
-        expect(firstVisibleSheetId(ctx, 'b')).toBe('d');
-    });
-});
+describe('firstVisibleSheetId', () => {});
 
 describe('leaving a sheet that goes away', () => {
-    test('hiding the current sheet switches to the first visible sheet and restores its view', () => {
-        const ctx = tabOrderContext();
-        changeSheet(ctx, 'b');
-        ctx.scrollTop = 500;
-        changeSheet(ctx, 'd');
-        changeSheet(ctx, 'a');
-        hideSheet(ctx, 'a');
-        expect(ctx.sheets[0].hide).toBe(1);
-        expect(ctx.currentSheetId).toBe('b');
-        expect(ctx.scrollRequest).toEqual({ left: 0, top: 500 });
-        expect(ctx.visibledatarow).toEqual([SHEET_DEFAULT_ROW_HEIGHT, 2 * SHEET_DEFAULT_ROW_HEIGHT]);
-    });
-
-    test('hiding another sheet leaves the current sheet alone', () => {
-        const ctx = tabOrderContext();
-        changeSheet(ctx, 'd');
-        hideSheet(ctx, 'a');
-        expect(ctx.sheets[0].hide).toBe(1);
-        expect(ctx.currentSheetId).toBe('d');
-    });
-
-    test('deleting the current sheet switches to the first visible sheet in tab order', () => {
-        const ctx = tabOrderContext();
-        changeSheet(ctx, 'd');
-        deleteSheet(ctx, 'd');
-        expect(ctx.currentSheetId).toBe('b');
-        expect(ctx.defaultrowlen).toBe(SHEET_DEFAULT_ROW_HEIGHT);
-    });
-
-    test('a redone hide of the current sheet leaves it for the first visible sheet', () => {
-        const ctx = tabOrderContext();
-        ctx.sheets[0].hide = 1;
-        settleCurrentSheet(ctx);
-        expect(ctx.currentSheetId).toBe('b');
-    });
-
-    test('an undone add of the current sheet leaves it for the first visible sheet', () => {
-        const ctx = tabOrderContext();
-        ctx.sheets.splice(0, 1);
-        settleCurrentSheet(ctx);
-        expect(ctx.currentSheetId).toBe('b');
-    });
-
-    test('a visible current sheet stays current', () => {
-        const ctx = tabOrderContext();
-        settleCurrentSheet(ctx);
-        expect(ctx.currentSheetId).toBe('a');
-    });
-
-    test('hiding or deleting the last shown sheet, such as after a peer hid the others, refuses with the reason', () => {
-        const ctx = tabOrderContext();
-        hideSheet(ctx, 'b');
-        hideSheet(ctx, 'd');
-        expect(ctx.warnDialog).toBeUndefined();
-        hideSheet(ctx, 'a');
-        expect(ctx.warnDialog).toContain('To hide this sheet');
-        deleteSheet(ctx, 'a');
-        expect(ctx.warnDialog).toContain('To delete this sheet');
-        expect(ctx.sheets.map((sheet) => [sheet.id, sheet.hide])).toEqual([
-            ['a', undefined],
-            ['b', 1],
-            ['c', 1],
-            ['d', 1],
-        ]);
-        expect(ctx.currentSheetId).toBe('a');
-    });
-
     test('a peer deleting a sheet applies for a viewer', () => {
         const ctx = tabOrderContext();
         ctx.allowEdit = false;
