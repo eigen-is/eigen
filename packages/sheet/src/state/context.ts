@@ -147,9 +147,6 @@ export type Context = {
 
     editingCellPosition: number[];
 
-    shiftKeyDown: boolean;
-    shiftAnchor: Selection | undefined;
-
     cellSelectMoving: boolean;
     cellSelectMoveIndex: number[];
 
@@ -214,9 +211,6 @@ export function defaultContext(refs: RefValues): Context {
         rowsFreezeDragging: false,
 
         editingCellPosition: [],
-
-        shiftKeyDown: false,
-        shiftAnchor: undefined,
 
         cellSelectMoving: false,
         cellSelectMoveIndex: [],

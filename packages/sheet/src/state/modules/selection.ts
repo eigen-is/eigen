@@ -522,6 +522,15 @@ export function moveHighlightCell(
     }
 }
 
+// Selects one cell, or the whole merge it lies in with the merge's first cell the focus, and scrolls it into view.
+export function focusCell(ctx: Context, r: number, c: number) {
+    const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(r, c) ?? [r, c, r, c];
+    ctx.selections = normalizeSelection(ctx, [
+        { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
+    ]);
+    scrollToHighlightCell(ctx, top, left);
+}
+
 // The selection arm and the formula arm look like clones but differ inside several merge branches and in how they
 // write back. Unifying them would change behavior.
 export function moveHighlightRange(
