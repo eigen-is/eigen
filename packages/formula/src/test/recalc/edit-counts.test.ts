@@ -113,6 +113,7 @@ describe('lines up to the end of the grid are edited, or push a cell off it; lin
         engine.recalc(NO_CAP);
         direct.recalc(NO_CAP);
         expect(read(engine)).toEqual(read(direct));
+        expect(engine.slots()).toBe(direct.slots());
         expect(read(engine)).not.toEqual(read(twin));
         // What the edit left takes writes and edits as any workbook does.
         for (const each of [engine, direct]) {
