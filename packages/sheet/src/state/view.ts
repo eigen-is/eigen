@@ -16,9 +16,8 @@ import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
 import { normalizeSelection } from './modules/selection';
 
-// The cells a version changed, as rectangles by sheet id: their content, their look or their value. A version that
-// may have moved cells, as a line insert, a sort, a filter or a change of the sheet list does, says 'all': what a
-// reader keeps by row and column, such as a formula rule's answers, is then another cell's.
+// The cells a version changed, as rectangles by sheet id: their content, their look or their value. A writer whose
+// version moves cells (lines, a sheet-list change, a sort, a cut-paste move) passes 'all'; a filter does not.
 export type Changed = 'all' | readonly (readonly [sheet: string, rect: Rect])[];
 
 export function settleView(ctx: Context, changed: Changed): void {
