@@ -5,6 +5,7 @@
 // starts. The high bits of `kind` are the recalc's own flags, which move with the cell when rows do.
 
 import type { Edit } from '../edit/map';
+import { spanEnd } from '../edit/map';
 import { GRID_ROWS } from '../text/a1';
 import type { ColumnIndex } from './column-index';
 
@@ -141,25 +142,21 @@ export class Column {
         this.version += 1;
     }
 
-    // The rows after each span close up over it, in one pass per plane from the first span.
-    public deleteRows({ at, before }: Edit): void {
+    // The rows after each span close up over it, in one pass from the first span.
+    public deleteRows(edit: Edit): void {
+        const { at } = edit;
         if (at[0] >= this.length) return;
         if (at[0] < this.settledAbove) this.settledAbove = at[0];
-        let spans = 0;
-        for (; spans < at.length && at[spans] < this.length; spans += 1) {
-            this.tally(at[spans], Math.min(at[spans] + before[spans + 1] - before[spans], this.length), -1);
-        }
+        const planes = [this.kind, this.num, this.ref, this.shape];
         let length = at[0];
-        for (const plane of [this.kind, this.num, this.ref, this.shape]) {
-            length = at[0];
-            for (let span = 0; span < spans; span += 1) {
-                const from = Math.min(at[span] + before[span + 1] - before[span], this.length);
-                const to = span + 1 < spans ? at[span + 1] : this.length;
-                plane.copyWithin(length, from, to);
-                length += to - from;
-            }
-            plane.fill(0, length, this.length);
+        for (let span = 0; span < at.length && at[span] < this.length; span += 1) {
+            const from = Math.min(spanEnd(edit, span), this.length);
+            const to = span + 1 < at.length ? Math.min(at[span + 1], this.length) : this.length;
+            this.tally(at[span], from, -1);
+            for (const plane of planes) plane.copyWithin(length, from, to);
+            length += to - from;
         }
+        for (const plane of planes) plane.fill(0, length, this.length);
         this.length = length;
         this.trim();
         this.version += 1;

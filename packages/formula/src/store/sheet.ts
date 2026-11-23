@@ -5,7 +5,7 @@
 // the transform's work. The place is the workbook's to write, and the rows left out the host's to say: no edit moves one.
 
 import type { Edit } from '../edit/map';
-import { firstPushed } from '../edit/map';
+import { firstPushed, spanEnd } from '../edit/map';
 import type { Move } from '../edit/move';
 import type { SheetEdit } from '../edit/transform';
 import { Column } from './column';
@@ -126,10 +126,10 @@ export class Sheet {
     }
 
     public deleteColumns(edit: Edit): void {
-        const { at, before } = edit;
+        const { at } = edit;
         let kept = 0;
         for (let c = 0, span = 0; c < this.held.length; c += 1) {
-            while (span < at.length && c >= at[span] + before[span + 1] - before[span]) span += 1;
+            while (span < at.length && c >= spanEnd(edit, span)) span += 1;
             const column = this.held[c];
             if (span === at.length || c < at[span]) {
                 this.held[kept] = column;

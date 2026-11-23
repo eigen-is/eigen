@@ -47,10 +47,15 @@ export function spansUpTo({ at }: Edit, i: number): number {
     return low;
 }
 
-// The first line an insert pushes past the last line of the axis: from it on all are gone. No span before the last
-// one pushes a line off that the last one leaves, as every span lies on the axis.
+// The line after the last one a delete's span takes.
+export function spanEnd({ at, before }: Edit, span: number): number {
+    return at[span] + before[span + 1] - before[span];
+}
+
+// The first line an insert pushes past the last line of the axis: from it on all are gone. It is never before the
+// line the last span pushes on, as every span lies on the axis.
 export function firstPushed({ lines, at, before }: Edit): number {
-    return Math.max(at[at.length - 1], lines - before[at.length]);
+    return lines - before[at.length];
 }
 
 // GONE for a deleted line and for one an insert pushes past the last line.
@@ -59,7 +64,7 @@ export function mapIndex(edit: Edit, i: number): number {
     if (i < at[0]) return i;
     const spans = spansUpTo(edit, i);
     if (edit.insert) return i + before[spans] < edit.lines ? i + before[spans] : GONE;
-    return i < at[spans - 1] + before[spans] - before[spans - 1] ? GONE : i - before[spans];
+    return i < spanEnd(edit, spans - 1) ? GONE : i - before[spans];
 }
 
 // Writes where the lines `start` to `end` are after the edit into `into`, or returns false when none is left. An end
@@ -80,8 +85,8 @@ export function mapSpan(edit: Edit, start: number, end: number, into: Span): boo
         return true;
     }
     // A line inside a deleted span stands for the line after the span as a start, and the line before it as an end.
-    const startTaken = first > 0 && start < at[first - 1] + before[first] - before[first - 1];
-    const endTaken = end < at[last - 1] + before[last] - before[last - 1];
+    const startTaken = first > 0 && start < spanEnd(edit, first - 1);
+    const endTaken = end < spanEnd(edit, last - 1);
     const from = startTaken ? at[first - 1] - before[first - 1] : start - before[first];
     const to = endTaken ? at[last - 1] - before[last - 1] - 1 : end - before[last];
     if (from > to) return false;
@@ -93,19 +98,16 @@ export function mapSpan(edit: Edit, start: number, end: number, into: Span): boo
 // The first line at or after `i` that the edit keeps, which is past the last line when it keeps none.
 export function keptFrom(edit: Edit, i: number): number {
     if (edit.insert) return i < firstPushed(edit) ? i : edit.lines;
-    const { at, before } = edit;
     const spans = spansUpTo(edit, i);
-    if (spans === 0) return i;
-    return Math.max(i, at[spans - 1] + before[spans] - before[spans - 1]);
+    return spans === 0 ? i : Math.max(i, spanEnd(edit, spans - 1));
 }
 
 // The last line at or before `i` that the edit keeps, which is before the first line when it keeps none.
 export function keptTo(edit: Edit, i: number): number {
     if (edit.insert) return Math.min(i, firstPushed(edit) - 1);
-    const { at, before } = edit;
     const spans = spansUpTo(edit, i);
     if (spans === 0) return i;
-    return i < at[spans - 1] + before[spans] - before[spans - 1] ? at[spans - 1] - 1 : i;
+    return i < spanEnd(edit, spans - 1) ? edit.at[spans - 1] - 1 : i;
 }
 
 // The lines `start` to `end` where the edit leaves them, as spans that each hold lines side by side: a delete closes
