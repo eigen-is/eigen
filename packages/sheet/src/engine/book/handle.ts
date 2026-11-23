@@ -96,10 +96,12 @@ export class Sheet {
     }
 
     // A formula as a person types it at a cell of this sheet, compiled once. An ask is its value as if it sat in the
-    // asked cell, its relative references reading from there, against the values the cells hold now.
+    // asked cell, its relative references reading from there, against the values the cells hold now. A formula too
+    // long to store has no value anywhere.
     public ask(typed: string, row: number, column: number): (row: number, column: number) => Literal | null {
         const named = [...this.book.sheets.keys()].map((id) => ({ id, name: this.book.records.fields(id).name }));
-        return this.book.engine.compile(this.id, storedText(typed, row, column, sheetFinder(named)));
+        const stored = storedText(typed, row, column, sheetFinder(named));
+        return typeof stored === 'string' ? this.book.engine.compile(this.id, stored) : () => null;
     }
 
     // An empty cell shows nothing whatever its format, so a screen of them formats nothing.
