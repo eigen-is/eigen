@@ -189,22 +189,23 @@ const KNOWN = 2;
 const FRESH = 4;
 // The bytes all answers may hold, a block counted with what its array, stamp and key cost beside its cells (measured,
 // about 210 bytes). 200 rules over 20 columns hold 4.5 KB a row scrolled past, and a forged sheet of 1,024 rules over
-// the whole grid 18 MB a screen. Past the cap every answer goes and the next paint asks its own cells again.
+// the whole grid 18 MB a screen. Past the cap a paint keeps the blocks it reads and the others go.
 const ANSWERS_CAP_BYTES = 64 * 1024 * 1024;
 const BLOCK_OVERHEAD_BYTES = 210;
 let answerBytes = 0;
 
 // The time the formula rules get in one frame, which every paint of the frame shares.
 const ASK_BUDGET_MS = 8;
-// The clock is read after this many asks at most, so a cheap rule pays little for it.
-const CLOCK_STRIDE = 64;
+// The clock is read before every 8th ask of a rule, so a cheap rule pays little for it and a frame runs at most 8 asks
+// past its time.
+const CLOCK_STRIDE = 8;
 
 // One frame's asking of formula rules: `until` is when its time is up, 0 before its first ask, and `late` says a
 // painted cell is still to ask, so the view paints again next frame.
 export type RuleFrame = { until: number; late: boolean };
 
 // One block of a rule's answers, from its top-left cell, with the cells of it a paint reads.
-type Block = { bytes: Uint8Array; top: number; left: number; width: number; cells: Rect };
+type Block = { key: number; bytes: Uint8Array; top: number; left: number; width: number; cells: Rect };
 
 // The styles the current sheet's rules give the cells of `rects`, on each cell the rules applied first to last. A
 // formula rule styles a cell by the answer held for it, and is asked first wherever this version has none: the rule
@@ -215,10 +216,6 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
     const map: ComputeMap = {};
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return map;
-    if (answerBytes > ANSWERS_CAP_BYTES) {
-        answers = new WeakMap();
-        answerBytes = 0;
-    }
     const parts: { styler: RangeStyler; part: Rect; blocks: Block[] }[] = [];
     const formulas: { rule: Readonly<ConditionalFormatRecord>; held: Answers; styler: RangeStyler; blocks: Block[] }[] =
         [];
@@ -265,11 +262,25 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
                             Math.min(first + height - 1, part[2]),
                             Math.min(start + width - 1, part[3]),
                         ];
-                        blocks.push({ bytes, top: first, left: start, width, cells });
+                        blocks.push({ key, bytes, top: first, left: start, width, cells });
                     }
                 }
                 parts.push({ styler, part, blocks });
                 formulas.push({ rule, held, styler, blocks });
+            }
+        }
+    }
+    // Dropping only what this paint does not read lets a screen that alone passes the cap settle.
+    if (answerBytes > ANSWERS_CAP_BYTES) {
+        answers = new WeakMap();
+        answerBytes = 0;
+        for (const { rule, held, blocks } of formulas) {
+            if (!answers.has(rule)) held.blocks = new Map();
+            answers.set(rule, held);
+            for (const { key, bytes } of blocks) {
+                if (held.blocks.has(key)) continue;
+                held.blocks.set(key, { sheet, bytes });
+                answerBytes += bytes.length + BLOCK_OVERHEAD_BYTES;
             }
         }
     }
@@ -284,18 +295,15 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
             return compiled(r, c);
         };
         let started = 0;
-        let read = 0;
-        let stride = 1;
-        let left = 0;
         let asked = 0;
         // The cells that never had an answer come before those that show their last one.
         asking: for (const below of [KNOWN, FRESH]) {
-            for (const { bytes, top, left: start, width, cells } of blocks) {
+            for (const { bytes, top, left, width, cells } of blocks) {
                 for (let r = cells[0]; r <= cells[2]; r += 1) {
                     for (let c = cells[1]; c <= cells[3]; c += 1) {
-                        const i = (r - top) * width + c - start;
+                        const i = (r - top) * width + c - left;
                         if (bytes[i] >= below) continue;
-                        if (frame && left === 0) {
+                        if (frame && asked % CLOCK_STRIDE === 0) {
                             const now = performance.now();
                             // The frame's first ask starts its time, so every frame asks at least one cell.
                             frame.until ||= now + ASK_BUDGET_MS;
@@ -303,13 +311,8 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
                                 frame.late = true;
                                 break asking;
                             }
-                            // About a millisecond between two reads of the clock, whatever an ask costs.
                             if (asked === 0) started = now;
-                            else stride = Math.min(CLOCK_STRIDE, Math.max(1, Math.floor(stride / (now - read))));
-                            read = now;
-                            left = stride;
                         }
-                        left -= 1;
                         bytes[i] = FRESH | KNOWN | (styler.style(sheet, r, c, null, ask) ? TRUE : 0);
                         asked += 1;
                     }
@@ -331,8 +334,8 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
 }
 
 // A version that names the cells whose value it changed drops the counts of the rules over them and leaves every
-// answer, which the next paint asks again. Any other version may have moved cells, as a line insert, a sort, a filter
-// or a change of the sheet list does, and a kept answer would color another row's cell: every answer goes.
+// answer, which the next paint asks again. Any other version may have moved cells, as a line insert, a sort or a
+// change of the sheet list does, and a kept answer would color another row's cell: every answer goes.
 export function forgetRules(book: Book, changed: Changed): void {
     if (changed === 'all') {
         for (const sheet of book.sheets()) {

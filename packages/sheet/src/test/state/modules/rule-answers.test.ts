@@ -125,12 +125,12 @@ describe('the colors of a screen never depend on the clock', () => {
     });
     const whole = conditionalStyles(bookContext(book(rules())), [SCREEN]);
 
-    test('a frame cut after any one ask leaves the same map once no frame is late', () => {
+    test('a frame out of time at any one ask ends within 8 asks of it, and leaves the same map', () => {
         expect(Object.keys(whole).length).toBeGreaterThan(20);
         // 12 rows of 3 columns, 12 of one and 8 of two: 64 asks.
         for (let cut = 1; cut <= 64; cut += 1) {
             const workbook = book(rules());
-            // 0.6 ms an ask, so the clock is read before every ask, and ask number `cut` uses up the frame.
+            // 0.6 ms an ask, and ask number `cut` uses up the frame, which ends at the next read of the clock.
             const asked = slowAsks(workbook, (index) => (index === cut ? 1000 : 0.6));
             const ctx = bookContext(workbook);
             const ends: number[] = [];
@@ -140,7 +140,7 @@ describe('the colors of a screen never depend on the clock', () => {
                 ends.push(asked.length);
                 if (!late) expect(frame.map).toEqual(whole);
             }
-            expect(ends).toContain(cut);
+            expect(ends.some((end) => end >= cut && end < cut + 8)).toBe(true);
             expect(asked.length).toBe(64);
         }
     });
@@ -168,18 +168,18 @@ describe('the colors of a screen never depend on the clock', () => {
 });
 
 describe('a frame asks for its 8 ms and the next frame asks on', () => {
-    test('the first ask of a frame always runs, and a frame past its time is late', () => {
+    test('a frame always asks, and one past its time when it reads the clock is late', () => {
         const workbook = book();
         const asked = slowAsks(workbook, (index) => (index === 1 ? 1000 : 3));
         const ctx = bookContext(workbook);
+        // The clock is read before asks 1 and 9: the 8 asks between run, however long the first one takes.
         const first = paint(ctx);
         expect(first.late).toBe(true);
-        expect(asked).toEqual(['0_0']);
-        expect(colored(first.map)).toEqual([]);
-        // 3 ms an ask: the asks at 0, 3 and 6 ms are inside the frame's 8.
+        expect(asked).toEqual(['0_0', '0_1', '0_2', '1_0', '1_1', '1_2', '2_0', '2_1']);
+        expect(colored(first.map)).toEqual(['1_0', '1_1', '1_2']);
         const second = paint(ctx);
-        expect(asked).toEqual(['0_0', '0_1', '0_2', '1_0']);
-        expect(colored(second.map)).toEqual(['1_0']);
+        expect(asked.slice(8)).toEqual(['2_2', '3_0', '3_1', '3_2', '4_0', '4_1', '4_2', '5_0']);
+        expect(colored(second.map)).toEqual(['1_0', '1_1', '1_2', '3_0', '3_1', '3_2', '5_0']);
         expect(second.late).toBe(true);
     });
 
@@ -187,7 +187,7 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         const workbook = book();
         const asked = slowAsks(workbook, () => 3);
         const ctx = bookContext(workbook);
-        expect(framesUntilWhole(ctx).length).toBe(12);
+        expect(framesUntilWhole(ctx).length).toBe(5);
         expect(asked.length).toBe(36);
         reads.mockClear();
         const frame: RuleFrame = { until: 0, late: false };
@@ -207,39 +207,60 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         const ctx = bookContext(workbook);
         const frame: RuleFrame = { until: 0, late: false };
         conditionalStyles(ctx, [[0, 0, 5, 2]], frame);
-        expect(asked.length).toBe(3);
+        expect(asked.length).toBe(8);
         expect(frame.late).toBe(true);
         conditionalStyles(ctx, [[6, 0, 11, 2]], frame);
-        expect(asked.length).toBe(3);
+        expect(asked.length).toBe(8);
     });
 
     test('a pane that starts inside the time of its frame asks until that time, not for 8 ms of its own', () => {
         const workbook = book();
-        const asked = slowAsks(workbook, () => 3);
+        // The first pane's two asks take 6 ms; the second's 8 asks of 0.5 ms end at 10, past the frame's 8.
+        const asked = slowAsks(workbook, (index) => (index <= 2 ? 3 : 0.5));
         const ctx = bookContext(workbook);
         const frame: RuleFrame = { until: 0, late: false };
         conditionalStyles(ctx, [[0, 0, 0, 1]], frame);
         expect(frame.late).toBe(false);
         conditionalStyles(ctx, [[6, 0, 11, 2]], frame);
-        expect(asked.length).toBe(3);
+        expect(asked.length).toBe(10);
         expect(frame.late).toBe(true);
     });
 
-    test('cheap asks read the clock once in 64, slow ones before every ask', () => {
+    test("the clock is read before every 8th ask, and a slow rule runs 8 asks past the frame's time at most", () => {
         const rows = 300;
         const column = () => book({ row: formulaRule('=$A1>5', [[0, 0, rows - 1, 0]]) }, rows);
         reads.mockClear();
         conditionalStyles(bookContext(column()), [[0, 0, rows - 1, 0]], { until: 0, late: false });
-        // Before asks 1, 2, 66, 130, 194 and 258, and once for the rule's cost.
-        expect(reads).toHaveBeenCalledTimes(7);
+        // Before asks 1, 9, 17 and so on to 297, and once for the rule's cost.
+        expect(reads).toHaveBeenCalledTimes(39);
 
         const slow = column();
         const asked = slowAsks(slow, () => 2);
         const frame: RuleFrame = { until: 0, late: false };
         conditionalStyles(bookContext(slow), [[0, 0, rows - 1, 0]], frame);
-        // 2 ms an ask: the asks at 0 to 8 ms run, so the block is the frame's time and at most one ask.
-        expect(asked.length).toBe(5);
+        // 2 ms an ask: the clock reads 0 before the first 8 asks and 16 after them.
+        expect(asked.length).toBe(8);
         expect(frame.late).toBe(true);
+    });
+
+    test('asks that turn slow past cheap ones block a frame for its time and at most 8 asks, not more', () => {
+        const rows = 400;
+        const workbook = book({ row: formulaRule('=$A1>5', [[0, 0, rows - 1, 0]]) }, rows);
+        // The first 200 rows answer in a microsecond, the others in 50 ms, as a rule that tests a blank first does.
+        const asked = slowAsks(workbook, (index) => (index <= 200 ? 0.001 : 50));
+        const ctx = bookContext(workbook);
+        const blocks: number[] = [];
+        const counts: number[] = [];
+        for (let late = true; late; ) {
+            const start = now;
+            const before = asked.length;
+            late = paint(ctx, [[0, 0, rows - 1, 0]]).late;
+            blocks.push(now - start);
+            counts.push(asked.length - before);
+        }
+        expect(Math.max(...blocks)).toBeLessThanOrEqual(8 + 8 * 50);
+        expect(counts.slice(1).every((count) => count === 8)).toBe(true);
+        expect(asked.length).toBe(rows);
     });
 
     test('a cheap rule behind a slow one is whole on the second frame', () => {
@@ -255,8 +276,8 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         const green = (map: ComputeMap) => Object.values(map).filter((style) => style.textColor === GREEN).length;
         expect(green(paint(ctx).map)).toBe(0);
         expect(green(paint(ctx).map)).toBe(9);
-        // Three slow asks on the first frame, then the 36 cheap ones before the slow rule's next three.
-        expect(asked.length).toBe(3 + 36 + 3);
+        // Eight slow asks on the first frame, then the 36 cheap ones before the slow rule's next eight.
+        expect(asked.length).toBe(8 + 36 + 8);
     });
 });
 
@@ -330,7 +351,7 @@ describe('the painter gives every pane the frame it was handed', () => {
         const ctx = laidOut(workbook);
         const rules: RuleFrame = { until: 0, late: false };
         drawFrame(canvas, ctx, { scrollLeft: 0, scrollTop: 0 }, undefined, rules);
-        expect(asked.length).toBe(3);
+        expect(asked.length).toBe(8);
         expect(rules.late).toBe(true);
     });
 
@@ -344,13 +365,13 @@ describe('the painter gives every pane the frame it was handed', () => {
         expect(asked.length).toBe(60);
         const rules: RuleFrame = { until: 0, late: false };
         expect(scrollFrame(canvas, ctx, undefined, top, { scrollLeft: 0, scrollTop: 100 }, rules)).toBe(true);
-        expect(asked.length).toBe(63);
+        expect(asked.length).toBe(68);
         expect(rules.late).toBe(true);
     });
 });
 
 describe('the answers of every rule together stay under a cap', () => {
-    test('past 64 MB of blocks every answer goes, and a paint asks its own cells again', () => {
+    test('past 64 MB of blocks the answers of other paints go, and a paint of them asks again', () => {
         const workbook = book({ grid: formulaRule('=$A1>5', [[0, 0, 1048575, 16383]]) });
         const asked = slowAsks(workbook, () => 0);
         const ctx = bookContext(workbook);
@@ -377,6 +398,45 @@ describe('the answers of every rule together stay under a cap', () => {
         expect(asked.length).toBe(15_801);
         settleView(ctx, 'all');
     });
+    // 8,192 ranges over the whole grid, as a forged sheet may hold: one cell of each is a block of 64 by 64 cells, 35 MB
+    // a rule.
+    const forged = () =>
+        formulaRule(
+            '=$A1>5',
+            Array.from({ length: 8192 }, (): Rect => [0, 0, 1048575, 16383]),
+        );
+
+    test('a screen whose own blocks pass the cap keeps them, and settles', () => {
+        const workbook = book({ one: forged(), two: { ...forged(), order: 'a1' } });
+        const asked = slowAsks(workbook, () => 0.001);
+        const ctx = bookContext(workbook);
+        // 16,384 asks of a microsecond: 8 ms of them a frame.
+        const late = Array.from({ length: 6 }, () => paint(ctx, [[1, 0, 1, 0]]).late);
+        expect(late).toEqual([true, true, false, false, false, false]);
+        expect(colored(paint(ctx, [[1, 0, 1, 0]]).map)).toEqual(['1_0']);
+        expect(asked.length).toBe(2 * 8192);
+        settleView(ctx, 'all');
+    });
+
+    test('past the cap the blocks a paint does not read go, and what is kept is what is counted', () => {
+        const workbook = book({ one: forged() });
+        const asked = slowAsks(workbook, () => 0);
+        const ctx = bookContext(workbook);
+        const top: Rect[] = [[1, 0, 1, 0]];
+        const far: Rect[] = [[200_000, 0, 200_000, 0]];
+        conditionalStyles(ctx, top);
+        conditionalStyles(ctx, top);
+        expect(asked.length).toBe(8192);
+        // Each paint passes the cap with the other's 35 MB, so each drops the other and keeps its own.
+        for (const rects of [far, top, far, top]) {
+            asked.length = 0;
+            conditionalStyles(ctx, rects);
+            expect(asked.length).toBe(8192);
+            conditionalStyles(ctx, rects);
+            expect(asked.length).toBe(8192);
+        }
+        settleView(ctx, 'all');
+    });
 });
 
 describe('a version that changed values alone shows the last answers until a cell is asked again', () => {
@@ -389,9 +449,9 @@ describe('a version that changed values alone shows the last answers until a cel
         version(ctx, workbook, [typed(8, 25, 1)], [['s1', [8, 25, 8, 25]]]);
         const frames = framesUntilWhole(ctx);
         for (const frame of frames) expect(colored(frame)).toEqual(truth(ctx));
-        // Measured: all 36 painted cells are asked again, three a frame.
+        // Measured: all 36 painted cells are asked again, eight a frame.
         expect(asked.length).toBe(36);
-        expect(frames.length).toBe(12);
+        expect(frames.length).toBe(5);
     });
 
     test('an edit a rule reads keeps the old color on a cell until its turn, then shows the new one', () => {
@@ -400,11 +460,31 @@ describe('a version that changed values alone shows the last answers until a cel
         const ctx = bookContext(workbook);
         framesUntilWhole(ctx);
         const before = truth(ctx);
-        // Row 2 loses its color, row 11 gets one.
-        version(ctx, workbook, [typed(1, 0, 0), typed(10, 0, 9)], [['s1', [1, 0, 10, 0]]]);
+        // Row 4 loses its color and row 11 gets one; the first frame asks 8 cells, the second asks row 4.
+        version(ctx, workbook, [typed(3, 0, 0), typed(10, 0, 9)], [['s1', [3, 0, 10, 0]]]);
         expect(colored(paint(ctx).map)).toEqual(before);
-        expect(colored(paint(ctx).map)).toEqual(before.filter((key) => !key.startsWith('1_')));
+        expect(colored(paint(ctx).map)).toEqual(before.filter((key) => !key.startsWith('3_')));
         expect(colored(framesUntilWhole(ctx).at(-1) ?? {})).toEqual(truth(ctx));
+    });
+
+    test('a filter hides rows and moves none, so it passes its rectangle and every frame shows the right colors', () => {
+        const workbook = book();
+        slowAsks(workbook, () => 3);
+        const ctx = bookContext(workbook);
+        framesUntilWhole(ctx);
+        const filter: Op[] = [
+            { kind: 'record', sheet: 's1', type: 'filter', id: 'filter', whole: 1, set: { rect: [0, 0, ROWS - 1, 2] } },
+            {
+                kind: 'record',
+                sheet: 's1',
+                type: 'filterColumn',
+                id: 'column',
+                whole: 1,
+                set: { filter: 'filter', column: 0, rows: [[2, 3]] },
+            },
+        ];
+        version(ctx, workbook, filter, [['s1', [0, 0, ROWS - 1, 2]]]);
+        for (const frame of framesUntilWhole(ctx)) expect(colored(frame)).toEqual(truth(ctx));
     });
 
     test('with a new version every frame, the cells that never had an answer are asked before the others again', () => {
@@ -430,22 +510,23 @@ describe('a version that may have moved cells shows no answer of the last one', 
         count: 1,
     });
     // The view after the version, frame by frame: no cell is ever colored that the new book does not color, and the
-    // first frame colors only the row it asked.
+    // first frame colors only the cells it asked.
     function pinned(ops: (workbook: Workbook) => Op[]) {
         const workbook = book();
-        slowAsks(workbook, () => 3);
+        const asked = slowAsks(workbook, () => 3);
         const ctx = bookContext(workbook);
         framesUntilWhole(ctx);
         const rule = workbook.records.records('s1', 'conditionalFormat').get('row');
         version(ctx, workbook, ops(workbook), 'all');
+        asked.length = 0;
         // The rule over the whole column keeps its record, so its answers would still be found.
         expect(workbook.records.records('s1', 'conditionalFormat').get('row')).toBe(rule);
         const right = truth(ctx);
         const frames = framesUntilWhole(ctx);
         for (const frame of frames) for (const key of colored(frame)) expect(right).toContain(key);
-        expect(colored(frames[0])).toEqual(right.filter((key) => key.startsWith('0_')));
+        expect(colored(frames[0])).toEqual(right.filter((key) => asked.slice(0, 8).includes(key)));
         expect(colored(frames.at(-1) ?? {})).toEqual(right);
-        expect(frames.length).toBe(12);
+        expect(frames.length).toBe(5);
     }
 
     test('a row insert', () => pinned(() => [lines(1, true)]));
@@ -458,19 +539,5 @@ describe('a version that may have moved cells shows no answer of the last one', 
             const values = Array.from({ length: ROWS }, (_, r) => Number(sheet.value(r, 0))).sort((a, b) => b - a);
             return values.map((v, r) => typed(r, 0, v));
         });
-    });
-
-    test('a filter that hides rows', () => {
-        pinned(() => [
-            { kind: 'record', sheet: 's1', type: 'filter', id: 'filter', whole: 1, set: { rect: [0, 0, ROWS - 1, 2] } },
-            {
-                kind: 'record',
-                sheet: 's1',
-                type: 'filterColumn',
-                id: 'column',
-                whole: 1,
-                set: { filter: 'filter', column: 0, rows: [[2, 3]] },
-            },
-        ]);
     });
 });
