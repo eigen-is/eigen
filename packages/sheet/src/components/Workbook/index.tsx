@@ -235,9 +235,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             hooksRef.current.onChartPanelChange?.(chartPanel);
         }, [chartPanel]);
 
-        // One paste of what the clipboard holds, from a paste event or from a menu row that read the clipboard.
+        // One paste of what the clipboard holds, from a paste event or from a menu row that read the clipboard. A
+        // read-only grid pastes nothing, so no hook uploads an image that can't land.
         const pasteClipboard = useCallback(
             (clipboardData: DataTransfer) => {
+                if (!getContext().allowEdit) return;
                 const hooks = hooksRef.current;
                 const pasteCells = (cells: DataTransfer) =>
                     setContext((draftCtx) => handlePaste(draftCtx, cells, hooks.onPasteImageFile));
@@ -307,7 +309,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
                 pasteCells(clipboardData);
             },
-            [setContext],
+            [getContext, setContext],
         );
 
         const providerValue = useMemo(
