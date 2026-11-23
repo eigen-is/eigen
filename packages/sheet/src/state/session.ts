@@ -8,7 +8,7 @@ import type { Batch, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { produce } from 'immer';
 import { cellsOf } from '../engine/book/handle';
-import { loadBook } from '../engine/book/load-book';
+import { blankBook, loadBook } from '../engine/book/load-book';
 import type { Workbook } from '../engine/book/workbook';
 import type { Context } from './context';
 import type { Changed } from './view';
@@ -33,10 +33,8 @@ export class Session {
     // refuses, or a text that is no book, shows the blank book read-only, with the reason in the Context.
     public static load(view: Context, snapshot: string | undefined, batches: readonly (Batch | null)[]): Session {
         const loaded = loadBook(snapshot, batches);
-        const refused = typeof loaded === 'string';
-        const workbook = refused ? loadBook(undefined, []) : loaded;
-        if (typeof workbook === 'string') throw new Error(`The blank book was refused: ${workbook}`);
-        return new Session(view, workbook, refused ? loaded : undefined);
+        if (typeof loaded === 'string') return new Session(view, blankBook(), loaded);
+        return new Session(view, loaded, undefined);
     }
 
     // Starts computing what the load left, and returns the function that stops it, for the tab's unmount.

@@ -12,7 +12,6 @@ import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
 import { debounce } from 'es-toolkit/compat';
-import type { SetContextOptions } from '../../context';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { Context, GlobalCache } from '../../state';
@@ -166,34 +165,31 @@ export const SheetOverlay: React.FC = () => {
                 const ev = pendingMouseMoveRef.current;
                 if (!ev) return;
                 pendingMouseMoveRef.current = null;
-                setContext(
-                    (draftCtx) => {
-                        const container = containerRef.current;
-                        const cellArea = refs.cellArea.current;
-                        const cellInput = refs.cellInput.current;
-                        if (!container || !cellArea || !cellInput) return;
-                        // Skip link-card hover detection during active selection drag, and while the pointer is
-                        // over a menu or dialog portaled above the grid: the cell under it is not hovered.
-                        if (
-                            !draftCtx.selectionActive &&
-                            !draftCtx.scrolling &&
-                            ev.target instanceof Node &&
-                            cellArea.contains(ev.target)
-                        ) {
-                            overShowLinkCard(draftCtx, refs.globalCache, ev, cellArea);
-                        }
-                        handleOverlayMouseMove(
-                            draftCtx,
-                            refs.globalCache,
-                            ev,
-                            cellInput,
-                            cellArea,
-                            container,
-                            refs.fxInput.current,
-                        );
-                    },
-                    { noHistory: true },
-                );
+                setContext((draftCtx) => {
+                    const container = containerRef.current;
+                    const cellArea = refs.cellArea.current;
+                    const cellInput = refs.cellInput.current;
+                    if (!container || !cellArea || !cellInput) return;
+                    // Skip link-card hover detection during active selection drag, and while the pointer is
+                    // over a menu or dialog portaled above the grid: the cell under it is not hovered.
+                    if (
+                        !draftCtx.selectionActive &&
+                        !draftCtx.scrolling &&
+                        ev.target instanceof Node &&
+                        cellArea.contains(ev.target)
+                    ) {
+                        overShowLinkCard(draftCtx, refs.globalCache, ev, cellArea);
+                    }
+                    handleOverlayMouseMove(
+                        draftCtx,
+                        refs.globalCache,
+                        ev,
+                        cellInput,
+                        cellArea,
+                        container,
+                        refs.fxInput.current,
+                    );
+                });
                 // Outside the recipe, because a host's report sets its state.
                 const cellArea = refs.cellArea.current;
                 if (cellArea) refs.hooks.current.onCommentHover?.(commentHoverAt(getContext(), ev, cellArea));
@@ -238,18 +234,14 @@ export const SheetOverlay: React.FC = () => {
     );
 
     const handleBottomAddRow = useCallback(() => {
-        const ctx = getContext();
+        const { visibledatarow, currentSheetId: id } = getContext();
         const valueStr = bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS.toString();
-        const value = parseInt(valueStr, 10);
-        if (Number.isNaN(value) || value < 1) return;
-        const insertRowColOp: SetContextOptions['insertRowColOp'] = {
-            type: 'row',
-            index: ctx.visibledatarow.length - 1,
-            count: value,
-            direction: 'rightbottom',
-            id: ctx.currentSheetId,
-        };
-        setContext((draftCtx) => tryInsertRowCol(draftCtx, insertRowColOp, false), { insertRowColOp });
+        const count = parseInt(valueStr, 10);
+        if (Number.isNaN(count) || count < 1) return;
+        const index = visibledatarow.length - 1;
+        setContext((draftCtx) =>
+            tryInsertRowCol(draftCtx, { type: 'row', index, count, direction: 'rightbottom', id }, false),
+        );
     }, [getContext, setContext]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: fires once per new warnDialog message; showNotice + setContext are stable

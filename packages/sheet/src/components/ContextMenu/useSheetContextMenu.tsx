@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext } from 'react';
-import type { SetContextOptions } from '../../context';
 import { WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
@@ -95,14 +94,8 @@ function InsertItem({
         const sel = context.selections?.[0];
         if (!sel) return;
         const axis = type === 'row' ? sel.row : sel.column;
-        const op: SetContextOptions['insertRowColOp'] = {
-            type,
-            index: direction === 'lefttop' ? axis[0] : axis[1],
-            count: 1,
-            direction,
-            id: context.currentSheetId,
-        };
-        setContext((d) => tryInsertRowCol(d, op), { insertRowColOp: op });
+        const index = direction === 'lefttop' ? axis[0] : axis[1];
+        setContext((d) => tryInsertRowCol(d, { type, index, count: 1, direction, id: context.currentSheetId }));
     };
     return (
         <DropdownMenuItem onClick={insert}>
@@ -119,14 +112,10 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
         const sel = context.selections?.[0];
         if (!sel) return;
         const [start, end] = type === 'row' ? sel.row : sel.column;
-        const op: SetContextOptions['deleteRowColOp'] = { type, start, end, id: context.currentSheetId };
-        setContext(
-            (d) => {
-                if ((d.selections?.length ?? 0) > 1) d.warnDialog = ONE_AREA_ONLY;
-                else tryDeleteRowCol(d, op);
-            },
-            { deleteRowColOp: op },
-        );
+        setContext((d) => {
+            if ((d.selections?.length ?? 0) > 1) d.warnDialog = ONE_AREA_ONLY;
+            else tryDeleteRowCol(d, { type, start, end, id: context.currentSheetId });
+        });
     };
     return (
         <DropdownMenuItem variant="destructive" onClick={remove}>

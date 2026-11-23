@@ -5,7 +5,6 @@
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import type { Box, ZOp } from '@workspace/lib/vector';
-import type { SetContextOptions } from '../../context';
 import type { Book } from '../../engine/book/handle';
 import type { ChartRangeRefusal } from '../../engine/chart-range';
 import { setUpChartRange } from '../../engine/chart-range';
@@ -32,7 +31,7 @@ import {
 
 export function generateAPIs(
     getContext: () => Context,
-    setContext: (recipe: (ctx: Context) => void, options?: SetContextOptions) => void,
+    setContext: (recipe: (ctx: Context) => void) => void,
     handleUndo: () => void,
     handleRedo: () => void,
     history: Pick<GlobalCache, 'undoList' | 'redoList' | 'undoGesture'>,
@@ -61,15 +60,13 @@ export function generateAPIs(
         insertImage: (mediaName: string, width: number, height: number, angle?: number) =>
             setContext((draftCtx) => insertImage(draftCtx, mediaName, width, height, angle)),
 
-        // Swaps a pending image for the stored one once its upload or paste settles. That is a fixup, not the user's
-        // step, so noUndo sends the op to peers and records no undo entry.
+        // Swaps a pending image for the stored one once its upload or paste settles, in the undo history too.
         replaceImageMediaName: (oldName: string, newName: string) => {
-            setContext((draftCtx) => replaceImageMediaName(draftCtx, oldName, newName), { noUndo: true });
+            setContext((draftCtx) => replaceImageMediaName(draftCtx, oldName, newName));
             replaceMediaNameInHistory(history, oldName, newName);
         },
 
-        removeImageByMediaName: (name: string) =>
-            setContext((draftCtx) => removeImageByMediaName(draftCtx, name), { noUndo: true }),
+        removeImageByMediaName: (name: string) => setContext((draftCtx) => removeImageByMediaName(draftCtx, name)),
 
         // One op and one undo step, such as a move, a resize or rotate from the grips, or a number typed in the
         // properties panel.
@@ -109,10 +106,9 @@ export function generateAPIs(
         searchAll: (query: string, opts: DocSearchOptions): SearchResult[] => collectMatches(getContext(), query, opts),
 
         setSearchHighlights: (cells: SearchHighlight[]) =>
-            setContext((draftCtx) => setSearchHighlights(draftCtx, cells), { noHistory: true }),
+            setContext((draftCtx) => setSearchHighlights(draftCtx, cells)),
 
-        revealSearchMatch: (cell: SearchHighlight) =>
-            setContext((draftCtx) => revealSearchMatch(draftCtx, cell), { noHistory: true }),
+        revealSearchMatch: (cell: SearchHighlight) => setContext((draftCtx) => revealSearchMatch(draftCtx, cell)),
 
         // Gives the keys back to the grid after a control outside it took the focus.
         focusGrid: () => getContext().getRefs().cellInput.current?.focus({ preventScroll: true }),

@@ -90,12 +90,7 @@ export const SheetTab: React.FC = () => {
                         );
                     }
                 });
-                setContext(
-                    (draftCtx) => {
-                        addSheet(draftCtx);
-                    },
-                    { addSheetOp: true },
-                );
+                setContext((draftCtx) => addSheet(draftCtx));
                 const tabCurrent = tabContainerRef.current;
                 if (tabCurrent) {
                     setIsShowScrollBtn(tabCurrent.scrollWidth > tabCurrent.clientWidth);

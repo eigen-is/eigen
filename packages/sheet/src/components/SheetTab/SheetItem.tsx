@@ -72,7 +72,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
         const input = editable.current;
         if (input) {
             try {
-                setContext((draftCtx) => editSheetName(draftCtx, id, input), { renameSheetOp: { id } });
+                setContext((draftCtx) => editSheetName(draftCtx, id, input));
             } catch (e) {
                 if (e instanceof Error) showNotice(e.message);
             }
@@ -159,12 +159,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     <DropdownMenuItem
                         onClick={() => {
                             if (context.allowEdit === false) return;
-                            setContext(
-                                (ctx) => {
-                                    api.copySheet(ctx, id);
-                                },
-                                { addSheetOp: true },
-                            );
+                            setContext((ctx) => api.copySheet(ctx, id));
                         }}
                     >
                         Duplicate
@@ -207,7 +202,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                             return;
                         }
                         showNotice(`Delete the sheet "${sheet.fields.name}"?`, 'yesno', () => {
-                            setContext((ctx) => deleteSheet(ctx, id), { deleteSheetOp: { id } });
+                            setContext((ctx) => deleteSheet(ctx, id));
                         });
                     }}
                 >
