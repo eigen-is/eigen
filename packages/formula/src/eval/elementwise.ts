@@ -36,12 +36,12 @@ function isUnread(term: Term): term is Reference {
 // The left element is read before the right one, as the left operand was before the right one was evaluated.
 export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Value {
     const equality = op === Token.Equal || op === Token.NotEqual;
-    // One column against one value answers from the column's index. Any other range that came unread is banded:
-    // with no room for it, it is `#CALC!` as one value, as the range of any other operator is.
-    if (b !== undefined && isUnread(a) && a.left === a.right && !isSpread(b)) {
+    // One column against one value under `=` or `<>` answers from the column's index. Any other range that came
+    // unread is banded: with no room for it, it is `#CALC!` as one value, as the range of any other operator is.
+    if (equality && b !== undefined && isUnread(a) && a.left === a.right && !isSpread(b)) {
         return selection(ctx, a, b, op === Token.Equal, false);
     }
-    if (b !== undefined && isUnread(b) && b.left === b.right && !isSpread(a)) {
+    if (equality && b !== undefined && isUnread(b) && b.left === b.right && !isSpread(a)) {
         return selection(ctx, b, a, op === Token.Equal, true);
     }
     if (isUnread(a)) a = band(ctx, a);
