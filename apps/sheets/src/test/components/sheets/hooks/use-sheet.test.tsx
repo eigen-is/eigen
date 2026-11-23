@@ -96,7 +96,7 @@ async function open(write: (doc: import('yjs').Doc) => void) {
 }
 
 test('nothing is read before the first sync, and an unsynced event reads nothing', async () => {
-    const { seen, workbook } = await open((written) => writeBookSnapshot(written, SNAPSHOT, null));
+    const { seen, workbook } = await open((written) => writeBookSnapshot(written, SNAPSHOT, undefined, null));
     expect(seen.stored).toBeNull();
     await act(async () => sync(false));
     expect(seen.stored).toBeNull();
@@ -105,7 +105,7 @@ test('nothing is read before the first sync, and an unsynced event reads nothing
 
 test('the first sync reads the snapshot and the log, an entry that is no batch as null, and the grid loads them', async () => {
     const { seen, value } = await open((written) => {
-        writeBookSnapshot(written, SNAPSHOT, null);
+        writeBookSnapshot(written, SNAPSHOT, undefined, null);
         appendBatch(written, typed(1, 7));
         batchLog(written).push(['not a batch']);
         appendBatch(written, typed(0, 9));
@@ -125,7 +125,7 @@ test('a document with no snapshot yet opens as the blank book with its first edi
 });
 
 test('a later sync, and what the document takes after the first, read nothing again', async () => {
-    const { seen, value } = await open((written) => writeBookSnapshot(written, SNAPSHOT, null));
+    const { seen, value } = await open((written) => writeBookSnapshot(written, SNAPSHOT, undefined, null));
     await act(async () => sync(true));
     const { stored, renders } = seen;
     await act(async () => {

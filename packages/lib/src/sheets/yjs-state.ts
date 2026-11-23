@@ -30,10 +30,18 @@ export function readBatches(doc: Y.Doc, from = 0): (Batch | null)[] {
     return batchLog(doc).slice(from).map(readEntry);
 }
 
-// A fold passes the entries it folded, read from the log's start, and writes only while the log still starts with
-// them: a text compares by value, and a batch a peer slipped in among them answers false. Null replaces the whole log.
-export function writeBookSnapshot(doc: Y.Doc, text: string, folded: readonly unknown[] | null): boolean {
+// A job passes the state it read: `base`, the snapshot text then (undefined for none), and for a fold the entries it
+// folded from the log's start, or null to replace the whole log. It writes only while the doc is still in that state,
+// texts compared by value, and answers whether it wrote: a peer's batch among the folded ones or another writer's
+// snapshot answers false.
+export function writeBookSnapshot(
+    doc: Y.Doc,
+    text: string,
+    base: string | undefined,
+    folded: readonly unknown[] | null,
+): boolean {
     return doc.transact(() => {
+        if (readSheetsSnapshotJson(doc) !== base) return false;
         const log = batchLog(doc);
         if (folded) {
             const head = log.slice(0, folded.length);

@@ -62,7 +62,7 @@ export function lift(
                 if (entry.returns === ANYWHERE) references = true;
                 else item = ctx.first(item) ?? { ...item, bottom: item.top, right: item.left, next: null };
             }
-            if (makes && typeof item === 'string' && !ctx.recalc.spend(item.length)) return CALC;
+            if (makes && typeof item === 'string') ctx.recalc.spend(item.length);
             if (isLazy(result)) picks[items.length] = result;
             items.push(item ?? 0);
         }

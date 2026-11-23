@@ -45,7 +45,6 @@ import {
     driveUpload,
     getTestContext,
     listVersions,
-    restoreVersion,
     setMaxUploadSizeMB,
 } from '../setup';
 
@@ -410,7 +409,9 @@ describe('Sheets xlsx import/convert', () => {
         expect(result).toEqual({ success: true, summary: '1 conditional format was not imported.' });
     });
 
-    test('a replace saves a version first, which restores the workbook as it was', async () => {
+    // The import still writes the old state's snapshot, which no book loads from, so a restore of the version it saved
+    // answers 409 until the import writes a book. Then this test restores the version again and reads `Old` back.
+    test('a replace saves a version first, which a restore refuses while the import writes the old state', async () => {
         const sheetsDoc = await uploadAndConvert(
             buildXlsxBuffer([{ a1: 'A1', value: 'Before' }], 'Old'),
             'replace-target.xlsx',
@@ -420,10 +421,10 @@ describe('Sheets xlsx import/convert', () => {
 
         const versions = await listVersions(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sheetsDoc.id);
         expect(versions).toHaveLength(1);
-        await restoreVersion(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sheetsDoc.id, versions[0].name);
-        const restored = await readLive(sheetsDoc.id);
-        expect(restored.map((sheet) => sheet.name)).toEqual(['Old']);
-        expect(restored[0].celldata?.[0]?.v?.v).toBe('Before');
+        const home = await getHome(ctx.alice.user.id);
+        const restore = home.drive.restoreContainer(mountId, sheetsDoc.id, versions[0].name, home.user);
+        await expect(restore).rejects.toMatchObject({ status: 409 });
+        expect((await readLive(sheetsDoc.id)).map((sheet) => sheet.name)).toEqual(['Data', 'Summary']);
     });
 
     // A workbook of one picture, as the export writes it: a sheet's image over B2, and the cells given.

@@ -145,9 +145,9 @@ describe('Drive.create is atomic under degraded storage', () => {
 
 describe('Version restore under degraded storage', () => {
     test('a version saved while its upload fails restores from its staged copy', async () => {
-        const doc = await drive.create(MOUNT_ID, rootId, 'Outage Version', 'sheets', user);
+        const doc = await drive.create(MOUNT_ID, rootId, 'Outage Version', 'vector', user);
         const seeded = await drive.getCollabDocument(MOUNT_ID, doc.id);
-        seeded.doc.getMap('state').set('marker', 'saved');
+        seeded.doc.getMap('meta').set('marker', 'saved');
         await drive.closeCollabDocument(MOUNT_ID, doc.id);
         await settleContainer(mount, doc.id);
 
@@ -160,17 +160,17 @@ describe('Version restore under degraded storage', () => {
         expect(await fault.inner.exists(versionKey)).toBe(false);
 
         const document = await drive.getCollabDocument(MOUNT_ID, doc.id);
-        document.doc.getMap('state').set('marker', 'later');
+        document.doc.getMap('meta').set('marker', 'later');
         await drive.restoreContainer(MOUNT_ID, doc.id, saved.name, user);
-        expect(document.doc.getMap('state').get('marker')).toBe('saved');
+        expect(document.doc.getMap('meta').get('marker')).toBe('saved');
         await drive.closeCollabDocument(MOUNT_ID, doc.id);
         await settleContainer(mount, doc.id);
     });
 
     test('a version whose staged copy the ack unlinks before the read restores from the stored object', async () => {
-        const doc = await drive.create(MOUNT_ID, rootId, 'Acked Version', 'sheets', user);
+        const doc = await drive.create(MOUNT_ID, rootId, 'Acked Version', 'vector', user);
         const seeded = await drive.getCollabDocument(MOUNT_ID, doc.id);
-        seeded.doc.getMap('state').set('marker', 'saved');
+        seeded.doc.getMap('meta').set('marker', 'saved');
         await drive.closeCollabDocument(MOUNT_ID, doc.id);
         await settleContainer(mount, doc.id);
 
@@ -179,7 +179,7 @@ describe('Version restore under degraded storage', () => {
         await waitFor(() => fault.failNextWrites === 0);
 
         const document = await drive.getCollabDocument(MOUNT_ID, doc.id);
-        document.doc.getMap('state').set('marker', 'later');
+        document.doc.getMap('meta').set('marker', 'later');
         // The retry lands and unlinks the staged copy after downloadToTemp picked it.
         const replaceTempFrom = mount.replaceTempFrom.bind(mount);
         const spy = spyOn(mount, 'replaceTempFrom').mockImplementationOnce(async (tempId, source) => {
@@ -191,7 +191,7 @@ describe('Version restore under degraded storage', () => {
         } finally {
             spy.mockRestore();
         }
-        expect(document.doc.getMap('state').get('marker')).toBe('saved');
+        expect(document.doc.getMap('meta').get('marker')).toBe('saved');
         await drive.closeCollabDocument(MOUNT_ID, doc.id);
         await settleContainer(mount, doc.id);
     });

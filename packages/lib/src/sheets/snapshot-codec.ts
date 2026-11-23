@@ -103,11 +103,6 @@ export function encodeSheetsSnapshot(sheets: Sheet[], opts: { computed: boolean 
     return JSON.stringify(snapshot);
 }
 
-// The encoder writes the format key first on purpose, so this check reads the start of the string and decodes nothing.
-export function isCurrentSheetsSnapshot(snapshot: string): boolean {
-    return snapshot.startsWith(`{"f":"${FORMAT}"`);
-}
-
 export function decodeSheetsSnapshot(snapshot: string): Sheet[] {
     return decodeSheetsWorkbook(snapshot).sheets;
 }

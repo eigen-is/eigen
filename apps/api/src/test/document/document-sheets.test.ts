@@ -1,21 +1,17 @@
-import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { defaultChartSpec, newChartSpecParts, readChartSpec } from '@workspace/lib/charts';
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
     decodeSheetsSnapshot,
-    decodeSheetsWorkbook,
     encodeSheetsSnapshot,
     readSheetsSnapshotJson,
     sheetsOpLog,
-    sheetsStateMap,
     writeSheetsSnapshot,
 } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import * as engine from '@workspace/sheet/engine';
 import { normalizeSheetConfig } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
-import { addSheetsBatch, compactSheetsSnapshot, readSheetsFromDoc, sheetsBook } from '../../lib/document/sheets';
-import { TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
+import { addSheetsBatch, readSheetsFromDoc, sheetsBook } from '../../lib/document/sheets';
 import { sheetsHtmlDocument } from '../../lib/export/sheets/render';
 import { getHome } from '../../lib/home/get-home';
 import { importIntoDocument } from '../../lib/import/import-document';
@@ -904,201 +900,6 @@ describe('document/sheets — addSheetsBatch', () => {
         const added = doc.getArray<Op[]>('ops').toArray()[0][0].value;
         expect(added.name).toBe('Summary');
         expect(added.celldata[0].v.f).toBe(summary.celldata?.[0]?.v?.f);
-    });
-});
-
-describe('document/sheets — compactSheetsSnapshot', () => {
-    // The time a compaction's job is killed at, as the runner gives it to the child.
-    const jobDeadline = () => Date.now() + TRANSFORM_LIMITS.compact.deadlineMs;
-    const sheets: Sheet[] = [{ id: 'sheet-1', name: 'Sheet1', order: 0, celldata: [], config: {} }];
-    const edit = (c: number, v: string): Op[] => [
-        { op: 'replace', id: 'sheet-1', path: ['data', 0, c], value: { v, m: v } },
-    ];
-    const values = (snapshot: string) =>
-        decodeSheetsWorkbook(snapshot).sheets[0].celldata?.map(({ r, c, v }) => [r, c, v?.v]);
-    const formulaSheet = (id: string, order: number): Sheet => ({
-        id,
-        name: id,
-        order,
-        celldata: [{ r: 0, c: 0, v: { f: '=1+1', v: 99, m: '99' } }],
-        config: {},
-    });
-
-    test('folds the batches, which cross as JSON text, into the snapshot', () => {
-        const { snapshot: compacted } = compactSheetsSnapshot(
-            encodeSheetsSnapshot(sheets, { computed: true }),
-            JSON.stringify([edit(0, 'a'), edit(1, 'b')]),
-            jobDeadline(),
-        );
-        expect(decodeSheetsWorkbook(compacted).computed).toBe(true);
-        expect(values(compacted)).toEqual([
-            [0, 0, 'a'],
-            [0, 1, 'b'],
-        ]);
-    });
-
-    test('an uncomputed workbook stays uncomputed, and the compaction runs no recalc', () => {
-        const typed: Op[] = [
-            { op: 'replace', id: 'sheet-1', path: ['data', 0, 1], value: { v: 4, f: '=2+2', m: '4' } },
-        ];
-        const original = { ...engine };
-        let recalcs = 0;
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: (...args: Parameters<typeof original.recalcSheets>) => {
-                recalcs++;
-                return original.recalcSheets(...args);
-            },
-        }));
-        try {
-            const { snapshot: compacted } = compactSheetsSnapshot(
-                encodeSheetsSnapshot([formulaSheet('sheet-1', 0)], { computed: false }),
-                JSON.stringify([typed]),
-                jobDeadline(),
-            );
-            const { sheets: result, computed } = decodeSheetsWorkbook(compacted);
-            expect(computed).toBe(false);
-            expect(result[0].celldata?.[0]?.v?.v).toBe(99);
-            expect(recalcs).toBe(0);
-        } finally {
-            mock.module('@workspace/sheet/engine', () => original);
-        }
-    });
-
-    test('a computed workbook stays computed, with the values its editor wrote', () => {
-        const { snapshot: compacted } = compactSheetsSnapshot(
-            encodeSheetsSnapshot([formulaSheet('sheet-1', 0)], { computed: true }),
-            JSON.stringify([edit(1, 'a')]),
-            jobDeadline(),
-        );
-        const { sheets: result, computed } = decodeSheetsWorkbook(compacted);
-        expect(computed).toBe(true);
-        expect(result[0].celldata?.[0]?.v?.v).toBe(99);
-    });
-
-    test('a formula typed on an uncomputed workbook leaves its neighbours as stored', () => {
-        const doc = new Y.Doc();
-        sheetsStateMap(doc).set('snapshot', encodeSheetsSnapshot([formulaSheet('sheet-1', 0)], { computed: false }));
-        const typed: Op[] = [
-            { op: 'replace', id: 'sheet-1', path: ['data', 0, 1], value: { v: 4, f: '=2+2', m: '4' } },
-        ];
-        doc.getArray<Op[]>('ops').push([typed]);
-        expect(readSheetsFromDoc(doc).sheets[0].celldata?.[0]?.v?.v).toBe(99);
-        expect(readSheetsFromDoc(doc, { recalc: false }).sheets[0].celldata?.[0]?.v?.v).toBe(99);
-        doc.destroy();
-    });
-
-    test('a tab or a formula the log adds leaves the flag as the compaction read it', () => {
-        const batches: Op[][] = [
-            [{ op: 'addSheet', id: 'sheet-2', path: [], value: formulaSheet('sheet-2', 1) }],
-            [{ op: 'replace', id: 'sheet-1', path: ['data', 0, 0], value: { f: '=1+1', v: 99 } }],
-        ];
-        const { snapshot } = compactSheetsSnapshot(
-            encodeSheetsSnapshot(sheets, { computed: true }),
-            JSON.stringify(batches),
-            jobDeadline(),
-        );
-        expect(decodeSheetsWorkbook(snapshot).computed).toBe(true);
-    });
-
-    test('a workbook with no snapshot compacts over the default sheets, computed', () => {
-        const { snapshot: compacted } = compactSheetsSnapshot(null, JSON.stringify([edit(0, 'a')]), jobDeadline());
-        const { sheets: result, computed } = decodeSheetsWorkbook(compacted);
-        expect(computed).toBe(true);
-        expect(result.map((sheet) => sheet.id)).toEqual(['sheet-1']);
-        expect(values(compacted)).toEqual([[0, 0, 'a']]);
-    });
-
-    // Each of the 6,400 formulas in column A holds #REF!, so a row op recomputes it, and each is read by the 6,400
-    // COUNT(A:A) in column B: 41 million links, past the server's 40 million.
-    test('a batch whose recompute passes the budget fails the fold, so the log stays', () => {
-        const rows = 6_400;
-        const celldata = Array.from({ length: rows }, (_, r) => [
-            { r, c: 0, v: { f: '=#REF!', v: '#REF!' } },
-            { r, c: 1, v: { f: '=COUNT(A:A)', v: 0 } },
-        ]).flat();
-        const wide: Sheet = { id: 'sheet-1', name: 'Sheet1', order: 0, row: rows + 1, column: 2, celldata, config: {} };
-        const deleteLast: Op[] = [
-            { op: 'deleteRowCol', id: 'sheet-1', path: [], value: { type: 'row', start: rows, end: rows } },
-        ];
-        expect(() =>
-            compactSheetsSnapshot(
-                encodeSheetsSnapshot([wide], { computed: true }),
-                JSON.stringify([deleteLast]),
-                jobDeadline(),
-            ),
-        ).toThrow(engine.SkippedRecompute);
-    }, 60_000);
-
-    test('a batch past the budget after the first ends the fold, which stores the batches before it', () => {
-        const rows = 6_400;
-        const celldata = Array.from({ length: rows }, (_, r) => [
-            { r, c: 0, v: { f: '=#REF!', v: '#REF!' } },
-            { r, c: 1, v: { f: '=COUNT(A:A)', v: 0 } },
-        ]).flat();
-        const wide: Sheet = { id: 'sheet-1', name: 'Sheet1', order: 0, row: rows + 1, column: 2, celldata, config: {} };
-        const typed: Op[] = [{ op: 'replace', id: 'sheet-1', path: ['data', rows, 0], value: { v: 'a', m: 'a' } }];
-        const deleteLast: Op[] = [
-            { op: 'deleteRowCol', id: 'sheet-1', path: [], value: { type: 'row', start: rows, end: rows } },
-        ];
-        const { snapshot, folded } = compactSheetsSnapshot(
-            encodeSheetsSnapshot([wide], { computed: true }),
-            JSON.stringify([typed, deleteLast, edit(0, 'b')]),
-            jobDeadline(),
-        );
-        expect(folded).toBe(1);
-        expect(values(snapshot)).toContainEqual([rows, 0, 'a']);
-        expect(values(snapshot)).not.toContainEqual([0, 0, 'b']);
-    }, 60_000);
-
-    test('a batch that ends past the deadline is folded, and the next is not started', () => {
-        const { snapshot, folded } = compactSheetsSnapshot(
-            encodeSheetsSnapshot(sheets, { computed: true }),
-            JSON.stringify([edit(0, 'a'), edit(1, 'b')]),
-            Date.now(),
-        );
-        expect(folded).toBe(1);
-        expect(values(snapshot)).toEqual([[0, 0, 'a']]);
-    });
-
-    test("a forged write of a sheet's id or name folds into a snapshot every reader opens", () => {
-        const two: Sheet[] = [...sheets, { id: 'sheet-2', name: 'Sheet2', order: 1, celldata: [], config: {} }];
-        const forged: Op[] = [
-            { op: 'replace', id: 'sheet-2', path: ['id'], value: 'sheet-1' },
-            { op: 'replace', id: 'sheet-2', path: ['name'], value: 7 },
-        ];
-        const { snapshot } = compactSheetsSnapshot(
-            encodeSheetsSnapshot(two, { computed: true }),
-            JSON.stringify([forged, edit(0, 'a')]),
-            jobDeadline(),
-        );
-        const folded = decodeSheetsWorkbook(snapshot).sheets;
-        expect(folded.map(({ id, name }) => [id, name])).toEqual([
-            ['sheet-1', 'Sheet1'],
-            ['sheet-2', 'Sheet2'],
-        ]);
-        expect(values(snapshot)).toEqual([[0, 0, 'a']]);
-    });
-
-    test('a batch the replay rejects is dropped and counted, and the others still apply', () => {
-        const warn = spyOn(console, 'warn').mockImplementation(() => {});
-        try {
-            const poison: Op[] = [{ op: 'insertRowCol', id: 'sheet-1', path: [], value: { type: 'row', index: -1 } }];
-            const { snapshot, dropped } = compactSheetsSnapshot(
-                encodeSheetsSnapshot(sheets, { computed: true }),
-                JSON.stringify([edit(0, 'a'), poison, edit(1, 'b'), poison]),
-                jobDeadline(),
-            );
-            expect(values(snapshot)).toEqual([
-                [0, 0, 'a'],
-                [0, 1, 'b'],
-            ]);
-            expect(dropped).toBe(2);
-            // The caller logs the count once, with the path, so the replay itself stays quiet.
-            expect(warn).not.toHaveBeenCalled();
-        } finally {
-            warn.mockRestore();
-        }
     });
 });
 

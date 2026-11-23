@@ -289,7 +289,8 @@ export class Pairs {
         // Past the last cell of both ranges every place is a blank, which pairs with nothing.
         const used = Math.max(placesOf(ctx, first), placesOf(ctx, second));
         // Two lists are made, and each may be as long as an array is.
-        if (!ctx.recalc.room(used) || !ctx.recalc.spend(used)) return CALC;
+        if (!ctx.recalc.room(used)) return CALC;
+        ctx.recalc.spend(used);
         if (pairs.first.length < used) {
             pairs.first = new Float64Array(used);
             pairs.second = new Float64Array(used);
