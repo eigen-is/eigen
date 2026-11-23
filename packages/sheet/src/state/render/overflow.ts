@@ -136,12 +136,12 @@ export function overflowColIn(map: CellOverflowMap, r: number, c: number, colEnd
 
     const row = map[r];
     if (row) {
-        for (const ckey of Object.keys(row)) {
-            const mapItem = row[Number(ckey)];
+        for (const source of Object.keys(row)) {
+            const mapItem = row[Number(source)];
             if (c >= mapItem.stc && c <= mapItem.edc) {
                 colIn = true;
                 rowIndex = r;
-                colIndex = Number(ckey);
+                colIndex = Number(source);
                 stc = mapItem.stc;
                 edc = mapItem.edc;
 

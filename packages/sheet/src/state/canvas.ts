@@ -69,7 +69,6 @@ export class Canvas {
         renderCtx.save();
         renderCtx.scale(this.sheetCtx.devicePixelRatio, this.sheetCtx.devicePixelRatio);
 
-        // Table render area: start/end row/column indices
         const { start: rowStart, end: rowEnd } = mainVisibleRange(
             this.sheetCtx.visibledatarow,
             scrollHeight,
@@ -81,11 +80,9 @@ export class Canvas {
             drawWidth,
         );
 
-        // Table render area: start/end coordinates
         const lastRowBottom = this.sheetCtx.visibledatarow[rowEnd];
         const lastColRight = this.sheetCtx.visibledatacolumn[colEnd];
 
-        // Initialize table canvas area
         renderCtx.fillStyle = '#ffffff';
         renderCtx.fillRect(offsetLeft - 1, offsetTop - 1, lastColRight - scrollWidth, lastRowBottom - scrollHeight);
         renderCtx.font = defaultFont();
@@ -163,15 +160,14 @@ export class Canvas {
         };
 
         const cells = collectVisibleCells(pass);
-        const mergedCells = renderCells(pass, cells);
-        renderMergedCells(pass, mergedCells);
+        renderMergedCells(pass, renderCells(pass, cells));
         renderCtx.lineWidth = 1;
         renderCtx.strokeStyle = canvasColors(this.canvasElement).gridLine;
         renderCtx.stroke(pass.gridLines);
         drawCellBorders(pass);
 
         // Clear right gray area when last column is rendered to prevent overflow
-        if (colEnd === this.sheetCtx.visibledatacolumn.length - 1) {
+        if (colEnd === lastColumn) {
             renderCtx.clearRect(
                 lastColRight - scrollWidth + offsetLeft - 1,
                 offsetTop - 1,

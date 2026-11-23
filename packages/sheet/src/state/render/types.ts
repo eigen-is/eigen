@@ -8,8 +8,8 @@ import type { ComputeMap } from '../../engine/conditional-format';
 import type { Context } from '../context';
 import type { DataValidationRule } from '../types';
 
-// Overflow map: per-row map of cell-column → the source-cell that overflows
-// into this column (text wraps across adjacent empty cells).
+// The text that spills, by row and then by its source column, each with the first and last column it covers. A row
+// with none has no entry.
 export type CellOverflowItem = { r: number; stc: number; edc: number };
 export type CellOverflowMap = Record<number, Record<number, CellOverflowItem> | undefined>;
 
@@ -25,8 +25,6 @@ export type CellRenderItem = {
     merge?: Rect;
 };
 
-// Everything one drawMain pass shares with the per-cell render calls. Built
-// once at the top of drawMain; freeze regions each get their own pass.
 export type RenderPass = {
     sheetCtx: Context;
     // The book's current sheet, which every cell read goes through.
