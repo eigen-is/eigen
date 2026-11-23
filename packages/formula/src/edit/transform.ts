@@ -68,6 +68,13 @@ export function hostClasses<Shape>(
     const { rows, axis } = edit;
     const { lines, at } = axis;
     const hostOnSheet = hostSheet === edit.sheet;
+    // One host is one class, whatever it reads: most blocks of a workbook are one cell, so they skip the cuts.
+    if (from === to) {
+        if (hostOnSheet && mapIndex(axis, from) === GONE) return [];
+        const { result } = shift(tree, references, edit, hostSheet, from);
+        const { lossy, recompute, resized, slid } = result;
+        return [{ start: from, end: from, shape: shaped(result.tree), lossy, recompute, resized, slid }];
+    }
     const absolute = rows ? RefFlag.RowAbsolute : RefFlag.ColumnAbsolute;
     const absolute2 = rows ? RefFlag.Row2Absolute : RefFlag.Column2Absolute;
     // A class starts where the host, or a target that travels with it, crosses a line the edit treats differently:
@@ -78,8 +85,7 @@ export function hostClasses<Shape>(
     // fixed lines or the host's own line, so there one class reaches over the spans.
     let hostCuts = false;
     const ends: Ends = { first: 0, second: 0 };
-    // One host is one class, whatever it reads.
-    for (const reference of from < to ? references : []) {
+    for (const reference of references) {
         const { op, flags } = reference;
         if (op === (rows ? RefKind.Columns : RefKind.Rows)) continue;
         const fixed = (flags & absolute) !== 0;
@@ -117,8 +123,8 @@ export function hostClasses<Shape>(
         for (const offset of offsets) {
             const line = start + offset;
             const spans = spansUpTo(axis, line);
-            const taken = !axis.insert && spans > 0 ? spanEnd(axis, spans - 1) : 0;
-            if (taken > line) next = Math.min(next, taken - offset);
+            const inside = !axis.insert && spans > 0 && spanEnd(axis, spans - 1) > line;
+            if (inside) next = Math.min(next, spanEnd(axis, spans - 1) - offset);
             else if (spans < at.length) next = Math.min(next, at[spans] - offset);
         }
         const last = hostOnSheet ? keptTo(axis, Math.min(to, next - 1)) : Math.min(to, next - 1);

@@ -44,6 +44,14 @@ describe('a line edit costs the classes it changes', () => {
     test('references that leave the grid at its top cut no class where the edit is below them all', () => {
         const { tree, refs } = shapeOf(upward);
         for (const edit of [insertRows(3001), deleteRows(3001, 3003)]) {
+            // One class, found in one transform: `shaped` is asked once per transform.
+            let transforms = 0;
+            const counted = (next: FormulaNode) => {
+                transforms += 1;
+                return next;
+            };
+            expect(hostClasses(unwalked(tree), refs, edit, 's1', 0, 2999, counted)).toHaveLength(1);
+            expect(transforms).toBe(1);
             expect(hostClasses(unwalked(tree), refs, edit, 's1', 0, 2999, same)).toEqual([
                 {
                     start: 0,
