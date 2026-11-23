@@ -4,13 +4,14 @@
 // one by one from the first would. The maps are blind to the axis, so the caller builds one edit for rows or columns.
 // A span is never mapped as two single indices, because its ends clamp where a lone index would be gone.
 
-// Spans of lines deleted, or inserted so that they are the new lines, on an axis that holds `lines` lines. The spans
-// ascend and no two touch. `at` says each span in the places before the edit: the first line a delete takes, or the
-// line an insert pushes on. `before` counts the lines of the spans before each one, and of all of them at its end.
+// Spans of lines deleted, or inserted so that they are the new lines, ascending with no two touching.
 export type Edit = {
     readonly insert: boolean;
+    // The lines the axis holds.
     readonly lines: number;
+    // Each span in the places before the edit: the first line a delete takes, or the line an insert pushes on.
     readonly at: readonly number[];
+    // The lines of the spans before each one, and of all of them at its end.
     readonly before: readonly number[];
 };
 

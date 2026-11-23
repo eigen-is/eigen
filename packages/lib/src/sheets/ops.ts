@@ -164,10 +164,8 @@ export type RecordOp =
     | Make<'conditionalFormat'>
     | Change<'conditionalFormat', never>
     | { kind: 'record'; sheet: string; type: 'sheet'; id: string; set: FieldsOf<SheetFields>; whole?: undefined };
-// Rows or columns inserted or deleted, as spans that ascend with no two touching: the lines a delete takes, or the
-// lines that are new once an insert has landed. So an insert undoes the delete of the same spans, and the op equals its
-// spans deleted one by one from the last, or inserted one by one from the first. `like` says which neighbour the new
-// lines of each span look like: the line before them, at the grid's start the line they push on, or the line after.
+// Spans of rows or columns, ascending with no two touching: the lines a delete takes, or the lines that are new once
+// an insert has landed, so an insert undoes the delete of the same spans. `like` is the neighbour new lines look like.
 export type LinesOp = {
     kind: 'lines';
     sheet: string;
@@ -183,7 +181,7 @@ export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | SheetOp;
 // `now` is the author's clock as a serial of the engine's day line, days with the time of day as the fraction, and
 // `seed` a 32-bit integer the author drew: every reader recomputes the clock and random cells with them.
 export type Batch = { g: number; now: number; seed: number; ops: Op[] };
-export type OpReferences = { media: string[]; comments: string[] };
+type OpReferences = { media: string[]; comments: string[] };
 
 // The media files and comment cards an op brings in, so a sweep keeps them: media an image record is set to, a card
 // when it is made. A field edit of a card that is already there, or an op that takes one away, names nothing.

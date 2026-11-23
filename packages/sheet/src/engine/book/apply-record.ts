@@ -2,8 +2,7 @@
 // deleted, such as a merge or a filter, or fields of the sheet itself set, such as its name. The book's record store
 // writes it, refusing an id another sheet holds, and hands back the ops that undo it. What the store cannot see is
 // checked here first: a new name against the other sheets, and that a sheet stays shown. A new name and tab place go
-// to the engine first, as formulas read sheets by both; the inverse of a name that bound formulas renames back, then
-// writes them.
+// to the engine first, as formulas read sheets by both; undo of a name that bound formulas renames, then writes them.
 
 import { sheetNameKey } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';

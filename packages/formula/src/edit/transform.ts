@@ -11,9 +11,8 @@ import { broken, mapLeaves, mapReferences, sheetOf } from './leaves';
 import type { Edit, Span } from './map';
 import { editOf, firstPushed, GONE, keptFrom, keptTo, mapIndex, mapSpan, spanEnd, spansUpTo } from './map';
 
-// Spans of rows or columns of the sheet of this id, first and last line each, ascending with no two touching:
-// deleted, or inserted so that they are the new lines. It equals the spans deleted one by one from the last, or
-// inserted one by one from the first.
+// Spans of rows or columns of the sheet of this id, first and last line each, ascending with no two touching: the
+// lines a delete takes, or the lines that are new after an insert.
 export type LineEdit = {
     readonly insert: boolean;
     readonly spans: readonly (readonly [first: number, last: number])[];
@@ -55,9 +54,8 @@ export function transformLines(tree: FormulaNode, edit: SheetEdit, hostSheet: st
     return shift(tree, null, edit, hostSheet, host).result;
 }
 
-// The outcomes for the hosts of one formula on the lines `from` to `to` of one sheet, in order. Lines whose host
-// the edit removes are left out. `references` are the tree's reference leaves. `shaped` says what the caller keeps
-// of a tree the edit made, such as its text: no tree outlives its class, and neighbours that are equal are one class.
+// The outcomes for the hosts the edit keeps of one formula on the lines `from` to `to`, in order, given the tree's
+// reference leaves. `shaped` says what the caller keeps of a tree, such as its text: equal neighbours are one class.
 export function hostClasses<Shape>(
     tree: FormulaNode,
     references: readonly FormulaNode[],

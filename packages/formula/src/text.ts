@@ -1,6 +1,10 @@
+// The package's text entry: what a host needs to read, print and rewrite formula text without an engine, such as
+// parseStored, printA1 and transformLines, with the grid's labels and the limits of a stored text. The sheet package
+// and the API's importers and exporters import it. It holds no code of its own.
+
 export { offGrid } from './edit/leaves';
 export type { Edit, Span } from './edit/map';
-export { editOf, firstPushed, GONE, keptFrom, keptSpans, mapIndex, mapSpan } from './edit/map';
+export { editOf, firstPushed, GONE, keptFrom, keptSpans, mapIndex, mapSpan, spanEnd } from './edit/map';
 export type { Move } from './edit/move';
 export { transformMove } from './edit/move';
 export { bindSheet } from './edit/sheets';

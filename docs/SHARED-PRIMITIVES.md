@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2393 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2394 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1168,7 +1168,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1261)
+## Utilities & constants (1262)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1230,6 +1230,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetFinder` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `SheetKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `sheetNameKey` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
+| `spanEnd` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `storedKey` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `storedText` | `@workspace/formula/text` | packages/formula/src/text/typed.ts |
 | `toA1` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |

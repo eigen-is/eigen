@@ -4,7 +4,7 @@
 // keys of a line format and shift the runs when lines are inserted or deleted. Two runs side by side never hold equal
 // keys, so equal sheets are equal lists.
 
-import { firstPushed, keptSpans } from '@workspace/formula/text';
+import { firstPushed, keptSpans, spanEnd } from '@workspace/formula/text';
 import type { LineAttrs, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import type { LineMap } from './record-lines';
 
@@ -81,7 +81,7 @@ export class LineRuns {
             // A run that no span parts or cuts moves whole, by the lines of the spans before it.
             const whole =
                 (passed === at.length || at[passed] > last) &&
-                (insert || passed === 0 || first >= at[passed - 1] + before[passed] - before[passed - 1]);
+                (insert || passed === 0 || first >= spanEnd(axis, passed - 1));
             const shift = insert ? before[passed] : -before[passed];
             if (whole) append(this.runs, first + shift, last + shift, attrs);
             else for (const [start, end] of keptSpans(axis, first, last)) append(this.runs, start, end, attrs);
@@ -113,6 +113,17 @@ export class LineRuns {
     }
 }
 
+// Spans in line order with two that touch or share a line as one: the one form a line op lists its spans in.
+export function joinedSpans(spans: readonly Span[]): Span[] {
+    const joined: Span[] = [];
+    for (const span of spans.toSorted((a, b) => a[0] - b[0])) {
+        const end = joined.at(-1);
+        if (end && end[1] + 1 >= span[0]) joined[joined.length - 1] = [end[0], Math.max(end[1], span[1])];
+        else joined.push(span);
+    }
+    return joined;
+}
+
 // A run after every run of the list, joined to the last one when they touch and hold equal keys. Lines with no key
 // make no run.
 function append(runs: Run[], first: number, last: number, attrs: Readonly<LineAttrs>): void {
@@ -127,15 +138,4 @@ function keysOf(attrs: LineAttrs): Readonly<LineAttrs> {
     const kept: LineAttrs = {};
     for (const key of LINE_KEYS) if (attrs[key] !== undefined) Object.assign(kept, { [key]: attrs[key] });
     return Object.keys(kept).length > 0 ? Object.freeze(kept) : NO_KEYS;
-}
-
-// Spans in line order with two that touch or share a line as one: the one form a line op lists its spans in.
-export function joinedSpans(spans: readonly Span[]): Span[] {
-    const joined: Span[] = [];
-    for (const span of spans.toSorted((a, b) => a[0] - b[0])) {
-        const end = joined.at(-1);
-        if (end && end[1] + 1 >= span[0]) joined[joined.length - 1] = [end[0], Math.max(end[1], span[1])];
-        else joined.push(span);
-    }
-    return joined;
 }

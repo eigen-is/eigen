@@ -218,6 +218,14 @@ export function chartAfter<C extends Readonly<Record<string, unknown>>>(chart: C
     });
 }
 
+// The lines `first` to `last` where they stand after the edit: spans around the inserted lines, none when all are
+// deleted. On a delete, `reach` says how the span meets the grid's end.
+export function spansAfter(axis: Edit, first: number, last: number, reach: Reach): Span[] {
+    if (axis.insert || reach === 'closed') return keptSpans(axis, first, last);
+    const after = spanAfter(axis, first, last, reach);
+    return after ? [after] : [];
+}
+
 // The lines `start` to `end` after the edit, or null when none is left.
 function spanAfter(edit: Edit, start: number, end: number, reach: Reach): Span | null {
     const toEnd = reach !== 'closed' && end === edit.lines - 1;
@@ -225,14 +233,6 @@ function spanAfter(edit: Edit, start: number, end: number, reach: Reach): Span |
     const into = { start: 0, end: 0 };
     if (!mapSpan(edit, start, end, into)) return null;
     return [into.start, toEnd ? end : into.end];
-}
-
-// The lines `first` to `last` where they stand after the edit: spans around the inserted lines, none when all are
-// deleted. On a delete, `reach` says how the span meets the grid's end.
-export function spansAfter(axis: Edit, first: number, last: number, reach: Reach): Span[] {
-    if (axis.insert || reach === 'closed') return keptSpans(axis, first, last);
-    const after = spanAfter(axis, first, last, reach);
-    return after ? [after] : [];
 }
 
 // The frozen lines are the first ones, so they move as the span from the first line to the last frozen one does.

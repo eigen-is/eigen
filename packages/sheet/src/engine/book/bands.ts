@@ -206,9 +206,8 @@ export class Bands {
         return last.first >= pushed && (last.first > 0 || last.list.count > 0);
     }
 
-    // The new lines of each span wear the look of the line before them, of the line they push on for `after` and at
-    // the grid's start, or plain with no `like`. Lines that enter at the grid's end on a delete wear the look of the
-    // last line that stays. Returns the spans of the deleted lines, where they were, in column order.
+    // The new lines of each span wear the look of the line `like` names, or plain with none; lines that enter at the
+    // grid's end on a delete, the look of the last line that stays. Returns the deleted spans, in column order.
     public lines({ rows, axis, edit }: LineMap): LookSpan[] {
         const { bands } = this;
         const { insert, spans, like } = edit;

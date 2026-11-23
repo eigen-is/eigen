@@ -5,7 +5,7 @@
 // equal lists.
 
 import type { Edit } from '@workspace/formula/text';
-import { GRID_ROWS } from '@workspace/formula/text';
+import { GRID_ROWS, spanEnd } from '@workspace/formula/text';
 import type { Span } from '@workspace/lib/sheets/ops';
 
 // The array of every list with no run: a plain band costs no array of its own.
@@ -143,9 +143,8 @@ export class RunList {
         }
     }
 
-    // The new rows of each span wear the look of the row before them, of the row they push down for `after` and at the
-    // grid's start, or plain with no `like`. The caller refused an insert that pushes a run off the grid, so every run
-    // stays on it. The runs and the spans both ascend, so one walk takes every run through the spans before it.
+    // The new rows of each span wear the look of the row `like` names, or plain with none. The caller refused an insert
+    // that pushes a run off the grid, and runs and spans both ascend, so one walk takes every run through the spans.
     public insertRows({ at, before }: Edit, like: 'before' | 'after' | undefined): void {
         const { pairs } = this;
         // A run that starts on a pushed row stays for `after`, so it reaches up over the new rows.
@@ -164,19 +163,19 @@ export class RunList {
     }
 
     // The rows after each span close up over it, in one walk: a run starts at the first of its rows that stays and
-    // is gone with none. The rows that enter at the grid's end wear the look of the last row that stays: its run
-    // reaches them.
-    public deleteRows({ at, before }: Edit): void {
+    // is gone with none. The run of the last row that stays reaches the rows that enter at the grid's end.
+    public deleteRows(edit: Edit): void {
+        const { at, before } = edit;
         const { pairs, size } = this;
         let kept = this.runAt(at[0]);
         let span = 0;
         let run = kept;
         while (run < size) {
             const row = pairs[2 * run];
-            while (span < at.length && at[span] + before[span + 1] - before[span] <= row) span += 1;
+            while (span < at.length && spanEnd(edit, span) <= row) span += 1;
             // A start on a deleted row stands for the row after its span.
             const inside = span < at.length && at[span] <= row;
-            const stays = inside ? at[span] + before[span + 1] - before[span] : row;
+            const stays = inside ? spanEnd(edit, span) : row;
             if (stays >= GRID_ROWS) {
                 run = size;
                 break;

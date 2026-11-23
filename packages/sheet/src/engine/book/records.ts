@@ -293,9 +293,8 @@ export class BookRecords {
         return this.change(held, op.type, op.id, op.set);
     }
 
-    // Whether the insert would push a record off the grid's end: a comment or a merge on a pushed line, or a record
-    // range that starts or ends on one. A range that reaches the last line is open and passes, and so does one whose
-    // end the first spans of the op leave on the last line, as it would when they came one by one.
+    // Whether the insert would push a record off the grid's end: a comment or a merge on a pushed line, or a range
+    // that starts or ends on one. A range the op leaves on the last line is open and passes, as it would span by span.
     public wouldPush({ edit, rows, axis }: LineMap): boolean {
         const { stored } = this.held(edit.sheet);
         const last = axis.lines - 1;
