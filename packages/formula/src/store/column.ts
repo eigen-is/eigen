@@ -94,20 +94,19 @@ export class Column {
         this.shape.fill(shape, top, bottom + 1);
     }
 
-    public markDirty(row: number): void {
-        if (this.kind[row] > SETTLED) return;
-        this.kind[row] |= DIRTY;
-        const { flagged } = this;
-        const last = flagged.length - 1;
-        // A block is flagged from its top down, so most often the row goes on the last span.
-        if (this.pending > 0 && flagged[last] === row) flagged[last] = row + 1;
-        else {
-            // With no cell pending the spans are those of rows since computed.
-            if (this.pending === 0) flagged.length = 0;
-            this.flag(row, row + 1);
+    // Flags the formulas of the rows `top` to `bottom` that are not flagged yet, as one span.
+    public flagRows(top: number, bottom: number): void {
+        const { kind } = this;
+        let count = 0;
+        for (let row = top; row <= bottom; row += 1) {
+            if (kind[row] > SETTLED) continue;
+            kind[row] |= DIRTY;
+            count += 1;
         }
-        this.pending += 1;
-        this.sheet.pending += 1;
+        if (count === 0) return;
+        this.pending += count;
+        this.sheet.pending += count;
+        this.flag(top, bottom + 1, count);
     }
 
     // Says whether the cell is on a circular reference, and keeps the count of those cells.
@@ -195,7 +194,7 @@ export class Column {
         for (const plane of [this.kind, this.num, this.ref, this.shape]) plane.fill(0, to + supplied, end);
         const pending = this.pending;
         this.tally(to, to + supplied, 1);
-        if (this.pending > pending) this.flag(to, to + supplied);
+        if (this.pending > pending) this.flag(to, to + supplied, this.pending - pending);
         this.trim();
         this.version += 1;
     }
@@ -277,11 +276,18 @@ export class Column {
         return 2 * low;
     }
 
-    // Puts the rows from `top` up to `bottom` in the spans, as one span with those they touch.
-    private flag(top: number, bottom: number): void {
+    // Puts the rows from `top` up to `bottom`, `count` of them just made pending, in the spans, as one span with
+    // those they touch.
+    private flag(top: number, bottom: number, count: number): void {
         const { flagged } = this;
+        // With no other cell pending the spans are those of rows since computed.
+        if (this.pending === count) flagged.length = 0;
         const last = flagged.length - 1;
-        // Rows are most often flagged down a column, so below every span.
+        // Rows are most often flagged down a column: on from the last span, or below every span.
+        if (last > 0 && flagged[last] === top) {
+            flagged[last] = bottom;
+            return;
+        }
         const at = last > 0 && flagged[last] < top ? flagged.length : this.spanAt(top - 1);
         if (at < flagged.length && flagged[at] <= bottom) {
             let next = at + 2;

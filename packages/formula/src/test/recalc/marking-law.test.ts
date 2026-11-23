@@ -378,7 +378,7 @@ describe('a marking flags what the definition reaches, no less and no more', () 
                 [5, 5],
             ]),
         );
-        workbook.sheets[0].columns[0].markDirty(1);
+        workbook.sheets[0].columns[0].flagRows(1, 1);
         expect(closure(workbook, readers, [0, 0, 0, 0], true)).toEqual(
             keys([
                 [8, 8],

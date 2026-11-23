@@ -215,8 +215,7 @@ export class Recalc {
         const { seeds, fills } = plan;
         for (let f = 0; f < fills.length; f += 6) this.index.reshape(workbook.sheets[fills[f]]);
         for (let at = 0; at < seeds.length; at += 4) {
-            const column = workbook.sheets[seeds[at]].columns[seeds[at + 1]];
-            for (let row = seeds[at + 2]; row <= seeds[at + 3]; row += 1) column.markDirty(row);
+            workbook.sheets[seeds[at]].columns[seeds[at + 1]].flagRows(seeds[at + 2], seeds[at + 3]);
         }
         this.index.mark(workbook, merged(this.seeds.concat(seeds)), this.records.takeUnrecorded());
         this.seeds.length = 0;
@@ -457,7 +456,7 @@ export class Recalc {
                     const changed = this.keep(column, row, this.workbook.value(column, row));
                     if (changed && computed) extend(this.seeds, sheet.place, c, row);
                 } else if (kind[row] === CellKind.Error && ref[row] === REF.code) {
-                    column.markDirty(row);
+                    column.flagRows(row, row);
                     extend(this.seeds, sheet.place, c, row);
                 }
             }
@@ -469,7 +468,7 @@ export class Recalc {
     private flagBlock(rectangles: readonly number[], at: number): void {
         const { columns } = this.workbook.sheets[rectangles[at]];
         for (let c = rectangles[at + 1]; c <= rectangles[at + 2]; c += 1) {
-            for (let row = rectangles[at + 3]; row <= rectangles[at + 4]; row += 1) columns[c].markDirty(row);
+            columns[c].flagRows(rectangles[at + 3], rectangles[at + 4]);
             this.seeds.push(rectangles[at], c, rectangles[at + 3], rectangles[at + 4]);
         }
     }

@@ -12,7 +12,7 @@ const SPANS = 128;
 function columnOf(rows: number, pending: readonly number[]): Column {
     const column = new Column(rows, { pending: 0, loops: 0 });
     column.fillShape(0, rows - 1, 1);
-    for (const row of pending) column.markDirty(row);
+    for (const row of pending) column.flagRows(row, row);
     return column;
 }
 
@@ -31,22 +31,22 @@ describe('a column keeps the spans of rows that may hold a pending cell', () => 
     test('rows flagged side by side are one span, rows apart are two, and the row between joins them', () => {
         const column = columnOf(20, [3, 4, 5]);
         expect(flaggedOf(column)).toEqual([3, 6]);
-        column.markDirty(9);
-        column.markDirty(8);
+        column.flagRows(9, 9);
+        column.flagRows(8, 8);
         expect(flaggedOf(column)).toEqual([3, 6, 8, 10]);
-        column.markDirty(2);
-        column.markDirty(4);
+        column.flagRows(2, 2);
+        column.flagRows(4, 4);
         expect(flaggedOf(column)).toEqual([2, 6, 8, 10]);
-        column.markDirty(7);
-        column.markDirty(6);
+        column.flagRows(7, 7);
+        column.flagRows(6, 6);
         expect(flaggedOf(column)).toEqual([2, 10]);
-        column.markDirty(15);
-        column.markDirty(12);
-        column.markDirty(0);
+        column.flagRows(15, 15);
+        column.flagRows(12, 12);
+        column.flagRows(0, 0);
         expect(flaggedOf(column)).toEqual([0, 1, 2, 10, 12, 13, 15, 16]);
-        column.markDirty(11);
-        column.markDirty(10);
-        column.markDirty(1);
+        column.flagRows(11, 11);
+        column.flagRows(10, 10);
+        column.flagRows(1, 1);
         expect(flaggedOf(column)).toEqual([0, 13, 15, 16]);
         const apart = columnOf(20, [3, 4, 5, 12, 7]);
         expect(flaggedOf(apart)).toEqual([3, 6, 7, 8, 12, 13]);
@@ -59,7 +59,7 @@ describe('a column keeps the spans of rows that may hold a pending cell', () => 
         column.computed(3);
         column.computed(4);
         expect(flaggedOf(column)).toEqual([3, 5]);
-        column.markDirty(9);
+        column.flagRows(9, 9);
         expect(flaggedOf(column)).toEqual([9, 10]);
     });
 
@@ -137,6 +137,25 @@ describe('a column keeps the spans of rows that may hold a pending cell', () => 
         expect(spanFault(column)).toBeNull();
     });
 
+    test('rows taken into a column with no cell pending start the spans again', () => {
+        const column = columnOf(1000, []);
+        for (let row = 0; row < 600; row += 4) column.flagRows(row, row);
+        for (let row = 0; row < 600; row += 4) column.computed(row);
+        column.take(columnOf(1, [0]), 0, 900, 1);
+        expect([column.pending, flaggedOf(column)]).toEqual([1, [900, 901]]);
+    });
+
+    test('a run flagged on from the last span lengthens it, and one over flagged rows counts only the new', () => {
+        const column = columnOf(40, [2, 3, 10, 11]);
+        column.flagRows(12, 20);
+        expect([column.pending, flaggedOf(column)]).toEqual([13, [2, 4, 10, 21]]);
+        column.flagRows(0, 30);
+        expect([column.pending, flaggedOf(column)]).toEqual([31, [0, 31]]);
+        column.flagRows(5, 8);
+        expect([column.pending, flaggedOf(column)]).toEqual([31, [0, 31]]);
+        expect(spanFault(column)).toBeNull();
+    });
+
     test('rows taken from a column come in one span when one of them is pending, and in none when none is', () => {
         const source = columnOf(30, [4, 5]);
         const column = columnOf(30, [20]);
@@ -165,7 +184,7 @@ describe('a column keeps no more spans than its most', () => {
             everyOther(2 * SPANS).map((row) => row + 2 * SPANS),
         );
         expect(flaggedOf(apart).length).toBe(2 * SPANS);
-        apart.markDirty(5);
+        apart.flagRows(5, 5);
         expect(flaggedOf(apart).slice(0, 4)).toEqual([5, 2 * SPANS + 1, 2 * SPANS + 2, 2 * SPANS + 3]);
         expect(flaggedOf(apart).length).toBe(2 * SPANS);
         expect(spanFault(apart)).toBeNull();
@@ -220,9 +239,9 @@ describe('through any flags, walks, line edits and taken rows', () => {
                     // Rows apart, or a block from its top down.
                     const stride = 1 + pick(3);
                     const bottom = Math.min(column.length, row + pick(rows));
-                    for (let at = row; at < bottom; at += stride) column.markDirty(at);
+                    for (let at = row; at < bottom; at += stride) column.flagRows(at, at);
                 } else if (drawn === 3) {
-                    for (let at = pick(8); at < other.length; at += 1 + pick(8)) other.markDirty(at);
+                    for (let at = pick(8); at < other.length; at += 1 + pick(8)) other.flagRows(at, at);
                 } else if (drawn === 4) {
                     const bottom = Math.min(column.length, row + pick(8));
                     for (let at = row; at < bottom; at += 1) column.settle(at);
