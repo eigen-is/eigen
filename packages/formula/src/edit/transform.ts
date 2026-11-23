@@ -9,7 +9,7 @@ import type { Ends, FormulaNode } from '../text/tree';
 import { endsAt, NodeKind, RefFlag, RefKind, referenceNode } from '../text/tree';
 import { broken, mapLeaves, mapReferences, sheetOf } from './leaves';
 import type { Edit, Span } from './map';
-import { editOf, firstPushed, GONE, keptFrom, keptTo, mapIndex, mapSpan, spansUpTo } from './map';
+import { editOf, firstPushed, GONE, keptFrom, keptTo, mapIndex, mapSpan, spanEnd, spansUpTo } from './map';
 
 // Spans of rows or columns of the sheet of this id, first and last line each, ascending with no two touching:
 // deleted, or inserted so that they are the new lines. It equals the spans deleted one by one from the last, or
@@ -24,9 +24,7 @@ export type LineEdit = {
 // A line edit as the transforms read it, with its spans as the maps take them: made once per edit.
 export type SheetEdit = { readonly sheet: string; readonly rows: boolean; readonly axis: Edit };
 
-export type Transformed = {
-    // The tree that went in when the stored text stays as it is.
-    readonly tree: FormulaNode;
+type Outcome = {
     // The old text cannot be derived back from the new: undo must keep it.
     readonly lossy: boolean;
     // A cell a reference named is gone: the value can change whatever the formula computes, so it is a seed of the
@@ -40,9 +38,12 @@ export type Transformed = {
     readonly slid: boolean;
 };
 
-// The hosts the edit keeps on the lines `start` to `end`, counted before the edit, which all get this outcome. Both
-// ends are kept; lines between them may be deleted ones, where no reference depends on the host's place.
-type HostClass = Transformed & { readonly start: number; readonly end: number };
+// The tree is the one that went in when the stored text stays as it is.
+export type Transformed = Outcome & { readonly tree: FormulaNode };
+
+// The hosts the edit keeps on the lines `start` to `end`, counted before the edit, which all get this outcome and
+// this shape. Both ends are kept; the lines between them that hold no host of the class are deleted ones.
+type HostClass<Shape> = Outcome & { readonly start: number; end: number; readonly shape: Shape };
 
 export function sheetEdit({ sheet, rows, insert, spans }: LineEdit): SheetEdit {
     return { sheet, rows, axis: editOf(insert, spans, rows ? GRID_ROWS : GRID_COLUMNS) };
@@ -55,22 +56,26 @@ export function transformLines(tree: FormulaNode, edit: SheetEdit, hostSheet: st
 }
 
 // The outcomes for the hosts of one formula on the lines `from` to `to` of one sheet, in order. Lines whose host
-// the edit removes are left out. `references` are the tree's reference leaves.
-export function hostClasses(
+// the edit removes are left out. `references` are the tree's reference leaves. `shaped` says what the caller keeps
+// of a tree the edit made, such as its text: no tree outlives its class, and neighbours that are equal are one class.
+export function hostClasses<Shape>(
     tree: FormulaNode,
     references: readonly FormulaNode[],
     edit: SheetEdit,
     hostSheet: string,
     from: number,
     to: number,
-): HostClass[] {
+    shaped: (tree: FormulaNode) => Shape,
+): HostClass<Shape>[] {
     const { rows, axis } = edit;
     const { lines, at } = axis;
     const hostOnSheet = hostSheet === edit.sheet;
     const absolute = rows ? RefFlag.RowAbsolute : RefFlag.ColumnAbsolute;
     const absolute2 = rows ? RefFlag.Row2Absolute : RefFlag.Column2Absolute;
-    // A class starts where the host, or a target that travels with it, crosses a line the edit treats differently.
-    const starts = [from];
+    // A class starts where the host, or a target that travels with it, crosses a line the edit treats differently:
+    // on one of a few lines, or where a line so many `offsets` from the host meets an edge of a span.
+    const starts: number[] = [];
+    const offsets: number[] = [];
     // Whether a host's own place among the spans can change its outcome. It cannot where every reference names
     // fixed lines or the host's own line, so there one class reaches over the spans.
     let hostCuts = false;
@@ -93,7 +98,7 @@ export function hostClasses(
             const moving = end === 0 ? offset : offset2;
             starts.push(lines - moving);
             // The host's own crossings are cut once below.
-            if (moving !== 0 || !hostOnSheet) cut(starts, axis, moving, from, to);
+            if (moving !== 0 || !hostOnSheet) offsets.push(moving);
             // Off the grid's start and before the edit a reference stays as it is alike, so where it comes onto
             // the grid is a start only when it then reaches the edit.
             const enters = 0 - moving;
@@ -102,35 +107,43 @@ export function hostClasses(
             }
         }
     }
-    if (hostCuts) cut(starts, axis, 0, from, to);
+    if (hostCuts) offsets.push(0);
+    // An insert treats the lines it pushes off the grid differently too.
+    if (axis.insert) for (const offset of offsets) starts.push(firstPushed(axis) - offset);
     starts.sort((a, b) => a - b);
-    const classes: HostClass[] = [];
-    for (let i = 0; i < starts.length; i += 1) {
-        const start = starts[i];
-        if (start < from || start > to || start === starts[i + 1]) continue;
-        const until = i + 1 < starts.length ? Math.min(to, starts[i + 1] - 1) : to;
-        const last = hostOnSheet ? keptTo(axis, until) : until;
+    const classes: HostClass<Shape>[] = [];
+    for (let start = from, fixed = 0, next = 0; start <= to; start = next) {
+        while (fixed < starts.length && starts[fixed] <= start) fixed += 1;
+        next = fixed < starts.length ? starts[fixed] : to + 1;
+        // The edges of a span are its first line and, on a delete, the line after it.
+        for (const offset of offsets) {
+            const line = start + offset;
+            const spans = spansUpTo(axis, line);
+            const taken = !axis.insert && spans > 0 ? spanEnd(axis, spans - 1) : 0;
+            if (taken > line) next = Math.min(next, taken - offset);
+            else if (spans < at.length) next = Math.min(next, at[spans] - offset);
+        }
+        const last = hostOnSheet ? keptTo(axis, Math.min(to, next - 1)) : Math.min(to, next - 1);
         for (let host = hostOnSheet ? keptFrom(axis, start) : start; host <= last; ) {
             const { result, perHost } = shift(tree, references, edit, hostSheet, host);
             const { lossy, recompute, resized, slid } = result;
+            const shape = shaped(result.tree);
             const end = perHost ? host : last;
-            classes.push({ start: host, end, tree: result.tree, lossy, recompute, resized, slid });
+            const before = classes[classes.length - 1];
+            if (
+                before !== undefined &&
+                before.shape === shape &&
+                before.lossy === lossy &&
+                before.recompute === recompute &&
+                before.resized === resized &&
+                before.slid === slid
+            ) {
+                before.end = end;
+            } else classes.push({ start: host, end, shape, lossy, recompute, resized, slid });
             host = end + 1;
         }
     }
     return classes;
-}
-
-// The lines where a host, or a target `offset` lines from it, crosses a span between the hosts `from` and `to`: a
-// span's first line and, on a delete, the line after it; on an insert the first line pushed off the grid too.
-function cut(starts: number[], axis: Edit, offset: number, from: number, to: number): void {
-    const { at, before } = axis;
-    for (let span = Math.max(0, spansUpTo(axis, from + offset) - 1); span < at.length; span += 1) {
-        if (at[span] - offset > to) break;
-        starts.push(at[span] - offset);
-        if (!axis.insert) starts.push(at[span] + before[span + 1] - before[span] - offset);
-    }
-    if (axis.insert) starts.push(firstPushed(axis) - offset);
 }
 
 // `perHost` says an end that travels with the host was cut off at a fixed line, so the next host differs. Without

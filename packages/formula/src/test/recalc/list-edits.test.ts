@@ -151,6 +151,62 @@ describe('one edit of many spans is its spans one by one', () => {
     });
 });
 
+describe('hosts side by side that get one text are one block, however many spans lie between them', () => {
+    const FILLED = 1000;
+    const filled = () => {
+        const cells: Record<string, string> = {};
+        for (let row = 1; row <= FILLED; row += 1) cells[`A${row}`] = `=B${row + 1}+B${row + 2}`;
+        const made = engineOf({ s1: cells, s2: { A1: '=SUM(Sheet1!B2:B3)' } });
+        made.recalc(NO_CAP);
+        return made;
+    };
+    const spans = Array.from({ length: FILLED / 2 }, (_, at): [number, number] => [2 * at + 1, 2 * at + 1]);
+
+    test('every other row deleted under a fill is one rewrite, with the one text it loses', () => {
+        const made = filled();
+        const { rewrites } = made.editLines({ insert: false, spans, sheet: 's1', rows: true });
+        expect(rewrites).toEqual([
+            {
+                sheet: 's1',
+                top: 0,
+                left: 0,
+                bottom: FILLED / 2 - 1,
+                right: 0,
+                formula: '=#REF!+R[1]C[1]',
+                lost: '=R[1]C[1]+R[2]C[1]',
+            },
+            {
+                sheet: 's2',
+                top: 0,
+                left: 0,
+                bottom: 0,
+                right: 0,
+                formula: '=SUM([s1]!R[1]C[1]:R[1]C[1])',
+                lost: '=SUM([s1]!R[1]C[1]:R[2]C[1])',
+            },
+        ]);
+        for (const row of [0, 1, FILLED / 2 - 1]) expect(made.formulaOf('s1', row, 0)).toBe('=#REF!+R[1]C[1]');
+        expect(made.formulaOf('s1', FILLED / 2, 0)).toBeNull();
+    });
+
+    test('the rows inserted back part the fill around them, one block a row, and change no text', () => {
+        const made = filled();
+        made.editLines({ insert: false, spans, sheet: 's1', rows: true });
+        const { rewrites } = made.editLines({ insert: true, spans, sheet: 's1', rows: true });
+        expect(rewrites.filter(({ sheet }) => sheet === 's1')).toEqual(
+            Array.from({ length: FILLED / 2 }, (_, at) => ({
+                sheet: 's1',
+                top: 2 * at,
+                left: 0,
+                bottom: 2 * at,
+                right: 0,
+                formula: '=#REF!+R[2]C[1]',
+                lost: null,
+            })),
+        );
+    });
+});
+
 describe('the spans of a line edit stand in one form, or the edit is no edit', () => {
     const engine = () => {
         const made = engineOf({ s1: { A1: 1, A5: '=A1+A9', A9: 3 }, s2: {} });

@@ -4,7 +4,7 @@
 // record itself goes. A stored formula in an op is rewritten as the engine rewrites a cell's, so a filled block is
 // cut where its formula comes out differently. An entry that renumbers places itself has no shifted form.
 
-import type { Edit } from '@workspace/formula/text';
+import type { Edit, FormulaNode } from '@workspace/formula/text';
 import {
     GONE,
     hostClasses,
@@ -88,18 +88,19 @@ function inputAfter(op: InputOp, { edit, rows, axis, forward }: LineMap): InputO
         }
         // One stored text reads differently along the edited lines: each stretch of hosts with one outcome is a run,
         // in parts around the lines inserted inside it.
-        for (const { start, end, tree: next } of hostClasses(
+        const stored = (next: FormulaNode) => (next === tree ? content.f : storedKey(next));
+        for (const { start, end, shape: f } of hostClasses(
             tree,
             referencesOf(tree),
             forward,
             op.sheet,
             first,
             last,
+            stored,
         )) {
-            const f = next === tree ? content.f : storedKey(next);
             if (typeof f !== 'string') return null;
             for (const span of here ? keptSpans(axis, start, end) : [[start, end] as const]) {
-                runs.push([onLines(rect, rows, span), next === tree ? content : { ...content, f }]);
+                runs.push([onLines(rect, rows, span), f === content.f ? content : { ...content, f }]);
             }
         }
     }

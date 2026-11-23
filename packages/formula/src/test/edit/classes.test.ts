@@ -312,7 +312,9 @@ describe('the fast path against the slow version', () => {
             if (shape.tree === null) throw new Error(shape.text);
             const from = base + first + (pick(3) === 0 ? pick(last - first + 1) : 0);
             const to = pick(3) === 0 ? from + pick(base + last + 1 - from) : base + last;
-            const classes = hostClasses(shape.tree, shape.refs, sheetEdit(real), hostSheet, from, to);
+            const { tree } = shape;
+            const shaped = (next: FormulaNode) => `${printStored(next)} ${next === tree}`;
+            const classes = hostClasses(tree, shape.refs, sheetEdit(real), hostSheet, from, to, shaped);
             if (classes.length > 1) split += 1;
             const where = `${shape.text} on ${hostSheet} over ${from} to ${to}, ${JSON.stringify(real)}`;
             let next = 0;
@@ -328,15 +330,25 @@ describe('the fast path against the slow version', () => {
                 if (found === undefined) throw new Error(`${where}: no class for the host on line ${host}`);
                 const direct = transformLines(shape.tree, sheetEdit(real), hostSheet, host);
                 const flags = [found.lossy, found.recompute, found.resized, found.slid];
-                const same = found.tree === shape.tree;
-                expect(`${where}: line ${host} ${printStored(found.tree)} ${flags} ${same}`).toBe(
-                    `${where}: line ${host} ${printStored(direct.tree)} ${[direct.lossy, direct.recompute, direct.resized, direct.slid]} ${direct.tree === shape.tree}`,
+                expect(`${where}: line ${host} ${found.shape} ${flags}`).toBe(
+                    `${where}: line ${host} ${shaped(direct.tree)} ${[direct.lossy, direct.recompute, direct.resized, direct.slid]}`,
                 );
             }
-            classes.forEach(({ start, end }, i) => {
+            classes.forEach(({ start, end, shape: text, lossy, recompute, resized, slid }, i) => {
                 expect(Object.is(start, -0)).toBe(false);
                 expect(start >= from && start <= end && end <= to).toBe(true);
-                if (i > 0) expect(start).toBeGreaterThan(classes[i - 1].end);
+                if (i > 0) {
+                    // Two classes side by side differ, or they would be one.
+                    const before = classes[i - 1];
+                    expect(start).toBeGreaterThan(before.end);
+                    expect([text, lossy, recompute, resized, slid]).not.toEqual([
+                        before.shape,
+                        before.lossy,
+                        before.recompute,
+                        before.resized,
+                        before.slid,
+                    ]);
+                }
                 if (start === end) single += 1;
                 else stretches += 1;
             });
@@ -352,13 +364,13 @@ describe('a column filled down splits into few classes, not one per cell', () =>
         const table = new ShapeTable();
         const shape = table.shape(table.internTree(tree(text, host)));
         if (shape.tree === null) throw new Error('unparsed');
-        const classes = hostClasses(shape.tree, shape.refs, edit, 's1', from, to);
+        const classes = hostClasses(shape.tree, shape.refs, edit, 's1', from, to, printStored);
         // The whole run for a short one, and for a long one both ends of every class.
-        for (const { start, end, tree: mapped, lossy, recompute, resized } of classes) {
+        for (const { start, end, shape: mapped, lossy, recompute, resized } of classes) {
             const step = Math.max(1, end - start);
             for (let line = start; line <= end; line += to - from > 200000 ? step : 1) {
                 const direct = transformLines(shape.tree, edit, 's1', line);
-                expect([line, printStored(mapped), lossy, recompute, resized]).toEqual([
+                expect([line, mapped, lossy, recompute, resized]).toEqual([
                     line,
                     printStored(direct.tree),
                     direct.lossy,
@@ -367,7 +379,7 @@ describe('a column filled down splits into few classes, not one per cell', () =>
                 ]);
             }
         }
-        return classes.map(({ start, end, tree: mapped }) => [start, end, printStored(mapped)]);
+        return classes.map(({ start, end, shape: mapped }) => [start, end, mapped]);
     };
 
     test('a row inserted above a mix of references', () => {
@@ -402,8 +414,8 @@ describe('a column filled down splits into few classes, not one per cell', () =>
         const table = new ShapeTable();
         const shape = table.shape(table.intern('=[s1]!#REF!+SUM([s1]!#REF!:[s1]!#REF!)+[s1]!#REF!#', NO_SHEET));
         if (shape.tree === null) throw new Error('unparsed');
-        expect(hostClasses(shape.tree, shape.refs, insertRows(50), 's2', 0, 99)).toEqual([
-            { start: 0, end: 99, tree: shape.tree, lossy: false, recompute: false, resized: false, slid: false },
+        expect(hostClasses(shape.tree, shape.refs, insertRows(50), 's2', 0, 99, (next) => next)).toEqual([
+            { start: 0, end: 99, shape: shape.tree, lossy: false, recompute: false, resized: false, slid: false },
         ]);
     });
 
