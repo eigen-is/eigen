@@ -356,7 +356,7 @@ describe('the answers of every rule together stay under a cap', () => {
         const ctx = bookContext(workbook);
         const corner: Rect[] = [[1, 0, 1, 0]];
         expect(colored(conditionalStyles(ctx, corner))).toEqual(['1_0']);
-        // One cell of each of 15,000 blocks of 64 by 64 cells: 61 MB of cells, 64 MB with what a block costs.
+        // One cell of each of 15,000 blocks of 64 by 64 cells: 61 MB of cells, under 64 MB with what a block costs.
         for (let block = 1; block < 15_000; block += 1) {
             conditionalStyles(ctx, [
                 [Math.floor(block / 200) * 64, (block % 200) * 64, Math.floor(block / 200) * 64, (block % 200) * 64],

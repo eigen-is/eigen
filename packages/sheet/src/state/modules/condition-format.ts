@@ -176,22 +176,22 @@ const counts = new WeakMap<Readonly<ConditionalFormatRecord>, readonly (RangeSty
 const asks = new WeakMap<Readonly<ConditionalFormatRecord>, (row: number, column: number) => Literal | null>();
 
 // What a formula rule answered at the cells asked so far: a byte a cell, in blocks of up to BLOCK_ROWS rows by
-// BLOCK_COLUMNS columns of one of its ranges, made as cells are asked. An answer is FRESH when the sheet handle of
-// this version asked it. A version that changed values alone leaves the answers of the last one, which a cell shows
-// until it is asked again; forgetRules drops them all when cells may have moved. `cost` is the milliseconds an ask
-// took when last timed.
-type Answers = { sheet: Sheet; cost: number; blocks: Map<number, Uint8Array> };
+// BLOCK_COLUMNS columns of one of its ranges, made as cells are asked. An answer is FRESH when the sheet handle its
+// block names asked it, the handle of one version. A version that changed values alone leaves the answers of the last
+// one, which a cell shows until it is asked again; forgetRules drops them all when cells may have moved. `cost` is
+// the milliseconds an ask took when last timed.
+type Answers = { cost: number; blocks: Map<number, { sheet: Sheet; bytes: Uint8Array }> };
 let answers = new WeakMap<Readonly<ConditionalFormatRecord>, Answers>();
 const BLOCK_ROWS = 64;
 const BLOCK_COLUMNS = 64;
 const TRUE = 1;
 const KNOWN = 2;
 const FRESH = 4;
-// The bytes all answers may hold, a block counted with what the array and its key cost beside its cells (measured,
-// about 160 bytes). 200 rules over 20 columns hold 4.4 KB a row scrolled past, and a forged sheet of 1,024 rules over
-// the whole grid 17 MB a screen. Past the cap every answer goes and the next paint asks its own cells again.
+// The bytes all answers may hold, a block counted with what its array, stamp and key cost beside its cells (measured,
+// about 210 bytes). 200 rules over 20 columns hold 4.5 KB a row scrolled past, and a forged sheet of 1,024 rules over
+// the whole grid 18 MB a screen. Past the cap every answer goes and the next paint asks its own cells again.
 const ANSWERS_CAP_BYTES = 64 * 1024 * 1024;
-const BLOCK_OVERHEAD_BYTES = 160;
+const BLOCK_OVERHEAD_BYTES = 210;
 let answerBytes = 0;
 
 // The time the formula rules get in one frame, which every paint of the frame shares.
@@ -235,14 +235,8 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
                     parts.push({ styler, part, blocks: [] });
                     continue;
                 }
-                const held: Answers = answers.get(rule) ?? { sheet, cost: 0, blocks: new Map() };
+                const held: Answers = answers.get(rule) ?? { cost: 0, blocks: new Map() };
                 answers.set(rule, held);
-                if (held.sheet !== sheet) {
-                    for (const bytes of held.blocks.values()) {
-                        for (let i = 0; i < bytes.length; i += 1) bytes[i] &= ~FRESH;
-                    }
-                    held.sheet = sheet;
-                }
                 const blocks: Block[] = [];
                 const [top, left, bottom, right] = range;
                 for (let first = part[0] - ((part[0] - top) % BLOCK_ROWS); first <= part[2]; first += BLOCK_ROWS) {
@@ -254,11 +248,16 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
                     ) {
                         const width = Math.min(BLOCK_COLUMNS, right - start + 1);
                         const key = (at * GRID_ROWS + first) * GRID_COLUMNS + start;
-                        let bytes = held.blocks.get(key);
-                        if (!bytes) {
-                            bytes = new Uint8Array(height * width);
-                            held.blocks.set(key, bytes);
-                            answerBytes += bytes.length + BLOCK_OVERHEAD_BYTES;
+                        let block = held.blocks.get(key);
+                        if (!block) {
+                            block = { sheet, bytes: new Uint8Array(height * width) };
+                            held.blocks.set(key, block);
+                            answerBytes += block.bytes.length + BLOCK_OVERHEAD_BYTES;
+                        }
+                        const { bytes } = block;
+                        if (block.sheet !== sheet) {
+                            for (let i = 0; i < bytes.length; i += 1) bytes[i] &= ~FRESH;
+                            block.sheet = sheet;
                         }
                         const cells: Rect = [
                             Math.max(first, part[0]),
