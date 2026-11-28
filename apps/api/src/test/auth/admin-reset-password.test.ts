@@ -40,6 +40,16 @@ describe('PUT /settings/user/:userId/password', () => {
         expect(await signsIn(dana.email, 'new-password-1')).toBe(true);
     });
 
+    // The stored address has upper case, which a lookup by address lowercases and so misses.
+    test('finds the account by its id, never again by its address', async () => {
+        const erin = await createTestUser('erin-admin-reset@test.eigen.is', OLD_PASSWORD, 'Erin Reset');
+        const stored = 'Erin-Admin-Reset@test.eigen.is';
+        getAuthDrizzleDb().update(userSchema).set({ email: stored }).where(eq(userSchema.id, erin.id)).run();
+        const res = await resetAs(ctx.alice.user.sessionToken, erin.id, 'new-password-1');
+        expect(res.status).toBe(200);
+        expect(await hasSession(erin.sessionToken)).toBe(false);
+    });
+
     test('a guest has no password to reset', async () => {
         const guest = await createTestUser('guest-admin-reset@test.eigen.is', OLD_PASSWORD, 'Guest Reset');
         getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, guest.id)).run();
