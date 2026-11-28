@@ -65,6 +65,26 @@ describe('Share Registry', () => {
             expect(found.permission).toBe('read');
         });
 
+        test('a calendar shared with a member by id is saved and writes no registry entry', async () => {
+            const { getEntriesForTarget } = await import('../../lib/share');
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        shares: [
+                            { targetId: ctx.bob.user.email, permission: 'read' },
+                            { targetId: ctx.charlie.user.id, permission: 'read' },
+                        ],
+                    }),
+                },
+            );
+            expect(res.status).toBe(200);
+            expect(await getEntriesForTarget(ctx.charlie.user.id)).toEqual([]);
+        });
+
         test('share drive path with existing user propagates ACL', async () => {
             // Create a folder
             const folderRes = await authedRequest(
