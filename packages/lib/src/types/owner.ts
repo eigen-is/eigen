@@ -89,6 +89,6 @@ function referenceKind(value: string): ReferenceKind | null {
 }
 
 // The brand, given once the grammar has named a kind.
-function isOfKind(value: string, kind: ReferenceKind | null): value is Reference {
+function isOfKind(_value: string, kind: ReferenceKind | null): _value is Reference {
     return kind !== null;
 }
