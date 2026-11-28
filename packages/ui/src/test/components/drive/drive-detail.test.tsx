@@ -78,7 +78,7 @@ mock.module('@workspace/lib/home', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    useResolvedUser: () => ({ displayName: 'Alice Example' }),
+    usePerson: () => ({ displayName: 'Alice Example' }),
 }));
 // The rest of the panel reads the server; only the details are under test.
 mock.module(panelParts[0], () => ({ ...realParts[0], DrivePreview: () => null }));

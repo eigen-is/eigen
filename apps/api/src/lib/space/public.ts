@@ -1,6 +1,7 @@
 // The public facts about a user or a team, such as its name and avatar, looked up from an id or an
 // email. The public routes serve them to anyone, and file history uses them to name who did what. An
-// owner without a picture, or an id nobody has, gets a drawn SVG whose color comes from the email or id.
+// owner without a picture, or an id nobody has, gets a drawn SVG whose color comes from what was asked,
+// so asking by id gives nothing of the address away.
 
 import * as path from 'node:path';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
@@ -54,10 +55,8 @@ export async function getBatchPublicInfo(ids: string[]): Promise<Record<string, 
 export async function getAvatarByEmailOrId(emailOrId: string): Promise<BunFile | null> {
     const parsed = parseOwnerId(emailOrId);
     if (parsed.type === 'team') {
-        // Build the filename from the parsed id, never the raw input — the `team_` owner prefix
-        // keeps it clear of user UUIDs. Existence is the only source of truth. Cheap file check
-        // first: most teams have no avatar, so skip the team lookup unless there's actually a
-        // file that must not be served for a deleted team.
+        // The name is built from the parsed id, never the raw input. Most teams have no avatar, so the
+        // file is checked before the team, whose deleted avatar must not be served.
         const file = Bun.file(path.join(getAvatarsDir(), avatarFileName(teamOwnerId(parsed.id))));
         if (!(await file.exists())) return null;
         return (await getTeamExists(parsed.id)) ? file : null;
@@ -70,20 +69,15 @@ export async function getAvatarByEmailOrId(emailOrId: string): Promise<BunFile |
     return (await file.exists()) ? file : null;
 }
 
-export async function generateFallbackSvg(emailOrId: string): Promise<string> {
-    const parsed = parseOwnerId(emailOrId);
-    const user = await getUserByEmailOrId(emailOrId);
-
-    const id = user?.email || emailOrId;
-
+export function generateFallbackSvg(emailOrId: string): string {
     let hash = 0;
-    for (let i = 0; i < id.length; i++) {
-        hash = ((hash << 5) - hash + id.charCodeAt(i)) | 0;
+    for (let i = 0; i < emailOrId.length; i++) {
+        hash = ((hash << 5) - hash + emailOrId.charCodeAt(i)) | 0;
     }
     const hue = Math.abs(hash) % 360;
     const color = `hsl(${hue}, 45%, 55%)`;
 
-    if (parsed.type === 'team') {
+    if (parseOwnerId(emailOrId).type === 'team') {
         return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <rect width="256" height="256" fill="#f1f5f9"/>
   <g fill="${color}">

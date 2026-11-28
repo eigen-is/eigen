@@ -1,4 +1,9 @@
-import { useResolvedUser } from '@workspace/lib/public';
+// One row for a person or a team: the picture, the name and the address or label under it, optionally a mail link
+// and a popover of who they are. Lists such as a team's members and a share dialog draw it. Given a reference it
+// shows what usePerson says; given an address or an id it still resolves through the older lookup.
+
+import { usePerson, useResolvedUser } from '@workspace/lib/public';
+import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { Avatar, AvatarImage } from '../avatar';
@@ -10,6 +15,7 @@ import { OwnerInfoPopover } from './owner-info-popover';
 export const USER_ITEM_AVATAR_SIZE = 'size-8';
 
 export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
+    reference?: Reference;
     name?: string;
     email?: string;
     imageUrl?: string;
@@ -21,6 +27,7 @@ export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
 };
 
 export function UserItem({
+    reference,
     name,
     email,
     imageUrl,
@@ -31,12 +38,9 @@ export function UserItem({
     popover = false,
     ...props
 }: UserItemProps) {
-    const { displayName, resolvedEmail, avatarSrc, isLoading } = useResolvedUser({
-        userId,
-        email,
-        name,
-        imageUrl,
-    });
+    const person = usePerson(reference);
+    const resolved = useResolvedUser(reference ? {} : { userId, email, name, imageUrl });
+    const { displayName, resolvedEmail, avatarSrc, isLoading } = reference ? person : resolved;
 
     if (isLoading) return <EigenLoader />;
 
@@ -62,7 +66,13 @@ export function UserItem({
 
     if (popover) {
         return (
-            <OwnerInfoPopover userId={userId} email={email} name={name} triggerClassName="w-full text-left rounded">
+            <OwnerInfoPopover
+                reference={reference}
+                userId={userId}
+                email={email}
+                name={name}
+                triggerClassName="w-full text-left rounded"
+            >
                 {row}
             </OwnerInfoPopover>
         );

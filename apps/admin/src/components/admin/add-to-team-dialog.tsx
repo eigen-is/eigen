@@ -6,7 +6,7 @@
 import { useAddTeamMembers, useTeams } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
-import { teamOwnerId } from '@workspace/lib/types/owner';
+import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
@@ -108,7 +108,7 @@ function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPicke
                                 className="h-auto w-full justify-start gap-3 px-2 py-2 text-left"
                                 onClick={() => handleAdd(team.id)}
                             >
-                                <UserAvatar userId={teamOwnerId(team.id)} name={team.name} size="sm" />
+                                <UserAvatar reference={parseReference(teamOwnerId(team.id))?.ref} size="sm" />
                                 <span className="flex-1 min-w-0 truncate">{team.name}</span>
                                 {!adding && <Plus className="text-muted-foreground" />}
                             </Button>

@@ -1,0 +1,172 @@
+// How usePerson shows each kind of reference, for a signed-in viewer and for a visitor on a public link, with the
+// lookup routes and the viewer's address book answered by a fake fetch.
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { QueryClient } from '@tanstack/react-query';
+import { API_HOST } from '@workspace/lib/api';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
+import type { Person } from '@workspace/lib/types/public';
+import { installHappyDom } from '../../../happy-dom';
+import { waitUntil } from '../../../wait-until';
+
+installHappyDom();
+
+const VIEWER = { id: 'viewer0123456789abcdefghijklmnop', email: 'viewer@acme.com', name: 'Viewer', role: 'user' };
+const auth: { user: typeof VIEWER | null } = { user: VIEWER };
+
+const realAuthContextModule = await import('../../../../core/auth/auth-context');
+mock.module('../../../../core/auth/auth-context', () => ({
+    useAuth: () => ({ user: auth.user, isAuthenticated: auth.user !== null, isLoading: false }),
+}));
+
+afterAll(() => {
+    mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
+});
+
+function ref(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is no reference`);
+    return parsed.ref;
+}
+
+const ANNA = ref('anna0123456789abcdefghijklmnopqr');
+const LEAVER = ref('leaver0123456789abcdefghijklmnop');
+const NOBODY = ref('nobody0123456789abcdefghijklmnop');
+const TEAM = ref('team_design0123456789abcdefghijklmnop');
+const OUTSIDER = ref('jan@other.org');
+const STRANGER = ref('piet@other.org');
+const OWN_DOMAIN = ref('old-anna@acme.com');
+
+const LOOKUP: Record<string, Person> = {
+    [ANNA]: { kind: 'member', name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
+    [LEAVER]: { kind: 'former', name: 'Anna Jansen' },
+    [NOBODY]: { kind: 'nobody' },
+    [TEAM]: { kind: 'team', name: 'Design', avatar: `p/avatar/${TEAM}` },
+    [OUTSIDER]: { kind: 'email', email: OUTSIDER, memberDomain: false },
+    [STRANGER]: { kind: 'email', email: STRANGER, memberDomain: false },
+    [OWN_DOMAIN]: { kind: 'email', email: OWN_DOMAIN, memberDomain: true },
+};
+// The public route knows only current members and teams, by id.
+const PUBLIC: Record<string, { name: string; email: string; avatar: string }> = {
+    [ANNA]: { name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
+    [TEAM]: { name: 'Design', email: '', avatar: `p/avatar/${TEAM}` },
+};
+const CARDS = [
+    { id: 'c1', firstName: 'Jan', lastName: 'Card', email: [OUTSIDER], etag: 'e1' },
+    { id: 'c2', firstName: 'New', lastName: 'Holder', email: [OWN_DOMAIN], etag: 'e2' },
+];
+
+let asked: string[] = [];
+
+beforeEach(() => {
+    asked = [];
+    const impl = Object.assign(
+        async (input: URL | RequestInfo, init?: RequestInit) => {
+            const url = String(input instanceof Request ? input.url : input);
+            asked.push(new URL(url).pathname);
+            const ids: string[] = init?.body ? (JSON.parse(String(init.body)) as { ids: string[] }).ids : [];
+            if (url.endsWith('/users/lookup'))
+                return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
+            if (url.endsWith('/p/users')) {
+                return Response.json(Object.fromEntries(ids.filter((id) => PUBLIC[id]).map((id) => [id, PUBLIC[id]])));
+            }
+            if (url.endsWith(`/contacts/${VIEWER.id}/contacts`)) return Response.json(CARDS);
+            return new Response('Not found', { status: 404 });
+        },
+        { preconnect: fetch.preconnect },
+    );
+    spyOn(globalThis, 'fetch').mockImplementation(impl);
+});
+
+afterEach(() => {
+    mock.restore();
+    auth.user = VIEWER;
+});
+
+// A client passed in carries its cache from one render to the next, as one page does.
+async function shown(
+    reference: Reference,
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+    const { act, createElement } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+    const { QueryClientProvider } = await import('@tanstack/react-query');
+    const { usePerson } = await import('../../../../core/public/hooks/use-person');
+
+    const seen: { latest: ReturnType<typeof usePerson> | null } = { latest: null };
+    function Harness() {
+        seen.latest = usePerson(reference);
+        return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => {
+        root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness, null)));
+    });
+    await waitUntil(() => seen.latest?.isLoading === false, `${reference} to load`);
+    await act(() => root.unmount());
+    const latest = seen.latest;
+    if (!latest) throw new Error('never rendered');
+    return { displayName: latest.displayName, resolvedEmail: latest.resolvedEmail, avatarSrc: latest.avatarSrc };
+}
+
+describe('usePerson, signed in', () => {
+    test("a member's id shows today's name, photo and address", async () => {
+        expect(await shown(ANNA)).toEqual({
+            displayName: 'Anna Jansen',
+            resolvedEmail: 'anna@acme.com',
+            avatarSrc: `${API_HOST}/p/avatar/${ANNA}`,
+        });
+        expect(asked).toContain('/users/lookup');
+        expect(asked).not.toContain('/p/users');
+    });
+
+    test("a former member's id shows the name with (deleted), and no address", async () => {
+        expect(await shown(LEAVER)).toMatchObject({ displayName: 'Anna Jansen (deleted)', resolvedEmail: '' });
+    });
+
+    test('an id nobody knows shows Deleted account', async () => {
+        expect(await shown(NOBODY)).toMatchObject({ displayName: 'Deleted account', resolvedEmail: '' });
+    });
+
+    test("an outside address shows the name on the viewer's own card, or the address", async () => {
+        expect(await shown(OUTSIDER)).toMatchObject({ displayName: 'Jan Card', resolvedEmail: OUTSIDER });
+        expect(await shown(STRANGER)).toMatchObject({ displayName: STRANGER, resolvedEmail: STRANGER });
+    });
+
+    test('an own-domain address shows the plain address, never a card name or a photo by address', async () => {
+        const own = await shown(OWN_DOMAIN);
+        expect(own).toMatchObject({ displayName: OWN_DOMAIN, resolvedEmail: '' });
+        expect(own.avatarSrc).not.toContain(encodeURIComponent(OWN_DOMAIN));
+    });
+
+    test("a team shows the team's name", async () => {
+        expect(await shown(TEAM)).toMatchObject({ displayName: 'Design', avatarSrc: `${API_HOST}/p/avatar/${TEAM}` });
+    });
+});
+
+describe('usePerson, a visitor on a public link', () => {
+    test('asks the public route by id: a member by name, a former member as Deleted account', async () => {
+        auth.user = null;
+        expect(await shown(ANNA)).toMatchObject({ displayName: 'Anna Jansen' });
+        expect(await shown(LEAVER)).toMatchObject({ displayName: 'Deleted account', resolvedEmail: '' });
+        expect(await shown(TEAM)).toMatchObject({ displayName: 'Design' });
+        expect(asked).not.toContain('/users/lookup');
+    });
+
+    test('an address asks no route and shows the plain address, so no holder of it is named', async () => {
+        auth.user = null;
+        expect(await shown(OUTSIDER)).toMatchObject({ displayName: OUTSIDER, resolvedEmail: '' });
+        expect(await shown(OWN_DOMAIN)).toMatchObject({ displayName: OWN_DOMAIN, resolvedEmail: '' });
+        expect(asked).toEqual([]);
+    });
+
+    test('signing in without a reload asks the signed-in lookup for the same reference', async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        auth.user = null;
+        expect(await shown(LEAVER, queryClient)).toMatchObject({ displayName: 'Deleted account' });
+        auth.user = VIEWER;
+        expect(await shown(LEAVER, queryClient)).toMatchObject({ displayName: 'Anna Jansen (deleted)' });
+        expect(asked).toContain('/p/users');
+        expect(asked).toContain('/users/lookup');
+    });
+});

@@ -3,7 +3,8 @@ import type { PublicUser } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
 import type { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { assertJson, authedRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { assertJson, authedRequest, createTestUser, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
 // Do not gate them (see routes/public.ts).
@@ -150,6 +151,19 @@ describe('Public Routes', () => {
             const response = await ctx.app.handle(new Request('http://localhost/p/avatar/unknown@test.eigen.is'));
             expect(response.status).toBe(200);
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
+        });
+
+        test('the fallback for an id is drawn from the id, so it gives no hash of the address away', async () => {
+            const fallbackOf = async (id: string) =>
+                (await ctx.app.handle(new Request(`http://localhost/p/avatar/${id}`))).text();
+            const leaver = await createTestUser(
+                `fallback-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'Fallback Leaver',
+            );
+            const whileMember = await fallbackOf(leaver.id);
+            await deleteUserCompletely(leaver.id, null);
+            expect(await fallbackOf(leaver.id)).toBe(whileMember);
         });
 
         // A contact without an email renders src="/p/avatar/" — the empty id must serve the fallback, not 404.

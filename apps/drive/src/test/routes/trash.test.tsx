@@ -29,7 +29,7 @@ window.localStorage.setItem(
 );
 
 const OWN = { ownerId: 'trash-owner', mountId: 'default' };
-const TEAM = { ownerId: 'team_design', mountId: 'shared' };
+const TEAM = { ownerId: 'team_design0123456789abcdefghijklmnop', mountId: 'shared' };
 
 const trashed = (name: string, editedDay: number, trashedDay: number, drive = OWN): DrivePath =>
     drivePath({
@@ -63,8 +63,8 @@ mock.module('@workspace/lib/drive', () => ({
 // An owner's avatar reads its name from the server: the team is Design, the viewer Me.
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    useResolvedUser: ({ userId }: { userId?: string }) => ({
-        displayName: userId === TEAM.ownerId ? 'Design' : 'Me',
+    usePerson: (ref?: string) => ({
+        displayName: ref === TEAM.ownerId ? 'Design' : 'Me',
         resolvedEmail: '',
         avatarSrc: undefined,
         isLoading: false,
@@ -278,7 +278,7 @@ test('Restore on a team drive’s item restores it in that team’s drive', asyn
     const container = await open();
     await openRowMenu(container, 'team.txt');
     await clickRow('Restore');
-    expect(writes).toEqual(['POST /drive/team_design/shared/trash/team.txt/restore']);
+    expect(writes).toEqual([`POST /drive/${TEAM.ownerId}/shared/trash/team.txt/restore`]);
 });
 
 test('Delete permanently on a team drive’s item deletes it from that team’s drive', async () => {
@@ -287,7 +287,7 @@ test('Delete permanently on a team drive’s item deletes it from that team’s 
     await openRowMenu(container, 'team.txt');
     await clickRow('Delete permanently');
     await click(button(dialog() ?? document, 'Delete permanently'));
-    expect(writes).toEqual(['DELETE /drive/team_design/shared/trash/team.txt']);
+    expect(writes).toEqual([`DELETE /drive/${TEAM.ownerId}/shared/trash/team.txt`]);
 });
 
 test('Delete permanently names a trashed document without its extension, as Move to trash does', async () => {
