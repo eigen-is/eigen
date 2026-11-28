@@ -1,9 +1,11 @@
 // Who may read or write a Drive path: the ACL entries a path carries and its public visibility, the delta a client
-// sends to change them, and what the sharing routes answer, such as the share dialog's access list. The rule for
-// access held by name lives here too, so the API's checks and the browser's Move and Share answer it alike.
+// sends to change them, and what the sharing routes answer, such as the share dialog's access list. The rules for
+// access held by name and for whether a caller is a stored reference live here too, so the API's checks and the
+// browser's Move and Share answer them alike.
 
 import type { DrivePath } from './drive';
-import { parseOwnerId } from './owner';
+import type { Reference } from './owner';
+import { parseOwnerId, parseReference, teamOwnerId } from './owner';
 
 export type DriveACL = {
     id: string;
@@ -43,6 +45,24 @@ export function aclGrants(
         if (parsed.type === 'team') return teamIds.includes(parsed.id);
         return parsed.type === 'user' && entry.id.toLowerCase() === person.email.toLowerCase();
     });
+}
+
+// Whether the caller is the reference or in it. A member is only their id and a guest only their address, so a
+// member's own address and a guest's account id match nothing.
+export function isReference(
+    ref: Reference,
+    caller: { id: string; email: string; isGuest: boolean; teamIds: readonly string[] },
+): boolean {
+    switch (parseReference(ref)?.kind) {
+        case 'person':
+            return !caller.isGuest && ref === caller.id;
+        case 'team':
+            return caller.teamIds.some((teamId) => teamOwnerId(teamId) === ref);
+        case 'email':
+            return caller.isGuest && ref === caller.email;
+        default:
+            return false;
+    }
 }
 
 // What a client sends the ACL route: only what changed, which the server merges into the current ACL. The route takes
