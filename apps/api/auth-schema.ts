@@ -1,3 +1,7 @@
+// The tables of users3.db as Drizzle reads them: better-auth's, with the columns its plugins add, and Eigen's own
+// list of former members. better-auth gets them through its adapter and Eigen's lookups query them directly. Setup
+// and the start's schema check create them, since this database has no migrations.
+
 import type { OrgRole } from '@workspace/lib/types/admin';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -15,6 +19,14 @@ export const user = sqliteTable('user', {
     banReason: text('ban_reason'),
     banExpires: integer('ban_expires', { mode: 'timestamp' }),
     lastLoginAt: integer('last_login_at', { mode: 'timestamp' }),
+});
+
+// Eigen's own table, not better-auth's: a deleted member's last name and address, so what they wrote still names them.
+export const formerMember = sqliteTable('former_member', {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull(),
+    deletedAt: integer('deleted_at', { mode: 'timestamp' }).notNull(),
 });
 
 export const session = sqliteTable('session', {

@@ -23,6 +23,7 @@ import {
     getOrgName,
     getServedOrigin,
     getServerConfig,
+    isMemberDomainAddress,
     isRoleAddress,
 } from '../config/server-config';
 import { ApiError } from '../core';
@@ -30,7 +31,7 @@ import { composeOtpEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import { reconcileShares } from '../share';
 import { getTeamExists } from '../team';
-import { getOrgRole, getUserById, isGuest } from '../user';
+import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest } from '../user';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 
@@ -52,10 +53,11 @@ const DEV_ORIGINS = [
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
 
-// better-auth's admin role without the ban, which would leave a user's app passwords working, and without the
-// impersonation and password set that disabledPaths closes.
+// better-auth's admin role without the ban, which would leave a user's app passwords working, without the address
+// change, which nothing yet carries an account's sign-ins over, and without the impersonation and password set that
+// disabledPaths closes.
 const eigenAdminRole = defaultAc.newRole({
-    user: ['create', 'list', 'set-role', 'delete', 'set-email', 'get', 'update'],
+    user: ['create', 'list', 'set-role', 'delete', 'get', 'update'],
     session: ['list', 'revoke', 'delete'],
 });
 
@@ -85,8 +87,17 @@ export const auth = betterAuth({
         },
         user: {
             create: {
+                // A guest is made past this hook, so every account it sees is a member. A role address, such as
+                // postmaster, is for mail alone.
                 before: async (user) => {
-                    rejectRoleAddress(user.email);
+                    if (!isMemberDomainAddress(user.email)) {
+                        throw new APIError('BAD_REQUEST', {
+                            message: "A member's address must be on this server's domain",
+                        });
+                    }
+                    if (isRoleAddress(user.email)) {
+                        throw new APIError('BAD_REQUEST', { message: 'This address is reserved' });
+                    }
                 },
                 after: async (created) => {
                     // better-auth's hook hands over the user without the plugin fields, such as the role.
@@ -107,9 +118,12 @@ export const auth = betterAuth({
                 },
             },
             update: {
-                // An update that only changes the name or the image has no email.
+                // The hook is not told whose row changes, so an address no account holds is a new one. An update that
+                // only changes the name or the image has no email.
                 before: async (user) => {
-                    rejectRoleAddress(user.email);
+                    if (user.email !== undefined && !(await getUserByEmail(user.email))) {
+                        throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
+                    }
                 },
             },
             delete: {
@@ -122,9 +136,15 @@ export const auth = betterAuth({
                     await busyHomeAsConflict(() => teardownUserData(user));
                 },
                 // The row is gone, so its home may open again: a restore can bring the user back under the same id.
+                // A member keeps a name among the former members; a guest is only an address and keeps none.
                 after: async (user) => {
                     const { clearHomeDeleting } = await import('../home/get-home');
                     clearHomeDeleting(user.id);
+                    if (user['role'] === GUEST_ROLE) return;
+                    getAuthDrizzleDb()
+                        .insert(authSchema.formerMember)
+                        .values({ id: user.id, name: user.name, email: user.email, deletedAt: new Date() })
+                        .run();
                 },
             },
         },
@@ -274,14 +294,6 @@ export function authDeleteUserReferences(userId: string): void {
 // The server backup's copy, through the handle the server writes with.
 export function stageAuthDbCopy(destPath: string): void {
     getAuthDrizzleDb().$client.run('VACUUM INTO ?', [destPath]);
-}
-
-// Nobody may claim an RFC 2142 role address, such as postmaster, on this server's mail domain. Guests on
-// external addresses are not affected.
-function rejectRoleAddress(email: string | undefined): void {
-    if (email && isRoleAddress(email)) {
-        throw new APIError('BAD_REQUEST', { message: 'This address is reserved' });
-    }
 }
 
 // better-auth answers any error but its own APIError with a 500. A busy home's 409 is rethrown as its CONFLICT.
