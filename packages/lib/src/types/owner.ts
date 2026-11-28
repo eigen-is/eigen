@@ -53,7 +53,7 @@ export function parseOwnerId(ownerId: string): ParsedOwnerId {
 // no space around it; an id keeps its case.
 export function parseReference(value: string): { kind: ReferenceKind; ref: Reference } | null {
     const kind = referenceKind(value);
-    return kind && isOfKind(value, kind) ? { kind, ref: value } : null;
+    return kind && isReferenceValue(value) ? { kind, ref: value } : null;
 }
 
 // A member is their id and a guest their address: a guest's account id goes with the account, the address stays.
@@ -88,7 +88,6 @@ function referenceKind(value: string): ReferenceKind | null {
     return null;
 }
 
-// The brand, given once the grammar has named a kind.
-function isOfKind(_value: string, kind: ReferenceKind | null): _value is Reference {
-    return kind !== null;
+function isReferenceValue(value: string): value is Reference {
+    return referenceKind(value) !== null;
 }
