@@ -101,6 +101,15 @@ describe('references', () => {
             expect(await statusOf(acceptReference(guest.id, ['person', 'email']))).toBe(400);
         });
 
+        test("refuses every lying reference but a member's address where a person belongs", async () => {
+            for (const { what, value } of lying.filter((row) => !row.memberAddress)) {
+                expect({ what, status: await statusOf(acceptReference(value, ['person'])) }).toEqual({
+                    what,
+                    status: 400,
+                });
+            }
+        });
+
         test('refuses a translated kind the field does not take', async () => {
             expect(await statusOf(acceptReference('jan@other.org', ['person', 'team']))).toBe(400);
         });
