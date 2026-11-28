@@ -153,6 +153,13 @@ describe('usePerson, a visitor on a public link', () => {
         expect(asked).not.toContain('/users/lookup');
     });
 
+    test('an address asks no route and shows the plain address, so no holder of it is named', async () => {
+        auth.user = null;
+        expect(await shown(OUTSIDER)).toMatchObject({ displayName: OUTSIDER, resolvedEmail: '' });
+        expect(await shown(OWN_DOMAIN)).toMatchObject({ displayName: OWN_DOMAIN, resolvedEmail: '' });
+        expect(asked).toEqual([]);
+    });
+
     test('signing in without a reload asks the signed-in lookup for the same reference', async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         auth.user = null;
