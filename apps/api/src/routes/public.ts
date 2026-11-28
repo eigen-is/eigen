@@ -17,10 +17,10 @@ import { registerFromInvite, submitWaitlist, validateInviteToken } from '../lib/
 export const publicRouter = new Elysia({ name: 'public' })
     // Avatar URLs built from an empty email/id (e.g. a new contact without email) hit `/p/avatar/` —
     // serve the generic fallback instead of a 404.
-    .get('/p/avatar', async ({ set }) => {
+    .get('/p/avatar', ({ set }) => {
         setCacheHeaders(set, 3600, 'public');
         set.headers['Content-Type'] = 'image/svg+xml';
-        return await generateFallbackSvg('');
+        return generateFallbackSvg('');
     })
     .get('/p/avatar/:emailOrId', async ({ params, set }) => {
         const avatar = await getAvatarByEmailOrId(params.emailOrId);
@@ -33,7 +33,7 @@ export const publicRouter = new Elysia({ name: 'public' })
 
         setCacheHeaders(set, 3600, 'public');
         set.headers['Content-Type'] = 'image/svg+xml';
-        return await generateFallbackSvg(params.emailOrId);
+        return generateFallbackSvg(params.emailOrId);
     })
     .post('/p/users', async ({ body }): Promise<Record<string, PublicUser>> => await getBatchPublicInfo(body.ids), {
         body: t.Object({ ids: t.Array(t.String(), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }) }),

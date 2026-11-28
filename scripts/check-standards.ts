@@ -75,12 +75,13 @@ const footers = dialogFooterHits(sources);
 
 const ROUTE_FILE = /^apps\/api\/src\/routes\/[^/]+\.ts$/;
 // Server-wide routes that belong to no Home, so they carry no `:ownerId`, such as first-run setup, admin config,
-// the unauthenticated public surface and the backup routes, which an admin or owner check gates instead.
+// the unauthenticated public surface, the signed-in people lookup and the backup routes.
 const OWNER_ID_EXEMPT = new Set([
     'setup.ts',
     'settings.ts',
     'waitlist.ts',
     'public.ts',
+    'users.ts',
     'backup.ts',
     'server-backup.ts',
 ]);
