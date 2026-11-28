@@ -168,13 +168,6 @@ function measuredImport(
     return JSON.parse(child.stdout.toString());
 }
 
-// Machine speed cancels out of CPU at n over CPU at n / 8: linear stays under 8, the quadratics below reach 14 to 39.
-async function cpuGrowth(docx: (n: number) => Promise<ArrayBuffer>, n: number, through?: 'reader' | 'transform') {
-    const small = measuredImport(await docx(n / 8), through);
-    const large = measuredImport(await docx(n), through);
-    return { large, growth: large.cpuMs / small.cpuMs };
-}
-
 async function rejection(read: () => unknown): Promise<ApiError> {
     const error = await Promise.resolve()
         .then(read)
@@ -782,28 +775,33 @@ describe('structure', () => {
     });
 
     // A number at its own text nests each item under the last; every empty paragraph after them looked through them all.
-    test('30,000 items each nesting under the last, then 80,000 empty paragraphs, import in linear time', async () => {
-        const styles =
-            '<w:style w:type="paragraph" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="0"/></w:pPr></w:style>';
-        const body = (items: number) =>
-            `${paragraph('', '<w:pStyle w:val="L"/>').repeat(items)}${'<w:p/>'.repeat((items * 8) / 3)}`;
-        const { large, growth } = await cpuGrowth(
-            (items) => buildDocxWithBody(body(items), { styles }),
-            30_000,
-            'transform',
-        );
-        expect(large.status).toBeUndefined();
-        expect(growth).toBeLessThan(8);
+    // Against the same items with a hanging number, which nest under none, the read costs about as much with the open
+    // items capped and 16 to 22 times as much without the cap.
+    test('37,000 items each nesting under the last, then 75,000 empty paragraphs, cost what a flat list does', async () => {
+        const styles = (hanging: number) =>
+            `<w:style w:type="paragraph" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="${hanging}"/></w:pPr></w:style>`;
+        const body = `${paragraph('', '<w:pStyle w:val="L"/>').repeat(37_000)}${'<w:p/>'.repeat(75_000)}`;
+        const [nesting, flat] = await Promise.all([
+            buildDocxWithBody(body, { styles: styles(0) }),
+            buildDocxWithBody(body, { styles: styles(360) }),
+        ]);
+        expect(nodesOfType(docxToPmJson(Buffer.from(nesting)).json, 'listItem')).toHaveLength(37_000);
+        const ratio = await costRatio(reading(nesting), reading(flat));
+        expect(ratio).toBeLessThan(4);
     }, 60_000);
 
-    test('40,000 paragraphs whose marks are deleted join in linear time', async () => {
+    // Each join copied the text joined so far into the next paragraph. Against as many paragraphs kept, the read costs
+    // about as much with the run joined at once and 16 to 20 times as much with a copy per join.
+    test('60,000 paragraphs whose marks are deleted join for what as many kept paragraphs cost', async () => {
         const deleted = paragraph(run('x'), '<w:rPr><w:del w:id="1" w:author="A"/></w:rPr>');
-        const { large, growth } = await cpuGrowth(
-            (count) => buildDocxWithBody(`${deleted.repeat(count)}${paragraph(run('End'))}`),
-            40_000,
-        );
-        expect([large.blocks, large.texts]).toEqual([1, 1]);
-        expect(growth).toBeLessThan(8);
+        const [joined, kept] = await Promise.all([
+            buildDocxWithBody(`${deleted.repeat(60_000)}${paragraph(run('End'))}`),
+            buildDocxWithBody(`${paragraph(run('x')).repeat(60_000)}${paragraph(run('End'))}`),
+        ]);
+        const { json } = docxToPmJson(Buffer.from(joined));
+        expect([json.content?.length, texts(json).length]).toEqual([1, 1]);
+        const ratio = await costRatio(reading(joined), reading(kept));
+        expect(ratio).toBeLessThan(4);
     }, 60_000);
 
     test('tables nest at most eight deep, a deeper one reading as its cells', async () => {
