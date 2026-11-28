@@ -424,18 +424,19 @@ describe('bands', () => {
                     ),
                 },
             });
-        const one = measuredImport(await docx(['<w:headerReference w:type="default" r:id="h1"/>']));
-        const four = measuredImport(
-            await docx([
-                '<w:headerReference w:type="default" r:id="h1"/>',
-                '<w:headerReference w:type="first" r:id="h2"/>',
-                '<w:footerReference w:type="default" r:id="f1"/>',
-                '<w:footerReference w:type="first" r:id="f2"/>',
-            ]),
-        );
+        const oneDocx = await docx(['<w:headerReference w:type="default" r:id="h1"/>']);
+        const fourDocx = await docx([
+            '<w:headerReference w:type="default" r:id="h1"/>',
+            '<w:headerReference w:type="first" r:id="h2"/>',
+            '<w:footerReference w:type="default" r:id="f1"/>',
+            '<w:footerReference w:type="first" r:id="f2"/>',
+        ]);
+        const one = measuredImport(oneDocx);
+        const four = measuredImport(fourDocx);
         expect(one.status).toBe(413);
         expect(four.status).toBe(413);
-        expect(four.cpuMs).toBeLessThan(2 * one.cpuMs);
+        // The body's blocks and the part's: four references build what one does.
+        expect(await storiesBuilt(fourDocx)).toBe(await storiesBuilt(oneDocx));
         expect(four.rssGrowth).toBeLessThan(2 * one.rssGrowth);
     });
 });
