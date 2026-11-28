@@ -54,7 +54,7 @@ export function RequestAccessView({ ownerId, mountId, pathId }: RequestAccessVie
             <LockKeyhole className="h-12 w-12 text-muted-foreground" />
             <div className="space-y-1">
                 <h2 className="text-lg font-medium">You need access</h2>
-                {!owner.isLoading && (
+                {(owner.kind === 'member' || owner.kind === 'team') && (
                     <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                         <UserAvatar reference={ownerRef} size="sm" />
                         <span>{owner.displayName}</span>

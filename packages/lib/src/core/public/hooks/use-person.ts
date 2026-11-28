@@ -15,7 +15,13 @@ import type { Person } from '@workspace/lib/types/public';
 import { fetchPerson, fetchPublicUser } from '../user-batcher';
 import { publicUserKeys } from './keys';
 
-type ShownPerson = { displayName: string; resolvedEmail: string; avatarSrc: string; isLoading: boolean };
+type ShownPerson = {
+    kind: Person['kind'] | undefined;
+    displayName: string;
+    resolvedEmail: string;
+    avatarSrc: string;
+    isLoading: boolean;
+};
 
 export function usePerson(ref: Reference | undefined): ShownPerson {
     const { user, isLoading: isLoadingAuth } = useAuth();
@@ -32,6 +38,7 @@ export function usePerson(ref: Reference | undefined): ShownPerson {
     });
 
     return {
+        kind: person?.kind,
         ...shown(ref ?? '', person ?? null, contacts ?? []),
         isLoading: isLoadingAuth || isLoading || (isEmail && isLoadingContacts),
     };
@@ -47,7 +54,11 @@ async function askPublicRoute(ref: Reference): Promise<Person> {
 }
 
 // An address gets the plain fallback picture: asking for its photo would show whoever holds the address now.
-function shown(ref: string, person: Person | null, contacts: readonly Contact[]): Omit<ShownPerson, 'isLoading'> {
+function shown(
+    ref: string,
+    person: Person | null,
+    contacts: readonly Contact[],
+): Omit<ShownPerson, 'kind' | 'isLoading'> {
     switch (person?.kind) {
         case 'member':
             return { displayName: person.name, resolvedEmail: person.email, avatarSrc: `${API_HOST}/${person.avatar}` };
