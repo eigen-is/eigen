@@ -323,7 +323,13 @@ export function EmailDraft({
             for (const check of checks) {
                 if (!check) continue;
                 const { ref, result } = check;
-                const needing = result.recipients.filter((r) => !r.hasReadAccess || r.needsGuestAdmission);
+                // An address on this server that no member holds is nobody, so the send grants it nothing.
+                for (const r of result.recipients) {
+                    if (r.ref === null) notes.push(`No account with ${r.email} yet, so it gets no access`);
+                }
+                const needing = result.recipients.filter(
+                    (r) => r.ref !== null && (!r.hasReadAccess || r.needsGuestAdmission),
+                );
                 if (needing.length === 0) continue;
                 if (ref.driveType === DRIVE_TYPE_CHAT) {
                     notes.push("Chat invitations aren't granted from mail");

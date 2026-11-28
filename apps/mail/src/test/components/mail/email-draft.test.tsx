@@ -229,6 +229,58 @@ test('Cmd+Enter sends, and does nothing while a dialog or an alert dialog is ope
     expect(sendDraft).toHaveBeenCalledTimes(1);
 });
 
+test('a recipient on this server with no account is named in the share question and gets no access', async () => {
+    network = async (url) => {
+        if (!url.includes('/access-check')) throw new TypeError(`no route for ${url}`);
+        return Response.json({
+            canShare: true,
+            recipients: [
+                { email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false, needsGuestAdmission: true },
+                { email: 'new@test.eigen.is', ref: null, hasReadAccess: false, needsGuestAdmission: false },
+            ],
+        });
+    };
+    try {
+        await renderUnderRoute(
+            createElement(EmailDraft, {
+                email: null,
+                prefillDraft: {
+                    to: { value: [], text: 'jan@other.org, new@test.eigen.is' },
+                    subject: 'Plan',
+                    html: '<p>See the plan</p>',
+                    text: 'See the plan',
+                    driveReferences: [
+                        {
+                            type: 'reference',
+                            ownerId: 'u1',
+                            mountId: 'default',
+                            id: 'plan',
+                            name: 'Plan.eigendoc',
+                            driveType: 'doc',
+                            mimeType: 'application/eigendoc',
+                        },
+                    ],
+                },
+                sendDraft: async () => {},
+                onAutoSave: async () => savedForward,
+                isSending: false,
+                onPreparingSendChange: () => {},
+                filePickerOpen: false,
+                onFilePickerOpenChange: () => {},
+            }),
+        );
+        await send();
+        const dialog = document.querySelector('[role="dialog"]')?.textContent ?? '';
+        expect(dialog).toContain('Give jan@other.org access to:');
+        expect(dialog).toContain('No account with new@test.eigen.is yet, so it gets no access');
+        expect(dialog).not.toContain('Give new@test.eigen.is');
+    } finally {
+        network = async () => {
+            throw new TypeError('A component test has no network');
+        };
+    }
+});
+
 test("a running send keeps Send's label beside a spinner and ignores another click", async () => {
     const submitted = mock((event: Event) => event.preventDefault());
     const form = document.createElement('form');
