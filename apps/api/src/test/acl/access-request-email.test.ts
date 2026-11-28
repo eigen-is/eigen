@@ -3,10 +3,19 @@ import { orgOwnerId } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
 import { eq } from 'drizzle-orm';
 import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
-import { assertJson, authedRequest, driveDelete, driveGet, drivePost, eventually, getTestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestGuest,
+    driveDelete,
+    driveGet,
+    drivePost,
+    eventually,
+    getTestContext,
+} from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 let ctx: TestCtx;
@@ -212,14 +221,7 @@ describe('Access-request email', () => {
     });
 
     test('rejects a guest caller with 403', async () => {
-        const email = `access-req-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const created = await auth.api.createUser({ body: { email, password, name: 'Guest Req', role: 'user' } });
-        // Admin plugin only allows 'user'/'admin' via the API — demote directly to 'guest'.
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        const guestToken =
-            (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+        const { sessionToken: guestToken } = await createTestGuest('Guest Req');
 
         const doc = await createDoc('access-request-guest');
         const res = await requestAccess(doc.id, { message: 'let me in' }, guestToken);

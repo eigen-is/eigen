@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { session, user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import { createGuestUser } from '../../lib/auth/guest-auth';
 import { cleanupInactiveGuests } from '../../lib/auth/guest-cleanup';
 import { getGuestHomePath } from '../../lib/config/paths';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -14,16 +15,7 @@ type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function makeGuest(): Promise<string> {
-    const created = await auth.api.createUser({
-        body: {
-            email: `cleanup-${crypto.randomUUID()}@example.com`,
-            password: crypto.randomUUID(),
-            name: 'Cleanup',
-            role: 'user',
-        },
-    });
-    getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-    return created.user.id;
+    return (await createGuestUser(`cleanup-${crypto.randomUUID()}@example.com`)).id;
 }
 
 function setUserUpdatedAt(userId: string, when: Date): void {

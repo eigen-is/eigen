@@ -6,9 +6,6 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { EML_MIME } from '@workspace/lib/types/file-kinds';
 import type { Email, EmailSummary, ImportMailResult } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getMailDomain } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
@@ -18,6 +15,7 @@ import {
     app,
     assertJson,
     authedRequest,
+    createTestGuest,
     createTestUser,
     driveGet,
     drivePost,
@@ -108,14 +106,7 @@ describe('Mail transfer routes', () => {
         bobMountId = await firstMountId(bob.sessionToken, bob.id);
         bobRootId = (await driveGet(bob.sessionToken, bob.id, bobMountId, 'root')).id;
 
-        const email = `eml-import-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const created = await auth.api.createUser({ body: { email, password, name: 'Import Guest', role: 'user' } });
-        // Set to 'guest' directly — the admin plugin only allows 'user'/'admin' via the API.
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        guestToken = (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
-        guestId = created.user.id;
+        ({ id: guestId, sessionToken: guestToken } = await createTestGuest('Import Guest'));
     });
 
     test('an imported message lands unread in the inbox and reads back byte for byte', async () => {

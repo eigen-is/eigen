@@ -3,17 +3,17 @@ import type { DrivePath } from '@workspace/lib/types';
 import { eq } from 'drizzle-orm';
 import { user as userSchema, verification as verificationSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { signInWithScopedPassword } from '../../lib/auth/guest-auth';
+import { createGuestUser, signInWithScopedPassword } from '../../lib/auth/guest-auth';
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getOrgRole } from '../../lib/user';
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTestGuest, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 
 describe('Guest Auth', () => {
     test('a scoped sign-in stores the HMAC-SHA256 of scope:email under the auth secret, one per scope', async () => {
-        const email = `scoped-${crypto.randomUUID()}@example.com`;
+        const email = `scoped-${crypto.randomUUID()}@test.eigen.is`;
         const created = await auth.api.createUser({
             body: { email, password: crypto.randomUUID(), name: 'Scoped', role: 'user' },
         });
@@ -30,7 +30,7 @@ describe('Guest Auth', () => {
     });
 
     test("a scoped sign-in writes the credential account and leaves another provider's account alone", async () => {
-        const email = `scoped-provider-${crypto.randomUUID()}@example.com`;
+        const email = `scoped-provider-${crypto.randomUUID()}@test.eigen.is`;
         const created = await auth.api.createUser({ body: { email, name: 'Scoped Provider', role: 'user' } });
         const context = await auth.$context;
         // The other provider's row comes first, so a lookup by user alone finds it before the credential row.
@@ -52,7 +52,7 @@ describe('Guest Auth', () => {
     });
 
     test('a scoped sign-in creates the credential account when there is none', async () => {
-        const email = `scoped-none-${crypto.randomUUID()}@example.com`;
+        const email = `scoped-none-${crypto.randomUUID()}@test.eigen.is`;
         const created = await auth.api.createUser({ body: { email, name: 'Scoped None', role: 'user' } });
 
         expect((await signInWithScopedPassword('demo', created.user.id, email)).status).toBe(200);
@@ -206,29 +206,7 @@ describe('Guest Auth', () => {
         let guestToken: string;
 
         beforeAll(async () => {
-            const email = `guard-guest-${crypto.randomUUID()}@external.com`;
-            const password = crypto.randomUUID();
-
-            const created = await auth.api.createUser({
-                body: {
-                    email,
-                    password,
-                    name: 'Test Guest',
-                    role: 'user',
-                },
-            });
-            guestUserId = created.user.id;
-            // Set to 'guest' directly — admin plugin only allows 'user'/'admin' via API
-            getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, guestUserId)).run();
-
-            // Sign in to get a properly signed session cookie
-            const signIn = await auth.api.signInEmail({
-                returnHeaders: true,
-                body: { email, password },
-            });
-            const setCookie = signIn.headers.get('set-cookie') || '';
-            const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-            guestToken = match?.[1] ?? '';
+            ({ id: guestUserId, sessionToken: guestToken } = await createTestGuest('Guard Guest'));
         });
 
         test('guest cannot access mail routes', async () => {
@@ -262,14 +240,7 @@ describe('Guest Auth', () => {
             await addRegistryEntry(ctx.alice.user.id, guestEmail);
             expect(await getEntriesForTarget(guestEmail)).toContain(ctx.alice.user.id);
 
-            const created = await auth.api.createUser({
-                body: { email: guestEmail, password: crypto.randomUUID(), name: 'Reg Keep', role: 'user' },
-            });
-            getAuthDrizzleDb()
-                .update(userSchema)
-                .set({ role: 'guest' })
-                .where(eq(userSchema.id, created.user.id))
-                .run();
+            await createGuestUser(guestEmail);
             const guestUser = await getUserByEmail(guestEmail);
             if (!guestUser) throw new Error('test setup');
 
@@ -284,16 +255,9 @@ describe('Guest Auth', () => {
             const guestEmail = `reg-survive-${crypto.randomUUID()}@example.com`;
             await addRegistryEntry(ctx.alice.user.id, guestEmail);
 
-            const created = await auth.api.createUser({
-                body: { email: guestEmail, password: crypto.randomUUID(), name: 'Reg Survive', role: 'user' },
-            });
-            getAuthDrizzleDb()
-                .update(userSchema)
-                .set({ role: 'guest' })
-                .where(eq(userSchema.id, created.user.id))
-                .run();
+            const created = await createGuestUser(guestEmail);
 
-            const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${created.user.id}`, {
+            const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${created.id}`, {
                 method: 'DELETE',
             });
             expect(res.status).toBe(200);
@@ -548,12 +512,7 @@ describe('Guest Auth', () => {
 
             // Create a guest user with a home directory
             const guestEmail = 'delete-test-guest@external.com';
-            const password = crypto.randomUUID();
-            const created = await auth.api.createUser({
-                body: { email: guestEmail, password, name: 'Delete Test', role: 'user' },
-            });
-            const guestId = created.user.id;
-            getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, guestId)).run();
+            const guestId = (await createGuestUser(guestEmail)).id;
 
             // Initialize GuestHome so the data directory is created
             const { getHome, evictHome } = await import('../../lib/home/get-home');
