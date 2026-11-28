@@ -83,7 +83,11 @@ afterEach(() => {
     auth.user = VIEWER;
 });
 
-async function shown(reference: Reference) {
+// A client passed in carries its cache from one render to the next, as one page does.
+async function shown(
+    reference: Reference,
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
     const { act, createElement } = await import('react');
     const { createRoot } = await import('react-dom/client');
     const { QueryClientProvider } = await import('@tanstack/react-query');
@@ -95,7 +99,6 @@ async function shown(reference: Reference) {
         return null;
     }
     const root = createRoot(document.createElement('div'));
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => {
         root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness, null)));
     });
@@ -148,5 +151,15 @@ describe('usePerson, a visitor on a public link', () => {
         expect(await shown(LEAVER)).toMatchObject({ displayName: 'Deleted account', resolvedEmail: '' });
         expect(await shown(TEAM)).toMatchObject({ displayName: 'Design' });
         expect(asked).not.toContain('/users/lookup');
+    });
+
+    test('signing in without a reload asks the signed-in lookup for the same reference', async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        auth.user = null;
+        expect(await shown(LEAVER, queryClient)).toMatchObject({ displayName: 'Deleted account' });
+        auth.user = VIEWER;
+        expect(await shown(LEAVER, queryClient)).toMatchObject({ displayName: 'Anna Jansen (deleted)' });
+        expect(asked).toContain('/p/users');
+        expect(asked).toContain('/users/lookup');
     });
 });

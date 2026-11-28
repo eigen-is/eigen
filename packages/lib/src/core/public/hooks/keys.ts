@@ -16,6 +16,7 @@ export const publicUserKeys = {
     all: ['publicUser'] as const,
     details: () => [...publicUserKeys.all, 'detail'] as const,
     detail: (id: string) => [...publicUserKeys.details(), id] as const,
-    // Beside detail, not in it: the same id holds a public profile there and the lookup's answer here.
-    person: (ref: string) => [...publicUserKeys.all, 'person', ref] as const,
+    // Beside detail, not in it: the same id holds a public profile there and the lookup's answer here. A login keeps
+    // the cache, and a visitor's answer knows less, such as nothing of a former member.
+    person: (ref: string, signedIn: boolean) => [...publicUserKeys.all, 'person', ref, signedIn] as const,
 };

@@ -23,7 +23,7 @@ export function usePerson(ref: Reference | undefined): ShownPerson {
     const isEmail = parseReference(ref ?? '')?.kind === 'email';
     const { data: contacts, isLoading: isLoadingContacts } = useContacts();
     const { data: person, isLoading } = useQuery({
-        queryKey: publicUserKeys.person(ref ?? ''),
+        queryKey: publicUserKeys.person(ref ?? '', signedIn),
         queryFn:
             ref && !isLoadingAuth && (signedIn || !isEmail)
                 ? () => (signedIn ? fetchPerson(ref) : askPublicRoute(ref))
