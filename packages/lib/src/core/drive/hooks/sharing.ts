@@ -46,7 +46,11 @@ export function useUpdateACL(viewerId: string) {
             if (viewerId !== variables.path.ownerId) invalidateViewerLists(queryClient, viewerId);
             toast.success('Sharing updated');
         },
-        onError: onMutationError,
+        // The Share dialog shows a person the server refuses (400) under its people field, so a toast would say it twice.
+        onError: (error) => {
+            if (error instanceof AppError && error.status === 400) return;
+            onMutationError(error);
+        },
     });
 }
 

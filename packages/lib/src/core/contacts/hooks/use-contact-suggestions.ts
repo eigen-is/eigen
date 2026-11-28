@@ -15,6 +15,7 @@ type TeamMemberSuggestion = { ref: Reference; email: string; name: string; teamI
 export function useContactSuggestions(
     query: string,
     onlyInternalMails: boolean = false,
+    // The addresses a list holds, in any case, or the references it stores, such as a share list's member ids.
     excludeEmails: readonly string[] = [],
 ): { suggestions: readonly ContactSuggestion[]; isLoading: boolean } {
     const { data: contacts, isLoading: contactsLoading } = useContacts();
@@ -40,6 +41,7 @@ export function useContactSuggestions(
 
     const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
     const excludeSet = useMemo(() => new Set(excludeEmails.map((e) => e.toLowerCase())), [excludeEmails]);
+    const excludedRefs = useMemo(() => new Set(excludeEmails), [excludeEmails]);
 
     const suggestions = useMemo(() => {
         if (!lowerQuery || lowerQuery.length < 2) return [];
@@ -48,7 +50,7 @@ export function useContactSuggestions(
         const seenEmails = new Set<string>();
 
         for (const [emailKey, member] of teamMembers) {
-            if (excludeSet.has(emailKey)) continue;
+            if (excludeSet.has(emailKey) || excludedRefs.has(member.ref)) continue;
             const name = member.name.toLowerCase();
             if (!name.includes(lowerQuery) && !emailKey.includes(lowerQuery)) continue;
             if (onlyInternalMails && !emailKey.endsWith(`@${domain}`)) continue;
@@ -93,7 +95,7 @@ export function useContactSuggestions(
         }
 
         return results;
-    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excludeSet, query, domain]);
+    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excludeSet, excludedRefs, query, domain]);
 
     return {
         suggestions,

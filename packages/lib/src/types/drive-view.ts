@@ -3,6 +3,7 @@
 // shows and the root path a Drive view's context provides. The Drive app and the shared Drive components read them.
 
 import type { DrivePath, EigenDocType } from './drive';
+import type { Reference } from './owner';
 
 export type DriveViewMode = 'list' | 'grid';
 export const DRIVE_SORT_KEYS = ['name', 'modified', 'size'] as const;
@@ -36,7 +37,7 @@ export type DriveSearchParams = {
     mid?: string;
     sharePathId?: string;
     // The reference of whoever asked for access, from the notification of their request.
-    shareRef?: string;
+    shareRef?: Reference;
 };
 
 // Where a Drive picker is: an empty folder id stands for the mount's root.

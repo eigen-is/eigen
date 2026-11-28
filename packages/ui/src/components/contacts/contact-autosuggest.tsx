@@ -1,6 +1,7 @@
 // A text field that suggests contacts as you type an address, such as a mail draft's To line or a share
-// list's add row. In append mode a pick adds to a comma-separated list; otherwise it replaces the value. Arrow keys,
-// Enter and Tab pick from the list, and the caller may own the value or leave it to the field.
+// list's add row. In append mode a pick adds to a comma-separated list; otherwise it replaces the value, unless the
+// caller takes the pick itself, as a share list does to keep a member's reference. Arrow keys, Enter and Tab pick
+// from the list, and the caller may own the value or leave it to the field.
 
 import { useContactSuggestions } from '@workspace/lib/contacts';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
@@ -13,6 +14,7 @@ type ContactAutosuggestProps = {
     initialValue?: string;
     value?: string;
     onChange?: (value: string) => void;
+    onPick?: (suggestion: ContactSuggestion) => void;
     appendMode?: boolean;
     excludeEmails?: string[];
     inputClassName?: string;
@@ -31,6 +33,7 @@ export function ContactAutosuggest({
     initialValue = '',
     value: controlledValue,
     onChange,
+    onPick,
     appendMode = false,
     excludeEmails,
     inputClassName = '',
@@ -55,6 +58,14 @@ export function ContactAutosuggest({
 
     const handleSelect = useCallback(
         (suggestion: ContactSuggestion) => {
+            setSelectedIndex(0);
+            setIsOpen(appendMode);
+            inputRef.current?.focus();
+            if (onPick) {
+                onPick(suggestion);
+                return;
+            }
+
             const formattedContact = `${suggestion.displayName} <${suggestion.email}>`;
 
             const newValue =
@@ -63,13 +74,9 @@ export function ContactAutosuggest({
                     : formattedContact;
 
             setInternalValue(newValue);
-            setSelectedIndex(0);
             onChange?.(newValue);
-
-            setIsOpen(appendMode);
-            inputRef.current?.focus();
         },
-        [inputValue, onChange, appendMode],
+        [inputValue, onChange, onPick, appendMode],
     );
 
     const handleInputChange = useCallback(

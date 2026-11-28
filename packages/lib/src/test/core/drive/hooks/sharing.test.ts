@@ -91,6 +91,24 @@ describe('useUpdateACL', () => {
         const invalidated = await updateACL(path(VIEWER));
         expect(hasKey(invalidated, driveKeys.recent(VIEWER))).toBe(false);
     });
+
+    test('a person the server refuses is left to the people field, and any other failure is toasted', async () => {
+        const { act } = await import('react');
+        const { useUpdateACL } = await import('../../../../core/drive/hooks/sharing');
+        const { wasToasted } = await import('../../../../core/api-error');
+        const failures: unknown[] = [];
+        for (const status of [400, 500]) {
+            g.fetch = async () => new Response('No account with this address yet.', { status });
+            const { latest, unmount } = await renderHook(() => useUpdateACL(VIEWER), trackingClient().queryClient);
+            await act(async () => {
+                await latest
+                    .mutateAsync({ path: path(TEAM), add: [{ id: 'anna@test.eigen.is', read: true, write: true }] })
+                    .catch((error) => failures.push(error));
+            });
+            await unmount();
+        }
+        expect(failures.map(wasToasted)).toEqual([false, true]);
+    });
 });
 
 describe('the sharing reads', () => {

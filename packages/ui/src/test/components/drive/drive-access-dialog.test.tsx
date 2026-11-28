@@ -6,12 +6,17 @@
 // links, and a stored link shows whatever the server says. The read-only list's header is a button the keyboard
 // reaches. The owner gets the Share with team menu, and a viewer who may only look gets Close alone, as does someone
 // who edits only through the signed-in link: sharing needs an owner, or write held by name. In the trash, even the
-// owner only sees the list.
+// owner only sees the list. Every row is a reference shown by its lookup, a former member as deleted, and a change or a
+// Remove sends the reference stored; a picked member goes as their reference, and a typed address as typed. A person
+// the server refuses, such as an address with no account yet, is named under the field. An access request opens with
+// the requester waiting in the list.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
+import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACL, InheritedAccessItem } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -34,7 +39,15 @@ const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
     ),
 );
 
-const OWNER: DirectAccessItem = { id: 'owner@example.com', read: true, write: true, owner: true };
+// The signed-in member, who owns what drivePath makes unless a test names another owner.
+const ME = testRef('Owner0123456789abcdefABCDEFghijk');
+const MY_EMAIL = 'owner@example.com';
+// A member, and a former member the server still knows the name of.
+const MARK = testRef('Mark0123456789abcdefABCDEFghijkl');
+const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
+const OWNER: DirectAccessItem = { id: ME, read: true, write: true, owner: true };
+const MARK_EDITOR: DirectAccessItem = { id: MARK, read: true, write: true, owner: false };
+const ANNA_VIEWER: DirectAccessItem = { id: ANNA, read: true, write: false, owner: false };
 const ADA: DirectAccessItem = { id: 'ada@example.com', read: true, write: true, owner: false };
 const BOB: DirectAccessItem = { id: 'bob@example.com', read: true, write: false, owner: false };
 const ERIN: DirectAccessItem = { id: 'erin@example.com', read: true, write: false, owner: false };
@@ -44,8 +57,13 @@ const CAROL: InheritedAccessItem = {
     write: false,
     sourceFolderName: 'Projects',
 };
-// The signed-in member, who owns what drivePath makes unless a test names another owner.
-const ME = 'Owner0123456789abcdefABCDEFghijk';
+// Who the lookup says each reference is; an address shows as itself.
+const PEOPLE: Record<string, string> = {
+    [ME]: 'Olivia Owner',
+    [MARK]: 'Mark de Vries',
+    [ANNA]: 'Anna Jansen (deleted)',
+};
+const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
 let baseDirectList: DirectAccessItem[] = [];
@@ -53,6 +71,7 @@ let isGuest = false;
 let isEffectiveOwner = true;
 let myTeams: { id: string; name: string }[] = [];
 let publicLinks = true;
+let suggestions: ContactSuggestion[] = [];
 
 const updateACL = mock(async (_variables: unknown) => {});
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -78,18 +97,24 @@ mock.module('@workspace/lib/drive', () => ({
 }));
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: ME, email: OWNER.id } }),
+    useAuth: () => ({ user: { id: ME, email: MY_EMAIL } }),
     useIsGuest: () => isGuest,
 }));
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
-    useContactSuggestions: () => ({ suggestions: [], isLoading: false }),
+    useContactSuggestions: () => ({ suggestions, isLoading: false }),
 }));
-// Each row shows the person's email as their name.
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({ data: { publicLinks } }),
+    usePerson: (ref?: Reference) => ({
+        kind: undefined,
+        displayName: PEOPLE[ref ?? ''] ?? ref ?? '',
+        resolvedEmail: '',
+        avatarSrc: '',
+        isLoading: false,
+    }),
     useResolvedUser: ({ email }: { email?: string }) => ({
         displayName: email ?? '',
         resolvedEmail: email,
@@ -107,7 +132,7 @@ afterAll(() => {
 });
 
 const { act, createElement, useState } = await import('react');
-const { onMutationError } = await import('@workspace/lib/api-error');
+const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { DriveAccessDialog } = await import('../../../components/drive/drive-access-dialog');
 
 const notes = drivePath({ id: 'notes', name: 'Notes.eigendoc', mimeType: DRIVE_MIME_DOC, ownerId: ME });
@@ -117,7 +142,7 @@ const sharedNotes = (entry?: DriveACL): DrivePath => ({
     ownerId: 'someone-else',
     acl: entry ? [entry] : null,
 });
-const MY_EDITOR_ENTRY = { id: testRef(ME), read: true, write: true };
+const MY_EDITOR_ENTRY = { id: ME, read: true, write: true };
 const plans = drivePath({ id: 'plans', name: 'Plans.eigendoc', mimeType: DRIVE_MIME_DOC, ownerId: ME });
 const onOpenChange = mock((_open: boolean) => {});
 let unmount = async () => {};
@@ -133,14 +158,18 @@ beforeEach(() => {
     sharedPath = notes;
     myTeams = [];
     publicLinks = true;
+    suggestions = [];
+    requester = undefined;
 });
 
-// The dialog under a parent that owns `open`, as Drive's item menu does.
+// The dialog under a parent that owns `open`, as Drive's item menu does, or an access request's link.
 let sharedPath = notes;
+let requester: Reference | undefined;
 function Harness() {
     const [open, setOpen] = useState(true);
     return createElement(DriveAccessDialog, {
         path: sharedPath,
+        requester,
         open,
         onOpenChange: (next: boolean) => {
             onOpenChange(next);
@@ -214,7 +243,7 @@ const addByEnter = async (email: string) => {
     await settle();
 };
 
-// Each person's row: their name, which here is their email, and the access shown beside it, in a picker or as text.
+// Each person's row: their name, and the access shown beside it, in a picker or as text.
 const rows = () =>
     [...(dialog()?.querySelectorAll('[data-slot="avatar"]') ?? [])].map((a) => a.parentElement?.parentElement);
 const people = () =>
@@ -275,7 +304,7 @@ test('Share lists who has access, and Save with nothing changed closes and sends
     await open();
     expect(dialog()?.querySelector('h2')?.textContent).toBe("Share 'Notes'");
     expect(people()).toEqual([
-        'owner@example.com: Owner',
+        'Olivia Owner: Owner',
         'ada@example.com: Editor',
         'bob@example.com: Viewer',
         'carol@example.com: Viewer',
@@ -318,16 +347,16 @@ test('a typed person alone counts as a change, so Esc asks before it drops them'
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
-test('your own address is refused under the field', async () => {
+test('your own address is refused under the field, listed or not', async () => {
     await open();
-    await addByEnter('owner@example.com');
-    expect(fieldError()).toBe('owner@example.com is already in the list');
+    await addByEnter(MY_EMAIL);
+    expect(fieldError()).toBe('You already have access');
     baseDirectList = [ADA];
     await unmount();
     await open();
-    await addByEnter('owner@example.com');
+    await addByEnter(MY_EMAIL);
     expect(fieldError()).toBe('You already have access');
-    expect(people()).not.toContain('owner@example.com: Editor');
+    expect(people()).not.toContain('Olivia Owner: Editor');
 });
 
 test('a person set to Remove is added back with the access they had', async () => {
@@ -344,15 +373,15 @@ test('a person set to Remove is added back with the access they had', async () =
 
 // An editor who set their own entry to Remove can take it back as anyone else's, not be told they have access.
 test('your own entry set to Remove is added back by your own address', async () => {
-    baseDirectList = [{ ...ADA, id: OWNER.id }, BOB];
+    baseDirectList = [{ ...ADA, id: ME }, BOB];
     isEffectiveOwner = false;
     sharedPath = sharedNotes(MY_EDITOR_ENTRY);
     await open();
-    await chooseAccess(OWNER.id, 'Remove');
-    expect(people()).toContain('owner@example.com: Remove');
-    await addByEnter(OWNER.id);
+    await chooseAccess('Olivia Owner', 'Remove');
+    expect(people()).toContain('Olivia Owner: Remove');
+    await addByEnter(MY_EMAIL);
     expect(fieldError()).toBeUndefined();
-    expect(people()).toContain('owner@example.com: Editor');
+    expect(people()).toContain('Olivia Owner: Editor');
 });
 
 test('Enter in the contact field adds the person and saves nothing', async () => {
@@ -365,6 +394,92 @@ test('Enter in the contact field adds the person and saves nothing', async () =>
     await act(async () => pressEnter(contactField()));
     await settle();
     expect(updateACL).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test('a former member reads as deleted, and Remove sends her stored id', async () => {
+    baseDirectList = [OWNER, ANNA_VIEWER];
+    await open();
+    expect(people()).toContain('Anna Jansen (deleted): Viewer');
+    await chooseAccess('Anna Jansen (deleted)', 'Remove');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ add: [], remove: [ANNA] })]]);
+});
+
+test("a member's or a former member's new role is sent by the id stored", async () => {
+    baseDirectList = [OWNER, MARK_EDITOR, ANNA_VIEWER];
+    await open();
+    await chooseAccess('Mark de Vries', 'Viewer');
+    await chooseAccess('Anna Jansen (deleted)', 'Editor');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [
+            expect.objectContaining({
+                add: [
+                    { id: MARK, read: true, write: false },
+                    { id: ANNA, read: true, write: true },
+                ],
+                remove: [],
+            }),
+        ],
+    ]);
+});
+
+test('a team member picked from the suggestions is sent by their reference, never their address', async () => {
+    baseDirectList = [OWNER];
+    const email = 'mark@test.eigen.is';
+    suggestions = [{ kind: 'team', id: email, displayName: 'Mark de Vries', email, teamId: 'design', ref: MARK }];
+    await open();
+    await type('Add people', 'mar');
+    await act(async () => {
+        dialog()
+            ?.querySelector('li')
+            ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(contactField().value).toBe('');
+    expect(people()).toEqual(['Olivia Owner: Owner', 'Mark de Vries: Editor', 'carol@example.com: Viewer']);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: MARK, read: true, write: true }], remove: [] })],
+    ]);
+    expect(JSON.stringify(updateACL.mock.calls)).not.toContain(email);
+});
+
+test('a typed address the server has no account for stays in the list, refused under the field', async () => {
+    updateACL.mockImplementationOnce(async () => {
+        throw new AppError({ status: 400, error: { status: 400, value: NO_ACCOUNT } });
+    });
+    await open();
+    await type('Add people', 'new@test.eigen.is');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: 'new@test.eigen.is', read: true, write: true }] })],
+    ]);
+    expect(fieldError()).toBe(NO_ACCOUNT);
+    expect(contactField().getAttribute('aria-invalid')).toBe('true');
+    expect(people()).toContain('new@test.eigen.is: Editor');
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test('an access request opens with the requester waiting by name, and a deleted one is refused under the field', async () => {
+    requester = ANNA;
+    baseDirectList = [OWNER];
+    updateACL.mockImplementationOnce(async () => {
+        throw new AppError({ status: 400, error: { status: 400, value: 'No account with this id' } });
+    });
+    await open();
+    expect(people()).toContain('Anna Jansen (deleted): Editor');
+    expect(contactField().value).toBe('');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: ANNA, read: true, write: true }], remove: [] })],
+    ]);
+    expect(fieldError()).toBe('No account with this id');
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
@@ -560,7 +675,7 @@ test('another item opens with its own list, and a refetch of the same item keeps
 
     await act(async () => showPath(plans));
     expect(dialog()?.querySelector('h2')?.textContent).toBe("Share 'Plans'");
-    expect(people()).toEqual(['owner@example.com: Owner', 'erin@example.com: Viewer', 'carol@example.com: Viewer']);
+    expect(people()).toEqual(['Olivia Owner: Owner', 'erin@example.com: Viewer', 'carol@example.com: Viewer']);
 });
 
 test('Email collaborators for one item closes when the host moves to another', async () => {
