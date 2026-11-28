@@ -2,7 +2,7 @@
 
 This proposal lets an organization's people sign in to Eigen with the identity provider the organization already runs, instead of a separate Eigen password.
 
-**Status:** not built: `@better-auth/sso` is not installed. Brought in line with the owner's identity rulings of 27 November 2026. For how Eigen names a person, [PROPOSAL_ACCOUNT_IDENTITY.md](PROPOSAL_ACCOUNT_IDENTITY.md) is the reference, and where the two differ it wins ([section 5](PROPOSAL_ACCOUNT_IDENTITY.md#5-sso-how-it-fits-and-the-order-of-work) is about SSO). The identity change lands first, in 0.5.0. SSO starts after it and ships in a 0.5.x. Nothing of SSO is built on the email model. Discussed in [issue #16](https://github.com/eigen-is/eigen/issues/16). [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row, and [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) builds on it.
+**Status:** not built: `@better-auth/sso` is not installed. Brought in line with the owner's identity rulings of 27 November 2026. For how Eigen names a person, [PROPOSAL_ACCOUNT_IDENTITY.md](PROPOSAL_ACCOUNT_IDENTITY.md) is the reference, and where the two differ it wins ([section 6](PROPOSAL_ACCOUNT_IDENTITY.md#6-sso-how-it-fits) is about SSO). The identity change lands first, in 0.5.0. SSO starts after it and ships in a 0.5.x. Nothing of SSO is built on the email model. Discussed in [issue #16](https://github.com/eigen-is/eigen/issues/16). [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row, and [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) builds on it.
 
 > **TLDR**: Let an organization that already runs an identity provider (Keycloak, Authentik,
 > Microsoft Entra, Okta, Google Workspace, Zitadel…) log into Eigen with it, instead of a separate
@@ -129,7 +129,7 @@ in API responses (return a placeholder, never echo the client secret).
 
 - **A provider's issuer cannot be edited.** The login is bound to the provider. To change the
   issuer, delete the provider and add it again.
-- **A provider's domain becomes a member domain** ([identity proposal, 3.2](PROPOSAL_ACCOUNT_IDENTITY.md#32-members-and-guests-never-overlap)).
+- **A provider's domain becomes a member domain** ([identity proposal, 2.4](PROPOSAL_ACCOUNT_IDENTITY.md#24-members-and-guests)).
   A guest can never have an address on it, so an SSO login never touches a guest.
 - **Adding a provider for a domain that has guests.** The page lists those guests. The owner
   confirms, and they are deleted, with the share registry rows for their addresses. Their old
