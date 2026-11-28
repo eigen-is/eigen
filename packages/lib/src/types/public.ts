@@ -5,9 +5,9 @@
 import type { LandingLink } from './settings';
 
 export type PublicUser = {
-    name?: string;
+    name: string;
     email: string;
-    avatar?: string;
+    avatar: string;
 };
 
 // The signed-in lookup's answer for one reference. A former member keeps a name and never an address, and an

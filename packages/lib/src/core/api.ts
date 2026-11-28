@@ -57,6 +57,7 @@ export const collabApi = api.collab;
 export const calendarApi = api.calendar;
 export const spaceApi = api.space;
 export const teamApi = api.team;
+export const usersApi = api.users;
 export const notificationApi = api.notifications;
 export const searchApi = api.search;
 export const settingsApi = api.settings;
