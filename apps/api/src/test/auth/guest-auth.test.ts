@@ -87,6 +87,28 @@ describe('Guest Auth', () => {
             expect(res.status).toBe(200);
         });
 
+        test('open signup refuses an address that is not valid, and makes no account', async () => {
+            await updateServerSettings({ guests: { openSignup: true } });
+            const res = await ctx.app.handle(
+                new Request('http://localhost/guest-auth/request-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: 'jan@localhost' }),
+                }),
+            );
+            expect(res.status).toBe(400);
+            expect(await res.text()).toContain('Not a valid email address');
+            const db = getAuthDrizzleDb();
+            expect(
+                db
+                    .select()
+                    .from(verificationSchema)
+                    .where(eq(verificationSchema.identifier, 'guest-otp:jan@localhost'))
+                    .get(),
+            ).toBeUndefined();
+            expect(db.select().from(userSchema).where(eq(userSchema.email, 'jan@localhost')).get()).toBeUndefined();
+        });
+
         test('closed signup rejects unknown email', async () => {
             await updateServerSettings({ guests: { openSignup: false } });
             const res = await ctx.app.handle(

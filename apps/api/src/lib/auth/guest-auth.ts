@@ -4,6 +4,7 @@
 // the session from signInWithScopedPassword, which the demo seeder and the demo entry share.
 
 import { generateId } from '@better-auth/core/utils/id';
+import { validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
 import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
@@ -22,6 +23,7 @@ import { checkOtpRateLimit, countOtpGuess, refundOtpRequests, resetOtpGuesses } 
 const OTP_EXPIRY_MS = 15 * 60 * 1000;
 
 export async function requestOtp(email: string, ip: string): Promise<void> {
+    if (!validateEmailAddress(email)) throw new ApiError(400, 'Not a valid email address');
     checkOtpRateLimit(email, ip);
 
     const existingUser = await getUserByEmail(email);
