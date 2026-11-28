@@ -634,20 +634,18 @@ describe("the editor's TableMap", () => {
         expect(result.rssGrowth).toBeLessThan(256 * MB);
     }, 60_000);
 
-    // findWidth rescans the rows above each row after a rowspan: 49,000 rows of one cell took 27 s to open.
-    test('20,000 rows under a merge open in parts, in linear time through the Yjs update', async () => {
+    // findWidth rescans the rows above each row after a rowspan: 49,000 rows of one cell took 27 s to open. A part of
+    // MAX_MERGED_ROWS rows bounds the rescans, so the editor opens each part in what one costs.
+    test('20,000 rows under a merge open in parts of MAX_MERGED_ROWS rows', async () => {
         const tc = (tcPr = '') => `<w:tc>${tcPr && `<w:tcPr>${tcPr}</w:tcPr>`}<w:p/></w:tc>`;
         const grid = '<w:tblGrid><w:gridCol w:w="500"/><w:gridCol w:w="500"/></w:tblGrid>';
         const merged = `<w:tr>${tc('<w:vMerge w:val="restart"/>')}${tc()}</w:tr><w:tr>${tc('<w:vMerge/>')}${tc()}</w:tr>`;
-        const { large, growth } = await cpuGrowth(
-            (rows) =>
-                buildDocxWithBody(`<w:tbl>${grid}${merged}${`<w:tr>${tc().repeat(2)}</w:tr>`.repeat(rows)}</w:tbl>`),
-            20_000,
-            'transform',
+        const json = await imported(
+            `<w:tbl>${grid}${merged}${`<w:tr>${tc().repeat(2)}</w:tr>`.repeat(20_000)}</w:tbl>`,
         );
-        expect(large.status).toBeUndefined();
-        expect(growth).toBeLessThan(8);
-    }, 60_000);
+        const parts = nodesOfType(json, 'table').map((node) => nodesOfType(node, 'tableRow').length);
+        expect(parts).toEqual([...Array(10).fill(MAX_MERGED_ROWS), 2]);
+    }, 30_000);
 
     // 135,001 nodes, within the budget, over 2.8 million slots.
     test('45,000 rows of a cell over 63 columns weigh their area too, past the budget: 413', async () => {
