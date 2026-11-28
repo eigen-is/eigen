@@ -5,12 +5,9 @@ import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { SSEventNotificationCreated } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { eq } from 'drizzle-orm';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home';
 import { getUserById } from '../../lib/user';
@@ -20,6 +17,7 @@ import {
     authedRequest,
     chatPost,
     collectSSE,
+    createTestGuest,
     driveGet,
     drivePost,
     drivePut,
@@ -521,14 +519,7 @@ describe('File watch + fan-out', () => {
     });
 
     test('guests cannot watch', async () => {
-        // Guest creation idiom from guest-auth.test.ts: create, flip role, sign in
-        const email = `watch-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const created = await auth.api.createUser({ body: { email, password, name: 'Watch Guest', role: 'user' } });
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        const guestToken =
-            (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+        const { email, sessionToken: guestToken } = await createTestGuest('Watch Guest');
 
         const folder = await createFolder('WatchGuest');
         await shareWith(folder.id, email);

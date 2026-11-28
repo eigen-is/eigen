@@ -7,10 +7,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
-import { eq } from 'drizzle-orm';
 import type ICAL from 'ical.js';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getMailDomain } from '../../lib/config/server-config';
 import { ICS_IMPORT_MAX_EVENTS } from '../../lib/core/transfer';
 import { getHome } from '../../lib/home';
@@ -26,6 +23,7 @@ import {
     assertJson,
     authedRequest,
     collectSSE,
+    createTestGuest,
     createTestUser,
     driveGet,
     drivePost,
@@ -227,14 +225,7 @@ describe('Calendar transfer routes', () => {
         mountId = await firstMountId(alice.sessionToken, alice.id);
         rootId = (await driveGet(alice.sessionToken, alice.id, mountId, 'root')).id;
 
-        const email = `ics-import-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const guest = await auth.api.createUser({ body: { email, password, name: 'Import Guest', role: 'user' } });
-        // Set to 'guest' directly — the admin plugin only allows 'user'/'admin' via the API.
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, guest.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        guestToken = (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
-        guestId = guest.user.id;
+        ({ id: guestId, sessionToken: guestToken } = await createTestGuest('Import Guest'));
     });
 
     test('a file of events lands in the calendar, and each one is the importing user to edit and delete', async () => {

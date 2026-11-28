@@ -1,11 +1,9 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DriveACL, InviteResult } from '@workspace/lib/types';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import {
     assertJson,
     authedRequest,
+    createTestGuest,
     driveGet,
     driveGetList,
     drivePost,
@@ -465,18 +463,7 @@ describe('ACL Bubbling', () => {
 
     describe('a guest', () => {
         test('with write on a chat is refused an invite, which adds no one and mails no one', async () => {
-            const email = `invite-guest-${crypto.randomUUID()}@external.com`;
-            const password = crypto.randomUUID();
-            const created = await auth.api.createUser({ body: { email, password, name: 'Guest', role: 'user' } });
-            // The admin plugin only makes 'user' or 'admin': demote directly.
-            getAuthDrizzleDb()
-                .update(userSchema)
-                .set({ role: 'guest' })
-                .where(eq(userSchema.id, created.user.id))
-                .run();
-            const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-            const guestToken =
-                (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+            const { email, sessionToken: guestToken } = await createTestGuest('Invite Guest');
             const chat = await drivePost(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,

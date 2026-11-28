@@ -1847,7 +1847,11 @@ describe('CalDAV', () => {
 
         test('a calendar-data REPORT serves up to its byte budget and lists the rest by etag alone', async () => {
             // A third of a home's data budget in bulk bytes: a fresh user, not the shared alice home.
-            const owner = await createTestUser(`caldav-budget-${Date.now()}@eigen.test`, 'testpassword123', 'Budget');
+            const owner = await createTestUser(
+                `caldav-budget-${Date.now()}@test.eigen.is`,
+                'testpassword123',
+                'Budget',
+            );
             const home = await getHome(owner.id);
             const bulk = await home.calendar.createCalendar({ name: 'Budget', color: '#2563eb' });
             const padding = 'x'.repeat(4_000_000);

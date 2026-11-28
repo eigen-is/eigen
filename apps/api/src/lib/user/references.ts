@@ -1,0 +1,71 @@
+// The server's half of references: which accounts stand behind a stored reference now, whether a reference a
+// request adds names someone who may be added, and the border where a typed address becomes a reference. Routes
+// that store a person, such as a share, call acceptReference; code that mails or notifies from a stored reference
+// calls resolveReference. A member is only ever their id, so an address on a member domain is never stored.
+
+import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { isMemberDomainAddress, isRoleAddress } from '../config/server-config';
+import { ApiError } from '../core';
+import { getTeamExists, getTeamMembers } from '../team/team';
+import { isGuest } from './guest';
+import type { User } from './user';
+import { getUserByEmail, getUserById } from './user';
+
+// A former member and an unknown id have no account, and an address is only ever a guest's, never the member who
+// holds it today, so none of them is mailed. An org owns a Home and stands for nobody.
+export async function resolveReference(ref: Reference): Promise<User[]> {
+    switch (parseReference(ref)?.kind) {
+        case 'person': {
+            const member = await getUserById(ref);
+            return member && !isGuest(member) ? [member] : [];
+        }
+        case 'team':
+            return (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user);
+        case 'email': {
+            const guest = await getUserByEmail(ref);
+            return guest && isGuest(guest) ? [guest] : [];
+        }
+        default:
+            return [];
+    }
+}
+
+// A reference a request adds: a person must be a member who exists now and a team must exist. A guest's account id
+// and an own-domain address are never stored.
+export async function checkReference(value: string, allowed: readonly ReferenceKind[]): Promise<Reference> {
+    const parsed = parseReference(value);
+    if (!parsed || !allowed.includes(parsed.kind)) throw new ApiError(400, `${value} can't be added here`);
+    const { kind, ref } = parsed;
+    if (kind === 'person') {
+        const member = await getUserById(ref);
+        if (!member || isGuest(member)) throw new ApiError(400, 'No account with this id');
+    }
+    if (kind === 'team' && !(await getTeamExists(parseOwnerId(ref).id))) {
+        throw new ApiError(400, 'No team with this id');
+    }
+    if (kind === 'email' && isMemberDomainAddress(ref)) {
+        throw new ApiError(400, 'Someone on this server is added by their account, not their address');
+    }
+    return ref;
+}
+
+// The border: a member's address becomes their id, and an outside address stays an address.
+export async function translateAddress(address: string): Promise<Reference> {
+    const parsed = parseReference(address.trim().toLowerCase());
+    if (parsed?.kind !== 'email') throw new ApiError(400, `${address} is not a valid address`);
+    if (!isMemberDomainAddress(parsed.ref)) return parsed.ref;
+    if (isRoleAddress(parsed.ref)) {
+        throw new ApiError(400, "This address is reserved for mail and can't be shared with.");
+    }
+    const member = await getUserByEmail(parsed.ref);
+    if (!member) {
+        throw new ApiError(400, 'No account with this address yet. Ask an admin to create it, or share with a team.');
+    }
+    return referenceOf({ id: member.id, email: member.email, isGuest: isGuest(member) });
+}
+
+// One field takes a reference or a typed address, so a request shape need not change.
+export async function acceptReference(value: string, allowed: readonly ReferenceKind[]): Promise<Reference> {
+    return checkReference(value.includes('@') ? await translateAddress(value) : value, allowed);
+}

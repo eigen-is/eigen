@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { externalOwnerId, isExternalOwnerId, orgOwnerId, parseOwnerId, teamOwnerId } from '../../types/owner';
+import type { ReferenceKind } from '../../types/owner';
+import {
+    externalOwnerId,
+    isExternalOwnerId,
+    orgOwnerId,
+    parseOwnerId,
+    parseReference,
+    referenceOf,
+    teamOwnerId,
+} from '../../types/owner';
 
 const ALNUM_32 = 'abcdef0123456789ABCDEFghijklmnop';
 
@@ -52,5 +61,39 @@ describe('parseOwnerId', () => {
         expect(isExternalOwnerId(externalOwnerId('a@b.com'))).toBe(true);
         expect(isExternalOwnerId(ALNUM_32)).toBe(false);
         expect(isExternalOwnerId(`team_${ALNUM_32}`)).toBe(false);
+    });
+});
+
+describe('parseReference', () => {
+    // A reference is always the value itself, so an id keeps its case.
+    const rows: [string, ReferenceKind | null][] = [
+        ['jan@other.org', 'email'],
+        ['team_lead@other.org', 'email'],
+        ['Jan@other.org', null],
+        [' jan@other.org', null],
+        ['external_x@y.z', null],
+        [`team_${ALNUM_32}`, 'team'],
+        [`team_${ALNUM_32.slice(1)}`, null],
+        [`team_${ALNUM_32}x`, null],
+        [`org_${ALNUM_32}`, 'org'],
+        [ALNUM_32, 'person'],
+        [ALNUM_32.slice(1), null],
+        ['', null],
+        ['jan@', null],
+    ];
+    for (const [value, kind] of rows) {
+        test(`${JSON.stringify(value)} → ${kind ?? 'null'}`, () => {
+            const parsed: { kind: ReferenceKind; ref: string } | null = parseReference(value);
+            expect(parsed).toEqual(kind ? { kind, ref: value } : null);
+        });
+    }
+});
+
+describe('referenceOf', () => {
+    test('a member is their id, a guest their address', () => {
+        const member: string = referenceOf({ id: ALNUM_32, email: 'anna@acme.com', isGuest: false });
+        const guest: string = referenceOf({ id: ALNUM_32, email: 'jan@other.org', isGuest: true });
+        expect(member).toBe(ALNUM_32);
+        expect(guest).toBe('jan@other.org');
     });
 });

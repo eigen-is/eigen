@@ -9,9 +9,19 @@ import type { BackupAuthRows, BackupManifest } from '@workspace/lib/types/backup
 import { parseBackupAuthRows } from '@workspace/lib/validation';
 import { eq, getTableColumns } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { account, apikey, member, organization, team, teamMember, twoFactor, user } from '../../../auth-schema';
+import {
+    account,
+    apikey,
+    formerMember,
+    member,
+    organization,
+    team,
+    teamMember,
+    twoFactor,
+    user,
+} from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { getPublicConfig } from '../config/server-config';
+import { getPublicConfig, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { ARCHIVE_AUTH_FILE } from './paths';
 
@@ -116,6 +126,8 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
                 tx.insert(spec.table).values(row).run();
             }
         }
+        // The inserts pass no auth hook, so the member leaves the former members' list here.
+        tx.delete(formerMember).where(eq(formerMember.id, ownerId)).run();
     });
 }
 
@@ -145,6 +157,10 @@ export function authRowsToRestore(ownerId: string, manifest: BackupManifest, fol
             400,
             `${ARCHIVE_AUTH_FILE} does not hold exactly one ${ownerId} row for ${manifest.email ?? 'this home'}`,
         );
+    }
+    // The inserts pass no auth hook, so the rule that a member's address is on a member domain is kept here.
+    if (!isMemberDomainAddress(email)) {
+        throw new ApiError(400, `${email}, the email in this backup of ${ownerId}, is not on this server's domain`);
     }
     // The insert comes after the swap, where this clash would leave a home nobody can sign in to.
     if (getAuthDrizzleDb().select({ id: user.id }).from(user).where(eq(user.email, email)).get()) {

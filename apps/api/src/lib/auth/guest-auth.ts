@@ -4,9 +4,10 @@
 // the session from signInWithScopedPassword, which the demo seeder and the demo entry share.
 
 import { generateId } from '@better-auth/core/utils/id';
+import { validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
-import { getDomain, getOrgName, isInternalAddress } from '../config/server-config';
+import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core/errors';
 import { composeOtpEmail } from '../mailer/mail-composers';
@@ -22,14 +23,15 @@ import { checkOtpRateLimit, countOtpGuess, refundOtpRequests, resetOtpGuesses } 
 const OTP_EXPIRY_MS = 15 * 60 * 1000;
 
 export async function requestOtp(email: string, ip: string): Promise<void> {
+    if (!validateEmailAddress(email)) throw new ApiError(400, 'Not a valid email address');
     checkOtpRateLimit(email, ip);
 
     const existingUser = await getUserByEmail(email);
     if (existingUser) {
         if (!isGuest(existingUser)) throw new ApiError(400, 'Use password login');
     } else {
-        // A direct insert bypasses the auth hook, so refuse a guest on our own mail domain here.
-        if (isInternalAddress(email)) throw new ApiError(400, 'Not a guest address');
+        // A guest is made by a direct insert, past the auth hook that keeps member domains for members.
+        if (isMemberDomainAddress(email)) throw new ApiError(400, 'Not a guest address');
         if (!getServerSettings().guests.openSignup) {
             const entries = await getEntriesForTarget(email);
             if (entries.length === 0) throw new ApiError(400, 'No shared resources found for this email');

@@ -77,7 +77,7 @@ describe("better-auth's admin routes and roles", () => {
         expect(rename.status).toBe(403);
         const row = await getUserById(guest.id);
         expect(row?.role).toBe('guest');
-        expect(row?.name).toBe('Gina Roles');
+        expect(row?.name).toBe(guest.name);
     });
 
     test('update-user cannot ban, as ban-user cannot', async () => {

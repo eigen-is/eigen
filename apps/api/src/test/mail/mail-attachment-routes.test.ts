@@ -6,11 +6,16 @@ import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getHome } from '../../lib/home';
-import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestGuest,
+    findOrFail,
+    getTestContext,
+    putDraft,
+    uploadDraftAttachment,
+} from '../setup';
 
 const isWindows = process.platform === 'win32';
 const SUBJECT = 'Attachment route fixture';
@@ -141,14 +146,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
         const list = await assertJson<EmailSummary[]>(listRes);
         messageId = findOrFail(list, (m) => m.subject === SUBJECT).id;
 
-        const email = `attachment-route-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const created = await auth.api.createUser({ body: { email, password, name: 'Route Guest', role: 'user' } });
-        // Set to 'guest' directly — the admin plugin only allows 'user'/'admin' via the API.
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        guestToken = (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
-        guestId = created.user.id;
+        ({ id: guestId, sessionToken: guestToken } = await createTestGuest('Route Guest'));
     });
 
     test("another user's message is refused with 403 on both routes", async () => {

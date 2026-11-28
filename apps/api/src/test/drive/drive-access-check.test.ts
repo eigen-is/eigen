@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
@@ -28,13 +26,6 @@ async function accessCheck(token: string, ownerId: string, pathId: string, email
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ emails }),
     });
-}
-
-async function createGuest(email: string): Promise<void> {
-    const created = await auth.api.createUser({
-        body: { email, password: crypto.randomUUID(), name: 'AC Guest', role: 'user' },
-    });
-    getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
 }
 
 describe('Drive access check', () => {
@@ -200,7 +191,7 @@ describe('Drive access check', () => {
         test('registered guest × closed → false', async () => {
             await updateServerSettings({ guests: { openSignup: false } });
             const email = `ac-guest-${crypto.randomUUID()}@example.com`;
-            await createGuest(email);
+            await createGuestUser(email);
             const body = await assertJson<DriveAccessCheckResult>(
                 await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [email]),
             );

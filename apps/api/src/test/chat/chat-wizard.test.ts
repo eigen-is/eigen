@@ -3,9 +3,6 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import {
@@ -14,6 +11,7 @@ import {
     assertJson,
     authedRequest,
     createTeam,
+    createTestGuest,
     driveDelete,
     driveGet,
     driveGetList,
@@ -557,17 +555,10 @@ describe('Chat wizard — create with members', () => {
     });
 
     test('rejects guest callers with 403', async () => {
-        const email = `wizard-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const created = await auth.api.createUser({ body: { email, password, name: 'Wizard Guest', role: 'user' } });
-        // Set to 'guest' directly — the admin plugin only allows 'user'/'admin' via the API.
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        const guestToken =
-            (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+        const { id: guestId, sessionToken: guestToken } = await createTestGuest('Wizard Guest');
 
         // Valid body so schema validation passes and the request reaches the requireNonGuest guard.
-        const res = await createRoom(guestToken, created.user.id, 'default', {
+        const res = await createRoom(guestToken, guestId, 'default', {
             fileName: 'Guest chat',
             members: [aliceEmail],
         });
