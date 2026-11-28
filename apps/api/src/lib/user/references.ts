@@ -7,15 +7,12 @@
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { eq } from 'drizzle-orm';
-import { formerMember } from '../../../auth-schema';
-import { getAuthDrizzleDb } from '../auth/auth';
 import { isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMembers } from '../team/team';
 import { isGuest } from './guest';
 import type { User } from './user';
-import { getUserByEmail, getUserById } from './user';
+import { getFormerMemberName, getUserByEmail, getUserById } from './user';
 
 // A former member and an unknown id have no account, and an address is only ever a guest's, never the member who
 // holds it today, so none of them is mailed. An org owns a Home and stands for nobody.
@@ -92,12 +89,8 @@ async function lookUpReference(value: string): Promise<Person> {
                     ? { kind: 'nobody' }
                     : { kind: 'member', name: user.name, email: user.email, avatar: `p/avatar/${user.id}` };
             }
-            const former = await getAuthDrizzleDb()
-                .select({ name: formerMember.name })
-                .from(formerMember)
-                .where(eq(formerMember.id, parsed.ref))
-                .get();
-            return former ? { kind: 'former', name: former.name } : { kind: 'nobody' };
+            const name = await getFormerMemberName(parsed.ref);
+            return name !== null ? { kind: 'former', name } : { kind: 'nobody' };
         }
         case 'team': {
             const team = await getTeam(parseOwnerId(parsed.ref).id);
