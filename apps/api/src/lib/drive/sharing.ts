@@ -5,12 +5,15 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
+    DriveACL,
     DriveAccessCheckResult,
     DriveAccessRecipient,
     EffectiveMember,
     InviteResult,
 } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
+import { isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
 import { composeCollaboratorsEmail } from '../mailer/mail-composers';
@@ -19,9 +22,8 @@ import type { Mount } from '../mount';
 import { getEntriesForTarget } from '../share';
 import type { User } from '../user';
 import { getUserByEmail } from '../user';
-import { referenceForAddress, referenceOfUser, translateAddress } from '../user/references';
+import { referenceForAddress, referenceOfUser, resolveReference, translateAddress } from '../user/references';
 import { grantsPublicRead, isTrashedChain } from './acl';
-import { addEffectiveMember, resolveACLToMembers } from './acl-propagation';
 import type { Drive } from './drive';
 
 // Takes the paths whose ACLs count, the breadcrumb first, so a caller that read one already reads no second. A
@@ -35,8 +37,9 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
     if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
 
     const members = await resolveACLToMembers(allACL);
-    if (ownerRef?.kind !== 'team')
+    if (ownerRef?.kind !== 'team') {
         addEffectiveMember(members, { ref: referenceOfUser(owner), email: owner.email }, true, true);
+    }
     return [...members.values()];
 }
 
@@ -137,4 +140,38 @@ export async function inviteToChat(
         actor,
     );
     return { alreadyHasAccess: false, targetPathId: targetPath.id };
+}
+
+// Everyone the entries let in now: a team as its members, a member by id with today's address. An outside address
+// counts before it has an account, as its guest can sign in, and an own-domain address is nobody.
+async function resolveACLToMembers(acls: DriveACL[]): Promise<Map<Reference, EffectiveMember>> {
+    const members = new Map<Reference, EffectiveMember>();
+    for (const acl of acls) {
+        if (parseReference(acl.id)?.kind === 'email') {
+            if (!isMemberDomainAddress(acl.id)) {
+                addEffectiveMember(members, { ref: acl.id, email: acl.id }, acl.read, acl.write);
+            }
+            continue;
+        }
+        for (const user of await resolveReference(acl.id)) {
+            addEffectiveMember(members, { ref: referenceOfUser(user), email: user.email }, acl.read, acl.write);
+        }
+    }
+    return members;
+}
+
+// The map is keyed by reference, and the most permissive entry wins.
+function addEffectiveMember(
+    members: Map<Reference, EffectiveMember>,
+    person: Omit<EffectiveMember, 'read' | 'write'>,
+    read: boolean,
+    write: boolean,
+): void {
+    const existing = members.get(person.ref);
+    if (existing) {
+        existing.read = existing.read || read;
+        existing.write = existing.write || write;
+    } else {
+        members.set(person.ref, { ...person, read, write });
+    }
 }

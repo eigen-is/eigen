@@ -1,8 +1,8 @@
 // The server's half of references: which accounts stand behind a stored reference now, who it is shown as, whether a
-// reference a request adds names someone who may be added, and the border where a typed address becomes a reference.
-// Routes that store a person, such as a share, call acceptReference; code that mails or notifies from a stored
-// reference calls resolveReference; the signed-in lookup calls lookUpReferences. A member is only ever their id, so
-// an address on a member domain is never stored.
+// reference a request adds names someone who may be added, and the border where a typed address or a mail recipient
+// becomes one. Routes that store a person, such as a share, call acceptReference; code that mails or notifies from a
+// stored reference calls resolveReference; the signed-in lookup calls lookUpReferences. A member is only ever their
+// id, so an address on a member domain is never stored.
 
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
