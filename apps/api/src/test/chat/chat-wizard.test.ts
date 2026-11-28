@@ -436,7 +436,7 @@ describe('Chat wizard — create with members', () => {
         const chat = await assertJson<DrivePath>(res);
         expect(chat.parentId).toBe(chatsFolderId);
         expect(chat.type).toBe('chat');
-        expect(chat.acl).toEqual([{ id: bobEmail, read: true, write: true }]);
+        expect<unknown>(chat.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: true }]);
 
         // Bob resolves the same chat through his shared-with-me mirror once the fan-out drains.
         const matches = await byMembers(ctx.bob.user.sessionToken, ctx.bob.user.id, aliceEmail);

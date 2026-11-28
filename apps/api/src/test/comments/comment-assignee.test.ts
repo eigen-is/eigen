@@ -234,7 +234,7 @@ describe('Comment assignee', () => {
     });
 
     test('assigning an unregistered invitee succeeds and silently skips the notification', async () => {
-        const ghost = 'ghost-invitee@test.eigen.is';
+        const ghost = 'ghost-invitee@other.example';
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: ghost, read: true, write: false }],
         });

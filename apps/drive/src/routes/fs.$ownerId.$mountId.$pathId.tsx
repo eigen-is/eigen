@@ -31,13 +31,13 @@ export const Route = createFileRoute('/fs/$ownerId/$mountId/$pathId')({
     validateSearch: (search: Record<string, unknown>): DriveSearchParams => ({
         ...validateDriveSearch(search),
         sharePathId: typeof search.sharePathId === 'string' ? search.sharePathId : undefined,
-        shareEmail: typeof search.shareEmail === 'string' ? search.shareEmail : undefined,
+        shareRef: typeof search.shareRef === 'string' ? search.shareRef : undefined,
     }),
 });
 
 function FolderRoute() {
     const { ownerId, mountId, pathId } = Route.useParams();
-    const { pid, sharePathId, shareEmail } = Route.useSearch();
+    const { pid, sharePathId, shareRef } = Route.useSearch();
     const navigate = useNavigate();
     const { rootPath } = useContext(DriveContext);
     const { user } = useAuth();
@@ -103,7 +103,7 @@ function FolderRoute() {
             navigate({
                 to: Route.fullPath,
                 params: { ownerId, mountId, pathId },
-                search: (prev) => ({ ...prev, sharePathId: undefined, shareEmail: undefined }),
+                search: (prev) => ({ ...prev, sharePathId: undefined, shareRef: undefined }),
                 replace: true,
                 state: true,
             });
@@ -146,7 +146,7 @@ function FolderRoute() {
                     open={shareDialogOpen}
                     onOpenChange={handleShareDialogClose}
                     path={shareTargetPath}
-                    prefillEmail={shareEmail}
+                    prefillEmail={shareRef}
                 />
             )}
         </>

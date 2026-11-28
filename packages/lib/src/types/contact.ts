@@ -2,6 +2,8 @@
 // It also spells a contact's name and finds the contact an address belongs to, the way every view of a person
 // reads them, such as a guest list, a contact card or a self card pushed to the user's profile.
 
+import type { Reference } from './owner';
+
 export type Address = {
     street?: string;
     city?: string;
@@ -41,13 +43,15 @@ export type UpdateContactInput = CreateContactInput & {
 };
 
 // One entry of the address suggestions: personal contacts and team members merged without duplicates. A team member
-// carries its team, so the command palette can open the member's page in that team.
+// carries its team, so the command palette can open the member's page in that team, and its reference, so a picker
+// that shares hands on the person and not the address.
 export type ContactSuggestion = {
     kind: 'personal' | 'team';
     id: string;
     displayName: string;
     email: string;
     teamId?: string;
+    ref?: Reference;
 };
 
 // A card may come from a phone or an import with a part padded or left empty, so each part is trimmed before the join.

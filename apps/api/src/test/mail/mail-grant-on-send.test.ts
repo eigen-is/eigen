@@ -94,7 +94,8 @@ async function setAcl(
     await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${pathId}/acl`, body);
 }
 
-async function getAcl(pathId: string): Promise<DrivePath['acl']> {
+// Widened to strings, so an id can be compared with a user's.
+async function getAcl(pathId: string): Promise<{ id: string; read: boolean; write: boolean }[] | null> {
     const path = await driveGet<DrivePath>(
         ctx.alice.user.sessionToken,
         ctx.alice.user.id,
@@ -294,7 +295,7 @@ describe.skipIf(isWindows)('Mail — grant access to references at send', () => 
         const { res } = await sendWithGrant({ to: bobEmail, refs: [ref(docId)], grant: [docId] });
         expect(res.status).toBe(200);
 
-        expect(await getAcl(docId)).toContainEqual({ id: bobEmail.toLowerCase(), read: true, write: true });
+        expect(await getAcl(docId)).toContainEqual({ id: ctx.bob.user.id, read: true, write: true });
     });
 
     // 6. A read-only sharer cannot grant onward: 403, draft kept, ACL untouched, nothing sent.

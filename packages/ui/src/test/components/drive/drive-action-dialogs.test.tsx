@@ -7,6 +7,7 @@ import type { DriveActionId } from '@workspace/lib/types/drive-actions';
 import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -60,7 +61,7 @@ const sharedDoc = drivePath({
     type: 'doc',
     ownerId: 'user-1',
     parentId: 'root',
-    acl: [{ id: 'friend@example.com', read: true, write: true }],
+    acl: [{ id: testRef('friend@example.com'), read: true, write: true }],
 });
 
 let run: (id: DriveActionId, items: DrivePath[]) => void = () => {};

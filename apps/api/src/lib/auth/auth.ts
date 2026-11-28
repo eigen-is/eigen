@@ -103,17 +103,12 @@ export const auth = betterAuth({
                     // better-auth's hook hands over the user without the plugin fields, such as the role.
                     const user = await getUserById(created.id);
                     if (!user || isGuest(user)) return;
-                    // The row is committed, so a failure here must not turn a created account into a 500. Each
-                    // step has its own guard, so a failed org join still reconciles.
+                    // The row is committed, so a failure here must not turn a created account into a 500. No share
+                    // waits for a member's account, so only the default team's shares reach it, through the join.
                     try {
                         await ensureDefaultOrgMembership(user.id);
                     } catch (error) {
                         console.error(`Failed to auto-join new user ${user.id} to default org:`, error);
-                    }
-                    try {
-                        await reconcileShares(user);
-                    } catch (error) {
-                        console.error(`Failed to reconcile shares for new user ${user.id}:`, error);
                     }
                 },
             },

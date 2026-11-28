@@ -16,6 +16,7 @@ import type { Home } from '../home';
 import { getFromHomes } from '../home/home-relay';
 import type { Memberships, User } from '../user';
 import { actorDisplayName, getMemberships } from '../user';
+import { callerOf } from './acl';
 import type { SharedDb } from './shared';
 import { sharedPaths } from './shared-schema';
 import { buildDriveEvent } from './sse-events';
@@ -34,7 +35,7 @@ export async function receiveSharedPathChange(
     // An owner, and a member of the team that owns the path, see it in their own drive already.
     const owner = parseOwnerId(path.ownerId);
     const owns = path.ownerId === home.user.id || (owner.type === 'team' && memberships.teamIds.includes(owner.id));
-    if (owns || !aclGrants(newACL, home.user, memberships.teamIds, 'read')) {
+    if (owns || !aclGrants(newACL, callerOf(home.user, memberships), 'read')) {
         const removed = sharedDb
             .delete(sharedPaths)
             .where(

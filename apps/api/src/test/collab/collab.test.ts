@@ -121,7 +121,7 @@ describe('Collab', () => {
                 {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ remove: ['bob@test.eigen.is'] }),
+                    body: JSON.stringify({ remove: [ctx.bob.user.id] }),
                 },
             );
 
@@ -337,7 +337,7 @@ describe('Collab', () => {
                 {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ remove: ['bob@test.eigen.is'] }),
+                    body: JSON.stringify({ remove: [ctx.bob.user.id] }),
                 },
             );
 
@@ -509,7 +509,7 @@ describe('Collab', () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         add: [{ id: 'charlie@test.eigen.is', read: true, write: false }],
-                        remove: ['bob@test.eigen.is'],
+                        remove: [ctx.bob.user.id],
                     }),
                 },
             );
@@ -552,7 +552,7 @@ describe('Collab', () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         add: [{ id: 'bob@test.eigen.is', read: true, write: true }],
-                        remove: ['charlie@test.eigen.is'],
+                        remove: [ctx.charlie.user.id],
                     }),
                 },
             );
@@ -580,7 +580,7 @@ describe('Collab', () => {
                 {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ remove: ['bob@test.eigen.is'] }),
+                    body: JSON.stringify({ remove: [ctx.bob.user.id] }),
                 },
             );
 

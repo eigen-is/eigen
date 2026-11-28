@@ -1,7 +1,8 @@
 // Grants read access to the referenced documents a sender opted to share when sending mail, for the send path to
-// call. Every ref is fully validated before any ACL is written, so a single unshareable ref aborts the whole grant
-// and half-applied grants never need a rollback. Chat exclusion keys off the resolved path type, never the
-// client-authored `ref.driveType`.
+// call. The recipients are addresses, so this is a border: the access check turns a member's address into their id
+// and gives an own-domain address no member holds no entry. Every ref is fully validated before any ACL is written,
+// so a single unshareable ref aborts the whole grant and half-applied grants never need a rollback. Chat exclusion
+// keys off the resolved path type, never the client-authored `ref.driveType`.
 
 import { DRIVE_TYPE_CHAT } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
@@ -43,14 +44,12 @@ export async function grantAccessForReferences(
 
     for (const { drive, ref, path, recipients } of preflighted) {
         // Preserve an existing write bit: mergeACLDelta replaces the entry on upsert, so a plain
-        // write:false would silently revoke write from a write-only entry on the path itself.
-        const needingAcl = recipients
-            .filter((r) => !r.hasReadAccess)
-            .map((r) => ({
-                id: r.email,
-                read: true,
-                write: path.acl?.find((a) => a.id === r.email)?.write ?? false,
-            }));
+        // write:false would silently revoke write from a write-only entry on the path itself. An own-domain address
+        // no member holds names nobody, so it gets no entry.
+        const needingAcl = recipients.flatMap(({ ref: id, hasReadAccess }) => {
+            if (!id || hasReadAccess) return [];
+            return [{ id, read: true, write: path.acl?.find((a) => a.id === id)?.write ?? false }];
+        });
         if (needingAcl.length > 0) {
             await drive.updateACLDelta(ref.mountId, ref.id, { add: needingAcl }, undefined, undefined, user, {
                 suppressShareEmail: 'all',

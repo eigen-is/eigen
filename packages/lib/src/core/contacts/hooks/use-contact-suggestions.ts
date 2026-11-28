@@ -6,10 +6,11 @@ import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
+import type { Reference } from '@workspace/lib/types/owner';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
-type TeamMemberSuggestion = { email: string; name: string; teamId: string };
+type TeamMemberSuggestion = { ref: Reference; email: string; name: string; teamId: string };
 
 export function useContactSuggestions(
     query: string,
@@ -31,7 +32,7 @@ export function useContactSuggestions(
             for (const member of team.members) {
                 const key = member.email.toLowerCase();
                 if (members.has(key)) continue;
-                members.set(key, { email: member.email, name: member.name, teamId: team.id });
+                members.set(key, { ref: member.ref, email: member.email, name: member.name, teamId: team.id });
             }
         }
         return members;
@@ -61,6 +62,7 @@ export function useContactSuggestions(
                 displayName: member.name || member.email,
                 email: member.email,
                 teamId: member.teamId,
+                ref: member.ref,
             });
         }
 

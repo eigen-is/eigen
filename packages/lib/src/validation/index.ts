@@ -1,4 +1,3 @@
-export { validateACLEntries } from './acl';
 export type { BackupMountSettings } from './backup';
 export {
     BACKUP_FORMAT_VERSION,

@@ -13,7 +13,7 @@ import { usePublicConfig } from '@workspace/lib/public';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
-import type { DirectAccessItem, DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
     DropdownMenu,
@@ -140,7 +140,7 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
         if (!hasChanges && !typed.added) return;
         const list = typed.added ? withPerson(typed.added.email) : directList;
         const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id.toLowerCase(), item]));
-        const add: DriveACL[] = [];
+        const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
 
         for (const item of list) {

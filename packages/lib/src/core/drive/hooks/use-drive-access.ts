@@ -8,7 +8,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
 import type { ParsedOwnerId } from '@workspace/lib/types/owner';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
 import type { PublicUser } from '@workspace/lib/types/public';
 import { useCallback, useMemo } from 'react';
 import { useAuth, useIsGuest } from '../../auth';
@@ -170,12 +170,16 @@ export function useCanWriteFolder(ownerId: string, mountId: string, pathId: stri
 // only the item itself counts.
 export function useWritesByName(ownerId: string, mountId: string, folderId: string): (item: DrivePath) => boolean {
     const { user } = useAuth();
+    const isGuest = useIsGuest();
     const { data: myTeams } = useMyTeams();
     const { data: chain } = useBreadcrumb(ownerId, mountId, folderId);
-    const teamIds = useMemo(() => myTeams?.map((team) => team.id) ?? [], [myTeams]);
+    const caller = useMemo(
+        () => user && { id: user.id, email: user.email, isGuest, teamIds: myTeams?.map((team) => team.id) ?? [] },
+        [user, isGuest, myTeams],
+    );
     return useCallback(
-        (item: DrivePath) => !!user && holdsByName([...(chain ?? []), item], user, teamIds, 'write'),
-        [user, teamIds, chain],
+        (item: DrivePath) => !!caller && holdsByName([...(chain ?? []), item], caller, 'write'),
+        [caller, chain],
     );
 }
 
@@ -193,12 +197,13 @@ export function useCanShare(path: DrivePath): boolean {
 // copy. Access through a shared folder, a team drive or a team entry is not one.
 export function useIsSharedWithMe(): (path: DrivePath) => boolean {
     const { user } = useAuth();
+    const isGuest = useIsGuest();
     const isEffectiveOwnerOf = useIsEffectiveOwnerOf();
     return useCallback(
         (path: DrivePath) =>
             !!user &&
             !isEffectiveOwnerOf(path.ownerId) &&
-            !!path.acl?.some((entry) => entry.id.toLowerCase() === user.email.toLowerCase()),
-        [user, isEffectiveOwnerOf],
+            !!path.acl?.some((entry) => entry.id === referenceOf({ id: user.id, email: user.email, isGuest })),
+        [user, isGuest, isEffectiveOwnerOf],
     );
 }

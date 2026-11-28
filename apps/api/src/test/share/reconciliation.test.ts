@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
-import { requestOtp, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
+import type { CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import { createGuestUser, requestOtp, signInWithScopedPassword, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import * as getHomeModule from '../../lib/home/get-home';
 import { evictHome, getHome } from '../../lib/home/get-home';
@@ -21,6 +21,7 @@ import {
     createTeam,
     createTestUser,
     driveGet,
+    extractSessionToken,
     findOrFail,
     firstMountId,
     getTestContext,
@@ -79,7 +80,8 @@ describe('share reconciliation', () => {
         expect(await storedPermission(created.id, calendar.id)).toBe('write');
     });
 
-    test('an invitation sent before the account existed reaches it', async () => {
+    // Nothing waits for a member's account: a new holder of an address gets nothing addressed to it before.
+    test('an invitation sent before the account existed does not reach it', async () => {
         const email = `recon-invite-${crypto.randomUUID()}@test.eigen.is`;
         const title = `Pending invite ${crypto.randomUUID()}`;
         const calendars = await assertJson<CalendarItem[]>(
@@ -110,70 +112,7 @@ describe('share reconciliation', () => {
         const events = await assertJson<CalendarEventOccurrence[]>(
             await authedRequest(created.sessionToken, `/calendar/${created.id}/event-range/${from}/${to}`),
         );
-        expect(events.some((event) => event.title === title)).toBe(true);
-    });
-
-    // The newcomer's copy is what an Eigen guest invited today holds: the series with its moved and cancelled dates, and
-    // an occurrence they alone were invited to as that one occurrence of its series.
-    test('a newcomer gets each series with its exceptions, and an occurrence invitation as that occurrence', async () => {
-        const email = `recon-series-${crypto.randomUUID()}@test.eigen.is`;
-        const guest = { email, status: 'pending', role: 'required' };
-        const calendars = await assertJson<CalendarItem[]>(
-            await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`),
-        );
-        const calendarId = findOrFail(calendars, (c) => c.isDefault).id;
-        const post = async (body: Record<string, unknown>) =>
-            assertJson<CalendarEvent>(
-                await authedRequest(
-                    ctx.alice.user.sessionToken,
-                    `/calendar/${ctx.alice.user.id}/calendars/${calendarId}/events`,
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ allDay: false, rrule: null, timezone: 'Europe/Amsterdam', ...body }),
-                    },
-                ),
-            );
-        const weekly = (title: string, attendees: object[]) =>
-            post({
-                title,
-                startTime: '2027-03-02T09:00:00Z',
-                endTime: '2027-03-02T10:00:00Z',
-                rrule: 'FREQ=WEEKLY;COUNT=4',
-                data: { attendees },
-            });
-        const occurrence = (series: CalendarEvent, date: string, body: Record<string, unknown>) =>
-            post({
-                title: series.title,
-                startTime: `${date}T09:00:00Z`,
-                endTime: `${date}T10:00:00Z`,
-                parentEventId: series.id,
-                recurrenceDate: date,
-                ...body,
-            });
-        const series = await weekly('Recon series', [guest]);
-        await occurrence(series, '2027-03-09', {
-            title: 'Recon moved',
-            startTime: '2027-03-09T11:00:00Z',
-            endTime: '2027-03-09T12:00:00Z',
-            data: { attendees: [guest] },
-        });
-        await occurrence(series, '2027-03-16', { status: 'cancelled' });
-        const other = await weekly('Recon other', []);
-        await occurrence(other, '2027-03-23', { title: 'Recon only this one', data: { attendees: [guest] } });
-
-        const created = await createTestUser(email, 'testpassword123', 'Newcomer');
-
-        const home = await getHome(created.id);
-        const copy = await home.calendar.getEventsByUid(series.uid);
-        expect(findOrFail(copy, (e) => !e.parentEventId).title).toBe('Recon series');
-        expect(findOrFail(copy, (e) => e.recurrenceDate === '2027-03-09').title).toBe('Recon moved');
-        expect(findOrFail(copy, (e) => e.recurrenceDate === '2027-03-16').status).toBe('cancelled');
-        expect(copy).toHaveLength(3);
-        const [lone, ...rest] = await home.calendar.getEventsByUid(other.uid);
-        expect(rest).toHaveLength(0);
-        expect(lone).toMatchObject({ title: 'Recon only this one', recurrenceDate: '2027-03-23', parentEventId: null });
-        expect(lone.data?.organizerEventId).toBe(other.id);
+        expect(events.some((event) => event.title === title)).toBe(false);
     });
 
     test("a newcomer gets nothing from an event somebody else organizes, synced in by the owner's client", async () => {
@@ -338,19 +277,19 @@ describe('share reconciliation', () => {
         return list.map((path) => path.id);
     }
 
-    test('an account created while a shared folder is in the trash sees the file after the restore', async () => {
+    test('a guest who first signs in while a shared folder is in the trash sees the file after the restore', async () => {
         const alice = await getHome(ctx.alice.user.id);
-        const email = `recon-trash-${crypto.randomUUID()}@test.eigen.is`;
+        const email = `recon-trash-${crypto.randomUUID()}@external.com`;
         const { folder } = await aliceFolderAndRoot();
         const file = await aliceShares(folder.id, email);
 
         await alice.drive.deletePath('default', folder.id, alice.user);
-        const created = await createTestUser(email, 'testpassword123', 'Late');
+        const { user: created, sessionToken } = await guestSignsIn(email);
         await relay.drainHomeDeliveries();
-        expect(await sharedWithMe(created.sessionToken, created.id)).not.toContain(file.id);
+        expect(await sharedWithMe(sessionToken, created.id)).not.toContain(file.id);
         await alice.drive.restorePath('default', folder.id, alice.user);
 
-        expect(await sharedWithMe(created.sessionToken, created.id)).toContain(file.id);
+        expect(await sharedWithMe(sessionToken, created.id)).toContain(file.id);
     });
 
     test('a member who joins a team while its shared file is in the trash sees it after the restore', async () => {
@@ -379,12 +318,20 @@ describe('share reconciliation', () => {
         expect(await sharedWithMe(member.sessionToken, member.id)).toContain(file.id);
     });
 
+    // A guest's first sign-in, which reconciles the shares that waited for the address.
+    async function guestSignsIn(email: string): Promise<{ user: User; sessionToken: string }> {
+        const guest = await createGuestUser(email);
+        await reconcileShares(guest);
+        const signIn = await signInWithScopedPassword('guest', guest.id, email);
+        return { user: guest, sessionToken: extractSessionToken(signIn.headers) };
+    }
+
+    // Only a guest is shared with by address, so only a guest's address is in the registry.
     async function newcomer(label: string): Promise<{ user: User; sessionToken: string }> {
-        const email = `recon-${label}-${crypto.randomUUID()}@test.eigen.is`;
-        const created = await createTestUser(email, 'testpassword123', label);
-        const user = await getUserById(created.id);
-        if (!user) throw new Error('newcomer missing');
-        return { user, sessionToken: created.sessionToken };
+        const email = `recon-${label}-${crypto.randomUUID()}@external.com`;
+        const guest = await createGuestUser(email);
+        const signIn = await signInWithScopedPassword('guest', guest.id, email);
+        return { user: guest, sessionToken: extractSessionToken(signIn.headers) };
     }
 
     test('a path the home refuses does not stop the rest of what that owner shares', async () => {
@@ -501,7 +448,15 @@ describe('share reconciliation', () => {
         const created = await createTestUser(`recon-new-${stamp}@test.eigen.is`, 'testpassword123', 'Newcomer');
         const user = await getUserById(created.id);
         if (!user) throw new Error('newcomer missing');
-        await addRegistryEntry(owner.id, user.email);
+        const orgId = getServerConfig()?.orgId;
+        if (!orgId) throw new Error('the test server has no org');
+        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ organizationId: orgId }),
+        });
+        const teamId = await createTeam(ctx, orgId, `Recon slow ${stamp}`);
+        await addRegistryEntry(owner.id, teamOwnerId(teamId));
         await getHome(user.id);
 
         let openGate: () => void = () => {};
@@ -521,7 +476,7 @@ describe('share reconciliation', () => {
             }),
         );
 
-        const running = reconcileShares(user);
+        const running = reconcileShares(user, teamId);
         await pulling;
         await evictHome(user.id);
         openGate();

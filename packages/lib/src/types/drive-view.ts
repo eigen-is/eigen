@@ -35,7 +35,8 @@ export type DriveSearchParams = {
     uid?: string;
     mid?: string;
     sharePathId?: string;
-    shareEmail?: string;
+    // The reference of whoever asked for access, from the notification of their request.
+    shareRef?: string;
 };
 
 // Where a Drive picker is: an empty folder id stands for the mount's root.

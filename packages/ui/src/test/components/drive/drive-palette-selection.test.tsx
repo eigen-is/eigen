@@ -7,6 +7,7 @@ import type { DriveActionId } from '@workspace/lib/types/drive-actions';
 import type { DriveCapabilities } from '@workspace/lib/types/drive-view';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -70,7 +71,7 @@ const shared = drivePath({
     name: 'Plan.txt',
     mimeType: 'text/plain',
     parentId: 'root',
-    acl: [{ id: 'friend@example.com', read: true, write: false }],
+    acl: [{ id: testRef('friend@example.com'), read: true, write: false }],
 });
 
 // Publishes the selection through a runner drawn by hand, as DriveLayout's would gate it, and returns what

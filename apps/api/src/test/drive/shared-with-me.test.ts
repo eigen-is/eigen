@@ -102,7 +102,7 @@ describe('Shared with me reads each row from its owner', () => {
     test('a revoke takes the file off the list and deletes the row', async () => {
         const file = await sharedWithBob();
         expect(await listed(file.id)).toBeDefined();
-        const remove = [ctx.bob.user.email];
+        const remove = [ctx.bob.user.id];
         await alice.drive.updateACLDelta(MOUNT, file.id, { remove }, undefined, undefined, alice.user);
         expect(await listed(file.id)).toBeUndefined();
         expect(await bobsRow(file.id)).toBeUndefined();
@@ -332,7 +332,7 @@ describe('Shared with me never lists what the user owns', () => {
         );
         await alice.drive.updateACLDelta(MOUNT, own.id, { add }, undefined, undefined, alice.user);
         await drainHomeDeliveries();
-        const remove = [ctx.charlie.user.email];
+        const remove = [ctx.charlie.user.id];
         await alice.drive.updateACLDelta(MOUNT, own.id, { remove }, undefined, undefined, alice.user);
         await drainHomeDeliveries();
         const [, otherTitles] = await listedAndBell(ctx.charlie.user.sessionToken, ctx.charlie.user.id, other);

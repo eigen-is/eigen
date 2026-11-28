@@ -3,6 +3,7 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu } from '../../../menu-rows';
+import { testRef } from '../../../reference';
 import { renderInDocument } from '../../../render-in-document';
 
 const window = installHappyDom();
@@ -245,7 +246,12 @@ test("the caret keys in the Filter menu's person search stay in the box", async 
         isActive: false,
         clear: () => {},
     };
-    const members = Array.from({ length: 9 }, (_, i) => ({ email: `p${i}@example.com`, read: true, write: true }));
+    const members = Array.from({ length: 9 }, (_, i) => ({
+        ref: testRef(`p${i}@example.com`),
+        email: `p${i}@example.com`,
+        read: true,
+        write: true,
+    }));
     ({ unmount } = await renderInDocument(
         createElement(
             Menubar,

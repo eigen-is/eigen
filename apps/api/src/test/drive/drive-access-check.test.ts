@@ -61,8 +61,8 @@ describe('Drive access check', () => {
 
     // 1. ACL read flags: read:true grants, read:false (write:true) does not.
     describe('ACL read flags', () => {
-        const reader = 'ac-reader@test.eigen.is';
-        const writerNoRead = 'ac-writer-noread@test.eigen.is';
+        const reader = 'ac-reader@other.example';
+        const writerNoRead = 'ac-writer-noread@other.example';
         let folderId: string;
 
         beforeAll(async () => {
@@ -87,7 +87,7 @@ describe('Drive access check', () => {
     // A trashed path is its owner's alone, so the owner's sharing dialog counts nobody else as having
     // access, whatever its ACL and visibility say for the restore.
     describe('a path in the trash', () => {
-        const reader = 'ac-trashed-reader@test.eigen.is';
+        const reader = 'ac-trashed-reader@other.example';
 
         test('counts no sharee and no public link as access', async () => {
             const parentId = await createFolder('trashed-parent');
@@ -118,7 +118,7 @@ describe('Drive access check', () => {
 
     // 2. Public visibility: an ancestor or the path itself being public grants read; private denies.
     describe('public visibility', () => {
-        const outsider = 'ac-visibility-outsider@test.eigen.is';
+        const outsider = 'ac-visibility-outsider@other.example';
 
         test('public-read on an ancestor grants child access', async () => {
             const parentId = await createFolder('public-parent');

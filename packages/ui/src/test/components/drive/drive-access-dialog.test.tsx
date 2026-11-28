@@ -11,12 +11,13 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
-import type { DirectAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
+import type { DirectAccessItem, DriveACL, InheritedAccessItem } from '@workspace/lib/types/drive-access';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { pressEnter } from '../../press-enter';
 import { pressKey } from '../../press-key';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -37,7 +38,14 @@ const OWNER: DirectAccessItem = { id: 'owner@example.com', read: true, write: tr
 const ADA: DirectAccessItem = { id: 'ada@example.com', read: true, write: true, owner: false };
 const BOB: DirectAccessItem = { id: 'bob@example.com', read: true, write: false, owner: false };
 const ERIN: DirectAccessItem = { id: 'erin@example.com', read: true, write: false, owner: false };
-const CAROL: InheritedAccessItem = { id: 'carol@example.com', read: true, write: false, sourceFolderName: 'Projects' };
+const CAROL: InheritedAccessItem = {
+    id: testRef('carol@example.com'),
+    read: true,
+    write: false,
+    sourceFolderName: 'Projects',
+};
+// The signed-in member, who owns what drivePath makes unless a test names another owner.
+const ME = 'Owner0123456789abcdefABCDEFghijk';
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
 let baseDirectList: DirectAccessItem[] = [];
@@ -70,7 +78,7 @@ mock.module('@workspace/lib/drive', () => ({
 }));
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'owner-1', email: OWNER.id } }),
+    useAuth: () => ({ user: { id: ME, email: OWNER.id } }),
     useIsGuest: () => isGuest,
 }));
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
@@ -102,15 +110,15 @@ const { act, createElement, useState } = await import('react');
 const { onMutationError } = await import('@workspace/lib/api-error');
 const { DriveAccessDialog } = await import('../../../components/drive/drive-access-dialog');
 
-const notes = drivePath({ id: 'notes', name: 'Notes.eigendoc', mimeType: DRIVE_MIME_DOC });
+const notes = drivePath({ id: 'notes', name: 'Notes.eigendoc', mimeType: DRIVE_MIME_DOC, ownerId: ME });
 // Notes in someone else's drive, where the signed-in user holds the given entry, or none.
-const sharedNotes = (entry?: { id: string; read: boolean; write: boolean }): DrivePath => ({
+const sharedNotes = (entry?: DriveACL): DrivePath => ({
     ...notes,
     ownerId: 'someone-else',
     acl: entry ? [entry] : null,
 });
-const MY_EDITOR_ENTRY = { id: OWNER.id, read: true, write: true };
-const plans = drivePath({ id: 'plans', name: 'Plans.eigendoc', mimeType: DRIVE_MIME_DOC });
+const MY_EDITOR_ENTRY = { id: testRef(ME), read: true, write: true };
+const plans = drivePath({ id: 'plans', name: 'Plans.eigendoc', mimeType: DRIVE_MIME_DOC, ownerId: ME });
 const onOpenChange = mock((_open: boolean) => {});
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -478,7 +486,7 @@ test('Anyone with the link is not offered while public links are off, nor on a c
     await unmount();
 
     publicLinks = true;
-    sharedPath = drivePath({ id: 'room', name: 'room', type: 'chat', mimeType: '' });
+    sharedPath = drivePath({ id: 'room', name: 'room', type: 'chat', mimeType: '', ownerId: ME });
     await open();
     expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN]);
 });
@@ -649,7 +657,7 @@ test('an editor by name, through a team or through a folder above edits the list
     // A team id in the shape the server hands out, as the server matches only those.
     const teamId = 'abcdef0123456789abcdef0123456789';
     myTeams = [{ id: teamId, name: 'Design' }];
-    const byTeam = { id: teamOwnerId(teamId), read: true, write: true };
+    const byTeam = { id: testRef(teamOwnerId(teamId)), read: true, write: true };
     const above = { ...sharedNotes(MY_EDITOR_ENTRY), id: 'projects', name: 'Projects' };
     const below = { ...sharedNotes(), visibility: 'public-write' } as const;
     for (const [path, chain] of [

@@ -21,6 +21,7 @@ import {
     serverBackupWarningsTag,
     shareTag,
 } from '../../../core/notification/tags';
+import { referenceOf } from '../../../types/owner';
 
 const CHAT = { ownerId: 'owner-1', mountId: 'mount-1', pathId: 'chat-1' };
 const COMMENT = { ownerId: 'owner-1', mountId: 'mount-1', pathId: 'doc-1', chatName: 'comment-123-abc.eigenchat' };
@@ -83,16 +84,14 @@ describe('chat notification tags', () => {
 });
 
 const PATH = { ownerId: 'owner-1', mountId: 'mount-1', pathId: 'file-1' };
+const BOB = referenceOf({ id: 'Bob0123456789abcdefABCDEFghijklm', email: 'bob@eigen.is', isGuest: false });
 
 describe('file notification tags', () => {
     test('a share, an access request and a file event parse back to the path they were built from', () => {
         expect(shareTag(PATH)).toBe('share:owner-1:mount-1:file-1');
         expect(parsePathTag('share', shareTag(PATH))).toEqual(PATH);
-        expect(accessRequestTag(PATH, 'bob@eigen.is')).toBe('access-request:owner-1:mount-1:file-1:bob@eigen.is');
-        expect(parseAccessRequestTag(accessRequestTag(PATH, 'bob@eigen.is'))).toEqual({
-            ...PATH,
-            email: 'bob@eigen.is',
-        });
+        expect(accessRequestTag(PATH, BOB)).toBe(`access-request:owner-1:mount-1:file-1:${BOB}`);
+        expect(parseAccessRequestTag(accessRequestTag(PATH, BOB))).toEqual({ ...PATH, requester: BOB });
         expect(fileEventTag(PATH)).toBe('file-event:owner-1:mount-1:file-1');
         expect(parsePathTag('file-event', fileEventTag(PATH))).toEqual(PATH);
     });
@@ -100,6 +99,9 @@ describe('file notification tags', () => {
     test('a tag of another kind parses to nothing', () => {
         expect(parsePathTag('share', fileEventTag(PATH))).toBeNull();
         expect(parseAccessRequestTag(shareTag(PATH))).toBeNull();
+        expect(
+            parseAccessRequestTag(`${shareTag(PATH).replace('share', 'access-request')}:not a reference`),
+        ).toBeNull();
         expect(parsePathTag('file-event', shareTag(PATH))).toBeNull();
     });
 });
@@ -109,7 +111,7 @@ describe('the path a notification names', () => {
 
     test('a share, an access request and a file event name the path in their tag', () => {
         expect(parseNotificationPath('share', shareTag(PATH))).toEqual(PATH);
-        expect(parseNotificationPath('access-request', accessRequestTag(PATH, MENTION))).toMatchObject(PATH);
+        expect(parseNotificationPath('access-request', accessRequestTag(PATH, BOB))).toMatchObject(PATH);
         expect(parseNotificationPath('file-event', fileEventTag(PATH))).toEqual(PATH);
     });
 

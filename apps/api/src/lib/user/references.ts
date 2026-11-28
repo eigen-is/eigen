@@ -63,15 +63,29 @@ export async function checkReference(value: string, allowed: readonly ReferenceK
 export async function translateAddress(address: string): Promise<Reference> {
     const parsed = parseReference(address.trim().toLowerCase());
     if (parsed?.kind !== 'email') throw new ApiError(400, `${address} is not a valid address`);
-    if (!isMemberDomainAddress(parsed.ref)) return parsed.ref;
-    if (isRoleAddress(parsed.ref)) {
+    if (isMemberDomainAddress(parsed.ref) && isRoleAddress(parsed.ref)) {
         throw new ApiError(400, "This address is reserved for mail and can't be shared with.");
     }
-    const member = await getUserByEmail(parsed.ref);
-    if (!member) {
+    const ref = await referenceForAddress(parsed.ref);
+    if (!ref) {
         throw new ApiError(400, 'No account with this address yet. Ask an admin to create it, or share with a team.');
     }
-    return referenceOf({ id: member.id, email: member.email, isGuest: isGuest(member) });
+    return ref;
+}
+
+// The border where an address can't be refused, such as a mail recipient: an own-domain address no member holds is
+// nobody, and so is a value that is no address.
+export async function referenceForAddress(address: string): Promise<Reference | null> {
+    const parsed = parseReference(address.trim().toLowerCase());
+    if (parsed?.kind !== 'email') return null;
+    if (!isMemberDomainAddress(parsed.ref)) return parsed.ref;
+    const member = await getUserByEmail(parsed.ref);
+    return member && !isGuest(member) ? referenceOfUser(member) : null;
+}
+
+// An account the server holds, as it is stored: a member's id, a guest's address.
+export function referenceOfUser(user: User): Reference {
+    return referenceOf({ id: user.id, email: user.email, isGuest: isGuest(user) });
 }
 
 // One field takes a reference or a typed address, so a request shape need not change.

@@ -366,7 +366,7 @@ describe("visibility 'link'", () => {
             const reader = { id: ctx.bob.user.email, read: true, write: false };
             const token = ctx.alice.user.sessionToken;
             expect((await putACL(token, kept.id, { add: [reader] })).status).toBe(200);
-            expect((await putACL(token, kept.id, { remove: [reader.id], visibility: 'link' })).status).toBe(200);
+            expect((await putACL(token, kept.id, { remove: [ctx.bob.user.id], visibility: 'link' })).status).toBe(200);
             expect(await storedVisibility(kept.id)).toBe('link');
         });
 

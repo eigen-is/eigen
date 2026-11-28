@@ -505,7 +505,7 @@ describe('Drive history recording', () => {
         expect((moved!.details as { oldParentId: string; newParentId: string }).newParentId).toBe(folder2.id);
     });
 
-    test('acl PUT records acl-changed with added emails', async () => {
+    test('acl PUT records acl-changed with the added references', async () => {
         const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
             folderName: 'ShareMe',
         });
@@ -516,7 +516,7 @@ describe('Drive history recording', () => {
         const events = (await res.json()) as FileEvent[];
         const aclChanged = events.find((e) => e.eventType === 'acl-changed');
         expect(aclChanged).toBeDefined();
-        expect((aclChanged!.details as { added: string[]; removed: string[] }).added).toContain(ctx.bob.user.email);
+        expect((aclChanged!.details as { added: string[]; removed: string[] }).added).toContain(ctx.bob.user.id);
     });
 
     test('trash records trashed; restore records restored', async () => {

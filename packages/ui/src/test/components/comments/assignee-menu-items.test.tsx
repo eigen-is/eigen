@@ -2,6 +2,7 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu, renderOpenMenu } from '../../menu-rows';
+import { testRef } from '../../reference';
 
 installHappyDom();
 
@@ -20,8 +21,8 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 const members = [
-    { email: 'me@example.com', read: true, write: true },
-    { email: 'olivia@example.com', read: true, write: true },
+    { ref: testRef('me@example.com'), email: 'me@example.com', read: true, write: true },
+    { ref: testRef('olivia@example.com'), email: 'olivia@example.com', read: true, write: true },
 ];
 
 async function render(assignee: string | null, onAssign = (_email: string | null) => {}) {

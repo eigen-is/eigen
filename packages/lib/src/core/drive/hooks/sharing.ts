@@ -7,7 +7,7 @@ import { driveApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
 import type {
-    DriveACL,
+    DriveACLDelta,
     DriveAccessCheckResult,
     DrivePathPermissions,
     DriveVisibility,
@@ -16,7 +16,8 @@ import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateAclUpdated, invalidateViewerLists } from './keys';
 
-// The path names its own owner and mount, so one instance shares an item from any drive.
+// The path names its own owner and mount, so one instance shares an item from any drive. An added id is a reference or
+// a typed address, and a removed one is the reference the path stores.
 export function useUpdateACL(viewerId: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -28,8 +29,8 @@ export function useUpdateACL(viewerId: string) {
             sharingRestricted,
         }: {
             path: DrivePath;
-            add?: DriveACL[];
-            remove?: string[];
+            add?: DriveACLDelta['add'];
+            remove?: DriveACLDelta['remove'];
             visibility?: DriveVisibility;
             sharingRestricted?: boolean;
         }) => {

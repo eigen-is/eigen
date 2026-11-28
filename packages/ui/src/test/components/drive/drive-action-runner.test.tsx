@@ -5,6 +5,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import type { DriveActionRunner } from '../../../components/drive/drive-action-runner';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -32,7 +33,7 @@ const sharedDoc = drivePath({
     type: 'doc',
     ownerId: 'user-1',
     parentId: 'root',
-    acl: [{ id: 'friend@example.com', read: true, write: true }],
+    acl: [{ id: testRef('friend@example.com'), read: true, write: true }],
 });
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection

@@ -5,7 +5,7 @@
 
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveACL, DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type { DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
@@ -127,7 +127,7 @@ function buildSummary(entries: readonly DriveAccessItem[]): string {
     return parts.join(', ');
 }
 
-function AccessLabel({ access }: { access: DriveACL }) {
+function AccessLabel({ access }: { access: DriveAccessItem }) {
     if (access.write) {
         return <span>Editor</span>;
     }

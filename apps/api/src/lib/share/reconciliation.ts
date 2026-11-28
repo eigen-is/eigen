@@ -1,7 +1,7 @@
-// Reconciliation: when an account appears or joins a team, it reads the share registry for that address or team and
-// asks each listed owner what it currently shares with the user, such as shared paths, calendars and invitations,
-// for the user's home. It runs at moments such as an account's creation or a guest's sign-in. An owner's current shares
-// decide what arrives, so an entry left by a revoked share delivers nothing.
+// Reconciliation: when a guest signs in or someone joins a team, it reads the share registry for that address or team
+// and asks each listed owner what it currently shares with the user, such as shared paths and calendars, for the
+// user's home. A member's account waits for nothing: a share names a member by id. An owner's current shares decide
+// what arrives, so an entry left by a revoked share delivers nothing.
 
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import { homeFolderExists } from '../config/paths';
@@ -9,10 +9,12 @@ import { getFromHomes, pushToHomes } from '../home/home-relay';
 import { getTeam } from '../team';
 import type { User } from '../user';
 import { getMemberships, getUserById, isGuest } from '../user';
+import { referenceOfUser } from '../user/references';
 import { getEntriesForTarget } from './registry';
 
+// Without a team, the target is the user's own reference, which the registry holds only for a guest.
 export async function reconcileShares(user: User, teamId?: string): Promise<void> {
-    const target = teamId ? teamOwnerId(teamId) : user.email;
+    const target = teamId ? teamOwnerId(teamId) : referenceOfUser(user);
     const fromUserIds = await getEntriesForTarget(target);
     if (fromUserIds.length === 0) return;
 
@@ -46,12 +48,6 @@ export async function reconcileShares(user: User, teamId?: string): Promise<void
                     actorEmail: owner.email,
                     actorName: owner.name,
                 });
-            }
-
-            if (teamId) continue;
-            const requests = await getFromHomes(source, 'calendar:pending-invitations', { attendeeEmail: user.email });
-            for (const request of requests.get(fromUserId) ?? []) {
-                await pushToHomes([user.id], { type: 'calendar:request', ...request });
             }
         } catch (error) {
             console.error(`Failed to reconcile shares from ${fromUserId} to ${target} for user ${user.id}:`, error);
