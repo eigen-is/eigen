@@ -12,8 +12,8 @@ import { isGuest } from './guest';
 import type { User } from './user';
 import { getUserByEmail, getUserById } from './user';
 
-// A former member and an unknown id have no account, and an own-domain address is never a guest's, so none of them
-// is ever mailed. An org owns a Home and stands for nobody.
+// A former member and an unknown id have no account, and an address is only ever a guest's, never the member who
+// holds it today, so none of them is mailed. An org owns a Home and stands for nobody.
 export async function resolveReference(ref: Reference): Promise<User[]> {
     switch (parseReference(ref)?.kind) {
         case 'person': {
@@ -23,7 +23,6 @@ export async function resolveReference(ref: Reference): Promise<User[]> {
         case 'team':
             return (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user);
         case 'email': {
-            if (isMemberDomainAddress(ref)) return [];
             const guest = await getUserByEmail(ref);
             return guest && isGuest(guest) ? [guest] : [];
         }
