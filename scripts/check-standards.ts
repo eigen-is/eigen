@@ -74,8 +74,8 @@ function unusedIn(path: string, isType: boolean): number {
 const footers = dialogFooterHits(sources);
 
 const ROUTE_FILE = /^apps\/api\/src\/routes\/[^/]+\.ts$/;
-// Server-wide routes that belong to no Home, so they carry no `:ownerId`, such as first-run setup, admin config,
-// the unauthenticated public surface, the signed-in people lookup and the backup routes.
+// Server-wide routes that belong to no Home, so they carry no `:ownerId`, such as first-run setup, admin config, the
+// public surface, the signed-in people lookup and the backup routes, which an admin or owner check gates instead.
 const OWNER_ID_EXEMPT = new Set([
     'setup.ts',
     'settings.ts',
