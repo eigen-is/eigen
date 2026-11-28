@@ -1007,12 +1007,12 @@ describe('Calendar transfer routes', () => {
             ]),
         );
 
-        const started = Date.now();
-        const res = await importRequest(alice, calendarId, file);
-        const elapsed = Date.now() - started;
-
-        expect(res.status).toBe(413);
-        expect(elapsed).toBeLessThan(2000);
+        const parses = await countCalls(
+            0,
+            (count) => count(spyOn(icalParse, 'parseCalendarStream')),
+            async () => expect((await importRequest(alice, calendarId, file)).status).toBe(413),
+        );
+        expect(parses).toBe(0);
         expect((await april()).some((e) => e.uid.includes(stamp))).toBe(false);
     });
 
