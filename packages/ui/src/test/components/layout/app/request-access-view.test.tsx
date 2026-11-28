@@ -19,10 +19,10 @@ const realPublic = { ...(await import('@workspace/lib/public')) };
 const signedIn = { user: { email: 'visitor@example.com' } };
 let auth: { user: { email: string } | null } = signedIn;
 const request = { mutateAsync: requestAccess, isSuccess: false };
-const owner = { data: { name: 'Olivia' } };
+const owner = { displayName: 'Olivia', resolvedEmail: '', avatarSrc: '', isLoading: false };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => auth, useIsGuest: () => isGuest }));
 mock.module('@workspace/lib/drive', () => ({ ...realDrive, useRequestAccess: () => request }));
-mock.module('@workspace/lib/public', () => ({ ...realPublic, usePublicUser: () => owner }));
+mock.module('@workspace/lib/public', () => ({ ...realPublic, usePerson: () => owner }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);

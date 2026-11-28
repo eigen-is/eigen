@@ -5,7 +5,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useChatEditing, useChatRoom } from '@workspace/lib/chat';
 import { useCheckPermissions } from '@workspace/lib/drive';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import type { ChatMessageInputHandle } from '@workspace/ui/components/chat';
 import { ChatMessageInput, ChatMessageList } from '@workspace/ui/components/chat';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -51,7 +51,7 @@ function ChatRoomView() {
             left={
                 chat.chatPath &&
                 (isTeam ? (
-                    <UserAvatar email={ownerId} size="sm" popover tooltip />
+                    <UserAvatar reference={parseReference(ownerId)?.ref} size="sm" popover tooltip />
                 ) : (
                     <DriveShareSummary
                         path={chat.chatPath}

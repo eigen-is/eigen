@@ -5,6 +5,7 @@
 import { formatDateTime } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { parseReference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { useLongPress } from '../../hooks/use-long-press';
 import { ContextMenuButton } from '../context-menu';
@@ -124,7 +125,7 @@ export function DriveRow({
             {!hideOwner && (
                 <div className="hidden @[800px]:flex items-center justify-center px-2 py-1.5">
                     <div className="-my-0.5">
-                        <UserAvatar userId={item.ownerId} size="sm" tooltip />
+                        <UserAvatar reference={parseReference(item.ownerId)?.ref} size="sm" tooltip />
                     </div>
                 </div>
             )}

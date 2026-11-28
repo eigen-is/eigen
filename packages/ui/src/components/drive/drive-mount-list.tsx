@@ -5,7 +5,7 @@
 import { useAuth } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
-import { teamOwnerId } from '@workspace/lib/types/owner';
+import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
 import {
     Select,
     SelectContent,
@@ -65,7 +65,7 @@ export function DriveMountList({ activeMountId, activeOwnerId, onMountSelect, ow
                             className={cn(baseClass, isActive(entry) && activeClass)}
                             onClick={() => onMountSelect(entry.ownerId, entry.mountId)}
                         >
-                            <UserAvatar email={entry.ownerId} className="h-4 w-4 shrink-0" />
+                            <UserAvatar reference={parseReference(entry.ownerId)?.ref} className="h-4 w-4 shrink-0" />
                             <span className="truncate">{entry.name}</span>
                         </button>
                     ))}

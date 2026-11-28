@@ -37,6 +37,7 @@ mock.module('@workspace/lib/public', () => ({
         avatarSrc: undefined,
         isLoading: false,
     }),
+    usePerson: () => ({ displayName: '', resolvedEmail: '', avatarSrc: '', isLoading: false }),
 }));
 afterAll(() => {
     fetchSpy.mockRestore();

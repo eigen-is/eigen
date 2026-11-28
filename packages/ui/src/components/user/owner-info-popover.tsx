@@ -1,6 +1,11 @@
-import { useResolvedUser } from '@workspace/lib/public';
+// The popover an avatar or a row opens on a click: who a person is, as a row with a mail link, or a team's name
+// over its members. UserAvatar and UserItem wrap themselves in it when asked for a popover, such as the owner of a
+// chat or a team on a share entry.
+
+import { usePerson } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
-import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { cn } from '@workspace/ui/lib/utils';
@@ -9,6 +14,7 @@ import { CollapsibleUserList } from './collapsible-user-list';
 import { UserItem } from './user-item';
 
 export type OwnerInfoPopoverProps = {
+    reference?: Reference;
     userId?: string;
     email?: string;
     name?: string;
@@ -18,6 +24,7 @@ export type OwnerInfoPopoverProps = {
 };
 
 export function OwnerInfoPopover({
+    reference,
     userId,
     email,
     name,
@@ -25,7 +32,7 @@ export function OwnerInfoPopover({
     triggerClassName,
     children,
 }: OwnerInfoPopoverProps) {
-    const parsed = parseOwnerId(userId || email || '');
+    const parsed = parseOwnerId(reference || userId || email || '');
     const isTeam = parsed.type === 'team';
 
     const triggerButton = (
@@ -57,7 +64,14 @@ export function OwnerInfoPopover({
                 {isTeam ? (
                     <TeamMembersContent teamId={parsed.id} />
                 ) : (
-                    <UserItem userId={userId} email={email} name={name} mailLink className="px-2 py-1.5" />
+                    <UserItem
+                        reference={reference}
+                        userId={userId}
+                        email={email}
+                        name={name}
+                        mailLink
+                        className="px-2 py-1.5"
+                    />
                 )}
             </PopoverContent>
         </Popover>
@@ -65,8 +79,7 @@ export function OwnerInfoPopover({
 }
 
 function TeamMembersContent({ teamId }: { teamId: string }) {
-    // The public resolver also names a team the viewer isn't a member of.
-    const { displayName } = useResolvedUser({ userId: teamOwnerId(teamId) });
+    const { displayName } = usePerson(parseReference(teamOwnerId(teamId))?.ref);
     const { data: members = [] } = useTeamMembers(teamId);
 
     return (

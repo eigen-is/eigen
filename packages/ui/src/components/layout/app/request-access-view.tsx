@@ -6,7 +6,8 @@
 import { useRouter } from '@tanstack/react-router';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { useRequestAccess } from '@workspace/lib/drive';
-import { usePublicUser } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
+import { parseReference } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { Textarea } from '@workspace/ui/components/textarea';
 import { LockKeyhole } from 'lucide-react';
@@ -27,7 +28,8 @@ export function RequestAccessView({ ownerId, mountId, pathId }: RequestAccessVie
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const { setSidebarHidden } = useLayout();
-    const { data: owner } = usePublicUser(ownerId);
+    const ownerRef = parseReference(ownerId)?.ref;
+    const owner = usePerson(ownerRef);
     const requestAccess = useRequestAccess(ownerId, mountId, pathId);
     const [message, setMessage] = useState('');
     const [showMessage, setShowMessage] = useState(false);
@@ -52,10 +54,10 @@ export function RequestAccessView({ ownerId, mountId, pathId }: RequestAccessVie
             <LockKeyhole className="h-12 w-12 text-muted-foreground" />
             <div className="space-y-1">
                 <h2 className="text-lg font-medium">You need access</h2>
-                {owner && (
+                {!owner.isLoading && (
                     <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                        <UserAvatar email={ownerId} size="sm" />
-                        <span>{owner.name}</span>
+                        <UserAvatar reference={ownerRef} size="sm" />
+                        <span>{owner.displayName}</span>
                     </div>
                 )}
             </div>
