@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
 import type { AddressObject } from '@workspace/lib/types/mail';
-import { isInternalAddress } from '../../lib/config/server-config';
+import { isInternalAddress, isMemberDomainAddress } from '../../lib/config/server-config';
 import { canonicalizeRecipients } from '../../lib/mail/recipients';
 import { ensureServer } from '../setup';
 
@@ -13,13 +13,23 @@ beforeAll(async () => {
 // The preload runs setup.ts, which completes first-run setup with domain 'test.eigen.is' —
 // that IS the mail domain in EVERY preloaded test run, unit-style included. Never 'localhost'.
 describe('isInternalAddress', () => {
-    test('matches the mail domain case-insensitively', () => {
-        expect(isInternalAddress('alice@test.eigen.is')).toBe(true);
-        expect(isInternalAddress('Alice@TEST.EIGEN.IS')).toBe(true);
-        expect(isInternalAddress('bob@example.com')).toBe(false);
+    const rows: [string, boolean][] = [
+        ['alice@test.eigen.is', true],
+        ['Alice@TEST.EIGEN.IS', true],
+        ['bob@example.com', false],
+        ['bob@xtest.eigen.is', false],
+    ];
+
+    test('matches the mail domain case-insensitively, on the @ boundary', () => {
+        for (const [address, internal] of rows)
+            expect([address, isInternalAddress(address)]).toEqual([address, internal]);
     });
-    test('does not match without the @ boundary', () => {
-        expect(isInternalAddress('bob@xtest.eigen.is')).toBe(false);
+
+    // In 0.5.0 the member domains are the mail domain; SSO adds more later.
+    test('isMemberDomainAddress answers alike', () => {
+        for (const [address, internal] of rows) {
+            expect([address, isMemberDomainAddress(address)]).toEqual([address, internal]);
+        }
     });
 });
 

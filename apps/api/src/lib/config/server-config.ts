@@ -1,6 +1,7 @@
 // The deployment's identity, kept in the server data folder: the org and its default team, the auth secret,
-// the mail domain and whether setup has run. The auth layer, setup and the mail code read it, and its
-// public slice, the org and default team ids included, goes to every app through the public config route.
+// the mail domain and whether setup has run. The auth layer, setup and the mail code read it, and ask it what
+// an address is, such as a member's or a role mailbox. Its public slice, the org and default team ids included,
+// goes to every app through the public config route.
 
 import { randomBytes } from 'node:crypto';
 import type { DeepPartial } from '@workspace/lib/types/util';
@@ -100,10 +101,15 @@ export function assertMailDomainUnchanged(): void {
     console.warn(mismatch);
 }
 
-// True when the address belongs to this server's mail domain — i.e. an Eigen user here, not an
-// external recipient. Case-insensitive suffix match on the `@domain` boundary.
+// Whether this server delivers mail to the address itself, on the `@domain` boundary and in any case.
 export function isInternalAddress(address: string): boolean {
     return address.toLowerCase().endsWith(`@${getMailDomain().toLowerCase()}`);
+}
+
+// Whether the address can only be a member's, never a guest's. Every question of who someone is asks this one, and
+// mail delivery asks isInternalAddress, because SSO will add domains this server holds no mailboxes for.
+export function isMemberDomainAddress(address: string): boolean {
+    return isInternalAddress(address);
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.
