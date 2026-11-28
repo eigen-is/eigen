@@ -113,15 +113,25 @@ export class LocalFilesystem {
         return size;
     }
 
-    // Only an old temp goes, because a young one may be a live write about to rename. It goes through unlink, because
-    // `delete` would also remove the parent folder once it is empty.
     public async sweepAtomicTemps(dir: string, maxAgeMs: number): Promise<void> {
+        await this.sweepStale(dir, maxAgeMs, (name) => name.startsWith('.') && name.includes(ATOMIC_TEMP_INFIX));
+    }
+
+    // Removes the files of a directory that `swept` names, all of them by default, once they are older than maxAgeMs,
+    // because a young one may be a live write about to rename. The age is the change time, which no writer can set: a
+    // mail delivery backdates the mtime of its staged file. It goes through unlink, because `delete` would also remove
+    // the parent folder once it is empty.
+    public async sweepStale(
+        dir: string,
+        maxAgeMs: number,
+        swept: (name: string) => boolean = () => true,
+    ): Promise<void> {
         const now = Date.now();
         for (const name of await this.list(dir)) {
-            if (!name.startsWith('.') || !name.includes(ATOMIC_TEMP_INFIX)) continue;
-            const filePath = `${dir}/${name}`;
+            if (!swept(name)) continue;
+            const filePath = path.join(dir, name);
             try {
-                if (now - (await this.stat(filePath)).mtimeMs > maxAgeMs) await this.unlink(filePath);
+                if (now - (await this.stat(filePath)).ctimeMs > maxAgeMs) await this.unlink(filePath);
             } catch (error) {
                 if (!isEnoent(error)) throw error;
             }

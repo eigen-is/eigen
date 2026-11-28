@@ -613,39 +613,14 @@ export class MaildirStore {
         await this.recountStaged();
     }
 
-    public async cleanupStaleTemps(): Promise<void> {
-        await this.cleanupStaleMaildirTemps();
-        if (await this.storage.dirExists(DRAFT_ATTACHMENTS_DIR)) {
-            const now = Date.now();
-            for (const name of await this.storage.readdir(DRAFT_ATTACHMENTS_DIR)) {
-                const filePath = path.join(DRAFT_ATTACHMENTS_DIR, name);
-                try {
-                    const stat = await this.storage.stat(filePath);
-                    if (now - stat.mtimeMs > DRAFT_ATTACHMENT_MAX_AGE_MS) {
-                        await this.storage.unlink(filePath);
-                    }
-                } catch {}
-            }
-        }
-        await this.recountStaged();
-    }
-
     // A crash between a staged write and its rename strands a `tmp/` file, and standalone mode has no Dovecot to sweep it.
-    private async cleanupStaleMaildirTemps(): Promise<void> {
-        const now = Date.now();
+    public async cleanupStaleTemps(): Promise<void> {
         for (const mailbox of await this.listMailboxPaths()) {
             const tmpDir = path.join(this.mailboxDir(mailbox), PATHS.MAIL.TMP);
-            for (const name of await this.storage.list(tmpDir)) {
-                const filePath = path.join(tmpDir, name);
-                try {
-                    // The change time, which no writer can set: a delivery backdates a staged file's mtime.
-                    const stat = await this.storage.stat(filePath);
-                    if (now - stat.ctimeMs > STALE_MAILDIR_TEMP_MAX_AGE_MS) {
-                        await this.storage.unlink(filePath);
-                    }
-                } catch {}
-            }
+            await this.storage.sweepStale(tmpDir, STALE_MAILDIR_TEMP_MAX_AGE_MS);
         }
+        await this.storage.sweepStale(DRAFT_ATTACHMENTS_DIR, DRAFT_ATTACHMENT_MAX_AGE_MS);
+        await this.recountStaged();
     }
 
     // -- Maildir filesystem primitives --
