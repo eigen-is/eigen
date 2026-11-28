@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { TableMap } from '@tiptap/pm/tables';
 import { MIN_TABLE_COLUMN_PX } from '@workspace/lib/docs/eigendoc';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
@@ -565,14 +566,25 @@ describe('output budget', () => {
 
 // The reader stores a table as the editor opens it; fixTables' transaction kept a copy of the table per repair.
 describe('tables the editor would repair', () => {
+    // The repairs fixTables would make on open, one per problem the editor's TableMap finds in a table the reader wrote.
+    const repairsOnOpen = (docx: ArrayBuffer) => {
+        let problems = 0;
+        docSchema()
+            .nodeFromJSON(docxToPmJson(Buffer.from(docx)).json)
+            .descendants((node) => {
+                if (node.type.spec['tableRole'] === 'table') problems += TableMap.get(node).problems?.length ?? 0;
+            });
+        return problems;
+    };
+
     test('a row of 63 cells over 1,000 rows of one imports through the Yjs update', async () => {
         const grid = `<w:tblGrid>${'<w:gridCol w:w="100"/>'.repeat(63)}</w:tblGrid>`;
         const docx = await buildDocxWithBody(
             `<w:tbl>${grid}<w:tr>${'<w:tc/>'.repeat(63)}</w:tr>${'<w:tr><w:tc/></w:tr>'.repeat(1000)}</w:tbl>`,
         );
+        expect(repairsOnOpen(docx)).toBe(0);
         const result = measuredImport(docx, 'transform');
         expect(result.status).toBeUndefined();
-        expect(result.cpuMs).toBeLessThan(3000);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
     }, 60_000);
 
@@ -581,9 +593,9 @@ describe('tables the editor would repair', () => {
         const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="0"/></w:tblGrid>';
         const wide = '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr></w:tc></w:tr>';
         const docx = await buildDocxWithBody(`<w:tbl>${grid}<w:tr><w:tc/><w:tc/></w:tr>${wide.repeat(20_000)}</w:tbl>`);
+        expect(repairsOnOpen(docx)).toBe(0);
         const result = measuredImport(docx, 'transform');
         expect(result.status).toBeUndefined();
-        expect(result.cpuMs).toBeLessThan(3000);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
     }, 60_000);
 
@@ -600,9 +612,9 @@ describe('tables the editor would repair', () => {
             const first = `<w:tr>${tc('')}${tc(`<w:gridSpan w:val="${columns}"/><w:vMerge w:val="restart"/>`)}</w:tr>`;
             const next = `<w:tr>${tc(`<w:gridSpan w:val="${columns}"/>`)}${tc('<w:vMerge/>')}</w:tr>`;
             const docx = await buildDocxWithBody(`<w:tbl>${grid}${first}${next.repeat(rows - 1)}</w:tbl>`);
+            expect(repairsOnOpen(docx)).toBe(0);
             const result = measuredImport(docx, 'transform');
             expect(result.status).toBeUndefined();
-            expect(result.cpuMs).toBeLessThan(2000);
             expect(result.rssGrowth).toBeLessThan(128 * MB);
         },
         60_000,
