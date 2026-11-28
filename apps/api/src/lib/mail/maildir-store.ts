@@ -614,6 +614,7 @@ export class MaildirStore {
     }
 
     // A crash between a staged write and its rename strands a `tmp/` file, and standalone mode has no Dovecot to sweep it.
+    // An attachment staged for a draft nobody saved goes the same way.
     public async cleanupStaleTemps(): Promise<void> {
         for (const mailbox of await this.listMailboxPaths()) {
             const tmpDir = path.join(this.mailboxDir(mailbox), PATHS.MAIL.TMP);

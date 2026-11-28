@@ -117,10 +117,8 @@ export class LocalFilesystem {
         await this.sweepStale(dir, maxAgeMs, (name) => name.startsWith('.') && name.includes(ATOMIC_TEMP_INFIX));
     }
 
-    // Removes the files of a directory that `swept` names, all of them by default, once they are older than maxAgeMs,
-    // because a young one may be a live write about to rename. The age is the change time, which no writer can set: a
-    // mail delivery backdates the mtime of its staged file. It goes through unlink, because `delete` would also remove
-    // the parent folder once it is empty.
+    // A young file may be a write about to rename. Its age is the change time, which no writer can set, where
+    // writeDurable can backdate the mtime. Through unlink, because `delete` would also remove an emptied parent.
     public async sweepStale(
         dir: string,
         maxAgeMs: number,
