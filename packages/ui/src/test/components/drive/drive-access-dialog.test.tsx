@@ -1,16 +1,16 @@
 // The Share dialog keeps the dialog contract. It lists who has access and saves only what changed, then closes; with
 // nothing changed Save closes like Cancel. Enter in the people field adds that person and saves nothing, and Save adds
 // a person still typed there first. A person already listed, by their address too, or yourself, is refused under the
-// field, and a person set to Remove, yourself included, may be added back. Copy emails copies today's addresses. A save that fails stays open with the edits kept. General access
-// is one picker of three choices, the third offered on a file, folder or document while the server allows public
-// links, and a stored link shows whatever the server says. The read-only list's header is a button the keyboard
-// reaches. The owner gets the Share with team menu, and a viewer who may only look gets Close alone, as does someone
-// who edits only through the signed-in link: sharing needs an owner, or write held by name. In the trash, even the
-// owner only sees the list. Every row is a reference shown by its lookup, a former member as deleted, and a change or a
-// Remove sends the reference stored, a team's included; a picked member goes as their reference, and a typed address as
-// typed. A person the server refuses, such as an address with no account yet, is named under the field, and any other
-// failure is the hook's toast. An access request opens with
-// the requester waiting in the list.
+// field, and a person set to Remove, yourself included, may be added back. Copy emails copies today's addresses. A save
+// that fails stays open with the edits kept. General access is one picker of three choices, the third offered on a
+// file, folder or document while the server allows public links, and a stored link shows whatever the server says. The
+// read-only list's header is a button the keyboard reaches. The owner gets the Share with team menu, and a viewer who
+// may only look gets Close alone, as does someone who edits only through the signed-in link: sharing needs an owner, or
+// write held by name. In the trash, even the owner only sees the list. Every row is a reference shown by its lookup, a
+// former member as deleted, and a change or a Remove sends the reference stored, a team's included; a picked member
+// goes as their reference, and a typed address as typed. A person the server refuses, such as an address with no
+// account yet, is named under the field, and any other failure is the hook's toast. An access request opens with the
+// requester waiting in the list.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
