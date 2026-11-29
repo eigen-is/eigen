@@ -18,7 +18,6 @@ export const comments = sqliteTable('comments', {
     createdAt: integer('createdAt', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
     // The newest RECENT_TEXT_CAP characters of the thread's text, newest message first. Comment search indexes it.
     recentText: text('recentText'),
-    // Null while nobody is assigned.
     assignee: text('assignee').$type<Reference>(),
     // A copy of the card title, which the client sends with each assign or status change. It can be
     // out of date.
