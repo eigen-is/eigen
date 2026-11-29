@@ -197,6 +197,16 @@ describe('The server checks every token', () => {
         expect(await messagesFor(alice(), chat.id)).toEqual([]);
     });
 
+    test('a plain message that reads as a built-in emote names only someone in the chat', async () => {
+        const guest = await createTestGuest('Emote Text Guest');
+        const chat = await chatWith(ctx.bob.user.email, guest.email);
+        for (const content of [`$wave:${ctx.charlie.user.id}`, `$poke:${guest.id}`]) {
+            const res = await post(alice(), chat.id, { content });
+            expect({ content, status: res.status }).toEqual({ content, status: 400 });
+        }
+        expect(await messagesFor(alice(), chat.id)).toEqual([]);
+    });
+
     test('an edit refuses a new token that lies, and keeps the message as it was', async () => {
         const bob = ctx.bob.user;
         const chat = await chatWith(bob.email);

@@ -101,10 +101,11 @@ export class ChatRoom {
         const memberRefs = new Set<string>(members.map((member) => member.ref));
 
         // A mention, a whisper or an emote names someone in the chat by the reference the chat holds for them. A
-        // typed address is never looked up, so a member's address names nobody here.
-        const target = type === 'whisper' ? whisperTo : type === 'emote' ? builtInEmote(content)?.target : undefined;
+        // typed address is never looked up, so a member's address names nobody here. A preview reads any text in an
+        // emote's wire form as an emote, so such a target is checked whatever the type.
+        const targets = [type === 'whisper' ? whisperTo : undefined, builtInEmote(content)?.target];
         const mentions = findMentions(content).map((mention) => mention.ref);
-        if ([...mentions, ...(target === undefined ? [] : [target])].some((ref) => !memberRefs.has(ref))) {
+        if ([...mentions, ...targets].some((ref) => ref !== undefined && !memberRefs.has(ref))) {
             throw new ApiError(400, NOT_IN_CHAT);
         }
         const reader = (type === 'whisper' && members.find((member) => member.ref === whisperTo)?.ref) || null;
