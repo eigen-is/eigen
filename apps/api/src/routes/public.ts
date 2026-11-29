@@ -36,9 +36,7 @@ export const publicRouter = new Elysia({ name: 'public' })
         return generateFallbackSvg(params.emailOrId);
     })
     .post('/p/users', async ({ body }): Promise<Record<string, PublicUser>> => await getBatchPublicInfo(body.ids), {
-        body: t.Object({
-            ids: t.Array(t.String({ maxLength: MAX_EMAIL_LENGTH }), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }),
-        }),
+        body: t.Object({ ids: t.Array(t.String(), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }) }),
     })
     .post(
         '/p/waitlist',
