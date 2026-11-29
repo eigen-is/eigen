@@ -124,7 +124,7 @@ test('Split text asks before its pieces overwrite a value right of the column', 
         const comma = [...document.querySelectorAll('[role="dialog"] label')].find((l) => l.textContent === 'Comma');
         document.getElementById(comma?.getAttribute('for') ?? '')?.click();
     });
-    await dialog.click('OK');
+    await dialog.click('Apply');
     expect(dialog.title()).toBe('Replace data?');
     expect(document.body.textContent).toContain("There's already data in B1. Do you want to replace it?");
 });
