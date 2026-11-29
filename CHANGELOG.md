@@ -9,7 +9,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Update to 0.5.0 (breaking)** — the first start converts the data of every account and team before Eigen answers, so this update takes longer and nobody can use Eigen meanwhile. If a database can't be converted, Eigen doesn't start and `./eigen logs` names the file
 - **Sheets (breaking)** — the update deletes every spreadsheet, the ones in the trash too, because Sheets stores them a new way. Download the ones you need first with File › Download › Microsoft Excel (.xlsx), and import them afterwards
 - **Calendars (breaking)** — the update empties every calendar: its events go and it is shared with nobody, while its name and color stay. A phone that syncs with Eigen starts over and finds it empty
-- **Shares (breaking)** — a file or folder shared with an address on your own mail domain that has no account loses that share. Every other share stays
+- **Shares (breaking)** — a file or folder loses its share with an address on your own mail domain that has no account, and with an address that isn't a valid email address. Every other share stays
 - **Backups of one account (breaking)** — a backup of one account or team made before 0.5.0 can't be restored
 - **Rollback (breaking)** — going back after this update isn't supported. With a drive in a bucket, `./eigen rollback` doesn't bring back the spreadsheets the update deleted, and a document opened since doesn't open on the earlier version
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
