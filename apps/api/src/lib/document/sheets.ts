@@ -1,7 +1,7 @@
 // A workbook's Yjs doc on the server, in the transform process. `compactBook` folds the head of the log into a new
-// snapshot when the document closes, and `replaceBook` builds the book a restore writes over a document. Readers such
-// as an export, the preview and Import… as new tabs still read the old state through `readSheetsFromDoc`, `sheetsBook`
-// and `addSheetsBatch`; `readBook`, the read of the new book, has no reader yet.
+// snapshot when the document closes, and `replaceBook` builds the book a restore writes over a document. Readers
+// such as an export, the preview and Import… as new tabs still read the old state through `readSheetsFromDoc`,
+// `sheetsBook` and `addSheetsBatch`; `readBook`, the read of the new book, has no reader yet.
 
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
@@ -53,8 +53,8 @@ export const SERVER_RECALC_BUDGET = {
 
 // The time a read gives the formulas nobody computed yet, which the shortest job that reads, a preview, has room for.
 const READ_RECALC_MS = 10_000;
-// What a run keeps after its deadline: the encode and the reply, a batch that started just before it, and the one
-// call the recalc cannot halt inside, such as a wildcard criterion matching long texts.
+// What a run keeps after its deadline: the encode and the reply, a batch that started just before it, and a call the
+// recalc cannot halt inside up to this size. The transform's kill bounds a longer one, such as wildcards on long texts.
 const FOLD_MARGIN_MS = 5_000;
 
 // A stored workbook as every server reader takes it: the book, its log landed and its formulas computed, or the key
