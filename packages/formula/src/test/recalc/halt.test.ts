@@ -160,6 +160,39 @@ describe('a halted pass', () => {
         expect(engine.settled()).toBe(true);
     });
 
+    test('is asked between the bodies of a lifted call that reads no range', () => {
+        const engine = new Engine([{ id: 's1', name: 'One', cells: () => {} }], 0, 0, true);
+        engine.setFormula('s1', 0, 0, '=SUM(LEN(ROW(R1:R50000)&""))');
+        expect(engine.recalc(ALL, () => true).stopped).toBe(true);
+        expect(engine.recalc(ALL).stopped).toBe(false);
+        expect(engine.valueOf('s1', 0, 0)).toBe(238_894);
+    });
+
+    test('is asked once a stride of work, not at every formula', () => {
+        const engine = new Engine(
+            [
+                {
+                    id: 's1',
+                    name: 'One',
+                    cells: (cell) => {
+                        for (let row = 0; row < 20_000; row += 1) cell(row, 0, row, null);
+                    },
+                },
+            ],
+            0,
+            0,
+            true,
+        );
+        engine.fillFormula('s1', 0, 1, 19_999, 1, '=RC1*2', null);
+        let asked = 0;
+        engine.recalc(ALL, () => {
+            asked += 1;
+            return false;
+        });
+        expect(asked).toBeGreaterThan(0);
+        expect(asked).toBeLessThanOrEqual(20);
+    });
+
     test('a host that never halts gets the pass a cap alone gives', () => {
         const halting = slow();
         const plain = slow();
