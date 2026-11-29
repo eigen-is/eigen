@@ -13,7 +13,8 @@
 # channel, update it to a second build of main, which keeps every image of the first, roll back one build, and leave
 # main for .10; install from main; install .9 from the launcher alone; install .9 twice, on one digest. The published
 # release updates through its own launcher, which makes a Full backup first, and ./eigen rollback keeps the data when
-# the published build opens it, and else restores that backup.
+# the published build opens it, and else restores that backup. A published release from before 0.5.0 is also seeded
+# with a second member and shares by address, and after the update each thing the update pass of 0.5.0 does is checked.
 #
 # Usage:  ./docker/test-release.sh
 #         ACCEPT_BREAKING=1 is for a new release that lists breaking changes since the published one: the update takes
@@ -36,6 +37,9 @@ NEW=$VERSION-harness.9
 BREAKING=$VERSION-harness.10
 SETUP_FLAGS=(--yes --mail-domain example.org --no-mail --no-relay --no-proxy --contact-email admin@example.org)
 SHEET_CELL='a cell before the update'
+# Who the seed of a release from before 0.5.0 shares with: a second member, and someone with no account.
+MEMBER_EMAIL=bob@example.org
+OUTSIDE_EMAIL=guest@other.example
 
 # older_than <x.y.z>: the versions on stdin below it, oldest first.
 older_than() {
@@ -67,6 +71,11 @@ if [ -z "$PUBLISHED" ] && [ -n "$RELEASES" ] && [ -n "${CI:-}" ]; then
         "$(printf '%s\n' "$RELEASES" | tr '\n' ' ')" >&2
     exit 1
 fi
+
+# Until 0.5.0 a share names a member by address, and the update to 0.5.0 converts every home once. Set when the
+# published release is from before it, so the checks of that update run for it alone.
+BEFORE_IDENTITY=''
+if [ -n "$PUBLISHED" ] && [ -n "$(printf '%s\n' "${PUBLISHED%%-*}" | older_than 0.5.0)" ]; then BEFORE_IDENTITY=1; fi
 
 scratch_init release
 # Release installs pull their images; the private build tags of a local build do not apply.
@@ -152,6 +161,99 @@ upload() {
     printf '%s\n' "$SEED_TEXT" >"$SCRATCH/upload.txt"
     curl -sk -b "$JAR" -X POST -H 'Origin: https://localhost' -F "file=@$SCRATCH/upload.txt;filename=$2" \
         "$BASE/drive/$ADMIN_ID/default/file/$1" || true
+}
+
+# share <path ID> <address or team_ID>: read access to a path of the admin's drive.
+share() {
+    api PUT "/drive/$ADMIN_ID/default/path/$1/acl" \
+        "{\"add\":[{\"id\":\"$2\",\"read\":true,\"write\":false}],\"visibility\":\"private\"}" >/dev/null
+}
+
+# member_reads <path ID>: the HTTP status the second member gets for a path of the admin's drive, signed in anew.
+member_reads() {
+    local jar="$SCRATCH/session-member"
+    curl -sk -c "$jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+        -d "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$PASSWORD\"}" "$BASE/auth/sign-in/email" || true
+    curl -sk -b "$jar" -o /dev/null -w '%{http_code}' "$BASE/drive/$ADMIN_ID/default/path/$1" || echo 000
+}
+
+# seed_people: what names a person on a release from before 0.5.0: a second member, a document shared with them by
+# address, one shared with an outside address, and one shared with the team every member is in when the release has one.
+seed_people() {
+    local drive="/drive/$ADMIN_ID/default" team
+    MEMBER_ID=$(api POST /auth/admin/create-user \
+        "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$PASSWORD\",\"name\":\"Bob\",\"role\":\"user\"}" | first_id)
+    MEMBER_DOC_ID=$(api POST "$drive/folder/$ROOT_ID/create/doc" '{"fileName":"Shared with a member"}' | first_id)
+    share "$MEMBER_DOC_ID" "$MEMBER_EMAIL"
+    OUTSIDE_DOC_ID=$(api POST "$drive/folder/$ROOT_ID/create/doc" '{"fileName":"Shared with an outsider"}' | first_id)
+    share "$OUTSIDE_DOC_ID" "$OUTSIDE_EMAIL"
+    TEAM_DOC_ID=''
+    team=$(curl -sk "$BASE/p/config" | grep -o '"defaultTeamId":"[^"]*"' | cut -d'"' -f4 || true)
+    if [ -n "$team" ]; then
+        TEAM_DOC_ID=$(api POST "$drive/folder/$ROOT_ID/create/doc" '{"fileName":"Shared with a team"}' | first_id)
+        share "$TEAM_DOC_ID" "team_$team"
+    fi
+    if [ -n "$MEMBER_ID" ] && [ "$(member_reads "$MEMBER_DOC_ID")" = 200 ]; then
+        ok "$PUBLISHED has a second member, who opens a document shared with them by address"
+    else
+        fail "the seed of a second member and a share with them did not take on $PUBLISHED"
+    fi
+}
+
+# check_identity_update <missing items>: what the update from before 0.5.0 does to the seed, each as ok or fail. The
+# sheet and the event are gone by design, every share still opens, and a sheet made since outlives a restart.
+check_identity_update() {
+    local listing line version
+    if [ "$1" = " 'Release sheet.eigensheets' 'sheet cell' event" ]; then
+        ok "the sheet is gone and the calendar is empty, as $RELEASE says it leaves them, and the rest of the seed is there"
+    else
+        fail "after the update from $PUBLISHED the seed misses:${1:- nothing}, expected only the sheet, its cell and the event"
+    fi
+    line=$(dc logs eigen-api 2>&1 | grep -o 'The update pass of Eigen 0.5.0 took [0-9]* ms.*' | tail -n 1 || true)
+    if [ -n "$line" ]; then ok "$line"; else fail "the log of eigen-api has no line of the update pass"; fi
+    version=$(dc exec -T eigen-api bun -e 'const { Database } = require("bun:sqlite");
+        const db = new Database(process.env.EIGEN_DATA_ROOT + "/server/eigen.db");
+        console.log(db.query("SELECT version FROM __schema_version WHERE id = 1").get().version);' 2>/dev/null |
+        tr -d '\r' || true)
+    if [ "$version" = 2 ]; then
+        ok "eigen.db is at version 2, the mark that the update pass ran"
+    else
+        fail "eigen.db is at version '$version', expected 2"
+    fi
+    listing=$(api GET "/drive/$ADMIN_ID/default/folder/$ROOT_ID")
+    if printf '%s' "$listing" | grep -q "\"id\":\"$MEMBER_ID\"" &&
+        ! printf '%s' "$listing" | grep -q "\"id\":\"$MEMBER_EMAIL\""; then
+        ok "the share with the second member names them by id"
+    else
+        fail "the share with the second member does not name them by id"
+    fi
+    if [ "$(member_reads "$MEMBER_DOC_ID")" = 200 ]; then
+        ok "the second member still opens the document shared with them"
+    else
+        fail "the second member no longer opens the document shared with them"
+    fi
+    if printf '%s' "$listing" | grep -q "\"id\":\"$OUTSIDE_EMAIL\""; then
+        ok "the share with an outside address still names the address"
+    else
+        fail "the share with $OUTSIDE_EMAIL is gone"
+    fi
+    if [ -z "$TEAM_DOC_ID" ]; then
+        skip "the share with a team: $PUBLISHED names no team every member is in"
+    elif [ "$(member_reads "$TEAM_DOC_ID")" = 200 ]; then
+        ok "a member of the team still opens the document shared with the team"
+    else
+        fail "a member of the team no longer opens the document shared with the team"
+    fi
+    api POST "/drive/$ADMIN_ID/default/folder/$ROOT_ID/create/sheets" '{"fileName":"Sheet after the update"}' >/dev/null
+    eigen restart
+    sign_in "$PASSWORD" "$JAR" >/dev/null
+    if [ "$CODE" = 0 ] && api GET "/drive/$ADMIN_ID/default/folder/$ROOT_ID" |
+        grep -q '"Sheet after the update.eigensheets"'; then
+        ok "a sheet made on $RELEASE is still there after a restart"
+    else
+        fail "a sheet made on $RELEASE did not outlive a restart"
+        show
+    fi
 }
 
 # missing_items: what of the seed is gone, empty when all of it is there. Signs in first: a rollback brings back
@@ -321,6 +423,7 @@ upgrade_published() {
         return
     fi
     seed
+    if [ -n "$BEFORE_IDENTITY" ]; then seed_people; fi
     check_running "$PUBLISHED" "$PUBLISHED" "$PUBLISHED_REGISTRY"
     # $RELEASE is not out yet: the install names this run's registry, which holds it, as a mirror install does. Written
     # in place: eigen-api bind-mounts the file, and sed -i's new inode would leave it reading the old one.
@@ -368,7 +471,9 @@ upgrade_published() {
         check_pinned "$RELEASE"
         # Its breaking changes may drop some of the seed: what is gone is told, and fails nothing.
         missing=$(missing_items)
-        if [ -z "$missing" ]; then
+        if [ -n "$BEFORE_IDENTITY" ]; then
+            check_identity_update "$missing"
+        elif [ -z "$missing" ]; then
             ok "the seed is all there on $RELEASE"
         else
             skip "the seed on $RELEASE, whose breaking changes dropped:$missing"
