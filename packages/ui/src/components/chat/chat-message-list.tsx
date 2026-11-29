@@ -390,6 +390,7 @@ export function ChatMessageList({
                     );
                 }
 
+                const isEditing = editingMessageId === message.id && onSaveEdit && onCancelEdit;
                 return (
                     <div
                         key={message.id}
@@ -424,7 +425,7 @@ export function ChatMessageList({
                                     )}
                                 </div>
                             )}
-                            {editingMessageId === message.id && onSaveEdit && onCancelEdit ? (
+                            {isEditing ? (
                                 <MessageEdit
                                     message={message}
                                     roomMembers={roomMembers}
@@ -442,7 +443,7 @@ export function ChatMessageList({
                                 </>
                             )}
                         </div>
-                        {hoverActions}
+                        {!isEditing && hoverActions}
                     </div>
                 );
             })}

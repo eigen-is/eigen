@@ -271,3 +271,28 @@ test('an own emote or whisper offers no Edit, which would open nothing, but stil
     expect(document.querySelectorAll('button[aria-label="Edit"]')).toHaveLength(0);
     expect(document.querySelectorAll('button[aria-label="Delete"]')).toHaveLength(2);
 });
+
+// The bar sits at the row's top right, over the edit's own Save and Cancel.
+test('a message being edited shows no Edit and Delete bar, and the others still do', async () => {
+    const other: ChatMessage = { ...MINE, id: 'm2', content: 'Later', createdAt: new Date('2026-11-02T10:00:00Z') };
+    await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [MINE, other],
+                isLoading: false,
+                currentUserEmail: 'me@example.com',
+                editingMessageId: MINE.id,
+                onEditMessage: () => {},
+                onDeleteMessage: () => {},
+                onSaveEdit: () => {},
+                onCancelEdit: () => {},
+            }),
+        ),
+    );
+    await frame();
+    expect(document.querySelectorAll('button[aria-label="Edit"]')).toHaveLength(1);
+    expect(document.querySelectorAll('button[aria-label="Delete"]')).toHaveLength(1);
+    expect(document.querySelector('.ProseMirror')?.closest('.group')?.querySelector('[aria-label="Edit"]')).toBeNull();
+});
