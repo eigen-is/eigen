@@ -275,11 +275,16 @@ export class Recalc {
                 for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
                     const column = columns[c];
                     let row = column.pendingFrom(0, column.length);
+                    let end = column.firstSpanEnd();
                     while (row < column.length) {
-                        // Down a block the next row is pending too. Where it is not, the rows the pass computed
-                        // leave the spans and the walk goes on at the next span.
+                        // Down a block the next row is pending too, and inside a span it is read by its flag. Past
+                        // the span the rows the pass computed leave the spans, once a span, and the walk goes on.
                         if (column.kind[row] <= SETTLED) {
-                            row = column.pendingFrom(0, column.length);
+                            row += 1;
+                            if (row >= end) {
+                                row = column.pendingFrom(0, column.length);
+                                end = column.firstSpanEnd();
+                            }
                             continue;
                         }
                         this.enter(sheet, column, c, row);

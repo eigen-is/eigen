@@ -238,6 +238,11 @@ export class Column {
         return end;
     }
 
+    // The row after the first span's last, or 0 with no span: the walk of a pass steps through the span by the flags.
+    public firstSpanEnd(): number {
+        return this.flagged.length > 0 ? this.flagged[1] : 0;
+    }
+
     // Ends the column at its last cell that holds a value or a formula. Whoever empties a cell calls it, so what a
     // formula reads of a column never depends on what the column held before.
     public trim(): void {
