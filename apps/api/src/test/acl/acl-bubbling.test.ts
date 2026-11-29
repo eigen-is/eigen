@@ -107,9 +107,9 @@ describe('ACL Bubbling', () => {
 
         test('an invite and a concurrent ACL change both land', async () => {
             const { getHome } = await import('../../lib/home');
-            const { drive } = await getHome(ctx.alice.user.id);
+            const { drive, user } = await getHome(ctx.alice.user.id);
             await Promise.all([
-                drive.inviteToChat(aliceMountId, chatId, 'racer-a@other.example'),
+                drive.inviteToChat(aliceMountId, chatId, 'racer-a@other.example', user),
                 drive.updateACLDelta(aliceMountId, chatId, {
                     add: [{ id: 'racer-b@other.example', read: true, write: false }],
                 }),

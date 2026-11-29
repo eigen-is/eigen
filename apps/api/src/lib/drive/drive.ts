@@ -987,7 +987,7 @@ export class Drive {
         mountId: string,
         chatId: string,
         member: string,
-        actor: User | null = null,
+        actor: User,
         checkedTarget?: DrivePath,
     ): Promise<InviteResult> {
         return inviteToChat(this, mountId, chatId, member, actor, checkedTarget);
