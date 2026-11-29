@@ -4,18 +4,18 @@
 
 import { compare15 } from './precision';
 
-export function mean(values: Float64Array): number {
+export function mean(values: ArrayLike<number>): number {
     let sum = 0;
     for (let i = 0; i < values.length; i += 1) sum += values[i];
     return sum / values.length;
 }
 
-export function squaredDeviations(values: Float64Array): number {
+export function squaredDeviations(values: ArrayLike<number>): number {
     return coDeviations(values, values);
 }
 
 // Both lists have one length.
-export function coDeviations(xs: Float64Array, ys: Float64Array): number {
+export function coDeviations(xs: ArrayLike<number>, ys: ArrayLike<number>): number {
     const meanX = mean(xs);
     const meanY = mean(ys);
     let sum = 0;
@@ -24,7 +24,7 @@ export function coDeviations(xs: Float64Array, ys: Float64Array): number {
 }
 
 // The number at a position from 0 that may lie between two places of a list that is sorted upward.
-export function interpolated(sorted: Float64Array, position: number): number {
+export function interpolated(sorted: ArrayLike<number>, position: number): number {
     const below = Math.floor(position);
     const part = position - below;
     return part === 0 ? sorted[below] : sorted[below] + part * (sorted[below + 1] - sorted[below]);
@@ -32,7 +32,7 @@ export function interpolated(sorted: Float64Array, position: number): number {
 
 // The rank from 1 of a number among the others, or 0 when the list does not hold it. Numbers equal in the 15
 // digits Excel compares take the first of their ranks, or share the mean of them.
-export function rankAmong(values: Float64Array, value: number, ascending: boolean, shared: boolean): number {
+export function rankAmong(values: ArrayLike<number>, value: number, ascending: boolean, shared: boolean): number {
     let ahead = 0;
     let ties = 0;
     for (let i = 0; i < values.length; i += 1) {

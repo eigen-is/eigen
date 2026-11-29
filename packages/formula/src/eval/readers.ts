@@ -209,7 +209,7 @@ export class Numbers {
     }
 
     // Every number in ascending order, for reading alone: the order its column keeps, or else the list, sorted.
-    public sorted(): Float64Array {
+    public sorted(): ArrayLike<number> {
         return this.order() ?? this.list().sort();
     }
 
@@ -225,9 +225,8 @@ export class Numbers {
         return shared ? ahead + (ties + 1) / 2 : ahead + 1;
     }
 
-    // The order of the column when the numbers are every number of one column, asked for and spent as the list
-    // is. Null otherwise: for several arguments, a union, cells passed over, and a range that is the lesser part
-    // of its column or leaves a number of it out.
+    // The order of the column when the numbers are every number of one column, spent as the list is. Null for
+    // several arguments, a union, cells passed over, and a range that is the lesser part or leaves a number out.
     private order(): Float64Array | null {
         const { frame, ctx } = this;
         const held = frame.held[this.from];
@@ -236,11 +235,13 @@ export class Numbers {
         const column = held.left === held.right ? ctx.workbook.sheets[held.sheet].columns[held.left] : undefined;
         if (column === undefined) return null;
         const { kind, length } = column;
-        const cells = Math.min(held.bottom + 1, length) - held.top;
-        if (length - cells > cells) return null;
-        // The rows above the range, then the rows under it.
         const { top } = held;
-        for (let row = top === 0 ? cells : 0; row < length; row = row + 1 === top ? top + cells : row + 1) {
+        const cells = Math.min(held.bottom + 1, length) - top;
+        if (length - cells > cells) return null;
+        for (let row = 0; row < top; row += 1) {
+            if ((kind[row] & KIND_MASK) === CellKind.Number) return null;
+        }
+        for (let row = top + cells; row < length; row += 1) {
             if ((kind[row] & KIND_MASK) === CellKind.Number) return null;
         }
         const order = ColumnIndex.numbers(column);

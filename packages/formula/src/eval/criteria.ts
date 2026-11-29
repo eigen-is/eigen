@@ -222,9 +222,8 @@ export class Tally {
     }
 }
 
-// How many of the `held` cells of a column from the row `top` meet a criterion that orders, and for `<>` how many
-// equal its operand: a place in the column's order, less the cells of the column outside those rows, which are
-// read. -1 where those are the most of the column, and at the first ask of a version for the order of its texts.
+// How many of the `held` cells from the row `top` meet a criterion that orders, or for `<>` equal its operand: a place
+// in the column's order, less the cells outside those rows. -1 where those are most of the column, or at a first ask.
 function place(strings: StringTable, criterion: Criterion, column: Column, top: number, held: number): number {
     const { op } = criterion;
     const { kind, num, ref, length } = column;
@@ -247,8 +246,10 @@ function place(strings: StringTable, criterion: Criterion, column: Column, top: 
         if (unequal) upTo = textsBefore(texts, strings, criterion.key, true);
     }
     let met = unequal ? upTo - before : op >= Op.Greater ? all - before : before;
-    // The rows above the range, then the rows under it.
-    for (let row = top === 0 ? held : 0; row < length; row = row + 1 === top ? top + held : row + 1) {
+    for (let row = 0; row < top; row += 1) {
+        if (meets(criterion, strings, kind[row] & KIND_MASK, num[row], ref[row]) !== unequal) met -= 1;
+    }
+    for (let row = top + held; row < length; row += 1) {
         if (meets(criterion, strings, kind[row] & KIND_MASK, num[row], ref[row]) !== unequal) met -= 1;
     }
     return met;
