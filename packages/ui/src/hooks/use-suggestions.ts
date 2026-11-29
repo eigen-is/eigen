@@ -3,7 +3,6 @@
 // decides when its list is visible from what it holds; a list closed with Escape keeps the text and stays closed
 // until the box stops asking for it.
 
-import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type UseSuggestionsOptions = {
@@ -16,13 +15,15 @@ type UseSuggestionsOptions = {
     acceptShiftEnter?: boolean;
 };
 
+type SuggestionKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
+
 type UseSuggestionsResult = {
     // Whether the list shows: visible, and not closed with Escape since it last opened.
     open: boolean;
     selectedIndex: number;
     onItemsChange: (count: number, items: string[]) => void;
     // True when the list took the key, so the box ignores it.
-    handleKeyDown: (e: React.KeyboardEvent) => boolean;
+    handleKeyDown: (e: SuggestionKey) => boolean;
     // Whether handleKeyDown takes keys right now: the input's aria-expanded.
     isActive: boolean;
 };
@@ -58,7 +59,7 @@ export function useSuggestions({
     const isActive = open && !(passthroughWhenEmpty && count === 0);
 
     const handleKeyDown = useCallback(
-        (e: React.KeyboardEvent): boolean => {
+        (e: SuggestionKey): boolean => {
             if (!isActive) return false;
 
             if (e.key === 'ArrowDown') {
