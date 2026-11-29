@@ -45,9 +45,8 @@ export class Carries {
     private readonly slots = Array.from({ length: 2 * SLOTS }, () => new Carry());
     private marks = 0;
 
-    // The carry of `area` walked by `family` past `skips` in `era`: one that knows rows down to its last at most,
-    // or one started over that knows none. Of a range a walk reads only the kinds a family counts and whether an
-    // error is its answer.
+    // The carry of `area` walked by `family`, which reads only the kinds it counts, past `skips` in `era`: one that
+    // knows rows down to its last at most, or one started over that knows none.
     public of(area: Reference, family: Family, skips: number, era: number): Carry {
         const { sheet, top, left, right } = area;
         const { kinds, errors } = family;

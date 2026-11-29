@@ -83,7 +83,7 @@ const CARRIED = ERRORS.length + 1;
 
 // A string table that weighs less, in characters, is not swept: the texts no cell holds then cost a few megabytes
 // at most, and a sweep reads every cell.
-export const SWEEP_FLOOR = 2 ** 22;
+const SWEEP_FLOOR = 2 ** 22;
 
 export class Workbook {
     private readonly held: Sheet[] = [];

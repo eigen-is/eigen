@@ -2,12 +2,11 @@
 // the caller, and a tree comes out that is the same object where nothing changed and shares every untouched branch;
 // a transform, such as the one for inserted rows, is one function over a leaf on top of it. A transform of a shape
 // asks its listed references instead, so a tree it changes nothing of costs no walk. And the questions they ask of a
-// reference leaf, such as which sheet it reads and whether it fell off the grid.
+// reference leaf, such as which sheet it reads.
 
-import { GRID_COLUMNS, GRID_ROWS } from '../text/a1';
 import { REF_ERROR } from '../text/lexer';
-import type { Ends, FormulaNode } from '../text/tree';
-import { branch, endsAt, leaf, NodeKind, SheetKind } from '../text/tree';
+import type { FormulaNode } from '../text/tree';
+import { branch, leaf, NodeKind, SheetKind } from '../text/tree';
 
 export function mapLeaves(node: FormulaNode, map: (leaf: FormulaNode) => FormulaNode): FormulaNode {
     const { children } = node;
@@ -71,12 +70,4 @@ export function broken(reference: FormulaNode): FormulaNode {
 export function sheetOf(reference: FormulaNode, hostSheet: string): string | null {
     if (reference.sheetKind === SheetKind.Host) return hostSheet;
     return reference.sheetKind === SheetKind.Id ? reference.sheet : null;
-}
-
-// Whether a reference names cells off the grid at this host, where it reads as #REF!.
-export function offGrid(reference: FormulaNode, hostRow: number, hostColumn: number): boolean {
-    const ends: Ends = { first: 0, second: 0 };
-    return (
-        !endsAt(reference, true, hostRow, GRID_ROWS, ends) || !endsAt(reference, false, hostColumn, GRID_COLUMNS, ends)
-    );
 }

@@ -1,8 +1,8 @@
 // Reads an xlsx workbook from disk into what the engine loads, for a script such as the bench beside it: each
-// sheet's cells with the values Excel cached, and every formula through the xlsx dialect, defined names put in
-// place first, table references resolved, the @ of a plain formula added, a shared formula's followers given their
-// master's stored text. The file is untrusted data that is only read: the zip is opened with node:zlib and the
-// XML read with regular expressions, which is all a script needs and no package to install.
+// sheet's cells with Excel's cached values, every formula through the xlsx dialect with defined names, table
+// references, the @ of a plain formula and a shared formula's master text put in place. It also gives the stored
+// text of a formula a script types. The file is untrusted data that is only read: node:zlib opens the zip and
+// regular expressions read the XML, which is all a script needs and no package to install.
 
 import * as fs from 'node:fs';
 import * as zlib from 'node:zlib';
@@ -17,9 +17,11 @@ import {
     resolveTables,
     sheetFinder,
     storedKey,
+    storedText,
     Token,
     tokens,
 } from '../src/text';
+import type { SheetFinder } from '../src/text/parser';
 
 type BookFormula = {
     // The tree the engine loads and its stored text, or null with the reason the file's text could not be loaded.
@@ -189,6 +191,13 @@ export function sourcesOf(book: Book, stale: boolean): SheetSource[] {
             }
         },
     }));
+}
+
+// The stored text of a formula a script types, which is always short enough to store.
+export function storedOf(typed: string, row: number, column: number, find: SheetFinder): string {
+    const key = storedText(typed, row, column, find);
+    if (typeof key !== 'string') throw new Error(`${typed}: ${key.reason}`);
+    return key;
 }
 
 function refused(reason: string): BookFormula {
