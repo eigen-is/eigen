@@ -84,13 +84,13 @@ The update removes some data for good:
 
 ### When Eigen does not start after the update
 
-If a database cannot be converted, Eigen does not start, and `./eigen update` ends with "Eigen did not start; ./eigen logs shows why". In `./eigen logs`, each file that failed has a line that starts with `[update]`. Eigen has served nobody yet, so your data and the backup the update made still match. Eigen keeps trying to start, and each try skips what it already converted.
+If a database cannot be converted, Eigen does not start, and `./eigen update` ends with "Eigen did not start; ./eigen logs shows why". In `./eigen logs`, each file that failed has a line that starts with `[update]`. Eigen has served nobody yet, so nobody has changed anything since the update made its backup. Eigen keeps trying to start, and each try skips what it already converted.
 
 There are three ways out:
 
 1. Repair the file the log names, then run `./eigen restart`.
 2. Run `./eigen rollback`. See [Going back after 0.5.0](#going-back-after-050).
-3. Move the folder of that account out of `data/`, then run `./eigen restart`. The data of that account is then lost for good: Eigen refuses the folder when you put it back, and it refuses the backups of that account from before 0.5.0.
+3. Move the folder of that account out of `data/`, then run `./eigen restart`. Don't count on putting it back later. A drive in it with a file shared with an email address does not open. A drive without one opens, and its spreadsheets are deleted. Its calendars open empty. Eigen also refuses the backups of that account from before 0.5.0.
 
 ### Going back after 0.5.0
 
