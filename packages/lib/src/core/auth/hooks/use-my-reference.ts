@@ -9,5 +9,5 @@ import { useIsGuest } from './use-is-guest';
 export function useMyReference(): Reference | undefined {
     const { user } = useAuth();
     const isGuest = useIsGuest();
-    return user && referenceOf({ id: user.id, email: user.email, isGuest });
+    return user ? referenceOf({ id: user.id, email: user.email, isGuest }) : undefined;
 }
