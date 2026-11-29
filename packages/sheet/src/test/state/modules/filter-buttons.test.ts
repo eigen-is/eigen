@@ -8,6 +8,7 @@ import type { LineAttrs, Span } from '@workspace/lib/sheets/ops';
 import { cellsOf } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { createFilterOptions, getFilterButtonAtPosition } from '../../../state/modules/filter';
+import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
 
@@ -15,14 +16,16 @@ type Range = { row: [number, number]; column: [number, number] };
 
 // Builds the options for a filter range on the given sheet of a two-sheet book, the first and current one by default.
 function buildOptions(ctx: Context, range?: Range, sheetIndex = 0, columns: [Span, LineAttrs][] = []) {
-    const specs = ['id_1', 'id_2'].map((id, at) => ({
-        id,
-        columns: at === 0 ? columns : [],
-        records:
-            range && at === sheetIndex
-                ? { filter: { f: { rect: [range.row[0], range.column[0], range.row[1], range.column[1]] } } }
-                : {},
-    }));
+    const specs = ['id_1', 'id_2'].map(
+        (id, at): SheetSpec => ({
+            id,
+            columns: at === 0 ? columns : [],
+            records:
+                range && at === sheetIndex
+                    ? { filter: { f: { rect: [range.row[0], range.column[0], range.row[1], range.column[1]] } } }
+                    : {},
+        }),
+    );
     ctx.book = cellsOf(workbookOf(...specs));
     createFilterOptions(ctx);
 }
