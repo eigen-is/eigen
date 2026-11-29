@@ -606,7 +606,7 @@ async function main(): Promise<void> {
             description: '',
             color: DEFAULT_CARD_COLOR,
             chatName: chat.name,
-            creator: author.email,
+            creator: referenceOfUser(author),
             createdAt: startedAt.getTime(),
             attachments: comment.attach?.map(teamDocRef),
         };
@@ -649,7 +649,7 @@ async function main(): Promise<void> {
         for (const { spec, card } of cards) {
             if (!spec.assignTo) continue;
             const commentAuthor = lookup(userByKey, spec.author);
-            const assignee = userForRole(spec.assignTo).email;
+            const assignee = userForRole(spec.assignTo).id;
             await teamDrive.assignComment(teamMountId, docPath.id, card.chatName, assignee, commentAuthor, card.title);
         }
         await teamDrive.flushContainerDb(teamMountId, docPath.id);
@@ -758,7 +758,7 @@ async function main(): Promise<void> {
             attachments: [...covers.map((upload) => upload.name), ...(card.attach?.map(teamDocRef) ?? [])],
         });
         if (card.assignTo) {
-            const assignee = emailForRole(card.assignTo);
+            const assignee = userForRole(card.assignTo).id;
             await teamDrive.assignComment(teamMountId, boardId, chatName, assignee, boardAuthor, card.title);
         }
         if (card.resolvedBy) {
@@ -767,14 +767,14 @@ async function main(): Promise<void> {
         }
     }
 
-    // The fixture stores creators as bare persona keys, which become this run's emails. Its createdAt is the day it
+    // The fixture stores creators as bare persona keys, which become this run's members. Its createdAt is the day it
     // was authored, so every card gets one relative to the seed.
     const board = await teamDrive.getCollabDocument(teamMountId, boardId);
     board.doc.transact(() => {
         for (const rootName of ['tasks', 'columns']) {
             for (const [, entry] of getItemMapRoot(board.doc, rootName)) {
                 if (!(entry instanceof Y.Map)) continue;
-                entry.set('creator', emailFor(entry.get('creator'), MAIL_DOMAIN));
+                entry.set('creator', referenceOfUser(lookup(userByKey, entry.get('creator'))));
             }
         }
         const tasksMap = getItemMapRoot(board.doc, 'tasks');

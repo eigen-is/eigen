@@ -1,56 +1,62 @@
 // The assignee's avatar on a card is muted like the rest of the footer, unless the card is open and assigned to the
-// person looking at it: then it stands out in full color, ringed in the app's color. The server stores the assignee
-// in lowercase, whatever case the account's email has. The unread dot leads the footer, also on a card with no replies
-// yet, such as one you were just assigned. A tile is one square eigen-block.
+// person looking at it, by their reference: then it stands out in full color, ringed in the app's color. The unread
+// dot leads the footer, also on a card with no replies yet, such as one you were just assigned. A tile is one square
+// eigen-block.
 import { expect, mock, test } from 'bun:test';
+import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
+const ME = testRef('me'.padEnd(32, '0'));
 const realAuth = await import('@workspace/lib/auth');
-let email: string | null = 'Me@example.com';
-mock.module('@workspace/lib/auth', () => ({
-    ...realAuth,
-    useAuth: () => ({ user: email ? { email } : null }),
-}));
+let me: Reference | undefined = ME;
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useMyReference: () => me }));
 mock.module('../../../components/comments/member-avatar', () => ({
     MemberAvatar: ({ className }: { className?: string }) => <span data-testid="avatar" className={className} />,
 }));
 
 const { CardTile } = await import('../../../components/cards/card-tile');
 
-async function avatarClasses(assigneeEmail: string, resolved = false) {
-    const { container } = await renderInDocument(
-        <CardTile title="A card" assigneeEmail={assigneeEmail} resolved={resolved} />,
-    );
+async function avatarClasses(assignee: Reference, resolved = false) {
+    const { container } = await renderInDocument(<CardTile title="A card" assignee={assignee} resolved={resolved} />);
     return container.querySelector('[data-testid="avatar"]')?.className ?? '';
 }
 
 test('a resolved card assigned to you is muted like any other, since nothing is left to do on it', async () => {
-    email = 'me@example.com';
-    const classes = await avatarClasses('me@example.com', true);
+    me = ME;
+    const classes = await avatarClasses(ME, true);
     expect(classes).toContain('opacity-50');
     expect(classes).not.toContain('ring-');
 });
 
 test('a card assigned to you shows the avatar unmuted, ringed in the app color', async () => {
-    email = 'Me@example.com';
-    const classes = await avatarClasses('me@example.com');
+    me = ME;
+    const classes = await avatarClasses(ME);
     expect(classes).toContain('ring-(--app-current-color)');
     expect(classes).not.toContain('opacity-50');
 });
 
 test("a card assigned to someone else keeps the avatar muted, and so does anyone's when signed out", async () => {
-    email = 'me@example.com';
-    const someoneElse = await avatarClasses('other@example.com');
+    me = ME;
+    const someoneElse = await avatarClasses(testRef('other'.padEnd(32, '0')));
     expect(someoneElse).toContain('opacity-50');
     expect(someoneElse).not.toContain('ring-');
 
-    email = null;
-    const signedOut = await avatarClasses('me@example.com');
+    me = undefined;
+    const signedOut = await avatarClasses(ME);
     expect(signedOut).toContain('opacity-50');
     expect(signedOut).not.toContain('ring-');
+});
+
+// Old Anna is deleted and new Anna gets her address: a card that holds old Anna by address is not on new Anna's plate.
+test("a card assigned to the viewer's address in older data is not ringed for the member", async () => {
+    me = ME;
+    const classes = await avatarClasses(testRef('me@example.com'));
+    expect(classes).toContain('opacity-50');
+    expect(classes).not.toContain('ring-');
 });
 
 test('the unread dot leads the footer, before the replies, and stays unmuted', async () => {

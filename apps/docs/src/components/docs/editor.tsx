@@ -9,7 +9,6 @@ import { Selection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { EditorContent } from '@tiptap/react';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
-import { useAuth } from '@workspace/lib/auth';
 import { useCollabDoc, useYjsUndoState } from '@workspace/lib/collab';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
 import { useDocsTextWidth } from '@workspace/lib/docs';
@@ -33,6 +32,7 @@ import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
+import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import { downloadChartImage } from '@workspace/ui/components/charts';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
@@ -217,7 +217,6 @@ const TiptapEditor = ({
     onAccessDialogOpen: () => void;
     initialSearchTerm?: string;
 }) => {
-    const auth = useAuth();
     const media = useDocMedia(path);
     const [addOpen, setAddOpen] = useState(false);
     const [pendingMarkRange, setPendingMarkRange] = useState<{ from: number; to: number; text: string } | null>(null);
@@ -588,7 +587,7 @@ const TiptapEditor = ({
     };
 
     const handleSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: string | null) => {
+        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!pendingMarkRange) return;
             const card = await createCard({ title: pendingMarkRange.text, ...patch, attachments }, (created) =>
                 addCommentAnchor(editor, pendingMarkRange, created.id),
@@ -688,7 +687,6 @@ const TiptapEditor = ({
             lifecycle={lifecycle}
             path={path}
             canWrite={canWrite}
-            currentUserEmail={auth.user?.email ?? ''}
             filter={commentFilter}
             activeComments={activeComments}
             commentContextMenu={commentContextMenu}
@@ -1057,7 +1055,6 @@ const TiptapEditor = ({
                 onSave={handleSaveNew}
                 allowAttachments={!!mediaFolderId}
                 members={members}
-                currentUserEmail={auth.user?.email}
                 dialogTitle="New comment"
                 submitLabel="Add comment"
             />

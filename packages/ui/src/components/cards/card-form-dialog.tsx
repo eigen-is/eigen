@@ -6,6 +6,7 @@
 
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { useState } from 'react';
 import { useDialogPending } from '../../hooks/use-dialog-pending';
 import { useDiscardChanges } from '../../hooks/use-discard-changes';
@@ -19,12 +20,11 @@ type CardFormDialogProps = {
     submitLabel: string;
     initialTitle?: string;
     allowAttachments?: boolean;
-    members?: EffectiveMember[];
-    currentUserEmail?: string;
+    members?: readonly EffectiveMember[];
     onSave: (
         patch: CardFormPatch,
         attachments?: CardAttachmentDraft[],
-        assignee?: string | null,
+        assignee?: Reference | null,
     ) => void | Promise<void>;
 };
 

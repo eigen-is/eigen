@@ -19,15 +19,14 @@ import { MemberCommandList, PinnedAssigneeFilterRows } from './member-command-li
 
 type CommentFilterMenuItemsProps = {
     filter: ReturnType<typeof useCommentFilter>;
-    members: EffectiveMember[];
-    currentUserEmail: string;
+    members: readonly EffectiveMember[];
     // The assignee rows are command-list buttons, which Radix doesn't close the menu on.
     onClose?: () => void;
 };
 
-export function CommentFilterMenuItems({ filter, members, currentUserEmail, onClose }: CommentFilterMenuItemsProps) {
+export function CommentFilterMenuItems({ filter, members, onClose }: CommentFilterMenuItemsProps) {
     const { assignee, colors, status } = filter.filter;
-    const memberSelected = typeof assignee === 'object' ? assignee.email : null;
+    const memberSelected = typeof assignee === 'object' ? assignee.ref : null;
 
     return (
         <>
@@ -38,12 +37,11 @@ export function CommentFilterMenuItems({ filter, members, currentUserEmail, onCl
                 <DropdownMenuSubContent className="w-64 p-0">
                     <MemberCommandList
                         members={members}
-                        selectedEmail={memberSelected}
-                        onSelect={(email) => {
-                            filter.setAssignee({ email });
+                        selected={memberSelected}
+                        onSelect={(ref) => {
+                            filter.setAssignee({ ref });
                             onClose?.();
                         }}
-                        currentUserEmail={currentUserEmail}
                         header={
                             <PinnedAssigneeFilterRows
                                 assignee={assignee}
@@ -51,7 +49,6 @@ export function CommentFilterMenuItems({ filter, members, currentUserEmail, onCl
                                     filter.setAssignee(a);
                                     onClose?.();
                                 }}
-                                currentUserEmail={currentUserEmail}
                             />
                         }
                     />

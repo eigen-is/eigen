@@ -4,6 +4,7 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -22,9 +23,9 @@ mock.module('@workspace/lib/drive', () => ({
     useMediaResolver: () => ({ resolveMediaPath: (name: string) => (name === 'cover.png' ? cover : undefined) }),
 }));
 const realAuth = await import('@workspace/lib/auth');
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { email: 'me@example.com' } }) }));
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useMyReference: () => testRef('me@example.com') }));
 mock.module('../../../components/comments/member-avatar', () => ({
-    MemberAvatar: ({ email }: { email: string }) => <span data-testid="avatar">{email}</span>,
+    MemberAvatar: ({ reference }: { reference: string }) => <span data-testid="avatar">{reference}</span>,
 }));
 afterAll(() => {
     mock.module('@workspace/lib/drive', () => realDrive);
@@ -50,11 +51,11 @@ const entry: CommentEntry = {
     status: 'resolved',
     resolvedBy: null,
     resolvedAt: null,
-    lastAuthorEmail: null,
+    lastAuthor: null,
     lastActivityAt: null,
     messageCount: 3,
     createdAt: new Date(0),
-    assignee: 'ada@example.com',
+    assignee: testRef('ada@example.com'),
     title: 'The stored title',
 };
 

@@ -50,12 +50,12 @@ export type RoomMember = {
 export type CommentEntry = {
     chatName: string;
     status: 'open' | 'resolved';
-    resolvedBy: string | null;
+    resolvedBy: Reference | null;
     resolvedAt: Date | null;
-    lastAuthorEmail: string | null;
+    lastAuthor: Reference | null;
     lastActivityAt: Date | null;
     messageCount: number;
     createdAt: Date;
-    assignee: string | null;
+    assignee: Reference | null;
     title: string | null;
 };

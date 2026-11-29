@@ -16,7 +16,7 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realContextMenu = { ...(await import('../../../components/comments/comment-context-menu')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'owner-1', email: 'ada@example.com' } }),
+    useAuth: () => ({ user: { id: 'ada'.padEnd(32, '0'), email: 'ada@example.com' } }),
 }));
 mock.module('../../../components/comments/comment-context-menu', () => ({
     CommentContextMenu: (props: { onDelete: (cardId: string) => void }) => {

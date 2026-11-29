@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
+import { testRef } from '../reference-test-helpers';
 import {
     assertJson,
     authedRequest,
@@ -76,7 +77,7 @@ describe('Comment search', () => {
         const hit = findOrFail(matches, (m: DocCommentMatch) => m.id === 'thread-pineapple.eigenchat');
         expect(hit.label.toLowerCase()).toContain('pineapple');
         // Who spoke last, by reference.
-        expect(hit.context).toBe(ctx.alice.user.id);
+        expect(hit.context).toBe(testRef(ctx.alice.user.id));
     });
 
     test('returns empty for a term in no thread', async () => {

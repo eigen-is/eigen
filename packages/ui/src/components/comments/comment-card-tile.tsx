@@ -37,7 +37,7 @@ export function CommentCardTile({
             resolved={entry?.status === 'resolved'}
             coverThumbnailUrl={coverThumbnailUrl}
             attachmentCount={attachmentCount}
-            assigneeEmail={entry?.assignee}
+            assignee={entry?.assignee}
             deleted={deleted}
             onClick={onClick}
             onContextMenu={onContextMenu}

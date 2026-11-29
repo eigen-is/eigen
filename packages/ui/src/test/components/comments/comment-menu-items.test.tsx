@@ -1,10 +1,15 @@
 // A card's color is a choice: a submenu of the card colors, the card's checked.
-import { afterEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import { installHappyDom } from '../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu, renderOpenMenu } from '../../menu-rows';
+import { testRef } from '../../reference';
 
 installHappyDom();
+
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useMyReference: () => testRef('me'.padEnd(32, '0')) }));
+afterAll(() => mock.module('@workspace/lib/auth', () => realAuth));
 
 const { createElement } = await import('react');
 const { CommentMenuItems } = await import('../../../components/comments/comment-menu-items');

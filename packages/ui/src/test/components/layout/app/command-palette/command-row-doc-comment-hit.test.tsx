@@ -1,26 +1,22 @@
-// A comment hit's context line names who last spoke in the thread. The server sends an email, and the
-// row shows the person's name from the user directory, or the email when the directory has no name.
+// A comment hit's context line names who last spoke in the thread. The server sends their reference, and the row
+// shows it as usePerson does: a member by name, an address as the address.
 import { afterAll, expect, mock, test } from 'bun:test';
+import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../../../happy-dom';
+import { testRef } from '../../../../reference';
 import { renderInDocument } from '../../../../render-in-document';
 
 installHappyDom();
 
-// Signed out, so the contacts query stays off and the name comes from the user directory alone.
-const realAuth = { ...(await import('@workspace/lib/auth')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
-const directory: Record<string, { data: { name: string }; isLoading: false }> = {
-    'dana@example.com': { data: { name: 'Dana Quillfeather' }, isLoading: false },
-};
-const notInDirectory = { data: null, isLoading: false };
+const DANA = testRef('dana'.padEnd(32, '0'));
+const shownAs: Record<string, string> = { [DANA]: 'Dana Quillfeather', 'stranger@example.com': 'stranger@example.com' };
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicUser: (email: string) => directory[email] ?? notInDirectory,
+    usePerson: (ref: Reference | undefined) => ({ displayName: ref ? (shownAs[ref] ?? '') : '' }),
 }));
 
 afterAll(() => {
-    mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/public', () => realPublic);
 });
 
@@ -31,7 +27,7 @@ const { CommandRowDocCommentHit } = await import(
     '../../../../../components/layout/app/command-palette/command-row-doc-comment-hit'
 );
 
-async function contextLine(context: string | undefined): Promise<string[]> {
+async function contextLine(context: Reference | undefined): Promise<string[]> {
     const result = {
         kind: 'doc-comment-hit' as const,
         id: 'doc-comment.thread-1',
@@ -51,12 +47,12 @@ async function contextLine(context: string | undefined): Promise<string[]> {
     return lines;
 }
 
-test('the last author shows by name, not by email', async () => {
-    expect(await contextLine('dana@example.com')).toEqual(['Dana Quillfeather']);
+test('the last author shows by name, from their reference', async () => {
+    expect(await contextLine(DANA)).toEqual(['Dana Quillfeather']);
 });
 
-test('an author the directory has no name for shows by email', async () => {
-    expect(await contextLine('stranger@example.com')).toEqual(['stranger@example.com']);
+test('an author stored by address shows as the address', async () => {
+    expect(await contextLine(testRef('stranger@example.com'))).toEqual(['stranger@example.com']);
 });
 
 test('a hit with no last author has no context line', async () => {

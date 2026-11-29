@@ -1,6 +1,8 @@
 // Shared FE contract for in-document search. Matches are plain serializable data
 // (no closures) so the command palette can list them and reveal keys by id.
 
+import type { Reference } from './owner';
+
 export type DocSearchOptions = {
     matchCase: boolean;
     wholeWord: boolean;
@@ -73,7 +75,7 @@ export type DocSearchSession = {
 export type DocCommentMatch = {
     id: string;
     label: string; // FTS snippet of the matched message tail
-    context?: string; // the reference of who last spoke in the thread, which the palette shows as a name
+    context?: Reference; // who last spoke in the thread, which the palette shows as a name
 };
 
 // The app pairs the document-bound { docKey, search } (useDocCommentSearchHalf) with its own

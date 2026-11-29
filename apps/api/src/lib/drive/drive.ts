@@ -358,7 +358,7 @@ export class Drive {
         try {
             if (type === DRIVE_TYPE_CHAT) {
                 await ChatRoom.create(this, mount, pathId);
-                await seedCommentRow(this, mountId, pathId, parentId, user.email);
+                await seedCommentRow(this, mountId, pathId, parentId);
             } else {
                 await CollabDocument.create(this, mount, pathId);
             }
@@ -1089,11 +1089,11 @@ export class Drive {
         mountId: string,
         pathId: string,
         chatName: string,
-        assigneeEmail: string | null,
+        assignee: string | null,
         user: User,
         title?: string,
     ): Promise<void> {
-        return assignComment(this, this.owner.id, mountId, pathId, chatName, assigneeEmail, user, title);
+        return assignComment(this, this.owner.id, mountId, pathId, chatName, assignee, user, title);
     }
 
     public async setCommentStatus(

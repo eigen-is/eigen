@@ -153,7 +153,7 @@ export class ChatRoom {
         // A comment thread inside a document keeps the document's comment index up to date.
         if (type !== 'whisper') {
             await this.updateCommentIndex(async (index) => {
-                await index.ensureComment(this.path.name, actor);
+                await index.ensureComment(this.path.name);
                 await index.updateActivity(this.path.name, actor);
             }, members);
         }

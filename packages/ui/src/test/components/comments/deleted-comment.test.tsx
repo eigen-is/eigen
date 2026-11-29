@@ -57,7 +57,7 @@ const card: CommentCard = {
     description: '<p>The second paragraph</p>',
     color: '#fde68a',
     chatName: 'thread-1.eigenchat',
-    creator: 'ada@example.com',
+    creator: testRef('ada@example.com'),
     createdAt: 1,
 };
 const entry: CommentEntry = {
@@ -65,11 +65,11 @@ const entry: CommentEntry = {
     status: 'open',
     resolvedBy: null,
     resolvedAt: null,
-    lastAuthorEmail: null,
+    lastAuthor: null,
     lastActivityAt: null,
     messageCount: 3,
     createdAt: new Date(0),
-    assignee: 'ada@example.com',
+    assignee: testRef('ada@example.com'),
     title: 'Check this',
 };
 const member = { ref: testRef('ada@example.com'), email: 'ada@example.com', read: true, write: true };
@@ -97,7 +97,6 @@ async function renderDialog(deleted: boolean, shown: CommentCard | null = card) 
             isEditing: false,
             onEditingChange: () => {},
             members: [member],
-            currentUserEmail: 'ada@example.com',
             onUpdate: () => {},
             onResolve: () => {},
             onAssign: () => {},
@@ -178,7 +177,6 @@ test('the pane card of a re-anchored comment whose thread was swept shows the de
             activeCardIds: new Set([card.id]),
             isCardDeleted: () => true,
             pathId: 'doc-1',
-            currentUserEmail: 'ada@example.com',
             filter,
         }),
     ));
