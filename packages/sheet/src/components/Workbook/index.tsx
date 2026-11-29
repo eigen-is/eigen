@@ -40,6 +40,7 @@ import React, {
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
+import { sheetNames } from '../../engine/book/handle';
 import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
 import type { ChartPanelState, Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
 import {
@@ -225,7 +226,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 id: activeId,
                 chart: chartRecord,
                 sheetId: context.currentSheetId,
-                sheets: context.book.sheets().map(({ id, fields }) => ({ id, name: fields.name })),
+                sheets: sheetNames(context.book),
                 categories: typeof resolved === 'object' ? resolved.categories : [],
                 seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, context.book)) : [],
                 sketchCapped: spec !== null && typeof resolved === 'object' && isSketchCapped(spec, resolved),

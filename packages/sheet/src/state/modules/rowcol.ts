@@ -1,14 +1,12 @@
-// Row and column inserts, deletes, hides and unhides on the open workbook. An insert or a delete is its marker op,
-// applied through applyBatch as a peer's batch is, so the engine shifts what every reader sees, such as the cells, the
-// formulas and the links, and every reader recomputes the same. followView moves what only this tab holds, such as the
-// selection, for the author's op, a peer's and an undo alike. It also tells the editors and the arrow keys where the
-// hidden rows and columns are.
+// Row and column inserts, deletes, hides and unhides on the old sheets: an insert or a delete is its marker op,
+// applied through applyBatch. followView moves what only this tab holds, such as the selection, with the lines.
+// It also tells the editors and the arrow keys, from the book, where the hidden rows and columns are.
+// An old writer: what it writes to the old sheets the book the editor shows does not follow.
 
 import { GONE, mapIndex } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
-import type { Sheet as BookSheet } from '../../engine/book/handle';
 import type { DeleteRowColOp, InsertRowColOp } from '../../engine/rowcol';
-import { editOf, shiftRange } from '../../engine/rowcol';
+import { rowColEdit, shiftRange } from '../../engine/rowcol';
 import type { CellMatrix } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
@@ -22,11 +20,11 @@ import type { RowColMove } from './history-shift';
 export const ONE_AREA_ONLY = 'Cannot perform this operation on multiple selection areas, please select a single area';
 
 export function insertRowCol(ctx: Context, op: InsertRowColOp, changeSelection = true) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     applyBatch(ctx, [insertMarker(op)]);
     const data = getFlowdata(ctx, op.id);
     if (changeSelection && data) {
-        const [first] = editOf(op).at;
+        const [first] = rowColEdit(op).at;
         const span = [first, first + op.count - 1];
         ctx.selections =
             op.type === 'row'
@@ -36,7 +34,7 @@ export function insertRowCol(ctx: Context, op: InsertRowColOp, changeSelection =
 }
 
 export function deleteRowCol(ctx: Context, op: DeleteRowColOp) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     applyBatch(ctx, [deleteMarker(op)]);
 }
 
@@ -106,13 +104,7 @@ export function isSelectionOnHiddenRowCol(ctx: Context): boolean {
     const selection = ctx.selections?.[0];
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!selection || !sheet) return false;
-    return sheet.column(selection.column[0]).hidden === 1 || isRowOut(sheet, selection.row[0]);
-}
-
-// A row a person hid or the filter leaves out: neither is on screen.
-function isRowOut(sheet: BookSheet, row: number): boolean {
-    const { hidden, filtered } = sheet.row(row);
-    return hidden === 1 || filtered === 1;
+    return sheet.column(selection.column[0]).hidden === 1 || sheet.isRowOut(selection.row[0]);
 }
 
 // An arrow key moves the selection past a whole run of hidden rows or columns, so it lands on a visible one.
@@ -127,7 +119,7 @@ export function moveCountPastHiddenRowCol(ctx: Context, key: string): number {
     const lines = vertical ? ctx.visibledatarow.length : ctx.visibledatacolumn.length;
     let at = (vertical ? selection.row[0] : selection.column[0]) + step;
     let count = 1;
-    while (at >= 0 && at < lines && (vertical ? isRowOut(sheet, at) : sheet.column(at).hidden === 1)) {
+    while (at >= 0 && at < lines && (vertical ? sheet.isRowOut(at) : sheet.column(at).hidden === 1)) {
         count += 1;
         at += step;
     }

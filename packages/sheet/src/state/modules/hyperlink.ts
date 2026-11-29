@@ -7,6 +7,7 @@ import type { CellLinkType } from '@workspace/lib/sheets';
 import { resolveWebLink, webLinkHref } from '@workspace/lib/validation';
 import { cloneDeep } from 'es-toolkit/compat';
 import { findSheetByName } from '../../engine/a1-notation';
+import { sheetNames } from '../../engine/book/handle';
 import { cellValue, dropRuns } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
@@ -68,7 +69,7 @@ export function saveHyperlink(
 }
 
 export function removeHyperlink(ctx: Context, r: number, c: number) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const cell = getFlowdata(ctx)?.[r]?.[c];
     if (cell) {
         delete cell.link;
@@ -116,10 +117,7 @@ export function goToLink(ctx: Context, r: number, c: number) {
         const address = resolveWebLink(link.address);
         if (address != null) window.open(address, '_blank', 'noopener,noreferrer');
     } else if (link.type === 'sheet') {
-        const sheetId = findSheetByName(
-            ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name })),
-            link.address,
-        )?.id;
+        const sheetId = findSheetByName(sheetNames(ctx.book), link.address)?.id;
         if (sheetId != null) changeSheet(ctx, sheetId);
     } else {
         const range = cloneDeep(getcellrange(ctx, link.address));
