@@ -109,17 +109,37 @@ describe('the asks of one screen read a fixed range about once', () => {
         expect(work(() => expect(ask(0, 3)).toBe(450 * 11_000))).toBeLessThan(8 * ROWS);
     });
 
-    test('an ask goes on from what a pass found, and a pass from nothing an ask found', () => {
+    // An ask reads a formula still to be computed as it is, so it never takes a pass's carry, nor a pass an ask's.
+    test('an ask goes on from what an earlier ask found, never from a pass, nor a pass from an ask', () => {
         const engine = numbers();
         engine.setFormula('s1', 0, 5, '=SUM(R1C1:R2000C1)');
         engine.setValue('s1', 0, 0, 2);
         engine.recalc(ALL);
         const ask = engine.compile('s1', '=SUM(R1C1:R2000C1)');
-        expect(work(() => expect(ask(3, 3)).toBe(11_001))).toBeLessThan(ROWS / 2);
+        const other = engine.compile('s1', '=SUM(R1C1:R2000C1)>RC1');
+        expect(work(() => expect(ask(3, 3)).toBe(11_001))).toBe(2 * ROWS);
+        expect(work(() => expect(other(4, 3)).toBe(true))).toBeLessThan(ROWS / 2);
         engine.setValue('s1', 0, 0, 3);
         expect(ask(3, 3)).toBe(11_002);
         engine.recalc(ALL);
         expect(engine.valueOf('s1', 0, 5)).toBe(11_002);
+    });
+
+    test('a screen asked between the passes of a capped run, over values and over formulas still to compute', () => {
+        const engine = numbers();
+        engine.fillFormula('s1', 0, 2, ROWS - 1, 2, '=SUM(R1C1:RC1)');
+        engine.recalc(ALL);
+        engine.setValue('s1', 0, 0, 50);
+        const values = engine.compile('s1', '=RC1>AVERAGE(R1C1:R2000C1)');
+        const pending = engine.compile('s1', '=RC3>AVERAGE(R1C3:R2000C3)');
+        const screen = (ask: (row: number, column: number) => unknown) => () => {
+            for (let row = 0; row < 800; row += 1) ask(row, 3);
+        };
+        for (let pass = 0; pass < 20; pass += 1) {
+            expect(engine.recalc(16).stopped).toBe(true);
+            expect(work(screen(values))).toBeLessThan(8 * ROWS);
+            expect(work(screen(pending))).toBeLessThan(8 * ROWS);
+        }
     });
 });
 

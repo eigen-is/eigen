@@ -90,9 +90,11 @@ export class Recalc {
     private readonly drew: number[] = [];
     // The area each cell in progress is having computed, which a throw for depth leaves for the pass, or null.
     private readonly areas: (Reference | null)[] = [];
-    // Moves with every write or edit, every flagging and every loop that closes, and not with a pass that goes on:
-    // what one formula or ask carried to the next holds within one era, in which no cell it read changes.
-    public era = 0;
+    // Moves with every write or edit, a new clock, other rows left out and every loop that closes, and not with a
+    // pass: a pass changes no cell a carry has passed, so the passes of one settle go on from the same carries.
+    private moves = 0;
+    // An ask reads a formula still to be computed as it is, so what it carries holds until the next pass at most.
+    private passes = 0;
     // The clock of the last batch of edits: its author's date and time as a serial, and what its draws are made
     // of beside the cell that draws.
     public now: number;
@@ -119,13 +121,23 @@ export class Recalc {
         }
     }
 
+    // The era of what is running, a formula of a pass or an ask: an ask's is below 0, so neither takes a carry of
+    // the other.
+    public get era(): number {
+        return this.size === 0 ? -1 - this.moves - this.passes : this.moves;
+    }
+
     // No seed waits, the clock is stamped, no sheet's rows changed, and no formula is flagged.
     public settled(): boolean {
-        return this.seeds.length === 0 && this.stamped && this.rowed.size === 0 && this.idle();
+        const { seeds, stamped, rowed, workbook } = this;
+        return (
+            seeds.length === 0 && stamped && rowed.size === 0 && workbook.sheets.every((sheet) => sheet.pending === 0)
+        );
     }
 
     // The clock of a batch of edits, before or after its writes: the next pass computes every clock formula again.
     public setClock(now: number, seed: number): void {
+        this.moves += 1;
         this.now = now;
         this.seed = seed;
         this.stamped = false;
@@ -135,7 +147,7 @@ export class Recalc {
     // computes again every formula that leaves rows out and can read the sheet.
     public setRowsOut(sheet: Sheet, hidden: readonly number[], filtered: readonly number[]): void {
         if (!sheet.leaveOut(hidden, filtered)) return;
-        this.era += 1;
+        this.moves += 1;
         this.rowed.add(sheet);
     }
 
@@ -160,7 +172,7 @@ export class Recalc {
         text: string,
         given: Literal | null,
     ): void {
-        this.era += 1;
+        this.moves += 1;
         this.index.forget(sheet);
         for (let c = left; c <= right; c += 1) this.seeds.push(sheet.place, c, top, bottom);
         this.workbook.fillFormula(sheet, top, left, bottom, right, text);
@@ -184,7 +196,7 @@ export class Recalc {
     // the index still describes the cells as they are: so only the flags, which move with their cells, cross the edit.
     public edit(change: Change): EditResult {
         const { workbook } = this;
-        this.era += 1;
+        this.moves += 1;
         // The marking below flags every formula that resolves a reference. An edit that is refused leaves that to
         // the next marking.
         this.records.drop();
@@ -227,8 +239,9 @@ export class Recalc {
     public pass(cap: number): RecalcResult {
         const { workbook } = this;
         workbook.sweep();
+        this.passes += 1;
         // A carry may hold what is flagged here as it was: a flagging moves the era, as a write does.
-        if (!this.stamped || this.rowed.size > 0 || this.seeds.length > 0) this.era += 1;
+        if (!this.stamped || this.rowed.size > 0 || this.seeds.length > 0) this.moves += 1;
         if (!this.stamped) {
             // A clock formula is flagged here and is a seed, as a marking flags only what reads one.
             this.reach();
@@ -377,8 +390,7 @@ export class Recalc {
             this.drew[0] = 0;
             if (resolves) this.records.start(0);
             try {
-                // A flagged formula is read as it is, which no pass may go on from: no carry while one is flagged.
-                return this.evaluator.result(tree, sheet, row, c, anchored && this.idle());
+                return this.evaluator.result(tree, sheet, row, c, anchored);
             } finally {
                 this.current = -1;
             }
@@ -483,15 +495,10 @@ export class Recalc {
 
     // A cell is about to be written: it is a seed of the next pass or edit.
     private touch(sheet: Sheet, row: number, c: number): void {
-        this.era += 1;
+        this.moves += 1;
         const column = sheet.columns[c];
         if (column !== undefined && column.shape[row] > 0) this.index.forget(sheet);
         extend(this.seeds, sheet.place, c, row);
-    }
-
-    // No formula is flagged.
-    private idle(): boolean {
-        return this.workbook.sheets.every((sheet) => sheet.pending === 0);
     }
 
     // Makes the index describe the workbook and the records as they are. The record of a cell that holds no
@@ -551,7 +558,7 @@ export class Recalc {
             while (this.columns[found] !== column || this.rows[found] !== row) found = this.parents[this.lows[found]];
         }
         const from = this.lows[found];
-        this.era += 1;
+        this.moves += 1;
         let at = this.current;
         while (at >= from) {
             const low = this.lows[at];

@@ -1,8 +1,8 @@
 // What a call found in the rows of a range from its top down, so a call whose range reaches further, as each
 // formula of a running total does, computes, checks and walks only the rows below, and an ask of the same range
-// at the next cell reads none. A carry holds computed cells only: an ask takes none while a formula is flagged. So
-// it is true until a write, an edit, a flagging or a loop that closes, each of which moves the recalc's era, and a
-// carry of another era is started over: the passes of one settle, however small, go on from the same carries.
+// at the next cell reads none. A carry is true until a write, an edit, a flagging or a loop that closes, each of
+// which moves the recalc's era, and a carry of another era is started over: the passes of one settle, however
+// small, go on from the same carries. An ask has an era and slots of its own, which a pass moves too.
 
 import type { FormulaError } from '../values/errors';
 import type { Reference } from '../values/value';
@@ -41,7 +41,8 @@ export class Carry {
 }
 
 export class Carries {
-    private readonly slots = Array.from({ length: SLOTS }, () => new Carry());
+    // The carries of a pass, then those of an ask, whose era is below 0: neither takes a slot from the other.
+    private readonly slots = Array.from({ length: 2 * SLOTS }, () => new Carry());
     private marks = 0;
 
     // The carry of `area` walked by `family` past `skips` in `era`: one that knows rows down to its last at most,
@@ -53,7 +54,8 @@ export class Carries {
         const walks = kinds | (errors << 8);
         // Ranges side by side, ranges 16 columns apart and calls that skip other rows fall in slots of their own.
         const columns = left * 17 + (left >> 4) * 9 + (right - left) * 13;
-        const carry = this.slots[(sheet * 7 + top * 31 + columns + kinds * 3 + errors * 5 + skips * 11) & (SLOTS - 1)];
+        const slot = (sheet * 7 + top * 31 + columns + kinds * 3 + errors * 5 + skips * 11) & (SLOTS - 1);
+        const carry = this.slots[era < 0 ? slot + SLOTS : slot];
         const same = carry.top === top && carry.left === left && carry.right === right && carry.sheet === sheet;
         const walked = carry.walks === walks && carry.skips === skips && carry.settled <= area.bottom + 1;
         if (carry.era === era && same && walked) return carry;
