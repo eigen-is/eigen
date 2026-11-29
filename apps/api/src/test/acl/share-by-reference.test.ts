@@ -190,11 +190,18 @@ describe('A share entry names its person by reference', () => {
         expect(await aclOf(doc.id)).toEqual([{ id: guest.email, read: true, write: false }]);
     });
 
-    test('a remove or an edit of a value that is not on the item is refused', async () => {
+    test('a remove matches only the stored reference: an address or an absent id removes nothing', async () => {
         const doc = await createDoc();
         await assertJson(await putAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: false }] }));
-        const byAddress = await putAcl(doc.id, { remove: [ctx.bob.user.email] });
-        expect(byAddress.status).toBe(400);
+        await assertJson(await putAcl(doc.id, { remove: [ctx.bob.user.email, ctx.charlie.user.id] }));
+        expect(await aclOf(doc.id)).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
+    });
+
+    test('a remove of a value that is no reference at all is refused', async () => {
+        const doc = await createDoc();
+        await assertJson(await putAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: false }] }));
+        const res = await putAcl(doc.id, { remove: ['not a reference'] });
+        expect(res.status).toBe(400);
         expect(await aclOf(doc.id)).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
     });
 
@@ -314,7 +321,7 @@ describe('Old Anna, new Anna', () => {
 
         // Old Anna's entry is kept as it is when its rights change, though her id is no member's any more.
         await assertJson(await putAcl(doc.id, { add: [{ id: oldAnna.id, read: true, write: true }] }));
-        expect((await putAcl(doc.id, { remove: [oldAnna.email] })).status).toBe(400);
+        await assertJson(await putAcl(doc.id, { remove: [oldAnna.email] }));
         expect(await aclOf(doc.id)).toHaveLength(2);
 
         await assertJson(await putAcl(doc.id, { remove: [oldAnna.id] }));

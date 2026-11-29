@@ -22,7 +22,7 @@ import type {
 } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { ApiError } from '../core';
 import type { TransformPriority } from '../document/transform/runner';
 import { isContainerDatabase } from '../mount/container-dbs';
@@ -137,19 +137,18 @@ export function readerAccess(chain: readonly DrivePath[], caller: Caller, public
     };
 }
 
-// The merge runs on the server, so two people who share at once keep each other's entries. A removed id, and an added
-// one that is there already, must be the reference stored, which is kept as it is, a former member's included. Any
-// other added id is someone to let in: a reference that must name them now, or a typed address the border turns into
-// one. An added entry for an id that is there already replaces it, which is how a permission changes.
+// The merge runs on the server, so two people who share at once keep each other's entries. A removed id must be a
+// reference and matches only the entry that stores it exactly, so removing one that isn't there does nothing. An added
+// id that is there already is kept as it is, a former member's included. Any other added id is someone to let in: a
+// reference that must name them now, or a typed address the border turns into one. An added entry for an id that is
+// there already replaces it, which is how a permission changes.
 export async function mergeACLDelta(current: readonly DriveACL[] | null, delta: DriveACLDelta): Promise<DriveACL[]> {
     const stored = new Map<string, Reference>((current ?? []).map((entry) => [entry.id, entry.id]));
-    const removed = new Set(
-        (delta.remove ?? []).map((id) => {
-            const ref = stored.get(id);
-            if (!ref) throw new ApiError(400, `This item is not shared with ${id}`);
-            return ref;
-        }),
-    );
+    const removed = new Set<string>();
+    for (const id of delta.remove ?? []) {
+        if (!parseReference(id)) throw new ApiError(400, `${id} is not a person, team or address`);
+        removed.add(id);
+    }
     const added = await Promise.all(
         (delta.add ?? []).map(async ({ id, read, write }) => ({
             id: stored.get(id) ?? (await acceptReference(id, ['person', 'team', 'email'])),

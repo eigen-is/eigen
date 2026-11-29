@@ -1099,9 +1099,9 @@ describe('Drive', () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
                 remove: [ctx.bob.user.id],
             });
-            // C's read-only entry was never stored, as B's write covered it, so there is nothing to remove there.
-            const c = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderC}`);
-            expect(c.acl).toBeNull();
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderC}/acl`, {
+                remove: [ctx.bob.user.id],
+            });
 
             const readA = await driveGetPermission(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, folderA);
             const readC = await driveGetPermission(ctx.bob.user.sessionToken, ctx.alice.user.id, aliceMountId, folderC);
@@ -1793,14 +1793,9 @@ describe('Drive', () => {
         });
 
         test('empty ACL array revokes all access except owner', async () => {
-            // The test before removed the last entry.
-            const folder = await driveGet(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `path/${boundaryFolder}`,
-            );
-            expect(folder.acl).toBeNull();
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${boundaryFolder}/acl`, {
+                remove: [ctx.bob.user.id],
+            });
 
             const bobRead = await driveGetPermission(
                 ctx.bob.user.sessionToken,
