@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { CHART_MAX_SIDE, DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { Sheet } from '@workspace/lib/sheets';
 import {
@@ -9,10 +9,13 @@ import {
     SHEET_DEFAULT_ROW_HEIGHT,
 } from '@workspace/lib/sheets';
 import type { CellAttrs, ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
 import { toA1 } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
+import type { SheetsBook } from '../../lib/document/sheets';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
 import type { Axis } from '../../lib/export/sheets/cell-style';
 import { trackAt } from '../../lib/export/sheets/cell-style';
@@ -28,7 +31,6 @@ import {
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { MAX_PDF_PAGE_PX } from '../../lib/export/weasyprint';
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
-import { cpuClock } from '../cpu-time';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf } from '../fixtures/sheets-book';
 import { NO_MEDIA } from '../setup';
@@ -63,11 +65,8 @@ const side = { style: 1, color: '#000' };
 const FAR_CORNER = toA1(REFERENCE_ROW_COUNT - 1, REFERENCE_COLUMN_COUNT - 1);
 const farLook: [string, CellAttrs] = [FAR_CORNER, { bdb: side }];
 
-const timed = <T>(run: () => T): { out: T; ms: number } => {
-    const cpuMs = cpuClock();
-    const out = run();
-    return { out, ms: cpuMs() };
-};
+// A side of a cost ratio: the screen export of `read`.
+const rendered = (read: SheetsBook) => ({ run: () => renderSheetsHtml(read, NO_MEDIA, 'screen') });
 
 describe('Sheets HTML export — floating images', () => {
     const PIXEL =
@@ -498,11 +497,10 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(out.html).not.toContain('>bottom<');
     }, 30_000);
 
-    test('a border at XFD1048576 cuts the walk to the cap, one PDF page of columns, quickly', () => {
+    // The cells written are the walk: the count of them is its cost.
+    test('a border at XFD1048576 cuts the walk to the cap, one PDF page of columns', () => {
         const read = bookOf({ cells: { A1: 'top left' }, looks: [farLook] });
-        const cpuMs = cpuClock();
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(cpuMs()).toBeLessThan(10_000);
         expect(out.cut).toEqual([...read.book.sheets()]);
         expect(out.html).toContain('>top left<');
         expect(cols(out.html)).toBe(192);
@@ -518,17 +516,25 @@ describe('Sheets HTML export — the cell cap', () => {
             celldata: [{ r: 0, c: 0, v: { v: 'merged', m: 'merged' } }],
             config: { merge: { '0_0': { r: 0, c: 0, rs: REFERENCE_ROW_COUNT, cs: REFERENCE_COLUMN_COUNT } } },
         };
-        const doc = new Y.Doc();
-        doc.getMap('state').set('snapshot', encodeSheetsSnapshot([sheet], { computed: true }));
-        const cpuMs = cpuClock();
-        const exported = await renderEigensheetsExport(doc, 'html', 'Forged', async () => []);
-        expect(cpuMs()).toBeLessThan(10_000);
+        const docOf = (merged: Sheet) => {
+            const doc = new Y.Doc();
+            doc.getMap('state').set('snapshot', encodeSheetsSnapshot([merged], { computed: true }));
+            return doc;
+        };
+        const exported = await renderEigensheetsExport(docOf(sheet), 'html', 'Forged', async () => []);
         expect(exported.warnings).toEqual([{ code: 'sheets-cut', count: 1 }]);
         const html = new TextDecoder().decode(exported.data);
         expect(html).toContain('colspan="192"');
         expect(html).toContain('rowspan="1302"');
         expect(cols(html)).toBe(192);
         expect(tds(html)).toBe(1);
+        // About 1 against the merge the cut leaves; past 3 when a merge's stored rows are walked, not the window's.
+        const exportOf = (merged: Sheet) => ({
+            setup: () => docOf(merged),
+            run: (doc: Y.Doc) => renderEigensheetsExport(doc, 'html', 'Forged', async () => []),
+        });
+        const cut = { ...sheet, config: { merge: { '0_0': { r: 0, c: 0, rs: 1302, cs: 192 } } } };
+        expect(await costRatio(exportOf(sheet), exportOf(cut))).toBeLessThan(3);
     }, 30_000);
 
     test('a sheet of a million rows keeps its ten columns and the rows that fit', () => {
@@ -692,24 +698,25 @@ describe('Sheets HTML export — the cell cap', () => {
 describe('Sheets HTML export — the window over far keys', () => {
     const topLeft = (spec: SheetSpec = {}): SheetSpec => ({ cells: { A1: 'top left' }, ...spec });
 
-    test('a sheet whose every row is hidden still spends a cell for each column it keeps', () => {
-        const read = bookOf(
-            ...Array.from({ length: 20 }, (_, i) =>
-                topLeft({
-                    name: `s${i}`,
-                    rows: [[[0, 0], { hidden: 1 }]],
-                    looks: [[toA1(0, REFERENCE_COLUMN_COUNT - 1), { bdb: side }]],
-                }),
-            ),
-        );
+    test('a sheet whose every row is hidden still spends a cell for each column it keeps', async () => {
+        const sheetsTo = (column: number, rows: SheetSpec['rows']) =>
+            bookOf(
+                ...Array.from({ length: 20 }, (_, i) =>
+                    topLeft({ name: `s${i}`, rows, looks: [[toA1(0, column), { bdb: side }]] }),
+                ),
+            );
+        const read = sheetsTo(REFERENCE_COLUMN_COUNT - 1, [[[0, 0], { hidden: 1 }]]);
         const sheets = read.book.sheets();
-        const { out, ms } = timed(() => renderSheetsHtml(read, NO_MEDIA, 'screen'));
-        expect(ms).toBeLessThan(2_000);
+        const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         // Fifteen sheets keep all 16,384 columns, the sixteenth the 4,240 cells left, and the rest are left out. None
         // of them prints.
         expect(out.html).toBe('');
         expect(out.cut).toEqual([sheets[15]]);
         expect(out.leftOut).toEqual(sheets.slice(16));
+        // Against sheets that show the cells the cap holds: about 0.03, and 0.45 when a sheet walks every track of
+        // the grid for its budget.
+        const shown = sheetsTo(12_499, undefined);
+        expect(await costRatio(rendered(read), rendered(shown))).toBeLessThan(0.15);
     }, 30_000);
 
     test('a merge whose edge row or column is hidden still draws its four outer borders', () => {
@@ -808,19 +815,27 @@ describe('Sheets HTML export — the window over far keys', () => {
         );
     });
 
-    test('merges right of the window cost nothing per rendered cell', () => {
+    test('merges right of the window cost nothing per rendered cell', async () => {
         const merges = Array.from(
             { length: 10_000 },
             (_, i) => `${toA1(0, 1000 + i)}:${toA1(REFERENCE_ROW_COUNT - 1, 1000 + i)}`,
         );
         const read = bookOf(topLeft({ merges }));
-        const { out, ms } = timed(() => renderSheetsHtml(read, NO_MEDIA, 'screen'));
-        expect(ms).toBeLessThan(2_000);
+        const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(cols(out.html)).toBe(192);
         expect(trs(out.html)).toBe(1302);
         expect(out.html).not.toContain('colspan');
+        // The merges the window hands the render, each of which it reads the looks of.
+        const [sheet] = read.book.sheets();
+        const handed = await countCalls(
+            0,
+            (count) => count(spyOn(sheet, 'mergesIn'), (_args, found) => found.length),
+            () => renderSheetsHtml(read, NO_MEDIA, 'screen'),
+        );
+        expect(handed).toBe(0);
     }, 30_000);
 
+    // The one cell written is the expansion: a hidden row it walked would be a row of the table.
     test('a merge over many hidden rows expands only over the rows that show', () => {
         const read = bookOf(
             topLeft({
@@ -829,29 +844,31 @@ describe('Sheets HTML export — the window over far keys', () => {
                 looks: [['A1', { bdb: side }]],
             }),
         );
-        const { out, ms } = timed(() => renderSheetsHtml(read, NO_MEDIA, 'screen'));
-        expect(ms).toBeLessThan(2_000);
+        const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(trs(out.html)).toBe(1);
         expect(tds(out.html)).toBe(1);
         expect(out.html).toContain(`colspan="${REFERENCE_COLUMN_COUNT}"`);
         expect(out.html).toContain('>top left<');
     }, 30_000);
 
-    test('sheets the cap leaves out cost no walk over their rows', () => {
-        const read = bookOf(
-            ...Array.from({ length: 300 }, (_, i) =>
-                topLeft({
-                    name: `s${i}`,
-                    rows: [[[5, 5], { hidden: 1 }]],
-                    columns: [[[5, 5], { hidden: 1 }]],
-                    looks: [farLook],
-                }),
-            ),
-        );
-        const { out, ms } = timed(() => renderSheetsHtml(read, NO_MEDIA, 'screen'));
-        expect(ms).toBeLessThan(2_000);
+    test('sheets the cap leaves out cost no walk over their rows', async () => {
+        const sheetsOf = (count: number) =>
+            bookOf(
+                ...Array.from({ length: count }, (_, i) =>
+                    topLeft({
+                        name: `s${i}`,
+                        rows: [[[5, 5], { hidden: 1 }]],
+                        columns: [[[5, 5], { hidden: 1 }]],
+                        looks: [farLook],
+                    }),
+                ),
+            );
+        const read = sheetsOf(300);
+        const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.cut).toEqual([read.book.sheets()[0]]);
         expect(out.leftOut).toHaveLength(299);
+        // About 1 against the first sheet alone; past 3 when a sheet left out walks its rows.
+        expect(await costRatio(rendered(read), rendered(sheetsOf(1)))).toBeLessThan(3);
     }, 30_000);
 
     test("a merge's span counts the rows and columns that show, so it matches the colgroup", () => {

@@ -3,11 +3,13 @@
 // the records as they were. Cases that pin a rule of today's `rowcol.test.ts` (merges, frozen panes, filters, rules,
 // charts) are ported from it.
 
-import { describe, expect, test } from 'bun:test';
-import { MAX_STORED_LENGTH, parseStored } from '@workspace/formula/text';
+import { describe, expect, spyOn, test } from 'bun:test';
+import * as formulaText from '@workspace/formula/text';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { LinesOp, MoveOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { LineMap, mergeAfter } from '../../../engine/book/record-lines';
 import {
     applyRecordOps,
@@ -467,7 +469,7 @@ describe('the formula of a conditional format', () => {
         roundTrips({}, rowsAt(false, 4, 1), {}, onT);
     });
 
-    test('an edit on a sheet no rule names parses no rule: forty long formulas cost less than ten parses', () => {
+    test('an edit on a sheet no rule names parses no rule of the forty on another sheet', async () => {
         const long = `=1${'+1'.repeat(4000)}`;
         const rules = Object.fromEntries(
             Array.from({ length: 40 }, (_, i) => [`r${i}`, formulaRule([column([i, i])], long)]),
@@ -476,19 +478,16 @@ describe('the formula of a conditional format', () => {
             ['S', {}],
             ['T', { conditionalFormat: rules }],
         ]);
-        const least = (run: () => void) => {
-            let best = Number.POSITIVE_INFINITY;
-            for (let round = 0; round < 5; round += 1) {
-                const start = performance.now();
-                run();
-                best = Math.min(best, performance.now() - start);
-            }
-            return best;
-        };
-        const parse = least(() => parseStored(long));
-        expect(least(() => expect(editLines(store, rowsAt(true, 0, 2))).toEqual([]))).toBeLessThan(10 * parse);
         const move: MoveOp = { kind: 'move', sheet: 'S', from: [0, 0, 1, 1], toSheet: 'S', toRow: 4, toColumn: 4 };
-        expect(least(() => expect(moveBlock(store, move)).toEqual([]))).toBeLessThan(10 * parse);
+        const parses = await countCalls(
+            0,
+            (count) => count(spyOn(formulaText, 'parseStored')),
+            () => {
+                expect(editLines(store, rowsAt(true, 0, 2))).toEqual([]);
+                expect(moveBlock(store, move)).toEqual([]);
+            },
+        );
+        expect(parses).toBe(0);
     });
 
     test('a key the edit would take past the stored bound refuses the edit and writes nothing', () => {

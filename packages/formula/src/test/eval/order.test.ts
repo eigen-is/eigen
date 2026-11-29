@@ -3,6 +3,9 @@ import { fn, NUMBERS_A } from '../../functions/registry';
 import type { Literal, SheetSource } from '../../index';
 import { CALC, Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
+import { StringTable } from '../../store/strings';
+import * as precision from '../../values/precision';
+import * as textOrder from '../../values/text-order';
 import { evaluate, evaluateWith, stored } from '../recalc/support';
 
 // A rank, a k-th value and a count above or below a value are answered from the order of their column: built
@@ -37,6 +40,47 @@ function values(engine: Engine, count: number): unknown[] {
 // own short lists.
 function sortsOf(spy: { mock: { contexts: unknown[] } }, rows: number): number {
     return spy.mock.contexts.filter((list) => ArrayBuffer.isView(list) && list.byteLength >= rows * 4).length;
+}
+
+// The comparisons of two numbers or two texts that `run` makes: a count or a rank read from the order makes a few per
+// formula, a walk of the column one per cell. The one past `most` throws, so a walk fails fast.
+function comparisons(most: number, run: () => void): number {
+    let count = 0;
+    const counted =
+        <A extends unknown[]>(compare: (...args: A) => number) =>
+        (...args: A): number => {
+            count += 1;
+            if (count > most) throw new Error(`the comparisons passed ${most}`);
+            return compare(...args);
+        };
+    const [compare15, compareText] = [counted(precision.compare15), counted(textOrder.compareText)];
+    const numbers = spyOn(precision, 'compare15').mockImplementation(compare15);
+    const texts = spyOn(textOrder, 'compareText').mockImplementation(compareText);
+    try {
+        run();
+        return count;
+    } finally {
+        numbers.mockRestore();
+        texts.mockRestore();
+    }
+}
+
+// The upper-cased keys of text cells that `run` reads, which an index of a column reads once per cell and a walk once
+// per cell for every criterion. The one past `most` throws.
+function keysRead(most: number, run: () => void): number {
+    let count = 0;
+    const upper = StringTable.prototype.upper;
+    const spy = spyOn(StringTable.prototype, 'upper').mockImplementation(function (this: StringTable, id: number) {
+        count += 1;
+        if (count > most) throw new Error(`the keys read passed ${most}`);
+        return upper.call(this, id);
+    });
+    try {
+        run();
+        return count;
+    } finally {
+        spy.mockRestore();
+    }
 }
 
 afterEach(() => {
@@ -142,17 +186,16 @@ describe('the order of a column', () => {
     test('30,000 counts and ranks over 30,000 rows cost the rows, not their square', () => {
         const typed = '=COUNTIF($A$1:$A$30000,">"&$A1)+RANK($A1,$A$1:$A$30000)+COUNTIF($B:$B,"<="&$B1)';
         const engine = sheet(30000, typed, 30000);
-        const started = performance.now();
-        engine.recalc(ALL);
-        expect(performance.now() - started).toBeLessThan(2000);
+        // A few searches of an order per formula, where a walk of the column is 30,000 comparisons.
+        const compared = comparisons(30000 * 100, () => engine.recalc(ALL));
         expect(typeof engine.valueOf('s1', 29999, 7)).toBe('number');
+        expect(compared).toBeLessThan(30000 * 100);
     });
 
     test('a count of distinct values over 100,000 rows of fifty keys counts each key by a length', () => {
         const engine = sheet(100000, '=SUMPRODUCT(1/COUNTIF($B$1:$B$100000,$B$1:$B$100000))', 1);
-        const started = performance.now();
-        engine.recalc(ALL);
-        expect(performance.now() - started).toBeLessThan(400);
+        const read = keysRead(100000 * 4, () => engine.recalc(ALL));
         expect(engine.valueOf('s1', 0, 7)).toBeCloseTo(50, 9);
+        expect(read).toBeLessThan(100000 * 4);
     });
 });

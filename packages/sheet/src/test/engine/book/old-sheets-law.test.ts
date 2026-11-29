@@ -6,16 +6,14 @@ import { Workbook } from '../../../engine/book/workbook';
 import { replaySheetsOps, withMaterializedData } from '../../../engine/replay-ops';
 import { peerState } from './peer-states';
 
+// A random state has no honest twin to compare its cost with: the run's timeout bounds the states together, and the
+// ratios in `old-sheets.test.ts` bound the costly shapes a peer can store.
 const SEEDS = Number(process.env['PEER_LAW_SEEDS'] ?? 2000);
-// What one small state may take, its replay and its book. A hang never reaches the check, so the run's own timeout
-// is the other half of the bound.
-const STATE_MS = 1000;
 
 describe('engine/book/old-sheets law', () => {
     test(`what ${SEEDS} random peer states hold loads as a book or is refused, never a throw`, () => {
         for (let seed = 1; seed <= SEEDS; seed += 1) {
             const { sheets, batches } = peerState(seed);
-            const start = performance.now();
             const replayed = replaySheetsOps(sheets, batches, () => {}).map(withMaterializedData);
             try {
                 const book = cellsOf(new Workbook(bookContentOf(replayed)));
@@ -26,7 +24,6 @@ describe('engine/book/old-sheets law', () => {
                     error: 'refused',
                 });
             }
-            expect({ seed, slow: performance.now() - start > STATE_MS }).toEqual({ seed, slow: false });
         }
     });
 });

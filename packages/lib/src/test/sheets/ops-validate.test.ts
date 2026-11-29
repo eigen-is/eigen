@@ -17,6 +17,7 @@ import type { Batch, CellAttrKey, Op, Rect, SheetContent } from '../../sheets/op
 import { LOOK_KEYS } from '../../sheets/ops';
 import { isSheetContent, readBatch } from '../../sheets/ops-validate';
 import { MAX_RULE_RANGES } from '../../sheets/range-rules';
+import { costRatio } from '../cost-ratio';
 
 const CLOCK = { now: 46000.5, seed: -7 };
 const batchOf = (...ops: unknown[]) => ({ g: 0, ...CLOCK, ops });
@@ -1122,21 +1123,25 @@ describe('11. the batch budget', () => {
         expect(readBatch(repeated(1_200_000))).toBeNull();
     });
 
-    test('refuses a text past the budget unparsed, so a forged 60 MB entry costs nothing', () => {
+    test('refuses a text past the budget unparsed, so a forged 60 MB entry costs nothing', async () => {
         const forged = [
             `[${'{},'.repeat(20_000_000)}{}]`,
             `{"g":0,"now":1,"seed":0,"ops":[${'{},'.repeat(20_000_000)}{}]}`,
         ];
         const parse = spyOn(JSON, 'parse');
         try {
-            for (const text of forged) {
-                const started = performance.now();
-                expect(readBatch(text)).toBeNull();
-                expect(performance.now() - started).toBeLessThan(50);
-            }
+            for (const text of forged) expect(readBatch(text)).toBeNull();
             expect(parse).not.toHaveBeenCalled();
         } finally {
             parse.mockRestore();
+        }
+        // Nor is it read: a walk of its text costs about what reading an honest batch of a sixth of its size does.
+        const cells = Array.from({ length: 500_000 }, (_, row) => [row, 0, { v: 1 }]);
+        const honest = JSON.stringify(batchOf(input({ cells })));
+        expect(readBatch(honest)).not.toBeNull();
+        for (const text of forged) {
+            const ratio = await costRatio({ run: () => readBatch(text) }, { run: () => readBatch(honest) });
+            expect(ratio).toBeLessThan(0.01);
         }
     });
 
