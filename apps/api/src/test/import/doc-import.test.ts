@@ -357,7 +357,7 @@ describe('Eigendoc docx import/convert', () => {
         const { path } = await bobDrive.resolveFile(mountId, docPath.id);
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docPath.id}/acl`, {
-            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+            add: [{ id: ctx.bob.user.id, read: true, write: false }],
         });
 
         const before = await readDocJson(docPath.id);
@@ -419,7 +419,7 @@ describe('Eigendoc docx import/convert', () => {
         const saveSpy = spyOn(bobDrive, 'saveVersion').mockImplementation(async (id, containerId) => {
             const version = await realSave(id, containerId);
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docPath.id}/acl`, {
-                add: [{ id: ctx.bob.user.email, read: true, write: false }],
+                add: [{ id: ctx.bob.user.id, read: true, write: false }],
             });
             return version;
         });

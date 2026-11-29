@@ -92,7 +92,7 @@ describe('ACL share email', () => {
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
-        await setAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
+        await setAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: true }] });
         await new Promise((r) => setTimeout(r, 10));
 
         const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
