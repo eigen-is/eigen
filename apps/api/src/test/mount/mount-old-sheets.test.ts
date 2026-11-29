@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +11,7 @@ import { readRows, schemaVersionAt } from '../db-test-helpers';
 import { createS3MountConfig, holdUploadRetries, SETTLE_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
+import { ageMountToV9 } from '../update-pass-test-helpers';
 
 const DIR = join(TEST_DATA_DIR, 'mount-old-sheets');
 const OWNER_ID = 'old-sheets-owner';
@@ -43,16 +43,6 @@ async function openMount(baseDir: string, config: MountConfig, storage?: Mount['
 }
 
 const metadataPath = (baseDir: string, config: MountConfig) => join(baseDir, 'mounts', config.id, 'metadata.db');
-
-// metadata.db v10 and v11 change no table that v9 had, so a file without the list and stamped 9 is a v9 file.
-function ageToV9(filePath: string): void {
-    const db = new Database(filePath);
-    try {
-        db.exec('DROP TABLE old_sheets; UPDATE __schema_version SET version = 9;');
-    } finally {
-        db.close();
-    }
-}
 
 type Seeded = { gone: string[]; kept: string[]; goneKeys: string[]; keptKeys: string[] };
 
@@ -109,7 +99,7 @@ describe('the sheets from before 0.5.0', () => {
             const seeded = await seedDrive(first.mount);
             for (const key of seeded.goneKeys) expect(await first.mount.storage.exists(key)).toBe(true);
             await first.close();
-            ageToV9(metadataPath(baseDir, config()));
+            ageMountToV9(metadataPath(baseDir, config()));
             const logged = spyOn(console, 'log').mockImplementation(() => {});
 
             try {
@@ -149,7 +139,7 @@ describe('the sheets from before 0.5.0', () => {
         const first = await openMount(baseDir, config);
         const seeded = await seedDrive(first.mount);
         await first.close();
-        ageToV9(metadataPath(baseDir, config));
+        ageMountToV9(metadataPath(baseDir, config));
 
         const passive = new Mount(OWNER_ID, baseDir, config, async (dbConfig, relativePath) => {
             const db = new ManagedDatabase(dbConfig, join(baseDir, relativePath));
@@ -170,7 +160,7 @@ describe('the sheets from before 0.5.0', () => {
         const first = await openMount(baseDir, config, storage);
         const seeded = await seedDrive(first.mount);
         await first.close();
-        ageToV9(metadataPath(baseDir, config));
+        ageMountToV9(metadataPath(baseDir, config));
         const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
         const deletes = spyOn(storage, 'delete').mockImplementation(async () => {
             await answered;

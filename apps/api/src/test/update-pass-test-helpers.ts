@@ -62,6 +62,23 @@ export function writeOldMount(filePath: string, acls: Record<string, OldShare[]>
     });
 }
 
+// A metadata.db this build wrote, put back to how 0.4.x left it: v10 and v11 change no table v9 had, so a file
+// without the list of old sheets and stamped 9 is a v9 file. `shares` adds one file shared with those entries.
+export function ageMountToV9(filePath: string, shares?: OldShare[]): void {
+    const db = new Database(filePath, { readwrite: true, create: false });
+    try {
+        db.exec('DROP TABLE old_sheets; UPDATE __schema_version SET version = 9;');
+        if (!shares) return;
+        db.run(
+            `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, acl)
+             SELECT 'shared-file', 'Shared file', 'file', id, ownerId, 'text/plain', ? FROM paths WHERE parentId IS NULL`,
+            [JSON.stringify(shares)],
+        );
+    } finally {
+        db.close();
+    }
+}
+
 export function calendarDbPath(root: string, homesDir: string, folder: string): string {
     return join(root, homesDir, folder, PATHS.CALENDAR.DB);
 }

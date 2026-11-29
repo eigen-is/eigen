@@ -22,6 +22,7 @@ import {
 import { runOn, schemaVersionAt } from '../db-test-helpers';
 import { eventually, TEST_DATA_DIR } from '../setup';
 import {
+    ageMountToV9,
     mountDbPath,
     registryPath,
     registryRows,
@@ -190,15 +191,7 @@ describe('the update pass in a real start', () => {
 
             // The owner's drive as 0.4.x left it: no list of sheets, the old stamp, and a share by address.
             const metadata = mountDbPath(root, 'home', admin.id, mounts[0].id);
-            runOn(metadata, 'DROP TABLE old_sheets');
-            runOn(metadata, 'UPDATE __schema_version SET version = 9');
-            runOn(
-                metadata,
-                `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, acl)
-                 SELECT 'shared-file', 'Shared file', 'file', id, ownerId, 'text/plain',
-                        '[{"id":"${ADMIN_EMAIL}","read":true,"write":false}]'
-                 FROM paths WHERE parentId IS NULL`,
-            );
+            ageMountToV9(metadata, [share(ADMIN_EMAIL)]);
             runOn(registryPath(root), 'UPDATE __schema_version SET version = 1');
             mkdirSync(backups, { recursive: true });
             const archive = join(backups, buildServerArchiveName('scheduled', 'full', new Date(Date.UTC(2026, 0, 1))));
