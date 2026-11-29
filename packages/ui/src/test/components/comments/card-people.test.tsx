@@ -34,7 +34,7 @@ beforeEach(() => {
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
                 const url = String(input instanceof Request ? input.url : input);
-                const { ids } = JSON.parse(String(init?.body ?? '{"ids":[]}')) as { ids: string[] };
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
                 if (url.endsWith('/users/lookup'))
                     return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
                 if (url.endsWith('/p/users'))
