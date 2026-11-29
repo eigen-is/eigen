@@ -677,7 +677,16 @@ test('a staged file can be removed from its chip before the send (37)', async ()
 test('the box keeps the look of the field it replaced, and grows to five lines before it scrolls (16, 17)', async () => {
     const { box, cleanup } = await mountSending();
     const classes = box.view.dom.className;
-    for (const look of ['rounded-lg', 'border', 'text-sm', 'min-h-[40px]', 'max-h-[120px]', 'overflow-y-auto']) {
+    const looks = [
+        'rounded-lg',
+        'border',
+        'text-sm',
+        '[&_p]:leading-[1.125]!',
+        'min-h-[40px]',
+        'max-h-[120px]',
+        'overflow-y-auto',
+    ];
+    for (const look of looks) {
         expect(classes).toContain(look);
     }
     await cleanup();
