@@ -1,6 +1,7 @@
 // A frame that ran out of time for its formula rules says so, and the grid draws the frame whole again on the next
-// one, until a frame is on time. Nothing is queued: each frame finds what is left itself. A grid whose surface is
-// hidden draws nothing and so asks nothing, and goes on when it shows again.
+// one, until a frame is on time. Nothing is queued: each frame finds what is left itself. The rules ask until the
+// frame's work time from the frame's start is used, whatever ran before them. A grid whose surface is hidden draws
+// nothing and so asks nothing, and goes on when it shows again.
 
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -12,6 +13,7 @@ const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const frameModule = await import('../../../state/render/frame');
+const { FRAME_WORK_MS } = await import('../../../state/modules/condition-format');
 
 Object.defineProperty(document, 'fonts', {
     configurable: true,
@@ -28,9 +30,11 @@ for (const key of ['clientWidth', 'clientHeight']) {
     Object.defineProperty(elementPrototype, key, { configurable: true, get: () => size });
 }
 
-// The frames still to be late: each whole draw takes one.
+// The frames still to be late: each whole draw takes one. `untils` lists when each draw's rules were to stop.
 let lateFrames = 0;
+const untils: number[] = [];
 const draws = spyOn(frameModule, 'drawFrame').mockImplementation((_canvas, _ctx, _scroll, _freeze, rules) => {
+    untils.push(rules.until);
     rules.late = lateFrames > 0;
     lateFrames = Math.max(0, lateFrames - 1);
 });
@@ -45,15 +49,16 @@ afterAll(() => {
     scrolls.mockRestore();
 });
 
-// The frames the grid asked for, which the test runs one at a time as a browser does.
-let frames = new Map<number, () => void>();
+// The frames the grid asked for, which the test runs one at a time as a browser does, each at its start time.
+let frames = new Map<number, (time: number) => void>();
+let frameTime = 0;
 let lastFrame = 0;
 const realFrames = {
     requestAnimationFrame: globalThis.requestAnimationFrame,
     cancelAnimationFrame: globalThis.cancelAnimationFrame,
 };
 Object.assign(globalThis, {
-    requestAnimationFrame: (frame: () => void) => {
+    requestAnimationFrame: (frame: (time: number) => void) => {
         lastFrame += 1;
         frames.set(lastFrame, frame);
         return lastFrame;
@@ -68,7 +73,7 @@ async function runFrame() {
     await act(async () => {
         const due = [...frames.values()];
         frames = new Map();
-        for (const frame of due) frame();
+        for (const frame of due) frame(frameTime);
     });
 }
 
@@ -116,6 +121,15 @@ test('a late frame is drawn whole again on each next frame, until one is on time
     expect(await settle()).toBe(4);
     expect(draws).toHaveBeenCalledTimes(4);
     expect(scrolls).not.toHaveBeenCalled();
+});
+
+test("a frame's rules ask until its work time from the frame's start, not from the draw's", async () => {
+    await mountGrid();
+    untils.length = 0;
+    frameTime = 5_000;
+    await resized();
+    await runFrame();
+    expect(untils).toEqual([5_000 + FRAME_WORK_MS]);
 });
 
 test('a frame on time asks for no other', async () => {

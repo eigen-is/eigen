@@ -2,7 +2,7 @@
 // book of that document holds, computed a capped pass a frame, with the view laid out on its first shown sheet. A
 // document the book refuses, or a text that is no book, gives the blank book with the reason, and never a throw.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
@@ -13,9 +13,9 @@ import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
 import type { Context } from '../../../state/context';
 import { sheetChartSvg } from '../../../state/modules/chart';
-import { conditionalStyles } from '../../../state/modules/condition-format';
+import { conditionalStyles, FRAME_WORK_MS } from '../../../state/modules/condition-format';
 import { Session } from '../../../state/session';
-import { changeSheet } from '../../../state/view';
+import * as view from '../../../state/view';
 import { workbookOf } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { randomOf } from '../../engine/book/book-fixtures';
@@ -168,25 +168,86 @@ describe('Session.load', () => {
         expect(told).toBe(1);
     });
 
-    test('a load with more formulas than one pass computes settles a pass a frame', () => {
+    test('a frame passes until its work time is used, and the next frame goes on where it stopped', () => {
         const formulas: Batch = {
             g: 0,
             now: 45_001,
             seed: 1,
-            ops: [{ kind: 'input', sheet: 'S', runs: [[[0, 1, 150_000, 1], { f: '=RC[-1]+1' }]] }],
+            ops: [{ kind: 'input', sheet: 'S', runs: [[[0, 1, 999, 1], { f: '=RC[-1]+1' }]] }],
         };
-        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1, A150001: 7 } }).content());
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
         const session = Session.load(blankView(), text, [formulas]);
         let versions = 0;
         session.subscribe(() => {
             versions += 1;
         });
+        const computed = () => {
+            const sheet = session.context().book.sheet('S');
+            return Array.from({ length: 1000 }, (_, row) => sheet?.value(row, 1)).filter((v) => v !== null).length;
+        };
+        // Every read of the clock takes 1 ms, so a frame of 8 ms runs 8 passes of 16 formulas; one that takes the
+        // whole time still runs one.
+        const counts: number[] = [];
+        const settles = spyOn(view, 'settleView');
+        const named: view.Changed[] = [];
+        settles.mockImplementation((_ctx, changed) => {
+            named.push(changed);
+        });
         const stop = session.run();
-        expect(frames.run()).toBe(2);
-        stop();
-        expect(versions).toBe(2);
+        try {
+            for (const cost of [1, 1, FRAME_WORK_MS, 1, 1, 1, 1, 1, 1]) {
+                frames.setReadCost(cost);
+                expect(frames.frame()).toBe(1);
+                counts.push(computed());
+            }
+            frames.setReadCost(0);
+            expect(frames.frame()).toBe(0);
+        } finally {
+            stop();
+            settles.mockRestore();
+        }
+        expect(counts).toEqual([128, 256, 272, 400, 528, 656, 784, 912, 1000]);
+        // The runs of a frame's passes down one column reach the readers as one.
+        expect(named.slice(0, 2)).toEqual([[['S', [0, 1, 127, 1]]], [['S', [128, 1, 255, 1]]]]);
+        expect(versions).toBe(9);
         const sheet = session.context().book.sheet('S');
-        expect([sheet?.value(0, 1), sheet?.value(99_999, 1), sheet?.value(150_000, 1)]).toEqual([2, 1, 8]);
+        expect([sheet?.value(0, 1), sheet?.value(999, 1)]).toEqual([2, 1]);
+    });
+
+    test("a run in the next column, right below the last one's rows, is a run of its own", () => {
+        const formulas: Batch = {
+            g: 0,
+            now: 45_001,
+            seed: 1,
+            ops: [
+                {
+                    kind: 'input',
+                    sheet: 'S',
+                    runs: [
+                        [[0, 1, 9, 1], { f: '=ROW()' }],
+                        [[10, 2, 19, 2], { f: '=ROW()' }],
+                    ],
+                },
+            ],
+        };
+        const session = Session.load(blankView(), encodeBook(workbookOf({ id: 'S' }).content()), [formulas]);
+        const named: view.Changed[] = [];
+        const settles = spyOn(view, 'settleView').mockImplementation((_ctx, changed) => {
+            named.push(changed);
+        });
+        const stop = session.run();
+        try {
+            frames.run();
+        } finally {
+            stop();
+            settles.mockRestore();
+        }
+        expect(named).toEqual([
+            [
+                ['S', [0, 1, 9, 1]],
+                ['S', [10, 2, 19, 2]],
+            ],
+        ]);
     });
 
     test('opens on the first sheet that is shown', () => {
@@ -250,7 +311,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
 
     test('a top-N rule on the second sheet counts again once the pass changed the cells it reads', () => {
         const session = Session.load(blankView(), text, [formulas]);
-        session.step((ctx) => changeSheet(ctx, 'T'));
+        session.step((ctx) => view.changeSheet(ctx, 'T'));
         const styled = () => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]]));
         // The formulas are pending, so the first paint counts nothing.
         expect(styled()).toEqual([]);

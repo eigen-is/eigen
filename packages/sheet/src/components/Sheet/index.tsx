@@ -9,6 +9,7 @@ import { WorkbookContext } from '../../context';
 import type { Context } from '../../state';
 import { freezeOf, updateContextWithCanvas, watchFontFaces } from '../../state';
 import type { RuleFrame } from '../../state/modules/condition-format';
+import { FRAME_WORK_MS } from '../../state/modules/condition-format';
 import type { ScrollPos } from '../../state/render/frame';
 import { drawFrame, scrollFrame } from '../../state/render/frame';
 import { SheetOverlay } from '../SheetOverlay';
@@ -75,7 +76,7 @@ export const Sheet: React.FC = () => {
     }, [refs.canvas, setContext]);
 
     const scheduleRedraw = useCallback(() => {
-        const draw = () => {
+        const draw = (time: number) => {
             if (!visibleRef.current) return;
             const ctx = contextRef.current;
             const canvas = refs.canvas.current;
@@ -86,7 +87,8 @@ export const Sheet: React.FC = () => {
                 scrollTop: refs.globalCache.scrollTop,
             };
             const drawn = drawnRef.current;
-            const rules: RuleFrame = { until: 0, late: false };
+            // The frame's work time starts with the frame, so the rules ask in what the session's passes left.
+            const rules: RuleFrame = { until: time + FRAME_WORK_MS, late: false };
             if (drawn?.ctx !== ctx || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll, rules)) {
                 drawFrame(canvas, ctx, scroll, freeze, rules);
             }

@@ -188,16 +188,17 @@ const ANSWERS_CAP_BYTES = 64 * 1024 * 1024;
 const BLOCK_OVERHEAD_BYTES = 210;
 let answerBytes = 0;
 
-// The time the formula rules get in one frame, which every paint of the frame shares.
-const ASK_BUDGET_MS = 8;
+// The time of one frame's work from its start: the session's passes take it first, and the formula rules of every
+// paint of the frame take what is left.
+export const FRAME_WORK_MS = 8;
 // The time they get from a copy or a filter by color, which reads every cell at once and passes a frame that ends then.
 export const READ_BUDGET_MS = 1000;
 // The clock is read before every 8th ask of a rule, so a cheap rule pays little for it and a frame runs at most 8 asks
 // past its time.
 const CLOCK_STRIDE = 8;
 
-// One frame's asking of formula rules: `until` is when its time is up, 0 before its first ask, and `late` says a
-// painted cell is still to ask, so the view paints again next frame.
+// One frame's asking of formula rules: `until` is when its time is up, and `late` says a painted cell is still to
+// ask, so the view paints again next frame.
 export type RuleFrame = { until: number; late: boolean };
 
 // One block of a rule's answers, from its top-left cell, with the cells of it a paint reads.
@@ -298,8 +299,6 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
                         if (bytes[i] >= below) continue;
                         if (frame && asked % CLOCK_STRIDE === 0) {
                             const now = performance.now();
-                            // The frame's first ask starts its time, so every frame asks at least one cell.
-                            frame.until ||= now + ASK_BUDGET_MS;
                             if (now > frame.until) {
                                 frame.late = true;
                                 break asking;
