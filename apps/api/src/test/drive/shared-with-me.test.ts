@@ -49,7 +49,7 @@ describe('Shared with me reads each row from its owner', () => {
     }
 
     async function shareWithBob(pathId: string, write = false): Promise<void> {
-        const add = [{ id: ctx.bob.user.email, read: true, write }];
+        const add = [{ id: ctx.bob.user.id, read: true, write }];
         await alice.drive.updateACLDelta(MOUNT, pathId, { add }, undefined, undefined, alice.user);
         await drainHomeDeliveries();
     }
@@ -313,7 +313,7 @@ describe('Shared with me never lists what the user owns', () => {
         await addMember(ctx, teamId, ctx.charlie.user.id);
         await drainHomeDeliveries();
 
-        const write = [{ id: ctx.charlie.user.email, read: true, write: true }];
+        const write = [{ id: ctx.charlie.user.id, read: true, write: true }];
         await team.drive.updateACLDelta(mountId, file.id, { add: write }, undefined, undefined, alice.user);
         await drainHomeDeliveries();
         expect(row()).toBeUndefined();

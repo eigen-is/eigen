@@ -488,7 +488,6 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
         const book = new Workbook(bookOf(sheetOf('S', { cells })));
         const before = bytes(book);
         const { work, inverse } = readWork(book, op);
-        console.log('WORK', work);
         applyOps(book, inverse);
         expect(bytes(book)).toBe(before);
         return work;

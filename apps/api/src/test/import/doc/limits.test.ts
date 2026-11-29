@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { TableMap } from '@tiptap/pm/tables';
 import { MIN_TABLE_COLUMN_PX } from '@workspace/lib/docs/eigendoc';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
@@ -165,13 +166,6 @@ function measuredImport(
     });
     expect(child.stderr.toString()).toBe('');
     return JSON.parse(child.stdout.toString());
-}
-
-// Machine speed cancels out of CPU at n over CPU at n / 8: linear stays under 8, the quadratics below reach 14 to 39.
-async function cpuGrowth(docx: (n: number) => Promise<ArrayBuffer>, n: number, through?: 'reader' | 'transform') {
-    const small = measuredImport(await docx(n / 8), through);
-    const large = measuredImport(await docx(n), through);
-    return { large, growth: large.cpuMs / small.cpuMs };
 }
 
 async function rejection(read: () => unknown): Promise<ApiError> {
@@ -424,18 +418,19 @@ describe('bands', () => {
                     ),
                 },
             });
-        const one = measuredImport(await docx(['<w:headerReference w:type="default" r:id="h1"/>']));
-        const four = measuredImport(
-            await docx([
-                '<w:headerReference w:type="default" r:id="h1"/>',
-                '<w:headerReference w:type="first" r:id="h2"/>',
-                '<w:footerReference w:type="default" r:id="f1"/>',
-                '<w:footerReference w:type="first" r:id="f2"/>',
-            ]),
-        );
+        const oneDocx = await docx(['<w:headerReference w:type="default" r:id="h1"/>']);
+        const fourDocx = await docx([
+            '<w:headerReference w:type="default" r:id="h1"/>',
+            '<w:headerReference w:type="first" r:id="h2"/>',
+            '<w:footerReference w:type="default" r:id="f1"/>',
+            '<w:footerReference w:type="first" r:id="f2"/>',
+        ]);
+        const one = measuredImport(oneDocx);
+        const four = measuredImport(fourDocx);
         expect(one.status).toBe(413);
         expect(four.status).toBe(413);
-        expect(four.cpuMs).toBeLessThan(2 * one.cpuMs);
+        // The body's blocks and the part's: four references build what one does.
+        expect(await storiesBuilt(fourDocx)).toBe(await storiesBuilt(oneDocx));
         expect(four.rssGrowth).toBeLessThan(2 * one.rssGrowth);
     });
 });
@@ -564,14 +559,25 @@ describe('output budget', () => {
 
 // The reader stores a table as the editor opens it; fixTables' transaction kept a copy of the table per repair.
 describe('tables the editor would repair', () => {
+    // The repairs fixTables would make on open, one per problem the editor's TableMap finds in a table the reader wrote.
+    const repairsOnOpen = (docx: ArrayBuffer) => {
+        let problems = 0;
+        docSchema()
+            .nodeFromJSON(docxToPmJson(Buffer.from(docx)).json)
+            .descendants((node) => {
+                if (node.type.spec['tableRole'] === 'table') problems += TableMap.get(node).problems?.length ?? 0;
+            });
+        return problems;
+    };
+
     test('a row of 63 cells over 1,000 rows of one imports through the Yjs update', async () => {
         const grid = `<w:tblGrid>${'<w:gridCol w:w="100"/>'.repeat(63)}</w:tblGrid>`;
         const docx = await buildDocxWithBody(
             `<w:tbl>${grid}<w:tr>${'<w:tc/>'.repeat(63)}</w:tr>${'<w:tr><w:tc/></w:tr>'.repeat(1000)}</w:tbl>`,
         );
+        expect(repairsOnOpen(docx)).toBe(0);
         const result = measuredImport(docx, 'transform');
         expect(result.status).toBeUndefined();
-        expect(result.cpuMs).toBeLessThan(3000);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
     }, 60_000);
 
@@ -580,9 +586,9 @@ describe('tables the editor would repair', () => {
         const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="0"/></w:tblGrid>';
         const wide = '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr></w:tc></w:tr>';
         const docx = await buildDocxWithBody(`<w:tbl>${grid}<w:tr><w:tc/><w:tc/></w:tr>${wide.repeat(20_000)}</w:tbl>`);
+        expect(repairsOnOpen(docx)).toBe(0);
         const result = measuredImport(docx, 'transform');
         expect(result.status).toBeUndefined();
-        expect(result.cpuMs).toBeLessThan(3000);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
     }, 60_000);
 
@@ -599,9 +605,9 @@ describe('tables the editor would repair', () => {
             const first = `<w:tr>${tc('')}${tc(`<w:gridSpan w:val="${columns}"/><w:vMerge w:val="restart"/>`)}</w:tr>`;
             const next = `<w:tr>${tc(`<w:gridSpan w:val="${columns}"/>`)}${tc('<w:vMerge/>')}</w:tr>`;
             const docx = await buildDocxWithBody(`<w:tbl>${grid}${first}${next.repeat(rows - 1)}</w:tbl>`);
+            expect(repairsOnOpen(docx)).toBe(0);
             const result = measuredImport(docx, 'transform');
             expect(result.status).toBeUndefined();
-            expect(result.cpuMs).toBeLessThan(2000);
             expect(result.rssGrowth).toBeLessThan(128 * MB);
         },
         60_000,
@@ -621,20 +627,18 @@ describe("the editor's TableMap", () => {
         expect(result.rssGrowth).toBeLessThan(256 * MB);
     }, 60_000);
 
-    // findWidth rescans the rows above each row after a rowspan: 49,000 rows of one cell took 27 s to open.
-    test('20,000 rows under a merge open in parts, in linear time through the Yjs update', async () => {
+    // findWidth rescans the rows above each row after a rowspan: 49,000 rows of one cell took 27 s to open. A part of
+    // MAX_MERGED_ROWS rows bounds the rescans, so the editor opens each part in what one costs.
+    test('20,000 rows under a merge open in parts of MAX_MERGED_ROWS rows', async () => {
         const tc = (tcPr = '') => `<w:tc>${tcPr && `<w:tcPr>${tcPr}</w:tcPr>`}<w:p/></w:tc>`;
         const grid = '<w:tblGrid><w:gridCol w:w="500"/><w:gridCol w:w="500"/></w:tblGrid>';
         const merged = `<w:tr>${tc('<w:vMerge w:val="restart"/>')}${tc()}</w:tr><w:tr>${tc('<w:vMerge/>')}${tc()}</w:tr>`;
-        const { large, growth } = await cpuGrowth(
-            (rows) =>
-                buildDocxWithBody(`<w:tbl>${grid}${merged}${`<w:tr>${tc().repeat(2)}</w:tr>`.repeat(rows)}</w:tbl>`),
-            20_000,
-            'transform',
+        const json = await imported(
+            `<w:tbl>${grid}${merged}${`<w:tr>${tc().repeat(2)}</w:tr>`.repeat(20_000)}</w:tbl>`,
         );
-        expect(large.status).toBeUndefined();
-        expect(growth).toBeLessThan(8);
-    }, 60_000);
+        const parts = nodesOfType(json, 'table').map((node) => nodesOfType(node, 'tableRow').length);
+        expect(parts).toEqual([...Array(10).fill(MAX_MERGED_ROWS), 2]);
+    }, 30_000);
 
     // 135,001 nodes, within the budget, over 2.8 million slots.
     test('45,000 rows of a cell over 63 columns weigh their area too, past the budget: 413', async () => {
@@ -771,28 +775,33 @@ describe('structure', () => {
     });
 
     // A number at its own text nests each item under the last; every empty paragraph after them looked through them all.
-    test('30,000 items each nesting under the last, then 80,000 empty paragraphs, import in linear time', async () => {
-        const styles =
-            '<w:style w:type="paragraph" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="0"/></w:pPr></w:style>';
-        const body = (items: number) =>
-            `${paragraph('', '<w:pStyle w:val="L"/>').repeat(items)}${'<w:p/>'.repeat((items * 8) / 3)}`;
-        const { large, growth } = await cpuGrowth(
-            (items) => buildDocxWithBody(body(items), { styles }),
-            30_000,
-            'transform',
-        );
-        expect(large.status).toBeUndefined();
-        expect(growth).toBeLessThan(8);
+    // Against the same items with a hanging number, which nest under none, the read costs about as much with the open
+    // items capped and 16 to 22 times as much without the cap.
+    test('37,000 items each nesting under the last, then 75,000 empty paragraphs, cost what a flat list does', async () => {
+        const styles = (hanging: number) =>
+            `<w:style w:type="paragraph" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="${hanging}"/></w:pPr></w:style>`;
+        const body = `${paragraph('', '<w:pStyle w:val="L"/>').repeat(37_000)}${'<w:p/>'.repeat(75_000)}`;
+        const [nesting, flat] = await Promise.all([
+            buildDocxWithBody(body, { styles: styles(0) }),
+            buildDocxWithBody(body, { styles: styles(360) }),
+        ]);
+        expect(nodesOfType(docxToPmJson(Buffer.from(nesting)).json, 'listItem')).toHaveLength(37_000);
+        const ratio = await costRatio(reading(nesting), reading(flat));
+        expect(ratio).toBeLessThan(4);
     }, 60_000);
 
-    test('40,000 paragraphs whose marks are deleted join in linear time', async () => {
+    // Each join copied the text joined so far into the next paragraph. Against as many paragraphs kept, the read costs
+    // about as much with the run joined at once and 16 to 20 times as much with a copy per join.
+    test('60,000 paragraphs whose marks are deleted join for what as many kept paragraphs cost', async () => {
         const deleted = paragraph(run('x'), '<w:rPr><w:del w:id="1" w:author="A"/></w:rPr>');
-        const { large, growth } = await cpuGrowth(
-            (count) => buildDocxWithBody(`${deleted.repeat(count)}${paragraph(run('End'))}`),
-            40_000,
-        );
-        expect([large.blocks, large.texts]).toEqual([1, 1]);
-        expect(growth).toBeLessThan(8);
+        const [joined, kept] = await Promise.all([
+            buildDocxWithBody(`${deleted.repeat(60_000)}${paragraph(run('End'))}`),
+            buildDocxWithBody(`${paragraph(run('x')).repeat(60_000)}${paragraph(run('End'))}`),
+        ]);
+        const { json } = docxToPmJson(Buffer.from(joined));
+        expect([json.content?.length, texts(json).length]).toEqual([1, 1]);
+        const ratio = await costRatio(reading(joined), reading(kept));
+        expect(ratio).toBeLessThan(4);
     }, 60_000);
 
     test('tables nest at most eight deep, a deeper one reading as its cells', async () => {

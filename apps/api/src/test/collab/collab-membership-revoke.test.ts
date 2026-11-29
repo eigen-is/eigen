@@ -488,7 +488,7 @@ describe('a share that goes', () => {
         const demotedSocket = await openSocket(demoted, owner.id, changed.mountId, changed.docId);
 
         await drive.updateACLDelta(changed.mountId, changed.docId, {
-            add: [{ id: demoted.email, read: true, write: false }],
+            add: [{ id: demoted.id, read: true, write: false }],
             remove: [revoked.id],
         });
         await tick();
