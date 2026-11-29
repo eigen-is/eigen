@@ -204,8 +204,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                     // The index cannot be created over a duplicate, so every one but the oldest is renamed first, rows
                     // trashed with a folder included (restoreDescendants checks no conflict). Only `name` changes.
 
-                    // This folds case as SQLite's LOWER() does, ASCII letters only, like the index and assertUniqueName,
-                    // so the dedup renames exactly the rows CREATE UNIQUE INDEX would reject.
+                    // This folds case as SQLite's LOWER() does, ASCII letters only, like the index and
+                    // assertUniqueName, so the dedup renames exactly the rows CREATE UNIQUE INDEX would reject.
                     const lower = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
                     // The suffix goes before the extension. A leading dot makes a dotfile, not an extension, as in
                     // buildStorageKey.
