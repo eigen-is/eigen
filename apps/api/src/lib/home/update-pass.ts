@@ -53,7 +53,14 @@ type PersonDatabase = {
 
 export async function runUpdatePass(): Promise<void> {
     const registryPath = getServerDataPath(SERVER_DATABASES.shares);
-    const mark = fs.existsSync(registryPath) ? schemaVersionOf(registryPath) : 0;
+    let mark = 0;
+    try {
+        if (fs.existsSync(registryPath)) mark = schemaVersionOf(registryPath);
+    } catch (error) {
+        throw new Error(
+            `${registryPath} cannot be read: ${describeError(error)}. Remove it, with its -wal and -shm files, and start Eigen again: Eigen builds it again from the shares in every home.`,
+        );
+    }
     if (mark >= MARK_VERSION) return;
 
     // The server's own check only warns outside production, and a conversion with the wrong domain cannot be undone.

@@ -201,6 +201,31 @@ describe('the update pass and its mark', () => {
         expect(schemaVersionAt(registryPath(root))).toBe(2);
     });
 
+    test('an eigen.db that is no database refuses the start by name and with the way out, and removing it lets the pass run', async () => {
+        const root = dataRoot('damaged-registry');
+        const mount = mountDbPath(root, 'home', ANNA.id);
+        writeAccounts(root, ACCOUNTS);
+        writeOldMount(mount, { 'to-member': [share(BEN.email)] });
+        writeFileSync(registryPath(root), 'these bytes are no database');
+        const logged = quiet('log');
+
+        try {
+            const refusal = await rejectionOf(pass(root));
+
+            expect(refusal.message).toContain(registryPath(root));
+            expect(refusal.message).toContain('Remove it');
+            expect(schemaVersionAt(mount)).toBe(9);
+
+            rmSync(registryPath(root));
+            await pass(root);
+
+            expect(sharesIn(mount)).toEqual({ 'to-member': [BEN.id] });
+            expect(schemaVersionAt(registryPath(root))).toBe(2);
+        } finally {
+            logged.mockRestore();
+        }
+    });
+
     // The mark was lost after the update, such as by a removed file. The accounts are a later day's, so nothing is
     // converted with them.
     test('with no eigen.db and a converted home, a folder from before 0.5.0 is not converted and the start goes on', async () => {
