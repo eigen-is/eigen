@@ -47,7 +47,7 @@ export function useChatEditing(chat: ChatRoomState): ChatEditing {
             if (e.key === 'ArrowUp' && !content.trim()) {
                 const lastOwn = [...chat.messages]
                     .reverse()
-                    .find((m) => m.authorEmail === chat.currentUserEmail && !m.deletedAt && m.type === 'message');
+                    .find((m) => m.author === chat.viewer && !m.deletedAt && m.type === 'message');
                 if (lastOwn) {
                     e.preventDefault();
                     setEditingMessageId(lastOwn.id);
@@ -56,7 +56,7 @@ export function useChatEditing(chat: ChatRoomState): ChatEditing {
             }
             return undefined;
         },
-        [chat.messages, chat.currentUserEmail],
+        [chat.messages, chat.viewer],
     );
 
     return {

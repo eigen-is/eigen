@@ -1,12 +1,14 @@
 // The server's half of references: which accounts stand behind a stored reference now, who it is shown as, whether a
 // reference a request adds names someone who may be added, and the border where a typed address or a mail recipient
 // becomes one. Routes that store a person, such as a share, call acceptReference; code that mails or notifies from a
-// stored reference calls resolveReference; the signed-in lookup calls lookUpReferences. A member is only ever their
-// id, so an address on a member domain is never stored.
+// stored reference calls resolveReference; the signed-in lookup calls lookUpReferences, and a sentence the server
+// writes, such as a chat emote, names its people by referenceLabel. A member is only ever their id, so an address on a
+// member domain is never stored.
 
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
+import { personLabel } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
@@ -39,6 +41,11 @@ export async function resolveReference(ref: Reference): Promise<User[]> {
 export async function lookUpReferences(values: readonly string[]): Promise<Record<string, Person>> {
     const entries = await Promise.all(values.map(async (value) => [value, await lookUpReference(value)] as const));
     return Object.fromEntries(entries);
+}
+
+// A stored reference in words, as the browser shows it. A value that is no reference stays as it is.
+export async function referenceLabel(value: string): Promise<string> {
+    return parseReference(value) ? personLabel(await lookUpReference(value)) : value;
 }
 
 // A reference a request adds: a person must be a member who exists now and a team must exist. A guest's account id

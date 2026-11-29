@@ -41,9 +41,10 @@ export function ChatPlayerSuggest({
             .map((m) => ({
                 // A room member is no team member, so it opens as a personal contact, not on a team's page.
                 kind: 'personal',
-                id: m.email,
+                id: m.ref,
                 displayName: m.displayName,
                 email: m.email,
+                ref: m.ref,
             }));
 
         const seen = new Set<string>();

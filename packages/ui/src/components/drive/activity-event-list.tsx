@@ -4,7 +4,7 @@
 
 import { getDriveAppUrl, getDriveItemUrl } from '@workspace/lib/api';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
-import { usePersonNames, usePublicUsers } from '@workspace/lib/public';
+import { usePeople, usePublicUsers } from '@workspace/lib/public';
 import type { DriveItemRef, DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { describeFileEvent, peopleNamedIn } from '@workspace/lib/types/file-history';
@@ -31,7 +31,7 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
     // The people and teams the rows name get their names looked up, such as the person a comment was assigned to and
     // a team in a sharing change. A comment's preview still names people by address.
     const people = useMemo(() => [...new Set(events.flatMap((e) => peopleNamedIn(e.details)))], [events]);
-    const names = usePersonNames(people);
+    const named = usePeople(people);
     const previewEmails = useMemo(() => {
         const set = new Set<string>();
         for (const e of events) {
@@ -43,11 +43,11 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
     const publicUsers = usePublicUsers(previewEmails);
     const previewOpts = useMemo(
         () => ({
-            resolveName: (value: string) => names[value] ?? publicUsers[value]?.name,
+            resolveName: (value: string) => named[value]?.displayName ?? publicUsers[value]?.name,
             viewer,
             viewerEmail: user?.email,
         }),
-        [names, publicUsers, viewer, user?.email],
+        [named, publicUsers, viewer, user?.email],
     );
 
     const isFolder = path.type === 'folder';

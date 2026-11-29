@@ -6,13 +6,14 @@ import { afterAll, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 
 installHappyDom();
 
 const room: { messages: ChatMessage[] } & Record<string, unknown> = {
     messages: [],
     isLoading: false,
-    currentUserEmail: 'me@test.eigen.is',
+    viewer: undefined,
     mediaFolderId: null,
     roomMembers: [],
     readOnly: false,
@@ -86,7 +87,7 @@ test('the messages sit under an Activity caption, a section under the card', asy
     room.messages = [
         {
             id: 'm1',
-            authorEmail: 'ada@test.eigen.is',
+            author: testRef('ada@test.eigen.is'),
             type: 'message',
             content: 'Done',
             attachments: null,
@@ -192,7 +193,7 @@ test('an incoming message and the window coming back leave the focus where it is
     room.messages = [
         {
             id: 'm1',
-            authorEmail: 'ada@test.eigen.is',
+            author: testRef('ada@test.eigen.is'),
             type: 'message',
             content: 'Done',
             attachments: null,

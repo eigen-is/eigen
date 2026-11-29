@@ -1,27 +1,25 @@
-// Finds the chats whose members are exactly the caller and a given set of addresses, so the new-chat wizard can
-// open a chat that already exists instead of making a second one. The chat route calls it. The addresses are typed,
-// so each becomes the reference a share entry holds. A chat shared with the caller is judged from its own ACL and its
-// owner's user record, without a walk of the folders above it.
+// Finds the chats whose members are exactly the caller and a given set of people, so the new-chat wizard can open a
+// chat that already exists instead of making a second one. The chat route calls it with each person as the reference
+// a share entry holds. A chat shared with the caller is judged from its own ACL and its owner's user record, without
+// a walk of the folders above it.
 
 import { parseOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { ApiError } from '../core/errors';
 import type { Drive } from '../drive';
 import type { User } from '../user';
 import { getUserById } from '../user';
-import { referenceForAddress, referenceOfUser } from '../user/references';
+import { referenceOfUser } from '../user/references';
 
 const MAX_MEMBER_WALKS = 200;
 
-export async function findChatsByMembers(drive: Drive, user: User, emails: readonly string[]): Promise<ChatMatch[]> {
+export async function findChatsByMembers(drive: Drive, user: User, people: readonly Reference[]): Promise<ChatMatch[]> {
     const self = referenceOfUser(user);
-    const refs = await Promise.all(emails.map(referenceForAddress));
-    // An own-domain address no member holds is nobody, so no chat has them as a member.
-    if (refs.includes(null)) return [];
-    const target = new Set<string>([...refs.filter((ref) => ref !== null), self]);
+    const target = new Set<string>([...people, self]);
 
     // Own chats carry the caller's ownerId and shared ones their owner's, and each kind is matched its own way.
     const candidates = await drive.getMimeTypeContents(DRIVE_MIME_CHAT);

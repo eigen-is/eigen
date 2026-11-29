@@ -47,7 +47,7 @@ A `file-event` row counts as chat-derived only when its `details` carry a `chatN
 
 ## Names in a sharing or assignment row are resolved before the body is stored
 
-An `acl-changed` row's secondary line lists the added and removed people and teams, and an `assigned` row names the assignee, all by reference (`peopleNamedIn`). An id reads as nothing to a person, so each is named the way `usePerson` names it (`personLabel`), and one not yet resolved reads as `UNRESOLVED_TEAM_LABEL` for a team or "Deleted account" for a person. The panel resolves names at render time through `usePersonNames`, and an assignment to the viewer reads `you`. The notification body is stored, so the server resolves them first through `lookUpReferences` in `notifyWatchers`; a stored body can't be fixed at render time. A comment's preview still names people by address, and those addresses go through the public-user lookup.
+An `acl-changed` row's secondary line lists the added and removed people and teams, and an `assigned` row names the assignee, all by reference (`peopleNamedIn`). An id reads as nothing to a person, so each is named the way `usePerson` names it (`personLabel`), and one not yet resolved reads as `UNRESOLVED_TEAM_LABEL` for a team or "Deleted account" for a person. The panel resolves names at render time through `usePeople`, and an assignment to the viewer reads `you`. The notification body is stored, so the server resolves them first through `lookUpReferences` in `notifyWatchers`; a stored body can't be fixed at render time. A comment's preview still names people by address, and those addresses go through the public-user lookup.
 
 ## A click opens in the same tab
 

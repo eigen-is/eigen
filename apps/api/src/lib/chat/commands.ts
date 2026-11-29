@@ -1,111 +1,87 @@
-// The chat commands the server stores as messages, such as a built-in emote, /me and /whisper. A chat post
-// runs parseCommand on what the user typed to get the message row. A stored emote is phrased again for
-// each reader by formatEmoteForViewer, and searchableMessageText is the text the search indexes keep, with
-// each person in it named by searchablePerson.
+// How the server phrases a stored chat command, such as a built-in emote or /me, and what the search indexes keep of
+// a message. A stored emote is phrased again for each reader by formatEmoteForViewer, which names each person in it
+// as the browser shows them, and searchableMessageText is the text the indexes keep, with each person in it named by
+// searchablePerson. The chat room and the Drive content search call these.
 
 import { BUILT_IN_EMOTES } from '@workspace/lib/chat/built-in-emotes';
-import { resolveEmoteKey } from '@workspace/lib/chat/emotes';
 import type { ChatMessage } from '@workspace/lib/types/chat';
-import { EMAIL_FIND_REGEX, validateCommand } from '@workspace/lib/validation';
-import { getUserByEmail } from '../user';
+import type { Caller } from '@workspace/lib/types/drive-access';
+import { isReference } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
+import { EMAIL_FIND_REGEX } from '@workspace/lib/validation';
+import { referenceLabel, resolveReference } from '../user/references';
 
-type ParsedCommand =
-    | { kind: 'emote'; content: string }
-    | { kind: 'builtin-emote'; emoteKey: string; target?: string }
-    | { kind: 'whisper'; target: string; content: string }
-    | { kind: 'error'; error: string };
-
-export function parseCommand(raw: string): ParsedCommand {
-    const trimmed = raw.trim();
-
-    const validation = validateCommand(trimmed);
-    if (!validation.valid) {
-        return { kind: 'error', error: validation.error };
-    }
-
-    // Built-in emotes (with optional target)
-    const spaceIdx = trimmed.indexOf(' ');
-    const cmdWord = (spaceIdx > 0 ? trimmed.slice(1, spaceIdx) : trimmed.slice(1)).toLowerCase();
-    const emoteKey = resolveEmoteKey(cmdWord);
-
-    if (emoteKey) {
-        const rest = spaceIdx > 0 ? trimmed.slice(spaceIdx + 1).trim() : '';
-        return rest ? { kind: 'builtin-emote', emoteKey, target: rest } : { kind: 'builtin-emote', emoteKey };
-    }
-
-    // Custom emote: /me [action]
-    if (trimmed.startsWith('/me ')) {
-        return { kind: 'emote', content: trimmed.slice(4) };
-    }
-
-    // Whisper commands: /whisper [email] [message]
-    for (const cmd of ['/whisper ', '/tell ']) {
-        if (trimmed.startsWith(cmd)) {
-            const rest = trimmed.slice(cmd.length);
-            const targetEnd = rest.indexOf(' ');
-            if (targetEnd > 0) {
-                return { kind: 'whisper', target: rest.slice(0, targetEnd), content: rest.slice(targetEnd + 1) };
-            }
-        }
-    }
-
-    // Invite, reply, inspect and help run in the browser (getLocalCommand), so they never reach the server.
-    return { kind: 'error', error: 'Unknown command' };
+// A built-in emote is stored as `$key` or `$key:<target>`; any other emote is the text a /me typed.
+export function builtInEmote(content: string): { key: string; target?: string } | null {
+    if (!content.startsWith('$')) return null;
+    const raw = content.slice(1);
+    const colonIdx = raw.indexOf(':');
+    const key = colonIdx > 0 ? raw.slice(0, colonIdx) : raw;
+    if (!BUILT_IN_EMOTES[key]) return null;
+    return colonIdx > 0 ? { key, target: raw.slice(colonIdx + 1) } : { key };
 }
 
-export function formatEmoteForViewer(content: string, authorEmail: string, viewerEmail?: string): string {
-    // The sentence keeps full emails. The chat client shows each one as a name you can hover.
-    if (content.startsWith('$')) {
-        const raw = content.slice(1);
-        const colonIdx = raw.indexOf(':');
-        const emoteKey = colonIdx > 0 ? raw.slice(0, colonIdx) : raw;
-        const targetEmail = colonIdx > 0 ? raw.slice(colonIdx + 1) : undefined;
+// The sentence names a member by name and an address as it is, which the chat client shows as a name you can hover.
+// A search index names them its own way.
+export async function formatEmoteForViewer(
+    content: string,
+    author: Reference,
+    viewer?: Caller,
+    nameOf: (value: string) => Promise<string> = referenceLabel,
+): Promise<string> {
+    const name = await nameOf(author);
+    const isViewer = (value: string) => {
+        const parsed = parseReference(value);
+        return viewer !== undefined && parsed !== null && isReference(parsed.ref, viewer);
+    };
+    if (!content.startsWith('$')) return `${name} ${content}`;
 
-        const emote = BUILT_IN_EMOTES[emoteKey];
-        if (!emote) return `${authorEmail} does something mysterious.`;
+    const emote = builtInEmote(content);
+    const definition = emote && BUILT_IN_EMOTES[emote.key];
+    if (!emote || !definition) return `${name} does something mysterious.`;
 
-        const isAuthor = viewerEmail?.toLowerCase() === authorEmail.toLowerCase();
-
-        if (targetEmail) {
-            const isTarget = viewerEmail?.toLowerCase() === targetEmail.toLowerCase();
-
-            if (isAuthor)
-                return (emote.targetedFirstPerson ?? `You emote at ${targetEmail}.`).replace('{target}', targetEmail);
-            if (isTarget)
-                return (emote.targetedSecondPerson ?? `${authorEmail} emotes at you.`).replace('{name}', authorEmail);
-            return (emote.targetedThirdPerson ?? `${authorEmail} emotes at ${targetEmail}.`)
-                .replace('{name}', authorEmail)
-                .replace('{target}', targetEmail);
-        }
-
-        if (isAuthor) return emote.firstPerson ?? `You do something.`;
-        return (emote.thirdPerson ?? `${authorEmail} does something.`).replace('{name}', authorEmail);
+    if (emote.target) {
+        const target = await nameOf(emote.target);
+        if (isViewer(author))
+            return (definition.targetedFirstPerson ?? `You emote at ${target}.`).replace('{target}', target);
+        if (isViewer(emote.target))
+            return (definition.targetedSecondPerson ?? `${name} emotes at you.`).replace('{name}', name);
+        return (definition.targetedThirdPerson ?? `${name} emotes at ${target}.`)
+            .replace('{name}', name)
+            .replace('{target}', target);
     }
 
-    return `${authorEmail} ${content}`;
+    if (isViewer(author)) return definition.firstPerson ?? `You do something.`;
+    return (definition.thirdPerson ?? `${name} does something.`).replace('{name}', name);
 }
 
-// How every search index names a person: the display name with the email after it, so a search finds them by
-// either. An address with no account or an empty name stays the bare email, and so does a failed lookup: it is
-// logged, and the text is still indexed.
-export async function searchablePerson(email: string): Promise<string> {
+// How every search index names a person: the name of the account behind the reference with its address after it,
+// so a search finds them by either. Anyone else reads as the browser shows them, such as a former member or an
+// address no guest holds, and so does a failed lookup: it is logged, and the text is still indexed.
+export async function searchablePerson(value: string): Promise<string> {
     try {
-        const name = (await getUserByEmail(email))?.name.trim();
-        return name ? `${name} (${email})` : email;
+        const parsed = parseReference(value);
+        const [account] = parsed ? await resolveReference(parsed.ref) : [];
+        const name = account?.name.trim();
+        return account && name ? `${name} (${account.email})` : await referenceLabel(value);
     } catch (error) {
-        console.error(`Failed to look up ${email} for the search index:`, error);
-        return email;
+        console.error(`Failed to look up ${value} for the search index:`, error);
+        return value;
     }
 }
 
-// What every search indexes for a stored message: the text a bystander reads. A built-in emote is its
-// third-person sentence, not its key. Every email in the sentence, typed in a /me text or not, keeps its
-// place and gains the name before it (searchablePerson). Whispers never get here (SEARCHABLE_MESSAGES).
+// What every search indexes for a stored message: the text a bystander reads, each person in it named by
+// searchablePerson. A built-in emote is its third-person sentence, not its key, and each address typed in a /me
+// text keeps its place and gains the name before it. Whispers never get here (SEARCHABLE_MESSAGES).
 export async function searchableMessageText(
-    message: Pick<ChatMessage, 'type' | 'content' | 'authorEmail'>,
+    message: Pick<ChatMessage, 'type' | 'content' | 'author'>,
 ): Promise<string> {
     if (message.type !== 'emote') return message.content;
-    const sentence = formatEmoteForViewer(message.content, message.authorEmail);
-    const people = await Promise.all((sentence.match(EMAIL_FIND_REGEX) ?? []).map(searchablePerson));
-    return sentence.replace(EMAIL_FIND_REGEX, () => people.shift() ?? '');
+    if (message.content.startsWith('$')) {
+        return formatEmoteForViewer(message.content, message.author, undefined, searchablePerson);
+    }
+    const people = await Promise.all((message.content.match(EMAIL_FIND_REGEX) ?? []).map(searchablePerson));
+    const text = message.content.replace(EMAIL_FIND_REGEX, () => people.shift() ?? '');
+    return `${await searchablePerson(message.author)} ${text}`;
 }

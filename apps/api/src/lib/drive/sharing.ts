@@ -3,6 +3,7 @@
 // team too. Drive methods such as getEffectiveMembers and inviteToChat call these, and the routes reach those
 // through SharedDrive.
 
+import { CHAT_MEMBER_KINDS } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
     DriveAccessCheckResult,
@@ -21,7 +22,7 @@ import type { Mount } from '../mount';
 import { getEntriesForTarget } from '../share';
 import type { User } from '../user';
 import { getUserByEmail } from '../user';
-import { referenceForAddress, referenceOfUser, resolveReference, translateAddress } from '../user/references';
+import { acceptReference, referenceForAddress, referenceOfUser, resolveReference } from '../user/references';
 import { canReadByLink, grantsPublicRead, isTrashedChain } from './acl';
 import type { Drive } from './drive';
 
@@ -125,11 +126,11 @@ export async function inviteToChat(
     drive: Drive,
     mountId: string,
     chatId: string,
-    email: string,
+    member: string,
     actor: User | null,
     checkedTarget?: DrivePath,
 ): Promise<InviteResult> {
-    const id = await translateAddress(email);
+    const id = await acceptReference(member, CHAT_MEMBER_KINDS);
 
     let targetPath = checkedTarget;
     if (!targetPath) {

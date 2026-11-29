@@ -892,7 +892,7 @@ describe('File events: collab edits, client posts, comments', () => {
             await chatPost(aliceToken, aliceOwnerId, mountId, `${chat.id}/messages`, {
                 content: 'psst, secret',
                 type: 'whisper',
-                whisperTo: ctx.bob.user.email,
+                whisperTo: ctx.bob.user.id,
             });
 
             const commented = (await history(doc.id)).filter((e) => e.eventType === 'commented');
