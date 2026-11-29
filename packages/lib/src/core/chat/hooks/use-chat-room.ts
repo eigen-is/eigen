@@ -1,7 +1,7 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
 // sent, and the send handler, which also runs slash commands such as /help or /invite. Such a command leaves the
-// attachments waiting. A whisper or an emote goes out naming its target by the reference of a member of the room. A
-// chat file and a comment thread on a document both render through it. Its state belongs to one room, so the
+// attachments waiting. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server
+// parses it. A chat file and a comment thread on a document both render through it. Its state belongs to one room, so the
 // component that calls it is keyed by the chat's id.
 
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
@@ -24,7 +24,7 @@ import {
     useUploadFile,
 } from '../../drive';
 import { usePeople } from '../../public';
-import { COMMANDS_HELP, getLocalCommand, isUnknownCommand, parseCommand } from '../commands';
+import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
 
@@ -126,18 +126,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         return null;
     }, [messages, viewer]);
 
-    // The browser finds the person a typed address names among the room's members, so the server never looks up
-    // an address. The message box has already refused a person who is nobody here and said why, so a send that still
-    // names one fails with no toast of its own, and the composer puts the text back.
-    const memberNamed = useCallback(
-        (address: string): Reference => {
-            const member = roomMembers.find((m) => m.email.toLowerCase() === address.toLowerCase());
-            if (member) return member.ref;
-            throw new Error(`Nobody in this chat has the address ${address}`);
-        },
-        [roomMembers],
-    );
-
     const mediaFolder = useMemo(
         () => chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER) ?? null,
         [chatContents],
@@ -186,16 +174,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                 return false;
             }
 
-            let message: { content: string; type?: 'whisper' | 'emote'; whisperTo?: Reference } = {
-                content: rawContent,
-            };
+            let message: { content: string; type?: 'whisper'; whisperTo?: Reference } = { content: rawContent };
             const local = getLocalCommand(rawContent);
-            const command = local === null && rawContent.trim().startsWith('/') ? parseCommand(rawContent) : null;
-            if (command?.kind === 'whisper') {
-                message = { content: command.content, type: 'whisper', whisperTo: memberNamed(command.target) };
-            } else if (command?.kind === 'builtin-emote' && command.target) {
-                message = { content: `$${command.emoteKey}:${memberNamed(command.target)}`, type: 'emote' };
-            }
             switch (local?.kind) {
                 case 'error': {
                     addLocalMessage(local.error);
@@ -269,7 +249,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             inviteToChat.mutateAsync,
             addLocalMessage,
             findLastWhisperFrom,
-            memberNamed,
             user?.email,
         ],
     );

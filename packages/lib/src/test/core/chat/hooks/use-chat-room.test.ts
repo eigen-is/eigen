@@ -1,9 +1,8 @@
 // A send clears the drive attachments waiting beside the composer at once. Pinned here: a post that fails puts them
 // back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A local
 // command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. The
-// composer can't send until the room's media folder is known, so no staged file is ever skipped. A typed whisper or
-// emote target goes out as the reference of the room's member with that address, and with nobody there the send is
-// refused, so the composer keeps the text.
+// composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
+// goes out as the text the box wrote, its person a mention token, for the server to parse.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '../../../../types/drive';
@@ -13,6 +12,7 @@ import { toAttachmentReference } from '../../../../types/drive-reference';
 import type { Reference } from '../../../../types/owner';
 import { parseReference } from '../../../../types/owner';
 import type { Person } from '../../../../types/public';
+import { formatMention } from '../../../../validation';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 
@@ -237,34 +237,14 @@ test('the composer is disabled until the media folder is known', async () => {
     await unmount();
 });
 
-test('a typed whisper or emote target goes out as the reference of the member with that address', async () => {
+test('a whisper or an emote goes out as the text the box wrote, its person a token', async () => {
     answerPostsWith(200);
     const { room, unmount } = await renderRoom();
-    await act(async () => room().handleSendMessage('/whisper bob@ACME.com see you at noon'));
-    await act(async () => room().handleSendMessage(`/wave ${JAN}`));
+    await act(async () => room().handleSendMessage(`/whisper ${formatMention(BOB)} see you at noon`));
+    await act(async () => room().handleSendMessage(`/wave ${formatMention(JAN)}`));
     expect(bodies).toEqual([
-        { content: 'see you at noon', type: 'whisper', whisperTo: BOB, attachments: [toAttachmentReference(doc)] },
-        { content: `$wave:${JAN}`, type: 'emote' },
+        { content: `/whisper ${formatMention(BOB)} see you at noon`, attachments: [toAttachmentReference(doc)] },
+        { content: `/wave ${formatMention(JAN)}` },
     ]);
-    await unmount();
-});
-
-test('a typed target that names nobody in the room fails and posts nothing, with no toast: the box says why', async () => {
-    answerPostsWith(200);
-    const { room, unmount } = await renderRoom();
-    for (const command of ['/whisper piet@acme.com hello', '/wave piet@other.org']) {
-        let refusal: unknown;
-        await act(async () => {
-            await room()
-                .handleSendMessage(command)
-                .catch((error: unknown) => {
-                    refusal = error;
-                });
-        });
-        expect(refusal).toBeInstanceOf(Error);
-    }
-    expect(posts).toEqual([]);
-    expect(toasts).toEqual([]);
-    expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
     await unmount();
 });
