@@ -306,10 +306,10 @@ export class ChatRoom {
         return rows.reverse().map((row) => {
             if (row.type === 'whisper') {
                 const reader = row.whisperTo ? formatMention(row.whisperTo) : 'someone';
-                if (isReference(row.author, viewer)) {
+                if (isViewer(row.author)) {
                     return { ...row, content: `whispers to ${reader}: ${row.content}` };
                 }
-                if (row.whisperTo && isReference(row.whisperTo, viewer)) {
+                if (row.whisperTo && isViewer(row.whisperTo)) {
                     return { ...row, content: `whispers to you: ${row.content}` };
                 }
                 return {
