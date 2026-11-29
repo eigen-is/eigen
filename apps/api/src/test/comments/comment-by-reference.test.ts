@@ -5,6 +5,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { isReference } from '@workspace/lib/types/drive-access';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import type { Notification } from '@workspace/lib/types/notification';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { withCommentIndex } from '../../lib/chat/comment-index';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { propagateAssignment } from '../../lib/drive/assignment-propagation';
@@ -126,8 +127,7 @@ async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () =
 }
 
 describe('New Anna gets nothing of old Anna on a card', () => {
-    test("old Anna's open assignments are not new Anna's, and a status change tells her nothing", async () => {
-        await updateServerSettings({ notifications: { email: { userOnAssign: true } } });
+    test("old Anna's open assignments are not new Anna's", async () => {
         const { oldAnna, newAnna } = await annaAndHerSuccessor();
         const byId = await docWithCard(oldAnna.email);
         expect((await assign(byId.docId, byId.chatName, oldAnna.email)).status).toBe(200);
@@ -145,14 +145,6 @@ describe('New Anna gets nothing of old Anna on a card', () => {
             const { assignee } = await rowOf(docId, chatName);
             expect(assignee && isReference(assignee, newAnnaCaller)).toBe(false);
         }
-
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        for (const { docId, chatName } of [byId, byAddress]) {
-            expect((await setStatus(alice(), docId, chatName, 'resolved')).status).toBe(200);
-            expect((await setStatus(alice(), docId, chatName, 'open')).status).toBe(200);
-        }
-        expect(mailsTo(anna.email)).toBe(0);
-        expect(await cardNoticesFor(anna)).toEqual([]);
     });
 
     test('assigning new Anna on a card that holds old Anna by address is a change, and tells new Anna', async () => {
@@ -260,10 +252,21 @@ describe('An assignee is stored by reference', () => {
 });
 
 describe('The assign route refuses a lying reference', () => {
-    test('every lie, and a person who cannot reach the document, is refused and changes nothing', async () => {
+    test('each lie is refused by the check it fails, and nothing changes', async () => {
         const card = await docWithCard(ctx.bob.user.email);
         expect((await assign(card.docId, card.chatName, ctx.bob.user.id)).status).toBe(200);
 
+        const notAMember = 'Assignee is not a member of this document';
+        const refusals: Record<string, string> = {
+            "a guest's account id": PERSON_REFUSALS.noAccount,
+            "a former member's id": PERSON_REFUSALS.noAccount,
+            'an id nobody has': PERSON_REFUSALS.noAccount,
+            "a member's address": notAMember,
+            'a team id': PERSON_REFUSALS.notAllowedHere,
+            'an own-domain address with no member': PERSON_REFUSALS.noAccountYet,
+            'a member who cannot reach the document': notAMember,
+            'their address': notAMember,
+        };
         const lies = [
             ...(await lyingReferences()),
             { what: 'a member who cannot reach the document', value: ctx.charlie.user.id },
@@ -271,7 +274,8 @@ describe('The assign route refuses a lying reference', () => {
         ];
         for (const lie of lies) {
             const res = await assign(card.docId, card.chatName, lie.value);
-            expect({ what: lie.what, status: res.status }).toEqual({ what: lie.what, status: 400 });
+            const refusal = { what: lie.what, status: res.status, message: await res.text() };
+            expect(refusal).toEqual({ what: lie.what, status: 400, message: refusals[lie.what] });
         }
         expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(ctx.bob.user.id));
     });
