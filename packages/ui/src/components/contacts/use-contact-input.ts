@@ -47,24 +47,24 @@ export function useContactInput({
     // brings no old reason back before it is submitted again.
     const [refusal, setRefusal] = useState<string>();
 
-    const refuse = (reason: string) => {
+    const refused = (reason: string): Committed => {
         setRefusal(reason);
         return { refused: reason };
     };
 
     const take = (person: Contact): Committed => {
         if (listed.some((id) => id.toLowerCase() === person.email || id === person.ref)) {
-            return refuse(`${person.email} is already in the list`);
+            return refused(`${person.email} is already in the list`);
         }
         const reason = onAdd(person);
-        if (reason) return refuse(reason);
+        if (reason) return refused(reason);
         setValue('');
         return { added: person };
     };
 
     const add = (input: string): Committed => {
         const parsed = parseContactInput(input);
-        if (!parsed) return refuse(FIELD_MESSAGES.invalidEmail);
+        if (!parsed) return refused(FIELD_MESSAGES.invalidEmail);
         const known = contacts && findContactByEmail(contacts, parsed.email);
         return take({
             email: parsed.email,
