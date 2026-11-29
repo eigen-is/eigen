@@ -249,7 +249,7 @@ test('a typed whisper or emote target goes out as the reference of the member wi
     await unmount();
 });
 
-test('a typed target that names nobody in the room is refused, with a toast, and posts nothing', async () => {
+test('a typed target that names nobody in the room fails and posts nothing, with no toast: the box says why', async () => {
     answerPostsWith(200);
     const { room, unmount } = await renderRoom();
     for (const command of ['/whisper piet@acme.com hello', '/wave piet@other.org']) {
@@ -264,10 +264,7 @@ test('a typed target that names nobody in the room is refused, with a toast, and
         expect(refusal).toBeInstanceOf(Error);
     }
     expect(posts).toEqual([]);
-    expect(toasts).toEqual([
-        'Nobody in this chat has the address piet@acme.com',
-        'Nobody in this chat has the address piet@other.org',
-    ]);
+    expect(toasts).toEqual([]);
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
     await unmount();
 });

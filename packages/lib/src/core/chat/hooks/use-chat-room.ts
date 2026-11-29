@@ -14,7 +14,6 @@ import { isContainerType, stripEigenExtension } from '../../../types/drive';
 import { toAttachmentReference } from '../../../types/drive-reference';
 import type { Reference } from '../../../types/owner';
 import { validateEmailTarget } from '../../../validation';
-import { onMutationError } from '../../api-error';
 import { useAuth, useMyReference } from '../../auth';
 import {
     useCheckPermissions,
@@ -128,14 +127,13 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     }, [messages, viewer]);
 
     // The browser finds the person a typed address names among the room's members, so the server never looks up
-    // an address. With nobody there the send is refused, and the composer keeps the text.
+    // an address. The message box has already refused a person who is nobody here and said why, so a send that still
+    // names one fails with no toast of its own, and the composer puts the text back.
     const memberNamed = useCallback(
         (address: string): Reference => {
             const member = roomMembers.find((m) => m.email.toLowerCase() === address.toLowerCase());
             if (member) return member.ref;
-            const refusal = new Error(`Nobody in this chat has the address ${address}`);
-            onMutationError(refusal);
-            throw refusal;
+            throw new Error(`Nobody in this chat has the address ${address}`);
         },
         [roomMembers],
     );

@@ -44,7 +44,7 @@ Both sides validate with the same `validateCommand` (`packages/lib/src/validatio
 
 ## A whisper or an emote names someone in the room
 
-The target of a whisper or a built-in emote must be the reference of an effective member of the room, a guest's address included, or the post answers 400. The server never looks up a typed address for a target, so a member's address names nobody there. The browser does it: `useChatRoom` matches a typed address against the address the lookup gives for each room member, case-insensitively, and sends the whisper with `whisperTo` and the emote as `$key:<reference>` in an `emote` body. With no match it refuses the send with a toast, and the composer keeps the text. The server checks that body form too, so no route stores an emote at someone outside the room.
+The target of a whisper or a built-in emote must be the reference of an effective member of the room, a guest's address included, or the post answers 400. The server never looks up a typed address for a target, so a member's address names nobody there. The browser does it: the message box makes the target a pill only for the address the lookup gives a room member, and refuses any other with the text kept ([§ The message box](#the-message-box-stores-plain-text-and-shows-a-pill-for-each-person)). `useChatRoom` matches that address against the room's members the same way, case-insensitively, and sends the whisper with `whisperTo` and the emote as `$key:<reference>` in an `emote` body. The server checks that body form too, so no route stores an emote at someone outside the room.
 
 ## Emotes are stored as keys and phrased per viewer
 
@@ -64,7 +64,17 @@ On read, the server rewrites every whisper for the viewer: author and reader see
 
 The post waits for the user lookups only. The message is stored before them, so a lookup that fails is logged and skips only that person's notification. The deliveries go out through the relay's `pushToHomes` after the post answers. Each one opens the recipient's home, one home at a time within a fan-out, and no fan-out waits for another ([ACL.md § Share Propagation](ACL.md#share-propagation)).
 
-The mention list in the composer opens on `@` only at the start of the text or after whitespace, a comma or a period, so typing an email never triggers it. The tags these notifications carry, and how opening a thread marks them read, are in [NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#chat-and-comment-tags-name-the-thread).
+The mention list in the message box opens on an `@` at the caret that starts a line or follows whitespace, a comma or a period, so typing an email never triggers it ([§ The message box](#the-message-box-stores-plain-text-and-shows-a-pill-for-each-person)). The tags these notifications carry, and how opening a thread marks them read, are in [NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#chat-and-comment-tags-name-the-thread).
+
+## The message box stores plain text and shows a pill for each person
+
+The composer under a room or a comment thread and the box a sent message is edited in are one small TipTap editor, `MessageEditor` (`packages/ui/src/components/chat/`), with three things in it: text, line breaks and a pill for a person. It is not `LightEditor`, which writes HTML and has six other users. A message is stored as plain text as before: a line break is `\n`, a pill is the person's bare address, and the whole is trimmed. So the server's mention, command and search readers see what they always saw. Stored text comes into the editor as a JSON document built by `messageToDoc`, never through HTML, so `<b>` and `&amp;` in a message stay literal. The pill node lives in a module of its own that only the editor imports, since a `Node.create` beside a text reader would put TipTap in every app's first load ([DOCS.md § One schema](DOCS.md#one-schema-serves-the-editor-and-every-server-renderer)).
+
+**A space goes next to a pill only where the address pattern would read the neighbour as part of the address.** `EMAIL_FIND_REGEX` has no word boundary, so "hi" typed against a pill would store `hiada@example.com`, a different address that notifies nobody. `docToMessage` adds the space in that case and nowhere else, so "ada@example.com, can you" comes back byte for byte.
+
+A pill comes only from a pick, or from the person a whisper or an emote names. That target is always a pill: a typed full address becomes one on the space after it, or at the latest on Enter, when it matches the address the lookup gives a member of the room (case-insensitive), and with no match the box refuses the send, keeps the text and says why in a line under it. An address typed in the body of a message stays text, and an edit opens with a pill only for a current member's address. A pill still stores the bare address, not the member's reference, and shows the name the address lookup gives it, as `UserNameCard` does for an address.
+
+Enter sends through ProseMirror's `handleKeyDown`, not a React key handler, because on Chrome for Android ProseMirror hands Return on only there. Escape is the exception: a dialog hears it on the document first and marks it handled when the box owns it, and ProseMirror skips a handled key, so the box takes Escape on its way up. The clear after a send and the put-back after a failed one leave no undo step, so undo after a send brings nothing back. Edit is offered on a plain message only, because only a plain message has an edit in place.
 
 ## Every change reaches each effective member over SSE
 

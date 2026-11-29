@@ -15,7 +15,7 @@ type ChatEditing = {
     endEditing: () => void;
     handleSaveEdit: (messageId: string, content: string) => Promise<void>;
     handleDeleteConfirm: () => Promise<void>;
-    onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>, content: string) => true | undefined;
+    onKeyDown: (e: KeyboardEvent, content: string) => true | undefined;
 };
 
 export function useChatEditing(chat: ChatRoomState): ChatEditing {
@@ -43,7 +43,7 @@ export function useChatEditing(chat: ChatRoomState): ChatEditing {
     }, [deleteTarget, chat.handleDeleteMessage]);
 
     const onKeyDown = useCallback(
-        (e: React.KeyboardEvent<HTMLTextAreaElement>, content: string) => {
+        (e: KeyboardEvent, content: string) => {
             if (e.key === 'ArrowUp' && !content.trim()) {
                 const lastOwn = [...chat.messages]
                     .reverse()

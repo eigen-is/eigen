@@ -1,19 +1,20 @@
-// A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and an
-// inline editor for the one being edited. A message's own actions, such as Edit and Delete on the viewer's own
-// messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list scrolls to a new
-// message at the end and asks for older ones near the top. Its caller, such as the chat page or a comment thread,
-// passes in the messages, the handlers and any content that scrolls above them, such as a comment thread's card.
+// A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and,
+// for the one being edited, the message box in its place. A message's own actions, such as Edit and Delete on the
+// viewer's own messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list
+// scrolls to a new message at the end and asks for older ones near the top. Its caller, such as the chat page or a
+// comment thread, passes in the messages and the handlers, and may put content above them that scrolls with them, such
+// as the card a comment thread belongs to.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
-import type { ChatMessage } from '@workspace/lib/types/chat';
+import type { ChatMessage, RoomMember } from '@workspace/lib/types/chat';
 import { isAttachmentReference } from '@workspace/lib/types/chat';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { Reference } from '@workspace/lib/types/owner';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
-import { Download, Pencil, Trash2 } from 'lucide-react';
+import { Check, Download, Pencil, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { AttachmentChip } from '../attachment/attachment-chip';
 import { AttachmentStrip } from '../attachment/attachment-strip';
@@ -27,8 +28,8 @@ import { useFileActionRunner } from '../file-actions/use-file-action-runner';
 import { LoadingState } from '../layout/app/loading-state';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserAvatar } from '../user/user-avatar';
-import { InlineEdit } from './inline-edit';
 import { InspectCard } from './inspect-card';
+import { MessageEditor } from './message-editor';
 import { RichContent } from './rich-content';
 
 type ChatMessageListProps = {
@@ -51,6 +52,8 @@ type ChatMessageListProps = {
     editingMessageId?: string | null;
     onSaveEdit?: (messageId: string, content: string) => void;
     onCancelEdit?: () => void;
+    // The people the lists of the box a message is edited in offer.
+    roomMembers?: readonly RoomMember[];
 };
 
 // The menu opens on a message, and on the attachment chip under the pointer when there is one.
@@ -80,6 +83,7 @@ export function ChatMessageList({
     editingMessageId,
     onSaveEdit,
     onCancelEdit,
+    roomMembers = [],
 }: ChatMessageListProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const lastMessageIdRef = useRef('');
@@ -107,7 +111,7 @@ export function ChatMessageList({
             const hasFileAttachments = !!message.attachments?.some((a) => typeof a === 'string');
             return {
                 canSaveAttachments: hasFileAttachments && !!ownerId && !!mountId,
-                canEdit: isOwn && !!onEditMessage,
+                canEdit: isOwn && message.type === 'message' && !!onEditMessage,
                 canDelete: isOwn && !!onDeleteMessage,
             };
         },
@@ -376,6 +380,7 @@ export function ChatMessageList({
                     );
                 }
 
+                const isEditing = editingMessageId === message.id && onSaveEdit && onCancelEdit;
                 return (
                     <div
                         key={message.id}
@@ -403,9 +408,11 @@ export function ChatMessageList({
                                     )}
                                 </div>
                             )}
-                            {editingMessageId === message.id && onSaveEdit && onCancelEdit ? (
-                                <InlineEdit
-                                    initialContent={message.content}
+                            {isEditing ? (
+                                <MessageEdit
+                                    message={message}
+                                    roomMembers={roomMembers}
+                                    viewer={viewer}
                                     onSave={(content) => onSaveEdit(message.id, content)}
                                     onCancel={onCancelEdit}
                                 />
@@ -419,7 +426,7 @@ export function ChatMessageList({
                                 </>
                             )}
                         </div>
-                        {hoverActions}
+                        {!isEditing && hoverActions}
                     </div>
                 );
             })}
@@ -475,6 +482,50 @@ export function ChatMessageList({
                 )}
             </ContextMenuAnchor>
             {runner.dialogs}
+        </div>
+    );
+}
+
+// Enter saves, Esc cancels only this edit, even inside a dialog such as a card's, and leaving the box unchanged
+// cancels too.
+function MessageEdit({
+    message,
+    roomMembers,
+    viewer,
+    onSave,
+    onCancel,
+}: {
+    message: ChatMessage;
+    roomMembers: readonly RoomMember[];
+    viewer: Reference | undefined;
+    onSave: (content: string) => void;
+    onCancel: () => void;
+}) {
+    const [content, setContent] = useState(message.content);
+
+    const handleSave = () => {
+        const trimmed = content.trim();
+        if (trimmed && trimmed !== message.content) onSave(trimmed);
+        else onCancel();
+    };
+
+    return (
+        <div className="relative flex items-end gap-2">
+            <MessageEditor
+                label="Edit message"
+                initialText={message.content}
+                roomMembers={roomMembers}
+                viewer={viewer}
+                autoFocus
+                onChange={setContent}
+                onSubmit={handleSave}
+                onEscape={onCancel}
+                onBlur={() => {
+                    if (content.trim() === message.content) onCancel();
+                }}
+            />
+            <TooltipButton icon={Check} tooltipText="Save" className="h-8 w-8" preventFocusLoss onClick={handleSave} />
+            <TooltipButton icon={X} tooltipText="Cancel" className="h-8 w-8" preventFocusLoss onClick={onCancel} />
         </div>
     );
 }
