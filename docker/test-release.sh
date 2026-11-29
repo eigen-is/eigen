@@ -14,7 +14,8 @@
 # main for .10; install from main; install .9 from the launcher alone; install .9 twice, on one digest. The published
 # release updates through its own launcher, which makes a Full backup first, and ./eigen rollback keeps the data when
 # the published build opens it, and else restores that backup. A published release from before 0.5.0 is also seeded
-# with a second member and shares by address, and after the update each thing the update pass of 0.5.0 does is checked.
+# with a second member, a team of theirs and shares with both, and after the update each thing the update pass of 0.5.0
+# does is checked.
 #
 # Usage:  ./docker/test-release.sh
 #         ACCEPT_BREAKING=1 is for a new release that lists breaking changes since the published one: the update takes
@@ -178,25 +179,26 @@ member_reads() {
 }
 
 # seed_people: what names a person on a release from before 0.5.0: a second member, a document shared with them by
-# address, one shared with an outside address, and one shared with the team every member is in when the release has one.
+# address, one shared with an outside address, and one shared with a team of the second member, made as Admin makes one.
 seed_people() {
-    local drive="/drive/$ADMIN_ID/default" team
+    local drive="/drive/$ADMIN_ID/default" org team
     MEMBER_ID=$(api POST /auth/admin/create-user \
         "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$PASSWORD\",\"name\":\"Bob\",\"role\":\"user\"}" | first_id)
     MEMBER_DOC_ID=$(api POST "$drive/folder/$ROOT_ID/create/doc" '{"fileName":"Shared with a member"}' | first_id)
     share "$MEMBER_DOC_ID" "$MEMBER_EMAIL"
     OUTSIDE_DOC_ID=$(api POST "$drive/folder/$ROOT_ID/create/doc" '{"fileName":"Shared with an outsider"}' | first_id)
     share "$OUTSIDE_DOC_ID" "$OUTSIDE_EMAIL"
-    TEAM_DOC_ID=''
-    team=$(curl -sk "$BASE/p/config" | grep -o '"defaultTeamId":"[^"]*"' | cut -d'"' -f4 || true)
-    if [ -n "$team" ]; then
-        TEAM_DOC_ID=$(api POST "$drive/folder/$ROOT_ID/create/doc" '{"fileName":"Shared with a team"}' | first_id)
-        share "$TEAM_DOC_ID" "team_$team"
-    fi
-    if [ -n "$MEMBER_ID" ] && [ "$(member_reads "$MEMBER_DOC_ID")" = 200 ]; then
-        ok "$PUBLISHED has a second member, who opens a document shared with them by address"
+    org=$(curl -sk "$BASE/p/config" | grep -o '"orgId":"[^"]*"' | cut -d'"' -f4 || true)
+    team=$(api POST /auth/organization/create-team "{\"name\":\"Release team\",\"organizationId\":\"$org\"}" | first_id)
+    api POST /auth/organization/add-team-member \
+        "{\"teamId\":\"$team\",\"userId\":\"$MEMBER_ID\",\"organizationId\":\"$org\"}" >/dev/null
+    TEAM_DOC_ID=$(api POST "$drive/folder/$ROOT_ID/create/doc" '{"fileName":"Shared with a team"}' | first_id)
+    share "$TEAM_DOC_ID" "team_$team"
+    if [ -n "$MEMBER_ID" ] && [ -n "$team" ] && [ "$(member_reads "$MEMBER_DOC_ID")" = 200 ] &&
+        [ "$(member_reads "$TEAM_DOC_ID")" = 200 ]; then
+        ok "$PUBLISHED has a second member, who opens a document shared with them by address and one with their team"
     else
-        fail "the seed of a second member and a share with them did not take on $PUBLISHED"
+        fail "the seed of a second member, their team and the shares with them did not take on $PUBLISHED"
     fi
 }
 
@@ -237,9 +239,7 @@ check_identity_update() {
     else
         fail "the share with $OUTSIDE_EMAIL is gone"
     fi
-    if [ -z "$TEAM_DOC_ID" ]; then
-        skip "the share with a team: $PUBLISHED names no team every member is in"
-    elif [ "$(member_reads "$TEAM_DOC_ID")" = 200 ]; then
+    if [ "$(member_reads "$TEAM_DOC_ID")" = 200 ]; then
         ok "a member of the team still opens the document shared with the team"
     else
         fail "a member of the team no longer opens the document shared with the team"
