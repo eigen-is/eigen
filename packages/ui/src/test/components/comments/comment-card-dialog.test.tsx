@@ -21,7 +21,7 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCardDialog = { ...(await import('../../../components/cards/card-dialog')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'owner-1', email: 'ada@example.com' } }),
+    useAuth: () => ({ user: { id: 'ada'.padEnd(32, '0'), email: 'ada@example.com' } }),
 }));
 mock.module('../../../components/cards/card-dialog', () => ({
     CardDialog: (props: { open: boolean; isEditing: boolean; onOpenChange: (open: boolean) => void }) => {
@@ -65,7 +65,7 @@ const row = (chatName: string): CommentEntry => ({
     status: 'open',
     resolvedBy: null,
     resolvedAt: null,
-    lastAuthorEmail: null,
+    lastAuthor: null,
     lastActivityAt: null,
     messageCount: 0,
     createdAt: new Date(0),

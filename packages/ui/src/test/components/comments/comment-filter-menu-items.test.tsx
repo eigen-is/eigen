@@ -28,9 +28,7 @@ async function render() {
         isActive: true,
         clear: () => {},
     };
-    ({ unmount } = await renderOpenMenu(
-        createElement(CommentFilterMenuItems, { filter, members: [], currentUserEmail: 'me@example.com' }),
-    ));
+    ({ unmount } = await renderOpenMenu(createElement(CommentFilterMenuItems, { filter, members: [] })));
 }
 
 test('the filter menu holds Assigned to, Color and Status as submenus', async () => {

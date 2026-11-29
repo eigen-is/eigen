@@ -3,7 +3,6 @@
 // only what its anchor decides: the item under the cursor, add and delete. Every row is a real menu item, so picking
 // one closes the host's menu.
 
-import { useAuth } from '@workspace/lib/auth';
 import type { CommentContextMenuItem } from './comment-menu-items';
 import { CommentMenuItems } from './comment-menu-items';
 import type { CommentLifecycleBundle } from './use-comment-host';
@@ -29,7 +28,6 @@ export function CommentLifecycleMenuItems({
 }: CommentLifecycleMenuItemsProps) {
     const { setOpenCardId, openCardForEdit, updateCard, resolveComment, assignComment, members, isCardDeleted } =
         lifecycle;
-    const { user } = useAuth();
     // A deleted comment keeps only View and Delete: its thread is gone, or the document no longer uses it.
     const canChange = canWrite && !(item && isCardDeleted(item.card));
 
@@ -52,10 +50,9 @@ export function CommentLifecycleMenuItems({
             }
             onDelete={canWrite ? onDelete : undefined}
             members={members}
-            currentUserEmail={user?.email}
             onAssign={
                 canChange
-                    ? (chatName, email, title) => assignComment.mutate({ chatName, assignee: email, title })
+                    ? (chatName, assignee, title) => assignComment.mutate({ chatName, assignee, title })
                     : undefined
             }
         />

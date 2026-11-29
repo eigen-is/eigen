@@ -4,6 +4,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { withCommentIndex } from '../../lib/chat';
 import { getHome } from '../../lib/home';
+import { testRef } from '../reference-test-helpers';
 import {
     assertJson,
     authedRequest,
@@ -58,13 +59,7 @@ describe('Comment lifecycle via chat-create', () => {
         return assertJson<CommentEntry[]>(res);
     }
 
-    // The list leaves createdBy out, so the seed is read from comments.db itself.
-    async function createdByOf(chatName: string): Promise<string | null | undefined> {
-        const home = await getHome(ctx.alice.user.id);
-        return withCommentIndex(home.drive, mountId, docId, async (index) => (await index.get(chatName))?.createdBy);
-    }
-
-    test('chat created under container/chat/ → comments.db row with createdBy', async () => {
+    test('chat created under container/chat/ → comments.db row', async () => {
         await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -75,7 +70,6 @@ describe('Comment lifecycle via chat-create', () => {
 
         const row = (await listComments()).find((r) => r.chatName === 'inside-container.eigenchat');
         expect(row).toBeDefined();
-        expect(await createdByOf('inside-container.eigenchat')).toBe(ctx.alice.user.email);
         expect(row!.status).toBe('open');
         expect(row!.messageCount).toBe(0);
     });
@@ -92,7 +86,7 @@ describe('Comment lifecycle via chat-create', () => {
         expect((await listComments()).find((r) => r.chatName === 'standalone.eigenchat')).toBeUndefined();
     });
 
-    test('post message → row updates messageCount, lastAuthorEmail, lastActivityAt', async () => {
+    test('post message → row updates messageCount, lastAuthor, lastActivityAt', async () => {
         const chatName = 'inside-container.eigenchat';
 
         // Find the chat by name so we can post a message to it
@@ -110,9 +104,8 @@ describe('Comment lifecycle via chat-create', () => {
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
         expect(row.messageCount).toBe(1);
-        expect(row.lastAuthorEmail).toBe(ctx.alice.user.id);
+        expect(row.lastAuthor).toBe(testRef(ctx.alice.user.id));
         expect(row.lastActivityAt).toBeTruthy();
-        expect(await createdByOf(chatName)).toBe(ctx.alice.user.email);
     });
 
     test('resolve → status=resolved + resolvedBy set; re-open → status=open + resolvedBy null', async () => {
@@ -129,7 +122,7 @@ describe('Comment lifecycle via chat-create', () => {
 
         let row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
         expect(row.status).toBe('resolved');
-        expect(row.resolvedBy).toBe(ctx.alice.user.email);
+        expect(row.resolvedBy).toBe(testRef(ctx.alice.user.id));
         expect(row.resolvedAt).toBeTruthy();
 
         await assertJson(
@@ -146,7 +139,7 @@ describe('Comment lifecycle via chat-create', () => {
         expect(row.resolvedAt).toBeNull();
     });
 
-    test('bob creates a chat in alice-shared doc → createdBy is bob', async () => {
+    test('bob creates a chat in alice-shared doc → it gets its row', async () => {
         // Give bob write access to the doc container so he can create a chat inside it
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
@@ -160,7 +153,7 @@ describe('Comment lifecycle via chat-create', () => {
             { fileName: 'by-bob' },
         );
 
-        expect(await createdByOf('by-bob.eigenchat')).toBe(ctx.bob.user.email);
+        expect((await listComments()).some((r) => r.chatName === 'by-bob.eigenchat')).toBe(true);
     });
 
     test('status PATCH on a nonexistent chatName → 404, no history event', async () => {

@@ -16,7 +16,7 @@ Every change goes into the Yjs doc first. Observers then rebuild the React state
 
 ```
 Y.Map            "tasks"        cardId → Y.Map { id, title, description, color?, chatName, creator?, createdAt?, attachments? }
-Y.Map            "columns"      columnId → Y.Map { id, title, taskIds: Y.Array<string>, creator }
+Y.Map            "columns"      columnId → Y.Map { id, title, taskIds: Y.Array<string>, creator? }
 Y.Array<string>  "columnOrder"  ordered column ids
 ```
 
@@ -26,7 +26,7 @@ The undo manager tracks all three roots. So a card and its column reference undo
 
 Stickies follow the format policy in [ROADMAP.md](ROADMAP.md) like every other document. The `tasks` root holds the cards. Any collaborator can write any value into the Yjs doc, so a reader's checks are the boundary for that edit, and each one stops a crash or an injection:
 
-- A card is read by `readCards` (`packages/lib/src/core/comments/hooks/use-comment-cards.ts`). The description is sanitized, because every viewer renders it as HTML. A field of the wrong type reads as '' or absent, because the renderers call string and date methods on it. `creator` and `createdAt` are optional. A card without a string `chatName` is no card (`isCommentCard`), so it shows nowhere until a writer's open gives it a thread ([below](#a-writers-open-gives-a-card-without-a-thread-its-own)). An `attachments` list keeps only its string and object elements.
+- A card is read by `readCards` (`packages/lib/src/core/comments/hooks/use-comment-cards.ts`). The description is sanitized, because every viewer renders it as HTML. A field of the wrong type reads as '' or absent, because the renderers call string and date methods on it. `creator` and `createdAt` are optional, and a `creator` that is no reference reads as absent. A creator is a reference, a member's id or a guest's address, and a board from before 0.5.0 holds an address, which shows as that plain address ([COMMENTS.md](COMMENTS.md#every-person-a-comment-names-is-a-reference)). A column's `creator` is written the same way and nothing reads it. A card without a string `chatName` is no card (`isCommentCard`), so it shows nowhere until a writer's open gives it a thread ([below](#a-writers-open-gives-a-card-without-a-thread-its-own)). An `attachments` list keeps only its string and object elements.
 - A column is read by `readBoard` (`hooks/use-board.ts`). A `title` that isn't a string reads as '', and a `taskIds` that isn't a list as an empty one. A new card has no list to land in on such a column, so it stays off the board until the ref repair places it.
 - A card's id and a column's id are their keys in `tasks` and `columns`. The stored `id` field is written but never read.
 - An entry of `tasks` or `columns` that isn't a map is skipped by every reader and by the ref repair (`normalizeParentChildRefs`).

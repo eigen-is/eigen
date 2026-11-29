@@ -19,6 +19,7 @@ import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
 import type { ChartPanelState, Sheet, WorkbookInstance } from '@workspace/sheet';
@@ -275,7 +276,7 @@ export function SheetEditor({
     );
 
     const handleSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: string | null) => {
+        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!addTargetCell || !workbookRef.current) return;
             const cell = addTargetCell;
             const card = await createCard({ title: addInitialTitle, ...patch, attachments }, (created) => {
@@ -333,7 +334,6 @@ export function SheetEditor({
             lifecycle={lifecycle}
             path={path}
             canWrite={canWrite}
-            currentUserEmail={auth.user?.email ?? ''}
             filter={commentFilter}
             activeComments={activeComments}
             commentContextMenu={commentContextMenu}
@@ -481,7 +481,6 @@ export function SheetEditor({
                 onSave={handleSaveNew}
                 allowAttachments={!!mediaFolderId}
                 members={members}
-                currentUserEmail={auth.user?.email}
                 dialogTitle="New comment"
                 submitLabel="Add comment"
             />

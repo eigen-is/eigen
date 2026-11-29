@@ -6,8 +6,8 @@ import { getIdArrayRoot, getItemMapRoot } from '@workspace/lib/collab/yjs-utils'
 import * as Y from 'yjs';
 import type { CardSpec } from './content';
 
-// A creator is a bare persona key here. The seeder turns it into an email after placing the fixture, so the board
-// resolves author names under any mail domain.
+// A creator is a bare persona key here. The seeder turns it into the persona's id after placing the fixture, so
+// the board names its people in every seeded world.
 export function buildStickiesDoc(doc: Y.Doc, columns: string[], cards: CardSpec[], boardAuthor: string): void {
     const columnsMap = getItemMapRoot(doc, 'columns');
     const tasksMap = getItemMapRoot(doc, 'tasks');

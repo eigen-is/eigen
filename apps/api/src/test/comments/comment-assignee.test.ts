@@ -142,7 +142,7 @@ describe('Comment assignee', () => {
         expect(res.status).toBe(400);
     });
 
-    test('assign stores lowercased and shows up in the list', async () => {
+    test('assign by address stores the member by id and shows up in the list', async () => {
         const res = await patchAssignee(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -155,7 +155,7 @@ describe('Comment assignee', () => {
         expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(ctx.bob.user.email);
+        expect(row.assignee).toBe(testRef(ctx.bob.user.id));
         // Client-posted title is cached on the comment row.
         expect(row.title).toBe('Fix header');
     });
@@ -200,7 +200,7 @@ describe('Comment assignee', () => {
         expect((await assignedEvents()).length).toBe(1);
         expect((await notificationsFor(ctx.bob.user.id)).filter((n) => n.tag === tag).length).toBe(notifsBefore);
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(ctx.bob.user.email);
+        expect(row.assignee).toBe(testRef(ctx.bob.user.id));
     });
 
     test('self-assign does not notify', async () => {
@@ -251,7 +251,7 @@ describe('Comment assignee', () => {
         expect(res.status).toBe(200);
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(ghost);
+        expect(row.assignee).toBe(testRef(ghost));
         const assigned = (await assignedEvents()).at(0);
         expect(assigned?.details && 'assignee' in assigned.details && assigned.details.assignee).toBe(testRef(ghost));
     });
@@ -583,7 +583,7 @@ describe('Assignment email', () => {
                 `/collab/${ctx.alice.user.id}/${mountId}/${docId}/comments`,
             ),
         );
-        expect(findOrFail(rows, (r: CommentEntry) => r.chatName === chatName).assignee).toBe(ghost);
+        expect(findOrFail(rows, (r: CommentEntry) => r.chatName === chatName).assignee).toBe(testRef(ghost));
     });
 
     test('a registered user gets the bell and no mail, by default', async () => {

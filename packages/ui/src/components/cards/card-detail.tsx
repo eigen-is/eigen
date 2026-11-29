@@ -3,6 +3,7 @@
 // its thread below in one scroll, and the edit form while the card is edited. A deleted comment gives the deleted
 // state, with nothing that acts. The host's comment lifecycle decides which state a card is in, and does the writes.
 
+import { useMyReference } from '@workspace/lib/auth';
 import { useResolveCardAttachments } from '@workspace/lib/comments';
 import { useAttachmentSubjects, useMediaResolver } from '@workspace/lib/drive';
 import type { ChatAttachment, CommentEntry } from '@workspace/lib/types/chat';
@@ -10,6 +11,7 @@ import { isAttachmentReference } from '@workspace/lib/types/chat';
 import type { CardAttachmentDraft, CardFormPatch, CommentCard } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Check, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
@@ -62,11 +64,10 @@ export type CardDetailProps = {
     isEditing: boolean;
     onEditingChange: (editing: boolean) => void;
     copyLinkUrl?: string;
-    members?: EffectiveMember[];
-    currentUserEmail?: string;
+    members?: readonly EffectiveMember[];
     onUpdate?: (patch: CardFormPatch & { attachments?: ChatAttachment[] }) => void | Promise<void>;
     onResolve?: (chatName: string, next: 'open' | 'resolved', title?: string) => void;
-    onAssign?: (chatName: string, assignee: string | null, title?: string) => void;
+    onAssign?: (chatName: string, assignee: Reference | null, title?: string) => void;
     onDelete?: (cardId: string) => void;
     // Whether the thread's reply box takes the focus as it shows.
     autoFocus?: boolean;
@@ -89,7 +90,6 @@ export function CardDetail({
     onEditingChange,
     copyLinkUrl,
     members,
-    currentUserEmail,
     onUpdate,
     onResolve,
     onAssign,
@@ -98,6 +98,7 @@ export function CardDetail({
     onReveal,
     children,
 }: CardDetailProps) {
+    const me = useMyReference();
     const { mediaFolderId } = useMediaResolver();
     const resolveAttachments = useResolveCardAttachments(ownerId, mountId, mediaFolderId);
     const { subjectOf, subjectsOf } = useAttachmentSubjects(ownerId, mountId, mediaFolderId);
@@ -134,7 +135,11 @@ export function CardDetail({
 
     const attachmentNames = card.attachments?.filter((name): name is string => typeof name === 'string') ?? [];
 
-    const handleEditSave = async (patch: CardFormPatch, drafts?: CardAttachmentDraft[], assignee?: string | null) => {
+    const handleEditSave = async (
+        patch: CardFormPatch,
+        drafts?: CardAttachmentDraft[],
+        assignee?: Reference | null,
+    ) => {
         // The same Save may rename the card. The new title goes along, so the activity row and the title cache don't
         // record the old name.
         if (assignee !== undefined) onAssign?.(chatName, assignee, patch.title ?? card.title);
@@ -150,21 +155,16 @@ export function CardDetail({
     // The assignee sits in the meta row: a picker when the user may reassign, else a plain chip. A read-only card with
     // no assignee shows nothing there.
     let assigneeControl: ReactNode = null;
-    if (canWrite && onAssign && members && currentUserEmail) {
+    if (canWrite && onAssign && members && me) {
         assigneeControl = (
-            <AssigneePicker
-                value={assignee}
-                onChange={(email) => onAssign(chatName, email, card.title)}
-                members={members}
-                currentUserEmail={currentUserEmail}
-            >
+            <AssigneePicker value={assignee} onChange={(ref) => onAssign(chatName, ref, card.title)} members={members}>
                 <button
                     type="button"
                     // items-baseline lines the name up with the Created by text. The avatar centers itself.
                     className="-mx-1 -my-0.5 inline-flex items-baseline gap-1 rounded-sm px-1 py-0.5 hover:bg-muted"
                 >
                     {assignee ? (
-                        <AssigneeChip email={assignee} />
+                        <AssigneeChip reference={assignee} />
                     ) : (
                         <span className="text-muted-foreground">Unassigned</span>
                     )}
@@ -174,7 +174,7 @@ export function CardDetail({
     } else if (assignee) {
         assigneeControl = (
             <span className="inline-flex items-baseline gap-1">
-                <AssigneeChip email={assignee} />
+                <AssigneeChip reference={assignee} />
             </span>
         );
     }
@@ -185,7 +185,7 @@ export function CardDetail({
             <span className="flex min-w-0 flex-1 items-center gap-2">
                 {card.creator && (
                     <span className="min-w-0 truncate">
-                        <CreatedByMeta email={card.creator} createdAt={card.createdAt ?? 0} />
+                        <CreatedByMeta reference={card.creator} createdAt={card.createdAt ?? 0} />
                     </span>
                 )}
                 {assigneeControl && <span className="ml-auto shrink-0">{assigneeControl}</span>}
@@ -206,7 +206,6 @@ export function CardDetail({
                       allowAttachments={!!mediaFolderId}
                       initialAttachments={card.attachments}
                       members={members}
-                      currentUserEmail={currentUserEmail}
                       initialAssignee={assignee}
                       onSave={(patch, drafts, assignee) => run(() => handleEditSave(patch, drafts, assignee))}
                       pending={pending}
