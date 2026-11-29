@@ -1,10 +1,12 @@
 // One chat room: a .eigenchat file in Drive, which is a standalone chat or a comment thread inside a
 // document. Drive opens a room for each chat request. The room stores, edits and deletes messages, and
 // keeps a comment thread's row in the document's comment index up to date. A message names its author and
-// a whisper's reader by reference, and only that person may edit it or read it. After a post it notifies
-// the people mentioned, the earlier participants and the file's watchers.
+// a whisper's reader by reference, and only that person may edit it or read it. Every person a message names, by a
+// mention token or as a whisper's or an emote's target, must be someone in the chat. After a post it notifies the
+// people mentioned, the earlier participants and the file's watchers.
 
 import { parseCommand } from '@workspace/lib/chat/commands';
+import { builtInEmote, emoteSentence } from '@workspace/lib/chat/format-preview';
 import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tags';
 import type { ChatAttachment, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -15,6 +17,7 @@ import type { NotificationPersistInput } from '@workspace/lib/types/notification
 import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { cutOnTokenEdge, findMentions, formatMention } from '@workspace/lib/validation';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
@@ -25,14 +28,15 @@ import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB, CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
 import type { User } from '../user';
-import { referenceLabel, referenceOfUser, resolveReference } from '../user/references';
-import { builtInEmote, formatEmoteForViewer, searchableMessageText } from './commands';
+import { referenceOfUser, resolveReference } from '../user/references';
+import { searchableMessageText, searchNames } from './commands';
 import type { CommentIndex } from './comment-index';
 import { RECENT_TEXT_CAP, withCommentIndex } from './comment-index';
 import { CHAT_ROOM_DB_CONFIG } from './db-config';
-import { extractMentionedEmails } from './mentions';
 import * as schema from './schema';
 import { broadcastCommentIndexUpdated, buildChatEvent } from './sse-events';
+
+const NOT_IN_CHAT = 'A message names only people in this chat';
 
 export class ChatRoom {
     private constructor(
@@ -96,11 +100,12 @@ export class ChatRoom {
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = new Set<string>(members.map((member) => member.ref));
 
-        // A whisper or an emote names someone in the chat by the reference the chat holds for them. A typed
-        // address is never looked up, so a member's address names nobody here.
+        // A mention, a whisper or an emote names someone in the chat by the reference the chat holds for them. A
+        // typed address is never looked up, so a member's address names nobody here.
         const target = type === 'whisper' ? whisperTo : type === 'emote' ? builtInEmote(content)?.target : undefined;
-        if (target !== undefined && !memberRefs.has(target)) {
-            throw new ApiError(400, 'A whisper or an emote names someone in this chat');
+        const mentions = findMentions(content).map((mention) => mention.ref);
+        if ([...mentions, ...(target === undefined ? [] : [target])].some((ref) => !memberRefs.has(ref))) {
+            throw new ApiError(400, NOT_IN_CHAT);
         }
         const reader = (type === 'whisper' && members.find((member) => member.ref === whisperTo)?.ref) || null;
 
@@ -150,9 +155,6 @@ export class ChatRoom {
             await this.updateCommentIndex(async (index) => {
                 await index.ensureComment(this.path.name, actor);
                 await index.updateActivity(this.path.name, actor);
-                for (const email of extractMentionedEmails(content)) {
-                    await index.addMention(this.path.name, email);
-                }
             }, members);
         }
 
@@ -166,7 +168,8 @@ export class ChatRoom {
                 pathId: targetPath.id,
                 chatName: this.containerPath ? this.path.name : undefined,
             };
-            const body = content.length > 100 ? `${content.slice(0, 100)}...` : content;
+            const cut = cutOnTokenEdge(content, 100);
+            const body = cut === content ? content : `${cut}...`;
 
             // The deliveries open each recipient's home, so they run after the post answers.
             const notify = (userIds: string[], notification: NotificationPersistInput) => {
@@ -181,20 +184,15 @@ export class ChatRoom {
                     return [];
                 });
 
-            // A mentioned member hears about the message once, as a mention. So the activity
-            // notifications below skip everyone in this map. A mention is still a typed address, matched with
-            // the address each member has now.
-            const mentioned = new Map<Reference, string>();
+            // A mentioned person hears about the message once, as a mention. So the activity notifications below
+            // skip everyone in this set.
+            const mentioned = new Set(type === 'whisper' ? [] : mentions.filter((ref) => ref !== actor));
             // Everyone the notifications below reach, so the watchers skip them.
             const notified = new Set<Reference>();
-            if (type !== 'whisper') {
+            if (mentioned.size > 0) {
                 const mentionTitle = `${author.name} mentioned you in "${displayName}"`;
-                for (const email of extractMentionedEmails(content)) {
-                    const member = members.find((m) => m.email.toLowerCase() === email);
-                    if (member && member.ref !== actor) mentioned.set(member.ref, email);
-                }
                 await Promise.all(
-                    [...mentioned].map(async ([ref, email]) => {
+                    [...mentioned].map(async (ref) => {
                         const accounts = await accountsOf(ref);
                         if (accounts.length === 0) return;
                         notified.add(ref);
@@ -207,7 +205,7 @@ export class ChatRoom {
                                       actor,
                                       title: mentionTitle,
                                       body,
-                                      tag: chatMentionTag(thread, email),
+                                      tag: chatMentionTag(thread, ref),
                                       details: { pathType: this.containerPath.type },
                                   }
                                 : {
@@ -215,7 +213,7 @@ export class ChatRoom {
                                       actor,
                                       title: mentionTitle,
                                       body,
-                                      tag: chatMentionTag(thread, email),
+                                      tag: chatMentionTag(thread, ref),
                                   },
                         );
                     }),
@@ -271,7 +269,10 @@ export class ChatRoom {
                     targetPath.mountId,
                     targetPath.id,
                     author,
-                    { eventType: 'commented', details: { preview: content.slice(0, 80), chatName: this.path.name } },
+                    {
+                        eventType: 'commented',
+                        details: { preview: cutOnTokenEdge(content, 80), chatName: this.path.name },
+                    },
                     { notified },
                 );
             }
@@ -299,33 +300,35 @@ export class ChatRoom {
                 .all();
         });
 
-        return Promise.all(
-            rows.reverse().map(async (row) => {
-                if (row.type === 'whisper') {
-                    const reader = row.whisperTo ? await referenceLabel(row.whisperTo) : 'someone';
-                    if (isReference(row.author, viewer)) {
-                        return { ...row, content: `whispers to ${reader}: ${row.content}` };
-                    }
-                    if (row.whisperTo && isReference(row.whisperTo, viewer)) {
-                        return { ...row, content: `whispers to you: ${row.content}` };
-                    }
-                    return {
-                        ...row,
-                        content: `whispers to ${reader}: [a few hushed words]`,
-                        whisperTo: null,
-                        attachments: null,
-                    };
+        // The server names each person by a mention token, which the browser shows by name like any other.
+        const isViewer = (ref: Reference) => isReference(ref, viewer);
+        return rows.reverse().map((row) => {
+            if (row.type === 'whisper') {
+                const reader = row.whisperTo ? formatMention(row.whisperTo) : 'someone';
+                if (isReference(row.author, viewer)) {
+                    return { ...row, content: `whispers to ${reader}: ${row.content}` };
                 }
-                if (row.type === 'emote' && !row.deletedAt) {
-                    return { ...row, content: await formatEmoteForViewer(row.content, row.author, viewer) };
+                if (row.whisperTo && isReference(row.whisperTo, viewer)) {
+                    return { ...row, content: `whispers to you: ${row.content}` };
                 }
-                return row;
-            }),
-        );
+                return {
+                    ...row,
+                    content: `whispers to ${reader}: [a few hushed words]`,
+                    whisperTo: null,
+                    attachments: null,
+                };
+            }
+            if (row.type === 'emote' && !row.deletedAt) {
+                return { ...row, content: emoteSentence(row.content, row.author, isViewer) };
+            }
+            return row;
+        });
     }
 
     public async editMessage(messageId: string, content: string, editor: Caller): Promise<ChatMessage> {
         const now = new Date();
+        const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
+        const memberRefs = new Set<string>(members.map((member) => member.ref));
         const existing = await this.withDb(async (db) => {
             const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
             if (!existing || !isReference(existing.author, editor)) {
@@ -333,21 +336,21 @@ export class ChatRoom {
             }
             // An emote or a whisper names its target in what is stored, so an edit could retarget it unchecked.
             if (existing.type !== 'message') throw new ApiError(400, 'Only a plain message can be edited');
+            // A person the message names already stays as they are, a former member included, so only a new one
+            // must be in the chat now.
+            const kept = new Set(findMentions(existing.content).map((mention) => mention.ref));
+            if (findMentions(content).some(({ ref }) => !kept.has(ref) && !memberRefs.has(ref))) {
+                throw new ApiError(400, NOT_IN_CHAT);
+            }
             await db.update(schema.messages).set({ content, editedAt: now }).where(eq(schema.messages.id, messageId));
             return existing;
         });
 
         const updated = { ...existing, content, editedAt: now };
 
-        const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_EDITED, members);
 
-        await this.updateCommentIndex(async (index) => {
-            await index.updateActivity(this.path.name, existing.author, false);
-            for (const email of extractMentionedEmails(content)) {
-                await index.addMention(this.path.name, email);
-            }
-        }, members);
+        await this.updateCommentIndex((index) => index.updateActivity(this.path.name, existing.author, false), members);
 
         return updated;
     }
@@ -454,9 +457,10 @@ async function buildRecentText(db: BunSQLiteDatabase<typeof schema>): Promise<st
         // many rows always fill the cap, and the query needn't read the whole thread.
         .limit(RECENT_TEXT_CAP)
         .all();
+    const nameOf = searchNames();
     let text = '';
     for (const row of rows) {
-        const content = await searchableMessageText(row);
+        const content = await searchableMessageText(row, nameOf);
         text = text ? `${text}\n${content}` : content;
         if (text.length >= RECENT_TEXT_CAP) break;
     }

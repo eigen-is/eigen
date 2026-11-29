@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
+import { formatMention } from '@workspace/lib/validation';
 import { sql } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
@@ -400,7 +401,9 @@ describe('Chat', () => {
                 `${chatId}/messages`,
             );
             const whisper = findOrFail(msgs, (m: ChatMessage) => m.type === 'whisper');
-            expect(whisper.content).toBe(`whispers to ${ctx.bob.user.name}: Secret message for Bob only`);
+            expect(whisper.content).toBe(
+                `whispers to ${formatMention(testRef(ctx.bob.user.id))}: Secret message for Bob only`,
+            );
             expect(whisper.whisperTo).toBe(testRef(ctx.bob.user.id));
         });
 
@@ -809,7 +812,7 @@ describe('Chat', () => {
                 `${chatId}/messages`,
             );
             const me = findOrFail(msgs, (m: ChatMessage) => m.type === 'emote' && m.content.includes('tips hat'));
-            expect(me.content).toBe(`${ctx.alice.user.name} tips hat`);
+            expect(me.content).toBe(`${formatMention(testRef(ctx.alice.user.id))} tips hat`);
         });
 
         test('/whisper creates whisper message', async () => {
@@ -818,7 +821,7 @@ describe('Chat', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
-                { content: `/whisper ${guest.email} secret hello` },
+                { content: `/whisper <@${guest.email}> secret hello` },
             );
             expect(msg.type).toBe('whisper');
             expect(msg.whisperTo).toBe(testRef(guest.email));
@@ -831,7 +834,7 @@ describe('Chat', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
-                { content: `/tell ${guest.email} tell msg` },
+                { content: `/tell <@${guest.email}> tell msg` },
             );
             expect(msg.type).toBe('whisper');
             expect(msg.content).toBe('tell msg');
@@ -844,7 +847,7 @@ describe('Chat', () => {
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: '/whisper nobody@fake.eigen.is hello' }),
+                    body: JSON.stringify({ content: '/whisper <@nobody@fake.eigen.is> hello' }),
                 },
             );
             expect(res.status).toBe(400);
@@ -1474,7 +1477,7 @@ describe('Chat', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
-                { content: `Hey @${ctx.bob.user.email} check this out` },
+                { content: `Hey ${formatMention(testRef(ctx.bob.user.id))} check this out` },
             );
 
             const notifications = await notificationsWhen(
@@ -1510,7 +1513,7 @@ describe('Chat', () => {
                     aliceMountId,
                     `${chatId}/messages`,
                     {
-                        content: `Lookup fails for @${ctx.bob.user.email}`,
+                        content: `Lookup fails for ${formatMention(testRef(ctx.bob.user.id))}`,
                     },
                 );
             } finally {
@@ -1525,7 +1528,9 @@ describe('Chat', () => {
                 aliceMountId,
                 `${chatId}/messages`,
             );
-            expect(listed.some((m) => m.content === `Lookup fails for @${ctx.bob.user.email}`)).toBe(true);
+            expect(
+                listed.some((m) => m.content === `Lookup fails for ${formatMention(testRef(ctx.bob.user.id))}`),
+            ).toBe(true);
         });
 
         test('embedded chat uses comment-reply notification type', async () => {

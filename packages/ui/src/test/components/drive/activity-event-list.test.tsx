@@ -129,3 +129,18 @@ test('the people a sharing change and an assignment name read by name, and the v
     expect(rows[0]).toContain('Added Viewer, Design, jan@other.org · removed Anna Jansen (deleted)');
     expect(rows[1]).toContain('to you');
 });
+
+test("a comment's preview names the people it mentions, and an emote at the viewer reads you by reference", async () => {
+    const said = (id: string, preview: string): FileEvent => ({
+        ...edited(id, ANNA),
+        eventType: 'commented',
+        details: { preview },
+    });
+    const rows = await rowsOf(
+        [said('mention', `thanks <@${LEAVER}> and <@${JAN}>`), said('emote', `$wave:${MEMBER.id}`)],
+        'Anna Jansen (deleted)',
+    );
+
+    expect(rows[0]).toContain('“thanks @Anna Jansen (deleted) and @jan@other.org”');
+    expect(rows[1]).toContain('“waves at you.”');
+});

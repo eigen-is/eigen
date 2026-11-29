@@ -209,7 +209,7 @@ describe('A fan-out to many homes', () => {
         let answered: boolean;
         try {
             const post = chatPost(ctx.alice.user.sessionToken, teamOwner, teamMountId, `${chat.id}/messages`, {
-                content: `Hello ${members.map((member) => member.email).join(' ')}`,
+                content: `Hello ${members.map((member) => `<@${member.id}>`).join(' ')}`,
             });
             answered = await answersFirst(post);
         } finally {

@@ -20,13 +20,12 @@ export function formatMention(ref: Reference): string {
     return `<@${ref}>`;
 }
 
-// Only a person is mentioned, so a token of a team, or of no reference at all, stays text.
+// A token of no reference at all stays text. Which references a message may name is the server's to check.
 export function findMentions(text: string): Mention[] {
     const mentions: Mention[] = [];
     for (const match of text.matchAll(TOKEN_PATTERN)) {
         const parsed = parseReference(match[1]);
-        if (parsed?.kind !== 'person' && parsed?.kind !== 'email') continue;
-        mentions.push({ start: match.index, end: match.index + match[0].length, ref: parsed.ref });
+        if (parsed) mentions.push({ start: match.index, end: match.index + match[0].length, ref: parsed.ref });
     }
     return mentions;
 }

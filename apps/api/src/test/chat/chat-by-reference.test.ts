@@ -5,6 +5,7 @@ import type { ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import type { Notification } from '@workspace/lib/types/notification';
+import { formatMention } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
@@ -289,7 +290,7 @@ describe('Who may edit and delete a message', () => {
 });
 
 describe('The target of a whisper or an emote', () => {
-    test('a whisper by reference is read by its author and its reader, and named by name to the rest', async () => {
+    test('a whisper by reference is read by its author and its reader, and named by token to the rest', async () => {
         const { bob, charlie } = { bob: ctx.bob.user, charlie: ctx.charlie.user };
         const chatId = await chatWith(bob.email, charlie.email);
         const whisper = await assertJson<ChatMessage>(
@@ -299,16 +300,16 @@ describe('The target of a whisper or an emote', () => {
 
         const seenBy = async (user: TestUser) =>
             findOrFail(await messagesFor(user, chatId), (m) => m.id === whisper.id).content;
-        expect(await seenBy(alice())).toBe(`whispers to ${bob.name}: for Bob`);
+        expect(await seenBy(alice())).toBe(`whispers to ${formatMention(testRef(bob.id))}: for Bob`);
         expect(await seenBy(bob)).toBe('whispers to you: for Bob');
-        expect(await seenBy(charlie)).toBe(`whispers to ${bob.name}: [a few hushed words]`);
+        expect(await seenBy(charlie)).toBe(`whispers to ${formatMention(testRef(bob.id))}: [a few hushed words]`);
     });
 
     test('a whisper to a reference outside the chat is refused and stores nothing', async () => {
         const outsider = await createTestGuest('Whisper Outsider');
         const chatId = await chatWith(ctx.bob.user.email);
         for (const target of [outsider.email, ctx.charlie.user.id]) {
-            const typed = await post(alice(), chatId, { content: `/whisper ${target} hello` });
+            const typed = await post(alice(), chatId, { content: `/whisper <@${target}> hello` });
             const field = await post(alice(), chatId, { content: 'hello', type: 'whisper', whisperTo: target });
             expect({ target, typed: typed.status, field: field.status }).toEqual({ target, typed: 400, field: 400 });
         }
@@ -319,7 +320,7 @@ describe('The target of a whisper or an emote', () => {
         const guest = await createTestGuest('Whisper Reader');
         const chatId = await chatWith(guest.email);
         const typed = await assertJson<ChatMessage>(
-            await post(alice(), chatId, { content: `/whisper ${guest.email} hi` }),
+            await post(alice(), chatId, { content: `/whisper <@${guest.email}> hi` }),
         );
         expect(typed.whisperTo).toBe(testRef(guest.email));
         const field = await assertJson<ChatMessage>(
@@ -335,8 +336,10 @@ describe('The target of a whisper or an emote', () => {
         const chatId = await chatWith(bob.email);
         const attempts: Record<string, object> = {
             'a typed whisper': { content: `/whisper ${bob.email} hi` },
+            'a typed whisper token': { content: `/whisper <@${bob.email}> hi` },
             'a whisper field': { content: 'hi', type: 'whisper', whisperTo: bob.email },
             'a typed emote': { content: `/greet ${bob.email}` },
+            'a typed emote token': { content: `/greet <@${bob.email}>` },
             'an emote body': { content: `$greet:${bob.email}`, type: 'emote' },
         };
         for (const [what, body] of Object.entries(attempts)) {
@@ -354,21 +357,24 @@ describe('The target of a whisper or an emote', () => {
         );
         expect(atBob.content).toBe(`$greet:${bob.id}`);
         const atGuest = await assertJson<ChatMessage>(
-            await post(alice(), chatId, { content: `/greet ${guest.email}` }),
+            await post(alice(), chatId, { content: `/greet <@${guest.email}>` }),
         );
         expect(atGuest.content).toBe(`$greet:${guest.email}`);
 
+        const [aliceToken, bobToken, guestToken] = [alice().id, bob.id, guest.email].map((v) =>
+            formatMention(testRef(v)),
+        );
         const seenBy = async (user: TestUser) =>
             (await messagesFor(user, chatId)).filter((m) => m.type === 'emote').map((m) => m.content);
         expect(await seenBy(bob)).toEqual([
-            `${alice().name} greets you warmly.`,
-            `${alice().name} greets ${guest.email} warmly.`,
+            `${aliceToken} greets you warmly.`,
+            `${aliceToken} greets ${guestToken} warmly.`,
         ]);
         expect(await seenBy(charlie)).toEqual([
-            `${alice().name} greets ${bob.name} warmly.`,
-            `${alice().name} greets ${guest.email} warmly.`,
+            `${aliceToken} greets ${bobToken} warmly.`,
+            `${aliceToken} greets ${guestToken} warmly.`,
         ]);
-        expect((await seenBy(guest))[1]).toBe(`${alice().name} greets you warmly.`);
+        expect((await seenBy(guest))[1]).toBe(`${aliceToken} greets you warmly.`);
     });
 
     test('a whisper or an emote at a former member still on the ACL is refused', async () => {

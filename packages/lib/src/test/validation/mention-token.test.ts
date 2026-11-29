@@ -29,13 +29,8 @@ describe('a mention token', () => {
         expect(findMentions('ask anna@acme.com or @jan@other.org')).toEqual([]);
     });
 
-    test('a token whose inside is no person stays text, such as a team, a bad address or a space', () => {
-        for (const text of [
-            '<@team_abcdef0123456789abcdef0123456789>',
-            '<@Jan@Other.org>',
-            '<@jan @other.org>',
-            '<@>',
-        ]) {
+    test('a token whose inside is no reference stays text, such as a bad address or a space', () => {
+        for (const text of ['<@Jan@Other.org>', '<@jan @other.org>', '<@>', '<@not-a-reference>']) {
             expect({ text, found: findMentions(text) }).toEqual({ text, found: [] });
         }
     });
