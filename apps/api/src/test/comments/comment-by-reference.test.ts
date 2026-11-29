@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isReference } from '@workspace/lib/types/drive-access';
+import type { FileEvent } from '@workspace/lib/types/file-history';
 import type { Notification } from '@workspace/lib/types/notification';
 import { withCommentIndex } from '../../lib/chat/comment-index';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -211,6 +212,28 @@ describe('An assignee is stored by reference', () => {
         );
         expect(res.status).toBe(200);
         expect(await rowOf(card.docId, card.chatName)).toMatchObject({ assignee: oldAnna.id, title: 'Renamed' });
+    });
+
+    test('an assignment that lands during the checks of the same assignment is recorded once', async () => {
+        const card = await docWithCard(ctx.bob.user.email);
+        const { drive } = await getHome(alice().id);
+        const original = drive.getEffectiveMembers.bind(drive);
+        const members = spyOn(drive, 'getEffectiveMembers');
+        members.mockImplementationOnce(async (...args) => {
+            expect((await assign(card.docId, card.chatName, ctx.bob.user.id)).status).toBe(200);
+            return original(...args);
+        });
+        try {
+            expect((await assign(card.docId, card.chatName, ctx.bob.user.id)).status).toBe(200);
+        } finally {
+            members.mockRestore();
+        }
+
+        const history = await assertJson<FileEvent[]>(
+            await call(alice(), 'GET', `/drive/${alice().id}/${mountId}/path/${card.docId}/history`),
+        );
+        expect(history.filter((event) => event.eventType === 'assigned').length).toBe(1);
+        expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(ctx.bob.user.id));
     });
 
     test('no mail and no bell go to a former member or to an address on our own domain', async () => {

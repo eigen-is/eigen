@@ -66,22 +66,24 @@ export async function assignComment(
     user: User,
     title?: string,
 ): Promise<void> {
-    const current = await withCommentIndex(drive, mountId, pathId, (index) => index.get(chatName));
-    if (!current) throw new ApiError(404, 'Comment thread not found');
+    const stored = (await withCommentIndex(drive, mountId, pathId, (index) => index.get(chatName)))?.assignee;
     // Read once for the check and the broadcast, because it walks the whole ACL.
     let members: EffectiveMember[] | undefined;
-    let assignee: Reference | null = current.assignee;
-    if (value !== current.assignee) {
-        assignee = value === null ? null : await acceptReference(value, ['person', 'email']);
-        if (assignee !== null) {
-            members = await drive.getEffectiveMembers(mountId, pathId);
-            if (!members.some((member) => member.ref === assignee)) {
-                throw new ApiError(400, 'Assignee is not a member of this document');
-            }
+    let assignee: Reference | null = null;
+    if (value === stored) assignee = stored;
+    else if (value !== null) {
+        const accepted = await acceptReference(value, ['person', 'email']);
+        members = await drive.getEffectiveMembers(mountId, pathId);
+        if (!members.some((member) => member.ref === accepted)) {
+            throw new ApiError(400, 'Assignee is not a member of this document');
         }
+        assignee = accepted;
     }
     const card = title?.slice(0, CARD_TITLE_MAX_LENGTH);
     const changed = await withCommentIndex(drive, mountId, pathId, async (index) => {
+        // Another assignment may land during the checks, so the change is decided against the row as it is now.
+        const current = await index.get(chatName);
+        if (!current) throw new ApiError(404, 'Comment thread not found');
         // The client sends the card title, which may have changed in the same edit. So the title is
         // saved even when the assignee stays the same.
         if (card) await index.setTitle(chatName, card);
