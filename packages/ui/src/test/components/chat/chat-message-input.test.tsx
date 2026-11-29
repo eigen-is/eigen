@@ -422,6 +422,27 @@ test('the @ list holds the members whose name or address holds the query, the us
     await cleanup();
 });
 
+test('a pick hands on the member it shows, also of two members whose address the lookup left empty', async () => {
+    const [xavier, yolanda] = [testRef('xavier'.padEnd(32, '0')), testRef('yolanda'.padEnd(32, '0'))];
+    const withoutAddress: RoomMember[] = [
+        ...roomMembers,
+        { ref: xavier, email: '', displayName: 'Xavier One' },
+        { ref: yolanda, email: '', displayName: 'Yolanda Two' },
+    ];
+    const { sends, box, send, cleanup } = await mountSending({ roomMembers: withoutAddress });
+    await typeInBox(box, '@');
+    expect(rowTexts()).toHaveLength(withoutAddress.length);
+    await typeInBox(box, 'yol');
+    await pressInBox(box, 'Tab');
+    await send('hi');
+    await typeInBox(box, '/whisper yol');
+    await pressInBox(box, 'Tab');
+    await send('psst');
+    const yo = formatMention(yolanda);
+    expect(sentTexts(sends)).toEqual([`${yo} hi`, `/whisper ${yo} psst`]);
+    await cleanup();
+});
+
 test('a query that is a whole member address shows no list (20)', async () => {
     const { box, cleanup } = await mountSending();
     await typeInBox(box, '@ada@example.com');

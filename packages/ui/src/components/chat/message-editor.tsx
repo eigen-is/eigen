@@ -12,6 +12,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { COMMANDS_HELP, commandNeedsSpace, SLASH_COMMANDS } from '@workspace/lib/chat';
 import type { RoomMember } from '@workspace/lib/types/chat';
+import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -158,13 +159,11 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
 
     const slashTarget = getSlashTargetQuery(text);
 
-    // The @ list holds the room's members only, keyed by address. In a command's target, such as `/invite @gr`, the
-    // person goes in as the target list would put them.
-    const pickMention = (email: string) => {
-        const member = roomMembers.find((m) => m.email === email);
-        if (!mention || !member) return;
-        const person =
-            slashTarget?.pill === false ? { type: 'text', text: member.email } : mentionPill(member.ref, roomMembers);
+    // The @ list holds the room's members only, each with a reference. In a command's target, such as `/invite @gr`,
+    // the person goes in as the target list would put them.
+    const pickMention = ({ ref, email }: ContactSuggestion) => {
+        if (!mention || !ref) return;
+        const person = slashTarget?.pill === false ? { type: 'text', text: email } : mentionPill(ref, roomMembers);
         editor.chain().focus().insertContentAt({ from: mention.from, to: mention.to }, [person, SPACE]).run();
     };
     // Shift+Enter commits an @-mention but is a line break in the slash lists below. With no matches, Enter sends
@@ -193,15 +192,13 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
     const otherMembers = roomMembers.filter((m) => m.ref !== viewer);
     // The person goes in after the command's first space, in place of all that follows: a pill for a whisper or an
     // emote, and for a command that runs here, such as /invite, the address as text.
-    const pickTarget = (email: string) => {
+    const pickTarget = ({ ref, email }: ContactSuggestion) => {
         const { doc } = editor.state;
         const head = doc.firstChild?.firstChild;
         if (!head?.isText) return;
         const space = head.textContent.indexOf(' ');
         if (space <= 0) return;
-        const member = roomMembers.find((m) => m.email === email);
-        const target =
-            member && slashTarget?.pill ? mentionPill(member.ref, roomMembers) : { type: 'text', text: email };
+        const target = ref && slashTarget?.pill ? mentionPill(ref, roomMembers) : { type: 'text', text: email };
         const person = slashTarget?.appendSpace ? [target, SPACE] : [target];
         editor
             .chain()

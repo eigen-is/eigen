@@ -13,7 +13,6 @@ import type { DrivePath } from '../../../types/drive';
 import { isContainerType, stripEigenExtension } from '../../../types/drive';
 import { toAttachmentReference } from '../../../types/drive-reference';
 import type { Reference } from '../../../types/owner';
-import { validateEmailTarget } from '../../../validation';
 import { useAuth, useMyReference } from '../../auth';
 import {
     useCheckPermissions,
@@ -195,11 +194,6 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                     return false;
                 }
                 case 'invite': {
-                    const inviteError = validateEmailTarget(local.target, 'Invite');
-                    if (inviteError) {
-                        addLocalMessage(inviteError);
-                        return false;
-                    }
                     const result = await inviteToChat.mutateAsync({ member: local.target });
                     addLocalMessage(
                         result.alreadyHasAccess
