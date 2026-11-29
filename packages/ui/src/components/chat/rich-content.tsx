@@ -3,7 +3,6 @@
 // so an old message never shows today's holder of an address it names. Tokens are read first, so the `<` and `>`
 // around one are never part of a link.
 
-import type { Reference } from '@workspace/lib/types/owner';
 import { findMentions } from '@workspace/lib/validation';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import type { ReactNode } from 'react';
@@ -16,15 +15,11 @@ export function RichContent({ text, className }: { text: string; className?: str
     let at = 0;
     for (const mention of findMentions(text)) {
         parts.push(...linked(text.slice(at, mention.start), at));
-        parts.push(<Mention key={mention.start} reference={mention.ref} />);
+        parts.push(<UserNameCard key={mention.start} reference={mention.ref} className="cursor-default font-medium" />);
         at = mention.end;
     }
     parts.push(...linked(text.slice(at), at));
     return <p className={className}>{parts}</p>;
-}
-
-function Mention({ reference }: { reference: Reference }) {
-    return <UserNameCard reference={reference} className="cursor-default font-medium" />;
 }
 
 // The text between two tokens, its web addresses made links. The offset keys each part within the whole message.
