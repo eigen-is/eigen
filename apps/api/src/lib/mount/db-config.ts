@@ -284,9 +284,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 `),
             },
             {
-                // Eigen 0.5.0 cannot read a sheet of the old format, so each one is listed here, trashed ones too,
-                // and the mount deletes the listed ones when it next opens to serve. The type is DRIVE_MIME_SHEETS
-                // as at v10, kept literal.
+                // Eigen 0.5.0 cannot read a sheet of the old format, so each is listed, trashed ones too, for the mount to
+                // delete when it next opens to serve. The type is DRIVE_MIME_SHEETS as at v10, kept literal.
                 version: 10,
                 up: (db) =>
                     db.exec(`

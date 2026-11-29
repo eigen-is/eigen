@@ -38,17 +38,6 @@ const store = new JsonStore<ServerConfig>(serverFs, SERVER_FILES.config, {
     mailDomain: '',
 });
 
-let loaded = false;
-
-async function ensureLoaded() {
-    if (!loaded) {
-        await store.load();
-        // Made at first boot and never changed, so a session signed in right after setup outlives the next restart.
-        if (!store.get().secret) await store.set({ secret: randomBytes(32).toString('base64') });
-        loaded = true;
-    }
-}
-
 export function getServerConfig(): ServerConfig | null {
     const data = store.get();
     if (!data.setupCompleted) return null;
@@ -82,8 +71,8 @@ export function getPublicOrigin(): string | undefined {
     return getDomain() === 'localhost' ? undefined : getServedOrigin();
 }
 
-// Mail address suffix — defaults to the web domain. Set MAIL_DOMAIN to decouple, e.g. web at
-// eigen.example.com but mail at @example.com.
+// The domain of every mail address, the web domain unless MAIL_DOMAIN names another, such as @example.com for a
+// server at eigen.example.com.
 export function getMailDomain(): string {
     return process.env['MAIL_DOMAIN'] || getDomain();
 }
@@ -123,8 +112,7 @@ export function isRoleAddress(address: string): boolean {
     return isInternalAddress(address) && ROLE_MAILBOX_LOCAL_PARTS.has(address.split('@')[0].toLowerCase());
 }
 
-// Display name for the deployment. Used in email shells and similar branding spots — falls
-// back to "Eigen" before setup completes (when orgName is empty) or if config isn't loaded.
+// The name the deployment shows, "Eigen" until setup gives the org one.
 export function getOrgName(): string {
     return store.get().orgName || 'Eigen';
 }
@@ -143,4 +131,6 @@ export function getPublicConfig() {
     };
 }
 
-await ensureLoaded();
+await store.load();
+// Made at first boot and never changed, so a session signed in right after setup outlives the next restart.
+if (!store.get().secret) await store.set({ secret: randomBytes(32).toString('base64') });

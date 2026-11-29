@@ -29,9 +29,8 @@ export function shareRegistryDbConfig(shares: readonly RegistryRow[] | null): Da
                 `),
             },
             {
-                // Until 0.5.0 a row named a member by address and a team by its id in lower case. The update pass
-                // replaces them all with one row per share it finds in the homes. With no rows given, only an
-                // empty registry passes, so a registry from before is never kept as it is.
+                // Until 0.5.0 a row named a member by address and a team by its id in lower case, so the update pass
+                // replaces them all. With no rows given only an empty registry passes: one from before is never kept.
                 version: 2,
                 up: (db) => {
                     if (!shares) {

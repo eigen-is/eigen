@@ -9,7 +9,7 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'calendar',
     currentVersion: 3,
     schema,
-    // A calendar's bytes live here now, so an acknowledged PUT must survive a power loss.
+    // A calendar's bytes live here, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
     migrations: [
         {
@@ -45,9 +45,8 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
             `),
         },
         {
-            // Migrates a v1 database, the only shape ever deployed: only `calendars` and `shared_calendars`
-            // carry rows no blob holds — a calendar's name, colors and share grants, the last of which other
-            // Homes point at. v1's event tables are dropped and the blob shape is written fresh.
+            // Only `calendars` and `shared_calendars` of a v1 database carry rows no blob holds, so they are kept.
+            // v1's event tables are dropped and the blob shape is written fresh.
             version: 2,
             up: (db) =>
                 db.exec(`
@@ -155,9 +154,8 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
             `),
         },
         {
-            // Events and shares from before 0.5.0 name people by address, and none is rewritten: every calendar is
-            // emptied and keeps its name and color. The counters move, so a client's sync token is refused and its
-            // next sync starts over. Events go with their resource.
+            // Events and shares from before 0.5.0 name people by address, so every calendar is emptied and keeps its
+            // name and color. The counters move, so a client's sync token is refused and its next sync starts over.
             version: 3,
             up: (db) =>
                 db.exec(`

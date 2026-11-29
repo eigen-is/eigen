@@ -73,7 +73,7 @@ export async function runUpdatePass(): Promise<void> {
     const markLost = mark === 0 && databases.some(ranNewMigration);
     const accounts = markLost ? NO_ACCOUNTS : accountsFrom(loadMembers, isMemberDomainAddress);
     // A crash from here on leaves eigen.db at 1, so the next start converts the rest with the accounts too.
-    if (!markLost) await withDatabase(registryBeforeMark(), registryPath, () => {});
+    if (!markLost) await withLocalDatabase(registryBeforeMark(), registryPath, () => {});
 
     const shares: (typeof shareRegistry.$inferSelect)[] = [];
     let failed = 0;
@@ -104,15 +104,14 @@ export async function runUpdatePass(): Promise<void> {
         );
     }
 
-    await withDatabase(shareRegistryDbConfig(shares), registryPath, () => {});
+    await withLocalDatabase(shareRegistryDbConfig(shares), registryPath, () => {});
     console.log(
         `[update] The update pass of Eigen 0.5.0 took ${Date.now() - startedAt} ms for ${databases.length} databases in ${homes.length} home folders`,
     );
 }
 
-// Every home folder on disk, by folder and not by account, so a guest's home, one whose account is gone and a copy a
-// restore set aside are all in. A failed restore's folder can only be deleted and a restore's staging folder is
-// removed at the restart, so neither is.
+// Every home folder on disk, by folder and not by account, so a home whose account is gone and a copy a restore set
+// aside are in. A failed restore's folder can only be deleted and a staging folder goes at the restart, so neither is.
 function homeFolders(): HomeFolder[] {
     const folders: HomeFolder[] = [];
     for (const kind of HOMES_DIRS) {
@@ -123,11 +122,10 @@ function homeFolders(): HomeFolder[] {
             if (!entry.isDirectory() || isRestoreStagingName(entry.name)) continue;
             const copy = parseSafetyCopyName(entry.name);
             if (copy?.kind === 'failed-restore') continue;
-            const dir = path.join(homesDir, entry.name);
-            if (copy) folders.push({ dir, sharedFrom: null });
-            else if (kind === USER_HOMES_DIR) folders.push({ dir, sharedFrom: entry.name });
-            else if (kind === TEAM_HOMES_DIR) folders.push({ dir, sharedFrom: teamOwnerId(entry.name) });
-            else folders.push({ dir, sharedFrom: null });
+            let sharedFrom: string | null = null;
+            if (!copy && kind === USER_HOMES_DIR) sharedFrom = entry.name;
+            if (!copy && kind === TEAM_HOMES_DIR) sharedFrom = teamOwnerId(entry.name);
+            folders.push({ dir: path.join(homesDir, entry.name), sharedFrom });
         }
     }
     return folders;
@@ -141,7 +139,7 @@ function personDatabasesIn(homeDir: string): PersonDatabase[] {
             filePath,
             lastOldVersion: 9,
             convert: (accounts) =>
-                withDatabase(mountDbConfig(accounts), filePath, (db) =>
+                withLocalDatabase(mountDbConfig(accounts), filePath, (db) =>
                     db
                         .select({ acl: paths.acl })
                         .from(paths)
@@ -157,7 +155,7 @@ function personDatabasesIn(homeDir: string): PersonDatabase[] {
         filePath: calendarPath,
         lastOldVersion: 2,
         convert: () =>
-            withDatabase(CALENDAR_DB_CONFIG, calendarPath, (db) =>
+            withLocalDatabase(CALENDAR_DB_CONFIG, calendarPath, (db) =>
                 db
                     .select({ shares: calendars.shares })
                     .from(calendars)
@@ -203,7 +201,7 @@ function loadMembers(): { id: string; email: string }[] {
     }
 }
 
-async function withDatabase<S extends SchemaType, T>(
+async function withLocalDatabase<S extends SchemaType, T>(
     config: DatabaseConfig<S>,
     filePath: string,
     read: (db: BunSQLiteDatabase<S>) => T,

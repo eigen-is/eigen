@@ -267,9 +267,8 @@ export class Mount {
         }
     }
 
-    // The sheets the update to 0.5.0 listed, in a format this build cannot read. Their rows go in one transaction
-    // before anything reads the mount. Their bytes go in the background, so a bucket that does not answer holds up
-    // no open.
+    // The sheets the update to 0.5.0 listed, which this build cannot read. Their rows go before anything reads the
+    // mount and their bytes in the background, so a bucket that does not answer holds up no open.
     private async deleteOldSheets(): Promise<void> {
         const listed = this.db
             .select({ id: paths.id, name: paths.name, parentId: paths.parentId })
@@ -289,8 +288,7 @@ export class Mount {
         this.runInBackground('removal of the old sheets', async () => {
             const deleteDir = this.storage.deleteDir;
             if (this.isPathBased && deleteDir) {
-                // Exclusive from before the mount serves, because a create of a deleted sheet's name writes
-                // under the same folder.
+                // Taken before the mount serves, because a create of a deleted sheet's name writes under its folder.
                 await this.withTreeExclusive(async () => {
                     for (const { id } of files) await deleteThumbnail(this.thumbsDir, id);
                     for (const key of folders) {

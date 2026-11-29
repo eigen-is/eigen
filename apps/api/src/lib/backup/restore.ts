@@ -44,9 +44,8 @@ import { dropRestoringMarker, putHomeBack, wipeRestoreStagingDir, writeRestoring
 import { forgetSafetyCopySize, resolveSafetyCopy } from './safety-copy';
 import { requireVerified, verifyFolder } from './verify';
 
-// The first metadata.db version of Eigen 0.5.0. An archive below it names members by address, which only the update
-// to 0.5.0 could convert, with the accounts of that day. It is a fixed number and never the current version, or
-// every later migration would refuse the archives before it.
+// The first metadata.db version of Eigen 0.5.0: an older archive names members by address, which only the update to
+// 0.5.0 could convert. A fixed number, never the current version, or each new migration would refuse older archives.
 const OLDEST_RESTORABLE_METADATA = 11;
 
 // What a restore does once the home is out of everyone's hands and its folder is aside: put the new
