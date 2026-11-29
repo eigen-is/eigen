@@ -91,7 +91,7 @@ export function updateFormat(
     attr: keyof Cell,
     value: string | number,
 ) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
 
     if (isRunStyleKey(attr) && isEditingText(ctx, cellInput)) {
         const [r, c] = ctx.editingCellPosition;
@@ -173,7 +173,7 @@ export function handleVerticalAlign(ctx: Context, cellInput: HTMLDivElement, ali
 }
 
 export function handleFormatPainter(ctx: Context) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     // The painter takes one range, and never one that cuts through a merge.
     const selection = ctx.selections?.length === 1 ? ctx.selections[0] : undefined;
     if (!selection || hasPartMC(ctx, selection.row[0], selection.row[1], selection.column[0], selection.column[1])) {
@@ -185,7 +185,7 @@ export function handleFormatPainter(ctx: Context) {
 }
 
 export function handleClearFormat(ctx: Context) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const flowdata = getFlowdata(ctx);
     if (!flowdata) return;
     const index = getSheetIndex(ctx, ctx.currentSheetId);
@@ -215,7 +215,7 @@ export function handleTextBackground(ctx: Context, cellInput: HTMLDivElement, co
 }
 
 export function handleBorder(ctx: Context, type: BorderType, borderColor?: string, borderStyle?: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
 
     const index = getSheetIndex(ctx, ctx.currentSheetId);
     if (index == null) return;
@@ -229,14 +229,14 @@ export function handleBorder(ctx: Context, type: BorderType, borderColor?: strin
 
 export function handleMerge(ctx: Context, type: string) {
     const { selections } = ctx;
-    if (ctx.allowEdit === false || !selections || selectIsOverlap(ctx)) return;
+    if (!ctx.allowEdit || !selections || selectIsOverlap(ctx)) return;
     if (selections.some(({ row, column }) => hasPartMC(ctx, row[0], row[1], column[0], column[1]))) return;
 
     mergeCells(ctx, ctx.currentSheetId, selections, type);
 }
 
 export function handleFreeze(ctx: Context, type: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
 
     const index = getSheetIndex(ctx, ctx.currentSheetId);
     if (index == null) return;
@@ -272,7 +272,7 @@ export function handleTextSize(ctx: Context, cellInput: HTMLDivElement, size: nu
 }
 
 export function handleLink(ctx: Context) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const selection = ctx.selections?.[0];
     const flowdata = getFlowdata(ctx);
     if (flowdata != null && selection != null) {
