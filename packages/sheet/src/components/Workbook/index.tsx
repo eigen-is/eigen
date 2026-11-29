@@ -183,9 +183,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             [session],
         );
 
-        // A changed right opens or closes the grid's controls, and a card's new color repaints its corner mark.
-        // Both take a new context, which every reader and the painter follow. A document that could not be loaded
-        // stays read-only whatever the host's right.
+        // A changed right or a card's new color takes a new context, which every reader and the painter follow, so
+        // the grid's controls open or close and the corner mark repaints.
         const editable = allowEdit && context.refusal === undefined;
         useEffect(() => {
             setContext((ctx) => {
@@ -374,7 +373,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     e.preventDefault();
                     writeEigenClipboard(e, { version: 1, items: [item] });
                     globalCache.current.copiedChart = { inline: item.parts, chart };
-                    if (e.type === 'cut' && ctx.allowEdit !== false) setContext(deleteActiveObject);
+                    if (e.type === 'cut' && ctx.allowEdit) setContext(deleteActiveObject);
                     return;
                 }
                 // A selected image wins over the pending cell copy. It goes out as the Eigen clipboard item alone, as
@@ -392,7 +391,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                             box: { width: image.width, height: image.height, angle: image.angle },
                         });
                         writeEigenClipboard(e, { version: 1, items: [item] });
-                        if (e.type === 'cut' && ctx.allowEdit !== false) setContext(deleteActiveObject);
+                        if (e.type === 'cut' && ctx.allowEdit) setContext(deleteActiveObject);
                         return;
                     }
                 }

@@ -224,7 +224,7 @@ export const ColumnHeader: React.FC = () => {
                                 display: 'block',
                             }}
                         >
-                            {context.allowEdit !== false && (
+                            {context.allowEdit && (
                                 <span
                                     className="header-arrow"
                                     role="button"

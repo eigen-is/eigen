@@ -32,7 +32,6 @@ export function FloatingObjects() {
     const sheet = context.book.sheet(context.currentSheetId);
     const items = sheet ? floatingOf(sheet.records('image'), sheet.records('chart')) : [];
     const { activeObject } = context;
-    const canEdit = context.allowEdit !== false;
     const [ringLayer, setRingLayer] = useState<HTMLDivElement | null>(null);
 
     // The menu acts on the object it opened on, which it selects, so Cut and Copy reach the Workbook's listener.
@@ -43,7 +42,7 @@ export function FloatingObjects() {
         contextMenu.openAt(item, x, y);
     });
 
-    useZOrderHotkeys(canEdit && activeObject != null, (op: ZOp) => {
+    useZOrderHotkeys(context.allowEdit && activeObject != null, (op: ZOp) => {
         if (activeObject) setContext((ctx) => reorderFloatingObject(ctx, activeObject, op));
     });
 
@@ -78,7 +77,7 @@ export function FloatingObjects() {
             <div ref={setRingLayer} />
             <ObjectContextMenu
                 contextMenu={contextMenu}
-                canEdit={canEdit}
+                canEdit={context.allowEdit}
                 imagePath={menuItem?.kind === 'image' ? resolveMediaPath(menuItem.object.mediaName) : undefined}
                 onDownloadImage={menuChart ? () => downloadChartImage(menuChart) : undefined}
                 onArrange={(op) => menuRef && setContext((ctx) => reorderFloatingObject(ctx, menuRef, op))}
