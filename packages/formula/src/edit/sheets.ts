@@ -4,6 +4,7 @@
 // or when a sheet appears under the name later, which the plan of that edit asks for.
 
 import { REF_ERROR } from '../text/lexer';
+import { printStored, storedKey } from '../text/printer';
 import { sheetNameKey } from '../text/sheet-name';
 import type { FormulaNode } from '../text/tree';
 import { leaf, NodeKind, referenceNode, SheetKind } from '../text/tree';
@@ -15,23 +16,27 @@ export type SheetNamed = (name: string) => string | undefined;
 // Binds what was typed with the name of a sheet that did not exist to the sheet that now has that name.
 export function bindSheet(tree: FormulaNode, name: string, id: string): FormulaNode {
     const key = sheetNameKey(name);
-    return bindSheets(tree, (typed) => (sheetNameKey(typed) === key ? id : undefined));
+    return bindTo(tree, (typed) => (sheetNameKey(typed) === key ? id : undefined));
 }
 
-// Binds what was typed with the name of a sheet `named` finds to that sheet.
-export function bindSheets(tree: FormulaNode, named: SheetNamed): FormulaNode {
+// Binds what was typed with the name of a sheet `named` finds to that sheet, as a formula entering a workbook is
+// bound, with its stored text; null where nothing was. #REF! takes a name's place where an id makes it too long.
+export function bindSheets(tree: FormulaNode, named: SheetNamed): { tree: FormulaNode; key: string } | null {
+    const bound = bindTo(tree, named);
+    if (bound === tree) return null;
+    const key = storedKey(bound);
+    if (typeof key === 'string') return { tree: bound, key };
+    const broken = mapLeaves(tree, (node) => {
+        const held = node.sheetKind === SheetKind.Name && named(node.sheet) !== undefined;
+        return held ? leaf(NodeKind.Error, REF_ERROR, '', node.space, SheetKind.Host, '') : node;
+    });
+    return { tree: broken, key: printStored(broken) };
+}
+
+function bindTo(tree: FormulaNode, named: SheetNamed): FormulaNode {
     return mapLeaves(tree, (node) => {
         const id = node.sheetKind === SheetKind.Name ? named(node.sheet) : undefined;
         return id === undefined ? node : onSheet(node, id);
-    });
-}
-
-// Puts #REF! where a formula was typed with the name of a sheet `named` finds: for a formula too long to store
-// bound.
-export function breakSheets(tree: FormulaNode, named: SheetNamed): FormulaNode {
-    return mapLeaves(tree, (node) => {
-        const held = node.sheetKind === SheetKind.Name && named(node.sheet) !== undefined;
-        return held ? leaf(NodeKind.Error, REF_ERROR, '', node.space, SheetKind.Host, '') : node;
     });
 }
 

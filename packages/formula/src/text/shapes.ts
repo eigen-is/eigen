@@ -5,9 +5,9 @@
 // again: so an id means one shape only for as long as a cell holds it.
 
 import type { SheetNamed } from '../edit/sheets';
-import { bindSheets, breakSheets } from '../edit/sheets';
+import { bindSheets } from '../edit/sheets';
 import { parseStored } from './parser';
-import { printStored, storedKey } from './printer';
+import { storedKey } from './printer';
 import type { FormulaNode } from './tree';
 import { NodeKind, SheetKind } from './tree';
 
@@ -61,14 +61,8 @@ export class ShapeTable {
         }
         const { tree, namesSheet } = this.shapes[typed - 1];
         if (tree === null || !namesSheet) return typed;
-        // What names a held sheet is the shape bound to it, or #REF! in its place where an id makes that too long:
-        // a name in quotes and the least that follows it are never shorter than #REF!, so that fits as the key did.
         const bound = bindSheets(tree, named);
-        if (bound === tree) return typed;
-        const id = this.internTree(bound);
-        if (id !== 0) return id;
-        const broken = breakSheets(tree, named);
-        return this.keyed(printStored(broken), broken);
+        return bound === null ? typed : this.keyed(bound.key, bound.tree);
     }
 
     // The id of a tree already parsed, such as a formula an edit rewrote: its stored text is the key. 0, with
