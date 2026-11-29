@@ -203,9 +203,10 @@ seed_people() {
 }
 
 # check_identity_update <missing items>: what the update from before 0.5.0 does to the seed, each as ok or fail. The
-# sheet and the event are gone by design, every share still opens, and a sheet made since outlives a restart.
+# sheet and the event are gone by design, every share still opens, and a sheet made since outlives a new start of
+# eigen-api, which deletes no sheet again.
 check_identity_update() {
-    local listing line version
+    local listing line version booted deleted
     if [ "$1" = " 'Release sheet.eigensheets' 'sheet cell' event" ]; then
         ok "the sheet is gone and the calendar is empty, as $RELEASE says it leaves them, and the rest of the seed is there"
     else
@@ -245,14 +246,24 @@ check_identity_update() {
         fail "a member of the team no longer opens the document shared with the team"
     fi
     api POST "/drive/$ADMIN_ID/default/folder/$ROOT_ID/create/sheets" '{"fileName":"Sheet after the update"}' >/dev/null
-    eigen restart
+    # A restart alone leaves a running API as it is, so the stop first: eigen-api boots, and the listing opens the drive.
+    booted=$(api_started)
+    eigen stop
+    if [ "$CODE" = 0 ]; then eigen restart; fi
     sign_in "$PASSWORD" "$JAR" >/dev/null
-    if [ "$CODE" = 0 ] && api GET "/drive/$ADMIN_ID/default/folder/$ROOT_ID" |
+    if [ "$CODE" = 0 ] && [ "$(api_started)" != "$booted" ] && api GET "/drive/$ADMIN_ID/default/folder/$ROOT_ID" |
         grep -q '"Sheet after the update.eigensheets"'; then
-        ok "a sheet made on $RELEASE is still there after a restart"
+        ok "a sheet made on $RELEASE is still there after eigen-api starts again"
     else
-        fail "a sheet made on $RELEASE did not outlive a restart"
+        fail "a sheet made on $RELEASE did not outlive a new start of eigen-api"
         show
+    fi
+    # The container is started again, not made anew, so its log holds both starts.
+    deleted=$(dc logs eigen-api 2>&1 | grep -c 'deleted the sheet "' || true)
+    if [ "$deleted" = 1 ]; then
+        ok "eigen-api deleted the seed's sheet once, and nothing at its next start"
+    else
+        fail "the log of eigen-api names $deleted deleted sheets since the update, expected the seed's alone"
     fi
 }
 
