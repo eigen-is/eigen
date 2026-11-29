@@ -220,6 +220,35 @@ describe('The server checks every token', () => {
         expect(await messagesFor(alice(), chat.id)).toEqual([]);
     });
 
+    test('a person a share lets write but not read is not in the chat: no token names them, and nothing reaches them', async () => {
+        const writer = await createTestUser(
+            `writer-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Wri Ter',
+        );
+        const chat = await chatWith(ctx.bob.user.email);
+        const add = [{ id: writer.email, read: false, write: true }];
+        await assertJson(await call(alice(), 'PUT', `/drive/${alice().id}/${mountId}/path/${chat.id}/acl`, { add }));
+        // They wrote here once, so a message would tell them as a participant.
+        const { drive } = await getHome(alice().id);
+        const dataDb = await drive.getChildByName(mountId, chat.id, CONTAINER_DATA_DB);
+        if (!dataDb) throw new Error('the chat has no data.db');
+        await drive.withDatabase(mountId, CHAT_ROOM_DB_CONFIG, dataDb.id, async ({ db }) => {
+            await db.insert(messages).values({
+                id: 'writer-wrote',
+                author: testRef(writer.id),
+                type: 'message',
+                content: 'earlier',
+                createdAt: new Date(),
+            });
+        });
+
+        expect((await post(alice(), chat.id, { content: `hi ${mention(writer.id)}` })).status).toBe(400);
+        await assertJson(await post(alice(), chat.id, { content: 'news for the readers' }));
+        const all = await settled(writer, (await chatWith(writer.email)).id);
+        expect(all.filter((n) => n.type !== 'share' && n.tag?.includes(chat.id))).toEqual([]);
+    });
+
     test('an edit refuses a new token that lies, and keeps the message as it was', async () => {
         const bob = ctx.bob.user;
         const lies = await lyingReferences();

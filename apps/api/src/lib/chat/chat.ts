@@ -98,7 +98,7 @@ export class ChatRoom {
         // Each getEffectiveMembers walks the whole chain of ACLs and teams. So the members are read once
         // here, and the targets, the event, the comment index and the notifications below all use them.
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
-        const memberRefs = new Set<string>(members.map((member) => member.ref));
+        const memberRefs = peopleInChat(members);
 
         // A mention, a whisper or an emote names someone in the chat by the reference the chat holds for them. A
         // typed address is never looked up, so a member's address names nobody here. A preview reads any text in an
@@ -329,7 +329,7 @@ export class ChatRoom {
     public async editMessage(messageId: string, content: string, editor: Caller): Promise<ChatMessage> {
         const now = new Date();
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
-        const memberRefs = new Set<string>(members.map((member) => member.ref));
+        const memberRefs = peopleInChat(members);
         const existing = await this.withDb(async (db) => {
             const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
             if (!existing || !isReference(existing.author, editor)) {
@@ -440,6 +440,12 @@ export class ChatRoom {
             console.error('Failed to update comment index:', error);
         }
     }
+}
+
+// The references of the people in the chat. A share can grant write without read, and such a person can't read the
+// chat, so no message names them or tells them anything.
+function peopleInChat(members: readonly EffectiveMember[]): ReadonlySet<string> {
+    return new Set(members.filter((member) => member.read).map((member) => member.ref));
 }
 
 // The newest text of the thread, newest first, for the comment index. It is built again in full on
