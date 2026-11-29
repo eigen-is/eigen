@@ -8,6 +8,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Slice } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { COMMANDS_HELP, commandNeedsSpace, SLASH_COMMANDS } from '@workspace/lib/chat';
@@ -117,7 +118,7 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
             handlePaste: (_view: unknown, event: ClipboardEvent) =>
                 event.clipboardData != null && isFilesOnlyClipboard(event.clipboardData),
             // ProseMirror's own reader drops blank lines.
-            clipboardTextParser: (pasted: string, _context: unknown, _plain: boolean, view: { state: EditorState }) =>
+            clipboardTextParser: (pasted: string, _context: unknown, _plain: boolean, view: EditorView) =>
                 new Slice(
                     view.state.schema.nodeFromJSON(messageToDoc(pasted.replace(/\r\n?/g, '\n'), [])).content,
                     1,
@@ -212,14 +213,6 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         passthroughWhenEmpty: true,
     });
 
-    // The browser leaves a pill alone, or deletes it a piece at a time, so Backspace takes it whole here.
-    const deletePillBefore = (): boolean => {
-        const { $from, empty } = editor.state.selection;
-        const before = $from.nodeBefore;
-        if (!empty || before?.type.name !== MENTION_PILL) return false;
-        return editor.commands.deleteRange({ from: $from.pos - before.nodeSize, to: $from.pos });
-    };
-
     // A target list and the @-mention list can both match, as in `/whisper @al`. The target goes first, so Tab or
     // Enter commits the member and not the @-prefixed username.
     const listsTake = (event: SuggestionKey) =>
@@ -228,7 +221,12 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
     const handleKeyDown = (event: KeyboardEvent): boolean => {
         if (event.key === 'Escape') return false;
         if (listsTake(event)) return true;
-        if (event.key === 'Backspace' && deletePillBefore()) return true;
+        // The browser leaves a pill alone, or deletes it a piece at a time, so Backspace takes it whole here.
+        const { $from, empty } = editor.state.selection;
+        const pill = $from.nodeBefore;
+        if (event.key === 'Backspace' && empty && pill?.type.name === MENTION_PILL) {
+            return editor.commands.deleteRange({ from: $from.pos - pill.nodeSize, to: $from.pos });
+        }
         if (onKeyDown?.(event, text)) return true;
         if (event.key === 'Enter' && !event.shiftKey) {
             onSubmit();
