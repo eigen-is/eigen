@@ -14,6 +14,7 @@ import type {
     SharedCalendar,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
@@ -469,19 +470,19 @@ export class Calendar {
         calendarId: string,
         calendarName: string,
         permission: CalendarShare['permission'],
-        actorEmail?: string,
+        actor?: Reference,
         actorName?: string,
     ): Promise<void> {
-        shares.receiveShare(this, ownerUserId, calendarId, calendarName, permission, actorEmail, actorName);
+        shares.receiveShare(this, ownerUserId, calendarId, calendarName, permission, actor, actorName);
     }
 
     public async removeShare(
         ownerUserId: string,
         calendarId: string,
-        actorEmail?: string,
+        actor?: Reference,
         actorName?: string,
     ): Promise<void> {
-        shares.removeShare(this, ownerUserId, calendarId, actorEmail, actorName);
+        shares.removeShare(this, ownerUserId, calendarId, actor, actorName);
     }
 
     public async ensureSharedEntry(

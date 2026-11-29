@@ -19,6 +19,23 @@ export type Person =
     | { kind: 'email'; email: string; memberDomain: boolean }
     | { kind: 'nobody' };
 
+export const DELETED_ACCOUNT_LABEL = 'Deleted account';
+
+// A person in words, such as in a history row or a notification's text.
+export function personLabel(person: Person): string {
+    switch (person.kind) {
+        case 'member':
+        case 'team':
+            return person.name;
+        case 'former':
+            return `${person.name} (deleted)`;
+        case 'email':
+            return person.email;
+        case 'nobody':
+            return DELETED_ACCOUNT_LABEL;
+    }
+}
+
 export type PublicConfig = {
     domain: string;
     mailDomain: string;

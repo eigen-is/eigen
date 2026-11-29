@@ -7,10 +7,12 @@ import { parseOwnerId, parseReference, teamOwnerId } from '@workspace/lib/types'
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import type { Home } from '../home';
+import { TeamHome } from '../home';
 import { broadcastToHomes, pushToHomes } from '../home/home-relay';
 import { addRegistryEntry } from '../share';
 import { getTeamMembers } from '../team';
 import { getMemberships, getUserByEmail } from '../user';
+import { referenceOfUser } from '../user/references';
 
 export async function notifySharedCalendarUsers(
     ownerHome: Home,
@@ -73,7 +75,7 @@ export async function propagateCalendarShare(
                 calendarId: calendar.id,
                 name: calendar.name,
                 permission,
-                actorEmail: ownerHome.user.email,
+                actor: ownerHome instanceof TeamHome ? undefined : referenceOfUser(ownerHome.user),
                 actorName: ownerHome.user.name,
             });
         } catch (error) {

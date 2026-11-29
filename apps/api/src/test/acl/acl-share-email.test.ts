@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, driveDelete, driveGet, drivePost, drivePut, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -150,7 +151,7 @@ describe('ACL share email', () => {
             type: 'drive:acl-change',
             path,
             acl: null,
-            actorEmail: ctx.alice.user.email,
+            actor: testRef(ctx.alice.user.id),
             actorName: ctx.alice.user.name,
         });
         const list = await assertJson<Notification[]>(

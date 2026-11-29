@@ -9,6 +9,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { NotificationPersistInput } from '@workspace/lib/types/notification';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { validateEmailAddress } from '@workspace/lib/validation';
@@ -23,6 +24,7 @@ import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB, CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
 import type { User } from '../user';
 import { getUserByEmail } from '../user';
+import { referenceOfUser } from '../user/references';
 import { formatEmoteForViewer, parseCommand, searchableMessageText } from './commands';
 import type { CommentIndex } from './comment-index';
 import { RECENT_TEXT_CAP, withCommentIndex } from './comment-index';
@@ -182,6 +184,9 @@ export class ChatRoom {
             // A mentioned member hears about the message once, as a mention. So the activity
             // notifications below skip everyone in this set.
             const mentionedEmailSet = new Set<string>();
+            // Everyone the notifications below reach, so the watchers skip them.
+            const notified = new Set<Reference>();
+            const actor = referenceOfUser(author);
             if (type !== 'whisper') {
                 const mentionTitle = `${author.name} mentioned you in "${displayName}"`;
                 for (const email of extractMentionedEmails(content)) {
@@ -193,13 +198,14 @@ export class ChatRoom {
                     [...mentionedEmailSet].map(async (email) => {
                         const mentionedUser = await findUser(email);
                         if (!mentionedUser) return;
+                        notified.add(referenceOfUser(mentionedUser));
                         // Each mention carries its own tag, so each one is its own delivery.
                         notify(
                             [mentionedUser.id],
                             this.containerPath
                                 ? {
                                       type: 'mention-comment',
-                                      actorEmail: authorEmail,
+                                      actor,
                                       title: mentionTitle,
                                       body,
                                       tag: chatMentionTag(thread, email),
@@ -207,7 +213,7 @@ export class ChatRoom {
                                   }
                                 : {
                                       type: 'mention-chat',
-                                      actorEmail: authorEmail,
+                                      actor,
                                       title: mentionTitle,
                                       body,
                                       tag: chatMentionTag(thread, email),
@@ -219,11 +225,10 @@ export class ChatRoom {
 
             // A whisper notifies its recipient only. A message or an emote notifies the earlier
             // participants and the owner.
-            const activityNotifiedEmails = new Set<string>();
             const activity: NotificationPersistInput = this.containerPath
                 ? {
                       type: 'comment-reply',
-                      actorEmail: authorEmail,
+                      actor,
                       title: `${author.name} commented on "${displayName}"`,
                       body,
                       tag: chatActivityTag(thread),
@@ -231,7 +236,7 @@ export class ChatRoom {
                   }
                 : {
                       type: 'chat-message',
-                      actorEmail: authorEmail,
+                      actor,
                       title: `New message from ${author.name} in "${displayName}"`,
                       body,
                       tag: chatActivityTag(thread),
@@ -258,7 +263,7 @@ export class ChatRoom {
                         if (!memberEmails.has(email)) return null;
                         const participant = await findUser(email);
                         if (!participant) return null;
-                        activityNotifiedEmails.add(email);
+                        notified.add(referenceOfUser(participant));
                         return participant.id;
                     }),
                 );
@@ -271,17 +276,12 @@ export class ChatRoom {
             // A whisper is private to its recipient, so it never reaches the history. The watchers skip everyone the
             // notifications above reached, so nobody hears of one message twice.
             if (type !== 'whisper') {
-                const coveredEmails = new Set<string>([
-                    authorEmail.toLowerCase(),
-                    ...mentionedEmailSet,
-                    ...activityNotifiedEmails,
-                ]);
                 await this.drive.recordFileEvent(
                     targetPath.mountId,
                     targetPath.id,
                     author,
                     { eventType: 'commented', details: { preview: content.slice(0, 80), chatName: this.path.name } },
-                    { excludeEmails: coveredEmails },
+                    { notified },
                 );
             }
         }

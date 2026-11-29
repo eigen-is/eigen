@@ -37,6 +37,7 @@ import type {
     PathWatchStatus,
 } from '@workspace/lib/types/file-history';
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -1027,10 +1028,10 @@ export class Drive {
     public async receiveSharedPathChange(
         path: DrivePath,
         newACL: DriveACL[] | null,
-        actorEmail?: string,
+        actor?: Reference,
         actorName?: string,
     ): Promise<void> {
-        return receiveSharedPathChange(this.sharedDb, this.home, path, newACL, actorEmail, actorName);
+        return receiveSharedPathChange(this.sharedDb, this.home, path, newACL, actor, actorName);
     }
 
     // ---- Recent ----
@@ -1173,7 +1174,7 @@ export class Drive {
         actor: User,
         event: FileEventRecord,
         opts?: {
-            excludeEmails?: Set<string>;
+            notified?: ReadonlySet<Reference>;
             dedupeWindowMs?: number;
             burst?: boolean;
             members?: Promise<EffectiveMember[]>;
@@ -1189,7 +1190,7 @@ export class Drive {
             path,
             chainRootIds: [path.parentId],
             burst: opts?.burst,
-            excludeEmails: opts?.excludeEmails,
+            notified: opts?.notified,
             details: event.details,
             verifyAncestors: () => mount.getBreadcrumb(pathId),
         });

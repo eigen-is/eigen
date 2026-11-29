@@ -335,8 +335,8 @@ describe('share reconciliation', () => {
 
         await reconcileShares(user);
 
-        const actors = new Map(receive.mock.calls.map(([path, , email, name]) => [path.id, [email, name]]));
-        expect(actors.get(fromAlice.id)).toEqual([ctx.alice.user.email, ctx.alice.user.name]);
+        const actors = new Map(receive.mock.calls.map(([path, , actor, name]) => [path.id, [actor, name]]));
+        expect(actors.get(fromAlice.id)).toEqual([ctx.alice.user.id, ctx.alice.user.name]);
         expect(actors.get(fromTeam.id)).toEqual([undefined, teamName]);
     });
 

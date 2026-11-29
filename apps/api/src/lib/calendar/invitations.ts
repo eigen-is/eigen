@@ -7,7 +7,8 @@
 import { isInvitationFromOthers, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
 import type { Attendee, CalendarEvent, Organizer, RecurrenceScope } from '@workspace/lib/types/calendar';
-import { isExternalOwnerId } from '@workspace/lib/types/owner';
+import type { Reference } from '@workspace/lib/types/owner';
+import { isExternalOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
@@ -115,7 +116,7 @@ export async function cancelInvitationOccurrence(
     if (!cancelled) return;
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_INVITE_CANCELLED, organizerUserId));
     calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, cancelled.linked.calendarId);
-    notifyInvitationCancelled(calendar, cancelled.linked, cancelled.startTime, organizerEventId);
+    notifyInvitationCancelled(calendar, cancelled.linked, cancelled.startTime, organizerEventId, organizerUserId);
 }
 
 export async function removeInvitation(
@@ -133,7 +134,7 @@ export async function removeInvitation(
     if (!linked) return;
 
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_INVITE_CANCELLED, organizerUserId));
-    notifyInvitationCancelled(calendar, linked, linked.startTime, organizerEventId);
+    notifyInvitationCancelled(calendar, linked, linked.startTime, organizerEventId, organizerUserId);
 }
 
 // A refused PARTSTAT is dropped like any other refused message, so the rest of the reply still files.
@@ -485,13 +486,19 @@ function invitationPatch(
     };
 }
 
+// The Home that sent the invitation names who acted, when it is a member's. A team and a sender by mail are no actor.
+function organizerActor(organizerUserId: string): Reference | undefined {
+    const parsed = parseReference(organizerUserId);
+    return parsed?.kind === 'person' ? parsed.ref : undefined;
+}
+
 function notifyInvitationReceived(calendar: Calendar, parsed: ParsedEvent, link: InvitationLink): void {
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_INVITE_RECEIVED, link.organizerUserId));
     const organizer = parsed.data?.organizer;
     const actor = actorDisplayName(organizer?.name, organizer?.email);
     calendar.home.notify({
         type: 'calendar-invite',
-        actorEmail: organizer?.email,
+        actor: organizerActor(link.organizerUserId),
         title: actor ? `${actor} invited you` : 'New invitation',
         body: parsed.title,
         tag: calendarInviteTag(link.organizerEventId, parsed.startTime),
@@ -505,7 +512,7 @@ function notifyInvitationUpdated(calendar: Calendar, parsed: ParsedEvent, link: 
     const actor = actorDisplayName(organizer?.name, organizer?.email);
     calendar.home.notify({
         type: 'calendar-invite-updated',
-        actorEmail: organizer?.email,
+        actor: organizerActor(link.organizerUserId),
         title: actor ? `${actor} updated an invitation` : 'Invitation updated',
         body: parsed.title,
         tag: calendarInviteTag(link.organizerEventId, parsed.startTime),
@@ -550,12 +557,13 @@ function notifyInvitationCancelled(
     linked: CalendarEvent,
     startTime: Date,
     organizerEventId: string,
+    organizerUserId: string,
 ): void {
     const organizer = linked.data?.organizer;
     const actor = actorDisplayName(organizer?.name, organizer?.email);
     calendar.home.notify({
         type: 'calendar-invite-cancelled',
-        actorEmail: organizer?.email,
+        actor: organizerActor(organizerUserId),
         title: actor ? `${actor} canceled an invitation` : 'Invitation canceled',
         body: linked.title,
         tag: calendarInviteTag(organizerEventId, startTime),

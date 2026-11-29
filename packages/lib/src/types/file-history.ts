@@ -6,13 +6,15 @@ import { formatChatPreview } from '../core/chat/format-preview';
 import { formatFileSize } from '../core/format';
 import type { DrivePathType } from './drive';
 import { DRIVE_TYPE_STICKIES, stripEigenExtension } from './drive';
-import { parseOwnerId, UNRESOLVED_TEAM_LABEL } from './owner';
+import type { Reference } from './owner';
+import { parseReference, UNRESOLVED_TEAM_LABEL } from './owner';
+import { DELETED_ACCOUNT_LABEL } from './public';
 
 export type FileEventDetailsMap = {
     uploaded: { size: number };
     renamed: { oldName: string; newName: string };
     moved: { oldParentId: string; newParentId: string };
-    'acl-changed': { added: string[]; removed: string[] };
+    'acl-changed': { added: Reference[]; removed: Reference[] };
     'version-restored': { versionName: string };
     // A row may lack chatName, and then its link opens the document.
     commented: { preview: string; chatName?: string };
@@ -20,7 +22,7 @@ export type FileEventDetailsMap = {
     'card-moved': { card: string; toColumn: string; cardId: string };
     'card-removed': { card: string; cardId: string };
     // card is the card's title, named as in the card events.
-    assigned: { assignee: string; card?: string; chatName?: string };
+    assigned: { assignee: Reference; card?: string; chatName?: string };
     resolved: { card?: string; chatName?: string };
     reopened: { card?: string; chatName?: string };
 };
@@ -56,8 +58,6 @@ export type ClientFileEventInput = {
     [K in ClientFileEventType]: { eventType: K; details: FileEventDetailsMap[K] };
 }[ClientFileEventType];
 
-export type FileEventInput = FileEventRecord & { pathId: string; actor: { id: string; email: string } };
-
 // An event as it is read. The path's name and type are read with it, so a folder's timeline can name and link the
 // item inside it that the event happened on.
 export type FileEvent = {
@@ -65,8 +65,8 @@ export type FileEvent = {
     pathId: string;
     pathName: string;
     pathType: DrivePathType;
-    actorUserId: string;
-    actorEmail: string;
+    // A member's id or a guest's address, never a team.
+    actor: Reference;
     createdAt: Date;
 } & {
     [K in FileEventType]: {
@@ -116,21 +116,28 @@ function isFileEventType(raw: string): raw is FileEventType {
 
 export type ActivityLines = { action: string; primary?: string; secondary?: string };
 
-const isTeamPrincipal = (id: string) => parseOwnerId(id).type === 'team';
+// The people and teams a row's details name, such as who a sharing change added. The row's words and every list
+// that looks up their names first read them here, so the lookup never misses one the row shows.
+export function peopleNamedIn(details: FileEvent['details'] | undefined): Reference[] {
+    if (details && 'added' in details) return [...new Set([...details.added, ...details.removed])];
+    if (details && 'assignee' in details) return [details.assignee];
+    return [];
+}
 
-// The teams an acl-changed row names. The row's words and every list that looks up the team names first read them
-// here, so the lookup never misses a team the row shows.
-export function aclPrincipalsToResolve(details: FileEvent['details'] | undefined): string[] {
-    if (!details || !('added' in details)) return [];
-    return [...new Set([...details.added, ...details.removed])].filter(isTeamPrincipal);
+// A reference before its name is known: a team's id is never shown, and a person nobody knows is a deleted account.
+function unresolvedLabel(ref: Reference): string {
+    const kind = parseReference(ref)?.kind;
+    if (kind === 'email') return ref;
+    return kind === 'team' ? UNRESOLVED_TEAM_LABEL : DELETED_ACCOUNT_LABEL;
 }
 
 // The caller puts the actor in front. In 'own' the item's name is left out, because the list's title shows it. The
-// details are narrowed with `in`, because the Pick loses the union.
+// details are narrowed with `in`, because the Pick loses the union. resolveName names a reference, and an address in
+// a comment's preview, which still names people by address; viewerEmail reads an emote at the viewer there.
 export function describeFileEvent(
     event: Pick<FileEvent, 'eventType' | 'details' | 'pathName' | 'pathType'>,
     ctx: 'own' | 'container',
-    opts?: { resolveName?: (idOrEmail: string) => string | undefined; viewerEmail?: string },
+    opts?: { resolveName?: (value: string) => string | undefined; viewer?: Reference; viewerEmail?: string },
 ): ActivityLines {
     const name = stripEigenExtension(event.pathName);
     const container = ctx === 'container';
@@ -158,9 +165,7 @@ export function describeFileEvent(
             const d = details && 'added' in details ? details : null;
             let secondary: string | undefined;
             if (d) {
-                // An email reads fine as it is, but a team's id doesn't, so only a team is shown by its name.
-                const label = (id: string) =>
-                    isTeamPrincipal(id) ? (opts?.resolveName?.(id) ?? UNRESOLVED_TEAM_LABEL) : id;
+                const label = (ref: Reference) => opts?.resolveName?.(ref) ?? unresolvedLabel(ref);
                 const added = d.added.map(label).join(', ');
                 const removed = d.removed.map(label).join(', ');
                 if (d.added.length && d.removed.length) secondary = `Added ${added} · removed ${removed}`;
@@ -208,9 +213,9 @@ export function describeFileEvent(
         case 'assigned': {
             const d = details && 'assignee' in details ? details : null;
             const who = d
-                ? d.assignee === opts?.viewerEmail?.toLowerCase()
+                ? d.assignee === opts?.viewer
                     ? 'you'
-                    : (opts?.resolveName?.(d.assignee) ?? d.assignee.split('@')[0])
+                    : (opts?.resolveName?.(d.assignee) ?? unresolvedLabel(d.assignee))
                 : undefined;
             return {
                 action: container ? `assigned ${comment} in "${name}"` : `assigned ${comment}`,

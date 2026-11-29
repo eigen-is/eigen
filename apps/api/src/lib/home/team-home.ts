@@ -5,6 +5,7 @@
 
 import type { S3Config } from '@workspace/lib/types/mount';
 import { mountStorageIdentity } from '@workspace/lib/types/mount';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { MountSettings, TeamQuotaOverrides, TeamSettings } from '@workspace/lib/types/settings';
 import { Calendar } from '../calendar/calendar';
@@ -16,6 +17,7 @@ import { checkS3Connection } from '../storage';
 import { getTeamMembers } from '../team';
 import type { User } from '../user';
 import { makeSyntheticUser } from '../user';
+import { referenceOfUser } from '../user/references';
 import { Home } from './home';
 
 export function getSyntheticTeamUser(ownerId: string, teamName?: string): User {
@@ -55,12 +57,10 @@ export class TeamHome extends Home {
     }
 
     // A team has no notification center, so its members are told instead.
-    public async membersToNotify(actorEmail?: string | null): Promise<User[]> {
+    public async membersToNotify(actor: Reference): Promise<User[]> {
         if (this.settings.get().notifyMembers === false) return [];
         const members = await getTeamMembers(this.teamId);
-        return members
-            .map((member) => member.user)
-            .filter((member) => member.email.toLowerCase() !== actorEmail?.toLowerCase());
+        return members.map((member) => member.user).filter((member) => referenceOfUser(member) !== actor);
     }
 
     public async addMount(input: {

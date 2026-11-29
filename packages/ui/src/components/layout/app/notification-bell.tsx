@@ -1,3 +1,6 @@
+// The bell in every app's top bar: the unread count, and a list of the user's notifications that opens what each one
+// names. describeNotification gives each row its words, and the row shows who acted by reference.
+
 import { useAuth } from '@workspace/lib/auth';
 import {
     describeNotification,
@@ -40,7 +43,7 @@ function NotificationItem({ notification, previewOpts, onMarkRead, onDismiss }: 
 
     return (
         <ActivityRow
-            actorEmail={notification.actorEmail}
+            actor={notification.actor}
             badge={<NotificationBadge type={notification.type} pathType={pathType} />}
             action={lines.action}
             primary={lines.primary}

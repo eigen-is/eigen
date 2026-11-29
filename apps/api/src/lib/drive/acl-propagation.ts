@@ -12,7 +12,8 @@ import { pushToHomes, trackDelivery } from '../home/home-relay';
 import { composeShareEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import { addRegistryEntry } from '../share';
-import { resolveReference } from '../user/references';
+import type { User } from '../user';
+import { referenceOfUser, resolveReference } from '../user/references';
 
 // 'registered' skips the share email for a registered user, who still hears in the app, and an address
 // without an account keeps the mail as its only invite. 'all' also skips those, for an internal grant
@@ -39,7 +40,7 @@ export async function propagateSharedPathChange(
     path: DrivePath,
     oldACL: DriveACL[] | null,
     newACL: DriveACL[] | null,
-    actor: { name: string; email: string } | null,
+    actor: User | null,
     options?: ACLPropagationOptions,
 ): Promise<void> {
     // Awaited, because its registry rows are the durable record for a guest who signs in later, or again after the
@@ -59,7 +60,7 @@ export async function propagateSharedPathChange(
                 type: 'drive:acl-change',
                 path,
                 acl: newACL,
-                actorEmail: actor?.email,
+                actor: actor ? referenceOfUser(actor) : undefined,
                 actorName: actor?.name,
             }),
         ),

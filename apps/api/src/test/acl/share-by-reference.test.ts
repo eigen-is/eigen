@@ -372,7 +372,7 @@ describe('Old Anna, new Anna', () => {
         const path = await (await aliceMount()).updatePath(doc.id, { acl: [entry] });
 
         const mail = catchMail();
-        await propagateSharedPathChange(path, null, [entry], { name: 'Alice', email: ctx.alice.user.email });
+        await propagateSharedPathChange(path, null, [entry], await getUserById(ctx.alice.user.id));
         await drainHomeDeliveries();
 
         expect(mail.to()).toEqual([]);

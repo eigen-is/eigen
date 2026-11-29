@@ -3,11 +3,12 @@
 // words. In Drive a row links to what it names, and in an editor a comment or card row opens it in the document.
 
 import { getDriveAppUrl, getDriveItemUrl } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
-import { usePublicUsers } from '@workspace/lib/public';
+import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { usePersonNames, usePublicUsers } from '@workspace/lib/public';
 import type { DriveItemRef, DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
-import { aclPrincipalsToResolve, describeFileEvent } from '@workspace/lib/types/file-history';
+import { describeFileEvent, peopleNamedIn } from '@workspace/lib/types/file-history';
+import { referenceOf } from '@workspace/lib/types/owner';
 import { EMAIL_FIND_REGEX } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { ActivityRow } from '../activity-row';
@@ -26,23 +27,29 @@ type ActivityEventListProps = {
 
 export function ActivityEventList({ path, events, onOpenCard }: ActivityEventListProps) {
     const { user } = useAuth();
+    const isGuest = useIsGuest();
+    const viewer = user ? referenceOf({ id: user.id, email: user.email, isGuest }) : undefined;
 
-    // The people and teams the rows name get their names looked up, such as an email in a comment's preview, the
-    // person a comment was assigned to and a team in a sharing change.
-    const principals = useMemo(() => {
+    // The people and teams the rows name get their names looked up, such as the person a comment was assigned to and
+    // a team in a sharing change. A comment's preview still names people by address.
+    const people = useMemo(() => [...new Set(events.flatMap((e) => peopleNamedIn(e.details)))], [events]);
+    const names = usePersonNames(people);
+    const previewEmails = useMemo(() => {
         const set = new Set<string>();
         for (const e of events) {
             if (e.eventType === 'commented' && e.details && 'preview' in e.details)
                 for (const m of e.details.preview.match(EMAIL_FIND_REGEX) ?? []) set.add(m);
-            if (e.eventType === 'assigned' && e.details && 'assignee' in e.details) set.add(e.details.assignee);
-            if (e.eventType === 'acl-changed') for (const id of aclPrincipalsToResolve(e.details)) set.add(id);
         }
         return [...set];
     }, [events]);
-    const publicUsers = usePublicUsers(principals);
+    const publicUsers = usePublicUsers(previewEmails);
     const previewOpts = useMemo(
-        () => ({ resolveName: (idOrEmail: string) => publicUsers[idOrEmail]?.name, viewerEmail: user?.email }),
-        [publicUsers, user?.email],
+        () => ({
+            resolveName: (value: string) => names[value] ?? publicUsers[value]?.name,
+            viewer,
+            viewerEmail: user?.email,
+        }),
+        [names, publicUsers, viewer, user?.email],
     );
 
     const isFolder = path.type === 'folder';
@@ -58,18 +65,13 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
                 return (
                     <ActivityRow
                         key={event.id}
-                        actorEmail={event.actorEmail}
-                        actorUserId={event.actorUserId}
+                        actor={event.actor}
                         action={
                             <>
-                                {event.actorUserId === user?.id ? (
+                                {event.actor === viewer ? (
                                     'You'
                                 ) : (
-                                    <UserNameCard
-                                        userId={event.actorUserId}
-                                        email={event.actorEmail}
-                                        className="font-medium"
-                                    />
+                                    <UserNameCard reference={event.actor} className="font-medium" />
                                 )}{' '}
                                 {lines.action}
                             </>

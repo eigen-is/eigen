@@ -42,7 +42,7 @@ export class NotificationCenter {
         const row = {
             id: crypto.randomUUID(),
             type: input.type,
-            actorEmail: input.actorEmail ?? null,
+            actor: input.actor ?? null,
             title: input.title,
             body: input.body ?? null,
             tag: input.tag ?? null,
@@ -58,7 +58,7 @@ export class NotificationCenter {
                 target: schema.notifications.tag,
                 set: {
                     type: row.type,
-                    actorEmail: row.actorEmail,
+                    actor: row.actor,
                     title: row.title,
                     body: row.body,
                     read: false,

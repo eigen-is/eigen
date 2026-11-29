@@ -30,11 +30,12 @@ export async function propagateAccessRequest(
     const path = await home.drive.getPath(mountId, pathId);
     if (!path || path.trashedAt) return;
     const ownerId = home.user.id;
-    const tag = accessRequestTag({ ownerId, mountId, pathId }, referenceOfUser(requester));
+    const actor = referenceOfUser(requester);
+    const tag = accessRequestTag({ ownerId, mountId, pathId }, actor);
     // Detached, so the answer doesn't wait on the team's size or tell whether the path exists. It needs no hold on
     // the Home: past this point it reads only memory and the auth database.
     (async () => {
-        const members = home instanceof TeamHome ? await home.membersToNotify(requester.email) : null;
+        const members = home instanceof TeamHome ? await home.membersToNotify(actor) : null;
         await pushToHomes(members?.map((member) => member.id) ?? [ownerId], {
             type: 'notification',
             notification: {
@@ -42,7 +43,7 @@ export async function propagateAccessRequest(
                 tag,
                 title: `${requester.name || requester.email} requested access`,
                 body: stripEigenExtension(path.name),
-                actorEmail: requester.email,
+                actor,
                 details: { message: message ?? undefined, pathType: path.type },
             },
         });

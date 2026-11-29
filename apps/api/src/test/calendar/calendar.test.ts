@@ -23,6 +23,7 @@ import {
     vevent,
 } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 describe('Calendar', () => {
@@ -838,6 +839,7 @@ describe('Calendar', () => {
             );
             const shared = notifs.find((n) => n.tag === `calendar-share:${sharedCalendarId}:${ctx.alice.user.id}`);
             expect(shared?.title).toBe(`${ctx.alice.user.name} shared a calendar`);
+            expect(shared?.actor).toBe(testRef(ctx.alice.user.id));
             expect(shared?.body).toBe('Shared Cal');
         });
 
