@@ -1,8 +1,8 @@
 // How a stored reference is shown, such as a Drive item's owner or a team row, by reference for every kind: usePerson
-// for one, usePeople for many, such as the names in a history row or the members of a chat. Someone signed in asks the lookup,
-// which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a former
-// member reads as "Deleted account" there. An outside address may take the name on the viewer's own contact card for
-// it, and an own-domain address never takes a name.
+// for one, usePeople for many, such as the names in a history row or the members of a chat. Someone signed in asks the
+// lookup, which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a
+// former member reads as "Deleted account" there. An outside address may take the name on the viewer's own contact card
+// for it, and an own-domain address never takes a name.
 
 import { skipToken, useQueries, useQuery } from '@tanstack/react-query';
 import { API_HOST, getPublicAvatarUrl } from '@workspace/lib/api';

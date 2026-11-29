@@ -26,7 +26,7 @@ Notices start from the stored references and go to the accounts `resolveReferenc
 
 ## Membership is the Drive ACL
 
-A user who can read the room is in it: `read` shows the messages and `write` posts, edits and deletes. The `:chatId` routes go through `getSharedDrive()`, and the write routes also check `canWrite`. Edit and delete additionally require that the caller is the message's stored author, and answer 404 otherwise.
+A user who can read the room is in it: `read` shows the messages and `write` posts, edits and deletes. The `:chatId` routes go through `getSharedDrive()`, and the write routes also check `canWrite`. Edit and delete additionally require that the caller is the message's stored author, and answer 404 otherwise. Only a plain message can be edited, and an emote or a whisper answers 400: each names its target in what is stored, so an edit could otherwise name someone outside the room.
 
 The access dialog opens from the toolbar's Share button, which only a writer sees. A personal chat also opens it from the share summary on the left of the toolbar (`DriveShareSummary`). A team chat shows the team's avatar there instead, so a read-only member of a team chat has no way into the dialog, on any viewport.
 
@@ -38,7 +38,7 @@ A document container has a `chat/` folder, and every `.eigenchat` in it is the t
 
 ## Commands split between the server and the client
 
-Commands the server stores as messages are the built-in emotes, `/me` and `/whisper` (alias `/tell`). `parseCommand` (`apps/api/src/lib/chat/commands.ts`) turns them into an `emote` or `whisper` row. `/help`, `/inspect` (`/look`, `/finger`), `/whoami`, `/invite` and `/reply` run in the browser (`getLocalCommand`, `packages/lib/src/core/chat/commands.ts`) and never reach the server; `/invite` calls the invite route. Anything else starting with `/` shows a local error.
+Commands the server stores as messages are the built-in emotes, `/me` and `/whisper` (alias `/tell`). `parseCommand` (`packages/lib/src/core/chat/commands.ts`) turns them into an `emote` or `whisper` row. `/help`, `/inspect` (`/look`, `/finger`), `/whoami`, `/invite` and `/reply` run in the browser (`getLocalCommand`, `packages/lib/src/core/chat/commands.ts`) and never reach the server; `/invite` calls the invite route. Anything else starting with `/` shows a local error.
 
 Both sides validate with the same `validateCommand` (`packages/lib/src/validation/command.ts`) and parse with the same `parseCommand`, and the emote list `EMOTE_COMMANDS` (`packages/lib/src/core/chat/emotes.ts`) feeds both the parser and the autocomplete. An emote's `canTarget` and `requiresTarget` flags decide whether it takes a target.
 

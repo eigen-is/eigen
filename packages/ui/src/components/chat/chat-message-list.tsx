@@ -1,8 +1,8 @@
-// A chat's messages, oldest at the top: each with its author, shown by reference, and its time, its attachments, and
-// an inline editor for the one being edited. Only the viewer's own messages offer Edit and Delete. A message's own actions, such as Edit and Delete, sit in a bar shown on hover and in the
-// menu a right-click or a long press opens. The list scrolls to a new message at the end and asks for older ones
-// near the top. Its caller, such as the chat page or a comment thread, passes in the messages and the handlers. A
-// caller can put content above the messages that scrolls with them, such as the card a comment thread belongs to.
+// A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and an
+// inline editor for the one being edited. A message's own actions, such as Edit and Delete on the viewer's own
+// messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list scrolls to a new
+// message at the end and asks for older ones near the top. Its caller, such as the chat page or a comment thread,
+// passes in the messages, the handlers and any content that scrolls above them, such as a comment thread's card.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
