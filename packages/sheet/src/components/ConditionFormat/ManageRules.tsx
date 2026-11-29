@@ -1,13 +1,14 @@
 // The Manage rules dialog, opened from the Format menu: the current sheet's conditional-format rules in their order,
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
-// button per rule removes that rule by its id at once, so the dialog is a list with only Close in its footer.
+// button per rule asks first, then removes that rule by its id, so the dialog is a list with only Close in its footer.
 
-import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Trash2 } from 'lucide-react';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { rangeToA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
@@ -29,6 +30,8 @@ export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
+    // The rule whose delete is being asked about.
+    const [deleting, setDeleting] = useState<[string, Readonly<ConditionalFormatRecord>]>();
 
     return (
         <FormDialog
@@ -49,19 +52,13 @@ export function ManageRules() {
                             <RuleSwatch rule={rule} />
                             <div className="flex-1 min-w-0">
                                 <div className="font-medium truncate">{describeRule(rule)}</div>
-                                <div className="text-xs text-muted-foreground truncate">
-                                    {rule.ranges
-                                        .map(([top, left, bottom, right]) =>
-                                            rangeToA1({ row: [top, bottom], column: [left, right] }),
-                                        )
-                                        .join(', ')}
-                                </div>
+                                <div className="text-xs text-muted-foreground truncate">{rangesText(rule.ranges)}</div>
                             </div>
                             <TooltipButton
                                 icon={Trash2}
                                 tooltipText="Delete rule"
                                 className="h-7 w-7 shrink-0"
-                                onClick={() => setContext((ctx) => deleteSheetRule(ctx, id))}
+                                onClick={() => setDeleting([id, rule])}
                             />
                         </div>
                     ))}
@@ -69,8 +66,32 @@ export function ManageRules() {
             )}
 
             <DialogFooter showCloseButton />
+            <ConfirmDialog
+                open={deleting !== undefined}
+                onOpenChange={(open) => !open && setDeleting(undefined)}
+                title="Delete rule?"
+                description={
+                    deleting && (
+                        <>
+                            Delete <strong>{describeRule(deleting[1])}</strong> on {rangesText(deleting[1].ranges)}? Its
+                            cells lose this formatting.
+                        </>
+                    )
+                }
+                confirmText="Delete"
+                destructive
+                onConfirm={() => {
+                    if (deleting) setContext((ctx) => deleteSheetRule(ctx, deleting[0]));
+                }}
+            />
         </FormDialog>
     );
+}
+
+function rangesText(ranges: readonly Rect[]): string {
+    return ranges
+        .map(([top, left, bottom, right]) => rangeToA1({ row: [top, bottom], column: [left, right] }))
+        .join(', ');
 }
 
 function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {

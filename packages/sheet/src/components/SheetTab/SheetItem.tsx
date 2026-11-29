@@ -1,6 +1,6 @@
-// One tab in the sheet tab strip: its name, renamed in place on a double click, its color, its context menu,
-// and the drag and drop that moves it. A drop renumbers every sheet's order from 0. On a read-only grid a tab only
-// switches the sheet, as the rename, the menu, the drag and the drop each start from a gate on allowEdit.
+// One tab in the sheet tab strip: its name, renamed in place on a double click (Enter saves, Escape drops), its color,
+// its context menu, and the drag and drop that moves it. A drop renumbers every sheet's order from 0. On a read-only
+// grid a tab only switches the sheet, as the rename, the menu, the drag and the drop each start from a gate on allowEdit.
 
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -84,15 +84,16 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLSpanElement>) => {
-            // Enter commits the name instead of starting a new line in it, and the next keys go to the grid.
-            if (e.key === 'Enter') {
+            // The blur saves, so Escape puts the old name back first. Either way the next keys go to the grid.
+            if (e.key === 'Escape' && editable.current) editable.current.innerText = sheet.fields.name;
+            if (e.key === 'Enter' || e.key === 'Escape') {
                 e.preventDefault();
                 editable.current?.blur();
                 refs.cellInput.current?.focus({ preventScroll: true });
             }
             e.stopPropagation();
         },
-        [refs.cellInput],
+        [refs.cellInput, sheet.fields.name],
     );
 
     const onDragStart = useCallback(

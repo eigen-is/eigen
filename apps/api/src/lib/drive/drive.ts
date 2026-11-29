@@ -13,6 +13,7 @@ import type {
     EigenDocType,
 } from '@workspace/lib/types/drive';
 import {
+    canHaveLink,
     DRIVE_TYPE_CHAT,
     DRIVE_TYPE_FILE,
     DRIVE_TYPE_FOLDER,
@@ -28,6 +29,7 @@ import type {
     EffectiveMember,
     InviteResult,
 } from '@workspace/lib/types/drive-access';
+import { aclGrants } from '@workspace/lib/types/drive-access';
 import type {
     ClientFileEventRecord,
     FileEvent,
@@ -43,12 +45,13 @@ import { validateACLEntries } from '@workspace/lib/validation';
 import { ChatRoom } from '../chat';
 import { CollabDocument } from '../collab/collab-document';
 import { enforceMaxUploadSize, enforceMountQuota } from '../config/enforcement';
+import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
 import { ApiError, computeEtag, storageGone } from '../core';
 import type { Home } from '../home';
 import type { DatabaseHold } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount } from '../mount';
-import type { CopyTree } from '../mount/copy';
+import type { CheckCopy, CopyTree } from '../mount/copy';
 import { copySize } from '../mount/copy';
 import { nameTakenError } from '../mount/helpers';
 import { cleanName, validateName } from '../mount/names';
@@ -61,6 +64,7 @@ import { deleteVersions } from '../versioning/delete';
 import { listVersions } from '../versioning/list';
 import { restoreContainer } from '../versioning/restore';
 import { saveVersion } from '../versioning/save';
+import type { ReaderAccess } from './acl';
 import {
     canReadFromAncestors,
     canWriteFromAncestors,
@@ -68,9 +72,9 @@ import {
     findContainerFromAncestors,
     isInsideDocument,
     isTrashedChain,
-    matchesACL,
     mergeACLDelta,
     normalizeACL,
+    readerAccess,
     refuseDocumentWrite,
 } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
@@ -124,6 +128,12 @@ export class Drive {
         this.home = home;
         this.owner = home.user;
         this.documents = new CollabRegistry(this.owner.id);
+    }
+
+    // Whether the server's public links are on, which every signed-in read counts. It is asked anew each time, as the
+    // owner can switch it while the server runs.
+    public get publicLinks(): boolean {
+        return arePublicLinksEnabled();
     }
 
     public async init(): Promise<void> {
@@ -302,7 +312,7 @@ export class Drive {
         return this.getMount(mountId).getPathsByMimeType(mimeTypePrefix);
     }
 
-    // The search route lets an owner search only their own drive, so SharedDrive has no wrapper for it.
+    // Owner-only, so SharedDrive has no wrapper.
     public search(opts: { q: string; limit: number }): DrivePath[] {
         const merged: DrivePath[] = [];
         for (const mount of this.mounts.values()) {
@@ -640,10 +650,13 @@ export class Drive {
         to: CopyTarget,
         desiredName: string | undefined,
         user: User,
+        check?: CheckCopy,
     ): Promise<DrivePath> {
         const source = this.getMount(mountId);
         const src = await source.getActivePath(srcPathId);
-        return this.withHomeHeld(() => to.drive.receiveCopy(to.mountId, to.parentId, source, src, desiredName, user));
+        return this.withHomeHeld(() =>
+            to.drive.receiveCopy(to.mountId, to.parentId, source, src, desiredName, user, check),
+        );
     }
 
     // A WebDAV COPY with Overwrite: T, into this mount under exactly this name. What holds the name is replaced only
@@ -655,11 +668,12 @@ export class Drive {
         name: string,
         checkedId: string | null,
         user: User,
+        check?: CheckCopy,
     ): Promise<DrivePath> {
         const mount = this.getMount(mountId);
         const safeName = validateName(name);
         const src = await mount.getActivePath(srcPathId);
-        const tree = await this.checkedCopyTree(mount, src, mount, destParentId);
+        const tree = await this.checkedCopyTree(mount, src, mount, destParentId, check);
         const kept = await this.replaceOccupant(mount, destParentId, safeName, src, checkedId, user);
         return kept ?? this.writeCopy(mount, destParentId, safeName, tree, mount, user);
     }
@@ -672,10 +686,11 @@ export class Drive {
         src: DrivePath,
         desiredName: string | undefined,
         user: User,
+        check: CheckCopy | undefined,
     ): Promise<DrivePath> {
         const mount = this.getMount(mountId);
         return this.withHomeHeld(async () => {
-            const tree = await this.checkedCopyTree(source, src, mount, destParentId);
+            const tree = await this.checkedCopyTree(source, src, mount, destParentId, check);
             return withFreeName(folderIn(mount, destParentId), cleanName(desiredName ?? src.name), (freeName) =>
                 this.writeCopy(mount, destParentId, freeName, tree, source, user),
             );
@@ -684,7 +699,13 @@ export class Drive {
 
     // Lists what a copy of `src` writes into a folder of `target`, a mount of this drive. Everything that can refuse
     // the copy is checked here, before a byte is written, and the folder before the listing flushes any document.
-    private async checkedCopyTree(source: Mount, src: DrivePath, target: Mount, parentId: string): Promise<CopyTree> {
+    private async checkedCopyTree(
+        source: Mount,
+        src: DrivePath,
+        target: Mount,
+        parentId: string,
+        check: CheckCopy | undefined,
+    ): Promise<CopyTree> {
         // The copy writes the parts of each document it brings, so the document rule is checked on its folder alone.
         await this.personParent(target, parentId, src.type);
         // RFC 4918 asks for a 409 for a folder copied into itself.
@@ -694,6 +715,7 @@ export class Drive {
         // The copy writes exactly what this lists, so it never copies its own output. Every copy has to fit the
         // target's free space, and a single file also the per-file upload cap, the same as an upload.
         const tree = await source.listCopy(src.id);
+        await check?.(tree);
         if (!isContainerType(src.type)) enforceMaxUploadSize(src.size);
         await enforceMountQuota(this.owner.id, target.id, copySize(tree));
         return tree;
@@ -839,13 +861,22 @@ export class Drive {
     public async canRead(mountId: string, pathId: string, user: User, memberships?: Memberships): Promise<boolean> {
         const ancestors = await this.getMount(mountId).getBreadcrumb(pathId);
         if (ancestors.length === 0) return false;
-        return canReadFromAncestors(ancestors, user, memberships ?? (await getMemberships(user.id)));
+        return canReadFromAncestors(ancestors, user, memberships ?? (await getMemberships(user.id)), this.publicLinks);
     }
 
     public async canWrite(mountId: string, pathId: string, user: User, memberships?: Memberships): Promise<boolean> {
         const ancestors = await this.getMount(mountId).getBreadcrumb(pathId);
         if (ancestors.length === 0) return false;
         return canWriteFromAncestors(ancestors, user, memberships ?? (await getMemberships(user.id)));
+    }
+
+    // One read of the chain and the memberships answers everything a route asks about one reader of a path.
+    public async readerAccess(mountId: string, pathId: string, user: User): Promise<ReaderAccess> {
+        const [chain, memberships] = await Promise.all([
+            this.getMount(mountId).getBreadcrumb(pathId),
+            getMemberships(user.id),
+        ]);
+        return readerAccess(chain, user, memberships, this.publicLinks);
     }
 
     // Merged onto the ACL as it is now, one change per path at a time, or the later write would drop the other's
@@ -866,6 +897,15 @@ export class Drive {
                 throw new ApiError(403, 'Cannot update ACL for root folder');
             }
             const ancestors = await mount.getBreadcrumb(pathId);
+            // The share dialog sends the visibility on every Save, so a link saved while the switch was on still saves.
+            if (visibility === 'link' && item.visibility !== 'link') {
+                if (!this.publicLinks) {
+                    throw new ApiError(403, 'Public links are turned off on this server');
+                }
+                if (!canHaveLink(item.type) || isInsideDocument(ancestors)) {
+                    throw new ApiError(400, 'This item cannot have a public link');
+                }
+            }
 
             const acl = mergeACLDelta(item.acl, delta);
             const aclError = validateACLEntries(acl);
@@ -930,7 +970,7 @@ export class Drive {
         pathId: string,
         emails: readonly string[],
     ): Promise<DriveAccessCheckResult> {
-        return checkAccessForEmails(this.owner, this.getMount(mountId), pathId, emails);
+        return checkAccessForEmails(this.owner, this.getMount(mountId), pathId, emails, this.publicLinks);
     }
 
     public async emailCollaborators(
@@ -944,7 +984,7 @@ export class Drive {
         return emailCollaborators(this, mountId, pathId, subject, message, sendCopyToSelf, sender);
     }
 
-    // The outermost document at or above the path, or null when there is none, such as for a chat on its own.
+    // The document at or above the path, or null when there is none, such as for a chat on its own.
     public async findContainerPath(mountId: string, pathId: string): Promise<DrivePath | null> {
         return findContainerFromAncestors(await this.getMount(mountId).getBreadcrumb(pathId));
     }
@@ -963,9 +1003,7 @@ export class Drive {
     // included, because a restore pushes nothing: a pointer to one stays out of Shared with me until then.
     public async getAllSharedWith(user: User): Promise<DrivePath[]> {
         const memberships = await getMemberships(user.id);
-        return (await this.pathsWithACL()).filter(
-            (path) => path.acl && matchesACL(path.acl, user, memberships, 'read'),
-        );
+        return (await this.pathsWithACL()).filter((path) => aclGrants(path.acl, user, memberships.teamIds, 'read'));
     }
 
     // Every live path of this owner that has an ACL. Only the owner may see this list, so SharedDrive has
@@ -1030,7 +1068,7 @@ export class Drive {
                 const path = chain.at(-1);
                 if (!path || path.parentId === null || !path.mimeType.startsWith(mimeTypePrefix)) continue;
                 if (isTrashedChain(chain) || isInsideDocument(chain)) continue;
-                if (!canReadFromAncestors(chain, user, memberships)) continue;
+                if (!canReadFromAncestors(chain, user, memberships, this.publicLinks)) continue;
                 found.push(path);
             }
         }
@@ -1047,7 +1085,7 @@ export class Drive {
         return ChatRoom.open(this, this.home, path);
     }
 
-    // The route checks ownership, so SharedDrive has no wrapper.
+    // Owner-only, so SharedDrive has no wrapper.
     public async ensureChatsFolder(mountId: string, user: User): Promise<string> {
         return ensureChatsFolder(this, mountId, user);
     }
@@ -1205,7 +1243,9 @@ export class Drive {
         for (const mount of this.mounts.values()) {
             // Each breadcrumb ends in the watched path. A path that no longer exists has an empty one.
             for (const ancestors of await mount.getBreadcrumbs(mount.history.listWatchedPathIds(user.id))) {
-                if (canReadFromAncestors(ancestors, user, memberships)) watched.push(...ancestors.slice(-1));
+                if (canReadFromAncestors(ancestors, user, memberships, this.publicLinks)) {
+                    watched.push(...ancestors.slice(-1));
+                }
             }
         }
         return watched;

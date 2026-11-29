@@ -53,10 +53,12 @@ export class LocalFilesystem {
         }
     }
 
-    // The bytes must be on the platter before any name points at them.
-    public async writeDurable(filePath: string, data: FileData): Promise<number> {
+    // The bytes must be on the platter before any name points at them. A backdated mtime is set before the fsync, so
+    // the fsync keeps it too.
+    public async writeDurable(filePath: string, data: FileData, modifiedAt?: Date): Promise<number> {
         try {
             const size = await this.write(filePath, data);
+            if (modifiedAt) await fsPromises.utimes(this.getFilePath(filePath), modifiedAt, modifiedAt);
             await this.sync(filePath, 'r+');
             return size;
         } catch (error) {
@@ -111,15 +113,23 @@ export class LocalFilesystem {
         return size;
     }
 
-    // Only an old temp goes, because a young one may be a live write about to rename. It goes through unlink, because
-    // `delete` would also remove the parent folder once it is empty.
     public async sweepAtomicTemps(dir: string, maxAgeMs: number): Promise<void> {
+        await this.sweepStale(dir, maxAgeMs, (name) => name.startsWith('.') && name.includes(ATOMIC_TEMP_INFIX));
+    }
+
+    // A young file may be a write about to rename. Its age is the change time, which no writer can set, where
+    // writeDurable can backdate the mtime. Through unlink, because `delete` would also remove an emptied parent.
+    public async sweepStale(
+        dir: string,
+        maxAgeMs: number,
+        swept: (name: string) => boolean = () => true,
+    ): Promise<void> {
         const now = Date.now();
         for (const name of await this.list(dir)) {
-            if (!name.startsWith('.') || !name.includes(ATOMIC_TEMP_INFIX)) continue;
-            const filePath = `${dir}/${name}`;
+            if (!swept(name)) continue;
+            const filePath = path.join(dir, name);
             try {
-                if (now - (await this.stat(filePath)).mtimeMs > maxAgeMs) await this.unlink(filePath);
+                if (now - (await this.stat(filePath)).ctimeMs > maxAgeMs) await this.unlink(filePath);
             } catch (error) {
                 if (!isEnoent(error)) throw error;
             }

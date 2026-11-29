@@ -133,7 +133,6 @@ export function DriveBrowser({
                     isItemDisabled={isItemDisabled}
                     hideModified
                     hideOwner
-                    hideShareClick
                     hideActions
                     hideHeader={hideHeader}
                     onSelectionChange={onSelectionChange}
@@ -161,7 +160,7 @@ export function DriveBrowser({
                         openFolder(await createFolder.mutateAsync({ ownerId, mountId, parentId: folderId, folderName }))
                     }
                     type="Folder"
-                    path={currentPath}
+                    folder={breadcrumbPaths}
                 />
             )}
         </div>

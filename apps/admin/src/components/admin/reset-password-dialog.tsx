@@ -1,12 +1,11 @@
 // The admin's dialog that gives a user a new password. A user's detail page opens it from its toolbar. It suggests a
-// random password the admin may edit, and its hook sets it on the server, which signs the user out everywhere.
+// random password the admin may edit or copy, and its hook sets it on the server, which signs the user out everywhere.
 
 import { useResetUserPassword } from '@workspace/lib/admin';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
-import { Field, FieldContent, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
 import { useState } from 'react';
+import { generatePassword, NewPasswordField } from './new-password-field';
 
 type ResetPasswordDialogProps = {
     open: boolean;
@@ -30,40 +29,20 @@ export function ResetPasswordDialog({ open, onOpenChange, userId, userName }: Re
 
 // Mounted with the dialog, so each opening suggests a new password.
 function ResetPasswordForm({ userId }: { userId: string }) {
-    const [password, setPassword] = useState(generatePassword);
+    const [suggested] = useState(generatePassword);
+    const [password, setPassword] = useState(suggested);
     const resetPassword = useResetUserPassword();
 
     return (
         <FormDialogForm
-            canSubmit={password.length >= MIN_PASSWORD_LENGTH}
+            changed={password !== suggested}
             submitLabel="Reset password"
             onSubmit={async () => {
+                if (password.length < MIN_PASSWORD_LENGTH) return false;
                 await resetPassword.mutateAsync({ userId, password });
             }}
         >
-            <Field>
-                <FieldLabel htmlFor="new-password">New password</FieldLabel>
-                <FieldContent>
-                    <Input
-                        id="new-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        minLength={MIN_PASSWORD_LENGTH}
-                        required
-                    />
-                </FieldContent>
-            </Field>
+            <NewPasswordField label="New password" password={password} onPasswordChange={setPassword} />
         </FormDialogForm>
     );
-}
-
-function generatePassword() {
-    const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let password = '';
-    const array = new Uint8Array(12);
-    crypto.getRandomValues(array);
-    for (const byte of array) {
-        password += chars[byte % chars.length];
-    }
-    return password;
 }

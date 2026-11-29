@@ -20,7 +20,7 @@ import { TeamSettingsSection } from './team-settings-section';
 
 type TeamDetailProps = {
     team: OrgTeam;
-    organizationId?: string;
+    organizationId: string;
 };
 
 export function TeamDetailToolbar({ team, organizationId }: TeamDetailProps) {
@@ -31,7 +31,7 @@ export function TeamDetailToolbar({ team, organizationId }: TeamDetailProps) {
 
     const handleRemove = async () => {
         await removeTeam.mutateAsync(team.id);
-        navigate({ to: '/teams', search: {} });
+        await navigate({ to: '/teams', search: {} });
     };
 
     return (
@@ -63,7 +63,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
     const { data: config } = usePublicConfig();
 
     return (
-        <div className="app-gutter space-y-6 h-full overflow-y-auto">
+        <div className="space-y-6">
             <TeamSettingsSection team={team} organizationId={organizationId} />
 
             {team.id === config?.defaultTeamId && (
@@ -82,7 +82,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
 
             <Separator />
 
-            <TeamMembersSection teamId={team.id} organizationId={organizationId} />
+            <TeamMembersSection team={team} organizationId={organizationId} />
         </div>
     );
 }

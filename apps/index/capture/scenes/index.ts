@@ -8,7 +8,14 @@ import { adminStillBackups } from './admin-still-backups';
 import { adminStillGuests } from './admin-still-guests';
 import { adminStillSettings } from './admin-still-settings';
 import { calendarHero } from './calendar-hero';
-import { calendarStillBuild, calendarStillWeek } from './calendar-stills';
+import {
+    calendarStillBuild,
+    calendarStillMonth,
+    calendarStillSchedule,
+    calendarStillToday,
+    calendarStillWeek,
+} from './calendar-stills';
+import { CARDS } from './cards';
 import { chatHero } from './chat-hero';
 import { chatPair } from './chat-pair';
 import { chatStillVolunteers } from './chat-still';
@@ -19,6 +26,7 @@ import { docsComment } from './docs-comment';
 import { docsHero } from './docs-hero';
 import { docsStillDownload, docsStillEquation } from './docs-stills';
 import { driveHero } from './drive-hero';
+import { drivePublicLinkDialog, drivePublicLinkVisitor } from './drive-public-link';
 import { driveShare } from './drive-share';
 import { driveStillActivity, driveStillTiles } from './drive-still';
 import { mailHero } from './mail-hero';
@@ -62,8 +70,11 @@ export const SCENES: Scene[] = [
     mailSearch,
     mailStillInvite,
     calendarHero,
+    calendarStillToday,
     calendarStillWeek,
     calendarStillBuild,
+    calendarStillSchedule,
+    calendarStillMonth,
     contactsHero,
     contactsStillCard,
     contactsStillVCard,
@@ -75,6 +86,8 @@ export const SCENES: Scene[] = [
     stickiesAssign,
     driveHero,
     driveShare,
+    drivePublicLinkDialog,
+    drivePublicLinkVisitor,
     driveStillActivity,
     driveStillTiles,
     adminHero,
@@ -83,4 +96,5 @@ export const SCENES: Scene[] = [
     adminStillBackups,
     adminStillGuests,
     ...ROWS,
+    ...CARDS,
 ];

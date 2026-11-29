@@ -1,8 +1,12 @@
 // The calendar types the API and the Calendar app share: calendars, events and their occurrences, guests,
-// reminders, sharing and the inputs that create or change them.
+// reminders, sharing, the views a user picks from and the inputs that create or change them.
 
 export const IMIP_METHODS = ['REQUEST', 'REPLY', 'CANCEL'] as const;
 export type ImipMethod = (typeof IMIP_METHODS)[number];
+
+// The views a user picks from, in the order every picker lists them.
+export const CALENDAR_VIEW_MODES = ['day', '3day', 'week', 'month', 'schedule'] as const;
+export type CalendarViewMode = (typeof CALENDAR_VIEW_MODES)[number];
 
 export type Reminder = {
     type: 'notification' | 'email';
@@ -15,6 +19,9 @@ export type Attendee = {
     status: 'pending' | 'accepted' | 'declined' | 'tentative';
     role: 'required' | 'optional';
 };
+
+// A guest's reply to an invitation: every status but the pending one before it.
+export type RsvpStatus = Exclude<Attendee['status'], 'pending'>;
 
 // `userId` is the organizer's Home, known only from the invitation link a guest's copy carries.
 export type Organizer = { userId?: string; email: string; name?: string };
@@ -92,6 +99,22 @@ export type CalendarEvent = {
 export type CalendarEventOccurrence = CalendarEvent & {
     // The occurrence's key in its series, a YYYY-MM-DD day that stays when the occurrence moves.
     occurrenceDate: string;
+};
+
+// Which occurrences of a series a change or an answer applies to.
+export const RECURRENCE_SCOPES = ['this', 'this-and-following', 'all'] as const;
+export type RecurrenceScope = (typeof RECURRENCE_SCOPES)[number];
+
+// One occurrence's save at a scope: `edited` is the occurrence as the save leaves it, and `seriesData` the master's
+// data when the save changes it.
+export type SaveOccurrenceInput = {
+    occurrence: CalendarEventOccurrence;
+    scope: RecurrenceScope;
+    edited: Pick<
+        CalendarEvent,
+        'title' | 'description' | 'location' | 'allDay' | 'startTime' | 'endTime' | 'rrule' | 'timezone' | 'data'
+    >;
+    seriesData?: EventData;
 };
 
 export type FreeBusyBlock = {

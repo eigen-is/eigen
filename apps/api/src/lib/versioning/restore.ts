@@ -1,8 +1,9 @@
 // Puts a document back to one of its saved versions. Drive.restoreContainer calls it when a user
-// picks a version in the history panel. It first saves the current state as a version of its own. An
-// open document then takes the old state in place, so connected editors follow without a reload. A
+// picks a version in the history panel. It first saves the current state as a version of its own. A
+// collab document then takes the old state in place, so connected editors follow without a reload. A
 // workbook takes the version as one book of a new generation, which replaces its snapshot and its log, or
-// answers 409 when the workbook changed while the book was built.
+// answers 409 when the workbook changed while the book was built. A chat, or a document whose data.db is
+// gone, gets the version's bytes in place of its data.db instead.
 
 import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -14,7 +15,7 @@ import { resetSheetsCompactionFailures } from '../document/sheets-compaction';
 import { runSheetsRestore } from '../document/transform/run-transform';
 import type { Drive } from '../drive';
 import type { Mount } from '../mount/mount';
-import type { RetentionPolicy } from './retention';
+import { dropPreviews } from '../preview/preview-cache';
 import { DEFAULT_RETENTION } from './retention';
 import { VERSIONS_FOLDER_NAME } from './versions-folder';
 
@@ -23,7 +24,6 @@ export async function restoreContainer(
     mount: Mount,
     container: DrivePath,
     snapshotName: string,
-    policy: RetentionPolicy = DEFAULT_RETENTION,
 ): Promise<void> {
     const versions = await mount.getChildByName(container.id, VERSIONS_FOLDER_NAME);
     if (!versions) throw new ApiError(404, 'No versions folder');
@@ -60,7 +60,9 @@ export async function restoreContainer(
                 version.destroy();
             }
         }
-        const gone = await mount.snapshotContainerDataDb(container.id, policy).then(() => false, whenGone(true));
+        const gone = await mount
+            .snapshotContainerDataDb(container.id, DEFAULT_RETENTION)
+            .then(() => false, whenGone(true));
         if (!gone && state) {
             // The old state goes in as one change, which the document saves to data.db and sends to every
             // connected editor.
@@ -78,6 +80,7 @@ export async function restoreContainer(
         } else {
             // A chat, or a gone data.db, gets the bytes of the version written over data.db.
             await mount.replaceContainerDataDb(container.id, tempPath);
+            await dropPreviews(mount.previewsDir, container.id);
         }
     } finally {
         // A document this restore opened, with nobody connected, closes again whatever the outcome, with no final

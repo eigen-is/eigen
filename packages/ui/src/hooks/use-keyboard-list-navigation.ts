@@ -1,12 +1,13 @@
 // The keyboard model of a list or grid of rows, such as Drive's listing, mail's message list or a contact list: the
-// arrows move a cursor, Enter opens the row, Space quick-looks it, Delete removes it, the menu key opens its menu and
-// ⌘A selects every row. The list spreads the returned handleKeyDown on its focusable container.
-// The hook keeps the focus on that container while nothing else holds it, and takes it back from a row's own button
-// when a key moves the cursor.
+// arrows move a cursor, Enter opens the row, Space quick-looks it, Delete removes it, the menu key opens its menu, ⌘A
+// selects every row and Esc clears a selection of two or more. The list spreads the returned handleKeyDown on its
+// focusable container, and the hook keeps the focus there while nothing else holds it and no dialog is open.
 
 import type { KeyboardEvent, RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { isKeyboardContextMenu } from '../components/context-menu/use-context-menu';
+import { isTypingTarget } from './is-typing-target';
+import { isDialogOpen } from './use-dialog-open';
 import type { UseListSelectionReturn } from './use-list-selection';
 
 // A control inside a row with its own Enter and Space, such as the row's ⋮ button. A row's name link is not one: it
@@ -88,17 +89,17 @@ export function useKeyboardListNavigation<T>({
         }
     }, [lifted, activeId, items]);
 
-    // The list owns the keyboard, so it takes the focus on mount, and takes it back whenever the focus falls to <body>.
-    // A click on something that can't take focus, such as the detail panel or a toolbar, leaves nothing focused, and
-    // so does a page restored from the back/forward cache. Every key here would then do nothing until the user
-    // clicked a row again. Turning reclaimFocus back on starts the timer again. That also covers a closed composer
-    // that held the focus, because a focused element that unmounts fires no focusout.
+    // The list owns the keyboard, so it takes the focus on mount and whenever the focus falls to <body>, as after a
+    // click on the detail column or a page restored from the back/forward cache.
     useEffect(() => {
         if (!reclaimFocus) return;
-        const focusList = () => containerRef.current?.focus({ preventScroll: true });
+        const focusList = () => {
+            if (!isDialogOpen()) containerRef.current?.focus({ preventScroll: true });
+        };
 
+        // A field the user types in keeps it, such as a picker's name while its folder list opens.
         const timer = setTimeout(() => {
-            if (!containerRef.current?.contains(document.activeElement)) focusList();
+            if (!containerRef.current?.contains(document.activeElement) && !isTypingTarget()) focusList();
         }, 100);
 
         const reclaim = () => {
@@ -189,7 +190,8 @@ export function useKeyboardListNavigation<T>({
             return;
         }
 
-        if (selection && e.key === 'Escape') {
+        // A single selected row is the open one, so its Esc is left to the page, where a detail column closes it.
+        if (selection && e.key === 'Escape' && selection.selectedCount > 1) {
             e.preventDefault();
             selection.clearSelection();
             return;
@@ -257,6 +259,8 @@ export function useKeyboardListNavigation<T>({
             }
 
             case 'Enter': {
+                // Cmd or Ctrl+Enter is the form's submit, such as a file picker's, which confirms the picked row once.
+                if (e.metaKey || e.ctrlKey) break;
                 e.preventDefault();
                 const index = targetIndex();
                 if (index >= 0) {
@@ -293,14 +297,8 @@ export function useKeyboardListNavigation<T>({
         }
     };
 
-    // On Windows and Linux the menu key also makes the browser send a contextmenu event to the focused element, after
-    // the keydown, and on Windows only once the key comes up. A keydown's preventDefault doesn't stop it. When the
-    // row's menu holds the focus by then, DropdownMenuContent cancels it. When the list or a row's button still does, it
-    // lands here and opens the same row's menu, so neither the browser's menu nor the menu of the page behind the list,
-    // such as Drive's New menu, opens. A screen reader's contextmenu with no key before it opens the row's menu here
-    // too. The listener sits on the list itself, so it stops the event before React's handlers on the rows and around
-    // the list see it, and a pointer's contextmenu passes on to them. It is bound again on every render, so it reads
-    // this render's cursor, and finds a list that mounts late, such as mail's after its loading state.
+    // The browser follows the menu key with a contextmenu event a keydown can't stop, so it opens the row's menu here,
+    // before React's handlers. Bound on every render, so it reads this render's cursor and finds a late list.
     useEffect(() => {
         const list = containerRef.current;
         if (!list || !onMenu) return;

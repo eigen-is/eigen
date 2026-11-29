@@ -3,11 +3,11 @@
 // `dragging`, turns off snapping and text selection. On release the strip glides on to the next item that snaps at its
 // start, in the drag's direction, and stays `dragging` until it lands where its CSS snap holds it.
 
+import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
 import type { DragEvent, HTMLAttributes, MouseEvent, PointerEvent } from 'react';
 import { useRef, useState } from 'react';
+import { prefersReducedMotion } from './prefers-reduced-motion';
 
-// How far the mouse moves before a press is a drag rather than a click, and how long the release glide takes.
-const DRAG_THRESHOLD_PX = 5;
 const GLIDE_MS = 400;
 
 type DragScroll = {
@@ -54,7 +54,7 @@ export function useDragScroll(): DragScroll {
         const scroller = e.currentTarget;
         const from = scroller.scrollLeft;
         const to = nextSnap(scroller, e.clientX < at.x);
-        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reduceMotion = prefersReducedMotion();
         const start = performance.now();
         const step = (now: number) => {
             const t = reduceMotion ? 1 : Math.min(1, (now - start) / GLIDE_MS);

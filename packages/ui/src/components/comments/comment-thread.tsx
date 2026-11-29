@@ -1,6 +1,6 @@
-// The comment thread under a card, such as a sticky's: the card itself on top, the Activity of its chat room below it
-// in one scroll, the composer pinned under both, and the dialog that deletes a message. It fills the height its host
-// gives it, such as a dialog's. It finds the chat room by name in the document's chat folder.
+// The comment thread under a card, such as one on a board: the card itself on top, the Activity of its chat room
+// below it in one scroll, the composer pinned under both, and the dialog that deletes a message. It fills the height
+// its host gives it, such as a dialog's. It finds the chat room by name in the document's chat folder.
 
 import { useChatEditing, useChatRoom } from '@workspace/lib/chat';
 import { useMediaResolver } from '@workspace/lib/drive';
@@ -12,6 +12,7 @@ import { ChatMessageInput } from '../chat/chat-message-input';
 import { ChatMessageList } from '../chat/chat-message-list';
 import { ConfirmDialog } from '../confirm-dialog';
 import { DrivePickerWithUpload } from '../drive/drive-picker-with-upload';
+import { DetailSection } from '../layout/app/detail-item';
 import { LoadingState } from '../layout/app/loading-state';
 
 type CommentThreadProps = {
@@ -22,20 +23,22 @@ type CommentThreadProps = {
     chatName: string;
     // The card the thread belongs to, drawn above the messages.
     lead?: ReactNode;
+    // Whether the reply box takes the focus as the thread shows, as it does in a dialog.
+    autoFocus?: boolean;
     className?: string;
 };
 
-export function CommentThread({ ownerId, mountId, pathId, chatName, lead, className }: CommentThreadProps) {
-    const { resolveChatId } = useMediaResolver();
+export function CommentThread({ ownerId, mountId, pathId, chatName, lead, autoFocus, className }: CommentThreadProps) {
+    const { resolveChatId, isChatMissing } = useMediaResolver();
     const chatId = resolveChatId(chatName);
 
-    // A name the listing lacks waits for the listing's refetch, with the loading line the message list shows. If the
-    // thread is gone, the card reads deleted and the dialog shows that instead of this thread.
+    // A name the listing lacks waits for the listing's refetch, with the loading line the message list shows. A thread
+    // known to be gone shows the card alone, such as a visitor's, whose listing has no chat folder.
     if (!chatId) {
         return (
             <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', className)}>
                 {lead}
-                <LoadingState />
+                {!isChatMissing(chatName) && <LoadingState />}
             </div>
         );
     }
@@ -48,6 +51,7 @@ export function CommentThread({ ownerId, mountId, pathId, chatName, lead, classN
             pathId={pathId}
             chatId={chatId}
             lead={lead}
+            autoFocus={autoFocus}
             className={className}
         />
     );
@@ -59,6 +63,7 @@ function CommentThreadInner({
     pathId,
     chatId,
     lead,
+    autoFocus,
     className,
 }: { chatId: string } & Omit<CommentThreadProps, 'chatName'>) {
     const chat = useChatRoom(ownerId, mountId, chatId, pathId);
@@ -75,7 +80,9 @@ function CommentThreadInner({
                     <>
                         {lead}
                         {chat.messages.some((message) => !message.deletedAt) && (
-                            <h3 className="eigen-section-label app-gutter-x mt-2 mb-2">Activity</h3>
+                            <div className="app-gutter-x mt-6">
+                                <DetailSection label="Activity" />
+                            </div>
                         )}
                     </>
                 }
@@ -101,11 +108,12 @@ function CommentThreadInner({
                 placeholder="Reply..."
                 roomMembers={chat.roomMembers}
                 currentUserEmail={chat.currentUserEmail}
-                messageCount={chat.messages.length + editing.focusTrigger}
+                focusTrigger={editing.focusTrigger}
                 onKeyDown={editing.onKeyDown}
                 onAttachClick={() => setFilePickerOpen(true)}
                 driveAttachments={chat.driveAttachments}
                 onRemoveDriveAttachment={chat.removeDriveAttachment}
+                autoFocus={autoFocus}
             />
             <ConfirmDialog
                 open={!!editing.deleteTarget}

@@ -18,7 +18,7 @@ export function useSheet(ownerId: string, mountId: string, pathId: string): UseS
     const [stored, setStored] = useState<UseSheet['stored']>(null);
 
     // useCollabDoc owns the doc and provider lifecycle. There is no UndoManager: the sheet's own edit door owns undo.
-    const { docRef, provider, synced, offline, loaded, storageUnavailable, storageGone, unsyncedEdits } = useCollabDoc({
+    const collab = useCollabDoc({
         ownerId,
         mountId,
         pathId,
@@ -27,6 +27,19 @@ export function useSheet(ownerId: string, mountId: string, pathId: string): UseS
             setStored((held) => held ?? { snapshot: readSheetsSnapshotJson(doc), batches: readBatches(doc) });
         },
     });
+    const { docRef, provider, synced, offline, loaded, storageUnavailable, storageGone, loadError, unsyncedEdits } =
+        collab;
 
-    return { stored, synced, offline, loaded, storageUnavailable, storageGone, unsyncedEdits, docRef, provider };
+    return {
+        stored,
+        synced,
+        offline,
+        loaded,
+        storageUnavailable,
+        storageGone,
+        loadError,
+        unsyncedEdits,
+        docRef,
+        provider,
+    };
 }

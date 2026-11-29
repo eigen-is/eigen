@@ -11,6 +11,7 @@ import {
 } from '@workspace/lib/charts';
 import type { SheetChart } from '@workspace/lib/sheets';
 import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
+import { type as typeText } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { stored } from '../../state/factories/stored';
 
@@ -56,9 +57,6 @@ const inlineChart = (): SheetChart => ({ ...rangeChart(), ...newChartSpecParts(s
 const cell = (r: number, c: number, v: string | number) => ({ r, c, v: { v, m: String(v) } });
 const table = [cell(0, 0, 'Team'), cell(0, 1, 'Points'), cell(1, 0, 'Ajax'), cell(1, 1, 42)];
 const rows = [cell(2, 0, 'PSV'), cell(2, 1, 65), cell(3, 0, 'AZ'), cell(3, 1, 30)];
-
-// React reads an input's value off its own tracker, so the native setter is what a keystroke looks like.
-const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
 
 function Host({ data, workbook }: { data: Sheet[]; workbook: RefObject<WorkbookInstance | null> }) {
     const [panel, setPanel] = useState<ChartPanelState | null>(null);
@@ -129,9 +127,8 @@ async function mount(chart: SheetChart) {
         await act(async () => {
             input.focus();
             input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-            setValue?.call(input, value);
-            input.dispatchEvent(new Event('input', { bubbles: true }));
         });
+        await typeText(input, value);
         await act(async () => {
             if (end === 'Enter') input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
             else input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));

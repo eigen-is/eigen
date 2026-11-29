@@ -14,6 +14,7 @@ import './index.css';
 import { debounce } from 'es-toolkit/compat';
 import { toast } from 'sonner';
 import { WorkbookContext } from '../../context';
+import { MAX_SHEET_ROW_COUNT } from '../../engine/defaults';
 import type { Context, GlobalCache } from '../../state';
 import {
     commentHoverAt,
@@ -240,9 +241,13 @@ export const SheetOverlay: React.FC = () => {
 
     const handleBottomAddRow = useCallback(() => {
         const { visibledatarow, currentSheetId: id } = getContext();
-        const valueStr = bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS.toString();
-        const count = parseInt(valueStr, 10);
-        if (Number.isNaN(count) || count < 1) return;
+        const count = Number(bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS);
+        if (!Number.isInteger(count) || count < 1 || count > MAX_SHEET_ROW_COUNT) {
+            setContext((draftCtx) => {
+                draftCtx.warning = `Enter a number of rows from 1 to ${MAX_SHEET_ROW_COUNT}`;
+            });
+            return;
+        }
         const index = visibledatarow.length - 1;
         setContext((draftCtx) =>
             tryInsertRowCol(draftCtx, { type: 'row', index, count, direction: 'rightbottom', id }, false),
@@ -478,8 +483,12 @@ export const SheetOverlay: React.FC = () => {
                                     <Input
                                         ref={bottomAddRowInputRef}
                                         type="text"
+                                        aria-label="Rows to add"
                                         className="h-8 w-16"
                                         placeholder={DEFAULT_ADD_ROWS.toString()}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') handleBottomAddRow();
+                                        }}
                                     />
                                     <span className="text-sm text-muted-foreground">(more rows at bottom)</span>
                                     <Button

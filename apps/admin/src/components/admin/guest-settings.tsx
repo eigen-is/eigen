@@ -1,58 +1,85 @@
-// The owner's Guest access settings: whether anyone may ask for a guest sign-in code, even with nothing shared to
-// them yet, and after how many idle days a guest account is deleted. Changes collect in a draft and save together
-// through the server-settings hooks. The Guest access route shows it.
+// The owner's Guest access settings, who from outside gets in: whether anyone may ask for a guest sign-in code, even
+// with nothing shared to them yet, whether members may share an item with anyone who has its link, and after how many
+// idle days a guest account is deleted. Changes collect in a draft on a PageForm and save together through the
+// server-settings hooks, once the days are a whole number in the range the server takes. The Guest access route
+// shows it.
 
 import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
+import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { LoadingState, SettingsFooter, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { Switch } from '@workspace/ui/components/switch';
-import { useState } from 'react';
+import { useId } from 'react';
+import { usePageDraft } from './hooks/use-page-draft';
 
-type GuestDraft = Partial<ServerSettings['guests']>;
+// What the server takes.
+const MIN_DAYS = 1;
+const MAX_DAYS = 365;
 
 export function GuestSettingsPage() {
     const { data: settings, isLoading } = useServerSettings();
-    const updateSettings = useUpdateServerSettings();
-    const [draft, setDraft] = useState<GuestDraft>({});
-    const [dirty, setDirty] = useState(false);
 
     if (isLoading || !settings) {
         return <LoadingState />;
     }
+    return <GuestSettingsForm guests={settings.guests} sharing={settings.sharing} />;
+}
 
-    const current = {
-        openSignup: draft.openSignup ?? settings.guests.openSignup,
-        inactivityDays: draft.inactivityDays ?? settings.guests.inactivityDays,
-    };
+type GuestAccessSettings = Pick<ServerSettings, 'guests' | 'sharing'>;
 
-    const update = (patch: GuestDraft) => {
-        setDirty(true);
-        setDraft((prev) => ({ ...prev, ...patch }));
-    };
+// Mounted once the settings have loaded, so the draft starts from them.
+function GuestSettingsForm(loaded: GuestAccessSettings) {
+    const updateSettings = useUpdateServerSettings();
+    const { draft, setDraft, current, changed, reset } = usePageDraft(loaded, (settings, patch) => ({
+        guests: { ...settings.guests, ...patch.guests },
+        sharing: { ...settings.sharing, ...patch.sharing },
+    }));
+    const fieldId = useId();
+
+    const update = (patch: Partial<ServerSettings['guests']>) =>
+        setDraft((prev) => ({ ...prev, guests: { ...prev.guests, ...patch } }));
+    const days = current.guests.inactivityDays;
+    // An emptied field reads as NaN, which is no whole number either.
+    const daysOutOfRange = !Number.isInteger(days) || days < MIN_DAYS || days > MAX_DAYS;
 
     const handleSave = async () => {
-        await updateSettings.mutateAsync({ guests: draft });
-        setDraft({});
-        setDirty(false);
-    };
-
-    const handleReset = () => {
-        setDraft({});
-        setDirty(false);
+        if (daysOutOfRange) return false;
+        await updateSettings.mutateAsync(draft);
+        reset();
     };
 
     return (
-        <div className="space-y-6">
+        <PageForm changed={changed} onSubmit={handleSave} onReset={reset}>
             <SettingsSection
                 title="Open signup"
-                description="When enabled, anyone can request a guest OTP — even if no resource has been shared with their email yet. Disable to require a pending share before issuing OTPs."
+                description="On, anyone can ask for a sign-in code with their email address, even before anything is shared with them. Off, only someone who has something shared with them gets a code."
             >
                 <div className="flex items-center gap-3">
-                    <Switch checked={current.openSignup} onCheckedChange={(openSignup) => update({ openSignup })} />
-                    <Label>Allow open guest signup</Label>
+                    <Switch
+                        id={`${fieldId}-open-signup`}
+                        checked={current.guests.openSignup}
+                        onCheckedChange={(openSignup) => update({ openSignup })}
+                    />
+                    <Label htmlFor={`${fieldId}-open-signup`}>Allow open guest signup</Label>
+                </div>
+            </SettingsSection>
+
+            <Separator />
+
+            <SettingsSection
+                title="Public links"
+                description="Members can share a file, folder or document with anyone who has its link. No account needed."
+            >
+                <div className="flex items-center gap-3">
+                    <Switch
+                        id={`${fieldId}-public-links`}
+                        checked={current.sharing.publicLinks}
+                        onCheckedChange={(publicLinks) => setDraft((prev) => ({ ...prev, sharing: { publicLinks } }))}
+                    />
+                    <Label htmlFor={`${fieldId}-public-links`}>Allow public links</Label>
                 </div>
             </SettingsSection>
 
@@ -60,25 +87,27 @@ export function GuestSettingsPage() {
 
             <SettingsSection
                 title="Inactivity cleanup"
-                description="Guest accounts with no session activity for this many days are deleted automatically by a daily sweep. Their share registry entries persist, so re-signing in restores their shared resources."
+                description="Once a day, guest accounts that have not been active for this many days are deleted. What was shared with them stays, so a guest who signs in again gets it back."
             >
                 <div className="space-y-1.5">
-                    <Label>Days of inactivity before deletion</Label>
+                    <Label htmlFor={`${fieldId}-days`}>Days of inactivity before deletion</Label>
                     <Input
+                        id={`${fieldId}-days`}
                         type="number"
-                        min={1}
-                        max={365}
-                        value={current.inactivityDays}
-                        onChange={(e) => {
-                            const value = e.target.valueAsNumber;
-                            if (Number.isNaN(value) || value < 1) return;
-                            update({ inactivityDays: value });
-                        }}
+                        min={MIN_DAYS}
+                        max={MAX_DAYS}
+                        value={Number.isNaN(days) ? '' : days}
+                        onChange={(e) => update({ inactivityDays: e.target.valueAsNumber })}
+                        aria-invalid={daysOutOfRange || undefined}
+                        aria-describedby={daysOutOfRange ? `${fieldId}-days-error` : undefined}
                     />
+                    {daysOutOfRange && (
+                        <FieldError id={`${fieldId}-days-error`}>
+                            A whole number of days, from {MIN_DAYS} to {MAX_DAYS}
+                        </FieldError>
+                    )}
                 </div>
             </SettingsSection>
-
-            <SettingsFooter dirty={dirty} saving={updateSettings.isPending} onSave={handleSave} onReset={handleReset} />
-        </div>
+        </PageForm>
     );
 }

@@ -1,12 +1,12 @@
 // What a host passes the Workbook: the stored document, whether the person may edit, the comment cards the grid marks,
 // and the hooks it calls back on a selection, a comment or a chart.
 
-import type { useCommentLifecycle } from '@workspace/lib/comments';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { Batch, ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
+import type { CommentLifecycleBundle } from '@workspace/ui/components/comments';
 import type { Selection } from './types';
 
 export type CommentInfo = {
@@ -29,7 +29,7 @@ export type Hooks = {
     afterSelectionChange?: (sheetId: string, selection: Selection) => void;
     onAddComment?: (row: number, column: number) => void;
     onDeleteComment?: (cardId: string) => void;
-    commentLifecycle?: ReturnType<typeof useCommentLifecycle>;
+    commentLifecycle?: CommentLifecycleBundle;
     getCommentInfo?: (row: number, column: number) => CommentInfo | null;
     onCommentHover?: (target: CommentHoverTarget | null) => void;
     onInsertImage?: () => void;

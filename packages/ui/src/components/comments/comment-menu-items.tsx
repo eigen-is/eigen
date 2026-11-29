@@ -1,5 +1,6 @@
-// The rows of a comment's or a sticky's menu: view, edit, color, assign, resolve or reopen, and delete, or Add when
-// nothing has a comment yet. A card's own menu draws them alone; a host's menu, such as a cell's, draws them in its groups.
+// The rows of a comment's or a board card's menu: view, edit, color, assign, resolve or reopen, and delete, or Add
+// when nothing has a comment yet. A card's own menu draws them alone; a host's menu, such as a cell's, draws them in
+// its groups.
 
 import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import type { CommentEntry } from '@workspace/lib/types/chat';
@@ -15,7 +16,6 @@ export type CommentContextMenuItem = { card: CommentCard; entry: CommentEntry | 
 type CommentMenuItemsProps = {
     item: CommentContextMenuItem | null;
     // Noun in user-visible labels: "Edit {noun}", "{Noun} color", "Delete {noun}".
-    // Defaults to "comment"; stickies passes "sticky".
     noun?: string;
     onAddComment?: () => void;
     onOpen?: (cardId: string) => void;
@@ -59,7 +59,7 @@ export function CommentMenuItems({
     const { card, entry } = item;
     // A missing entry is a thread with no row, open and unassigned (matchesCommentFilter's rule). Its first message
     // adds the row.
-    const chatName = card.chatName;
+    const { chatName } = card;
     const status = entry?.status ?? 'open';
     const view = onOpen && (
         <DropdownMenuItem onClick={() => onOpen(card.id)}>
@@ -96,7 +96,7 @@ export function CommentMenuItems({
                     onChange={(color) => onChangeColor(card.id, color)}
                 />
             )}
-            {onAssign && members && currentUserEmail && chatName && (
+            {onAssign && members && currentUserEmail && (
                 <AssigneeMenuItems
                     members={members}
                     currentUserEmail={currentUserEmail}
@@ -104,12 +104,12 @@ export function CommentMenuItems({
                     onAssign={(email) => onAssign(chatName, email, card.title)}
                 />
             )}
-            {chatName && status === 'open' && onResolve && (
+            {status === 'open' && onResolve && (
                 <DropdownMenuItem onClick={() => onResolve(chatName, card.title)}>
                     <Check className="h-4 w-4" /> Resolve {noun}
                 </DropdownMenuItem>
             )}
-            {chatName && status === 'resolved' && onReopen && (
+            {status === 'resolved' && onReopen && (
                 <DropdownMenuItem onClick={() => onReopen(chatName, card.title)}>
                     <RotateCcw className="h-4 w-4" /> Reopen {noun}
                 </DropdownMenuItem>

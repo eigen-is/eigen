@@ -1,16 +1,21 @@
 // The admin's dialog for a new user account: name, username on the server's mail domain, password and role.
-// The users table opens it, and its hook creates the account on the server.
+// The users table opens it, and its hook creates the account on the server. It suggests a random password the admin
+// may edit or copy. Create with a field missing or wrong, such as a password that is too short, says so under that
+// field and creates nothing.
 
 import { useCreateUser } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { OrgRole } from '@workspace/lib/types/admin';
-import { MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
-import { Field, FieldContent, FieldLabel } from '@workspace/ui/components/field';
+import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
+import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
+import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@workspace/ui/components/input-group';
+import { LoadingState } from '@workspace/ui/components/layout/app';
+import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { generatePassword, NewPasswordField } from './new-password-field';
 
 type CreateUserDialogProps = {
     open: boolean;
@@ -18,79 +23,49 @@ type CreateUserDialogProps = {
 };
 
 export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) {
+    const { data: config } = usePublicConfig();
+
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} title="Create user">
-            <CreateUserForm />
+            {config ? (
+                <CreateUserForm organizationId={config.orgId} mailDomain={config.mailDomain} />
+            ) : (
+                <LoadingState />
+            )}
         </FormDialog>
     );
 }
 
-// Mounted with the dialog, so each opening starts empty, the password included.
-function CreateUserForm() {
-    const [name, setName] = useState('');
-    const [username, setUsername] = useState('');
-    const [password, setPassword] = useState('');
+type NewUser = { name: string; username: string; password: string };
+
+// Mounted with the dialog, so each opening starts empty and suggests a new password.
+function CreateUserForm({ organizationId, mailDomain }: { organizationId: string; mailDomain: string }) {
+    const [suggested] = useState(generatePassword);
+    const [user, setUser] = useState<NewUser>({ name: '', username: '', password: suggested });
     const [role, setRole] = useState<Exclude<OrgRole, 'owner'>>('member');
-    const [usernameError, setUsernameError] = useState('');
-    const { data: config } = usePublicConfig();
-    const createUser = useCreateUser(config?.orgId);
+    const createUser = useCreateUser(organizationId);
 
     return (
         <FormDialogForm
-            canSubmit={!!config && name !== '' && username !== '' && password.length >= MIN_PASSWORD_LENGTH}
+            changed={user.name !== '' || user.username !== '' || user.password !== suggested || role !== 'member'}
             submitLabel="Create"
             onSubmit={async () => {
-                if (!config) return false;
-                const normalized = username.toLowerCase().split('@')[0];
-                const validationError = validateUsername(normalized);
-                setUsernameError(validationError ?? '');
-                if (validationError) return false;
+                if (!user.name.trim() || usernameProblem(user.username) || user.password.length < MIN_PASSWORD_LENGTH) {
+                    return false;
+                }
                 await createUser.mutateAsync({
-                    name,
-                    email: `${normalized}@${config.mailDomain}`,
-                    password,
+                    name: user.name.trim(),
+                    email: `${localPart(user.username)}@${mailDomain}`,
+                    password: user.password,
                     role,
                 });
             }}
         >
-            <Field>
-                <FieldLabel htmlFor="name">Name</FieldLabel>
-                <FieldContent>
-                    <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-                </FieldContent>
-            </Field>
-
-            <Field>
-                <FieldLabel htmlFor="username">Username</FieldLabel>
-                <FieldContent>
-                    <InputGroup>
-                        <InputGroupInput
-                            id="username"
-                            value={username}
-                            onChange={(e) => setUsername(e.target.value)}
-                            required
-                        />
-                        <InputGroupAddon align="inline-end">
-                            <InputGroupText>@{config?.mailDomain}</InputGroupText>
-                        </InputGroupAddon>
-                    </InputGroup>
-                    {usernameError && <p className="text-sm text-destructive">{usernameError}</p>}
-                </FieldContent>
-            </Field>
-
-            <Field>
-                <FieldLabel htmlFor="password">Password</FieldLabel>
-                <FieldContent>
-                    <Input
-                        id="password"
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        minLength={MIN_PASSWORD_LENGTH}
-                        required
-                    />
-                </FieldContent>
-            </Field>
+            <CreateUserFields
+                user={user}
+                onChange={(patch) => setUser((prev) => ({ ...prev, ...patch }))}
+                mailDomain={mailDomain}
+            />
 
             <Field>
                 <FieldLabel htmlFor="role">Role</FieldLabel>
@@ -112,4 +87,62 @@ function CreateUserForm() {
             </Field>
         </FormDialogForm>
     );
+}
+
+// Its own component, so it reads whether its form's Create was pressed.
+function CreateUserFields({
+    user,
+    onChange,
+    mailDomain,
+}: {
+    user: NewUser;
+    onChange: (patch: Partial<NewUser>) => void;
+    mailDomain: string;
+}) {
+    const id = useId();
+    const problem = useFormSubmitted() ? usernameProblem(user.username) : undefined;
+
+    return (
+        <>
+            <RequiredTextField
+                label="Name"
+                value={user.name}
+                onChange={(name) => onChange({ name })}
+                message={FIELD_MESSAGES.nameMissing}
+            />
+
+            <Field>
+                <FieldLabel htmlFor={`${id}-username`}>Username</FieldLabel>
+                <FieldContent>
+                    <InputGroup>
+                        <InputGroupInput
+                            id={`${id}-username`}
+                            value={user.username}
+                            onChange={(e) => onChange({ username: e.target.value })}
+                            autoComplete="off"
+                            aria-invalid={!!problem || undefined}
+                            aria-describedby={problem ? `${id}-username-error` : undefined}
+                        />
+                        <InputGroupAddon align="inline-end">
+                            <InputGroupText>@{mailDomain}</InputGroupText>
+                        </InputGroupAddon>
+                    </InputGroup>
+                    {problem && <FieldError id={`${id}-username-error`}>{problem}</FieldError>}
+                </FieldContent>
+            </Field>
+
+            <NewPasswordField
+                label="Password"
+                password={user.password}
+                onPasswordChange={(password) => onChange({ password })}
+            />
+        </>
+    );
+}
+
+// What an admin pastes after an @ is dropped, since the address is always on this server's mail domain.
+const localPart = (username: string) => username.toLowerCase().split('@')[0];
+
+function usernameProblem(username: string) {
+    return username ? (validateUsername(localPart(username)) ?? undefined) : 'Add a username';
 }

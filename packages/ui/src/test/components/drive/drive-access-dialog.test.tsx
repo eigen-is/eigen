@@ -1,13 +1,19 @@
-// The Share dialog lists who has access and saves only what changed, then closes. Save waits for a change, Enter in
-// the contact field adds that person and saves nothing, and a save that fails stays open with the edits kept. Cancel
-// waits while a save runs. The lock and the read-only list's header are buttons the keyboard reaches. The owner gets
-// the Share with team menu, and a viewer who may only look gets Close alone.
+// The Share dialog keeps the dialog contract. It lists who has access and saves only what changed, then closes; with
+// nothing changed Save closes like Cancel. Enter in the people field adds that person and saves nothing, and Save adds
+// a person still typed there first. A person already listed, or yourself, is refused under the field, and a person set
+// to Remove, yourself included, may be added back. A save that fails stays open with the edits kept. General access
+// is one picker of three choices, the third offered on a file, folder or document while the server allows public
+// links, and a stored link shows whatever the server says. The read-only list's header is a button the keyboard
+// reaches. The owner gets the Share with team menu, and a viewer who may only look gets Close alone, as does someone
+// who edits only through the signed-in link: sharing needs an owner, or write held by name. In the trash, even the
+// owner only sees the list.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
 import { drivePath } from '../../drive-path';
+import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { pressEnter } from '../../press-enter';
 import { pressKey } from '../../press-key';
@@ -15,9 +21,16 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-// The people and contacts the rows look up.
+// The people and contacts the rows look up, and the folders above the item, which a test sets.
+let breadcrumb: DrivePath[] = [];
 const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(async () => Response.json([]), { preconnect: fetch.preconnect }),
+    Object.assign(
+        async (input: RequestInfo | URL) => {
+            const url = input instanceof Request ? input.url : String(input);
+            return Response.json(url.includes('/breadcrumb') ? breadcrumb : []);
+        },
+        { preconnect: fetch.preconnect },
+    ),
 );
 
 const OWNER: DirectAccessItem = { id: 'owner@example.com', read: true, write: true, owner: true };
@@ -30,8 +43,8 @@ const CAROL: InheritedAccessItem = { id: 'carol@example.com', read: true, write:
 let baseDirectList: DirectAccessItem[] = [];
 let isGuest = false;
 let isEffectiveOwner = true;
-let canWrite = true;
 let myTeams: { id: string; name: string }[] = [];
+let publicLinks = true;
 
 const updateACL = mock(async (_variables: unknown) => {});
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -44,7 +57,6 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useUpdateACL: () => ({ mutateAsync: updateACL }),
     useIsEffectiveOwner: () => isEffectiveOwner,
-    useCheckPermissions: () => ({ data: { canRead: true, canWrite } }),
     useDriveAccess: (path: DrivePath, override?: DirectAccessItem[]) => {
         // A second item, which Erin can see and nobody else.
         const base = path.id === plans.id ? [OWNER, ERIN] : baseDirectList;
@@ -69,6 +81,7 @@ mock.module('@workspace/lib/contacts', () => ({
 // Each row shows the person's email as their name.
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
+    usePublicConfig: () => ({ data: { publicLinks } }),
     useResolvedUser: ({ email }: { email?: string }) => ({
         displayName: email ?? '',
         resolvedEmail: email,
@@ -90,6 +103,13 @@ const { onMutationError } = await import('@workspace/lib/api-error');
 const { DriveAccessDialog } = await import('../../../components/drive/drive-access-dialog');
 
 const notes = drivePath({ id: 'notes', name: 'Notes.eigendoc', mimeType: DRIVE_MIME_DOC });
+// Notes in someone else's drive, where the signed-in user holds the given entry, or none.
+const sharedNotes = (entry?: { id: string; read: boolean; write: boolean }): DrivePath => ({
+    ...notes,
+    ownerId: 'someone-else',
+    acl: entry ? [entry] : null,
+});
+const MY_EDITOR_ENTRY = { id: OWNER.id, read: true, write: true };
 const plans = drivePath({ id: 'plans', name: 'Plans.eigendoc', mimeType: DRIVE_MIME_DOC });
 const onOpenChange = mock((_open: boolean) => {});
 let unmount = async () => {};
@@ -101,9 +121,10 @@ beforeEach(() => {
     baseDirectList = [OWNER, ADA, BOB];
     isGuest = false;
     isEffectiveOwner = true;
-    canWrite = true;
+    breadcrumb = [];
     sharedPath = notes;
     myTeams = [];
+    publicLinks = true;
 });
 
 // The dialog under a parent that owns `open`, as Drive's item menu does.
@@ -141,7 +162,7 @@ function PageHarness() {
 // The dialog as an editor route hosts it: Back or Forward swaps the item while Share stays open.
 let showPath = (_path: DrivePath) => {};
 function RouteHarness() {
-    const [path, setPath] = useState(notes);
+    const [path, setPath] = useState(sharedPath);
     const [open, setOpen] = useState(true);
     showPath = setPath;
     return createElement(DriveAccessDialog, {
@@ -159,7 +180,8 @@ const dialog = () => document.querySelector('[role="dialog"]');
 const footerButtons = () => [
     ...(dialog()?.querySelectorAll<HTMLButtonElement>('[data-slot="dialog-footer"] button') ?? []),
 ];
-const button = (label: string) => footerButtons().find((b) => b.textContent === label);
+// A pending button's spinner comes before its label.
+const button = (label: string) => footerButtons().find((b) => b.lastChild?.textContent === label);
 // happy-dom doesn't disable a button inside a disabled fieldset, which a browser does.
 const isDisabled = (target: HTMLButtonElement | undefined) =>
     !!target && (target.disabled || target.closest('fieldset')?.disabled === true);
@@ -177,14 +199,9 @@ const contactField = () => {
     if (!input) throw new Error('the dialog has no contact field');
     return input;
 };
-// React reads the value off its own tracker, so the native setter is what a keystroke looks like.
-const typeContact = (value: string) =>
-    act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(contactField(), value);
-        contactField().dispatchEvent(new Event('input', { bubbles: true }));
-    });
+const fieldError = () => dialog()?.querySelector('[data-slot="field-error"]')?.textContent;
 const addByEnter = async (email: string) => {
-    await typeContact(email);
+    await type('Add people', email);
     await act(async () => pressEnter(contactField()));
     await settle();
 };
@@ -198,15 +215,28 @@ const people = () =>
         return `${row?.querySelector('p')?.textContent}: ${access?.textContent}`;
     });
 
-// The General access lock, by the action its name says it takes.
-const OPEN_LINK = 'Let anyone signed in with the link view it';
-const RESTRICT = 'Restrict to people with access';
-const lock = (name: string) => {
-    const found = dialog()?.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
-    if (!found) throw new Error(`the dialog has no lock named ${name}`);
-    return found;
-};
-const generalAccess = () => (dialog()?.textContent?.includes('Unrestricted') ? 'Unrestricted' : 'Restricted');
+const RESTRICTED = 'Restricted';
+const SIGNED_IN = 'Anyone signed in with the link';
+const ANYONE = 'Anyone with the link';
+const PUBLIC_LINK_NOTE = 'Anyone on the internet with the link can view';
+
+// Every picker in the dialog: each person's role, General access and the role a signed-in link gives.
+const triggers = () => [...(dialog()?.querySelectorAll('[data-slot="select-trigger"]') ?? [])];
+// The General access picker, what it shows, and the choices its open list offers, which Radix portals to the body.
+const generalAccess = () => field('General access');
+const options = () => [...document.querySelectorAll('[data-slot="select-content"] [role="option"]')];
+// Picking what is shown already closes the list and changes nothing.
+async function generalAccessChoices() {
+    const shown = generalAccess().textContent;
+    await click(generalAccess());
+    const offered = options();
+    await click(offered.find((option) => option.textContent === shown));
+    return offered.map((option) => option.textContent);
+}
+async function chooseGeneralAccess(label: string) {
+    await click(generalAccess());
+    await click(options().find((option) => option.textContent === label));
+}
 
 async function chooseAccess(email: string, label: string) {
     const row = rows().find((r) => r?.querySelector('p')?.textContent === email);
@@ -219,7 +249,21 @@ async function chooseAccess(email: string, label: string) {
     );
 }
 
-test('Share lists who has access, and Save waits for a change', async () => {
+test('Share keeps the dialog contract', async () => {
+    await expectFormContract({
+        kind: 'dialog',
+        render: () => createElement(Harness),
+        submitLabel: 'Save',
+        firstField: 'Add people',
+        onSubmit: updateACL,
+        makeChanged: () => chooseGeneralAccess(SIGNED_IN),
+        makeInvalid: () => type('Add people', 'not-an-email'),
+        invalidField: 'Add people',
+        except: { enter: 'Enter in the people field adds the person typed, and never saves' },
+    });
+});
+
+test('Share lists who has access, and Save with nothing changed closes and sends nothing', async () => {
     await open();
     expect(dialog()?.querySelector('h2')?.textContent).toBe("Share 'Notes'");
     expect(people()).toEqual([
@@ -229,7 +273,78 @@ test('Share lists who has access, and Save waits for a change', async () => {
         'carol@example.com: Viewer',
     ]);
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
-    expect(button('Save')?.disabled).toBe(true);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL).not.toHaveBeenCalled();
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('Save adds a person still typed in the field, and saves them with the rest', async () => {
+    await open();
+    await chooseAccess('bob@example.com', 'Editor');
+    await type('Add people', 'dan@example.com');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [
+            expect.objectContaining({
+                add: [
+                    { id: 'bob@example.com', read: true, write: true },
+                    { id: 'dan@example.com', read: true, write: true },
+                ],
+                remove: [],
+            }),
+        ],
+    ]);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('a typed person alone counts as a change, so Esc asks before it drops them', async () => {
+    await open();
+    await type('Add people', 'dan@example.com');
+    await act(async () => {
+        contactField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    const titles = [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
+    expect(titles).toContain('Discard changes?');
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test('your own address is refused under the field', async () => {
+    await open();
+    await addByEnter('owner@example.com');
+    expect(fieldError()).toBe('owner@example.com is already in the list');
+    baseDirectList = [ADA];
+    await unmount();
+    await open();
+    await addByEnter('owner@example.com');
+    expect(fieldError()).toBe('You already have access');
+    expect(people()).not.toContain('owner@example.com: Editor');
+});
+
+test('a person set to Remove is added back with the access they had', async () => {
+    await open();
+    await chooseAccess('bob@example.com', 'Remove');
+    expect(people()).toContain('bob@example.com: Remove');
+    await addByEnter('bob@example.com');
+    expect(fieldError()).toBeUndefined();
+    expect(people()).toContain('bob@example.com: Viewer');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ add: [], remove: [] })]]);
+});
+
+// An editor who set their own entry to Remove can take it back as anyone else's, not be told they have access.
+test('your own entry set to Remove is added back by your own address', async () => {
+    baseDirectList = [{ ...ADA, id: OWNER.id }, BOB];
+    isEffectiveOwner = false;
+    sharedPath = sharedNotes(MY_EDITOR_ENTRY);
+    await open();
+    await chooseAccess(OWNER.id, 'Remove');
+    expect(people()).toContain('owner@example.com: Remove');
+    await addByEnter(OWNER.id);
+    expect(fieldError()).toBeUndefined();
+    expect(people()).toContain('owner@example.com: Editor');
 });
 
 test('Enter in the contact field adds the person and saves nothing', async () => {
@@ -237,7 +352,6 @@ test('Enter in the contact field adds the person and saves nothing', async () =>
     await addByEnter('dan@example.com');
     expect(people()).toContain('dan@example.com: Editor');
     expect(contactField().value).toBe('');
-    expect(button('Save')?.disabled).toBe(false);
 
     // An empty field takes Enter too, so a pending change is still not saved.
     await act(async () => pressEnter(contactField()));
@@ -246,12 +360,20 @@ test('Enter in the contact field adds the person and saves nothing', async () =>
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
+test('a person already in the list stays in the field, refused under it', async () => {
+    await open();
+    await addByEnter('ada@example.com');
+    expect(contactField().value).toBe('ada@example.com');
+    expect(contactField().getAttribute('aria-invalid')).toBe('true');
+    expect(fieldError()).toBe('ada@example.com is already in the list');
+});
+
 test('Save sends exactly what changed and closes once it is saved', async () => {
     await open();
     await addByEnter('dan@example.com');
     await chooseAccess('ada@example.com', 'Remove');
     await chooseAccess('bob@example.com', 'Editor');
-    await click(lock(OPEN_LINK));
+    await chooseGeneralAccess(SIGNED_IN);
     await click(dialog()?.querySelector('[role="checkbox"]'));
     await click(button('Save'));
     await settle();
@@ -272,20 +394,106 @@ test('Save sends exactly what changed and closes once it is saved', async () => 
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('the lock is a button that says what it does, and Enter, Space or a click flips it', async () => {
+test('General access offers three choices, and the signed-in one lets people view or edit', async () => {
     await open();
-    expect(generalAccess()).toBe('Restricted');
-    await act(async () => pressKey(lock(OPEN_LINK), 'Enter'));
-    expect(generalAccess()).toBe('Unrestricted');
-    await act(async () => pressKey(lock(RESTRICT), ' '));
-    expect(generalAccess()).toBe('Restricted');
-    await click(lock(OPEN_LINK));
-    expect(generalAccess()).toBe('Unrestricted');
+    expect(generalAccess().textContent).toBe(RESTRICTED);
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
+    await chooseGeneralAccess(SIGNED_IN);
+    expect(generalAccess().textContent).toBe(SIGNED_IN);
+    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
+    await click(options().find((option) => option.textContent === 'Can edit'));
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
-        [expect.objectContaining({ add: [], remove: [], visibility: 'public-read' })],
+        [expect.objectContaining({ add: [], remove: [], visibility: 'public-write' })],
     ]);
+});
+
+test('Anyone with the link waits for Save, with the line under it and no role beside it', async () => {
+    await open();
+    expect(dialog()?.textContent).not.toContain(PUBLIC_LINK_NOTE);
+    await chooseGeneralAccess(SIGNED_IN);
+    expect(dialog()?.textContent).not.toContain(PUBLIC_LINK_NOTE);
+
+    await chooseGeneralAccess(ANYONE);
+    expect(updateACL).not.toHaveBeenCalled();
+    expect(dialog()?.textContent).toContain(PUBLIC_LINK_NOTE);
+    expect(triggers().map((trigger) => trigger.textContent)).toEqual(['Editor', 'Viewer', ANYONE]);
+    expect(dialog()?.textContent).not.toContain('Can view');
+
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ add: [], remove: [], visibility: 'link' })]]);
+});
+
+test('a save that only adds a person sends no general access, so it never reopens a link someone else closed', async () => {
+    sharedPath = { ...notes, visibility: 'link' };
+    ({ unmount } = await renderInDocument(createElement(RouteHarness)));
+    await act(async () => showPath({ ...notes, visibility: 'private' }));
+    await addByEnter('dan@example.com');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: 'dan@example.com', read: true, write: true }], remove: [] })],
+    ]);
+    expect(updateACL.mock.calls[0]?.[0]).not.toHaveProperty('visibility', expect.anything());
+});
+
+test("a save that leaves Editors can share alone sends no value for it, so it never undoes another owner's change", async () => {
+    sharedPath = { ...notes, sharingRestricted: true };
+    ({ unmount } = await renderInDocument(createElement(RouteHarness)));
+    await act(async () => showPath({ ...notes, sharingRestricted: false }));
+    await addByEnter('dan@example.com');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: 'dan@example.com', read: true, write: true }], remove: [] })],
+    ]);
+    expect(updateACL.mock.calls[0]?.[0]).not.toHaveProperty('sharingRestricted', expect.anything());
+});
+
+test('turning Editors can share off is a change: Esc asks first, and Save sends it alone', async () => {
+    await open();
+    await click(dialog()?.querySelector('[role="checkbox"]'));
+    await act(async () => {
+        contactField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    const titles = [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
+    expect(titles).toContain('Discard changes?');
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await unmount();
+
+    await open();
+    await click(dialog()?.querySelector('[role="checkbox"]'));
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[{ path: notes, add: [], remove: [], sharingRestricted: true }]]);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('Anyone with the link is not offered while public links are off, nor on a chat', async () => {
+    publicLinks = false;
+    await open();
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN]);
+    await unmount();
+
+    publicLinks = true;
+    sharedPath = drivePath({ id: 'room', name: 'room', type: 'chat', mimeType: '' });
+    await open();
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN]);
+});
+
+test('a stored link shows as it is while public links are off, says it opens nothing, and can be changed away', async () => {
+    publicLinks = false;
+    sharedPath = { ...notes, visibility: 'link' };
+    await open();
+    expect(generalAccess().textContent).toBe(ANYONE);
+    expect(dialog()?.textContent).toContain('Public links are turned off on this server, so this link opens nothing.');
+    expect(dialog()?.textContent).not.toContain(PUBLIC_LINK_NOTE);
+    await chooseGeneralAccess(RESTRICTED);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ visibility: 'private' })]]);
 });
 
 test('a save that fails stays open with the edits kept, and Cancel waits while a save runs', async () => {
@@ -306,7 +514,7 @@ test('a save that fails stays open with the edits kept, and Cancel waits while a
     await click(button('Save'));
     await settle();
     expect(isDisabled(button('Cancel'))).toBe(true);
-    expect(isDisabled(button('Save'))).toBe(true);
+    expect(button('Save')?.getAttribute('aria-busy')).toBe('true');
 
     await act(async () => fail());
     await settle();
@@ -341,12 +549,10 @@ test('another item opens with its own list, and a refetch of the same item keeps
     await addByEnter('dan@example.com');
     await act(async () => showPath({ ...notes, updatedAt: new Date('2026-09-21T09:00:00Z') }));
     expect(people()).toContain('dan@example.com: Editor');
-    expect(button('Save')?.disabled).toBe(false);
 
     await act(async () => showPath(plans));
     expect(dialog()?.querySelector('h2')?.textContent).toBe("Share 'Plans'");
     expect(people()).toEqual(['owner@example.com: Owner', 'erin@example.com: Viewer', 'carol@example.com: Viewer']);
-    expect(button('Save')?.disabled).toBe(true);
 });
 
 test('Email collaborators for one item closes when the host moves to another', async () => {
@@ -375,7 +581,7 @@ test('the owner shares with a team from the footer menu', async () => {
 test('a viewer who may only look sees the list and Close alone', async () => {
     isGuest = true;
     await open();
-    expect(dialog()?.textContent).toContain('Sharing is restricted by the owner.');
+    expect(dialog()?.textContent).toContain('You can view who has access.');
     expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 
@@ -391,10 +597,19 @@ test('a viewer who may only look sees the list and Close alone', async () => {
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
+// The server keeps the ACL of an item in the trash as it is, so its restore shares it again.
+test('the owner of an item in the trash sees the list and Close alone', async () => {
+    sharedPath = { ...notes, trashedAt: new Date('2026-09-21T09:00:00Z') };
+    await open();
+    expect(dialog()?.textContent).toContain('You can view who has access.');
+    expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+    expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
+});
+
 // Chat's share summary opens Share for every member, and the server refuses a save from one who may not write.
 test('a member who may not write sees the list, a line that says so and Close alone', async () => {
     isEffectiveOwner = false;
-    canWrite = false;
+    sharedPath = sharedNotes({ ...MY_EDITOR_ENTRY, write: false });
     await open();
     expect(dialog()?.textContent).toContain('You can view who has access.');
     expect(dialog()?.textContent).not.toContain('Sharing is restricted by the owner.');
@@ -404,29 +619,73 @@ test('a member who may not write sees the list, a line that says so and Close al
 
 test('an editor edits the list, unless the owner restricted sharing', async () => {
     isEffectiveOwner = false;
+    sharedPath = sharedNotes(MY_EDITOR_ENTRY);
     await open();
     expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).not.toBeNull();
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
     await unmount();
 
-    sharedPath = { ...notes, sharingRestricted: true };
+    sharedPath = { ...sharedNotes(MY_EDITOR_ENTRY), sharingRestricted: true };
     await open();
     expect(dialog()?.textContent).toContain('Sharing is restricted by the owner.');
     expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
 });
 
-// Who may edit and who may only look see one general access block, in the same words as the lock's name.
+// The server refuses their save, so the dialog offers none: they may change the content, not who has access.
+test('someone who edits only through the signed-in link, by-name viewer or not, sees the list and Close alone', async () => {
+    isEffectiveOwner = false;
+    for (const entry of [undefined, { ...MY_EDITOR_ENTRY, write: false }]) {
+        sharedPath = { ...sharedNotes(entry), visibility: 'public-write' };
+        await open();
+        await settle();
+        expect(dialog()?.textContent).toContain('You can view who has access.');
+        expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).toBeNull();
+        expect(footerButtons().map((b) => b.textContent)).toEqual(['Close']);
+        await unmount();
+    }
+});
+
+test('an editor by name, through a team or through a folder above edits the list, as the owner does', async () => {
+    // A team id in the shape the server hands out, as the server matches only those.
+    const teamId = 'abcdef0123456789abcdef0123456789';
+    myTeams = [{ id: teamId, name: 'Design' }];
+    const byTeam = { id: teamOwnerId(teamId), read: true, write: true };
+    const above = { ...sharedNotes(MY_EDITOR_ENTRY), id: 'projects', name: 'Projects' };
+    const below = { ...sharedNotes(), visibility: 'public-write' } as const;
+    for (const [path, chain] of [
+        [notes, []],
+        [{ ...sharedNotes(MY_EDITOR_ENTRY), visibility: 'public-write' }, []],
+        [{ ...sharedNotes(byTeam), visibility: 'public-write' }, []],
+        [below, [above, below]],
+    ] as const) {
+        isEffectiveOwner = path === notes;
+        sharedPath = path;
+        breadcrumb = [...chain];
+        await open();
+        await settle();
+        expect(dialog()?.querySelector('input[placeholder="Enter email addresses"]')).not.toBeNull();
+        expect(button('Save')).toBeDefined();
+        await unmount();
+    }
+});
+
+// Who may edit and who may only look see the same name for the general access, with the role it gives beside it.
 test('an open link reads the same to whoever opens Share, with the role it gives beside it', async () => {
     sharedPath = { ...notes, visibility: 'public-read' };
     await open();
-    expect(dialog()?.textContent).toContain('UnrestrictedAnyone signed in with the link');
+    expect(generalAccess().textContent).toBe(SIGNED_IN);
     expect(dialog()?.textContent).toContain('Can view');
     await unmount();
 
     isGuest = true;
     sharedPath = { ...notes, visibility: 'public-write' };
     await open();
-    expect(dialog()?.textContent).toContain('UnrestrictedAnyone signed in with the link');
-    expect(dialog()?.textContent).toContain('Can edit');
+    expect(dialog()?.textContent).toContain(`${SIGNED_IN}They sign in to open itCan edit`);
     expect(dialog()?.textContent).not.toContain('authenticated');
+    await unmount();
+
+    sharedPath = { ...notes, visibility: 'link' };
+    await open();
+    expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in neededCan view`);
+    expect(dialog()?.textContent).not.toContain(PUBLIC_LINK_NOTE);
 });

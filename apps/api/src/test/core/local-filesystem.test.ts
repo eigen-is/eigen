@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,9 +13,14 @@ const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-local-file
 let counter = 0;
 const nextStore = () => new LocalFilesystem(join(TEST_DIR, `store-${counter++}`));
 const SWEEP_AGE_MS = 60_000;
-const backdate = (filePath: string) => {
-    const past = new Date(Date.now() - 2 * SWEEP_AGE_MS);
-    utimesSync(filePath, past, past);
+// A file's age is its change time, which no test can set, so the clock moves instead.
+const sweepLater = async (store: LocalFilesystem, dir: string) => {
+    setSystemTime(new Date(Date.now() + 2 * SWEEP_AGE_MS));
+    try {
+        await store.sweepAtomicTemps(dir, SWEEP_AGE_MS);
+    } finally {
+        setSystemTime();
+    }
 };
 
 beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
@@ -67,6 +72,28 @@ describe('writeAtomic', () => {
     });
 });
 
+describe('writeDurable', () => {
+    test('a given modified time is on the file before the fsync, so the fsync makes it durable too', async () => {
+        const store = nextStore();
+        const filePath = join(TEST_DIR, `store-${counter - 1}`, 'mail', 'backdated.eml');
+        const modifiedAt = new Date('2024-02-02T08:00:00Z');
+        const proto = await syncProto();
+        const mtimesAtSync: number[] = [];
+        const realSync = proto.sync;
+        const spy = spyOn(proto, 'sync').mockImplementation(async function (this: unknown) {
+            mtimesAtSync.push(statSync(filePath).mtimeMs);
+            return realSync.call(this);
+        });
+        try {
+            await store.writeDurable('mail/backdated.eml', 'bytes', modifiedAt);
+        } finally {
+            spy.mockRestore();
+        }
+
+        expect(mtimesAtSync).toEqual([modifiedAt.getTime()]);
+    });
+});
+
 describe('sweepAtomicTemps', () => {
     test('removes only the dot-prefixed .tmp- leftovers writeAtomic stages', async () => {
         const store = nextStore();
@@ -74,15 +101,12 @@ describe('sweepAtomicTemps', () => {
         await store.mkdir('cards');
         writeFileSync(join(base, 'real.vcf'), 'x');
         writeFileSync(join(base, '.real.vcf.tmp-abc'), 'x');
-        backdate(join(base, '.real.vcf.tmp-abc'));
         // A stray file is not temp debris — it survives and is warn-skipped by the domain's listing instead of
         // being silently deleted. A hand-placed dotfile without the `.tmp-` infix is not debris either.
         writeFileSync(join(base, 'stray.txt'), 'x');
         writeFileSync(join(base, '.backup.vcf'), 'x');
-        backdate(join(base, 'stray.txt'));
-        backdate(join(base, '.backup.vcf'));
 
-        await store.sweepAtomicTemps('cards', SWEEP_AGE_MS);
+        await sweepLater(store, 'cards');
 
         expect(readdirSync(base).sort()).toEqual(['.backup.vcf', 'real.vcf', 'stray.txt']);
     });
@@ -92,9 +116,8 @@ describe('sweepAtomicTemps', () => {
         const base = join(TEST_DIR, `store-${counter - 1}`, 'cards');
         await store.mkdir('cards');
         writeFileSync(join(base, '.x.vcf.tmp-abc'), 'x');
-        backdate(join(base, '.x.vcf.tmp-abc'));
 
-        await store.sweepAtomicTemps('cards', SWEEP_AGE_MS);
+        await sweepLater(store, 'cards');
 
         // Emptying the directory must not take it with it: the very same init enumerates it next.
         expect(existsSync(base)).toBe(true);
@@ -118,9 +141,8 @@ describe('sweepAtomicTemps', () => {
             unlinkSpy.mockRestore();
         }
         expect(readdirSync(base)).toHaveLength(1);
-        backdate(join(base, readdirSync(base)[0] as string));
 
-        await store.sweepAtomicTemps('meta', SWEEP_AGE_MS);
+        await sweepLater(store, 'meta');
 
         expect(readdirSync(base)).toEqual([]);
     });
@@ -130,6 +152,19 @@ describe('sweepAtomicTemps', () => {
         const base = join(TEST_DIR, `store-${counter - 1}`, 'meta');
         await store.mkdir('meta');
         writeFileSync(join(base, '.draft.json.tmp-abc'), '{}');
+
+        await store.sweepAtomicTemps('meta', SWEEP_AGE_MS);
+
+        expect(readdirSync(base)).toEqual(['.draft.json.tmp-abc']);
+    });
+
+    test('a young temp with an old modified time is still a write in flight', async () => {
+        const store = nextStore();
+        const base = join(TEST_DIR, `store-${counter - 1}`, 'meta');
+        await store.mkdir('meta');
+        writeFileSync(join(base, '.draft.json.tmp-abc'), '{}');
+        const past = new Date(Date.now() - 2 * SWEEP_AGE_MS);
+        utimesSync(join(base, '.draft.json.tmp-abc'), past, past);
 
         await store.sweepAtomicTemps('meta', SWEEP_AGE_MS);
 

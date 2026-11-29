@@ -1,0 +1,912 @@
+# Identity: how Eigen names people
+
+**Status:** ruled on 27 and 28 November 2026, not built. [Section 9](#9-the-owners-rulings) lists the rulings. Raised in [issue #16](https://github.com/eigen-is/eigen/issues/16). Related: [PROPOSAL_SSO.md](PROPOSAL_SSO.md), [ACL.md](../ACL.md), [STORAGE.md](../STORAGE.md), [CALENDAR.md](../CALENDAR.md), [SERVER-SETTINGS.md](../SERVER-SETTINGS.md).
+
+The document has two parts. **Part A** is the identity change, the work for 0.5.0. **Part B** shows what can be built on top later. Part B is not part of the 0.5.0 work.
+
+## In short
+
+- A member is a **permanent id**. The address (anna@acme.com) is only a **property** of that member. It can change.
+- Where Eigen stores "this person", it stores one string, the **reference**: the member's id, `team_<id>` for a team, or a plain email address for an outside person (a guest).
+- **Members and guests never mix.** A member's address is always on a member domain. In 0.5.0 that is the server's mail domain. Every other address is a guest address. A guest never becomes a member.
+- **A member's address is never used to say who someone is.** The browser sends references too. An address is translated to an id only where one comes in from outside: typed by hand, or written by a phone or a mail. A new account with an old address gets a new id, so it inherits nothing.
+- A deleted member's name is kept in **one list on the server**, the former members. No file keeps its own list of names.
+- **0.5.0 is a normal breaking update.** During the update every Home is converted once, with the accounts as they are at that moment. Every calendar is emptied and every sheet is deleted. Chat, comment and Stickies data from before 0.5.0 keep their addresses, except on eigen.is, where scripts run by hand convert them. A rollback after the update and a restore of an older backup are not supported.
+- SSO comes after the identity change.
+
+# Part A: the identity change (0.5.0)
+
+## 1. The problems today
+
+Today Eigen writes the address on a share, a chat message, a comment and an assignment. To check access it asks: "is this person's address on the list?" That is only right while one address is always one person.
+
+- **Old Anna, new Anna.** Anna leaves Acme and her account is deleted. A year later a new Anna gets anna@acme.com. Eigen cannot tell them apart.
+- **Sara.** Sara's address changes from sara.devries@ to sara.bakker@. Everything stored under the old address no longer points to her. (No Eigen screen can do this today. better-auth's `/admin/update-user` can.)
+- **SSO makes it common.** With SSO an account is made at the first sign-in, with nobody watching. Companies reuse addresses.
+
+What new Anna gets today:
+
+| Where | What goes wrong today | Harm |
+|---|---|---|
+| Files, folders and calendars shared with old Anna | She can open them by link (`aclGrants` compares only the address). In some cases Eigen also puts them in her "Shared with me", for example when the owner changes the sharing later. | Real |
+| A share made before her account existed | It waits for whoever gets the address first (`reconcileShares` runs when an account is created). | Real |
+| Team chats (she joins the default team on day one) | Old Anna's messages are "hers". She can edit and delete them (`ChatRoom.editMessage`, `deleteMessage`). | Real |
+| Whispers (private messages inside a chat) | She reads what old Anna sent and got (`ChatRoom.getMessagesForUser`). | Real |
+| Bob clicks "Start chat" with Anna | Eigen opens Bob's old private chat with old Anna (`findChatsByMembers`). | Real |
+| Notifications and "Email collaborators" | She gets text from chats where old Anna once posted. | Real |
+| Comments and assignments | Old Anna's open assignments show as hers. | Misleading |
+| Calendar events where old Anna was a guest | At sign-up she gets every invitation that waited for the address (`reconcileShares`), and at the organizer's next edit the event lands in her calendar (`propagateInvitation`). | Real |
+| Names and photos on old content | Old messages, notifications and history rows show new Anna's name and photo (`getPublicInfo` looks up by address). | Misleading |
+| SSO, when old Anna's account was never deleted | A new person with the same address can be linked to old Anna's whole account. | Real, the biggest |
+| Mail to anna@acme.com | Goes to new Anna. | Correct. A mailbox is an address. |
+
+## 2. The new system
+
+### 2.1 The idea: a person is an id, an address is a property
+
+This is how Bluesky does it. Slack and Google Workspace do the same.
+
+| | Bluesky | Eigen |
+|---|---|---|
+| The permanent id | DID (`did:plc:ewvi…`) | the better-auth `user.id`, such as `7OEwianTfhULu6iG8wQz4G2dO5G2w0B4` |
+| The changeable name | handle (`@anna.bsky.social`) | address (anna@acme.com) |
+| What data stores | the DID | the id |
+| Where the name becomes an id | when you type a handle | at the border |
+| Does the id contain a domain? | No | No. So a domain move breaks nothing. |
+
+**The id we already have is the person id.** It is 32 random letters and digits, made by better-auth (`generateId`). It is already the Home folder name, the `:ownerId` in every route and the key of sessions, teams and app passwords. So there is no rename and no prefix. A prefix would break `parseOwnerId` and every Home path, for nothing.
+
+**One rule: references everywhere, also on the way in.** A picker hands the browser a reference, and the browser sends that. A name or an address is only something a screen shows, through one lookup by reference ([2.7](#27-former-members-and-how-a-person-is-shown)).
+
+### 2.2 The reference
+
+A reference is one short string that names who is meant. It is the only way Eigen stores a person: in a share, a message, a comment, an assignment, a mention, a history row and a notification.
+
+| Kind | Form | Example |
+|---|---|---|
+| email | a valid address, lower case | `jan@other.org` |
+| team | `team_` + 32 letters and digits | `team_Qk3…` |
+| org | `org_` + 32 letters and digits (only as the owner of a Home) | `org_9fB…` |
+| person | 32 letters and digits | `7OEwianTfhULu6iG8wQz4G2dO5G2w0B4` |
+
+- **One parser, in `packages/lib`**, so the server and the browser use the same one. It first asks "is this a valid address?", and hands everything else to `parseOwnerId` in `packages/lib/src/types/owner.ts`, which stays the parser for the owner of a Home. The address check must come first, because `team_lead@other.org` is a valid address. Today `parseOwnerId` answers `user` for both an id and an address. That is split into `person` and `email`.
+- **The old form `external_<email>` disappears.** The product no longer reads or writes it.
+- **A person id and a team id are case-sensitive** and never lowercased. Today the share registry, `assignComment` and `CommentIndex.addMention` lowercase them.
+- **The reference has a type of its own**, `Reference`, so code cannot pass a plain address where a reference is expected. (Not `Ref`, which is React's.)
+- **Two questions, one answer each.** "Is this caller that reference, or a member of it?" and "which accounts are behind this reference now?" (a deleted person gives none). Today these questions are asked in about 55 places in the API and 40 in the browser, in slightly different ways. The pure half of the first lives in `packages/lib` beside `aclGrants`, so the browser asks it the same way. The rest needs the database and lives in one server module.
+- **One function turns the acting user into a reference**: a member's id, a guest's address. Every writer of an author, an actor, a creator or a resolver calls it, on the server and in the browser. Each such writer has a test with a guest.
+- **A guest's id is never stored as a reference.** A guest also has an account id while their account exists, and it looks like a member's id. The format cannot enforce the rule, only the server can, where a reference comes in. So each such place has a test for it. `path_watchers.userId` cannot hold a guest's id: the one route that writes it refuses a guest (`requireNonGuest` in `routes/drive-sharing.ts`).
+
+Which kind is allowed where:
+
+| Place | person | team | email |
+|---|---|---|---|
+| Drive share | yes | yes | yes |
+| Calendar share | yes | yes | no |
+| Chat author, whisper target, comment author, card or column creator, assignee | yes | no | yes |
+| The actor of a history row or a notification | yes | no | yes |
+| Mention token | yes | later | yes |
+| Calendar attendee and organizer (the id stamp) | yes | no | no stamp |
+| Owner of a Home (`:ownerId`), which may also be `org_` | yes | yes | never |
+
+### 2.3 What the server checks
+
+- **A person id that is added must belong to a member who exists now**, never to a guest and never to a former member. Only a person who is added is checked this way.
+- **A reference that points at something already there must be the one stored there, and is kept as it is**, a former member included: an entry in a share list, the shares a calendar save sends back, a guest already on an event, a token already in a message, the person who sent an access request. So removing a share or changing its rights takes the stored reference, never an address that is looked up again. Without this nobody could rename a calendar that is shared with a deleted member, or edit a message that mentions one.
+- **An email on a member domain is never stored as it is**, with two exceptions ([2.4](#24-members-and-guests)).
+- **An id from the browser is always checked and never trusted.** It grants nothing by itself: a sharer may share with any member anyway.
+- **One field takes a reference or a typed address.** A value with `@` goes through the border ([2.5](#25-the-border)). A value without `@` must be a reference that passes the check. The browser sends the picker's reference when it has one. So no request shape has to change.
+- **The lists that feed pickers answer references**: the members of my teams (`MyTeam.members`), the people who can reach a path (`EffectiveMember`, which becomes `{ ref, read, write }`) and the members of a chat (`RoomMember`). Today each carries addresses only, and `GET effective-members` hands every address that can reach a path to any reader of it. The browser gets names, photos and addresses from the lookup.
+
+### 2.4 Members and guests
+
+A **member** is a person with a password or an SSO login. A **guest** is an outside person who signs in with a code sent by mail. One rule keeps them apart for good:
+
+**Member domains and guest addresses never overlap.**
+
+- **One function answers "is this address on a member domain?"**, and every identity question calls it. In 0.5.0 its answer is the server's mail domain (acme.com). With SSO the same function also answers yes for each provider's domain and for any domain a member still has an address on ([section 6](#6-sso-how-it-fits)). Its name is chosen when it is built.
+- **Today `isInternalAddress` (`lib/config/server-config.ts`) answers two different questions.** One is identity: `requestOtp` (`lib/auth/guest-auth.ts`) refuses a guest on the mail domain. The other is mail: which recipients this server delivers to (`lib/mail/mail-domain.ts`), who sends as themselves (`sendsAsThemselves` in `lib/mailer/mailer.ts`) and whether a mail link carries the recipient's address (`buildAttachmentUrl` in `lib/mailer/mail-template.ts`). `isRoleAddress` calls it too, for mail (`lib/mail/mail.ts`) and for identity (`rejectRoleAddress` in `lib/auth/auth.ts`). The mail callers keep `isInternalAddress`, because mail to an SSO provider's domain is not delivered by this server.
+- **A member's address is always on a member domain.** The screens already build `username@mailDomain` (setup, the Admin app and the waitlist), but the server does not check it: `/auth/admin/create-user` takes any address but a role address (`user.create.before` calls only `rejectRoleAddress`). The server checks it in `user.create.before` and `user.update.before`. Creating a member with an outside address is refused. Guest creation does not pass the create hook, so every account it sees is a member. The update hook also sees a guest who changes their name, so its check runs only when the update holds an `email`.
+- **Every other address is a guest address.** A guest can never have an address on a member domain. Eigen already refuses a guest on its own mail domain (`requestOtp`, and SERVER-SETTINGS.md).
+- **So a guest never becomes a member, and a stored email never turns into an id.** There is nothing to rewrite, ever.
+
+The code already refuses to turn a guest account into a member (`/admin/set-role` and `/admin/update-user` in `auth.ts`). That alone does not hold, because the guest account is temporary: the cleanup deletes it and the stored address stays. Only the domain rule makes the promise true.
+
+What the server does with an address that comes in:
+
+1. **On a member domain:** look up the member. Found: store the id. Not found: refuse. It is never stored as an email, and nothing waits for a future account. The message tells the user what to do: "No account with this address yet. Ask an admin to create it, or share with a team."
+2. **A role address** (`postmaster`, `abuse`, `noreply`) is refused with a sentence of its own, not with "Ask an admin to create it", which an admin cannot do.
+3. **Outside:** store the email. A stored email is a guest, always. It never matches a member and never shows a member's name or photo. So an email reference matches only a guest caller, never by comparing addresses alone.
+
+Where Eigen cannot refuse (an attendee line that a phone wrote, a mail recipient), an address on a member domain with no member gets no stamp and no access. An attendee address that never had a stamp still gets the invitation by mail, as an outsider does ([4.3](#43-who-counts-as-nobody)).
+
+Two exceptions store an own-domain address as it is. An invitation that came by mail from an own-domain address stays an invitation from outside ([4.4](#44-the-organizer-and-invitations-by-mail)). And chat, comment and Stickies data written before 0.5.0 keep the addresses they hold ([3.6](#36-data-from-before-050)). Such an address belongs to nobody. It shows as the plain address and never takes a name, from a contact card or from today's holder, or old Anna's messages would show new Anna's name.
+
+A guest still has a user row while they are active. It is only a way to sign in, and the cleanup may delete it.
+
+### 2.5 The border
+
+The border is where an address comes in from outside. There it is translated, once, by the rule of [2.4](#24-members-and-guests):
+
+- an address a person types by hand in the share dialog;
+- a calendar save from a phone, and an incoming calendar reply ([section 4](#4-calendar));
+- mail that gives its recipients access: the composer's access check and `grantAccessForReferences` in `lib/mail/access-grants.ts`, which both go through `Drive.checkAccessForEmails`.
+
+**Mail keeps taking addresses**, because the recipients of a mail are addresses. Each recipient is translated: a member's address becomes the id, an outside address stays an email, and an own-domain address with no member gets no grant and shows in the composer as "no account". A signed-in member can learn this way whether an own-domain address has an account. The refusal text of the share dialog tells the same.
+
+A whisper or emote target that someone types is not a border on the server. The message box turns it into a pick ([3.3](#33-the-message-box)), and the server takes only a reference.
+
+### 2.6 What a Home stores
+
+A Home is one owner's private data folder. Shares, history and notifications live there.
+
+- **Drive shares** (`paths.acl` in `metadata.db`) name their person by a reference in `id`: `{ id: "7OEw…", read, write }` for Anna, `{ id: "jan@other.org", … }` for Jan. Calendar shares follow the same rule ([4.1](#41-shares)).
+- **Adding takes a reference. Removing a share and changing its rights take the stored reference**, and the server checks it is on that entry. Today the route takes a list of addresses to remove, so removing "Anna Jansen (deleted)" by her old address would hit new Anna's entry.
+- **A share whose person was deleted** shows as "Anna Jansen (deleted)", with a remove button. The name comes from the list of former members ([2.7](#27-former-members-and-how-a-person-is-shown)).
+- **"Copy emails"** in the share dialog turns each reference into today's address through the signed-in lookup.
+- **History** (`file_events`) and **notifications** each store one field, `actor`, a reference. Today history has `actorUserId` and `actorEmail`, and a notification has `actorEmail`. Both address fields go, and so does `actorUserId`, which today also holds a guest's account id. A team is never an actor: a share notification from a team stores no actor and keeps the team's name in its title.
+- **A history row's details name people too**: who was added to or removed from a share (`acl-changed`) and who was assigned (`assigned`). These hold references. The browser decides "you" by comparing references, not addresses (`describeFileEvent`).
+- **A notification's tag names a person in two cases**: the requester of an access request (`accessRequestTag`) and a mention (`chatMentionTag`). Both hold a reference.
+- **A notification's stored text keeps the name it was written with**, as its title does today. The server writes the name at that moment, for a person id too.
+- **No mail and no bell for a reference whose account is gone.**
+- **An access request remembers the requester's reference.** Today its notification remembers the address, and opening it fills the share dialog with that address (`shareEmail=` in `resolve-link.ts`). With an address, an old request from a deleted Anna would hand the file to the new holder of her address. With a reference, the dialog shows "Anna Jansen (deleted)" and the share is refused.
+- **The share registry** (`eigen.db`) lists who shares with each guest address and each team. It fills "Shared with me", lets a guest sign in when sign-up is closed (`requestOtp`), and tells the mail composer's access check whether a guest still needs letting in (`needsGuestAdmission`). Every share with an email or a team writes a row, and a share with a person never does. The registry takes only an email or `team_<id>`, and lowercases only an address. Today a share with a guest writes a row only when no account holds the address at that moment (`resolveACLUserIds`), so a guest who is cleaned up and comes back misses every share made while her account existed.
+- **Nothing waits for an account any more.** So these go: the member half of `reconcileShares`, the removal of a member's registry rows by address when the member is deleted (`removeEntriesForTarget` in `teardownUserData`), and the waiting calendar invitations (`pendingInvitations`, [4.3](#43-who-counts-as-nobody)).
+
+### 2.7 Former members and how a person is shown
+
+**One list of former members, on the server.** When a member is deleted, the server keeps one small row in `users3.db`: the id, the name, the last address and the date. It is written in the `user.delete.after` hook in `auth.ts`, for a member only, so a delete that fails leaves no row.
+
+- It is not the account. It cannot sign in, and it does not reserve the address, so a new Anna can get anna@acme.com.
+- A guest never gets a row. A guest is an address.
+- A restore that brings a member back under the same id removes their row. A restore of one Home puts the user row back with a plain insert, past every hook (`restoreAuthRows`). So that function removes the row itself, and runs the member-domain check itself.
+- 0.5.0 has no way to remove a row. Forgetting a person is later work ([ROADMAP.md](../ROADMAP.md)): it must remove the row and reach the text that was written with the name in it, a notification's title, the search text, and the `CN=` on a calendar line. Without the row every lookup answers "Deleted account".
+- A member deleted before 0.5.0 has no row. Their name is already gone.
+
+**A member's address is never used to say who someone is.** It is not sent in a request, not stored, and not the question of a lookup. It still travels as something to show, to someone who is signed in: under a name in the share dialog, in the mail app, and in an invitation to an outside calendar program. The browser asks by reference and gets the address back as a property, like the name and the photo.
+
+**Showing a person is one lookup, by reference.** The browser has one hook that takes a reference. Today `useResolvedUser` takes an id and an address side by side. Its cache is today's `publicUserKeys`, keyed by reference. The color behind a missing photo is made from the id, so every such color changes once.
+
+| The reference is | Shown as |
+|---|---|
+| the id of a member | today's name and photo |
+| the id of a former member | "Anna Jansen (deleted)" |
+| an id nobody knows | "Deleted account" |
+| an outside email | the address, or the name on the viewer's own contact card for it |
+| an own-domain email ([2.4](#24-members-and-guests)) | the plain address |
+| a team | the team's name |
+
+**The lookup is two routes.** Today `/p/users` and `/p/avatar/:emailOrId` need no sign-in and answer for an id and for an address. `/p/users` returns the name and the address. `/p/avatar` returns the photo, or a color made from the address, so asking it by id gives away a hash of the address. So anyone can ask whether an address has an account, and get the address behind an id.
+
+| Route | Who | Question | Answer |
+|---|---|---|---|
+| public, as today | anyone, a visitor on a public link included | the id of a current member or a team | the name and the photo |
+| new, needs a sign-in | a member or a guest | a reference | a member: name, photo and address. A former member: the name and a "deleted" mark. |
+
+- Neither route takes an address as the question. No route answers "who has this address?" any more. That lookup is what puts new Anna's photo on old content.
+- A former member's last address is never sent to a browser. It stays in the list for a later export.
+- A visitor sees "Deleted account" for a former member.
+- A visitor on a public link reaches only what the link opens. Chat and comment threads need a sign-in. But the visitor receives the document's own content, which holds the `creator` of each card and column. So a visitor receives the address of a guest who made a card or a column, as today. Hiding it is later work ([ROADMAP.md](../ROADMAP.md)).
+- **Mail asks no lookup by address.** A mail shows its sender's photo from the reader's own contact card, or initials. A mail notification names its sender from the From line, which anyone can forge, so it has no actor.
+
+### 2.8 Contacts
+
+An address a user puts on a contact card is **never an identity**. That includes extra addresses on your own card. One fix: today `useResolvedUser` matches any address on any card, so if you put boss@acme.com on your own card, the boss shows under your name (in your view only). A card is matched on the person's server-known address, and only to show a name.
+
+One server rule reads a card's address, and it stays: `claimsSelf` takes a new card that a device writes to the owner's own book with the owner's own address and no `X-EIGEN-ID` as the owner's own card. It compares the owner's own address within the owner's own book, so it says nothing about anyone else.
+
+### 2.9 Guests, teams and role addresses
+
+- **Guest (Carol, Jan):** a stored email everywhere. The cleanup may delete the user row. When the guest returns, the same address matches again. Nothing is ever rewritten.
+- **Team:** `team_<id>`, as today.
+- **Role addresses** (`postmaster`, `abuse`, `noreply`): for mail delivery only. Refused as a share target, with their own sentence.
+
+### 2.10 How each problem is solved
+
+- **Old Anna, new Anna.** Bob shared a folder with old Anna: the entry says `id A`. Old Anna is deleted. New Anna gets anna@acme.com and `id B`. She matches nothing, and nothing is delivered to her. In team chats, old Anna's messages and whispers say `id A`: new Anna cannot read the whispers or edit the messages. They show "Anna Jansen (deleted)" from the list of former members. If Bob now types anna@acme.com in the share dialog, the border gives `id B`. That entry is right too.
+- **Sara.** Her address changes. Her id does not. Shares, messages, assignments and invitations to her still point to her. Her own calendar events stay hers too, because the organizer line carries her id. **Two things still break**, so changing an address stays future work and is refused until then ([section 9](#9-the-owners-rulings)): the mail and calendar apps on her phone sign in with the address, and stored organizer and attendee lines still show the old address.
+- **Jan the outsider.** Bob shares with jan@other.org. It is an outside address, so the entry is the address. Jan signs in with a mailed code and gets in. He is a guest, and stays one. If Acme hires Jan, he gets jan@acme.com: a new member with a new id. Nothing moves over from his guest time. Bob shares with him again.
+- **Bob wants to share with a colleague who has no account yet.** The share dialog says "No account with this address yet. Ask an admin to create it, or share with a team." An admin creates the account, and from that moment Bob can share. A share with a team reaches every new member the moment they join.
+- **Carol the guest.** Carol is cleaned up after months and comes back. Same address, same shares, same authorship. Every share with her address has its registry row, so "Shared with me" lists them all.
+- **Bob adds people over the years.** His list holds `id A` (2025) and `id C` (2027). No dates are needed, because an id is never reused.
+- **Calendar.** Bob's event has old Anna stamped with `id A`. When he edits it, or moves one occurrence, the stamp stays, and nothing goes to new Anna, no mail either. His guest list on the web shows "Anna Jansen (deleted)", so he knows to remove her.
+- **An old access request.** Old Anna asked Bob for access before she left. Bob opens the notification a year later. It names `id A`, the dialog shows "Anna Jansen (deleted)", and nothing can be shared.
+- **Bob removes old Anna from a share.** The browser sends the stored `id A`. New Anna's own entry, `id B`, is not touched.
+
+What is **not** solved: mail to a reused address reaches the new holder (correct). A guest's mailbox that changes hands gives the new holder what was shared with it: for a guest the address is the person.
+
+## 3. Chat, mentions, comments and Stickies
+
+A container is a file that can travel, with its own small database: a document, a chat. A comment thread is a chat too, with its own stored versions. This chapter describes data written by 0.5.0. [3.6](#36-data-from-before-050) describes data written before it.
+
+### 3.1 Authors, whisper targets and emote targets
+
+- **The author of a message is a reference.** Editing and deleting a message compare the caller with it (`ChatRoom.editMessage`, `deleteMessage`).
+- **A whisper's target is a reference**, and who reads a whisper is decided by references (`getMessagesForUser`). The target must be in the chat. Today a whisper's target only has to be some account, a guest included.
+- **A built-in emote stores `$key:<reference>`.** The target decides who reads "you". Today the target is stored as typed.
+- **The server takes only a reference as the target** of a whisper or an emote, never an address. Today the target must be a full address (`validateCommand`, shared by the browser and the server).
+- **The server writes its own sentences with tokens**: the "whispers to" line and an emote. The browser shows them like any message, so the server needs no second name lookup.
+- **The emote sentence is built in one place.** Today `formatEmoteForViewer` on the server and `formatChatPreview` in the browser both parse `$key:target` and pick the sentence.
+
+### 3.2 The mention token
+
+Today a mention is "any address found in the text" (`extractMentionedEmails`). In 0.5.0 a mention is a token the picker inserts: `<@7OEw…>` for a member, `<@jan@other.org>` for a guest.
+
+- It is shown with today's name. Copied as plain text it becomes "@Anna Jansen".
+- **A token's address has no `<`, `>` or space.** `EMAIL_REGEX` accepts `<` and `>` inside an address, so a guest token would otherwise have two readings. The token grammar refuses them.
+- **An address in a message is plain text**, when it is shown and when it is opened for editing, and notifies nobody.
+- **The server checks every new token when a message is saved.** The token comes from the browser, so the server confirms that the id is a member who can see the chat, and refuses a guest's id. An emote sent as `type: 'emote'`, a whisper sent as `type: 'whisper'` and an edit (`editMessage`) skip `parseCommand` today, so the check covers them too. On an edit only the tokens that are new to the message are checked. A token already in the message must equal the stored one and is kept as it is, a former member included, so a message that mentions old Anna can still be edited. An edit notifies nobody, as today.
+- Tokens are read before the text formatting, so `<…>` is not taken for a link or a tag.
+- **One module finds tokens**, cuts text on a token's edge and turns a token into plain text. No reader of message text uses the address pattern any more: `EMAIL_FIND_REGEX` (`validation/email.ts`) would read `<@jan@other.org>` as `jan@other.org>`.
+
+### 3.3 The message box
+
+Today the box is a plain text field (`chat-message-input.tsx`), and a pick puts the raw address in it. A plain text field cannot show a pill, and nobody should see `<@7OEw…>` while typing. So the box becomes a rich input:
+
+- **A new small editor**, built from the same TipTap parts as `LightEditor`, with three things only: text, line breaks and a mention pill. It is not `LightEditor` itself, which writes HTML, has a toolbar and has six other users. No new package.
+- **The pill is a TipTap node of its own**, in a module only this editor imports, so TipTap does not land in every app's first load and `LightEditor` can take the pill later. The pill is one unit: Backspace removes it whole.
+- **The `@` picker opens wherever the caret is.** Today it opens only at the end of the text. Type `@` and part of a name or an address, and Tab or Enter picks a person from the chat's members. The pill lands at the caret.
+- **The target of a whisper or an emote is always a pill.** A typed full address becomes a pill, on the space after it or at the latest on Enter, by matching it against the people in this chat. With no match the box refuses and keeps the text.
+- **A sent message is edited in place, in the same box.** Today editing is a second component, a plain field with no picker (`InlineEdit`). ArrowUp in an empty box still opens your last message for editing (`use-chat-editing.ts`), and Esc still cancels the edit.
+- **A reply in a comment thread uses the same box** (`comment-thread.tsx` already renders `ChatMessageInput` and `ChatMessageList`).
+- Return on a phone sends, as today. Undo after a send does nothing.
+- The stored message stays plain text with tokens.
+- **A card's description is not part of this.** It is edited in `LightEditor` (`CardForm`) and stored as HTML. A mention there is later work ([ROADMAP.md](../ROADMAP.md)).
+
+### 3.4 Every reader of message text
+
+Every reader of message text learns tokens, and none of them reads an address in the text as a person any more. Today each of these finds people with the address pattern or cuts raw text:
+
+| Reader | What changes |
+|---|---|
+| The notification text (`ChatRoom`, the first 100 characters of a message) and the `commented` preview of a history row (the server cuts 80) | One shared cut function. It cuts on a token's edge, never through one, and counts a token as ten characters. |
+| `formatChatPreview` and the `commented` preview in the browser | They show the name for a token. |
+| `formatEmoteForViewer` | It builds the sentence from the author's reference, with a looked-up name. |
+| The "whispers to" sentence `getMessagesForUser` writes | It names the target from its reference. |
+| `searchableMessageText` and the Drive search text of a chat (`searchablePerson`) | They index the name for a token. Otherwise a search for "Anna" finds no mentions of her. |
+| `searchComments` | It names the last author by reference. Today it sends `lastAuthorEmail` as the text to show. |
+| `comments.recentText` | Derived text, built with the name for each reference. |
+
+A token counts as ten characters because a member token is 35 characters long, so three mentions would fill a notification of 100 with nothing a person reads. The server cannot count the shown characters without looking up names, and a fixed weight needs no lookup.
+
+### 3.5 Comments, assignments and cards
+
+- **`comments.db`**, one per document, stores references: `resolvedBy`, the last author and the `assignee`.
+- **`comments.createdBy` is dropped.** The server writes it when a card's thread is created (`seedCommentRow`) and when a message is posted (`ChatRoom.postMessage`, through `ensureComment`), and nothing reads it.
+- **`comment_mentions` is dropped too, with its writer.** It is written at a mention and deleted with its thread, and nothing reads it. The roadmap row "Comments: a cross-document mentions view" names it as its source. That row and [COMMENTS.md](../COMMENTS.md) describe today's code, so they are corrected in the piece of work that drops the table.
+- **The board's filters compare references**, not addresses (`matchesCommentFilter`). So "assigned to me" means the assignee is my reference.
+- **A card's creator.** A card is a task on a Stickies board and a comment in every other document. Its `creator` lives inside the collaborative document, and the browser writes it. It stores a reference and is only shown (`CreatedByMeta`). The server decides nothing with it. The same holds for the `creator` on a Stickies column, which nothing reads today.
+- **No container keeps a list of names.** A member's name is looked up by id. A deleted member's name comes from the server's list of former members.
+- **This reverses the rule in [STORAGE.md](../STORAGE.md)** ("Containers name users by email, never by id"). That section must be rewritten: a container names a member by id, the names come from the server, and an export carries the names with it ([Part B](#b3-noted-during-the-rulings)).
+
+### 3.6 Data from before 0.5.0
+
+On every install but eigen.is, chat, comment and Stickies data written before 0.5.0 keep their addresses: message authors, whisper targets, emote targets, the text of messages, the fields of `comments.db` and the card and column `creator` values. They read as if outside guests wrote them. This needs no compatibility code: an address is a valid reference of the kind email ([2.2](#22-the-reference)).
+
+What that means in use:
+
+- **A member cannot edit or delete their own old messages.** The author is an address, and a member never matches an email.
+- **An old whisper to or from a member is read by nobody.** For the same reason.
+- **An old emote's "you" is gone.** The target is an address, and no member reads it as "you".
+- **An old open assignment leaves "assigned to me".** The assignee is an address, not the member's reference.
+- **A leftover own-domain address shows as the plain address**, never as today's holder ([2.4](#24-members-and-guests)). So old Anna's messages never show new Anna's name.
+- **An old mention is the plain address** it named, and notifies nobody.
+- **A guest's own old data works as before.** An outside address is a guest, and the guest still matches it.
+- **Old derived text keeps what it says**: the search text, the `commented` preview, `comments.recentText` and the notification texts.
+
+On eigen.is these fields are converted by hand after its update ([5.5](#55-eigenis)).
+
+## 4. Calendar
+
+**Calendars start empty at 0.5.0.** The update empties every calendar ([5.3](#53-what-the-update-deletes)), so no event from before 0.5.0 is kept, rewritten or stamped. Everything below is about events written by 0.5.0.
+
+### 4.1 Shares
+
+- A calendar share names its person by a reference in `targetId`, with the same rules as a Drive share ([2.6](#26-what-a-home-stores)).
+- **A calendar share with an outside address is refused**, with its own sentence. A guest has no calendar, so such a share could never be used.
+- The calendar's settings dialog sends the whole `shares` list with every save, a rename included. The route replaces the whole list and today does not check `targetId`. In 0.5.0 a share that is already on the list must equal the stored one and is kept as it is, a former member included. Only a share that is added is checked ([2.3](#23-what-the-server-checks)). So Bob can rename a calendar that is still shared with old Anna.
+
+### 4.2 The stamp on attendee and organizer lines
+
+- **The line stays `ATTENDEE:mailto:anna@acme.com`.** When an address is **added** to an event and a member holds it, the server adds a stamp to that line: the parameter `X-EIGEN-USER=<id>`. A stamp is an `X-EIGEN-*` fact that only the server can write. A server that adds a parameter to an attendee line is normal in the calendar standard (`SCHEDULE-STATUS`). Today's stamps (such as `X-EIGEN-ORGANIZER-USER` on a guest's copy of an invitation) are whole lines.
+- **The organizer line gets the same stamp.** On a team event, the organizer's stamp is the member who wrote the line. The team rule, Eigen's organizer stamp on the event (`X-EIGEN-ORGANIZER-EVENT`), stays.
+- **A stamp is kept, never looked up again.** `restampResource` already strips every Eigen line and parameter a client sends and copies the stored ones back. So an address that is already on the stored event keeps its stamp, and a guest already on the event is kept as it is, a former member included. Only a newly added address is resolved. Otherwise Bob's next edit would stamp new Anna.
+- **Picking a person replaces a dead stamp.** When the web form sends a picked person for an address whose stored stamp names a deleted account, the picked one replaces the stamp, in one save. So Bob can pick new Anna for anna@acme.com where old Anna's stamp was. An address that comes in bare, from a phone, still inherits the stored stamp.
+- **A stamp belongs to the address in the whole event, not to one occurrence.** `restampResource` matches stored stamps per occurrence. When Bob moves one occurrence of a repeating event, that occurrence is a new block with no stored stamps. So an attendee's stamp is inherited by address from any block of the stored event, and only an address the stored event does not have at all is looked up.
+- **One function inherits a stamp, and every writer of an attendee or organizer line calls it.** Those lines have more writers than `restampResource` and `patchAttendees` (the web form's save): `buildVEvent` (a new event, an override, a filed copy), `followMaster`, `keepOrganizers` and `patchVEvent`, which writes the organizer line itself (a web edit, and the organizer's claim of an event in `lib/calendar/invitations.ts`). An override built from rows would otherwise lose the stamp.
+- **A CalDAV save runs `restampResource` inside the write lock.** `restampResource` is synchronous, so a newly added address is looked up before it runs. The lock runs an async callback, so the lookup can run inside the lock.
+- **The web form sends a reference for a picked member, and an address for a typed outsider.** The server writes `mailto:` with the member's current address, plus the stamp.
+- **The event the browser gets carries references**: `organizer.ref` and `attendees[].ref`. Today an `Attendee` carries an address only (`types/calendar.ts`). An `Organizer` carries an address and an optional `userId`: the organizer's Home, known only from the invitation link a guest's copy carries. That `userId` is the link, not the person, so `ref` is added beside it.
+- **`X-EIGEN-CREATED-BY` is a reference.** Every relay field that names a member carries a reference.
+- **The linked copy carries the stamps.** The copy of an event that the server writes into an attendee's Home on the same server keeps `X-EIGEN-ORGANIZER-USER` and carries the stamps of the attendees and the organizer. The first is the link to the organizer's Home (`team_<id>` on a team event). The stamps are the people. Without them Anna's own line in her copy has no stamp, and she is nobody in her own Home.
+- **Nothing that leaves the Home carries a stamp**: mail, the `.ics` export and a download. There is one exception that exists today: a CalDAV GET to the owner's own devices. The `.ics` export drops Eigen's lines by name only (`liftBlocks`), so it must strip the parameter too.
+
+### 4.3 Who counts as nobody
+
+- **Matching** (RSVP, invitations, decline-on-delete) uses the stamp when there is one, and the address only when there is none (an outsider or a guest).
+- **An own-domain address whose stamp names an account that is gone is nobody.** It gets no copy and no invitation mail. Today `propagateInvitation` mails an address that no account holds, and that mail would reach the new holder. The web guest list shows it as "Anna Jansen (deleted)", with a remove button, as the share list does.
+- **An own-domain address that never had a stamp** gets the invitation by mail, as an outsider does, and nothing else: no copy, no access, and no stamp later. A server can use the company's domain while the mailboxes live elsewhere ([SERVER-SETTINGS.md](../SERVER-SETTINGS.md)), and then such a colleague has a real mailbox. On a server that hosts its own mail the mail bounces, as today.
+- **No invitation waits for an account.** Today a new account gets every invitation that waited for its address at sign-up (`reconcileShares` calls `pendingInvitations`). That path goes.
+- Outgoing invitation mail resolves the id to today's address. An incoming reply is translated to an id on arrival.
+
+### 4.4 The organizer, and invitations by mail
+
+- **"Is this event mine?" compares references.** Today it compares the organizer's address with the calendar owner's address (`isInvitationFromOthers`). On the server that one rule decides the write guards, delete, RSVP, `propagateWrite`, `writeOverride`, `pendingInvitations` and the lookup of an incoming reply. In the browser it decides `edit-event-dialog.tsx`, `event-detail.tsx`, `useCanReschedule` and `getInviteStatus`. A phone writes the owner's own address as organizer on every event with guests, so today the address is all there is to compare. With the stamp, the event is mine when the organizer's stamp is my id. An organizer without a stamp is an outsider, so the event is an invitation.
+- **The browser compares references too.** For a shared calendar it compares with the owner's address from the public lookup today, which no longer gives one.
+- **An invitation mailed from an own-domain address stays an invitation from outside.** The server cannot prove who sent a mail. It is shown as the plain address, and the answer goes by mail, as today. Today `rsvp` (`invitations.ts`) picks mail over the relay by the `external_` form of `organizerUserId`, which is copied from `X-EIGEN-ORGANIZER-USER`. That form goes ([2.2](#22-the-reference)), so a copy that came by mail needs another way to say so (open, [section 8](#8-costs-and-open-questions)).
+
+### 4.5 What a phone sees
+
+A phone syncs the iCalendar bytes, so it sees the plain `mailto:` address on every line and never "Anna Jansen (deleted)". That is accepted. A stamp it sends back is stripped and the stored one copied back (`restampResource`).
+
+## 5. The update to 0.5.0
+
+0.5.0 is a normal breaking update, with versioned migrations. There is no restart of the database numbering. Sections 5.1 to 5.6 describe what the update does. Sections 5.7 to 5.17 describe how the update pass works.
+
+### 5.1 What a self-hoster meets
+
+1. `./eigen update` shows the release notes. 0.5.0 marks its change as breaking, so `update-check` asks before it goes on, and refuses without a terminal unless `--accept-breaking` is given (`apps/api/src/cli/update-check.ts`).
+2. The update makes its Full backup first, as every update does.
+3. The update switches to 0.5.0 and starts it. Before Eigen serves anyone, **the update pass** runs: every Home is opened, one by one, and converted at that moment, with the accounts as they are then. No table is kept for later lookups. The update waits for it ([5.15](#515-the-health-check-during-a-long-pass)).
+4. After the pass, calendars are empty, sheets are gone, and chat, comment and Stickies data from before keep their addresses ([3.6](#36-data-from-before-050)). Then Eigen serves.
+
+If a database cannot be converted, Eigen does not start. Its log names the file, and the next start tries again ([5.10](#510-when-one-home-fails)).
+
+**Every other way to start 0.5.0 meets the same pass**, because it is a step of the server's start and not of the launcher:
+
+- **A new install** has no Home yet. The pass finds nothing to convert, reads no account, and marks itself done.
+- **A fresh clone** started with `bun run serve` or `bun run dev` is the same. A data folder from before 0.5.0 is converted at its first start.
+- **A hand-run `docker compose up`** on the new images runs the pass like `./eigen update` does.
+- **The tests** do not run the server's start, and they begin on new files. A new database runs every migration on empty tables, and that needs no accounts.
+- **The demo** wipes every Home and the server's databases and seeds them again each hour (`scripts/demo-reset.sh`). The seed is written by 0.5.0, so the start after it finds nothing to convert.
+- **eigen.is** updates like any install. Its scripts run after ([5.5](#55-eigenis)).
+
+**The changelog names every loss**, one line each, because a self-hoster must know before the update what will be gone:
+
+- every sheet is deleted;
+- every calendar is emptied, and a phone drops its events at the next sync;
+- old chat messages can no longer be edited or deleted by their author, and old whispers between members can no longer be read;
+- a share with an own-domain address that has no account is gone;
+- a backup of one Home from before 0.5.0 cannot be put back;
+- a rollback is not supported, and with a drive in a bucket it loses data ([5.6](#56-what-is-not-supported));
+- Eigen serves nobody while the pass runs.
+
+The help article on updating changes in the same piece of work as the pass. Today `self-hosting/update.md` says that `./eigen rollback` can bring everything back and that Stickies boards keep working across releases. Stickies boards keep working. The rollback does not ([5.6](#56-what-is-not-supported)).
+
+### 5.2 What the pass converts
+
+| Where | What changes |
+|---|---|
+| `metadata.db` of every mount folder on disk, a disabled mount included | The share entries in `paths.acl`: address → reference. The history rows in `file_events`: `actorUserId` and `actorEmail` → `actor`, and the people in `details` (`acl-changed`, `assigned`) → references. The sheets are listed for deletion ([5.12](#512-how-the-sheets-are-deleted)). |
+| `notifications.db` | `actorEmail` → `actor`. The person in a `tag` (an access request, a mention) → reference. |
+| `calendar.db` | Emptied ([5.3](#53-what-the-update-deletes)). |
+| The share registry in `eigen.db` | Rebuilt from every Home's shares. Rows for addresses on a member domain are gone. A share with an email or a team that had no row gets one ([2.6](#26-what-a-home-stores)). A team row gets its id back in its true case, or a team share made before the update reaches no new member. |
+| `users3.db` | The empty list of former members ([5.14](#514-the-former-members-table-on-an-existing-install)). |
+| Chat databases and `comments.db` | Not converted. Their column names change when each is next opened ([5.13](#513-the-migrations-of-050)). |
+| `mail.db`, `contacts.db`, `shared.db` | Nothing. They hold no identity: mail headers and contact cards are addresses by nature ([2.8](#28-contacts)). |
+
+How the pass decides, per address:
+
+- **An outside address** stays a plain email. It is a guest.
+- **An own-domain address in a share, a notification or a history row's details** becomes the id of the member who holds it at that moment. An address that changed hands before the update is so given to the holder of that day, as it is today.
+- **An own-domain address that no member holds** is, in a share, a leftover of a deleted user, and the entry is removed. Anywhere else it stays as it is and belongs to nobody.
+- **The actor of a history row** already has the true account id stored beside the address (`actorUserId` in `lib/mount/schema.ts`). When the address is on the member domain, the actor becomes that id, also when the account is gone. This is exact, and a deleted member stays a person of their own. The actor also becomes that id when the id is a member's today, for a member whose address is outside the mail domain. Otherwise the actor is the address, a guest.
+
+### 5.3 What the update deletes
+
+- **Every calendar is emptied.** Calendars are not in serious use yet, so no stored event is rewritten or stamped. Emptying removes a calendar's events and its shares, and so the row another member's Home keeps for a calendar shared with them (`shared_calendars`). Each calendar keeps its name and its color. People share a calendar again when they need to. Each calendar's sync counters move (`syncGen` and `ctag` in `lib/calendar/schema.ts`), so a phone's next sync should start over and find nothing ([5.17](#517-not-yet-checked)).
+- **Every sheet is deleted.** The formula engine rewrite ([PROPOSAL_FORMULA_ENGINE.md](PROPOSAL_FORMULA_ENGINE.md)) lands in 0.5.0 and changes the sheet format, so no sheet of the old format can be read. A sheet is a path with the type `DRIVE_MIME_SHEETS` (`packages/lib/src/types/drive.ts`). How it is deleted is in [5.12](#512-how-the-sheets-are-deleted).
+
+### 5.4 What stays an address, and why that is safe
+
+Chat databases (every chat and every comment thread), `comments.db` and the `creator` values in collaborative documents are not converted. It is safe because of two rules of [2.4](#24-members-and-guests): an email reference matches only a guest, never a member, and an own-domain address shows as the plain address, never as today's holder. So old data can lose a function ([3.6](#36-data-from-before-050)), but it gives nothing to the wrong person.
+
+### 5.5 eigen.is
+
+eigen.is is the one install where people use chat and Stickies. Right after its update, scripts run by hand convert its chats, its comment databases and its card creators. They are not part of a release.
+
+- **An own-domain address becomes the id of the member who holds it today.** No address on eigen.is ever had two holders, so there is no date check. A dry run proves it first: no own-domain address has two ids in the history rows, which store the id beside the address. If it finds one, only that address gets rules of its own. The pass merges those two fields into `actor`, so this proof runs on a copy of eigen.is's data from before its update.
+- **An address nobody holds stays as it is**, and belongs to nobody.
+- **Only the fields change**: the author, the whisper target, the target of a stored built-in emote, the assignee, `resolvedBy`, the last author and the card `creator`. Message text is never rewritten, so an old mention shows the address as plain text.
+
+demo.eigen.is wipes every Home and reseeds every hour (`scripts/demo-reset.sh`), so it keeps nothing from before. Its seed (`apps/api/src/scripts/seed-demo.ts`) writes references.
+
+### 5.6 What is not supported
+
+- **A rollback after the update** to 0.5.0.
+- **Restoring a backup from before 0.5.0** into 0.5.0.
+
+There is no backward compatibility for either. What 0.5.0 does when someone tries:
+
+- **A Home's archive from before 0.5.0 is refused** by the restore of one Home, before anything is moved, with a sentence that says it was made before 0.5.0 ([5.11](#511-a-database-the-pass-never-saw)). Such an archive still names members by address, and 0.5.0 can no longer convert it with the right accounts.
+- **`./eigen rollback` is not changed**, and no code refuses it. When 0.4.x cannot open the data, the rollback puts back the backup the update made, as a whole-server restore. It checks that backup with the image that runs, which is 0.5.0 (`put_back` and `stage_archive` in `eigen`). That check has no floor for data from before 0.5.0 ([5.11](#511-a-database-the-pass-never-saw)), so the rollback works as far as it does today. On local storage it still puts back the backup the update made, because 0.4.x refuses a database that is newer than it knows (`runMigrations` in `lib/core/managed-database.ts`). On a drive in a bucket that backup holds no objects ([BACKUP.md](../BACKUP.md)). A chat or a comment list that was opened on 0.5.0 is then in the bucket in the new layout, and 0.4.x does not open it. A sheet that 0.5.0 deleted is gone from the bucket. The changelog says so.
+- **A whole-server archive from before 0.5.0** brings its own accounts and its own `eigen.db`. The restore takes it, and the pass converts it at the next start ([5.11](#511-a-database-the-pass-never-saw)).
+
+### 5.7 Where the pass runs, and what marks it done
+
+The mechanism in 5.7 to 5.17 is designed, and not yet ruled.
+
+**The pass opens every Home's databases, not the Home itself.** The ruling says: every Home is opened, one by one, and converted at that moment. The fact beside it: to open a Home in the code (`openHome` in `lib/home/get-home.ts`, then `Home.runInit`) does much more than open its files. Each mount resumes its uploads to a bucket, purges its trash and starts to index content (`Mount.init`). A mount that fails to open is only logged, so the Home opens without it (`Drive.init`). One other part that fails closes the whole Home. A Home that a restore holds shut refuses to open (`refuseShutHome`). None of that is needed to convert a file, and each of it is a way for the pass to fail or to take long. So the pass walks the Home folders on disk and opens, in each, the databases that name a person. What is converted is the same.
+
+**The pass is a step of the server's start**, in `apps/api/src/server.ts`:
+
+1. The recovery steps that put an interrupted restore of one Home right and wipe the backup staging folder: `recoverInterruptedRestores` in `lib/backup/recovery.ts` and `wipeBackupStaging` in `lib/backup/paths.ts`. Today both run first, inside `recoverBackupsAfterRestart()`. They only rename and remove folders, and open no Home. They run before the pass, so the pass reads the folder that stays: a half-installed folder is parked and the set-aside copy is back in place before the walk.
+2. `assertMailDomainUnchanged()`, which is there today. The pass decides with the mail domain which address is a member's, so a wrong `MAIL_DOMAIN` must stop the start before the pass and not after it. Outside production this check only warns, so the pass checks the domain again itself ([5.8](#58-the-steps-of-the-pass)).
+3. The pass.
+4. The alert to the owner of a server backup that was cut off (`recoverInterruptedServerBackups` in `lib/backup/server-archives.ts`, the last step of `recoverBackupsAfterRestart()` today). It can open the owner's Home, and it sends the alert without waiting for it. After the pass that is harmless.
+5. `app.listen`. The scheduled jobs start after it (`registerScheduledJobs`).
+
+So while the pass runs, nothing has opened a Home, no request is served, and no account changes.
+
+It is not a command of the launcher. `update_apply` in `eigen` could run one between the stop and the start. But then a start that does not go through `./eigen update` has to be handled too: a hand-run `docker compose up`, `bun run dev`. The server would have to refuse to start on data that is not converted, or run the pass itself after all. That is two ways in for one job. As a step of the start there is one.
+
+**The mark is the share registry's database, `eigen.db`, at version 2 or higher.** It is the one server-wide database the pass rebuilds anyway, and it travels with the accounts: a backup and a restore of the whole server carry both.
+
+- At the start, the pass reads the version number of `data/server/eigen.db` from the file directly. It does not open it through `getEigenDb` (`lib/share/db.ts`), which opens the file once for the whole process.
+- At version 2 or higher the pass has run, and nothing happens. With no file, or at version 1, the pass runs.
+- Before its first conversion the pass writes `eigen.db` at version 1, if the file is not there yet. So a crash halfway always leaves the file at version 1.
+- The migration to version 2 is the last step of the pass. It replaces the registry with the rows the pass collected. A migration and its new version number are written in one transaction (`runMigrations` in `lib/core/managed-database.ts`). So the mark is the last write of the pass, and a crash before it leaves version 1.
+
+**The mark decides one thing only: whether the pass runs.** What the pass does to a database is decided by that database's own version number. A database that is converted is skipped, whatever the mark says.
+
+**The pass gets the accounts only when they are the right ones.** That is when `eigen.db` is at version 1, or when it is missing and no database of any Home has run a migration of 0.5.0 yet: a new install, or an install from before 0.5.0 that never wrote the registry. When `eigen.db` is missing and a converted database exists, the mark was lost after the update, for instance because someone removed the file. Then the pass runs without accounts:
+
+- It converts nothing that needs the accounts. Such a database is refused, as at any later open ([5.11](#511-a-database-the-pass-never-saw)). It is logged and gives no registry rows, but it does not stop the start.
+- Every other database is converted already and is skipped. Nothing is deleted.
+- It only builds the registry again, from the same sources as the first time ([5.8](#58-the-steps-of-the-pass)).
+
+So a lost mark never leads to a conversion with a later day's accounts.
+
+### 5.8 The steps of the pass
+
+1. **It checks the mail domain itself, in every mode.** The domain the accounts were made with is recorded in the server's settings. When `MAIL_DOMAIN` differs from it, the pass stops the start before it converts anything. `assertMailDomainUnchanged` (`lib/config/server-config.ts`) stops the start only in production and only warns elsewhere, and a conversion made with the wrong domain cannot be undone.
+2. **It walks the Home folders on disk**: every folder in the four folders that hold Homes, for members, teams, the organization and guests (`HOMES_DIRS` in `lib/config/paths.ts`). It reads no list of accounts to find them. So a guest's Home, a Home whose account is gone and a mount that is switched off are all in the walk. The copy of a Home that a restore set aside (a folder with `.pre-restore-` in its name) is in the walk too, because it can be put back later. A folder a restore left as failed (`.failed-restore-`) can only be deleted, and the folder a restore unpacks into is removed by recovery before the pass (`recoverInterruptedRestores`). Both are skipped.
+3. **It decides whether it has the accounts** ([5.7](#57-where-the-pass-runs-and-what-marks-it-done)), and writes `eigen.db` at version 1 if the file is missing.
+4. **In each folder it opens the databases that name a person**, one after the other: the `metadata.db` of every mount folder, `notifications.db` and `calendar.db`. Each runs its migrations as it opens ([5.13](#513-the-migrations-of-050)) and is closed again. A mount in a bucket keeps its `metadata.db` in the Home folder, so it converts without the bucket.
+5. **It collects the registry rows**: one row for each share with an email or a team, read from every Home in place after its migrations. A set-aside copy gives no rows. The sources are the share entries in `paths.acl` and the shares of every calendar (`calendars.shares` in `calendar.db`). At the update the calendars are emptied, so they give no rows then. In a later pass without accounts they do.
+6. **At the end**, when nothing failed, it opens `eigen.db` at version 2, which sets the mark ([5.7](#57-where-the-pass-runs-and-what-marks-it-done)). The start goes on. When something failed, see [5.10](#510-when-one-home-fails).
+
+**What writes a registry row today**, and what a rebuild gives back of it:
+
+- A Drive share with an email or a team (`resolveACLUserIds` in `lib/drive/acl-propagation.ts`). Rebuilt from `paths.acl`.
+- A mail with a link, when the recipient gets a share entry (`grantAccessForReferences` in `lib/mail/access-grants.ts`). The entry is in `paths.acl`, so the row is rebuilt.
+- A calendar share with an email or a team (`propagateCalendarShare` in `lib/calendar/share-propagation.ts`). Rebuilt from `calendars.shares`.
+- A restore of one Home, which puts back the rows its archive carried (`restoreHome` in `lib/backup/restore.ts`). They were written by one of the other sources, and are rebuilt as those are.
+- Two kinds have no share behind them in any Home, so no rebuild gives them back. One is the row for a person invited to an event by mail (`propagateInvitation` in `lib/calendar/invite-propagation.ts`). At the update the events are emptied anyway. The other is the row for a guest who was mailed a link to a file she could already read, and so got no share entry (`grantAccessForReferences`). She is let in again when someone shares with her or mails her a link again.
+
+The pass opens no Home, no mount's storage, no bucket and no mailbox, and it deletes no file.
+
+**The organization's Home is in the walk like every other.** Its folder holds settings and no database (`OrgHome` in `lib/home/org-home.ts` has no drive, mail, calendar or notifications), so the pass finds nothing in it to convert.
+
+**The accounts are read from `users3.db` when the first migration asks for one**, and then once, in a pass that has them. On a new install no migration asks, so the pass never reads the account tables, which setup creates later (`lib/setup/setup.ts`).
+
+### 5.9 How a migration turns an address into an id
+
+Today a migration sees only its own file. Its `up` gets the raw database handle, runs synchronously inside a transaction and gets no other input (`Migration` in `lib/core/managed-database.ts`). That stays as it is.
+
+**The pass hands the accounts to the migrations that need them, as an argument.** A database's list of migrations (its `DatabaseConfig`, such as `MOUNT_DB_CONFIG` in `lib/mount/db-config.ts`) is built by a function that takes the accounts. The pass builds it with the accounts of that moment and opens the file with it. The config every other opener uses is built with no accounts.
+
+- **A migration asks for an account only when a row holds something to convert.** A new or empty database never asks. So a new Home, a new mount and a test run every migration with no accounts.
+- **With no accounts, the question throws**, with the status 503 and a message that says the database was made before 0.5.0 and was not converted at the update. That migration is rolled back and writes nothing, and the database does not open. This is what keeps a conversion from ever happening later, with a later day's accounts: outside the pass there are no accounts to convert with.
+- **The accounts are plain data**: each member's address and id, and the answer to "is this address on a member domain". A member is every account whose role is not guest (`isGuest` in `lib/user/guest.ts`). Nothing of them is written to disk, so no table is kept for later lookups.
+- **The module that defines them loads nothing of the sign-in code.** `./eigen restore` loads the configs of `metadata.db` and `eigen.db` (`apps/api/src/cli/restore.ts`) and must stay light: it runs beside a live server. With the accounts as an argument it loads nothing new.
+
+| Stored value | Becomes |
+|---|---|
+| The address of a member | the member's id |
+| The address of a member whose address is outside the mail domain | the member's id. The account is a member, like any other. No code is written for this case: `/auth/admin/create-user` allows such an account today, but no screen makes one and none is known to exist. If one did, it would keep working, and only an address typed for it by hand would miss it, because that address is outside the member domain. |
+| An outside address that no member holds | the address, an email reference |
+| An own-domain address that no member holds | nothing. A share entry with it is dropped and logged. A notification's actor or a history row's details keep it as the plain address. |
+| The actor of a history row | as [5.2](#52-what-the-pass-converts) says: the stored `actorUserId` when the stored address is on the member domain or the id is a member's, else the address |
+
+The share registry works the same way. Its migration to version 2 takes the collected rows as its argument. With no rows to give, it passes on an empty registry, such as a new install's, and throws on one that holds rows.
+
+Three other ways were set aside. Accounts kept in a variable that the pass fills and the migrations read would decide what a migration does from far away, and would pull the account code into every reader of a config. A second argument to `up` would have to be passed by every opener of a database. A migration that opens `users3.db` itself, or attaches it, would convert at any later time, with that day's accounts. The ruling excludes exactly that.
+
+### 5.10 When one Home fails
+
+The pass opens local database files and nothing else. So a database fails for few reasons: the file is damaged, or the disk is full.
+
+Then Eigen does not start. Nothing has been served yet, so the backup the update made and the accounts still fit the data while the admin acts. The cost is that one damaged database keeps the whole install down until then.
+
+- The pass goes on with every other database, so one start names every failure.
+- It logs each failed file with its folder and its error, does not set the mark, and the server exits with an error. A wrong `MAIL_DOMAIN` stops the start the same way today (`assertMailDomainUnchanged` in `lib/config/server-config.ts`).
+- The container starts again (`restart: unless-stopped` in `docker-compose.yml`), and the pass runs again. A converted file is at its new version and is skipped, so each round is short. The accounts are the same as at the first try, because the server never served in between. This goes on until someone acts, as it does today for a wrong mail domain.
+- `./eigen update` ends with "Eigen did not start; ./eigen logs shows why", and names `./eigen restart` and `./eigen rollback` (`update_apply` in `eigen`).
+- The admin has three ways out. They repair the file and start again. Or they move that Home's folder out of the data folder and start again. Or they run `./eigen rollback`, which works as far as it does today ([5.6](#56-what-is-not-supported)). The pass has touched nothing outside the data folder, so the backup the update made still fits it.
+- **Moving a Home's folder out loses that Home for good.** It can never be converted later: put back, it is refused at every open ([5.11](#511-a-database-the-pass-never-saw)), removing `eigen.db` gives the pass no accounts ([5.7](#57-where-the-pass-runs-and-what-marks-it-done)), and its archives from before 0.5.0 are refused by the restore. The log line of a failed file says so, and so does the help article on updating.
+
+The cost: one damaged database keeps the whole install down until someone acts.
+
+**A crash or a kill halfway loses nothing.** Each migration is one transaction with its version number. The next start skips what is done and converts the rest, with the same accounts.
+
+**A Home held shut by an unfinished restore is not a failure.** When a restore of one Home is cut off and the next start cannot put the folder back, that Home answers 503 until a later start can (`keepHomeShut` in `lib/backup/recovery.ts`). The pass does not open the Home. It converts the folder in place and the set-aside copy where they lie. The Home stays shut exactly as it does today, and when a later start puts the copy back, it is converted already.
+
+### 5.11 A database the pass never saw
+
+**Everything on disk at the update is seen**, because the walk goes by folder ([5.8](#58-the-steps-of-the-pass)): a mount that is switched off, a guest's Home, a Home whose account is gone, the copy a restore set aside.
+
+What arrives later:
+
+- **A Home's archive from before 0.5.0.** The restore of one Home refuses it before anything is moved. The floor sits in `restoreHome` (`lib/backup/restore.ts`) only, beside its call to `verifyFolder`: it refuses an archived `metadata.db` or `notifications.db` from before 0.5.0. The floor is a fixed version number per database, the one of 0.5.0, kept beside that call. It is never "below the current version", or every later migration would make older archives unusable.
+- **The floor is not in `verifyFolder`** (`lib/backup/verify.ts`). That check also runs for every Home of a whole-server archive (`stageServerArchive` and `stageHome` in `lib/backup/restore-server.ts`). And `./eigen rollback` stages the backup from before the update with the new image ([5.6](#56-what-is-not-supported)). A floor there would refuse the rollback and every whole-server restore.
+- **A Home folder or a mount folder that is copied in by hand.** Its database holds an address to convert, and no accounts are there to convert it with ([5.9](#59-how-a-migration-turns-an-address-into-an-id)). So it is refused each time it is opened, and never converted. For a `metadata.db` that shows as a drive that is missing, with a line in the log (`Drive.init`). For a `notifications.db` the whole Home answers 503.
+- **A `calendar.db`, a chat or a comment list from before 0.5.0.** It migrates when it is opened. That needs no accounts ([5.13](#513-the-migrations-of-050)).
+- **A whole-server archive from before 0.5.0.** No floor refuses it. It brings back its own server folder, with its `users3.db` and an `eigen.db` at version 1 (`stageServerMember` in `lib/backup/restore-server.ts`). It replaces the whole data folder (`swap` in `cli/restore-swap.ts`), so no converted Home is left beside it. So at the next start of 0.5.0 the pass runs again, with that archive's own accounts, which are the right ones for its data. When the archive holds its `.env.production`, the restore takes that file and the images it pins, so 0.4.x comes back instead (`apps/api/src/cli/restore-stage.ts`). Such a restore is still not supported ([5.6](#56-what-is-not-supported)).
+
+**The pass stays in the code as long as an install may update from 0.4.x in one step.** A later release that removes it must refuse, in its `update-check`, an install that is older than 0.5.0. `update-check` has no such rule today.
+
+### 5.12 How the sheets are deleted
+
+The ruling says the pass deletes every existing sheet. The fact beside it: to delete a sheet's files, the code needs the mount's storage, and the pass opens none ([5.7](#57-where-the-pass-runs-and-what-marks-it-done)). So the delete is cut in two, and both halves belong to the mount's own database:
+
+- **A migration of `metadata.db` lists every sheet for deletion.** It has a version number of its own and needs no accounts. It writes the id of every path whose type is `DRIVE_MIME_SHEETS`, the trash included, into a small table in the same database. It runs once per `metadata.db`, in one transaction with its version number.
+- **The mount deletes the listed paths when it next opens to serve** (`Mount.init` in `lib/mount/mount.ts`), before anything can read from it. It removes the rows of every listed path in one transaction, the way `Mount.deletePath` removes the rows of one: no user, no history row, no notification. An entry of the list goes with its path. The bytes go afterwards, in the background, through `Mount.runInBackground`, which the same open already uses to purge expired trash.
+
+**No build with the new sheet format and without the identity change is released or deployed anywhere.** The migration lists every sheet it finds, so a sheet such a build made would be deleted by the update. That holds for eigen.is, for any release, and for any other install.
+
+What this shape gives:
+
+- **A sheet of the new format can never be deleted.** Only the migration writes the list, and it runs on a `metadata.db` once. A sheet made later is not on it.
+- **It is safe to run twice.** A path that is gone is skipped.
+- **A crash loses nothing.** Before the transaction the list stays. After it, only bytes that no row owns are left, as with any delete today (`deletePath`).
+- **A mount that is switched off, or the copy a restore set aside, keeps its list** until it is opened to serve.
+- **A bucket that does not answer holds nothing up.** The rows go first, so the sheet is gone from the drive, and the open of the Home does not wait for the bucket. Objects the bucket does not take away stay in it, as with any delete today.
+
+Nobody sees or opens a listed sheet in between: the mount removes the listed rows before it serves.
+
+- **The history rows and watchers of a sheet go with its path.** `file_events` and `path_watchers` reference `paths.id` with `onDelete: 'cascade'` (`lib/mount/schema.ts`).
+- **The stored versions of a sheet** live in its container (`<container>/versions/`, [STORAGE.md](../STORAGE.md)), so they go with it.
+- **The log names each deleted sheet**, with its Home and its name.
+- **A notification that links to a deleted sheet stays**, and opens nothing.
+
+`permanentlyDelete` (`lib/drive/trash.ts`) is not used: it takes only an item in the trash, and an acting user, and here there is none.
+
+### 5.13 The migrations of 0.5.0
+
+Each database whose layout changes gets new versions. Each migration has one job, and a migration that has run on someone's data is never changed again: a later change is a new version. `comment-db-config.ts` says why at its version 5: running servers had stamped version 4 before it was finished.
+
+| Database | Version | What changes | Needs the accounts | When it runs |
+|---|---|---|---|---|
+| `metadata.db` | 9 → 10 | the sheets are listed for deletion ([5.12](#512-how-the-sheets-are-deleted)) | no | in the pass, or when the file is next opened |
+| `metadata.db` | 10 → 11 | the share entries in `paths.acl` | yes | in the pass. Outside it, refused when a row needs converting |
+| `metadata.db` | 11 → 12 | `actor` in `file_events`; the people in `details` | yes | the same |
+| `notifications.db` | 2 → 3 | `actor`; the person in `tag` | yes | the same |
+| `eigen.db` | 1 → 2 | the share registry, replaced by the rows the pass collected; it is the mark | no, it takes the pass's rows | the last step of the pass |
+| `calendar.db` | 2 → 3 | emptied, as [5.3](#53-what-the-update-deletes) says | no | in the pass, or when the file is next opened |
+| a chat's `data.db` | 2 → 3 | `authorEmail` is renamed `author`; every value stays | no | when the chat is first opened, at any time |
+| `comments.db` | 5 → 6 | `lastAuthorEmail` is renamed `lastAuthor`; `createdBy` and `comment_mentions` are dropped; every other value stays | no | the same |
+| a document's `data.db` | 1 → 2 | `doc_format`: every document is marked with content format 1 ([PROPOSAL_CRDT_MIGRATION.md](PROPOSAL_CRDT_MIGRATION.md#where-the-stamp-lives)). That is right for all of them, because every old sheet is deleted and every other type is at its first format | no | the same |
+
+`mail.db`, `contacts.db`, `shared.db` and `waitlist.db` do not change.
+
+**A migration that needs no accounts is an ordinary migration.** It is safe at any time, so it also runs on a file the pass never saw.
+
+**Chat and comment databases change their layout only.** No value changes, so they need no accounts, and they can migrate at any time, also a stored version that is restored later. The pass does not open them. A chat or a comment list is opened when someone uses it. A container nobody opens stays at its old version. That is safe, because its old version holds only addresses, which are valid references. On a mount in a bucket a migrated container is written back under its own key.
+
+### 5.14 The former-members table on an existing install
+
+`users3.db` has no versioned migrations. Setup creates its tables once. `ensureAuthSchemaColumns` (`lib/auth/auth-schema-columns.ts`) runs at every start, before better-auth reads the database. Today it adds the columns and indexes that are missing, and skips a table that does not exist.
+
+- **A new install** gets the table from setup's DDL.
+- **An existing install** gets it from `ensureAuthSchemaColumns`, which learns to create this one table with `CREATE TABLE IF NOT EXISTS`, as it already creates indexes. It runs before the pass.
+- **The table starts empty.** A member deleted before 0.5.0 has no row ([2.7](#27-former-members-and-how-a-person-is-shown)).
+
+### 5.15 The health check during a long pass
+
+The pass runs before `/health` answers.
+
+- The healthcheck of `eigen-api` in `docker-compose.yml` has no `start_period` today: every 30 seconds, 3 retries.
+- The launcher waits for a healthy start with `docker compose up -d --wait` (`start` in `eigen`).
+- So a pass of more than about 90 seconds would read as a failed start while it still runs, and the services that wait for a healthy API would not be started.
+
+**The pass is kept short by what it does.** It opens small local database files and nothing else: no Home, no bucket, no mail. Its time grows with the number of mounts and Homes, not with the size of the drives.
+
+**0.5.0's `docker-compose.yml` also gives `eigen-api` a `start_period`** of ten minutes. It is a cap and not a forecast: a failed check inside it does not count, and the first good check ends it, so a short pass loses no time. The update writes the new version's launcher and Compose files before it switches (`write_bundle` in `update_get`, in `eigen`), so the update to 0.5.0 already uses the new healthcheck. How long a pass takes is not measured. The release gate prints it.
+
+### 5.16 What the release gate tests
+
+Today `upgrade_published` in `docker/test-release.sh` installs the published release and seeds one admin with a document, a sheet, an event, a contact, a chat message and Drive files. It updates with `--accept-breaking` when `ACCEPT_BREAKING=1`. For a breaking release a seed item that is gone counts as `skip`, not as a failure. Then it rolls back. So today it tests no share, guest, attendee or second member.
+
+For 0.5.0:
+
+- **The seed gets** a second member, a guest who has signed in, a team, a Drive share to each, a chat message and a whisper by the second member, a comment card with an assignee, an event with an attendee, and an access-request notification.
+- **After the update, every item is `ok` or `fail`, never `skip`**: the shares open for the member by id and for the guest; the guest's "Shared with me" lists them; a history row names its actor; the sheet is gone and the calendar is empty; the chat message still shows; `eigen.db` is at version 2. The gate prints how long the pass took.
+- **A restart after the update** converts nothing and deletes nothing: a sheet made after the update is still there.
+- **The new install of the gate** starts on an empty data folder and serves its setup link.
+- **The rollback step stays as it is.** On the gate's local storage it still puts back the Full backup. It can, because the whole-server restore that the rollback runs on the 0.5.0 image has no floor for data from before 0.5.0 ([5.11](#511-a-database-the-pass-never-saw)). If a later change breaks the rollback, the gate reports it; a rollback need not work ([5.6](#56-what-is-not-supported)).
+
+### 5.17 Not yet checked
+
+What the design could not check. Each is a fact to check before or while the pass is built:
+
+- How long the pass takes on a large install.
+- That Docker counts a failed healthcheck from the container's start when there is no `start_period`, and does not count one inside a `start_period`.
+- What `docker compose up -d --wait` does while a container exits and starts again, as it does when the pass refuses the start. A wrong mail domain has the same shape today.
+- That the sheet delete removes a sheet's stored versions on each kind of storage. A test of the delete proves it.
+- What a phone does when a calendar's sync counters move: whether it drops the old events at its next sync. The server refuses a sync token of another `syncGen` (`lib/dav/sync-collection.ts`); no real phone was tried.
+- How the eigen.is scripts get test data: a 0.5.0 container that still holds old addresses.
+
+## 6. SSO: how it fits
+
+SSO means: sign in with your company account (authentik, Keycloak). It is built after 0.5.0. The rules below are what that work must follow.
+
+- **The login is bound to the provider and its `sub`**, not to the address. The `sub` is the fixed id the provider gives each person. better-auth already stores it (`accountId` on the `account` row) and looks it up first (`handleOAuthUserInfo`). So: provider + `sub` → person id.
+- **The provider must give each person a `sub` that is never reused.** Keycloak and authentik do by default. But authentik can be set to use the username or the address as `sub`. Then a new Anna gets old Anna's `sub`, and if old Anna's account still exists, new Anna signs in to it. Eigen cannot see this from outside and no guard catches it. So the screen where the owner adds a provider says it, and so do the docs.
+- **A provider's domain becomes a member domain.** The one function of [2.4](#24-members-and-guests) then also answers yes for it. The address a provider sends must be on that provider's own domain. Any other address is refused. So an SSO login can never touch a guest.
+- **Adding a provider whose domain has guests.** Say Acme adds a provider for partner.com, and three guests have partner.com addresses. The owner is shown these guests and must confirm. Then they are deleted, and the share registry rows for their addresses go too. Their old shares and messages stay under the plain address and belong to nobody. Such an entry looks dead in a share list, with a remove button. The partner.com people sign in with SSO as new members, and what they need is shared again.
+- **A domain stays a member domain** as long as a member has an address on it, also after its provider is removed. Known and accepted: once the provider is removed and the last member on that domain is deleted, the domain is a guest domain again, and old stored entries match a returning guest.
+- **The fallback.** When the `sub` is unknown, better-auth looks for an account with the same address and links the login to it. Today this is blocked by a default setting, `requireLocalEmailVerified`: Eigen makes every member with `emailVerified: false`.
+- **Old password accounts: an admin marks each account "may use SSO".** The default stays. The mark sets `emailVerified`, which members do not use for anything else. One button can mark all current members. An account nobody marked cannot be taken over. When something is forgotten, the result is "cannot sign in", not "wrong person signed in".
+- **The provider's domain is proven with a DNS record** (the plugin's `domainVerification`), which the owner sets once. Without it the plugin links nothing, marked or not. It adds one column to the provider table and two owner-only plugin routes.
+- **An account that SSO creates is marked at that moment.** Otherwise, after the owner removes a provider and adds it again, those members cannot sign in until an admin marks each one.
+- **The guards live in `user.validateUserInfo`.** That hook runs before the user or the login is written, and at every sign-in. It refuses an address that is not on the provider's domain, a second `sub` from the same provider for one account (same address, other `sub`, is a new person), and the owner or an admin.
+- **An admin never signs in with SSO, also after a promotion.** The hook runs at every sign-in, so a member who used SSO and is later made an admin is refused at the next one. The Admin app says so at the promotion: "This person signs in with SSO. As an admin they need a password. Set one now."
+- **`overrideUserInfo` stays off** in v1. It would copy the provider's address over `user.email` at each sign-in.
+- **A provider's issuer cannot be edited.** The bind is to the provider's id. Delete and add again.
+- **Eigen's own owner-only route reads the provider's settings page.** It accepts only public addresses and saves them directly, so `trustedOrigins` stays as it is. The server fetches an address a person typed, as the S3 check routes already do (`routes/settings.ts`, `lib/storage/s3-storage.ts`) with no address check. This route's check is complete: every address the name resolves to is checked, the connection goes to the checked address, no redirect is followed, and there is a timeout and a size limit.
+- **A setting in the server's environment allows a provider on a private network.** It is off by default. Development and the tests need it, and so does a self-hoster with a login system on a home network.
+
+**The honest limit.** When a guard refuses a link, the new person cannot sign in at all, because the address is taken. An admin must first delete the old account.
+
+**Why the identity change comes first.**
+
+- SSO's guards build on it: a provider's domain becomes a member domain, the second-`sub` refusal, and no link to a guest.
+- The identity change moves the code SSO touches (the hooks in `auth.ts`, shares, chats, calendar). Building both at once means conflicts and rebases.
+- SSO creates accounts with nobody watching. It should never run on a server whose shares still match by address.
+
+## 7. The order of work
+
+All three pieces land before 0.5.0, in this order:
+
+1. **The identity core**, first. It is the most important part and must be stable. In this order:
+   - the reference, and the one server module that checks, resolves and translates it, with the member-domain function, the rules in `auth.ts` and the list of former members;
+   - the lookup of a person;
+   - Drive shares and mail that gives access;
+   - the update pass ([5.7](#57-where-the-pass-runs-and-what-marks-it-done)), with the conversion of the stored shares and the rebuilt share registry, which needs the shares to be references first;
+   - history and notifications, which add their own conversions to the pass.
+
+   When the core is done, the pass converts every Home database that names a person.
+2. **Chat works fully**: mentions, emotes and whispers ([section 3](#3-chat-mentions-comments-and-stickies)). First the authors and members of a chat, so editing, deleting and reading a whisper go by reference. Then the rich message box, then the mention tokens, emotes and whispers, and the comments and assignments. The chat and comment databases get their new column names here.
+3. **Calendar works** ([section 4](#4-calendar)): the stamps in the calendar text, then the server (shares, stamps and matching), then the browser.
+
+Then the leftovers: the answers and hooks that still carry a member's address go, and a contact card is matched only to show a name. Then the docs and the changelog. The eigen.is scripts come last, and run after eigen.is has updated.
+
+The rich message box changes no stored format, so it reaches `develop` by itself. Everything else reaches `develop` in one merge. That merge waits for the formula engine rewrite, which also lands in 0.5.0, because the pass deletes every sheet of the old format. SSO starts after 0.5.0 and ships in a 0.5.x, built by Tobias (issue #16) or by us.
+
+## 8. Costs and open questions
+
+**Costs**
+
+- **You cannot share with a colleague before their account exists.** An admin creates the account first, or the share goes to a team. With SSO an account is normally made at the first sign-in, so there too an admin creates and marks it first.
+- **An outside person cannot be a member.** A freelancer at jan@other.org is a guest, with what a guest can do: no drive of his own, no mail, contacts or calendar, no teams, no sharing. To be a member, Jan needs an address on a member domain, and then he starts as a new person.
+- **It is large.** About 95 places compare people. With the lookups, pickers, payloads, types and stored fields, about 310 places change in the API and 128 in the browser. The rich message box is new. These counts come from reading the code, not from a tool.
+- **The update loses data on purpose.** Every calendar is emptied and every sheet is deleted.
+- **Old chat, comment and Stickies data lose functions** on every install but eigen.is ([3.6](#36-data-from-before-050)): old own messages cannot be edited or deleted, old whispers between members are read by nobody, old assignments leave "assigned to me".
+- **No way back.** A rollback after the update and a restore of an older backup are not supported.
+- **The first start of 0.5.0 lasts as long as the pass.** Eigen serves nobody until it ends, and how long it takes is not measured yet ([5.15](#515-the-health-check-during-a-long-pass)).
+- **0.5.0 waits for the identity change** and for the formula engine rewrite. The public announcement moves by that much.
+- **Raw data is no longer readable by eye.** Every name on screen is a lookup, so the browser needs a people cache.
+- **A container no longer describes itself.** Today a chat names its people by address, so a copy on another server still reads. After the change it names members by id, which another server cannot show. That is a real loss, and an export that carries the names is the answer ([Part B](#b3-noted-during-the-rulings)).
+- **Typing an address no longer mentions someone.** You pick the person. An old message shows a mention as the address it named. The changelog and the help article say so.
+- **A colleague's mail shows the photo from your own contact card, or initials,** and a mail notification has no actor.
+- **A visitor on a public link receives the address of a guest who made a card or a column**, from the document's own content.
+- **Adding an SSO provider for a domain with guests deletes those guests.** Their old shares and messages belong to nobody afterwards.
+- **The server keeps a former member's name and last address.** 0.5.0 has no way to remove the row.
+
+**Open questions**
+
+In the design:
+
+- **A copy that came by mail.** Once `external_` is gone, how a copy of an invitation that came by mail says so, so the answer still goes by mail ([4.4](#44-the-organizer-and-invitations-by-mail)).
+- **`X-EIGEN-IMPORTED-ORGANIZER`.** It holds an address. `storedOrganizerAddress` reads it for the inbound-request rule in `lib/calendar/invitations.ts`. Whether it becomes a reference.
+- **An admin deletes Sara and creates her again**, instead of changing her address. She is a new person and has lost everything. This needs a "merge two people" tool one day.
+
+Found missing by a cold review, not yet ruled:
+
+- **The SSO lifecycle.** With SSO the common case is not "deleted, then reused" but an old account nobody deleted, while the provider gives the address to a new person with a new `sub`. The new person is refused (the honest limit of [section 6](#6-sso-how-it-fits)). The fix is an admin flow to deactivate or delete the old account, which is its own roadmap row. It should be tied to SSO.
+- **The alias rule, as a principle.** "An address a living member ever held is not given to someone else" is what makes an address change work for mail and calendar. It sits in [Part B](#b1-several-addresses-per-person) as a table.
+- **A warning on reuse.** Creating an account with a former member's address could tell the admin that mail and invitations to it reach the new person.
+- **The first share under SSO.** "You cannot share with a colleague before their account exists" bites every new colleague when accounts are made at the first sign-in. Teams soften it. It will be the first complaint.
+
+For the SSO work:
+
+- Removing a provider and adding it again, or a second provider for the same domain. The second-`sub` guard is per provider, so a new Anna could be linked to an old Anna whose account was never deleted. The SSO proposal must say whether the provider's id and its `account` rows survive a remove, or whether a remove clears the "may use SSO" marks.
+- `user.validateUserInfo` also runs for `/admin/create-user` and for sign-up, so the guard must let those through.
+- A stored list of member domains that only grows, instead of "any domain a member still has an address on". It needs no query, and a domain never turns back into a guest domain.
+
+**Out of scope, one line each**
+
+- **Changing an address in the Admin app:** future; Part B shows the table that makes it one step, plus the two fixes named under Sara in [2.10](#210-how-each-problem-is-solved).
+- **A domain move:** future; now possible, the same step for everyone.
+- **Uploading a file that came from another server:** future; the upload is a border, and the exported file's list of people gives it the address to ask "Anna Jansen (anna@acme.com): which member here?". A person confirms each match.
+- **Federation** (Eigen servers sharing with each other): future; the ids are random and global, so it adds a "home server" hint and a proof, and the reference does not change.
+- **Later, each a [ROADMAP.md](../ROADMAP.md) row:** a mention in a card's description, a guest's address hidden from a visitor on a public link, a colleague's name and photo on mail the server verified, and forgetting a former member.
+
+## 9. The owner's rulings
+
+What is ruled as of 28 November 2026, for Part A. Part B has its own list.
+
+The model:
+
+- [x] Follow Bluesky: the id is permanent, the address is a property.
+- [x] The reference is the stored form of a person, everywhere: an id, `team_<id>`, or an email.
+- [x] A guest stays an email. A guest never becomes a member. No dormant guest rows.
+- [x] The browser sends references, never a member's address. A member's address is never used to say who someone is. The server checks every reference. Only an address that comes in from outside is translated.
+- [x] A person who is already stored is kept, not checked again. Only a person who is added must be a member who exists now. A field that names an entry already there must equal what is stored, a former member included. On an edit of a message only the new tokens are checked.
+
+The domain rule:
+
+- [x] Member domains and guest addresses never overlap. The server refuses a member with an outside address. A list of extra member domains that the owner adds by hand comes later.
+- [x] One function answers "is this address on a member domain". In 0.5.0 it answers for the mail domain. With SSO the same function also answers for a provider's domain and for a domain a member still has an address on.
+- [x] You cannot share with a colleague before their account exists. The refusal says what to do: ask an admin to create the account, or share with a team.
+- [x] An outside person (a freelancer at jan@other.org) cannot be a member. A tool "this guest is now this member" is a possible later addition.
+- [x] Adding an SSO provider for a domain that has guests: the owner sees them, confirms, and they are deleted.
+
+Homes, names and the lookup:
+
+- [x] History and notifications store one `actor` reference. `actorEmail` and `actorUserId` go.
+- [x] Every share with an email or a team writes a registry row, and a share with a person never does.
+- [x] No file keeps a list of names. One list of former members on the server, a new table in `users3.db`, gives a deleted member a name in every place at once.
+- [x] The lookup of a person is two routes. The public one answers a name and a photo for the id of a current member or a team. A new one that needs a sign-in answers the rest, and never gives a former member's address. It is the one new route of Part A. No new package.
+- [x] Mail gets no lookup by address. A colleague's mail shows the photo from your own contact card, or initials, and a mail notification has no actor. A verified sender's reference, written by the server at delivery, is a roadmap row.
+- [x] A visitor on a public link sees the address of a guest who made a card or a column, as today. Hiding it is a roadmap row.
+- [x] 0.5.0 has no way to forget a former member. A roadmap row covers the row, the notification titles, the search text and the calendar lines.
+
+Chat, comments and Stickies:
+
+- [x] Chats and comments store references. This reverses the rule in STORAGE.md.
+- [x] The `creator` stays on a card and on a Stickies column, as a reference.
+- [x] Mention tokens `<@…>` in the text of new messages, and the rich message box that shows a pill, both in 0.5.0.
+- [x] A sent message is edited in place, in the same component that composes a new one. That component is a new small one built from TipTap's parts, not `LightEditor` itself. A mention in a card's description is not part of 0.5.0; it is a roadmap row.
+- [x] The `@` picker opens wherever the caret is.
+- [x] The target of a whisper or an emote is always a pill. The box turns a typed full address into a pill by matching it against the people in the chat. The server takes only a reference as the target, and the target must be in the chat.
+- [x] Old message text is never rewritten: an old message shows the address as plain text, and an address in a message is plain text when shown and when opened for editing.
+- [x] `comment_mentions` is dropped, with its writer. Nothing reads it. The roadmap row "Comments: a cross-document mentions view" and COMMENTS.md are corrected in the piece of work that drops it.
+
+Calendar:
+
+- [x] The attendee stamp `X-EIGEN-USER`, as a parameter on the attendee line, for new data.
+- [x] The organizer line gets the id stamp too, and "is this event mine?" compares references.
+- [x] A calendar share with an outside address is refused.
+- [x] An invitation mailed from an own-domain address stays an invitation from outside: shown as the address, answered by mail.
+- [x] The web guest list shows an attendee whose account is gone as "Anna Jansen (deleted)", with a remove button. A phone shows the plain address.
+- [x] An own-domain attendee address that never had a stamp gets the invitation by mail and nothing else. Only an address whose stamp names a deleted account gets nothing.
+- [x] A person picked in the web form replaces a stored stamp that names a deleted account, in one save. An address that comes in bare, from a phone, inherits the stored stamp.
+- [x] The linked copy in an attendee's Home on the same server carries the stamps of the attendees and the organizer. Nothing that leaves the Home carries a stamp: mail, the `.ics` export and a download.
+
+The update to 0.5.0:
+
+- [x] 0.5.0 is a normal breaking update with versioned migrations.
+- [x] During the update every Home is opened, one by one, and converted at that moment, with the accounts as they are then. No table is kept for later lookups.
+- [x] Every calendar is emptied at the update.
+- [x] Emptying a calendar removes its events and its shares. A calendar keeps its name and its color. People share a calendar again when they need to.
+- [x] When a database cannot be converted during the update, Eigen does not start until the file is repaired, its Home is moved out, or the update is rolled back.
+- [x] 0.5.0 marks every document with its content format. One migration of a document's `data.db` writes format 1 into every document.
+- [x] No code is written for a member who already has an address outside the member domain. None exists.
+- [x] Every existing sheet is deleted in the same pass. The formula engine rewrite lands in 0.5.0 itself.
+- [x] Chat, comment and Stickies data keep their addresses, on every install, and read as written by outside guests.
+- [x] On eigen.is only, scripts run by hand convert its chats, comment databases and card creators right after its update. No address on eigen.is ever had two holders, so there is no date check; the dry run proves it first. They convert the fields (author, whisper target, assignee, the target of a stored built-in emote), never the message text.
+- [x] A rollback after the update and a restore of a backup from before 0.5.0 are not supported.
+
+The order:
+
+- [x] All inside 0.5.0: first the identity core, the most important part, which must be stable; then chat works fully (mentions, emotes, whispers); then calendar works.
+- [x] SSO starts after the identity change and ships in a 0.5.x, built by Tobias or by us.
+
+SSO choices:
+
+- [x] Old password accounts: an admin marks accounts "may use SSO". The provider's domain is proven with a DNS record, and an account that SSO creates is marked at that moment.
+- [x] A member who signs in with SSO and is later made an admin is refused at the next SSO sign-in. The Admin app asks for a password at the promotion.
+- [x] The owner route reads the provider's settings page itself, public addresses only. A setting in the server's environment allows a provider on a private network, from the first version.
+- [x] 2FA required for the owner and admins: yes, but as its own item in the roadmap's Security pack, after the action that removes 2FA for a person who lost it. Not part of the identity change or of SSO.
+- [x] An address change is refused in `user.update.before` until the address-change feature exists, and the admin role loses the `set-email` right until then.
+- [x] The provider must give each person a `sub` that is never reused. Eigen cannot check it, so the provider screen and the docs say it.
+
+Dropped on 28 November 2026, for a reader of an older version of this document: the restart of every database's numbering at 100 with the refusal of older data, the start check and the backup's new format number; the refusal in `./eigen update`; the conversion of all data, chats and comments included, on every install; and the script that rebuilt every database of eigen.is. The update pass above replaces them.
+
+# Part B: built on top, later
+
+**Not part of the 0.5.0 work.** The owner asked two questions. Does the design fit several addresses per person? And how do I get all open comments assigned to me? Both fit. Both can be added after 0.5.0 without changing a stored format from Part A, because they only add tables.
+
+## B1. Several addresses per person
+
+Once a member is an id, an address is just a row that points to it. So a member can have several.
+
+| Kind | Example | Proven by | Sign-in | Means "this person" at the border? |
+|---|---|---|---|---|
+| primary | anna@acme.com | the server (an admin, setup, or SSO made the account) | yes | **yes** |
+| alias | a.jansen@acme.com, or an address the SSO provider sends | the server or the provider | no | **yes** |
+| recovery | anna@gmail.com | the person, with a mailed code | no | **never** |
+
+- **The primary stays where it is**: better-auth's `user.email`, which is unique and required. better-auth finds a sign-in by it. It is not copied into a second place, so there is one truth.
+- **Extra addresses go in one new table in `users3.db`**, `user_address`: `userId`, `address`, `kind` (`alias` or `recovery`), `verifiedBy` (`admin`, `sso:<providerId>` or `code`), `createdAt`.
+- **An alias is on a member domain**, like the primary. It is unique on the server and can never equal any `user.email`. The hooks in `auth.ts` check that in both directions.
+- **A recovery address is outside every member domain.**
+- **One function, `resolveAddress(address)`, is the border.** It looks at `user.email`, then at the alias rows. It never reads recovery rows. So a recovery address never gives access, and nobody can find out that anna@gmail.com belongs to an Eigen account.
+
+**How SSO fits.** The provider's `sub` binds the login to the id. The address the provider sends is one more address of that person. If the provider later sends a new address for the same `sub`, the new one becomes `user.email` and the old one becomes an alias row with `verifiedBy = sso:<providerId>`.
+
+**What it makes simple.** An address change is that same step, done by an admin. A domain move is that step for every account at once, after the new domain became a member domain. Nothing else is touched, because nothing else stores a member's address. (The two fixes for Sara in [2.10](#210-how-each-problem-is-solved) are still needed, and mail delivery to an alias.)
+
+### The recovery address: the first use
+
+Today Eigen has no "forgot password". Only an admin or `./eigen reset-password` can reset (`resetUserPassword`).
+
+1. Anna opens her account settings and types anna@gmail.com. She must type her password again (and her 2FA code if she uses 2FA).
+2. Eigen mails a 6-digit code to anna@gmail.com. She types it. The address is stored with kind `recovery`.
+3. Later she forgets her password. On the sign-in page she clicks "Forgot password?" and types her Eigen address.
+4. Eigen mails a reset link to anna@gmail.com. The page always answers the same: "If this account has a recovery address, we sent a mail."
+5. She sets a new password. As with every reset, she is signed out everywhere and her app passwords are revoked.
+
+Security rules:
+
+- **Never an identity.** It is never looked up by address: Eigen only goes from the account to its recovery address. If someone shares with anna@gmail.com, that is a guest. It has nothing to do with Anna's account.
+- **Codes and links** work like the guest code (`guest-auth.ts`): stored hashed, single use, short-lived, wrong guesses counted.
+- **Rate limits:** a few reset mails per account per hour, and a limit per IP address, like `checkOtpRateLimit`.
+- **Tell the primary address** when a recovery address is added, changed or removed, and when a reset is asked for.
+- **A waiting time:** a new recovery address works only after a day. A thief with an open session cannot add one and use it at once.
+- **2FA stays.** A reset does not switch off 2FA. So a stolen recovery mailbox alone cannot enter an account with 2FA.
+- **If the recovery mailbox is stolen and the account has no 2FA, the thief gets the account.** This is the price of the feature.
+- **Owner and admins:** a recovery address only when 2FA is on. The owner also always has `./eigen reset-password`.
+- **Not for** guests (no password) and SSO-only accounts (the provider resets). A server setting turns it off for everyone.
+
+It would need the owner's yes for: the `user_address` table, and new routes (add, confirm, remove, ask for a reset, do the reset).
+
+## B2. "All open comments assigned to me"
+
+Today there is no such list. The assignee sits inside each document, and only an open document counts its own (`useAssignedCommentCount`).
+
+With ids there is one clear place to put the answer: my own Home.
+
+- A small table in the Home, `assigned_to_me`: `owner`, `item`, `thread`, `open`, `at`, and a snapshot of the document title. (Not named "pointers": `shared.db` once had a table `shared_pointers`.)
+- The truth stays in the document (`comments.assignee`). The server already goes to the assignee's Home to send the notification (`propagateAssignment`). It writes the row in the same step.
+- The list is then one query in my own Home, newest first.
+
+Honest costs:
+
+- The row must also be updated on resolve, reopen, reassign, delete, trash and when my access is taken away. Each is a relay message.
+- The list can show the title and a link without opening the document. To show the comment text it must open it.
+- The table can drift. A copy or a restore of a document does not write rows. A rebuild means a scan of everything I can reach.
+- A guest's rows are gone with the cleaned-up Home.
+
+It would need the owner's yes for: a new schema version of a Home database, and a list route. Mentions ("where was I mentioned") can use the same table later.
+
+## B3. Noted during the rulings
+
+Four things came up while the owner ruled. None is part of 0.5.0.
+
+- **Extra member domains.** The owner adds a domain by hand, such as acme.nl beside acme.com. The rule of [2.4](#24-members-and-guests) stays as it is: the one function then answers yes for that domain too. Mail to such a domain only arrives when the server hosts it.
+- **"This guest is now this member."** A tool for an admin that moves a guest's shares to a member once, by hand, with a person confirming it. It is the same kind of tool as "merge two people".
+- **The names in an exported document.** [PROPOSAL_PORTABLE_DOCUMENTS.md](PROPOSAL_PORTABLE_DOCUMENTS.md) builds an export from its parts and does not copy the bytes on disk. So the export writes one more part, a list of every id the package names with the name and address at that moment, from the user list and the list of former members. On upload the importer reads it. Two things are designed then: an id in an uploaded file proves nothing and gives nobody rights, and the names of people from another server need a place, which is the moment a small list of people inside an imported file earns its place. That proposal still says a container names people by email, and it is updated when the identity change lands.
+- **A board's history inside the document.** A plan to keep "Anna moved card X" and "Bob created column Y" in the document. The actors are references, and their names come from the same lookup as everything else. The column `creator` is kept for this.
+
+## Words explained
+
+- **Person id:** the fixed random code of one member (better-auth's `user.id`). It never changes and is never given to someone else.
+- **Address:** an email address. A property of a person, not the person.
+- **Member:** a person with a password or an SSO login. The address is always on a member domain.
+- **Member domain:** a domain that belongs to this server. In 0.5.0 that is its mail domain. With SSO also the domain of each provider, and any domain a member still has an address on. One function answers it.
+- **Guest:** an outside person who signs in with a code sent by mail, without a password. A guest never becomes a member.
+- **Guest address:** every address that is not on a member domain.
+- **Reference:** the short string that names who is meant: a person id, `team_<id>`, or an email. The only way a person is stored.
+- **Border:** the places where an address comes in from outside and is translated: an address typed by hand in the share dialog, a calendar save from a phone, an incoming calendar reply, mail that gives access.
+- **Home:** one owner's private data folder on the server.
+- **Container:** a file that can travel, with its own small database: a document, a chat.
+- **Former member:** a member whose account was deleted. The server keeps one row with the id, the name and the last address, only to show the name.
+- **Token:** a mention stored in text as `<@id>` instead of a name.
+- **Pill:** how a mention looks in the message box and in a message: the person's name as one unit.
+- **Stamp:** an `X-EIGEN-*` fact in a stored calendar event that only the server can write.
+- **Linked copy:** the copy of an invitation the server writes into an attendee's own Home.
+- **Share registry:** a server-wide list of "this owner shares something with this guest address or team". It fills "Shared with me".
+- **Cleanup:** the job that deletes guests who have not come for a long time.
+- **Managed database:** a SQLite file the server opens through one layer that knows its layout version and runs its migrations.
+- **The update pass:** the step at the first start of 0.5.0, before Eigen serves, that opens every Home once and converts it, with the accounts as they are then. It also deletes every sheet and empties every calendar. It has run when the share registry's database, `eigen.db`, is at version 2.
+- **The eigen.is scripts:** the programs, run by hand once on eigen.is after its update, that convert its chats, comment databases and card creators. They are not part of a release.
+- **SSO / OIDC:** signing in with your company account instead of an Eigen password.
+- **`sub`:** the fixed id the company's login system gives each person.
+- **Link (SSO):** attaching an SSO login to an account that already exists.
+- **2FA:** a second step at sign-in, a code from an app or by mail.
+- **Primary / alias / recovery address** (Part B): the address you sign in with; an extra address that also means you; a private outside address used only to mail a password-reset link.
+- **Fails closed:** when something goes wrong, too few people get in, not too many.
+- **DID / handle:** Bluesky's words for the permanent id and the changeable name.

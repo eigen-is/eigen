@@ -1,14 +1,37 @@
 // A writer always has the Insert and Format menus; the icon row beside them folds from its right end as the window narrows.
 // Tools reaches everyone, viewers included.
 
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { collapseSeparators } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { withBrowserFrames } from '../../fixtures/browser-frames';
 
 const window = installHappyDom();
+
+// A writer signed in, without the session check: with no user, File would hold only the editor's rows.
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+const writer = {
+    id: 'u1',
+    name: 'Ada',
+    email: 'ada@example.com',
+    emailVerified: true,
+    createdAt: new Date('2026-09-20T09:00:00Z'),
+    updatedAt: new Date('2026-09-20T09:00:00Z'),
+};
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({
+        isAuthenticated: true,
+        isLoading: false,
+        user: writer,
+        login: async () => ({ success: true }),
+        logout: async () => {},
+    }),
+}));
+afterAll(() => mock.module('@workspace/lib/auth', () => realAuth));
 
 const { act, createElement } = await import('react');
 const { formatForDisplay, getHotkeyManager } = await import('@tanstack/react-hotkeys');
@@ -53,7 +76,7 @@ const onLink = mock(() => {});
 const onEnterBand = mock((_band: unknown) => {});
 const onPageNumbers = mock((_preset: unknown) => {});
 const onToggleOutline = mock(() => {});
-const closePanels = mock(() => {});
+const closeColumn = mock(() => {});
 const onPageSetupChange = mock((_from: PageSetup, _to: PageSetup) => {});
 
 async function render(
@@ -104,7 +127,7 @@ async function render(
         onTextWidthChange: () => {},
         onUpdateNormalStyle: () => {},
         onAccessDialogOpen: () => {},
-        closePanels,
+        closeColumn,
         onImageUpload: () => {},
         onReplaceImage,
         onLink,
@@ -335,13 +358,8 @@ test("the size box shows the selection's size, and a typed size replaces Small",
     await act(async () => editor.commands.setTextSelection({ from: 1, to: 10 }));
     expect(box()?.value).toBe('');
 
-    await act(async () => {
-        const input = box();
-        if (!input) return;
-        input.focus();
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '14');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await act(async () => box()?.focus());
+    await type('Font size', '14');
     await act(async () => box()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(editor.getJSON().content?.[0]?.content).toEqual([
         {
@@ -1146,7 +1164,7 @@ test('a dialog a menu opens keeps focus', async () => {
 });
 
 // Radix would hand focus back to the Format menu's trigger, which the menu's close left behind.
-test.each(['OK', 'Cancel'])('Page setup closed with %s gives focus back to the editor', async (label) => {
+test.each(['Apply', 'Cancel'])('Page setup closed with %s gives focus back to the editor', async (label) => {
     editor.commands.setContent(ONE_PARAGRAPH);
     editor.commands.setTextSelection(1);
     await render(1920, true);
@@ -1205,7 +1223,7 @@ const openToolbarDialog = {
 };
 
 test.each([
-    ['Restart numbering', 'OK'],
+    ['Restart numbering', 'Apply'],
     ['Restart numbering', 'Cancel'],
     ['Custom spacing', 'Apply'],
     ['Custom spacing', 'Cancel'],
@@ -1317,7 +1335,7 @@ test.each([
     expect(submenuDisabled('List options')).toBe(disabled);
 });
 
-// Opens Restart numbering at the caret, types the number and confirms.
+// Opens Restart numbering at the caret, types the number and applies it.
 async function restartAtCaret(startAt: string) {
     await render(1920, true);
     await openMenu('Format');
@@ -1328,15 +1346,13 @@ async function restartAtCaret(startAt: string) {
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Restart numbering');
 
     const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
-    expect(input?.value).toBe('1');
-    await act(async () => {
-        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set?.call(input, startAt);
-        input?.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const ok = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
-        (button) => button.textContent === 'OK',
+    if (!input) throw new Error('no Start at field');
+    expect(input.value).toBe('1');
+    await type(input, startAt);
+    const apply = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
+        (button) => button.textContent === 'Apply',
     );
-    await act(async () => ok?.click());
+    await act(async () => apply?.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 }
 
@@ -1681,11 +1697,11 @@ test.each([
 ])('at %ipx Insert › Table of contents closes the side panels %i times', async (width, closed) => {
     editor.commands.setContent(ONE_PARAGRAPH);
     editor.commands.setTextSelection(2);
-    closePanels.mockClear();
+    closeColumn.mockClear();
     await render(width, true);
     await openMenu('Insert');
     await clickItem('Table of contents');
-    expect(closePanels).toHaveBeenCalledTimes(closed);
+    expect(closeColumn).toHaveBeenCalledTimes(closed);
 });
 
 // The row names the shortcut the comment mark binds, as Google's Insert › Comment does.

@@ -1,17 +1,19 @@
 // The editable half of the Share dialog: add people or a team, change or remove each one's access, set the link's
-// general access and, for the owner, whether editors may share. It is the dialog's form, and mounts with it, so each
-// opening starts from the item as it is. Save sends only what changed, so a dialog opened a while ago can't undo what
-// another sharer added since.
+// general access and, for the owner, whether editors may share. It mounts with the dialog, so each opening starts from
+// the item as it is. Save first adds a person still typed in the field, then sends only what changed, so an old dialog
+// can't undo what another sharer added since. Anyone with the link is offered where the server takes it, and always on
+// an item that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { useDriveAccess, useIsEffectiveOwner, useUpdateACL } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
+import { usePublicConfig } from '@workspace/lib/public';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
-import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
     DropdownMenu,
@@ -19,7 +21,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { FormDialogForm } from '@workspace/ui/components/form-dialog';
+import { FooterTool, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import {
     Select,
     SelectContent,
@@ -29,18 +31,22 @@ import {
     SelectValue,
 } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
-import { ClipboardCopy, Link, Lock, Mail, Unlock, Users } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ClipboardCopy, Link, Mail, Users } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { GeneralAccess } from './drive-access-list';
+import { GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
+
+const GENERAL_ACCESS_CHOICES: readonly DriveVisibility[] = ['private', 'public-read', 'link'];
+
+const PUBLIC_LINK_NOTE = 'Anyone on the internet with the link can view';
+const PUBLIC_LINKS_OFF_NOTE = 'Public links are turned off on this server, so this link opens nothing.';
 
 export type DriveAccessListEditProps = {
     path: DrivePath;
-    onEmailClick?: () => void;
+    onEmailClick: () => void;
     prefillEmail?: string;
 };
 
@@ -50,8 +56,12 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
 
     const { baseDirectList, directList, inheritedList } = useDriveAccess(path, directListOverride);
 
-    const [visibility, setVisibility] = useState<DriveVisibility>(path.visibility);
-    const [sharingRestricted, setSharingRestricted] = useState(path.sharingRestricted);
+    // Undefined until picked here, so a save that only changes people never sends back a general access or a sharing
+    // rule another sharer has changed since.
+    const [visibilityOverride, setVisibilityOverride] = useState<DriveVisibility | undefined>();
+    const visibility = visibilityOverride ?? path.visibility;
+    const [sharingRestrictedOverride, setSharingRestrictedOverride] = useState<boolean | undefined>();
+    const sharingRestricted = sharingRestrictedOverride ?? path.sharingRestricted;
 
     const { data: myTeams } = useMyTeams();
 
@@ -65,15 +75,32 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
         return emails;
     }, [directList, inheritedList, user?.email]);
 
-    // Rejecting a duplicate returns false so the raw text stays in the field for the user to edit.
-    const contactInput = useContactInput((contact) => {
-        if (directList.some((item) => item.id.toLowerCase() === contact.email)) return false;
-        setDirectListOverride((prevList) => [
-            ...(prevList ?? baseDirectList),
-            { id: contact.email, read: true, write: true, owner: false },
-        ]);
-        setHasChanges(true);
-        return true;
+    const contactFieldId = useId();
+    const generalAccessId = useId();
+
+    const { data: publicConfig } = usePublicConfig();
+    const offersLink = path.visibility === 'link' || (publicConfig?.publicLinks === true && canHaveLink(path.type));
+    const choices = GENERAL_ACCESS_CHOICES.filter((choice) => choice !== 'link' || offersLink);
+    const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
+
+    // A person set to Remove comes back with the access they had, your own entry included.
+    const withPerson = (email: string): DirectAccessItem[] => {
+        const removed = directList.find((item) => item.id.toLowerCase() === email);
+        const restored = baseDirectList.find((item) => item.id === removed?.id && item.read);
+        return removed
+            ? directList.map((item) => (item === removed ? (restored ?? { ...item, read: true, write: true }) : item))
+            : [...directList, { id: email, read: true, write: true, owner: false }];
+    };
+
+    const contactInput = useContactInput({
+        // A person set to Remove may be added again.
+        listed: directList.filter((item) => item.read).map((item) => item.id),
+        onAdd: ({ email }) => {
+            const listed = directList.some((item) => item.id.toLowerCase() === email);
+            if (!listed && email === user?.email?.toLowerCase()) return 'You already have access';
+            setDirectListOverride(withPerson(email));
+            setHasChanges(true);
+        },
     });
 
     useEffect(() => {
@@ -97,21 +124,26 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
     };
 
     const handleVisibilityChange = (newVisibility: DriveVisibility) => {
-        setVisibility(newVisibility);
+        setVisibilityOverride(newVisibility);
         setHasChanges(true);
     };
 
     const handleSharingRestrictedChange = (checked: boolean | 'indeterminate') => {
-        setSharingRestricted(!checked);
+        setSharingRestrictedOverride(!checked);
         setHasChanges(true);
     };
 
     const handleSave = async () => {
+        // A person still typed in the field is saved with the rest, built here since the state update hasn't rendered yet.
+        const typed = contactInput.commitTyped();
+        if ('refused' in typed) return false;
+        if (!hasChanges && !typed.added) return;
+        const list = typed.added ? withPerson(typed.added.email) : directList;
         const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id.toLowerCase(), item]));
         const add: DriveACL[] = [];
         const remove: string[] = [];
 
-        for (const item of directList) {
+        for (const item of list) {
             if (item.owner) continue;
             const prev = base.get(item.id.toLowerCase());
             if (item.read || item.write) {
@@ -128,30 +160,22 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
             path,
             add,
             remove,
-            visibility,
-            sharingRestricted: isEffectiveOwner ? sharingRestricted : undefined,
+            visibility: visibilityOverride,
+            sharingRestricted: sharingRestrictedOverride,
         });
     };
-
-    // The lock's name says what a click does, since Restricted or Unrestricted beside it already says the state.
-    const lockLabel =
-        visibility === 'private' ? 'Let anyone signed in with the link view it' : 'Restrict to people with access';
-    const LockIcon = visibility === 'private' ? Lock : Unlock;
 
     return (
         <FormDialogForm
             submitLabel="Save"
-            canSubmit={hasChanges}
+            changed={hasChanges || contactInput.hasText}
             onSubmit={handleSave}
             footerStart={
                 myTeams &&
                 myTeams.length > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="outline">
-                                <Users />
-                                Share with team
-                            </Button>
+                            <FooterTool icon={Users} label="Share with team" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start">
                             {myTeams.map((team) => (
@@ -169,12 +193,16 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
                 )
             }
         >
+            <label htmlFor={contactFieldId} className="sr-only">
+                Add people
+            </label>
             {/* Enter here adds the person typed, and never submits. */}
             <ContactAddRow
-                id="new-contact"
+                id={contactFieldId}
                 value={contactInput.value}
                 onChange={contactInput.handleChange}
                 onSubmit={contactInput.submit}
+                error={contactInput.error}
                 excludeEmails={excludeEmails}
                 className="mt-2"
             />
@@ -203,16 +231,14 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
                             className="h-7 w-7"
                             onClick={() => copyToClipboard(getDriveShareUrl(path), 'Link copied to clipboard')}
                         />
-                        {onEmailClick && (
-                            <TooltipButton
-                                icon={Mail}
-                                tooltipText={hasChanges ? 'Save changes first' : 'Email collaborators'}
-                                variant="ghost"
-                                className="h-7 w-7"
-                                disabled={hasChanges}
-                                onClick={onEmailClick}
-                            />
-                        )}
+                        <TooltipButton
+                            icon={Mail}
+                            tooltipText={hasChanges ? 'Save changes first' : 'Email collaborators'}
+                            variant="ghost"
+                            className="h-7 w-7"
+                            disabled={hasChanges}
+                            onClick={onEmailClick}
+                        />
                     </div>
                 </div>
 
@@ -223,7 +249,7 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
                             <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
                         ) : (
                             <Select
-                                defaultValue={access.write ? 'editor' : 'viewer'}
+                                value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
                                 onValueChange={(value) => handlePermissionChange(access.id, value)}
                             >
                                 <SelectTrigger className="h-7 w-28">
@@ -259,29 +285,38 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
             <Separator />
 
             <div>
-                <h4 className="text-sm font-medium mb-2">General access</h4>
+                <h4 id={generalAccessId} className="text-sm font-medium mb-2">
+                    General access
+                </h4>
                 <GeneralAccess
                     visibility={visibility}
-                    icon={
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="rounded-full"
-                                    aria-label={lockLabel}
-                                    onClick={() =>
-                                        handleVisibilityChange(visibility === 'private' ? 'public-read' : 'private')
-                                    }
-                                >
-                                    <LockIcon className="size-6" />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{lockLabel}</TooltipContent>
-                        </Tooltip>
+                    choice={
+                        <Select
+                            // A signed-in link that lets people edit is the same choice; the picker on the right says.
+                            value={visibility === 'public-write' ? 'public-read' : visibility}
+                            onValueChange={(value) => {
+                                const choice = choices.find((c) => c === value);
+                                if (choice) handleVisibilityChange(choice);
+                            }}
+                        >
+                            <SelectTrigger
+                                aria-labelledby={generalAccessId}
+                                className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {choices.map((choice) => (
+                                    <SelectItem key={choice} value={choice}>
+                                        {GENERAL_ACCESS[choice].label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     }
+                    description={visibility === 'link' ? linkNote : undefined}
                 >
-                    {visibility !== 'private' && (
+                    {(visibility === 'public-read' || visibility === 'public-write') && (
                         <Select
                             value={visibility === 'public-write' ? 'editor' : 'viewer'}
                             onValueChange={(v) =>

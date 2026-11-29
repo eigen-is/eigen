@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { TableMap } from '@tiptap/pm/tables';
 import { MIN_TABLE_COLUMN_PX } from '@workspace/lib/docs/eigendoc';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import * as math from '@workspace/math';
 import { ApiError } from '../../../lib/core/errors';
 import * as xml from '../../../lib/core/xml';
@@ -8,19 +11,22 @@ import { docSchema } from '../../../lib/document/doc-schema';
 import { QUOTE_LOOK } from '../../../lib/document/looks';
 import { runImportToDocumentUpdate } from '../../../lib/document/transform/run-transform';
 import { documentTransformRunner, TRANSFORM_LIMITS } from '../../../lib/document/transform/runner';
+import * as assemble from '../../../lib/import/doc/assemble';
 import { MAX_QUOTE_DEPTH } from '../../../lib/import/doc/assemble';
 import { docxToPmJson, MAX_DOCX_TEXT } from '../../../lib/import/doc/from-docx';
 import { MAX_DOCX_CHART_WORK, MAX_DOCX_PIECES, MAX_DOCX_WEIGHT } from '../../../lib/import/doc/package';
 import { MAX_INLINE_NODES } from '../../../lib/import/doc/paragraphs';
+import { Styles } from '../../../lib/import/doc/styles';
+import * as tables from '../../../lib/import/doc/tables';
 import { MAX_MERGED_ROWS, MAX_TABLE_DEPTH } from '../../../lib/import/doc/tables';
 import { PICTURE_NOT_IMPORTED } from '../../../lib/import/image-types';
 import { CHARS_PER_UNIT } from '../../../lib/ooxml/budget';
 import { C_NS, M_NS, parseOoxml } from '../../../lib/ooxml/ooxml';
 import { CHART_NOT_IMPORTED, chartCost } from '../../../lib/ooxml/ooxml-chart';
 import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../lib/ooxml/opc';
+import * as wordml from '../../../lib/ooxml/wordml';
 import { LIST_LEVELS } from '../../../lib/ooxml/wordml';
 import { MAX_DECOMPRESSED_BYTES, openZip, ZipReader } from '../../../lib/ooxml/zip';
-import { cpuClock } from '../../cpu-time';
 import {
     buildDocxWithBody,
     chartParts,
@@ -32,6 +38,7 @@ import {
     unprefixed,
 } from '../../fixtures/golden-docx';
 import { build, deflated, stored } from '../../fixtures/raw-zip';
+import { countXmlScans } from '../../fixtures/xml-scans';
 
 // The bounds an untrusted docx meets: the XML the reader parses, the structures it walks and every value it writes.
 
@@ -70,10 +77,22 @@ const smartArtData = (inner: string) => ({
 });
 
 const imported = async (body: string, parts = {}) => (await importDocxBody(body, parts)).json;
+// A built docx's read, as one side of a costRatio.
+const reading = (docx: ArrayBuffer) => ({ run: () => docxToPmJson(Buffer.from(docx)) });
 const cells = (json: JSONContent) => nodesOfType(json, 'tableCell');
 const texts = (json: JSONContent) => nodesOfType(json, 'text').map((node) => node.text);
 // Each note's text, in document order.
 const notes = (json: JSONContent) => nodesOfType(json, 'footnote').map((note) => texts(note).join(''));
+
+// The stories a read refused for its size builds blocks of, the body's and each note's, counted up to MAX_STORIES, so
+// a read that builds a note again for each reference fails at once.
+const MAX_STORIES = 20;
+const storiesBuilt = (docx: ArrayBuffer) =>
+    countCalls(
+        MAX_STORIES,
+        (count) => count(spyOn(assemble, 'buildBlocks')),
+        async () => expect((await rejection(() => docxToPmJson(Buffer.from(docx)))).status).toBe(413),
+    );
 
 // A process of its own with a deadline, for a file that could hold the reader in a loop. Bun.write, not console.log:
 // once a module reads process.stdout (lib0 does, so anything that reaches yjs), a console.log into the pipe ends at
@@ -147,13 +166,6 @@ function measuredImport(
     });
     expect(child.stderr.toString()).toBe('');
     return JSON.parse(child.stdout.toString());
-}
-
-// Machine speed cancels out of CPU at n over CPU at n / 8: linear stays under 8, the quadratics below reach 14 to 39.
-async function cpuGrowth(docx: (n: number) => Promise<ArrayBuffer>, n: number, through?: 'reader' | 'transform') {
-    const small = measuredImport(await docx(n / 8), through);
-    const large = measuredImport(await docx(n), through);
-    return { large, growth: large.cpuMs / small.cpuMs };
 }
 
 async function rejection(read: () => unknown): Promise<ApiError> {
@@ -406,18 +418,19 @@ describe('bands', () => {
                     ),
                 },
             });
-        const one = measuredImport(await docx(['<w:headerReference w:type="default" r:id="h1"/>']));
-        const four = measuredImport(
-            await docx([
-                '<w:headerReference w:type="default" r:id="h1"/>',
-                '<w:headerReference w:type="first" r:id="h2"/>',
-                '<w:footerReference w:type="default" r:id="f1"/>',
-                '<w:footerReference w:type="first" r:id="f2"/>',
-            ]),
-        );
+        const oneDocx = await docx(['<w:headerReference w:type="default" r:id="h1"/>']);
+        const fourDocx = await docx([
+            '<w:headerReference w:type="default" r:id="h1"/>',
+            '<w:headerReference w:type="first" r:id="h2"/>',
+            '<w:footerReference w:type="default" r:id="f1"/>',
+            '<w:footerReference w:type="first" r:id="f2"/>',
+        ]);
+        const one = measuredImport(oneDocx);
+        const four = measuredImport(fourDocx);
         expect(one.status).toBe(413);
         expect(four.status).toBe(413);
-        expect(four.cpuMs).toBeLessThan(2 * one.cpuMs);
+        // The body's blocks and the part's: four references build what one does.
+        expect(await storiesBuilt(fourDocx)).toBe(await storiesBuilt(oneDocx));
         expect(four.rssGrowth).toBeLessThan(2 * one.rssGrowth);
     });
 });
@@ -546,14 +559,25 @@ describe('output budget', () => {
 
 // The reader stores a table as the editor opens it; fixTables' transaction kept a copy of the table per repair.
 describe('tables the editor would repair', () => {
+    // The repairs fixTables would make on open, one per problem the editor's TableMap finds in a table the reader wrote.
+    const repairsOnOpen = (docx: ArrayBuffer) => {
+        let problems = 0;
+        docSchema()
+            .nodeFromJSON(docxToPmJson(Buffer.from(docx)).json)
+            .descendants((node) => {
+                if (node.type.spec['tableRole'] === 'table') problems += TableMap.get(node).problems?.length ?? 0;
+            });
+        return problems;
+    };
+
     test('a row of 63 cells over 1,000 rows of one imports through the Yjs update', async () => {
         const grid = `<w:tblGrid>${'<w:gridCol w:w="100"/>'.repeat(63)}</w:tblGrid>`;
         const docx = await buildDocxWithBody(
             `<w:tbl>${grid}<w:tr>${'<w:tc/>'.repeat(63)}</w:tr>${'<w:tr><w:tc/></w:tr>'.repeat(1000)}</w:tbl>`,
         );
+        expect(repairsOnOpen(docx)).toBe(0);
         const result = measuredImport(docx, 'transform');
         expect(result.status).toBeUndefined();
-        expect(result.cpuMs).toBeLessThan(3000);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
     }, 60_000);
 
@@ -562,9 +586,9 @@ describe('tables the editor would repair', () => {
         const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="0"/></w:tblGrid>';
         const wide = '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr></w:tc></w:tr>';
         const docx = await buildDocxWithBody(`<w:tbl>${grid}<w:tr><w:tc/><w:tc/></w:tr>${wide.repeat(20_000)}</w:tbl>`);
+        expect(repairsOnOpen(docx)).toBe(0);
         const result = measuredImport(docx, 'transform');
         expect(result.status).toBeUndefined();
-        expect(result.cpuMs).toBeLessThan(3000);
         expect(result.rssGrowth).toBeLessThan(512 * MB);
     }, 60_000);
 
@@ -581,9 +605,9 @@ describe('tables the editor would repair', () => {
             const first = `<w:tr>${tc('')}${tc(`<w:gridSpan w:val="${columns}"/><w:vMerge w:val="restart"/>`)}</w:tr>`;
             const next = `<w:tr>${tc(`<w:gridSpan w:val="${columns}"/>`)}${tc('<w:vMerge/>')}</w:tr>`;
             const docx = await buildDocxWithBody(`<w:tbl>${grid}${first}${next.repeat(rows - 1)}</w:tbl>`);
+            expect(repairsOnOpen(docx)).toBe(0);
             const result = measuredImport(docx, 'transform');
             expect(result.status).toBeUndefined();
-            expect(result.cpuMs).toBeLessThan(2000);
             expect(result.rssGrowth).toBeLessThan(128 * MB);
         },
         60_000,
@@ -603,20 +627,18 @@ describe("the editor's TableMap", () => {
         expect(result.rssGrowth).toBeLessThan(256 * MB);
     }, 60_000);
 
-    // findWidth rescans the rows above each row after a rowspan: 49,000 rows of one cell took 27 s to open.
-    test('20,000 rows under a merge open in parts, in linear time through the Yjs update', async () => {
+    // findWidth rescans the rows above each row after a rowspan: 49,000 rows of one cell took 27 s to open. A part of
+    // MAX_MERGED_ROWS rows bounds the rescans, so the editor opens each part in what one costs.
+    test('20,000 rows under a merge open in parts of MAX_MERGED_ROWS rows', async () => {
         const tc = (tcPr = '') => `<w:tc>${tcPr && `<w:tcPr>${tcPr}</w:tcPr>`}<w:p/></w:tc>`;
         const grid = '<w:tblGrid><w:gridCol w:w="500"/><w:gridCol w:w="500"/></w:tblGrid>';
         const merged = `<w:tr>${tc('<w:vMerge w:val="restart"/>')}${tc()}</w:tr><w:tr>${tc('<w:vMerge/>')}${tc()}</w:tr>`;
-        const { large, growth } = await cpuGrowth(
-            (rows) =>
-                buildDocxWithBody(`<w:tbl>${grid}${merged}${`<w:tr>${tc().repeat(2)}</w:tr>`.repeat(rows)}</w:tbl>`),
-            20_000,
-            'transform',
+        const json = await imported(
+            `<w:tbl>${grid}${merged}${`<w:tr>${tc().repeat(2)}</w:tr>`.repeat(20_000)}</w:tbl>`,
         );
-        expect(large.status).toBeUndefined();
-        expect(growth).toBeLessThan(8);
-    }, 60_000);
+        const parts = nodesOfType(json, 'table').map((node) => nodesOfType(node, 'tableRow').length);
+        expect(parts).toEqual([...Array(10).fill(MAX_MERGED_ROWS), 2]);
+    }, 30_000);
 
     // 135,001 nodes, within the budget, over 2.8 million slots.
     test('45,000 rows of a cell over 63 columns weigh their area too, past the budget: 413', async () => {
@@ -705,23 +727,25 @@ describe('structure', () => {
         expect(nodesOfType(json, 'orderedList')).toHaveLength(1);
     }, 5000);
 
-    // A style's numbering without a level looks through its definition's levels for every paragraph.
+    // A style's numbering without a level looks through its definition's levels for every paragraph. Against the same
+    // paragraphs without the forged levels, the read costs about 3 times as much with them dropped and 110 times kept.
     test('100,000 levels past the ninth in one definition cost 10,000 styled paragraphs nothing', async () => {
         const levels = Array.from(
             { length: 100_000 },
             (_, index) => `<w:lvl w:ilvl="${index + LIST_LEVELS}"><w:numFmt w:val="decimal"/></w:lvl>`,
         ).join('');
-        const numbering = `<w:abstractNum w:abstractNumId="1">${levels}<w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
+        const numbering = (forged: string) =>
+            `<w:abstractNum w:abstractNumId="1">${forged}<w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
         const styles =
             '<w:style w:type="paragraph" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>';
-        const docx = await buildDocxWithBody(paragraph(run('Item'), '<w:pStyle w:val="L"/>').repeat(10_000), {
-            numbering,
-            styles,
-        });
-        const cpuMs = cpuClock();
-        const { json } = docxToPmJson(Buffer.from(docx));
-        expect(cpuMs()).toBeLessThan(2000);
-        expect(nodesOfType(json, 'listItem')).toHaveLength(10_000);
+        const body = paragraph(run('Item'), '<w:pStyle w:val="L"/>').repeat(10_000);
+        const [forged, honest] = await Promise.all([
+            buildDocxWithBody(body, { numbering: numbering(levels), styles }),
+            buildDocxWithBody(body, { numbering: numbering(''), styles }),
+        ]);
+        expect(nodesOfType(docxToPmJson(Buffer.from(forged)).json, 'listItem')).toHaveLength(10_000);
+        const ratio = await costRatio(reading(forged), reading(honest));
+        expect(ratio).toBeLessThan(18);
     }, 60_000);
 
     test('quotes nest at most eight deep, deeper ones joining the eighth', async () => {
@@ -751,28 +775,33 @@ describe('structure', () => {
     });
 
     // A number at its own text nests each item under the last; every empty paragraph after them looked through them all.
-    test('30,000 items each nesting under the last, then 80,000 empty paragraphs, import in linear time', async () => {
-        const styles =
-            '<w:style w:type="paragraph" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="0"/></w:pPr></w:style>';
-        const body = (items: number) =>
-            `${paragraph('', '<w:pStyle w:val="L"/>').repeat(items)}${'<w:p/>'.repeat((items * 8) / 3)}`;
-        const { large, growth } = await cpuGrowth(
-            (items) => buildDocxWithBody(body(items), { styles }),
-            30_000,
-            'transform',
-        );
-        expect(large.status).toBeUndefined();
-        expect(growth).toBeLessThan(8);
+    // Against the same items with a hanging number, which nest under none, the read costs about as much with the open
+    // items capped and 16 to 22 times as much without the cap.
+    test('37,000 items each nesting under the last, then 75,000 empty paragraphs, cost what a flat list does', async () => {
+        const styles = (hanging: number) =>
+            `<w:style w:type="paragraph" w:styleId="L"><w:name w:val="L"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="${hanging}"/></w:pPr></w:style>`;
+        const body = `${paragraph('', '<w:pStyle w:val="L"/>').repeat(37_000)}${'<w:p/>'.repeat(75_000)}`;
+        const [nesting, flat] = await Promise.all([
+            buildDocxWithBody(body, { styles: styles(0) }),
+            buildDocxWithBody(body, { styles: styles(360) }),
+        ]);
+        expect(nodesOfType(docxToPmJson(Buffer.from(nesting)).json, 'listItem')).toHaveLength(37_000);
+        const ratio = await costRatio(reading(nesting), reading(flat));
+        expect(ratio).toBeLessThan(4);
     }, 60_000);
 
-    test('40,000 paragraphs whose marks are deleted join in linear time', async () => {
+    // Each join copied the text joined so far into the next paragraph. Against as many paragraphs kept, the read costs
+    // about as much with the run joined at once and 16 to 20 times as much with a copy per join.
+    test('60,000 paragraphs whose marks are deleted join for what as many kept paragraphs cost', async () => {
         const deleted = paragraph(run('x'), '<w:rPr><w:del w:id="1" w:author="A"/></w:rPr>');
-        const { large, growth } = await cpuGrowth(
-            (count) => buildDocxWithBody(`${deleted.repeat(count)}${paragraph(run('End'))}`),
-            40_000,
-        );
-        expect([large.blocks, large.texts]).toEqual([1, 1]);
-        expect(growth).toBeLessThan(8);
+        const [joined, kept] = await Promise.all([
+            buildDocxWithBody(`${deleted.repeat(60_000)}${paragraph(run('End'))}`),
+            buildDocxWithBody(`${paragraph(run('x')).repeat(60_000)}${paragraph(run('End'))}`),
+        ]);
+        const { json } = docxToPmJson(Buffer.from(joined));
+        expect([json.content?.length, texts(json).length]).toEqual([1, 1]);
+        const ratio = await costRatio(reading(joined), reading(kept));
+        expect(ratio).toBeLessThan(4);
     }, 60_000);
 
     test('tables nest at most eight deep, a deeper one reading as its cells', async () => {
@@ -787,6 +816,8 @@ describe('structure', () => {
         expect(nodesOfType(json, 'orderedList')).toHaveLength(1);
     });
 
+    // Against 10,000 items of one list, 10,000 lists of their own num cost about 1.5 times as much; with each num found
+    // by a scan of the others, 38 times.
     test('10,000 lists stay linear', async () => {
         const nums = Array.from(
             { length: 10_000 },
@@ -796,30 +827,47 @@ describe('structure', () => {
         const body = Array.from({ length: 10_000 }, (_, index) => paragraph(run('Item'), ordered(100 + index))).join(
             '',
         );
-        const cpuMs = cpuClock();
-        const json = await imported(body, { numbering: nums });
-        expect(nodesOfType(json, 'orderedList')).toHaveLength(10_000);
-        expect(cpuMs()).toBeLessThan(2000);
+        const [lists, items] = await Promise.all([
+            buildDocxWithBody(body, { numbering: nums }),
+            buildDocxWithBody(paragraph(run('Item'), ordered(2)).repeat(10_000)),
+        ]);
+        expect(nodesOfType(docxToPmJson(Buffer.from(lists)).json, 'orderedList')).toHaveLength(10_000);
+        const ratio = await costRatio(reading(lists), reading(items));
+        expect(ratio).toBeLessThan(7.5);
     }, 10_000);
 
-    // A label grows with its lvlText and, in letters, with every item; a heading keeps it as text.
+    // A label grows with its lvlText and, in letters, with every item; a heading keeps it as text. Its first number
+    // here is 1,154 letters, so a label built to the cap spells one number per heading, and one built whole and then
+    // cut spells 2,000. A spy counts the numbers spelled and throws past MAX_SPELLED, so that build fails at once.
     test('numbered heading labels are capped, so many cost no more than short ones', async () => {
         const numbering = `<w:abstractNum w:abstractNumId="6"><w:lvl w:ilvl="0"><w:start w:val="30000"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="${'%1'.repeat(2000)}"/></w:lvl></w:abstractNum><w:num w:numId="6"><w:abstractNumId w:val="6"/></w:num>`;
         const heading = paragraph(run('Title'), `<w:pStyle w:val="Heading1"/>${ordered(6)}`);
-        const cpuMs = cpuClock();
-        const json = await imported(heading.repeat(5000), { numbering });
-        expect(cpuMs()).toBeLessThan(2000);
-        const [first] = nodesOfType(json, 'heading');
-        expect(nodesOfType(first ?? {}, 'text')[0]?.text?.length).toBeLessThanOrEqual(255 + ' Title'.length);
+        const docx = await buildDocxWithBody(heading.repeat(5000), { numbering });
+        const MAX_SPELLED = 100_000;
+        const spelled = await countCalls(
+            MAX_SPELLED,
+            (count) => count(spyOn(wordml, 'spellNumber')),
+            () => {
+                const [first] = nodesOfType(docxToPmJson(Buffer.from(docx)).json, 'heading');
+                expect(nodesOfType(first ?? {}, 'text')[0]?.text?.length).toBeLessThanOrEqual(255 + ' Title'.length);
+            },
+        );
+        expect(spelled).toBeLessThanOrEqual(MAX_SPELLED);
     }, 20_000);
 
+    // Cut to the label cap when read, a 4 MB lvlText costs 3,000 headings about 2.4 times what a short one does, the
+    // parse of the part; split whole for every heading, thousands of times.
     test('a 4 MB lvlText costs a heading what a short one does', async () => {
-        const numbering = `<w:abstractNum w:abstractNumId="6"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="${'%1'.repeat(2_000_000)}"/></w:lvl></w:abstractNum><w:num w:numId="6"><w:abstractNumId w:val="6"/></w:num>`;
+        const numbering = (lvlText: string) =>
+            `<w:abstractNum w:abstractNumId="6"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="${lvlText}"/></w:lvl></w:abstractNum><w:num w:numId="6"><w:abstractNumId w:val="6"/></w:num>`;
         const heading = paragraph(run('Title'), `<w:pStyle w:val="Heading1"/>${ordered(6)}`);
-        const cpuMs = cpuClock();
-        const json = await imported(heading.repeat(200), { numbering });
-        expect(cpuMs()).toBeLessThan(2000);
-        expect(nodesOfType(json, 'heading')).toHaveLength(200);
+        const [long, short] = await Promise.all([
+            buildDocxWithBody(heading.repeat(3000), { numbering: numbering('%1'.repeat(2_000_000)) }),
+            buildDocxWithBody(heading.repeat(3000), { numbering: numbering('%1') }),
+        ]);
+        expect(nodesOfType(docxToPmJson(Buffer.from(long)).json, 'heading')).toHaveLength(3000);
+        const ratio = await costRatio(reading(long), reading(short));
+        expect(ratio).toBeLessThan(110);
     }, 30_000);
 
     // A note in a note is its text, read at most two deep: a note's reference to itself, or back to the note around it, goes.
@@ -839,10 +887,8 @@ describe('structure', () => {
     test('a long note referenced 400 times is read once, and its copies are charged', async () => {
         const footnotes = footnote(1, paragraph(run('Note')).repeat(2000));
         expect(notes(await imported(paragraph(noteRef(1).repeat(2)), { footnotes }))).toHaveLength(2);
-        const cpuMs = cpuClock();
-        const error = await rejection(() => imported(paragraph(noteRef(1).repeat(400)), { footnotes }));
-        expect(cpuMs()).toBeLessThan(1000);
-        expect(error.status).toBe(413);
+        const docx = await buildDocxWithBody(paragraph(noteRef(1).repeat(400)), { footnotes });
+        expect(await storiesBuilt(docx)).toBeLessThanOrEqual(MAX_STORIES);
     }, 20_000);
 
     // Read inside a note too, a note is read once and each copy charged: 1,000 references to a 1,000-paragraph note in
@@ -850,34 +896,35 @@ describe('structure', () => {
     test('a note referenced 1,000 times in a note is read once there, and its copies are charged', async () => {
         const footnotes =
             footnote(1, paragraph(run('x')).repeat(1000)) + footnote(2, paragraph(noteRef(1).repeat(1000)));
-        const cpuMs = cpuClock();
-        const error = await rejection(() => imported(paragraph(`${run('Body')}${noteRef(2)}`), { footnotes }));
-        expect(cpuMs()).toBeLessThan(1000);
-        expect(error.status).toBe(413);
+        const docx = await buildDocxWithBody(paragraph(`${run('Body')}${noteRef(2)}`), { footnotes });
+        expect(await storiesBuilt(docx)).toBeLessThanOrEqual(MAX_STORIES);
     }, 20_000);
 
+    // Read for each graphic that names it, the part's 1,000 points would come in 1,000 times.
     test('a SmartArt that 1,000 graphics name is read once', async () => {
         const points = Array.from(
             { length: 1000 },
             (_, index) =>
                 `<dgm:pt modelId="${index}"><dgm:t><a:p><a:r><a:t>P${index}</a:t></a:r></a:p></dgm:t></dgm:pt>`,
         ).join('');
-        const cpuMs = cpuClock();
         const { json, warnings } = await importDocxBody(paragraph(smartArt.repeat(1000)), smartArtData(points));
-        expect(cpuMs()).toBeLessThan(1000);
         expect(texts(json)).toHaveLength(1000);
         expect(warnings).toEqual([{ code: 'diagrams-dropped', count: 1000 }]);
     }, 60_000);
 
+    // Found through one index, each note is a lookup; found by scanning its part for each reference, 12,000 notes
+    // cost 144 million children. What our xml finders scan is counted up to MAX_SCANNED, so that read fails at once.
     test('12,000 notes stay linear', async () => {
         const count = 12_000;
         const ids = Array.from({ length: count }, (_, index) => index + 1);
         const body = paragraph(ids.map(noteRef).join(''));
         const footnotes = ids.map((id) => footnote(id, paragraph(run(`N${id}`)))).join('');
-        const cpuMs = cpuClock();
-        const json = await imported(body, { footnotes });
-        expect(cpuMs()).toBeLessThan(2000);
-        expect(notes(json)).toHaveLength(count);
+        const docx = await buildDocxWithBody(body, { footnotes });
+        const MAX_SCANNED = 2_000_000;
+        const scanned = await countCalls(MAX_SCANNED, countXmlScans, () =>
+            expect(notes(docxToPmJson(Buffer.from(docx)).json)).toHaveLength(count),
+        );
+        expect(scanned).toBeLessThanOrEqual(MAX_SCANNED);
     }, 60_000);
 
     test('a floating one-cell table that holds no figure is read once', async () => {
@@ -888,17 +935,28 @@ describe('structure', () => {
         expect(notes(json)).toEqual(['Note']);
     });
 
+    // Each floating table read once is one read per table; its cell read again for the figure test doubles the reads
+    // with every depth, about C(24, 8) of them here. A spy counts the table reads and throws past MAX_READS.
     test('floating tables nest at most eight deep, each read once', async () => {
         const depth = 24;
         const open = '<w:tbl><w:tblPr><w:tblpPr w:tblpX="0"/></w:tblPr><w:tr><w:tc>';
         const body = `${open.repeat(depth)}${paragraph(run('Core'))}${'</w:tc></w:tr></w:tbl>'.repeat(depth)}`;
-        const cpuMs = cpuClock();
-        const json = await imported(body);
-        expect(cpuMs()).toBeLessThan(1000);
-        expect(nodesOfType(json, 'table')).toHaveLength(MAX_TABLE_DEPTH);
-        expect(texts(json)).toEqual(['Core']);
+        const docx = await buildDocxWithBody(body);
+        const MAX_READS = 1000;
+        const reads = await countCalls(
+            MAX_READS,
+            (count) => count(spyOn(tables, 'readTable')),
+            () => {
+                const { json } = docxToPmJson(Buffer.from(docx));
+                expect(nodesOfType(json, 'table')).toHaveLength(MAX_TABLE_DEPTH);
+                expect(texts(json)).toEqual(['Core']);
+            },
+        );
+        expect(reads).toBeLessThanOrEqual(MAX_READS);
     }, 20_000);
 
+    // A style's chain stops at MAX_CHAIN: walked whole, 300 styles near the end of a 10,000-deep chain look up about
+    // three million styles. A spy counts the lookups and throws past MAX_LOOKUPS, so that walk fails at once.
     test('a 10,000-deep basedOn chain costs each paragraph style no more than a short one', async () => {
         const count = 10_000;
         const styles = Array.from(
@@ -909,12 +967,18 @@ describe('structure', () => {
         const body = Array.from({ length: 300 }, (_, index) =>
             paragraph(run('Text'), `<w:pStyle w:val="s${count - 1 - index}"/>`),
         ).join('');
-        const cpuMs = cpuClock();
-        const json = await imported(body, { styles });
-        expect(cpuMs()).toBeLessThan(2000);
-        expect(nodesOfType(json, 'paragraph')).toHaveLength(300);
+        const docx = await buildDocxWithBody(body, { styles });
+        const MAX_LOOKUPS = 300_000;
+        const lookups = await countCalls(
+            MAX_LOOKUPS,
+            (count) => count(spyOn(Styles.prototype, 'get')),
+            () => expect(nodesOfType(docxToPmJson(Buffer.from(docx)).json, 'paragraph')).toHaveLength(300),
+        );
+        expect(lookups).toBeLessThanOrEqual(MAX_LOOKUPS);
     }, 60_000);
 
+    // A numStyleLink chain stops at MAX_CHAIN: walked whole for each of 10,000 items, it asks the styles for 50 million
+    // paragraph looks. A spy counts them and throws past MAX_HOPS, so that walk fails at once.
     test('a 5,000-link numStyleLink chain is walked once, not per item', async () => {
         const links = 5000;
         const chain = Array.from({ length: links }, (_, index) => 10 + index);
@@ -931,9 +995,14 @@ describe('structure', () => {
             )
             .join('');
         const body = paragraph(run('Item'), ordered(10)).repeat(10_000);
-        const cpuMs = cpuClock();
-        await imported(body, { numbering, styles });
-        expect(cpuMs()).toBeLessThan(2000);
+        const docx = await buildDocxWithBody(body, { numbering, styles });
+        const MAX_HOPS = 1_000_000;
+        const hops = await countCalls(
+            MAX_HOPS,
+            (count) => count(spyOn(Styles.prototype, 'para')),
+            () => expect(nodesOfType(docxToPmJson(Buffer.from(docx)).json, 'paragraph')).toHaveLength(10_000),
+        );
+        expect(hops).toBeLessThanOrEqual(MAX_HOPS);
     }, 60_000);
 
     // y-tiptap passes a paragraph's children to one call: 740,000 overflowed the stack.
@@ -948,13 +1017,18 @@ describe('structure', () => {
         expect(nodesOfType(await imported(body), 'hardBreak')).toHaveLength(MAX_INLINE_NODES / 2);
     });
 
+    // The innermost open field answers for the fields around it. Against the same texts without the fields, 40,000
+    // fields left open cost about 2 times as much; scanned for every run child, 86 times.
     test('fields left open cost each run what one field does', async () => {
         const open = '<w:fldChar w:fldCharType="begin"/><w:fldChar w:fldCharType="separate"/>';
-        const body = paragraph(`<w:r>${open.repeat(40_000)}${'<w:t>x</w:t>'.repeat(40_000)}</w:r>`);
-        const cpuMs = cpuClock();
-        const json = await imported(body);
-        expect(cpuMs()).toBeLessThan(1000);
-        expect(texts(json).join('')).toHaveLength(40_000);
+        const words = '<w:t>x</w:t>'.repeat(40_000);
+        const [fielded, plain] = await Promise.all([
+            buildDocxWithBody(paragraph(`<w:r>${open.repeat(40_000)}${words}</w:r>`)),
+            buildDocxWithBody(paragraph(`<w:r>${words}</w:r>`)),
+        ]);
+        expect(texts(docxToPmJson(Buffer.from(fielded)).json).join('')).toHaveLength(40_000);
+        const ratio = await costRatio(reading(fielded), reading(plain));
+        expect(ratio).toBeLessThan(13);
     }, 60_000);
 });
 

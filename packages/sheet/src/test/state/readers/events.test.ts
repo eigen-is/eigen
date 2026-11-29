@@ -57,7 +57,7 @@ describe('the handlers read the book', () => {
 
     test("the comment under the pointer is the book's, on a merge's first cell anywhere in the merge", () => {
         const ctx = bookContext(workbookOf({ merges: ['B2:C3'], records: { comment: { c1: { row: 1, column: 1 } } } }));
-        ctx.commentCards = { c1: { id: 'c1', title: 'One', description: '' } };
+        ctx.commentCards = { c1: { id: 'c1', title: 'One', description: '', chatName: 'c1.eigenchat' } };
         const area = document.createElement('div');
         area.getBoundingClientRect = () => new DOMRect(0, 0, 700, 500);
         const table = document.createElement('div');
