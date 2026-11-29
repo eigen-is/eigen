@@ -40,7 +40,7 @@ A document container has a `chat/` folder, and every `.eigenchat` in it is the t
 
 Commands the server stores as messages are the built-in emotes, `/me` and `/whisper` (alias `/tell`). `parseCommand` (`packages/lib/src/core/chat/commands.ts`) turns them into an `emote` or `whisper` row. `/help`, `/inspect` (`/look`, `/finger`), `/whoami`, `/invite` and `/reply` run in the browser (`getLocalCommand`, `packages/lib/src/core/chat/commands.ts`) and never reach the server; `/invite` calls the invite route. Anything else starting with `/` shows a local error.
 
-Both sides validate with the same `validateCommand` (`packages/lib/src/validation/command.ts`) and parse with the same `parseCommand`, and the emote list `EMOTE_COMMANDS` (`packages/lib/src/core/chat/emotes.ts`) feeds both the parser and the autocomplete. An emote's `canTarget` and `requiresTarget` flags decide whether it takes a target.
+Both sides read a command with the same `validateCommand` (`packages/lib/src/validation/command.ts`), the one reader of the grammar, which returns the command with its person or text or an error; `parseCommand` and `getLocalCommand` only pick the kinds their side runs. The emote list `EMOTE_COMMANDS` (`packages/lib/src/core/chat/emotes.ts`) feeds both the parser and the autocomplete. An emote's `canTarget` and `requiresTarget` flags decide whether it takes a target.
 
 ## A mention is a token the server checks
 
@@ -54,7 +54,7 @@ An address typed in a message is plain text where it is shown and when it is ope
 
 ## A whisper or an emote names someone in the room
 
-The person a whisper or a built-in emote names is a token in the typed command, `/whisper <@ref> text` or `/wave <@ref>`, and nothing else. `validateCommand` and `parseCommand` take exactly one token there, and `parseCommand` gives its reference. The server never looks up a typed address for a target, so a member's address names nobody there. The browser sends the command as the box wrote it and the server parses it; `/reply` sends `whisperTo` from the last whisper. The target must be in the room, as a token must ([§ A mention is a token](#a-mention-is-a-token-the-server-checks)), and an emote is stored as `$key:<reference>`. An emote with text after its person, such as `/wave <@ref> everyone`, is refused.
+The person a whisper or a built-in emote names is a token in the typed command, `/whisper <@ref> text` or `/wave <@ref>`, and nothing else. `validateCommand` takes exactly one token there and gives its reference. The server never looks up a typed address for a target, so a member's address names nobody there. The browser sends the command as the box wrote it and the server parses it; `/reply` sends `whisperTo` from the last whisper. The target must be in the room, as a token must ([§ A mention is a token](#a-mention-is-a-token-the-server-checks)), and an emote is stored as `$key:<reference>`. An emote with text after its person, such as `/wave <@ref> everyone`, is refused.
 
 ## Emotes are stored as keys and phrased per viewer
 

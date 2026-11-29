@@ -19,101 +19,112 @@ const jan = formatMention(JAN);
 describe('Command Validation', () => {
     describe('Valid Commands', () => {
         test('accepts built-in emotes', () => {
-            expect(validateCommand('/dance')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('/shrug')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('/flip')).toEqual({ valid: true, kind: 'builtin-emote' });
+            expect(validateCommand('/dance')).toEqual({ kind: 'builtin-emote', emoteKey: 'dance' });
+            expect(validateCommand('/shrug')).toEqual({ kind: 'builtin-emote', emoteKey: 'shrug' });
+            expect(validateCommand('/flip')).toEqual({ kind: 'builtin-emote', emoteKey: 'flip' });
         });
 
         test('accepts emote aliases', () => {
-            expect(validateCommand('/lol')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('/hi')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('/sorry')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('/doom')).toEqual({ valid: true, kind: 'builtin-emote' });
+            expect(validateCommand('/lol')).toEqual({ kind: 'builtin-emote', emoteKey: 'laugh' });
+            expect(validateCommand('/hi')).toEqual({ kind: 'builtin-emote', emoteKey: 'hello' });
+            expect(validateCommand('/sorry')).toEqual({ kind: 'builtin-emote', emoteKey: 'apologize' });
+            expect(validateCommand('/doom')).toEqual({ kind: 'builtin-emote', emoteKey: 'threaten' });
         });
 
         test('accepts targeted emotes at a token', () => {
-            expect(validateCommand(`/bow ${anna}`)).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand(`/laugh ${jan}`)).toEqual({ valid: true, kind: 'builtin-emote' });
+            expect(validateCommand(`/bow ${anna}`)).toEqual({ kind: 'builtin-emote', emoteKey: 'bow', target: ANNA });
+            expect(validateCommand(`/laugh ${jan}`)).toEqual({ kind: 'builtin-emote', emoteKey: 'laugh', target: JAN });
         });
 
         test('accepts trout at a token', () => {
-            expect(validateCommand(`/trout ${anna}`)).toEqual({ valid: true, kind: 'builtin-emote' });
+            expect(validateCommand(`/trout ${anna}`)).toEqual({
+                kind: 'builtin-emote',
+                emoteKey: 'trout',
+                target: ANNA,
+            });
         });
 
         test('accepts help command', () => {
-            expect(validateCommand('/help')).toEqual({ valid: true, kind: 'help' });
+            expect(validateCommand('/help')).toEqual({ kind: 'help' });
         });
 
         test('accepts custom emote with action', () => {
-            expect(validateCommand('/me dances')).toEqual({ valid: true, kind: 'emote' });
-            expect(validateCommand('/me waves hello')).toEqual({ valid: true, kind: 'emote' });
+            expect(validateCommand('/me dances')).toEqual({ kind: 'emote', content: 'dances' });
+            expect(validateCommand('/me waves hello')).toEqual({ kind: 'emote', content: 'waves hello' });
         });
 
         test('accepts whisper to a token with a message', () => {
-            expect(validateCommand(`/whisper ${anna} hello there`)).toEqual({ valid: true, kind: 'whisper' });
-            expect(validateCommand(`/tell ${jan} hi`)).toEqual({ valid: true, kind: 'whisper' });
+            expect(validateCommand(`/whisper ${anna} hello there`)).toEqual({
+                kind: 'whisper',
+                target: ANNA,
+                content: 'hello there',
+            });
+            expect(validateCommand(`/tell ${jan} hi`)).toEqual({ kind: 'whisper', target: JAN, content: 'hi' });
         });
 
         test('accepts reply with message', () => {
-            expect(validateCommand('/reply hello back')).toEqual({ valid: true, kind: 'reply' });
+            expect(validateCommand('/reply hello back')).toEqual({ kind: 'reply', content: 'hello back' });
         });
 
         test('accepts invite with valid email', () => {
-            expect(validateCommand('/invite test@example.com')).toEqual({ valid: true, kind: 'invite' });
+            expect(validateCommand('/invite test@example.com')).toEqual({ kind: 'invite', target: 'test@example.com' });
         });
 
         test('accepts inspect with valid email', () => {
-            expect(validateCommand('/inspect test@example.com')).toEqual({ valid: true, kind: 'inspect' });
-            expect(validateCommand('/look user@domain.com')).toEqual({ valid: true, kind: 'inspect' });
+            expect(validateCommand('/inspect test@example.com')).toEqual({
+                kind: 'inspect',
+                target: 'test@example.com',
+            });
+            expect(validateCommand('/look user@domain.com')).toEqual({ kind: 'inspect', target: 'user@domain.com' });
         });
 
         test('accepts whoami', () => {
-            expect(validateCommand('/whoami')).toEqual({ valid: true, kind: 'whoami' });
+            expect(validateCommand('/whoami')).toEqual({ kind: 'whoami' });
         });
 
         test('accepts hide emote', () => {
-            expect(validateCommand('/hide')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand(`/hide ${jan}`)).toEqual({ valid: true, kind: 'builtin-emote' });
+            expect(validateCommand('/hide')).toEqual({ kind: 'builtin-emote', emoteKey: 'hide' });
+            expect(validateCommand(`/hide ${jan}`)).toEqual({ kind: 'builtin-emote', emoteKey: 'hide', target: JAN });
         });
     });
 
     describe('Invalid Commands', () => {
         test('rejects non-slash commands', () => {
             expect(validateCommand('hello')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: 'Command must start with /',
             });
         });
 
         test('rejects unknown commands', () => {
             expect(validateCommand('/unknown')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: 'Unknown command: /unknown',
             });
             expect(validateCommand('/invalidcmd')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: 'Unknown command: /invalidcmd',
             });
         });
 
         test('rejects custom emote without action', () => {
             expect(validateCommand('/me')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/me requires an action description',
             });
             expect(validateCommand('/me   ')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/me requires an action description',
             });
         });
 
         test('rejects whisper without a person and a message', () => {
             expect(validateCommand('/whisper')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/whisper requires a person and a message',
             });
             expect(validateCommand(`/tell ${anna}`)).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/tell requires a person and a message',
             });
         });
@@ -127,78 +138,78 @@ describe('Command Validation', () => {
                 `/wave ${anna}${jan}`,
             ]) {
                 const result = validateCommand(command);
-                expect({ command, valid: result.valid }).toEqual({ command, valid: false });
+                expect({ command, kind: result.kind }).toEqual({ command, kind: 'error' });
             }
             expect(validateCommand('/whisper anna@acme.com hello')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: 'A whisper names a person picked from the list',
             });
             expect(validateCommand('/bow not-an-email')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: 'An emote names a person picked from the list',
             });
         });
 
         test('an emote with text after its person stays refused', () => {
-            expect(validateCommand(`/wave ${anna} everyone`).valid).toBe(false);
+            expect(validateCommand(`/wave ${anna} everyone`).kind).toBe('error');
         });
 
         test('rejects reply without message', () => {
             expect(validateCommand('/reply')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/reply requires a message',
             });
         });
 
         test('rejects invite without email', () => {
             expect(validateCommand('/invite')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: 'invite target cannot be empty',
             });
         });
 
         test('rejects invite with invalid email', () => {
             expect(validateCommand('/invite invalid-email')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: "'invalid-email' is not a valid email address",
             });
         });
 
         test('rejects inspect without email', () => {
             expect(validateCommand('/inspect')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: 'inspect target cannot be empty',
             });
         });
 
         test('rejects inspect with invalid email', () => {
             expect(validateCommand('/look invalid-email')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: "'invalid-email' is not a valid email address",
             });
         });
 
         test('rejects trout without target', () => {
             expect(validateCommand('/trout')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/trout requires a target',
             });
         });
 
         test('rejects whoami with a target', () => {
             expect(validateCommand('/whoami test@example.com')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/whoami does not accept a target',
             });
         });
 
         test('rejects target on emotes that do not support targeting', () => {
             expect(validateCommand('/idea test@example.com')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/idea does not accept a target',
             });
             expect(validateCommand('/flip test@example.com')).toEqual({
-                valid: false,
+                kind: 'error',
                 error: '/flip does not accept a target',
             });
         });
@@ -206,23 +217,28 @@ describe('Command Validation', () => {
 
     describe('Edge Cases', () => {
         test('handles whitespace correctly', () => {
-            expect(validateCommand('  /dance  ')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('\t/help\n')).toEqual({ valid: true, kind: 'help' });
+            expect(validateCommand('  /dance  ')).toEqual({ kind: 'builtin-emote', emoteKey: 'dance' });
+            expect(validateCommand('\t/help\n')).toEqual({ kind: 'help' });
         });
 
         test('handles a guest token with a complex address', () => {
             expect(validateCommand('/whisper <@user.name+tag@sub.domain.co.uk> message')).toEqual({
-                valid: true,
                 kind: 'whisper',
+                target: ref('user.name+tag@sub.domain.co.uk'),
+                content: 'message',
             });
         });
 
         test('handles messages with spaces', () => {
             expect(validateCommand(`/whisper ${anna} this is a long message`)).toEqual({
-                valid: true,
                 kind: 'whisper',
+                target: ANNA,
+                content: 'this is a long message',
             });
-            expect(validateCommand('/me does something complicated')).toEqual({ valid: true, kind: 'emote' });
+            expect(validateCommand('/me does something complicated')).toEqual({
+                kind: 'emote',
+                content: 'does something complicated',
+            });
         });
     });
 
