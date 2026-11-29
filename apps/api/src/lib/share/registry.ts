@@ -12,8 +12,9 @@ import { shareRegistry } from './schema';
 export async function addRegistryEntry(fromUserId: string, targetIdentifier: string): Promise<void> {
     const target = storedTarget(targetIdentifier);
     const kind = parseReference(target)?.kind;
-    if (kind !== 'email' && kind !== 'team')
+    if (kind !== 'email' && kind !== 'team') {
         throw new Error(`The share registry takes an address or a team: ${target}`);
+    }
     const db = await getEigenDb();
     db.insert(shareRegistry).values({ fromUserId, targetIdentifier: target }).onConflictDoNothing().run();
 }
@@ -42,5 +43,5 @@ export async function removeEntriesFromSource(fromUserId: string): Promise<void>
 
 // An address is kept in lower case, and a team id in its own case, as lowercasing it would name no team.
 function storedTarget(target: string): string {
-    return validateEmailAddress(target) ? target.toLowerCase() : target;
+    return validateEmailAddress(target) ? target.trim().toLowerCase() : target;
 }

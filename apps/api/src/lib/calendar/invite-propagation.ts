@@ -6,6 +6,7 @@
 
 import { isInvitationFromOthers } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
+import { validateEmailAddress } from '@workspace/lib/validation';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
@@ -44,7 +45,10 @@ export async function propagateInvitation(
         try {
             const targetUser = await getUserByEmail(attendee.email);
             if (!targetUser || isGuest(targetUser)) {
-                if (!updated) await addRegistryEntry(organizerHome.user.id, attendee.email);
+                // A phone may write any text as an address; such an attendee still gets the mail.
+                if (!updated && validateEmailAddress(attendee.email)) {
+                    await addRegistryEntry(organizerHome.user.id, attendee.email);
+                }
                 request ??= composeInviteRequest(event, organizer, series, exceptions);
                 const mail = composeInviteEmail(event, organizer, [attendee], request, updated);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
