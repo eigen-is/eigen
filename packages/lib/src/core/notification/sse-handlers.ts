@@ -2,14 +2,15 @@
 // also raises the toast. Every toast has a row in the bell.
 
 import type { QueryClient } from '@tanstack/react-query';
-import { publicUserKeys } from '@workspace/lib/public';
+import { publicUserKeys, shownPerson } from '@workspace/lib/public';
+import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
-import { personLabel } from '@workspace/lib/types/public';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ExternalToast } from 'sonner';
 import { toast } from 'sonner';
 import { formatChatPreview } from '../chat/format-preview';
+import { contactKeys } from '../contacts/hooks/keys';
 import { CHAT_TEXT_NOTIFICATION_TYPES } from './describe';
 import { invalidateNotifications } from './hooks/keys';
 import { isClickableNotification, resolveNotificationLink } from './resolve-link';
@@ -19,14 +20,15 @@ export function handleNotificationSSEvent(event: SSEvent, queryClient: QueryClie
         case SSEventType.NOTIFICATION_CREATED: {
             invalidateNotifications(queryClient, userId);
             const { notificationType, tag } = event;
-            // A chat toast carries the raw message text. It names each person as the lookup's cache already knows
-            // them, and this scope doesn't know who the viewer is, so an emote aimed at them names them, not "you".
+            // A chat toast carries the raw message text. It names each person as the caches already know them, and
+            // this scope doesn't know who the viewer is, so an emote aimed at them names them, not "you".
             let description = event.body;
             if (description && CHAT_TEXT_NOTIFICATION_TYPES.has(notificationType)) {
+                const contacts = queryClient.getQueryData<Contact[]>(contactKeys.lists(userId)) ?? [];
                 description = formatChatPreview(description, {
                     nameOf: (ref) => {
                         const person = queryClient.getQueryData<Person>(publicUserKeys.person(ref, true));
-                        return person && personLabel(person);
+                        return person && shownPerson(ref, person, contacts).displayName;
                     },
                 });
             }

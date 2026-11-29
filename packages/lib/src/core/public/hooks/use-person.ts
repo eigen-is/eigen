@@ -42,7 +42,7 @@ export function usePerson(
 
     return {
         kind: person?.kind,
-        ...shown(ref ?? '', person ?? null, contacts ?? []),
+        ...shownPerson(ref ?? '', person ?? null, contacts ?? []),
         isLoading: isLoadingAuth || isLoading || (isEmail && isLoadingContacts),
     };
 }
@@ -58,7 +58,7 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownPerso
             Object.fromEntries(
                 refs.flatMap((ref, i) => {
                     const person = results[i]?.data;
-                    return person === undefined ? [] : [[ref, shown(ref, person, contacts ?? [])]];
+                    return person === undefined ? [] : [[ref, shownPerson(ref, person, contacts ?? [])]];
                 }),
             ),
         [refs, contacts],
@@ -76,17 +76,9 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownPerso
     });
 }
 
-// The public route answers a current member or a team by id, and leaves out everyone else.
-async function askPublicRoute(ref: Reference): Promise<Person> {
-    const found = await fetchPublicUser(ref);
-    if (!found) return { kind: 'nobody' };
-    return parseReference(ref)?.kind === 'team'
-        ? { kind: 'team', name: found.name, avatar: found.avatar }
-        : { kind: 'member', name: found.name, email: found.email, avatar: found.avatar };
-}
-
-// An address gets the plain fallback picture: asking for its photo would show whoever holds the address now.
-function shown(ref: string, person: Person | null, contacts: readonly Contact[]): ShownPerson {
+// How a person the lookup answered is shown, also outside a hook, such as in a toast. An address gets the plain
+// fallback picture: asking for its photo would show whoever holds the address now.
+export function shownPerson(ref: string, person: Person | null, contacts: readonly Contact[]): ShownPerson {
     switch (person?.kind) {
         case 'member':
             return { displayName: person.name, resolvedEmail: person.email, avatarSrc: `${API_HOST}/${person.avatar}` };
@@ -109,4 +101,13 @@ function shown(ref: string, person: Person | null, contacts: readonly Contact[])
                 avatarSrc: getPublicAvatarUrl(''),
             };
     }
+}
+
+// The public route answers a current member or a team by id, and leaves out everyone else.
+async function askPublicRoute(ref: Reference): Promise<Person> {
+    const found = await fetchPublicUser(ref);
+    if (!found) return { kind: 'nobody' };
+    return parseReference(ref)?.kind === 'team'
+        ? { kind: 'team', name: found.name, avatar: found.avatar }
+        : { kind: 'member', name: found.name, email: found.email, avatar: found.avatar };
 }
