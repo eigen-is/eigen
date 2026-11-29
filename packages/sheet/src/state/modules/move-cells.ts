@@ -22,7 +22,7 @@ export function onCellsMoveStart(
     cellArea: HTMLDivElement,
     container: HTMLDivElement,
 ) {
-    if (ctx.allowEdit === false) {
+    if (!ctx.allowEdit) {
         return;
     }
 
@@ -106,7 +106,7 @@ export function onCellsMoveEnd(
         return;
     }
 
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
 
     if (getFlowdata(ctx) == null) return;
     const last = ctx.selections?.at(-1);

@@ -19,8 +19,8 @@ import type {
     FilterOptions,
     GlobalCache,
     LinkCardProps,
+    PixelRect,
     Presence,
-    Rect,
     SearchHighlight,
     Selection,
     Sheet,
@@ -114,8 +114,8 @@ export type Context = {
     formulaRangeHighlight: ({
         rangeIndex: number;
         backgroundColor: string;
-    } & Rect)[];
-    formulaRangeSelect: ({ rangeIndex: number } & Rect) | undefined;
+    } & PixelRect)[];
+    formulaRangeSelect: ({ rangeIndex: number } & PixelRect) | undefined;
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 

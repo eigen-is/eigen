@@ -9,7 +9,7 @@ import { getCellValue, setCellValue } from './cell';
 import { cellsIn, recomputeCells } from './refresh';
 
 export function updateMoreCell(r: number, c: number, dataMatrix: string[][], ctx: Context) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const flowdata = getFlowdata(ctx);
     for (let i = 0; i < dataMatrix.length; i += 1) {
         for (let j = 0; j < dataMatrix[i].length; j += 1) {

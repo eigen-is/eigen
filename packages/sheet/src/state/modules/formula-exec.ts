@@ -4,6 +4,7 @@
 // batch, as every reader's does.
 
 import { findSheetByName } from '../../engine/a1-notation';
+import { sheetNames } from '../../engine/book/handle';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import { holdsFormulaResult } from '../../engine/format';
 import { FormulaGraph } from '../../engine/formula-graph';
@@ -20,7 +21,7 @@ import { snapshotContext } from './formula-cache';
 // The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
 // sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
 export function getcellrange(ctx: Context, txt: string): FormulaDependency | null {
-    const named = ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
+    const named = sheetNames(ctx.book);
     const range = resolveCellRange(
         {
             findSheet: (name) => findSheetByName(named, name),
@@ -43,18 +44,6 @@ export function computeFormula(ctx: Context, txt: string): [Cell['v'], string] {
     const formula = checkBracketNum(txt) ? txt : `${txt})`;
     const resolver = createArrayResolver(snapshotContext(ctx).sheets);
     return [ctx.formulaCache.engine.evaluate(formula, ctx.currentSheetId, resolver).value, formula];
-}
-
-// Builds the formula graph while the browser is idle, such as after a load or a replay of the op log, so neither waits
-// for it and the next formula edit finds it ready. Returns the cancel.
-export function warmFormulaGraphOnIdle(getContext: () => Context): () => void {
-    const run = () => warmFormulaGraph(getContext());
-    if (typeof requestIdleCallback === 'function') {
-        const id = requestIdleCallback(run, { timeout: 2000 });
-        return () => cancelIdleCallback(id);
-    }
-    const id = setTimeout(run, 200);
-    return () => clearTimeout(id);
 }
 
 // Recomputes `formulasAt` and every formula reading `changedCells`, directly or not, once the graph knows the written

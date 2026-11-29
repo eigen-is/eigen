@@ -7,7 +7,7 @@ import { recomputeCells } from '../modules/refresh';
 import { deleteSelectedCellText } from '../modules/selection';
 
 export function clearSelectedContents(ctx: Context) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     if (ctx.activeObject) {
         deleteActiveObject(ctx);
     } else {

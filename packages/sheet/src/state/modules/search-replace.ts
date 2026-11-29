@@ -1,6 +1,7 @@
-// Find and replace over the workbook. collectMatches lists every cell whose shown value matches, sheet by sheet in
-// tab order, and the highlight, reveal and replace calls act on those matches. The Workbook's imperative API exposes
-// them to the shared find bar, the same bar Docs uses.
+// Find and replace over the workbook. collectMatches lists every cell of the book whose shown value matches, sheet by
+// sheet in tab order, and the highlight, reveal and replace calls act on those matches. The Workbook's imperative API
+// exposes them to the shared find bar, the same bar Docs uses. A replace is an old writer: it reads and writes the old
+// matrix, which the book the editor shows does not follow.
 
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
@@ -10,20 +11,9 @@ import type { Context } from '../context';
 import { getFlowdata } from '../context';
 import type { FormulaCell, SearchHighlight, SearchResult } from '../types';
 import { changeSheet } from '../view';
-import { scalarText, setCellValue as setCellValueInternal } from './cell';
+import { scalarText, setCellValue } from './cell';
 import { execFunctionGroup } from './formula-exec';
 import { normalizeSelection } from './selection';
-
-function cellText(r: number, c: number, flowdata: NonNullable<ReturnType<typeof getFlowdata>>): string {
-    const display = valueShowEs(r, c, flowdata);
-    if (display == null || display === '') return '';
-    return String(display);
-}
-
-function matches(value: string, regex: RegExp): boolean {
-    regex.lastIndex = 0; // buildSearchRegex is global — reset before each membership test
-    return regex.test(value);
-}
 
 // The matching cells of the shown sheets, in tab order then row by row, one per cell as in Excel and Sheets: a date, a
 // boolean and a percent match as they show, any other value as it is. It changes nothing, as search() needs.
@@ -42,7 +32,10 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
                 typeof value === 'boolean' ||
                 (typeof value === 'number' && (sheet.date(r, c) !== null || display.includes('%')));
             const text = typed ? display : scalarText(sheet, r, c);
-            if (text === '' || !matches(text, regex)) continue;
+            if (text === '') continue;
+            // The search regex is global, so each test starts again from the text's first character.
+            regex.lastIndex = 0;
+            if (!regex.test(text)) continue;
             found.push({
                 r,
                 c,
@@ -80,15 +73,15 @@ function centerCellInView(ctx: Context, r: number, c: number) {
 export function revealSearchMatch(ctx: Context, cell: SearchHighlight) {
     if (cell.sheetId !== ctx.currentSheetId) {
         changeSheet(ctx, cell.sheetId);
-        if (ctx.currentSheetId !== cell.sheetId) return; // switch vetoed/invalid
+        if (ctx.currentSheetId !== cell.sheetId) return;
     }
     ctx.selections = normalizeSelection(ctx, [{ row: [cell.r, cell.r], column: [cell.c, cell.c] }]);
     ctx.searchActive = cell;
     centerCellInView(ctx, cell.r, cell.c);
 }
 
-// Rewrites every occurrence of the query in one cell via the recalc path, and returns whether it did.
-// A formula cell is left alone, as in Excel and Google Sheets, and so is a value a peer changed since the search.
+// Rewrites every occurrence of the query in one cell, and returns whether it did. A formula cell is left alone, as in
+// Excel and Google Sheets, and so is a value a peer changed since the search.
 function replaceInCell(
     ctx: Context,
     cell: SearchHighlight,
@@ -101,18 +94,17 @@ function replaceInCell(
     const cellData = flowdata[cell.r]?.[cell.c];
     if (cellData == null || cellData.f != null) return false;
 
-    const oldText = cellText(cell.r, cell.c, flowdata);
+    const oldText = String(valueShowEs(cell.r, cell.c, flowdata) ?? '');
     regex.lastIndex = 0;
-    // Function-form replacement suppresses $1/$& expansion — literal, one semantic across surfaces.
+    // A function keeps `$1` and `$&` in the replacement literal, as every find bar of ours does.
     const newText = oldText.replace(regex, (m) => (preserveCase ? applyPreserveCase(m, replacement) : replacement));
     if (newText === oldText) return false;
 
-    setCellValueInternal(ctx, cell.r, cell.c, flowdata, newText);
+    setCellValue(ctx, cell.r, cell.c, flowdata, newText);
     return true;
 }
 
-// Rewrite the one targeted cell (every occurrence within it — the cell is the atomic unit), then recompute its
-// dependents. Returns whether it changed anything.
+// Rewrites every occurrence in the one targeted cell, then recomputes its dependents. Returns whether it changed one.
 export function replaceSearchMatch(
     ctx: Context,
     cell: SearchHighlight,
@@ -128,8 +120,8 @@ export function replaceSearchMatch(
     return changed;
 }
 
-// Replace across every matching cell in one pass (one setContext recipe = one undo when driven from
-// the Workbook API), skipping formula cells. Returns the count of cells actually rewritten.
+// Replaces in every matching cell but a formula's in one pass, so the Workbook API's one recipe is one undo step.
+// Returns the count of cells rewritten.
 export function replaceAllMatches(
     ctx: Context,
     query: string,

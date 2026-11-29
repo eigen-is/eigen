@@ -33,9 +33,8 @@ export type ConditionalFormatFormulaEvaluator = (
     targetCol: number,
 ) => unknown;
 
-// A formula rule runs at every cell of its ranges `within` the part of the grid its reader reads: the grid `evaluate`
-// reads, or an export's window. Excel writes a whole-column rule as A1:A1048576, and a rule such as =$A1="" is true on
-// every empty cell.
+// A formula rule runs at every cell of its ranges `within` the part of the grid its reader reads, since Excel writes a
+// whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
 type CfFormulaRules = { evaluate: ConditionalFormatFormulaEvaluator; within: Rect };
 
 // A rule runs at every cell of its ranges, so each formula parses once and resolves its relative refs at the cell's
@@ -78,13 +77,13 @@ function* valuesIn(sheet: Sheet, range: Rect): Generator<Held> {
     }
 }
 
-// The numbers the scales, the bars and the rankings count, over all of `ranges`. A date is a number under a date
-// format, and counts as a date only.
+// The numbers the scales, the bars and the rankings count, over all of `ranges`.
 function numbersIn(sheet: Sheet, ranges: readonly Rect[]): { r: number; c: number; n: number }[] {
     const numbers: { r: number; c: number; n: number }[] = [];
     for (const range of ranges) {
         for (const { r, c, v } of valuesIn(sheet, range)) {
-            if (typeof v === 'number' && sheet.date(r, c) === null) numbers.push({ r, c, n: v });
+            const n = countedNumber(sheet, r, c, v);
+            if (n !== null) numbers.push({ r, c, n });
         }
     }
     return numbers;
@@ -122,9 +121,8 @@ function colorBetween(color1: string, color2: string, value1: number, value2: nu
     return `rgb(${r}, ${g}, ${b})`;
 }
 
-// One of a rule's ranges, ready to style its cells: what the rule counts over the range, or over all its ranges, is
-// counted once and held in `style`. A formula rule asks every cell, an empty one too; any other only the cells that
-// hold a value.
+// One of a rule's ranges, ready to style its cells: what the rule counts is counted once and held in `style`. A formula
+// rule asks every cell, an empty one too; any other only the cells that hold a value.
 export type RangeStyler = {
     everyCell: boolean;
     style: (
@@ -259,13 +257,13 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
     const sameNumber = (v: Scalar) => typeof v === 'number' && !Number.isNaN(threshold);
     switch (conditionName) {
         case 'greaterThan':
-            return where((v) => !isRealNull(v) && typeof v === 'number' && v > threshold);
+            return where((v) => typeof v === 'number' && v > threshold);
         case 'greaterThanOrEqual':
-            return where((v) => !isRealNull(v) && typeof v === 'number' && v >= threshold);
+            return where((v) => typeof v === 'number' && v >= threshold);
         case 'lessThan':
-            return where((v) => !isRealNull(v) && typeof v === 'number' && v < threshold);
+            return where((v) => typeof v === 'number' && v < threshold);
         case 'lessThanOrEqual':
-            return where((v) => !isRealNull(v) && typeof v === 'number' && v <= threshold);
+            return where((v) => typeof v === 'number' && v <= threshold);
         case 'equal':
             return where((v) => !isRealNull(v) && (sameNumber(v) ? v === threshold : v.toString() === first));
         case 'notEqual':

@@ -22,7 +22,7 @@ export function lastShownSheetRefusal(ctx: Context, id: string, action: 'hide' |
 
 // The add switches to the sheet it adds, unless it names the new sheet's id, as a copy does.
 export function addSheet(ctx: Context, newSheetId?: string, sheetName?: string, sheetData?: Sheet) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const id = newSheetId ?? sheetData?.id ?? crypto.randomUUID();
     const sheet: Sheet = sheetData ?? {
         name: sheetName || nextSheetName(ctx.sheets),
@@ -50,7 +50,7 @@ export function initSheetData(sheet: Sheet) {
 }
 
 export function deleteSheet(ctx: Context, id: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const index = getSheetIndex(ctx, id);
     if (index == null) return;
     const refusal = lastShownSheetRefusal(ctx, id, 'delete');
@@ -79,7 +79,7 @@ export function editSheetName(ctx: Context, id: string, editable: HTMLSpanElemen
     if (index == null) return;
     const { name } = ctx.sheets[index];
     const text = editable.innerText;
-    if (ctx.allowEdit === false || text === name) {
+    if (!ctx.allowEdit || text === name) {
         editable.innerText = name;
         return;
     }

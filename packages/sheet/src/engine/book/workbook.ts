@@ -11,14 +11,14 @@ import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MIDWAY } from '@workspace/lib/sheets/limits';
-import type { CellContent, CellRecord, Placed, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import type { CellContent, CellRecord, Placed, SheetContent } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { Bands } from './bands';
 import type { Extra } from './extras';
 import { contentOf, Extras, literalOf } from './extras';
-import { LineRuns } from './line-runs';
+import { joinedSpans, LineRuns } from './line-runs';
 import { LookTable } from './look-table';
 import { BookRecords } from './records';
 import { ColumnSweep } from './rect-index';
@@ -265,7 +265,7 @@ export class Workbook {
         const hidden = rows.content().flatMap(([span, attrs]) => (attrs.hidden ? [span] : []));
         const filtered = [...this.records.records(sheet, 'filterColumn').values()].flatMap((column) => column.rows);
         if (filtered.length > 0) filtered.push(...hidden);
-        return { hidden: pairsOf(hidden), filtered: pairsOf(filtered.sort((a, b) => a[0] - b[0])) };
+        return { hidden: joinedSpans(hidden).flat(), filtered: joinedSpans(filtered).flat() };
     }
 
     private place(id: string, part: BookSheet, place: number): void {
@@ -303,17 +303,6 @@ function slotsOf({ cells }: SheetContent): number {
         length = row + 1;
     }
     return slots + length;
-}
-
-// Spans in the order of their first line as pairs of a first and a last line, those that meet or touch as one.
-function pairsOf(spans: readonly Span[]): number[] {
-    const pairs: number[] = [];
-    for (const [first, last] of spans) {
-        const end = pairs.length - 1;
-        if (end > 0 && pairs[end] >= first - 1) pairs[end] = Math.max(pairs[end], last);
-        else pairs.push(first, last);
-    }
-    return pairs;
 }
 
 // A sheet's cells as the engine reads them: only a value, a formula or a rich text reaches it.

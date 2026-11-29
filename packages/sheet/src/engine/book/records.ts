@@ -167,7 +167,7 @@ export class BookRecords {
     // A sheet's records as a snapshot holds them: by type and by id in order, a type with no record left out.
     public content(sheet: string): SheetContent['records'] {
         const listed = <R>(records: ReadonlyMap<string, R>) =>
-            Object.fromEntries([...records].sort(([a], [b]) => (a < b ? -1 : 1)));
+            Object.fromEntries([...records].sort(([a], [b]) => byId(a, b)));
         const { stored } = this.held(sheet);
         const { merge, filter, filterColumn, comment, conditionalFormat, validation, image, chart } = stored;
         const content: SheetContent['records'] = {
@@ -234,7 +234,7 @@ export class BookRecords {
 
     public comments(sheet: string, row: number, column: number): readonly string[] {
         const found = this.held(sheet).places.comment.meeting([row, column, row, column]);
-        return found.map(([id]) => id).sort();
+        return found.map(([id]) => id).sort(byId);
     }
 
     // The comments on the rectangle's cells, by row, then column, then id.
@@ -242,7 +242,7 @@ export class BookRecords {
         const found = this.held(sheet)
             .places.comment.meeting(rect)
             .map(([id, [row, column]]) => ({ id, row, column }));
-        return found.sort((a, b) => a.row - b.row || a.column - b.column || (a.id < b.id ? -1 : 1));
+        return found.sort((a, b) => a.row - b.row || a.column - b.column || byId(a.id, b.id));
     }
 
     // Whole makes or replaces a record, a `set` alone changes the fields it names, null clearing one, and no `set`
@@ -571,7 +571,12 @@ function restoreOp<T extends ChangedKind>(
 // first, then by type, a filter before its columns, then by id.
 function inOrder(ops: RecordOp[]): RecordOp[] {
     const rank = (op: RecordOp) => (op.type === 'sheet' ? -1 : KINDS.indexOf(op.type));
-    return ops.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return ops.sort((a, b) => rank(a) - rank(b) || byId(a.id, b.id));
+}
+
+// Ids by their code units, the one order every reader lists records in.
+function byId(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
 }
 
 // Where a rule is read during a move: the top-left of its first range, or, when the block leaves its sheet with cells

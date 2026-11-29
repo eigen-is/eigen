@@ -5,6 +5,8 @@
 
 import { describe, expect, test } from 'bun:test';
 import { MAX_RULE_RANGES, MAX_VALIDATIONS, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
+import { cellsOf } from '../../../engine/book/handle';
 import { dateToSerial } from '../../../engine/parser/helper/number';
 import type { Context } from '../../../state/context';
 import {
@@ -21,12 +23,13 @@ import {
     isCheckboxChecked,
     isCheckboxClick,
     isDropdownChevronClick,
-    validateCellData,
+    sheetCellPassesRule,
     validationRange,
     validationValueProblem,
 } from '../../../state/modules/data-validation';
 import { addValidation, clearValidations, validationAt } from '../../../state/modules/validation-rules';
 import type { Cell, DataValidationDraft, DataValidationRule, Sheet } from '../../../state/types';
+import { workbookOf } from '../../book';
 import { contextFactory, editInPlace, loaded, workbookContextFactory } from '../factories/context';
 import { cellsWithRules, validationsByCell } from '../factories/validations';
 
@@ -49,7 +52,16 @@ describe('getDropdownList', () => {
     });
 });
 
-describe('validateCellData', () => {
+// A cell that holds `value` against its rule, as the painter checks a cell of the book.
+function passes(ctx: Context, rule: DataValidationRule, value: Scalar | null, look: CellAttrs = {}) {
+    const sheet = cellsOf(workbookOf({ cells: value === null ? {} : { A1: value }, looks: [['A1', look]] })).sheet(
+        's1',
+    );
+    if (!sheet) throw new Error('no sheet');
+    return sheetCellPassesRule(ctx, rule, sheet, 0, 0, sheet.display(0, 0));
+}
+
+describe('a value against its rule', () => {
     const serial = (date: string) => dateToSerial(new Date(date.replace(/-/g, '/')));
 
     test('a date rule compares serials, and its operands are YYYY-MM-DD', () => {
@@ -60,16 +72,25 @@ describe('validateCellData', () => {
             value1: '2024-01-01',
             value2: '2024-12-31',
         };
-        expect(validateCellData(ctx, rule, serial('2024-06-15'))).toBe(true);
-        expect(validateCellData(ctx, rule, serial('2025-06-15'))).toBe(false);
-        expect(validateCellData(ctx, rule, 'not a date')).toBe(false);
+        expect(passes(ctx, rule, serial('2024-06-15'))).toBe(true);
+        expect(passes(ctx, rule, serial('2025-06-15'))).toBe(false);
+        expect(passes(ctx, rule, 'not a date')).toBe(false);
+    });
+
+    test('a list rule reads what the cell shows, a number rule its value', () => {
+        const ctx = contextFactory() as Context;
+        const list: DataValidationRule = { type: 'dropdown', type2: '', value1: '50%,75%', value2: '' };
+        const number: DataValidationRule = { type: 'number', type2: 'lessThan', value1: '1', value2: '' };
+        expect(passes(ctx, list, 0.5, { fa: '0%' })).toBe(true);
+        expect(passes(ctx, list, 0.5)).toBe(false);
+        expect(passes(ctx, number, 0.5, { fa: '0%' })).toBe(true);
     });
 
     // Excel's "date >= 1/1/1900" stores serial 1, which the importer writes as 1899-12-31.
     test('an imported any-date rule passes every date', () => {
         const ctx = workbookContextFactory();
         const rule: DataValidationRule = { type: 'date', type2: 'noEarlierThan', value1: '1899-12-31', value2: '' };
-        expect(validateCellData(ctx, rule, serial('2024-06-15'))).toBe(true);
+        expect(passes(ctx, rule, serial('2024-06-15'))).toBe(true);
     });
 });
 
@@ -107,31 +128,20 @@ describe('isCheckboxChecked', () => {
 
 describe('a tick box rule and the value its cell holds', () => {
     const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
-    const passes = (rule: DataValidationRule, value: string | number | boolean | null | undefined) =>
-        validateCellData(contextFactory() as Context, rule, value);
+    const check = (rule: DataValidationRule, value: Scalar | null) => passes(contextFactory() as Context, rule, value);
 
     test('either value the rule names passes, whatever its case', () => {
-        expect([true, false, 'TRUE', 'false'].map((value) => passes(TICK_BOX, value))).toEqual([
-            true,
-            true,
-            true,
-            true,
-        ]);
-        expect(['Yes', 'No', 'yes'].map((value) => passes(YES_NO, value))).toEqual([true, true, true]);
+        expect([true, false, 'TRUE', 'false'].map((value) => check(TICK_BOX, value))).toEqual([true, true, true, true]);
+        expect(['Yes', 'No', 'yes'].map((value) => check(YES_NO, value))).toEqual([true, true, true]);
     });
 
     test('an empty cell passes, so a fresh range marks nothing', () => {
-        expect([null, undefined, ''].map((value) => passes(TICK_BOX, value))).toEqual([true, true, true]);
+        expect([null, ''].map((value) => check(TICK_BOX, value))).toEqual([true, true]);
     });
 
     test('a value the rule does not name fails, as under any other rule', () => {
-        expect(['Yes', 'Maybe', 'n/a', 0].map((value) => passes(TICK_BOX, value))).toEqual([
-            false,
-            false,
-            false,
-            false,
-        ]);
-        expect(['Maybe', 'TRUE', true].map((value) => passes(YES_NO, value))).toEqual([false, false, false]);
+        expect(['Yes', 'Maybe', 'n/a', 0].map((value) => check(TICK_BOX, value))).toEqual([false, false, false, false]);
+        expect(['Maybe', 'TRUE', true].map((value) => check(YES_NO, value))).toEqual([false, false, false]);
     });
 });
 

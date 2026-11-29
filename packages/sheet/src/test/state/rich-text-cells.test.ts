@@ -11,12 +11,13 @@ import type { Cell, CellMatrix } from '../../engine/types';
 import type { Context } from '../../state/context';
 import { autoSelectionFormula } from '../../state/modules/autosum';
 import { getCellValue, getRealCellValue, setCellValue, updateCell } from '../../state/modules/cell';
-import { getDropdownList, validateCellData } from '../../state/modules/data-validation';
+import { getDropdownList, sheetCellPassesRule } from '../../state/modules/data-validation';
 import { buildFilterConditionMatcher, getFilterColumnValues } from '../../state/modules/filter';
 import { removeHyperlink, saveHyperlink, showLinkCard } from '../../state/modules/hyperlink';
 import { calcSelectionInfo } from '../../state/modules/selection';
 import { sortSelection } from '../../state/modules/sort';
 import { handleMerge } from '../../state/modules/toolbar';
+import type { DataValidationRule } from '../../state/types';
 import { workbookOf } from '../book';
 import { contextFactory, selectionFactory } from './factories/context';
 
@@ -60,10 +61,10 @@ describe('readers of a rich cell', () => {
         expect(getCellValue(0, 0, data, 'm')).toBe('Red');
         const value = getRealCellValue(0, 0, data);
         expect(value).toBe('Red');
-        const ctx = sheetContext([[rich('Red'), null]]);
-        expect(validateCellData(ctx, { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' }, value)).toBe(
-            true,
-        );
+        const sheet = cellsOf(workbookOf({ cells: { A1: { s: [{ v: 'Re', bl: 1 }, { v: 'd' }] } } })).sheet('s1');
+        if (!sheet) throw new Error('no sheet');
+        const rule: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' };
+        expect(sheetCellPassesRule(sheetContext([[]]), rule, sheet, 0, 0, sheet.display(0, 0))).toBe(true);
     });
 
     test('a dropdown sourced from a range lists the rich cells', () => {

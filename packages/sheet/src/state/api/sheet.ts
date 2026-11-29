@@ -11,7 +11,7 @@ import { getSheetIndex, sheetOrder } from '../utils';
 import { settleCurrentSheet } from '../view';
 
 export function hideSheet(ctx: Context, sheetId: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const index = getSheetIndex(ctx, sheetId);
     if (index == null) return;
     const refusal = lastShownSheetRefusal(ctx, sheetId, 'hide');
@@ -24,14 +24,14 @@ export function hideSheet(ctx: Context, sheetId: string) {
 }
 
 export function showSheet(ctx: Context, sheetId: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const index = getSheetIndex(ctx, sheetId);
     if (index == null) return;
     ctx.sheets[index].hide = undefined;
 }
 
 export function copySheet(ctx: Context, sheetId: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const index = getSheetIndex(ctx, sheetId);
     if (index == null) return;
     const source = ctx.sheets[index];
