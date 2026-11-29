@@ -587,7 +587,7 @@ describe('Comment Index', () => {
 
         test('writer can resolve comments', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${permDocId}/acl`, {
-                add: [{ id: 'charlie@test.eigen.is', read: true, write: true }],
+                add: [{ id: ctx.charlie.user.id, read: true, write: true }],
             });
 
             const res = await collabPatch(

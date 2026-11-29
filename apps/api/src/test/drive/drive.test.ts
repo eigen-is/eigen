@@ -489,7 +489,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${sharedFolderId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                 },
             );
             expect(result.success).toBe(true);
@@ -536,7 +536,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${sharedFolderId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: false }],
                 },
             );
             expect(result.success).toBe(true);
@@ -566,7 +566,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${sharedFolderId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                 },
             );
             expect(result.success).toBe(true);
@@ -721,7 +721,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${inheritedParentId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                 },
             );
             expect(result.success).toBe(true);
@@ -809,7 +809,7 @@ describe('Drive', () => {
         test('Child ACL can escalate permissions on top of parent', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${childFolderId}/acl`, {
                 add: [
-                    { id: CHARLIE_EMAIL, read: true, write: true },
+                    { id: ctx.charlie.user.id, read: true, write: true },
                     { id: BOB_EMAIL, read: true, write: true },
                 ],
             });
@@ -1555,7 +1555,7 @@ describe('Drive', () => {
 
             // Bob: read at A
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
-                add: [{ id: BOB_EMAIL, read: true, write: false }],
+                add: [{ id: ctx.bob.user.id, read: true, write: false }],
             });
 
             // Charlie: write at B
@@ -1633,7 +1633,7 @@ describe('Drive', () => {
             // Charlie: read-only at A, write at B (additive model - should have write)
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderA}/acl`, {
                 add: [
-                    { id: BOB_EMAIL, read: true, write: true },
+                    { id: ctx.bob.user.id, read: true, write: true },
                     { id: CHARLIE_EMAIL, read: true, write: false },
                 ],
             });
@@ -1756,7 +1756,7 @@ describe('Drive', () => {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: BOB_EMAIL, read: true, write: false }],
+                        add: [{ id: ctx.bob.user.id, read: true, write: false }],
                     }),
                 },
             );
@@ -1881,7 +1881,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${visibilityFolder}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: false, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: false, write: false }],
                     visibility: 'public-write',
                 },
             );
@@ -1961,7 +1961,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${visibilityFolder}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: true }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: true }],
                     visibility: 'public-read',
                 },
             );
@@ -3041,7 +3041,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${stickiesId}/acl`,
                 {
-                    add: [{ id: BOB_EMAIL, read: true, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: false }],
                 },
             );
             expect(result.success).toBe(true);

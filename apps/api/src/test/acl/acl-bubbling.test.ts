@@ -456,8 +456,8 @@ describe('ACL Bubbling', () => {
         test('editor can invite after owner removes restriction', async () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${docId}/acl`, {
                 add: [
-                    { id: BOB_EMAIL, read: true, write: true },
-                    { id: CHARLIE_EMAIL, read: true, write: true },
+                    { id: ctx.bob.user.id, read: true, write: true },
+                    { id: ctx.charlie.user.id, read: true, write: true },
                 ],
                 sharingRestricted: false,
             });

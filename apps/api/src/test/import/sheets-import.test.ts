@@ -785,7 +785,7 @@ describe('Sheets xlsx import/convert', () => {
         const { path } = await bobDrive.resolveFile(mountId, sheetsDoc.id);
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${sheetsDoc.id}/acl`, {
-            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+            add: [{ id: ctx.bob.user.id, read: true, write: false }],
         });
 
         const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
@@ -820,7 +820,7 @@ describe('Sheets xlsx import/convert', () => {
         const saveSpy = spyOn(bobDrive, 'saveVersion').mockImplementation(async (id, containerId) => {
             const version = await realSave(id, containerId);
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${sheetsDoc.id}/acl`, {
-                add: [{ id: ctx.bob.user.email, read: true, write: false }],
+                add: [{ id: ctx.bob.user.id, read: true, write: false }],
             });
             return version;
         });

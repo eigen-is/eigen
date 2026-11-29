@@ -1051,7 +1051,7 @@ describe('Chat', () => {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: 'bob@test.eigen.is', read: true, write: true }],
+                        add: [{ id: ctx.bob.user.id, read: true, write: true }],
                     }),
                 },
             );

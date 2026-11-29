@@ -525,14 +525,14 @@ describe('Sharing Restricted', () => {
 
         test('team member (alice) can modify ACL on restricted team path', async () => {
             const res = await putACL(ctx.alice.user.sessionToken, teamOwner, teamMountId, folderId, {
-                add: [{ id: CHARLIE_EMAIL, read: true, write: true }],
+                add: [{ id: ctx.charlie.user.id, read: true, write: true }],
             });
             expect(res.status).toBe(200);
         });
 
         test('team member (bob) can modify ACL on restricted team path', async () => {
             const res = await putACL(ctx.bob.user.sessionToken, teamOwner, teamMountId, folderId, {
-                add: [{ id: CHARLIE_EMAIL, read: true, write: true }],
+                add: [{ id: ctx.charlie.user.id, read: true, write: true }],
             });
             expect(res.status).toBe(200);
         });
