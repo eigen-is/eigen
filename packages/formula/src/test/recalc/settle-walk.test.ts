@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTIONS } from '../../functions/library';
 import { Recalc } from '../../recalc/recalc';
+import { Column } from '../../store/column';
 import type { CellSink, Literal } from '../../store/workbook';
 import { Workbook } from '../../store/workbook';
 
@@ -106,4 +107,29 @@ describe('a pending cell near the rows a formula reads costs no walk of those ro
         expect(reads[1]).toBeLessThan(reads[0] + 2 * ROWS);
         expect(reads[2]).toBeLessThan(reads[0] + 8 * ROWS);
     });
+});
+
+test('a pass through a column whose every other row is pending asks for the next pending row once a span', () => {
+    const cells = (cell: CellSink) => {
+        cell(4, 2, 1, null);
+        for (let row = 0; row < ROWS; row += 2) cell(row, 1, null, '=R5C3*2');
+    };
+    const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
+    const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
+    const sheet = workbook.sheets[0];
+    recalc.pass(Number.POSITIVE_INFINITY);
+    recalc.setValue(sheet, 4, 2, 2);
+    const pendingFrom = Column.prototype.pendingFrom;
+    let asks = 0;
+    Column.prototype.pendingFrom = function counting(this: Column, from: number, end: number) {
+        asks += 1;
+        return pendingFrom.call(this, from, end);
+    };
+    try {
+        recalc.pass(Number.POSITIVE_INFINITY);
+    } finally {
+        Column.prototype.pendingFrom = pendingFrom;
+    }
+    expect(workbook.value(sheet.columns[1], ROWS - 2)).toBe(4);
+    expect(asks).toBeLessThan(ROWS / 8);
 });
