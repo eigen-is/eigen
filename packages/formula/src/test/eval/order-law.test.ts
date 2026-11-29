@@ -5,7 +5,7 @@ import { DIV0, Engine, NA, NAME } from '../../index';
 // A rank, a k-th value and a count above, below or beside a value answer from the order of their column. The law
 // writes each of them twice: once as one range, which the order answers, and once in a form the order never
 // takes, a range split into a union or a criterion written twice, which reads the cells. The two are equal, stored
-// and asked, through edits, rows left out and capped passes.
+// and asked, through edits, line inserts and deletes and their undo, rows left out and capped passes.
 // A long run by hand: ORDER_LAW_SEED=7 ORDER_LAW_BOOKS=2000 bun test ./src/test/eval/order-law.test.ts
 const SEED = Number(process.env['ORDER_LAW_SEED'] ?? 1);
 const BOOKS = Number(process.env['ORDER_LAW_BOOKS'] ?? 60);
@@ -132,6 +132,8 @@ function shapes(n: number): [string, string][] {
 // How many rows hold each formula, each with keys of its own beside it.
 const HOSTS = 4;
 const FIRST = 20;
+// The columns of the first sheet that hold data on the rows under the hosts.
+const DATA_COLUMNS = [0, 1, 2, 3, 8, 9];
 
 test('what the order of a column answers is what the cells answer, read one by one', () => {
     let state = SEED >>> 0;
@@ -212,7 +214,33 @@ test('what the order of a column answers is what the cells answer, read one by o
             else if (what < 0.65) put(S, 1 + Math.floor(random() * (n - 1)), 8, pick(NUMBERS));
             else if (what < 0.75) put(S2, Math.floor(random() * n), 0, cell(pools[0]));
             else if (what < 0.8) put(S, Math.floor(random() * n), Math.floor(random() * 2), pick([null, NA, 'k5']));
-            else keys(Math.floor(random() * HOSTS));
+            else if (what < 0.9) keys(Math.floor(random() * HOSTS));
+            else lines();
+        };
+        // Lines inserted or deleted under the hosts, asked while they stand, and taken back as undo takes them: the
+        // inverse edit, the cells it took out written back and the texts it lost.
+        const lines = () => {
+            const first = HOSTS + Math.floor(random() * (n - HOSTS));
+            const count = 1 + Math.floor(random() * 3);
+            const sheet = random() < 0.8 ? S : S2;
+            const insert = random() < 0.5;
+            const gone: [number, number, Entry][] = [];
+            for (let row = first; !insert && row < first + count; row += 1) {
+                for (const column of sheet === S ? DATA_COLUMNS : [0]) {
+                    const entry = engine.formulaOf(sheet, row, column) ?? engine.valueOf(sheet, row, column);
+                    gone.push([row, column, entry]);
+                }
+            }
+            const spans: [number, number][] = [[first, first + count - 1]];
+            const { rewrites } = engine.editLines({ sheet, rows: true, spans, insert });
+            if (random() < 0.5) engine.recalc(1 + Math.floor(random() * 20));
+            ask(`${insert ? 'insert' : 'delete'} of ${count} at ${first}`);
+            engine.editLines({ sheet, rows: true, spans, insert: !insert });
+            for (const [row, column, entry] of gone) put(sheet, row, column, entry);
+            const back = (row: number) => (row < first ? row : insert ? row - count : row + count);
+            for (const { sheet: where, top, left, bottom, right, lost } of rewrites) {
+                if (lost !== null) engine.fillFormula(where, back(top), left, back(bottom), right, lost);
+            }
         };
         const differ = (where: string, ordered: string, actual: unknown, read: string, wanted: unknown) => {
             throw new Error(
