@@ -1,7 +1,7 @@
 // What the search indexes keep of a chat message: the text a bystander reads, with each person it names, by a
 // mention token or in an emote, as their name. A name never carries the person's address, so a member's last address
-// stays out of an index that outlives their account. The chat room's comment index and the Drive content search call
-// these.
+// stays out of an index that outlives their account. The search indexes call these, such as a document's comment
+// index and the Drive content search.
 
 import { emoteSentence } from '@workspace/lib/chat/format-preview';
 import type { ChatMessage } from '@workspace/lib/types/chat';
