@@ -19,7 +19,7 @@ export type Person =
     | { kind: 'email'; email: string; memberDomain: boolean }
     | { kind: 'nobody' };
 
-export const DELETED_ACCOUNT_LABEL = 'Deleted account';
+const DELETED_ACCOUNT_LABEL = 'Deleted account';
 
 // A person in words, such as in a history row or a notification's text.
 export function personLabel(person: Person): string {
