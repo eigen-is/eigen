@@ -8,7 +8,7 @@ import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import { isVisitorRoute, OWNER, session, sessionAuth, withSession } from '@workspace/ui/test/visitor-server';
+import { BOB, isVisitorRoute, OWNER, session, sessionAuth, withSession } from '@workspace/ui/test/visitor-server';
 
 const window = installHappyDom();
 window.happyDOM.setViewport({ width: 1440, height: 900 });
@@ -44,7 +44,7 @@ const report = drivePath({
     size: 2048,
 });
 const readme = drivePath({ ...link, id: 'readme', name: 'readme.txt', mimeType: 'text/plain', parentId: 'alice-root' });
-const root = drivePath({ id: 'bob-root', name: 'Drive', ownerId: 'bob', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
+const root = drivePath({ id: 'bob-root', name: 'Drive', ownerId: BOB, type: 'folder', mimeType: DRIVE_MIME_FOLDER });
 const paths = new Map<string, DrivePath>([pub, sub, note, photo, report, readme].map((path) => [path.id, path]));
 const chains = new Map<string, DrivePath[]>([
     ['pub', [pub]],
@@ -219,14 +219,14 @@ test('a visitor gets no Shared with column, in a public folder or on a lone file
     expect(cellCounts()).toEqual([5]);
     await unmount();
 
-    session.user = { id: 'bob', email: 'bob@test.eigen.is', name: 'Bob' };
+    session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
     await open(`/fs/${OWNER}/default/pub`);
     expect(headers()).toContain('Shared with');
     expect(cellCounts()).toEqual([6, 6, 6]);
 });
 
 test('a signed-in user on the same page can close the file back to the list', async () => {
-    session.user = { id: 'bob', email: 'bob@test.eigen.is', name: 'Bob' };
+    session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
     await open(`/shared/with-me?pid=report&uid=${OWNER}&mid=default`);
     expect(closeButton()).not.toBeNull();
 });
@@ -244,7 +244,7 @@ test('a visitor on the editor URL of a private text file lands on login', async 
 });
 
 test('a signed-in user on the editor URL gets the editor', async () => {
-    session.user = { id: 'bob', email: 'bob@test.eigen.is', name: 'Bob' };
+    session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
     const { router } = await open(`/edit/${OWNER}/default/readme`);
     expect(router.state.location.pathname).toBe(`/edit/${OWNER}/default/readme`);
     expect(router.state.matches.at(-1)?.routeId).toBe('/edit/$ownerId/$mountId/$pathId');
@@ -271,7 +271,7 @@ test('a visitor lands on login at once for a URL that names no item', async () =
 });
 
 test('a signed-in user still reads the history and the watch state of the open item', async () => {
-    session.user = { id: 'bob', email: 'bob@test.eigen.is', name: 'Bob' };
+    session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
     await open(`/fs/${OWNER}/default/pub?pid=photo`);
     expect(sectionLabels()).toContain('Shared with');
     expect(requested).toContain(`/drive/${OWNER}/default/path/photo/history`);

@@ -15,12 +15,13 @@ window.happyDOM.setViewport({ width: 1440, height: 900 });
 Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 900 });
 
 const VECTOR_SLUG = 'application-eigenvector';
-const vector = (id: string, name: string, ownerId = 'u1', mountId = 'default'): DrivePath =>
+const ME = 'u1'.padEnd(32, '0');
+const vector = (id: string, name: string, ownerId = ME, mountId = 'default'): DrivePath =>
     drivePath({ id, name, ownerId, mountId, type: DRIVE_TYPE_VECTOR, mimeType: DRIVE_MIME_VECTOR });
 
 // The listings, stubbed per query: what each list asked for, and the one answer the vector slug gets.
 type Listing = { data: DrivePath[] | undefined; isLoading: boolean; error: Error | null };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const vectors: Listing = { data: [], isLoading: false, error: null };
 const teamVectors: Listing = { data: [], isLoading: false, error: null };
 const none: Listing = { data: [], isLoading: false, error: null };

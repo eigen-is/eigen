@@ -3,12 +3,11 @@
 // words. In Drive a row links to what it names, and in an editor a comment or card row opens it in the document.
 
 import { getDriveAppUrl, getDriveItemUrl } from '@workspace/lib/api';
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { usePersonNames, usePublicUsers } from '@workspace/lib/public';
 import type { DriveItemRef, DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { describeFileEvent, peopleNamedIn } from '@workspace/lib/types/file-history';
-import { referenceOf } from '@workspace/lib/types/owner';
 import { EMAIL_FIND_REGEX } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { ActivityRow } from '../activity-row';
@@ -27,8 +26,7 @@ type ActivityEventListProps = {
 
 export function ActivityEventList({ path, events, onOpenCard }: ActivityEventListProps) {
     const { user } = useAuth();
-    const isGuest = useIsGuest();
-    const viewer = user ? referenceOf({ id: user.id, email: user.email, isGuest }) : undefined;
+    const viewer = useMyReference();
 
     // The people and teams the rows name get their names looked up, such as the person a comment was assigned to and
     // a team in a sharing change. A comment's preview still names people by address.

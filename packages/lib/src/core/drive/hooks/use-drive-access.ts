@@ -7,9 +7,9 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
-import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
-import { useAuth, useIsGuest } from '../../auth';
+import { useAuth, useIsGuest, useMyReference } from '../../auth';
 import { useMyTeams } from '../../home';
 import { useBreadcrumb } from './reads';
 import { useCheckPermissions } from './sharing';
@@ -126,14 +126,10 @@ export function useCanShare(path: DrivePath): boolean {
 // Only the path's own ACL naming the user is a direct share, which a delete leaves instead of trashing the owner's
 // copy. Access through a shared folder, a team drive or a team entry is not one.
 export function useIsSharedWithMe(): (path: DrivePath) => boolean {
-    const { user } = useAuth();
-    const isGuest = useIsGuest();
+    const me = useMyReference();
     const isEffectiveOwnerOf = useIsEffectiveOwnerOf();
     return useCallback(
-        (path: DrivePath) =>
-            !!user &&
-            !isEffectiveOwnerOf(path.ownerId) &&
-            !!path.acl?.some((entry) => entry.id === referenceOf({ id: user.id, email: user.email, isGuest })),
-        [user, isGuest, isEffectiveOwnerOf],
+        (path: DrivePath) => !!me && !isEffectiveOwnerOf(path.ownerId) && !!path.acl?.some((entry) => entry.id === me),
+        [me, isEffectiveOwnerOf],
     );
 }

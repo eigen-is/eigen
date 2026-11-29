@@ -6,7 +6,7 @@
 // that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import {
     isRefusedPerson,
@@ -22,7 +22,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
@@ -77,9 +77,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
     const isEffectiveOwner = useIsEffectiveOwner(path.ownerId);
     const { user } = useAuth();
-    const isGuest = useIsGuest();
     const updateACL = useUpdateACL(user?.id ?? '');
-    const myRef = user && referenceOf({ id: user.id, email: user.email, isGuest });
+    const myRef = useMyReference();
     const myEmail = user?.email.toLowerCase();
 
     const { data: members } = useEffectiveMembers(path.ownerId, path.mountId, path.id);
