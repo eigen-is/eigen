@@ -43,9 +43,7 @@ export async function grantAccessForReferences(
     }
 
     for (const { drive, ref, path, recipients } of preflighted) {
-        // Preserve an existing write bit: mergeACLDelta replaces the entry on upsert, so a plain
-        // write:false would silently revoke write from a write-only entry on the path itself. An own-domain address
-        // no member holds names nobody, so it gets no entry.
+        // mergeACLDelta replaces an entry it adds, so a plain write:false would take write from a write-only entry.
         const needingAcl = recipients.flatMap(({ ref: id, hasReadAccess }) => {
             if (!id || hasReadAccess) return [];
             return [{ id, read: true, write: path.acl?.find((a) => a.id === id)?.write ?? false }];
@@ -58,9 +56,7 @@ export async function grantAccessForReferences(
         // Recipients who can already read (say via a public ancestor) get no ACL clutter, only a registry entry so a
         // closed-signup guest can be admitted. It is sourced from the path owner, never the sender.
         for (const r of recipients) {
-            if (r.hasReadAccess && r.needsGuestAdmission) {
-                await addRegistryEntry(path.ownerId, r.email);
-            }
+            if (r.ref && r.hasReadAccess && r.needsGuestAdmission) await addRegistryEntry(path.ownerId, r.ref);
         }
     }
 }

@@ -53,9 +53,8 @@ const DEV_ORIGINS = [
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
 
-// better-auth's admin role without the ban, which would leave a user's app passwords working, without the address
-// change, which nothing yet carries an account's sign-ins over, and without the impersonation and password set that
-// disabledPaths closes.
+// better-auth's admin role without the ban, which leaves app passwords working, and the address change, which would
+// not carry an account's sign-ins over. disabledPaths closes the impersonation and the password set.
 const eigenAdminRole = defaultAc.newRole({
     user: ['create', 'list', 'set-role', 'delete', 'get', 'update'],
     session: ['list', 'revoke', 'delete'],

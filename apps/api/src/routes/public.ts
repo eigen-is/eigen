@@ -15,8 +15,8 @@ import { generateFallbackSvg, getAvatarByEmailOrId, getBatchPublicInfo } from '.
 import { registerFromInvite, submitWaitlist, validateInviteToken } from '../lib/waitlist/waitlist';
 
 export const publicRouter = new Elysia({ name: 'public' })
-    // Avatar URLs built from an empty email/id (e.g. a new contact without email) hit `/p/avatar/` —
-    // serve the generic fallback instead of a 404.
+    // An avatar URL built from an empty address or id, such as a new contact's without one, ends at `/p/avatar/`,
+    // which serves the generic picture rather than a 404.
     .get('/p/avatar', ({ set }) => {
         setCacheHeaders(set, 3600, 'public');
         set.headers['Content-Type'] = 'image/svg+xml';

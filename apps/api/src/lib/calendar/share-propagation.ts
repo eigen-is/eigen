@@ -3,7 +3,7 @@
 // propagateCalendarShare tells every user who gains or loses the calendar, a team's members included,
 // so their Home adds or drops it with the permission they now have. Calendar calls both.
 
-import { parseOwnerId, parseReference, teamOwnerId } from '@workspace/lib/types';
+import { parseOwnerId, parseReference } from '@workspace/lib/types';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import type { Home } from '../home';
@@ -44,16 +44,17 @@ export async function propagateCalendarShare(
 
     for (const share of allShares) {
         const parsed = parseOwnerId(share.targetId);
+        const target = parseReference(share.targetId);
         if (parsed.type === 'user') {
             const user = await getUserByEmail(share.targetId);
             // A share with a person never waits in the registry; only an address with no account yet does.
             if (user) {
                 targets.set(user.id, user.email);
-            } else if (parseReference(share.targetId)?.kind === 'email') {
-                await addRegistryEntry(ownerHome.user.id, share.targetId);
+            } else if (target?.kind === 'email') {
+                await addRegistryEntry(ownerHome.user.id, target.ref);
             }
-        } else if (parsed.type === 'team') {
-            await addRegistryEntry(ownerHome.user.id, teamOwnerId(parsed.id));
+        } else if (target?.kind === 'team') {
+            await addRegistryEntry(ownerHome.user.id, target.ref);
             const members = await getTeamMembers(parsed.id);
             for (const member of members) {
                 targets.set(member.user.id, member.user.email);

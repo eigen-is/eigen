@@ -5,7 +5,6 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
-    DriveACL,
     DriveAccessCheckResult,
     DriveAccessRecipient,
     EffectiveMember,
@@ -31,21 +30,32 @@ import type { Drive } from './drive';
 export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
     const allACL = isTrashedChain(crumbs) ? [] : crumbs.flatMap((crumb) => crumb.acl ?? []);
 
-    // Every member of a team has full access to the team's drive. So the team goes in as one more
-    // ACL entry, and resolveACLToMembers turns it into its members.
+    // Every member of a team has full access to the team's drive, so the team goes in as one more entry.
     const ownerRef = parseReference(owner.id);
     if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
 
-    const members = await resolveACLToMembers(allACL);
+    // A team counts as its members and a member by id with today's address. An outside address counts before it has
+    // an account, as its guest can sign in, and an own-domain address is nobody.
+    const members = new Map<Reference, EffectiveMember>();
+    for (const acl of allACL) {
+        if (parseReference(acl.id)?.kind === 'email') {
+            if (!isMemberDomainAddress(acl.id)) {
+                addEffectiveMember(members, { ref: acl.id, email: acl.id }, acl.read, acl.write);
+            }
+            continue;
+        }
+        for (const user of await resolveReference(acl.id)) {
+            addEffectiveMember(members, { ref: referenceOfUser(user), email: user.email }, acl.read, acl.write);
+        }
+    }
     if (ownerRef?.kind !== 'team') {
         addEffectiveMember(members, { ref: referenceOfUser(owner), email: owner.email }, true, true);
     }
     return [...members.values()];
 }
 
-// For the dialog that mails a link: for each address, who it names, whether that person can already read the path
-// and whether an admin must let them in as a guest first. A mail recipient is a border: a member's address names the
-// member, an outside address itself, and an own-domain address no member holds nobody. The owner may always share.
+// For the dialog that mails a link: who each address names, whether they can read the path already, and whether an
+// admin must let them in as a guest first. The owner may always share.
 export async function checkAccessForEmails(
     owner: User,
     mount: Mount,
@@ -109,9 +119,8 @@ export async function emailCollaborators(
     return { sent: results.filter((r) => r.status === 'fulfilled' && r.value).length };
 }
 
-// Gives someone access to a chat: a chat inside a document shares the document, whose ACL is the one that counts.
-// A checked target is shared as it is, so a move in between can't share a document nobody checked. The address is
-// typed, so it crosses the border.
+// A chat inside a document is shared by sharing the document, whose ACL counts. A checked target is shared as it is,
+// so a move in between can't share a document nobody checked.
 export async function inviteToChat(
     drive: Drive,
     mountId: string,
@@ -142,24 +151,6 @@ export async function inviteToChat(
         actor,
     );
     return { alreadyHasAccess: false, targetPathId: targetPath.id };
-}
-
-// Everyone the entries let in now: a team as its members, a member by id with today's address. An outside address
-// counts before it has an account, as its guest can sign in, and an own-domain address is nobody.
-async function resolveACLToMembers(acls: DriveACL[]): Promise<Map<Reference, EffectiveMember>> {
-    const members = new Map<Reference, EffectiveMember>();
-    for (const acl of acls) {
-        if (parseReference(acl.id)?.kind === 'email') {
-            if (!isMemberDomainAddress(acl.id)) {
-                addEffectiveMember(members, { ref: acl.id, email: acl.id }, acl.read, acl.write);
-            }
-            continue;
-        }
-        for (const user of await resolveReference(acl.id)) {
-            addEffectiveMember(members, { ref: referenceOfUser(user), email: user.email }, acl.read, acl.write);
-        }
-    }
-    return members;
 }
 
 // The map is keyed by reference, and the most permissive entry wins.

@@ -1045,12 +1045,16 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         rmSync(join(getBackupsDir(), artifact), { force: true });
     });
 
-    test('a deleted user is not re-created by an archive whose shares.json does not read', async () => {
+    // The registry holds only an address or a team: a member is shared with by id and never waits there.
+    test.each([
+        ['does not read', 'unreadable', () => [{ target: 'no identifier' }], /is not a set of share-registry rows/],
+        ['names a member', 'member', (memberId: string) => [{ targetIdentifier: memberId }], /is no address or team/],
+    ])('a deleted user is not re-created by an archive whose shares.json %s', async (_case, name, rows, message) => {
         const ctx = await getTestContext();
-        const doomed = await createTestUser('restore-shares-deleted@test.eigen.is', PASSWORD, 'Restore Bad Shares');
+        const doomed = await createTestUser(`restore-shares-${name}@test.eigen.is`, PASSWORD, 'Restore Bad Shares');
         expect((await authedRequest(doomed.sessionToken, `/drive/${doomed.id}/mounts`)).status).toBe(200);
         const artifact = await backup(doomed.id, new Date(), async (manifest, folder) => {
-            writeFileSync(join(folder, ARCHIVE_SHARES_FILE), JSON.stringify([{ target: 'no identifier' }]));
+            writeFileSync(join(folder, ARCHIVE_SHARES_FILE), JSON.stringify(rows(ctx.alice.user.id)));
             await restateEntry(manifest, folder, ARCHIVE_SHARES_FILE);
         });
         expect(
@@ -1059,7 +1063,8 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         ).toBe(200);
 
         const error = await rejectionOf(restoreHome(artifact, doomed.id, `restore-deleted-shares-${Date.now()}`));
-        expect(error.message).toMatch(/shares\.json is not a set of share-registry rows/);
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error.message).toMatch(message);
 
         // Judged with the archive, before the home goes aside: no row goes in, and no folder is left half written.
         expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, doomed.id)).all()).toEqual([]);

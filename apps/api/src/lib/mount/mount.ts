@@ -286,17 +286,9 @@ export class Mount {
         }
 
         this.runInBackground('removal of the old sheets', async () => {
-            const deleteDir = this.storage.deleteDir;
-            if (this.isPathBased && deleteDir) {
-                // Taken before the mount serves, because a create of a deleted sheet's name writes under its folder.
-                await this.withTreeExclusive(async () => {
-                    for (const { id } of files) await deleteThumbnail(this.thumbsDir, id);
-                    for (const key of folders) {
-                        if (!(await deleteDir.call(this.storage, key))) {
-                            console.warn(`[Mount] deleted an old sheet, but its folder ${key} stays behind`);
-                        }
-                    }
-                });
+            if (this.isPathBased && this.storage.deleteDir) {
+                // Taken before the mount serves, so a create of a deleted sheet's name waits for its folder to go.
+                await this.withTreeExclusive(() => this.removeFolders(files, folders));
                 return;
             }
             for (const { id, file } of files) {
@@ -790,7 +782,6 @@ export class Mount {
 
         // Rows go before bytes, so a crash leaves only bytes no row owns. A missing key, or no row deleted, means
         // another delete of the row got there first.
-        const deleteDir = this.storage.deleteDir;
         if (pathEntry.type === 'file') {
             // Exclusive, because on `local` a create of this name writes this same key once the row is gone.
             await this.withTreeExclusive(async () => {
@@ -803,17 +794,12 @@ export class Mount {
                     .get();
                 if (deleted) await this.removeObject(pathId, storageKey);
             });
-        } else if (this.isPathBased && deleteDir) {
+        } else if (this.isPathBased && this.storage.deleteDir) {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
                 const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
-                for (const { id } of files) {
-                    await deleteThumbnail(this.thumbsDir, id);
-                }
-                if (storageKey && !(await deleteDir.call(this.storage, storageKey))) {
-                    console.warn(`[Mount] deleted ${pathId}, but its folder ${storageKey} stays behind`);
-                }
+                await this.removeFolders(files, storageKey ? [storageKey] : []);
             });
         } else {
             // An id key does not depend on its folder, so every object goes after all the rows, as
@@ -884,6 +870,17 @@ export class Mount {
         }
         tx.delete(paths).where(eq(paths.id, folderId)).run();
         return files;
+    }
+
+    // On `local` the bytes of a deleted subtree are its folder and each file's thumbnail. The caller holds the tree
+    // lock, because a create of a deleted name writes under the same folder.
+    private async removeFolders(files: readonly { id: string }[], keys: readonly string[]): Promise<void> {
+        for (const { id } of files) await deleteThumbnail(this.thumbsDir, id);
+        for (const key of keys) {
+            if (!(await this.storage.deleteDir?.(key))) {
+                console.warn(`[Mount] ${this.ownerId}: deleted a folder, but its bytes at ${key} stay behind`);
+            }
+        }
     }
 
     // Every delete of one object ends here, such as a file's delete or a failed create. The queued upload

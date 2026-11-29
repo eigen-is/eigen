@@ -7,6 +7,7 @@ import { createGuestUser, signInWithScopedPassword } from '../../lib/auth/guest-
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getOrgRole } from '../../lib/user';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, createTestGuest, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -259,7 +260,7 @@ describe('Guest Auth', () => {
             const { getUserByEmail } = await import('../../lib/user/user');
 
             const guestEmail = `reg-keep-${crypto.randomUUID()}@example.com`;
-            await addRegistryEntry(ctx.alice.user.id, guestEmail);
+            await addRegistryEntry(ctx.alice.user.id, testRef(guestEmail));
             expect(await getEntriesForTarget(guestEmail)).toContain(ctx.alice.user.id);
 
             await createGuestUser(guestEmail);
@@ -275,7 +276,7 @@ describe('Guest Auth', () => {
             const { addRegistryEntry, getEntriesForTarget } = await import('../../lib/share/registry');
 
             const guestEmail = `reg-survive-${crypto.randomUUID()}@example.com`;
-            await addRegistryEntry(ctx.alice.user.id, guestEmail);
+            await addRegistryEntry(ctx.alice.user.id, testRef(guestEmail));
 
             const created = await createGuestUser(guestEmail);
 

@@ -81,7 +81,15 @@ export async function runUpdatePass(): Promise<void> {
     const markLost = mark === 0 && databases.some(ranNewMigration);
     const accounts = markLost ? NO_ACCOUNTS : accountsFrom(loadMembers, isMemberDomainAddress);
     // A crash from here on leaves eigen.db at 1, so the next start converts the rest with the accounts too.
-    if (!markLost) await withLocalDatabase(registryBeforeMark(), registryPath, () => {});
+    if (!markLost) {
+        const config = shareRegistryDbConfig(null);
+        const beforeMark = {
+            ...config,
+            currentVersion: MARK_VERSION - 1,
+            migrations: config.migrations.filter((migration) => migration.version < MARK_VERSION),
+        };
+        await withLocalDatabase(beforeMark, registryPath, () => {});
+    }
 
     const shares: (typeof shareRegistry.$inferSelect)[] = [];
     let failed = 0;
@@ -196,16 +204,6 @@ function ranNewMigration(database: PersonDatabase): boolean {
     } catch {
         return false;
     }
-}
-
-// eigen.db as it was before the mark, with the registry's first migration alone.
-function registryBeforeMark(): ReturnType<typeof shareRegistryDbConfig> {
-    const config = shareRegistryDbConfig(null);
-    return {
-        ...config,
-        currentVersion: MARK_VERSION - 1,
-        migrations: config.migrations.filter((migration) => migration.version < MARK_VERSION),
-    };
 }
 
 // Every account that is not a guest, read from the file as the backup's home list reads it.

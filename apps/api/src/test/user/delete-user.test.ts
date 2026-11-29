@@ -12,6 +12,7 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { FakeS3Server } from '../fake-s3-server';
+import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,
@@ -373,7 +374,7 @@ describe('Delete user', () => {
         // Team membership + a share-registry entry from the user; a member is never an entry's target
         const teamId = await createTeam(ctx, orgId, 'Raw Teardown Team');
         await addMember(ctx, teamId, userId);
-        await addRegistryEntry(userId, 'external-target@example.com');
+        await addRegistryEntry(userId, testRef('external-target@example.com'));
 
         const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
             method: 'POST',

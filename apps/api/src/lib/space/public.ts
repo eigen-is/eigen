@@ -1,7 +1,7 @@
-// The public facts about a user or a team, such as its name and avatar, looked up from an id or an
-// email. The public routes serve them to anyone, and file history uses them to name who did what. An
-// owner without a picture, or an id nobody has, gets a drawn SVG whose color comes from what was asked,
-// so asking by id gives nothing of the address away.
+// The public facts about a user or a team, such as its name and avatar, looked up from an id or an email. The
+// public routes serve them to anyone, a visitor without a login included. An owner without a picture, or an id
+// nobody has, gets a drawn SVG whose color comes from what was asked, so asking by id gives nothing of the address
+// away.
 
 import * as path from 'node:path';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
@@ -14,11 +14,11 @@ import type { User } from '../user';
 import { getUserByEmail, getUserById } from '../user';
 import { avatarFileName } from '../user/profile';
 
-export async function getUserByEmailOrId(emailOrId: string): Promise<User | null> {
+async function getUserByEmailOrId(emailOrId: string): Promise<User | null> {
     return validateEmailAddress(emailOrId) ? getUserByEmail(emailOrId) : getUserById(emailOrId);
 }
 
-export async function getPublicInfo(emailOrId: string): Promise<PublicUser | null> {
+async function getPublicInfo(emailOrId: string): Promise<PublicUser | null> {
     const parsed = parseOwnerId(emailOrId);
     if (parsed.type === 'team') {
         const team = await getTeam(parsed.id);

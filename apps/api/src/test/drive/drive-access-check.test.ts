@@ -5,6 +5,7 @@ import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
+import { testRef } from '../reference-test-helpers';
 import {
     addMember,
     assertJson,
@@ -201,7 +202,7 @@ describe('Drive access check', () => {
         test('unknown email with a registry entry × closed → false', async () => {
             await updateServerSettings({ guests: { openSignup: false } });
             const email = `ac-registered-${crypto.randomUUID()}@example.com`;
-            await addRegistryEntry(ctx.alice.user.id, email);
+            await addRegistryEntry(ctx.alice.user.id, testRef(email));
             const body = await assertJson<DriveAccessCheckResult>(
                 await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [email]),
             );

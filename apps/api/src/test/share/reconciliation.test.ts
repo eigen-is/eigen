@@ -12,6 +12,7 @@ import { reconcileShares } from '../../lib/share';
 import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
+import { testRef } from '../reference-test-helpers';
 import {
     addMember,
     addTeamMount,
@@ -275,7 +276,7 @@ describe('share reconciliation', () => {
         const { user } = await newcomer('refused');
         const { folder } = await aliceFolderAndRoot();
         const files = [await aliceShares(folder.id, user.email), await aliceShares(folder.id, user.email)];
-        await addRegistryEntry(ctx.alice.user.id, user.email);
+        await addRegistryEntry(ctx.alice.user.id, testRef(user.email));
         const receive = spyOn((await getHome(user.id)).drive, 'receiveSharedPathChange');
         receive.mockClear();
         receive.mockRejectedValueOnce(new Error('This home refuses the first path'));
@@ -327,8 +328,8 @@ describe('share reconciliation', () => {
             alice.user,
         );
         await relay.drainHomeDeliveries();
-        await addRegistryEntry(ctx.alice.user.id, user.email);
-        await addRegistryEntry(team, user.email);
+        await addRegistryEntry(ctx.alice.user.id, testRef(user.email));
+        await addRegistryEntry(team, testRef(user.email));
         const receive = spyOn((await getHome(user.id)).drive, 'receiveSharedPathChange');
         receive.mockClear();
         spies.push(receive);
@@ -347,7 +348,7 @@ describe('share reconciliation', () => {
         const alice = await getHome(ctx.alice.user.id);
         const { folder } = await aliceFolderAndRoot();
         const file = await aliceShares(folder.id, user.email);
-        await addRegistryEntry(ctx.alice.user.id, user.email);
+        await addRegistryEntry(ctx.alice.user.id, testRef(user.email));
         const openHome = getHomeModule.getHome;
         const gate = Promise.withResolvers<void>();
         spies.push(
@@ -393,7 +394,7 @@ describe('share reconciliation', () => {
             body: JSON.stringify({ organizationId: orgId }),
         });
         const teamId = await createTeam(ctx, orgId, `Recon slow ${stamp}`);
-        await addRegistryEntry(owner.id, teamOwnerId(teamId));
+        await addRegistryEntry(owner.id, testRef(teamOwnerId(teamId)));
         await getHome(user.id);
 
         let openGate: () => void = () => {};

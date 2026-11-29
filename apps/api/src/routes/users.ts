@@ -4,6 +4,7 @@
 
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import type { Person } from '@workspace/lib/types/public';
+import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { lookUpReferences } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -12,5 +13,8 @@ export const usersRouter = new Elysia({ name: 'users' })
     .use(betterAuth)
     .post('/users/lookup', async ({ body }): Promise<Record<string, Person>> => lookUpReferences(body.ids), {
         auth: true,
-        body: t.Object({ ids: t.Array(t.String(), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }) }),
+        // The longest reference is an address.
+        body: t.Object({
+            ids: t.Array(t.String({ maxLength: MAX_EMAIL_LENGTH }), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }),
+        }),
     });

@@ -3,18 +3,13 @@
 // the team. A member is shared with by id and never waits here. An entry holds no share data, and a reader is never
 // handed more than the owner's id, so it grants nothing by itself.
 
-import { parseReference } from '@workspace/lib/types/owner';
+import type { Reference } from '@workspace/lib/types/owner';
 import { validateEmailAddress } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
 import { getEigenDb } from './db';
 import { shareRegistry } from './schema';
 
-export async function addRegistryEntry(fromUserId: string, targetIdentifier: string): Promise<void> {
-    const target = storedTarget(targetIdentifier);
-    const kind = parseReference(target)?.kind;
-    if (kind !== 'email' && kind !== 'team') {
-        throw new Error(`The share registry takes an address or a team: ${target}`);
-    }
+export async function addRegistryEntry(fromUserId: string, target: Reference): Promise<void> {
     const db = await getEigenDb();
     db.insert(shareRegistry).values({ fromUserId, targetIdentifier: target }).onConflictDoNothing().run();
 }

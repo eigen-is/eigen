@@ -287,9 +287,8 @@ export class SharedDrive {
         return this.drive.movePath(mountId, pathId, targetParentId, this.user);
     }
 
-    // The move trashes or writes over what holds the name. Write on the folder covers that path too, as access only
-    // widens down a chain of folders. A MOVE that keeps its folder is a rename, as Finder sends one, so it asks what
-    // renamePath asks.
+    // Write on the folder covers the path the move replaces, as access only widens down a chain of folders. A MOVE
+    // that keeps its folder is a rename, as Finder sends one, so it asks what renamePath asks.
     public async movePathOver(
         mountId: string,
         pathId: string,
@@ -382,9 +381,8 @@ export class SharedDrive {
 
     // ---- Trash ----
 
-    // A path shared directly with the caller is left: only the entry with their own reference goes, whatever their
-    // permission. Any other path goes to the trash, which needs write. A path in the trash answers the 403 of a path
-    // they can't see.
+    // A path shared directly with the caller is left, whatever their permission: only their own entry goes. Any other
+    // path goes to the trash and needs write, and one in the trash answers as a path they can't see.
     public async deletePath(mountId: string, pathId: string): Promise<void> {
         const path = await this.drive.getPath(mountId, pathId);
         const self = referenceOfUser(this.user);
