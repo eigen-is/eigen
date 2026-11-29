@@ -72,6 +72,8 @@ describe('metadata.db v10, the list of old sheets', () => {
                 parentId: 'trashed-folder',
             });
             addPath(db, { id: 'doc', type: 'doc', mimeType: 'application/eigendoc' });
+            // An uploaded file may carry any type its sender named, and it is no sheet.
+            addPath(db, { id: 'file-named-sheet', type: 'file', mimeType: 'application/eigensheets' });
         });
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();

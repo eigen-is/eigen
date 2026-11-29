@@ -204,8 +204,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                     // The index cannot be created over a duplicate, so every one but the oldest is renamed first, rows
                     // trashed with a folder included (restoreDescendants checks no conflict). Only `name` changes.
 
-                    // This folds case as SQLite's LOWER() does, ASCII letters only, like the index and assertUniqueName, so
-                    // the dedup renames exactly the rows CREATE UNIQUE INDEX would reject.
+                    // This folds case as SQLite's LOWER() does, ASCII letters only, like the index and assertUniqueName,
+                    // so the dedup renames exactly the rows CREATE UNIQUE INDEX would reject.
                     const lower = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
                     // The suffix goes before the extension. A leading dot makes a dotfile, not an extension, as in
                     // buildStorageKey.
@@ -284,15 +284,16 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 `),
             },
             {
-                // Eigen 0.5.0 cannot read a sheet of the old format, so each is listed, trashed ones too, for the mount to
-                // delete when it next opens to serve. The type is DRIVE_MIME_SHEETS as at v10, kept literal.
+                // Eigen 0.5.0 cannot read a sheet of the old format, so each is listed, trashed ones too, for the
+                // mount to delete when it next opens to serve. The type and MIME type are a sheet's as at v10, literal.
                 version: 10,
                 up: (db) =>
                     db.exec(`
                     CREATE TABLE old_sheets (
                         pathId TEXT PRIMARY KEY REFERENCES paths(id) ON DELETE CASCADE
                     );
-                    INSERT INTO old_sheets (pathId) SELECT id FROM paths WHERE mimeType = 'application/eigensheets';
+                    INSERT INTO old_sheets (pathId)
+                        SELECT id FROM paths WHERE type = 'sheets' AND mimeType = 'application/eigensheets';
                 `),
             },
             {
