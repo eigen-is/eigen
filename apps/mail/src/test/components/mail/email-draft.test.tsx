@@ -289,9 +289,9 @@ test('a recipient on this server with no account is named in the share question 
     expect(dialog).not.toContain('Give new@test.eigen.is');
 });
 
-// A public link already lets them read, so there is nothing to ask, as for a mailbox alias.
+// As the server answers for a document anyone with its link reads.
 test('a recipient with no account who can read already sends without a question', async () => {
-    const sendDraft = await sendPlanTo([{ email: 'info@test.eigen.is', ref: null, hasReadAccess: true }]);
+    const sendDraft = await sendPlanTo([{ email: 'new@test.eigen.is', ref: null, hasReadAccess: true }]);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(sendDraft).toHaveBeenCalledTimes(1);
 });

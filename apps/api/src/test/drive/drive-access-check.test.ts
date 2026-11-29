@@ -139,6 +139,26 @@ describe('Drive access check', () => {
             expect(body.recipients.find((r) => r.email === outsider)?.hasReadAccess).toBe(true);
         });
 
+        test('an own-domain address nobody holds reads a document by its public link, not by a signed-in link', async () => {
+            const nobody = `ac-nobody-${crypto.randomUUID()}@test.eigen.is`;
+            const checkDoc = async (visibility: string): Promise<DriveAccessCheckResult['recipients']> => {
+                const doc = await drivePost<DrivePath>(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    MOUNT,
+                    `folder/${aliceRootId}/create/doc`,
+                    { fileName: `link-doc-${crypto.randomUUID()}` },
+                );
+                await setAcl(doc.id, { visibility });
+                const res = await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, doc.id, [nobody]);
+                return (await assertJson<DriveAccessCheckResult>(res)).recipients;
+            };
+            expect(await checkDoc('link')).toEqual([
+                { email: nobody, ref: null, hasReadAccess: true, needsGuestAdmission: false },
+            ]);
+            expect((await checkDoc('public-read'))[0]?.hasReadAccess).toBe(false);
+        });
+
         test('fully private denies read', async () => {
             const folderId = await createFolder('fully-private');
             const body = await assertJson<DriveAccessCheckResult>(

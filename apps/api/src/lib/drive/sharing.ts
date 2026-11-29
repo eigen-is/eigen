@@ -23,7 +23,7 @@ import { getEntriesForTarget } from '../share';
 import type { User } from '../user';
 import { getUserByEmail } from '../user';
 import { referenceForAddress, referenceOfUser, resolveReference, translateAddress } from '../user/references';
-import { grantsPublicRead, isTrashedChain } from './acl';
+import { canReadByLink, grantsPublicRead, isTrashedChain } from './acl';
 import type { Drive } from './drive';
 
 // Takes the paths whose ACLs count, the breadcrumb first, so a caller that read one already reads no second. A
@@ -61,6 +61,7 @@ export async function checkAccessForEmails(
     const memberByRef = new Map(members.map((m) => [m.ref, m]));
     const ancestorPublic =
         !isTrashedChain(crumbs) && crumbs.some((crumb) => grantsPublicRead(crumb.visibility, publicLinks));
+    const readByLink = publicLinks && canReadByLink(crumbs) !== null;
     const openSignup = getServerSettings().guests.openSignup;
 
     const recipients: DriveAccessRecipient[] = [];
@@ -72,8 +73,9 @@ export async function checkAccessForEmails(
         if (address?.kind !== 'email' || seen.has(address.ref)) continue;
         seen.add(address.ref);
         const ref = await referenceForAddress(address.ref);
-        // An entry may grant write without read, so only the read flag counts here.
-        const hasReadAccess = ref !== null && (ancestorPublic || (memberByRef.get(ref)?.read ?? false));
+        // An address that names nobody reads only what a visitor without a login may. An entry may grant write
+        // without read, so only the read flag counts.
+        const hasReadAccess = ref === null ? readByLink : ancestorPublic || (memberByRef.get(ref)?.read ?? false);
         // Only an outside address without an account can need an admin, and only when signup is closed.
         let needsGuestAdmission = false;
         if (ref === address.ref && !openSignup && !(await getUserByEmail(ref))) {
