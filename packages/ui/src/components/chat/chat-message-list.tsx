@@ -109,7 +109,6 @@ export function ChatMessageList({
             const hasFileAttachments = !!message.attachments?.some((a) => typeof a === 'string');
             return {
                 canSaveAttachments: hasFileAttachments && !!ownerId && !!mountId,
-                // Only a plain message has its text to edit, not an emote or a whisper.
                 canEdit: isOwn && message.type === 'message' && !!onEditMessage,
                 canDelete: isOwn && !!onDeleteMessage,
             };
