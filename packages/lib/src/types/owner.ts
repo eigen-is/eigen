@@ -15,6 +15,8 @@ export type Reference = string & { readonly [referenceBrand]: true };
 
 export type ReferenceKind = 'person' | 'team' | 'org' | 'email';
 
+type ParsedReference = { kind: ReferenceKind; ref: Reference };
+
 // Stands in for a team whose name the caller can't resolve — showing the raw `team_<id>` would
 // leak the id of a team they aren't a member of.
 export const UNRESOLVED_TEAM_LABEL = 'Team';
@@ -51,9 +53,9 @@ export function parseOwnerId(ownerId: string): ParsedOwnerId {
 
 // The address is asked first, because `team_lead@other.org` is one. An address in a reference is lower case with
 // no space around it; an id keeps its case.
-export function parseReference(value: string): { kind: ReferenceKind; ref: Reference } | null {
-    const kind = referenceKind(value);
-    return kind && isReferenceValue(value) ? { kind, ref: value } : null;
+export function parseReference(value: string): ParsedReference | null {
+    const parsed = { kind: referenceKind(value), ref: value };
+    return isParsedReference(parsed) ? parsed : null;
 }
 
 // A member is their id and a guest their address: a guest's account id goes with the account, the address stays.
@@ -88,6 +90,7 @@ function referenceKind(value: string): ReferenceKind | null {
     return null;
 }
 
-function isReferenceValue(value: string): value is Reference {
-    return referenceKind(value) !== null;
+// A value with a kind is a reference: the one place a string becomes one.
+function isParsedReference(parsed: { kind: ReferenceKind | null; ref: string }): parsed is ParsedReference {
+    return parsed.kind !== null;
 }
