@@ -15,8 +15,8 @@ type TeamMemberSuggestion = { ref: Reference; email: string; name: string; teamI
 export function useContactSuggestions(
     query: string,
     onlyInternalMails: boolean = false,
-    // The addresses a list holds, in any case, or the references it stores, such as a share list's member ids.
-    excludeEmails: readonly string[] = [],
+    // What a list holds already: addresses in any case, or references, such as a share list's member ids.
+    excludeIds: readonly string[] = [],
 ): { suggestions: readonly ContactSuggestion[]; isLoading: boolean } {
     const { data: contacts, isLoading: contactsLoading } = useContacts();
     const { data: myTeams } = useMyTeams();
@@ -40,8 +40,8 @@ export function useContactSuggestions(
     }, [myTeams]);
 
     const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
-    const excludeSet = useMemo(() => new Set(excludeEmails.map((e) => e.toLowerCase())), [excludeEmails]);
-    const excludedRefs = useMemo(() => new Set(excludeEmails), [excludeEmails]);
+    // A reference keeps its case and an address matches in any, so each value is held as it is and in lower case.
+    const excluded = useMemo(() => new Set(excludeIds.flatMap((id) => [id, id.toLowerCase()])), [excludeIds]);
 
     const suggestions = useMemo(() => {
         if (!lowerQuery || lowerQuery.length < 2) return [];
@@ -50,7 +50,7 @@ export function useContactSuggestions(
         const seenEmails = new Set<string>();
 
         for (const [emailKey, member] of teamMembers) {
-            if (excludeSet.has(emailKey) || excludedRefs.has(member.ref)) continue;
+            if (excluded.has(emailKey) || excluded.has(member.ref)) continue;
             const name = member.name.toLowerCase();
             if (!name.includes(lowerQuery) && !emailKey.includes(lowerQuery)) continue;
             if (onlyInternalMails && !emailKey.endsWith(`@${domain}`)) continue;
@@ -80,7 +80,7 @@ export function useContactSuggestions(
                 const eigenIsMail = contact.email.find((e) => e.endsWith(`@${domain}`));
                 if (eigenIsMail && !emailMatch) bestEmail = eigenIsMail;
                 if (onlyInternalMails && !bestEmail.endsWith(`@${domain}`)) continue;
-                if (excludeSet.has(bestEmail.toLowerCase())) continue;
+                if (excluded.has(bestEmail.toLowerCase())) continue;
                 if (query.includes(bestEmail)) continue;
                 if (seenEmails.has(bestEmail.toLowerCase())) continue;
 
@@ -95,7 +95,7 @@ export function useContactSuggestions(
         }
 
         return results;
-    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excludeSet, excludedRefs, query, domain]);
+    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain]);
 
     return {
         suggestions,

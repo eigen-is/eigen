@@ -123,7 +123,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     const matches = personLookupPending ? [] : fetchedMatches;
 
     // The suggestions leave out the people already picked and the user, as the share dialog's do.
-    const excludeEmails = useMemo(() => (myEmail ? [...pickedEmails, myEmail] : pickedEmails), [pickedEmails, myEmail]);
+    const excludeIds = useMemo(() => (myEmail ? [...pickedEmails, myEmail] : pickedEmails), [pickedEmails, myEmail]);
 
     // Every match has exactly the picked people and me as its members.
     const memberCount = picked.length + 1;
@@ -303,7 +303,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
                                                 onSubmit={contactInput.submit}
                                                 error={contactInput.error}
                                                 onEmptyEnter={() => advance(true)}
-                                                excludeEmails={excludeEmails}
+                                                excludeIds={excludeIds}
                                                 placeholder="Add people by name or email…"
                                             />
                                         </div>

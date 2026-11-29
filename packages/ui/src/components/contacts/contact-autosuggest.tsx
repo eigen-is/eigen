@@ -16,7 +16,7 @@ type ContactAutosuggestProps = {
     onChange?: (value: string) => void;
     onPick?: (suggestion: ContactSuggestion) => void;
     appendMode?: boolean;
-    excludeEmails?: string[];
+    excludeIds?: readonly string[];
     inputClassName?: string;
     placeholder?: string;
     disabled?: boolean;
@@ -35,7 +35,7 @@ export function ContactAutosuggest({
     onChange,
     onPick,
     appendMode = false,
-    excludeEmails,
+    excludeIds,
     inputClassName = '',
     placeholder = '',
     disabled = false,
@@ -53,7 +53,7 @@ export function ContactAutosuggest({
     const [internalValue, setInternalValue] = useState(initialValue);
     const inputValue = controlledValue ?? internalValue;
 
-    const { suggestions, isLoading } = useContactSuggestions(inputValue, false, excludeEmails);
+    const { suggestions, isLoading } = useContactSuggestions(inputValue, false, excludeIds);
     const listOpen = isOpen && suggestions.length > 0;
 
     const handleSelect = useCallback(

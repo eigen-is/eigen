@@ -63,8 +63,8 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
     const currentShares = shares ?? [];
     const { user } = useAuth();
 
-    const excludeEmails = currentShares.map((s) => s.targetId);
-    if (user?.email) excludeEmails.push(user.email);
+    const excludeIds = currentShares.map((s) => s.targetId);
+    if (user?.email) excludeIds.push(user.email);
 
     const handlePermissionChange = (targetId: string, permission: string) => {
         const next = CALENDAR_SHARE_PERMISSIONS.find((p) => p === permission);
@@ -85,7 +85,7 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
                 onChange={input.handleChange}
                 onSubmit={input.submit}
                 error={input.error}
-                excludeEmails={excludeEmails}
+                excludeIds={excludeIds}
             />
 
             {currentShares.length > 0 && (

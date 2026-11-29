@@ -94,7 +94,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         [myTeams, members],
     );
 
-    const excludeEmails = useMemo(() => {
+    const excludeIds = useMemo(() => {
         const emails = [...directList, ...inheritedList].map((item) => item.id);
         if (user?.email) emails.push(user.email);
         return emails;
@@ -254,7 +254,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 onSubmit={contactInput.submit}
                 onPick={contactInput.pick}
                 error={contactInput.error}
-                excludeEmails={excludeEmails}
+                excludeIds={excludeIds}
                 className="mt-2"
             />
 

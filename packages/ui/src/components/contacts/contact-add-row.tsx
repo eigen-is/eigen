@@ -16,7 +16,7 @@ type ContactAddRowProps = {
     onSubmit: () => void;
     onPick?: (suggestion: ContactSuggestion) => void;
     error: string | undefined;
-    excludeEmails?: string[];
+    excludeIds?: readonly string[];
     placeholder?: string;
     onEmptyEnter?: () => void;
     id?: string;
@@ -29,7 +29,7 @@ export function ContactAddRow({
     onSubmit,
     onPick,
     error,
-    excludeEmails,
+    excludeIds,
     placeholder = 'Enter email addresses',
     onEmptyEnter,
     id,
@@ -45,7 +45,7 @@ export function ContactAddRow({
                         value={value}
                         onChange={onChange}
                         onPick={onPick}
-                        excludeEmails={excludeEmails}
+                        excludeIds={excludeIds}
                         placeholder={placeholder}
                         onSubmit={onSubmit}
                         onEmptyEnter={onEmptyEnter}
