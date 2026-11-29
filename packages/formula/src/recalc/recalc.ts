@@ -240,8 +240,6 @@ export class Recalc {
         const { workbook } = this;
         workbook.sweep();
         this.passes += 1;
-        // A carry may hold what is flagged here as it was: a flagging moves the era, as a write does.
-        if (!this.stamped || this.rowed.size > 0 || this.seeds.length > 0) this.moves += 1;
         if (!this.stamped) {
             // A clock formula is flagged here and is a seed, as a marking flags only what reads one.
             this.reach();
