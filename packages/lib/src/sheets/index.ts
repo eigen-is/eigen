@@ -63,14 +63,11 @@ export {
 } from './snapshot-codec';
 export * from './types';
 export {
-    appendBatch,
     batchLog,
     readBatches,
     readEntry,
     readSheetsLog,
     readSheetsSnapshotJson,
-    sheetsBatchOf,
-    sheetsLogStartsWith,
     sheetsOpLog,
     sheetsStateMap,
     writeBookSnapshot,

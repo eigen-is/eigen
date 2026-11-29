@@ -129,7 +129,7 @@ export const EIGEN_DOC_TYPE_INFO = {
         colorVar: '--app-sheets-color',
         softColorVar: '--app-sheets-color-soft',
         appName: 'sheets',
-        // `ops` is the old state's log, which the xlsx import and readSheetsFromDoc still use until they move to `batches`.
+        // `ops` is the old state's log, beside the new `batches` while readers of the old state remain.
         yjsRoots: { state: 'map', batches: 'array', ops: 'array' },
         exportFormats: ['xlsx', 'pdf', 'html'],
     },

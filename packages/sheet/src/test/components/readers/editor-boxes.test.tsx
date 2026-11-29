@@ -130,3 +130,16 @@ test('the screen reader hears the focus cell as the book shows it', async () => 
     await render({ cells: { A1: 0.25 }, looks: [['A1', { fa: '0%' }]] }, A1, createElement(SheetOverlay));
     expect(document.getElementById('sr-selection')?.textContent).toBe('A. 1 25%');
 });
+
+const heard = () => document.getElementById('sr-selection')?.textContent;
+
+test('the screen reader names a selected merge by its top-left cell, as the name box does', async () => {
+    await render({ merges: ['B3:C4'] }, B3_C4, createElement(SheetOverlay));
+    expect(heard()).toBe('B. 3 ');
+});
+
+test('the screen reader names rows selected across a merge in their first cell by their whole range', async () => {
+    const rows: Selection = { row: [2, 3], column: [0, 25], row_focus: 2, column_focus: 0, row_select: true };
+    await render({ merges: ['A3:B4'] }, rows, createElement(SheetOverlay));
+    expect(heard()).toBe('A. 3:Z. 4 ');
+});

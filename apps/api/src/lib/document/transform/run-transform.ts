@@ -193,9 +193,8 @@ export async function runBytesTransformToText(
     return result.body;
 }
 
-// An import returns what the caller commits, the media it extracted and its warnings. A workbook comes back as snapshot
-// JSON the main thread never parses, or for an insert as the batch that adds its tabs, and a document or a deck as a
-// ready Yjs update.
+// An import returns what the caller commits, with its media and warnings: a workbook as snapshot JSON the main thread
+// never parses, or for an insert the batch that adds its tabs.
 export type SheetsImportSnapshot = { snapshotJson: string; images: TransformMedia[]; warnings: TransformWarning[] };
 export type SheetsInsertBatch = { batch: Op[]; images: TransformMedia[]; warnings: TransformWarning[] };
 

@@ -90,7 +90,7 @@ export async function convertToDocument(
         // again.
         await enforceMountQuota(sourcePath.ownerId, sourcePath.mountId, imagesSize(images));
         const newPath = await drive.create(sourcePath.mountId, parentId, name, type, user);
-        return fillNewDocument(drive, newPath, user, images, (doc) => writeSheetsSnapshot(doc, snapshotJson, null));
+        return fillNewDocument(drive, newPath, user, images, (doc) => writeSheetsSnapshot(doc, snapshotJson));
     }
 
     if (targetType === 'eigenslides') {
@@ -135,7 +135,7 @@ export async function importIntoDocument(
         }
         const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, signal);
         await commitImport(commit, images, true, (doc) => {
-            writeSheetsSnapshot(doc, snapshotJson, null);
+            writeSheetsSnapshot(doc, snapshotJson);
             resetSheetsCompactionFailures(path);
         });
         return lossSummary(warnings, 'import');

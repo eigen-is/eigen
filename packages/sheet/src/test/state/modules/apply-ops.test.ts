@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { isRecord } from '@workspace/lib/guards';
-import { decodeSheetsWorkbook, encodeSheetsSnapshot, sheetsBatchOf } from '@workspace/lib/sheets';
+import { decodeSheetsWorkbook, encodeSheetsSnapshot } from '@workspace/lib/sheets';
 import { produce } from 'immer';
 import { dataToCelldata } from '../../../engine/celldata';
 import { decodeOrDefault } from '../../../engine/defaults';
@@ -189,14 +189,13 @@ const stored = (sheets: Sheet[]) =>
 // The sheets in tab order: an undone delete puts its sheet back last in the list.
 const inOrder = (sheets: Sheet[]) => printed(sheets.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0)));
 
-// What a browser opening the workbook holds once the server folded the first `at` batches of `log`. The fold is
-// compactSheetsSnapshot's in apps/api, which this package can't import: the snapshot and the log go to it as JSON text,
-// it replays a batch at a time and stores the result with the flag it read.
+// What a browser opening the workbook holds once the first `at` batches of `log` were folded into the snapshot: the
+// snapshot and the log go to the fold as JSON text, it replays a batch at a time and stores the result with its flag.
 function joined(base: Sheet[], log: Op[][], at: number): Sheet[] {
     const { sheets, computed } = decodeOrDefault(encodeSheetsSnapshot(base, { computed: true }));
-    const entries: unknown[] = JSON.parse(JSON.stringify(log.slice(0, at)));
+    const entries: Op[][] = JSON.parse(JSON.stringify(log.slice(0, at)));
     let folded = sheets;
-    for (const step of replaySheetsSteps(sheets, entries.map(sheetsBatchOf))) folded = step.sheets;
+    for (const step of replaySheetsSteps(sheets, entries)) folded = step.sheets;
     const snapshot = encodeSheetsSnapshot(folded, { computed });
     return replaySheetsOps(decodeSheetsWorkbook(snapshot).sheets, log.slice(at), () => {});
 }

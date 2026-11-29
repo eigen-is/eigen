@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2396 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2393 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1172,7 +1172,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1260)
+## Utilities & constants (1257)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1833,7 +1833,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
-| `appendBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `batchLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `BORDER_LOOK_KEYS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_SIDE_CSS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
@@ -1897,8 +1896,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `sheetKeyedMaps` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
 | `sheetRowsHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `sheetsBatchOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `sheetsLogStartsWith` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `sheetsOpLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `wellFormedConditionalFormats` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |

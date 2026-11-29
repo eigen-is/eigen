@@ -59,7 +59,7 @@ export function buildWorkbook(specs: readonly SheetSpec[]): Sheet[] {
 
 // The workbook as a sheets container's snapshot, written the way an import commits one.
 export function buildWorkbookDoc(doc: Y.Doc, specs: readonly SheetSpec[]): void {
-    writeSheetsSnapshot(doc, encodeSheetsSnapshot(buildWorkbook(specs), { computed: true }), null);
+    writeSheetsSnapshot(doc, encodeSheetsSnapshot(buildWorkbook(specs), { computed: true }));
 }
 
 const sheetIdAt = (order: number) => `sheet-${order + 1}`;

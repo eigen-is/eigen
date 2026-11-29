@@ -21,7 +21,6 @@ import {
     freezeOf,
     getCellHyperlink,
     getCellRowColumn,
-    getRangetxt,
     handleCellAreaDoubleClick,
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
@@ -35,6 +34,7 @@ import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
 import { ValidationHintCard } from '../DataValidation/HintCard';
 import { FloatingObjects } from '../FloatingObjects';
+import { selectionName } from '../FxEditor/NameBox';
 import { LinkEditCard } from '../LinkEditCard';
 import { ColumnHeader } from './ColumnHeader';
 import { InputBox } from './InputBox';
@@ -298,23 +298,11 @@ export const SheetOverlay: React.FC = () => {
     }, [onMouseUp]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: range text recomputed on selection/sheet changes; a merge changes the book
-    const rangeText = useMemo(() => {
-        const lastSelection = context.selections?.at(-1);
-        if (!(lastSelection && lastSelection.row_focus != null && lastSelection.column_focus != null)) return '';
-        const rf = lastSelection.row_focus;
-        const cf = lastSelection.column_focus;
-        const merge = context.book.sheet(context.currentSheetId)?.merge(rf, cf);
-        if (merge?.[0] === rf && merge[1] === cf) {
-            return getRangetxt(context, context.currentSheetId, {
-                column: [cf, cf],
-                row: [rf, rf],
-            });
-        }
-
-        const rawRangeTxt = getRangetxt(context, context.currentSheetId, lastSelection);
+    const rangeText = useMemo(
         // "A1:BB100" becomes "A. 1: BB. 100", which a screen reader reads better.
-        return rawRangeTxt.replace(/([A-Z]+)(\d+)/g, '$1. $2');
-    }, [context.book, context.currentSheetId, context.selections]);
+        () => selectionName(context).replace(/([A-Z]+)(\d+)/g, '$1. $2'),
+        [context.book, context.currentSheetId, context.selections],
+    );
 
     // One overlay region per frozen pane. Passive visuals render into every region, and its clip shows its portion.
     // A stateful singleton renders into the one region that holds its anchor cell.
@@ -388,8 +376,7 @@ export const SheetOverlay: React.FC = () => {
                         height: context.cellmainHeight,
                         cursor: context.cellSelectExtending
                             ? 'crosshair'
-                            : context.filterButtonHover != null ||
-                                (context.allowEdit !== false && context.cellGlyphHover != null)
+                            : context.filterButtonHover != null || (context.allowEdit && context.cellGlyphHover != null)
                               ? 'pointer'
                               : 'default',
                     }}

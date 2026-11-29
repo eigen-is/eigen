@@ -105,7 +105,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
 
     const onDrop = useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
-            if (context.allowEdit === false) return;
+            if (!context.allowEdit) return;
             const draggingId = e.dataTransfer.getData('sheetId');
             setContext((draftCtx) => {
                 let draggingSheet: OldSheet | undefined;
