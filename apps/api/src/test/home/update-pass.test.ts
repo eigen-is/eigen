@@ -93,7 +93,7 @@ describe('the update pass on a data root from before 0.5.0', () => {
                 'to-leftover': [share('gone@test.eigen.is'), share('jan@other.test')],
                 'to-team': [share(TEAM)],
             },
-            ['budget'],
+            { budget: [share('sheet-only@other.test')] },
         );
         writeOldMount(switchedOff, { 'to-member': [share('BEN@test.eigen.is')] });
         writeOldMount(team, { 'to-outsider': [share('kim@other.test')], 'to-team': [share(MEMBERS_TEAM)] });
@@ -126,6 +126,7 @@ describe('the update pass on a data root from before 0.5.0', () => {
             'to-guest': ['guest@other.test'],
             'to-leftover': ['jan@other.test'],
             'to-team': [TEAM],
+            budget: ['sheet-only@other.test'],
         });
         expect(warnings.some((line) => line.includes('gone@test.eigen.is') && line.includes('to-leftover'))).toBe(true);
     });
@@ -161,6 +162,11 @@ describe('the update pass on a data root from before 0.5.0', () => {
         );
     });
 
+    // The mount deletes a listed sheet when it next opens, and a row would let its guest ask for a sign-in code.
+    test('a share of a listed sheet gives the registry no row', () => {
+        expect(registryRows(root).filter((row) => row.includes('sheet-only@other.test'))).toEqual([]);
+    });
+
     test('a second run changes nothing', async () => {
         const before = [anna, switchedOff, team, setAside, calendar, registryPath(root)].map(stateOf);
 
@@ -175,7 +181,7 @@ describe('the update pass and its mark', () => {
         const root = dataRoot('later-version');
         const mount = mountDbPath(root, 'home', ANNA.id);
         writeAccounts(root, ACCOUNTS);
-        writeOldMount(mount, { 'to-member': [share(BEN.email)] }, ['budget']);
+        writeOldMount(mount, { 'to-member': [share(BEN.email)] }, { budget: [] });
         writeOldRegistry(root);
         const before = stateOf(mount);
         // A later release's eigen.db: the stamp is all the pass reads.
@@ -442,7 +448,7 @@ describe('the update pass and the mail domain', () => {
         const mount = mountDbPath(root, 'home', ANNA.id);
         const calendar = calendarDbPath(root, 'home', ANNA.id);
         writeAccounts(root, ACCOUNTS);
-        writeOldMount(mount, { 'to-member': [share(BEN.email)] }, ['budget']);
+        writeOldMount(mount, { 'to-member': [share(BEN.email)] }, { budget: [] });
         writeOldCalendar(calendar, [TEAM]);
         const before = [mount, calendar].map(stateOf);
         process.env['MAIL_DOMAIN'] = 'renamed.example';

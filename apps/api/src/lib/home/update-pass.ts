@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
-import { isNotNull } from 'drizzle-orm';
+import { and, isNotNull, notInArray } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { user } from '../../../auth-schema';
@@ -29,7 +29,7 @@ import { changedMailDomain, getMailDomain, isMemberDomainAddress } from '../conf
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
 import { openLocalDatabase } from '../core/managed-database';
 import { mountDbConfig } from '../mount/db-config';
-import { paths } from '../mount/schema';
+import { oldSheets, paths } from '../mount/schema';
 import { shareRegistryDbConfig } from '../share/db-config';
 import type { shareRegistry } from '../share/schema';
 import { isGuest } from '../user/guest';
@@ -145,12 +145,18 @@ function personDatabasesIn(homeDir: string): PersonDatabase[] {
         return {
             filePath,
             lastOldVersion: 9,
+            // A listed sheet is deleted when its mount next opens to serve, so its shares are left out.
             convert: (accounts) =>
                 withLocalDatabase(mountDbConfig(accounts), filePath, (db) =>
                     db
                         .select({ acl: paths.acl })
                         .from(paths)
-                        .where(isNotNull(paths.acl))
+                        .where(
+                            and(
+                                isNotNull(paths.acl),
+                                notInArray(paths.id, db.select({ pathId: oldSheets.pathId }).from(oldSheets)),
+                            ),
+                        )
                         .all()
                         .flatMap((row) => row.acl ?? [])
                         .map((entry) => entry.id),

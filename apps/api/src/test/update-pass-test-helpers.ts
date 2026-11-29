@@ -47,8 +47,12 @@ export function mountDbPath(root: string, homesDir: string, folder: string, moun
     return join(root, homesDir, folder, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
 }
 
-// A v9 metadata.db with one file per entry of `acls`, shared as given, and one sheet per name in `sheets`.
-export function writeOldMount(filePath: string, acls: Record<string, OldShare[]>, sheets: string[] = []): void {
+// A v9 metadata.db with one file per entry of `acls` and one sheet per entry of `sheets`, each shared as given.
+export function writeOldMount(
+    filePath: string,
+    acls: Record<string, OldShare[]>,
+    sheets: Record<string, OldShare[]> = {},
+): void {
     writeDatabaseAt(MOUNT_DB_CONFIG, 9, filePath, (db) => {
         db.run(
             `INSERT INTO paths (id, name, type, ownerId, mimeType) VALUES ('root', 'Drive', 'folder', 'owner', 'x')`,
@@ -57,7 +61,9 @@ export function writeOldMount(filePath: string, acls: Record<string, OldShare[]>
             `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, acl) VALUES (?, ?, ?, 'root', 'owner', ?, ?)`,
         );
         for (const [id, acl] of Object.entries(acls)) add.run(id, id, 'file', 'text/plain', JSON.stringify(acl));
-        for (const id of sheets) add.run(id, id, 'sheets', 'application/eigensheets', null);
+        for (const [id, acl] of Object.entries(sheets)) {
+            add.run(id, id, 'sheets', 'application/eigensheets', acl.length > 0 ? JSON.stringify(acl) : null);
+        }
         add.finalize();
     });
 }
