@@ -27,8 +27,9 @@ export const MentionPill = Node.create({
         };
     },
 
+    // TipTap's stock mention, pasted from another app, has the same type but no address, so it stays text.
     parseHTML() {
-        return [{ tag: 'span[data-type="mention"]' }];
+        return [{ tag: 'span[data-type="mention"][data-email]' }];
     },
 
     renderHTML({ node, HTMLAttributes }) {

@@ -716,6 +716,18 @@ test('pasted text keeps its blank lines, and pasted rich html arrives as its pla
     await cleanup();
 });
 
+test('a mention pasted from another TipTap app arrives as its text, not as an empty pill', async () => {
+    const { sends, box, cleanup } = await mountSending();
+    await paste(box, {
+        text: 'hi @Bob there',
+        html: '<p>hi <span data-type="mention" data-id="1">@Bob</span> there</p>',
+    });
+    expect(shownText(box)).toBe('hi @Bob there');
+    await pressInBox(box, 'Enter');
+    expect(sentTexts(sends)).toEqual(['hi @Bob there']);
+    await cleanup();
+});
+
 test('a pasted file is staged and kept out of the text, and text pasted with files goes in beside them (33)', async () => {
     const { sends, box, cleanup } = await mountSending();
     await paste(box, { files: [pastedFile('photo.png')] });
