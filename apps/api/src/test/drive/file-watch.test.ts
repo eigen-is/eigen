@@ -870,7 +870,7 @@ describe('File events: collab edits, client posts, comments', () => {
             const chat = await createCommentChat(doc.id, 'c2');
 
             await chatPost(aliceToken, aliceOwnerId, mountId, `${chat.id}/messages`, {
-                content: `hey ${ctx.charlie.user.email}`,
+                content: `hey <@${ctx.charlie.user.id}>`,
             });
 
             const notifications = await notificationsWhen(

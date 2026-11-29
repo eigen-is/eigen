@@ -31,9 +31,10 @@ export {
 export { validateCommand } from './command';
 export type { ParsedContactInput } from './contact-input';
 export { parseContactInput } from './contact-input';
-export { EMAIL_FIND_REGEX, MAX_EMAIL_LENGTH, validateEmailAddress, validateEmailTarget } from './email';
+export { MAX_EMAIL_LENGTH, validateEmailAddress, validateEmailTarget } from './email';
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';
+export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from './mention-token';
 export { MIN_PASSWORD_LENGTH, validatePasswordStrength } from './password';
 export { isPersonRefusal, PERSON_REFUSALS } from './person-refusals';
 export {

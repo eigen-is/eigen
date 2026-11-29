@@ -1,62 +1,46 @@
-import { EMAIL_FIND_REGEX } from '@workspace/lib/validation';
+// A chat message's text as it is shown, such as in a chat or a comment thread: each mention token as the name of the
+// person it names, with a card of who they are, and each web address as a link. An address in the text is plain text,
+// so an old message never shows today's holder of an address it names. Tokens are read first, so the `<` and `>`
+// around one are never part of a link.
+
+import { findMentions } from '@workspace/lib/validation';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import type { ReactNode } from 'react';
-
-function InlineEmail({ email }: { email: string }) {
-    return <UserNameCard email={email} mailLink className="cursor-default font-medium" />;
-}
 
 // Matches http(s) URLs, trimming trailing punctuation.
 const URL_REGEX = /https?:\/\/[^\s<>'")\]]+[^\s<>'")\].,;:!?]/g;
 
-type RichToken = { index: number; end: number; type: 'email' | 'url'; value: string };
-
-function tokenize(text: string): RichToken[] {
-    const tokens: RichToken[] = [];
-    const emailRegex = new RegExp(EMAIL_FIND_REGEX);
-    const urlRegex = new RegExp(URL_REGEX);
-
-    let match: RegExpExecArray | null;
-    while ((match = emailRegex.exec(text)) !== null) {
-        tokens.push({ index: match.index, end: match.index + match[0].length, type: 'email', value: match[0] });
-    }
-    while ((match = urlRegex.exec(text)) !== null) {
-        tokens.push({ index: match.index, end: match.index + match[0].length, type: 'url', value: match[0] });
-    }
-
-    tokens.sort((a, b) => a.index - b.index);
-    return tokens;
-}
-
 export function RichContent({ text, className }: { text: string; className?: string }) {
     const parts: ReactNode[] = [];
-    const tokens = tokenize(text);
-
-    let lastIdx = 0;
-    for (const token of tokens) {
-        if (token.index < lastIdx) continue;
-        if (token.index > lastIdx) {
-            parts.push(text.slice(lastIdx, token.index));
-        }
-        if (token.type === 'email') {
-            parts.push(<InlineEmail key={token.index} email={token.value} />);
-        } else {
-            parts.push(
-                <a
-                    key={token.index}
-                    href={token.value}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-link hover:underline break-all"
-                >
-                    {token.value}
-                </a>,
-            );
-        }
-        lastIdx = token.end;
+    let at = 0;
+    for (const mention of findMentions(text)) {
+        parts.push(...linked(text.slice(at, mention.start), at));
+        parts.push(<UserNameCard key={mention.start} reference={mention.ref} className="cursor-default font-medium" />);
+        at = mention.end;
     }
-    if (lastIdx < text.length) {
-        parts.push(text.slice(lastIdx));
-    }
+    parts.push(...linked(text.slice(at), at));
     return <p className={className}>{parts}</p>;
+}
+
+// The text between two tokens, its web addresses made links. The offset keys each part within the whole message.
+function linked(text: string, offset: number): ReactNode[] {
+    const parts: ReactNode[] = [];
+    let at = 0;
+    for (const match of text.matchAll(URL_REGEX)) {
+        if (match.index > at) parts.push(text.slice(at, match.index));
+        parts.push(
+            <a
+                key={offset + match.index}
+                href={match[0]}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-link hover:underline break-all"
+            >
+                {match[0]}
+            </a>,
+        );
+        at = match.index + match[0].length;
+    }
+    if (at < text.length) parts.push(text.slice(at));
+    return parts;
 }

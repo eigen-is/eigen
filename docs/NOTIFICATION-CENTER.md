@@ -54,9 +54,7 @@ With `coalesce: true`, `persist()` reads the row with the same tag first. If tha
 
 ## Chat and comment tags name the thread
 
-The five chat, comment and assignment tags are built and parsed in `tags.ts` too. A standalone chat is tagged with its own path. A comment thread is tagged with the container it comments on plus the thread's chat name, so the notification links to the document and still names the thread inside it. A mention adds the mentioned address, so each person's mention is their own row.
-
-Accepted: a mention's tag still ends in the mentioned address, while the update to 0.5.0 turns that address in an older tag into the member's id. A mention written after the update next to one converted then folds into a second row for the same thread, until mentions name people by reference. The readers parse only the path and the chat name, so nothing else breaks.
+The five chat, comment and assignment tags are built and parsed in `tags.ts` too. A standalone chat is tagged with its own path. A comment thread is tagged with the container it comments on plus the thread's chat name, so the notification links to the document and still names the thread inside it. A mention adds the mentioned person's reference, so each person's mention is their own row.
 
 Accepted: an access request from a member deleted before the update keeps their address at the end of its tag, because the update finds no one who holds it. If a new account later gets that address and the owner opens the old request and saves the share dialog, the new account gets the share. Only the owner's own Save shares, and the dialog shows the plain address, so the owner sees whom they share with; reopen if a request can share without that Save.
 

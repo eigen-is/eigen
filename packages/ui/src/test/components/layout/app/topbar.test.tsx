@@ -13,7 +13,11 @@ import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
 
-type Session = { isAuthenticated: boolean; isLoading: boolean; user: { name: string; email: string } | null };
+type Session = {
+    isAuthenticated: boolean;
+    isLoading: boolean;
+    user: { id: string; name: string; email: string } | null;
+};
 let session: Session = { isAuthenticated: false, isLoading: false, user: null };
 let guest = false;
 let demoMode = false;
@@ -144,7 +148,11 @@ async function accountMenuRows(bar: HTMLElement): Promise<string[]> {
 
 describe('the account menu', () => {
     beforeEach(() => {
-        session = { isAuthenticated: true, isLoading: false, user: { name: 'Ada', email: 'ada@example.com' } };
+        session = {
+            isAuthenticated: true,
+            isLoading: false,
+            user: { id: 'ada'.padEnd(32, '0'), name: 'Ada', email: 'ada@example.com' },
+        };
     });
 
     test('gives a user the Space pages, the theme, Support, About Eigen and Log out', async () => {

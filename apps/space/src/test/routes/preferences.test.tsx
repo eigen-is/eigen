@@ -10,7 +10,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
 // The settings query and the save, stubbed: one object each, so effects that depend on them settle.
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 const settings: { data: UserSettings | undefined; isLoading: boolean } = { data: {}, isLoading: false };
 const update = { mutate: mock((_body: UserSettings) => {}) };
 const theme: { theme: UserTheme; setTheme: (theme: UserTheme) => void } = { theme: 'light', setTheme: mock() };

@@ -36,9 +36,10 @@ export function chatActivityTag(thread: ChatNotificationThread): string {
     return thread.chatName ? `comment-reply:${target}:${thread.chatName}` : `chat-message:${target}`;
 }
 
-export function chatMentionTag(thread: ChatNotificationThread, email: string): string {
+// Names the person mentioned by reference, so a mention of a member who is gone is never their address's next holder's.
+export function chatMentionTag(thread: ChatNotificationThread, mentioned: Reference): string {
     const target = `mention:${thread.ownerId}:${thread.mountId}:${thread.pathId}`;
-    return thread.chatName ? `${target}:${thread.chatName}:${email}` : `${target}:${email}`;
+    return thread.chatName ? `${target}:${thread.chatName}:${mentioned}` : `${target}:${mentioned}`;
 }
 
 // Only the assignee ever receives the row, so opening the card is the assignee opening it.
@@ -74,7 +75,7 @@ export function parseNotificationPath(type: string, tag: string): NotificationPa
     }
 }
 
-// The type decides the shape: only a comment tag carries a chat name, and a mention's email follows it.
+// The type decides the shape: only a comment tag carries a chat name, and a mention's person follows it.
 export function parseChatNotificationThread(type: string, tag: string): ChatNotificationThread | null {
     if (!CHAT_NOTIFICATION_TYPES.some((t) => t === type)) return null;
     const [, ownerId, mountId, pathId, fourth] = tag.split(':');

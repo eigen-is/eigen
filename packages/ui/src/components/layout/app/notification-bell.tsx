@@ -1,8 +1,10 @@
 // The bell in every app's top bar: the unread count, and a list of the user's notifications that opens what each one
 // names. describeNotification gives each row its words, and the row shows who acted by reference.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
+import { peopleInChatPreview } from '@workspace/lib/chat/format-preview';
 import {
+    CHAT_TEXT_NOTIFICATION_TYPES,
     describeNotification,
     isClickableNotification,
     resolveNotificationLink,
@@ -12,9 +14,9 @@ import {
     useNotifications,
     useUnreadNotificationCount,
 } from '@workspace/lib/notification';
-import { usePublicUsers } from '@workspace/lib/public';
+import { usePeople } from '@workspace/lib/public';
 import type { Notification } from '@workspace/lib/types/notification';
-import { EMAIL_FIND_REGEX } from '@workspace/lib/validation';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Bell, Check, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ActivityRow } from '../../activity-row';
@@ -25,7 +27,7 @@ import { NotificationBadge } from './notification-badge';
 
 type NotificationItemProps = {
     notification: Notification;
-    previewOpts: { resolveName?: (email: string) => string | undefined; viewerEmail?: string };
+    previewOpts: { nameOf: (ref: Reference) => string | undefined; viewer?: Reference };
     onMarkRead: (id: string) => void;
     onDismiss: (id: string) => void;
 };
@@ -79,16 +81,22 @@ export function NotificationBell() {
     const markRead = useMarkNotificationRead(ownerId);
     const dismiss = useDismissNotification(ownerId);
 
-    // Resolve display names for the emails embedded in chat-derived bodies (mentions, emote targets).
-    const emails = useMemo(() => {
-        const set = new Set<string>();
-        for (const n of notifications) for (const m of n.body?.match(EMAIL_FIND_REGEX) ?? []) set.add(m);
-        return [...set];
-    }, [notifications]);
-    const publicUsers = usePublicUsers(emails);
+    // The people a chat body names, such as a mention or an emote's target, are looked up for their names.
+    const people = useMemo(
+        () => [
+            ...new Set(
+                notifications.flatMap((n) =>
+                    CHAT_TEXT_NOTIFICATION_TYPES.has(n.type) ? peopleInChatPreview(n.body ?? '') : [],
+                ),
+            ),
+        ],
+        [notifications],
+    );
+    const named = usePeople(people);
+    const viewer = useMyReference();
     const previewOpts = useMemo(
-        () => ({ resolveName: (email: string) => publicUsers[email]?.name, viewerEmail: auth.user?.email }),
-        [publicUsers, auth.user?.email],
+        () => ({ nameOf: (ref: Reference) => named[ref]?.displayName, viewer }),
+        [named, viewer],
     );
 
     if (!auth.isAuthenticated) return null;

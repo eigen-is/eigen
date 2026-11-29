@@ -26,17 +26,17 @@ import { referenceOf } from '../../../types/owner';
 const CHAT = { ownerId: 'owner-1', mountId: 'mount-1', pathId: 'chat-1' };
 const COMMENT = { ownerId: 'owner-1', mountId: 'mount-1', pathId: 'doc-1', chatName: 'comment-123-abc.eigenchat' };
 
+const BOB = referenceOf({ id: 'Bob0123456789abcdefABCDEFghijklm', email: 'bob@eigen.is', isGuest: false });
+
 describe('chat notification tags', () => {
     test('a standalone chat is tagged with its own path', () => {
         expect(chatActivityTag(CHAT)).toBe('chat-message:owner-1:mount-1:chat-1');
-        expect(chatMentionTag(CHAT, 'bob@eigen.is')).toBe('mention:owner-1:mount-1:chat-1:bob@eigen.is');
+        expect(chatMentionTag(CHAT, BOB)).toBe(`mention:owner-1:mount-1:chat-1:${BOB}`);
     });
 
     test('a comment is tagged with its container and its own chat name', () => {
         expect(chatActivityTag(COMMENT)).toBe('comment-reply:owner-1:mount-1:doc-1:comment-123-abc.eigenchat');
-        expect(chatMentionTag(COMMENT, 'bob@eigen.is')).toBe(
-            'mention:owner-1:mount-1:doc-1:comment-123-abc.eigenchat:bob@eigen.is',
-        );
+        expect(chatMentionTag(COMMENT, BOB)).toBe(`mention:owner-1:mount-1:doc-1:comment-123-abc.eigenchat:${BOB}`);
     });
 
     // Byte-identical to what the assignee PATCH route has always persisted, so existing rows still match.
@@ -46,9 +46,9 @@ describe('chat notification tags', () => {
 
     test('every tag parses back to the thread it was built from', () => {
         expect(parseChatNotificationThread('chat-message', chatActivityTag(CHAT))).toEqual({ ...CHAT });
-        expect(parseChatNotificationThread('mention-chat', chatMentionTag(CHAT, 'bob@eigen.is'))).toEqual({ ...CHAT });
+        expect(parseChatNotificationThread('mention-chat', chatMentionTag(CHAT, BOB))).toEqual({ ...CHAT });
         expect(parseChatNotificationThread('comment-reply', chatActivityTag(COMMENT))).toEqual({ ...COMMENT });
-        expect(parseChatNotificationThread('mention-comment', chatMentionTag(COMMENT, 'bob@eigen.is'))).toEqual({
+        expect(parseChatNotificationThread('mention-comment', chatMentionTag(COMMENT, BOB))).toEqual({
             ...COMMENT,
         });
         expect(parseChatNotificationThread('assigned', commentAssignedTag(COMMENT))).toEqual({ ...COMMENT });
@@ -84,7 +84,6 @@ describe('chat notification tags', () => {
 });
 
 const PATH = { ownerId: 'owner-1', mountId: 'mount-1', pathId: 'file-1' };
-const BOB = referenceOf({ id: 'Bob0123456789abcdefABCDEFghijklm', email: 'bob@eigen.is', isGuest: false });
 
 describe('file notification tags', () => {
     test('a share, an access request and a file event parse back to the path they were built from', () => {
@@ -107,8 +106,6 @@ describe('file notification tags', () => {
 });
 
 describe('the path a notification names', () => {
-    const MENTION = 'bob@eigen.is';
-
     test('a share, an access request and a file event name the path in their tag', () => {
         expect(parseNotificationPath('share', shareTag(PATH))).toEqual(PATH);
         expect(parseNotificationPath('access-request', accessRequestTag(PATH, BOB))).toMatchObject(PATH);
@@ -118,13 +115,13 @@ describe('the path a notification names', () => {
     test('a chat message and a chat mention name the chat', () => {
         const chat = { ownerId: CHAT.ownerId, mountId: CHAT.mountId, pathId: CHAT.pathId };
         expect(parseNotificationPath('chat-message', chatActivityTag(CHAT))).toEqual(chat);
-        expect(parseNotificationPath('mention-chat', chatMentionTag(CHAT, MENTION))).toEqual(chat);
+        expect(parseNotificationPath('mention-chat', chatMentionTag(CHAT, BOB))).toEqual(chat);
     });
 
     test('a comment, a comment mention and an assignment name the container, not the thread', () => {
         const container = { ownerId: COMMENT.ownerId, mountId: COMMENT.mountId, pathId: COMMENT.pathId };
         expect(parseNotificationPath('comment-reply', chatActivityTag(COMMENT))).toMatchObject(container);
-        expect(parseNotificationPath('mention-comment', chatMentionTag(COMMENT, MENTION))).toMatchObject(container);
+        expect(parseNotificationPath('mention-comment', chatMentionTag(COMMENT, BOB))).toMatchObject(container);
         expect(parseNotificationPath('assigned', commentAssignedTag(COMMENT))).toMatchObject(container);
     });
 

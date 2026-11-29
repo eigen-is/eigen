@@ -2,7 +2,7 @@
 // written and read, and the words a timeline row says for each. The server writes most events itself; a client may
 // post only a few kinds.
 
-import { formatChatPreview } from '../core/chat/format-preview';
+import { formatChatPreview, peopleInChatPreview } from '../core/chat/format-preview';
 import { formatFileSize } from '../core/format';
 import type { DrivePathType } from './drive';
 import { DRIVE_TYPE_STICKIES, stripEigenExtension } from './drive';
@@ -116,11 +116,12 @@ function isFileEventType(raw: string): raw is FileEventType {
 
 export type ActivityLines = { action: string; primary?: string; secondary?: string };
 
-// The people and teams a row's details name, such as who a sharing change added. The row's words and every list
-// that looks up their names first read them here, so the lookup never misses one the row shows.
+// The people and teams a row's details name, such as who a sharing change added or who a comment mentions. The row's
+// words and every list that looks up their names first read them here, so the lookup never misses one the row shows.
 export function peopleNamedIn(details: FileEvent['details'] | undefined): Reference[] {
     if (details && 'added' in details) return [...new Set([...details.added, ...details.removed])];
     if (details && 'assignee' in details) return [details.assignee];
+    if (details && 'preview' in details) return [...new Set(peopleInChatPreview(details.preview))];
     return [];
 }
 
@@ -131,12 +132,11 @@ function unresolvedLabel(ref: Reference): string {
     return kind === 'team' ? UNRESOLVED_TEAM_LABEL : DELETED_ACCOUNT_LABEL;
 }
 
-// The caller puts the actor in front, and in 'own' the list's title names the item. A comment's preview still names
-// people by address, so resolveName takes an address too, and viewerEmail finds an emote at the viewer there.
+// The caller puts the actor in front, and in 'own' the list's title names the item.
 export function describeFileEvent(
     event: Pick<FileEvent, 'eventType' | 'details' | 'pathName' | 'pathType'>,
     ctx: 'own' | 'container',
-    opts?: { resolveName?: (value: string) => string | undefined; viewer?: Reference; viewerEmail?: string },
+    opts?: { resolveName?: (ref: Reference) => string | undefined; viewer?: Reference },
 ): ActivityLines {
     const name = stripEigenExtension(event.pathName);
     const container = ctx === 'container';
@@ -184,7 +184,9 @@ export function describeFileEvent(
             const d = details && 'preview' in details ? details : null;
             return {
                 action: container ? `commented on "${name}"` : 'commented',
-                primary: d ? `“${formatChatPreview(d.preview, opts)}”` : undefined,
+                primary: d
+                    ? `“${formatChatPreview(d.preview, { nameOf: (ref) => opts?.resolveName?.(ref), viewer: opts?.viewer })}”`
+                    : undefined,
             };
         }
         case 'card-added': {

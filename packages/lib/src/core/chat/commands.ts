@@ -1,14 +1,14 @@
 // The slash commands of the chat composer: the list the suggestion popup shows, which commands need a space after
 // them, the commands that run in the browser and never reach the server, such as /help and /whoami, and parseCommand
-// for those stored as messages, such as /whisper. The server parses a posted command with it, and the browser to find
-// the person a whisper or an emote names.
+// for those stored as messages, such as /whisper, which the server parses as they are posted. A whisper or an emote
+// names its person by a mention token, and parseCommand gives the reference in it.
 
-import { validateCommand } from '../../validation';
+import type { Reference } from '../../types/owner';
+import { readMention, validateCommand } from '../../validation';
 import { EMOTE_COMMANDS, getEmoteCommand, resolveEmoteKey } from './emotes';
 
 export { getEmoteCommand, resolveEmoteKey };
 
-// All valid slash command strings
 export const SLASH_COMMANDS = [
     '/help',
     '/inspect',
@@ -23,7 +23,7 @@ export const SLASH_COMMANDS = [
     ...EMOTE_COMMANDS.flatMap((c) => [`/${c.key}`, ...(c.aliases ?? []).map((a) => `/${a}`)]),
 ];
 
-// Help entries for the suggestion popup — priority commands first, then emotes alphabetically
+// The suggestion popup lists the commands people use most first, then the emotes alphabetically.
 export const COMMANDS_HELP = [
     { cmd: '/help', desc: 'List of available slash commands' },
     { cmd: '/whisper, /tell [User] [Message]', desc: 'Send private message' },
@@ -40,8 +40,7 @@ export const COMMANDS_HELP = [
         })),
 ];
 
-// Set of emote commands that do NOT need a space appended after selection
-// (they can be sent immediately without arguments)
+// A command that needs no argument can be sent as soon as it is picked.
 const noSpaceCommands = new Set([
     '/help',
     '/whoami',
@@ -98,8 +97,8 @@ export function getLocalCommand(raw: string): LocalCommand {
 
 type ParsedCommand =
     | { kind: 'emote'; content: string }
-    | { kind: 'builtin-emote'; emoteKey: string; target?: string }
-    | { kind: 'whisper'; target: string; content: string }
+    | { kind: 'builtin-emote'; emoteKey: string; target?: Reference }
+    | { kind: 'whisper'; target: Reference; content: string }
     | { kind: 'error'; error: string };
 
 export function parseCommand(raw: string): ParsedCommand {
@@ -115,8 +114,8 @@ export function parseCommand(raw: string): ParsedCommand {
     const emoteKey = resolveEmoteKey(cmdWord);
 
     if (emoteKey) {
-        const rest = spaceIdx > 0 ? trimmed.slice(spaceIdx + 1).trim() : '';
-        return rest ? { kind: 'builtin-emote', emoteKey, target: rest } : { kind: 'builtin-emote', emoteKey };
+        const target = spaceIdx > 0 ? readMention(trimmed.slice(spaceIdx + 1).trim()) : null;
+        return target ? { kind: 'builtin-emote', emoteKey, target } : { kind: 'builtin-emote', emoteKey };
     }
 
     if (trimmed.startsWith('/me ')) {
@@ -127,9 +126,8 @@ export function parseCommand(raw: string): ParsedCommand {
         if (trimmed.startsWith(cmd)) {
             const rest = trimmed.slice(cmd.length);
             const targetEnd = rest.indexOf(' ');
-            if (targetEnd > 0) {
-                return { kind: 'whisper', target: rest.slice(0, targetEnd), content: rest.slice(targetEnd + 1) };
-            }
+            const target = readMention(rest.slice(0, targetEnd));
+            if (target) return { kind: 'whisper', target, content: rest.slice(targetEnd + 1) };
         }
     }
 

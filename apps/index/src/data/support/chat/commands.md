@@ -41,9 +41,9 @@ The card shows the person's name and, if they are in your Contacts, their compan
 
 ## Built-in emotes
 
-Chat includes more than 80 named emotes. Type `/` followed by the name to use one. Many of them accept an optional email address as a target, which changes the message everyone sees. For example, `/wave` posts a wave to the room, and `/wave alice@example.com` directs it at a specific person.
+Chat includes more than 80 named emotes. Type `/` followed by the name to use one. Many of them accept an optional person as a target, which changes the message everyone sees. For example, `/wave` posts a wave to the room, and `/wave` followed by a person in the room directs it at them.
 
-A few emotes require a target. `/trout` is one: you must supply an email address.
+A few emotes require a target. `/trout` is one: you must name a person in the room.
 
 The target of an emote works like the person in a whisper: pick them from the list, or type the full address of someone in the room.
 

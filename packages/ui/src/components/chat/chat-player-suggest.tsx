@@ -11,10 +11,10 @@ import { ContactSuggestList } from '../contacts/contact-suggest-list';
 type ChatPlayerSuggestProps = {
     query: string;
     roomMembers: readonly RoomMember[];
-    onSelect: (email: string) => void;
+    onSelect: (suggestion: ContactSuggestion) => void;
     visible: boolean;
     selectedIndex: number;
-    onItemsChange: (count: number, emails: string[]) => void;
+    onItemsChange: (count: number, items: readonly ContactSuggestion[]) => void;
     includeContacts: boolean;
 };
 
@@ -46,32 +46,21 @@ export function ChatPlayerSuggest({
                 email: m.email,
                 ref: m.ref,
             }));
-
-        const seen = new Set<string>();
-        const merged: ContactSuggestion[] = [];
-        for (const s of includeContacts ? [...memberSuggestions, ...contactSuggestions] : memberSuggestions) {
-            const key = s.email.toLowerCase();
-            if (!seen.has(key)) {
-                seen.add(key);
-                merged.push(s);
-            }
-        }
+        const merged = includeContacts ? [...memberSuggestions, ...contactSuggestions] : memberSuggestions;
         // A query that is already a whole address needs no list.
         if (q && merged.some((s) => s.email.toLowerCase() === q)) return [];
         return merged;
     }, [visible, query, roomMembers, contactSuggestions, includeContacts]);
 
-    const emails = useMemo(() => items.map((i) => i.email), [items]);
-
     useEffect(() => {
-        onItemsChange(items.length, emails);
-    }, [items.length, emails, onItemsChange]);
+        onItemsChange(items.length, items);
+    }, [items, onItemsChange]);
 
     return (
         <ContactSuggestList
             items={items}
             selectedIndex={selectedIndex}
-            onSelect={(suggestion) => onSelect(suggestion.email)}
+            onSelect={onSelect}
             className="bottom-full left-0 right-0 mb-1"
         />
     );

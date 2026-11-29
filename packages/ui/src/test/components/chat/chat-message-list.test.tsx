@@ -1,12 +1,15 @@
 // A message's own actions, such as Edit and Delete, sit in a bar at its top right. A mouse user sees the bar on hover
 // only, and until then a click there lands on the message below it. Tab reaches the bar's buttons and shows them.
 // Edit opens the message in place, in the same box it was typed in (the numbers are the rows of the box's parity
-// list): it opens on the stored text byte for byte, Enter saves a change, and Esc, or leaving it unchanged, cancels.
+// list): it opens on the stored text byte for byte, a mention token as a pill and an address as text, Enter saves a
+// change, and Esc, or leaving it unchanged, cancels.
 // Each author shows by reference, as the lookup answers for them, and only the viewer's own messages offer Edit and
 // Delete: an old message under the viewer's address is not theirs to change.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { Person } from '@workspace/lib/types/public';
+import { formatMention } from '@workspace/lib/validation';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
@@ -19,26 +22,15 @@ const ME = testRef('me000000000000000000000000000000');
 const ANNA = testRef('anna0000000000000000000000000000');
 const LEAVER = testRef('leaver00000000000000000000000000');
 const OLD_ME = testRef('me@acme.com');
+const ADA = testRef('ada'.padEnd(32, '0'));
+const GRACE = testRef('grace'.padEnd(32, '0'));
 
-// A pill names a person by their address, through the address lookup.
-const NAMES: Record<string, string> = { 'ada@example.com': 'Ada Lovelace', 'grace@example.com': 'Grace Hopper' };
-// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
-const realPublic = { ...(await import('@workspace/lib/public')) };
-mock.module('@workspace/lib/public', () => ({
-    ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: (email && NAMES[email]) ?? email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
-}));
 // The list's file actions and the lookup read the session.
 const session = { user: { id: ME, email: 'me@acme.com', role: 'user' }, isLoading: false };
+// A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 afterAll(() => {
-    mock.module('@workspace/lib/public', () => realPublic);
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 
@@ -48,6 +40,8 @@ const LOOKUP: Record<string, Person> = {
     [ANNA]: { kind: 'member', name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
     [LEAVER]: { kind: 'former', name: 'Piet Bakker' },
     [OLD_ME]: { kind: 'email', email: OLD_ME, memberDomain: true },
+    [ADA]: { kind: 'member', name: 'Ada Lovelace', email: 'ada@example.com', avatar: `p/avatar/${ADA}` },
+    [GRACE]: { kind: 'member', name: 'Grace Hopper', email: 'grace@example.com', avatar: `p/avatar/${GRACE}` },
 };
 beforeEach(() => {
     spyOn(globalThis, 'fetch').mockImplementation(
@@ -151,8 +145,8 @@ test('Edit from the menu keeps the focus in the edit box', async () => {
 
 // A member is their reference, with the address the lookup gives for them, which a pill matches.
 const roomMembers = [
-    { ref: testRef('ada'.padEnd(32, '0')), email: 'ada@example.com', displayName: 'Ada Lovelace' },
-    { ref: testRef('grace'.padEnd(32, '0')), email: 'grace@example.com', displayName: 'Grace Hopper' },
+    { ref: ADA, email: 'ada@example.com', displayName: 'Ada Lovelace' },
+    { ref: GRACE, email: 'grace@example.com', displayName: 'Grace Hopper' },
 ];
 const frame = () => act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 
@@ -192,13 +186,14 @@ async function mountEditing(message: ChatMessage, wrap = (list: ReturnType<typeo
     return { box, saved, ended, editOpen, cleanup: unmount };
 }
 
-const STORED = 'anna@acme.com, can you check <b>this</b> &amp;\n\nthat? Thanks ada@example.com';
+const STORED = `anna@acme.com, can you check <b>this</b> &amp;\n\nthat? Thanks ${formatMention(ADA)}`;
 
-test('an edit opens on the stored text, a member as a pill, focused with the caret at the end (45a)', async () => {
+test('an edit opens on the stored text, a token as a pill and an address as text, the caret at the end (45a)', async () => {
     const { box, cleanup } = await mountEditing({ ...MINE, content: STORED });
     expect(document.activeElement).toBe(box.view.dom);
     expect(box.state.selection.from).toBe(box.state.doc.content.size - 1);
-    expect(shownText(box)).toBe('anna@acme.com, can you check <b>this</b> &amp;that? Thanks Ada Lovelace');
+    const shown = 'anna@acme.com, can you check <b>this</b> &amp;that? Thanks Ada Lovelace';
+    await waitUntil(() => shownText(box) === shown, 'the pill named');
     expect(box.view.dom.querySelector('b')).toBeNull();
     await cleanup();
 });
@@ -273,13 +268,13 @@ test('leaving an edit unchanged cancels it, and leaving it changed keeps it open
     await changed.cleanup();
 });
 
-test("an edit has the composer's @ list, and a picked person is saved as their address (45f)", async () => {
+test("an edit has the composer's @ list, and a picked person is saved as their token (45f)", async () => {
     const { box, saved, cleanup } = await mountEditing(MINE);
     await typeInBox(box, ' @gr');
     expect(document.querySelectorAll('li')).toHaveLength(1);
     await pressInBox(box, 'Tab');
     await pressInBox(box, 'Enter');
-    expect(saved).toEqual(['Hello grace@example.com']);
+    expect(saved).toEqual([`Hello ${formatMention(GRACE)}`]);
     await cleanup();
 });
 

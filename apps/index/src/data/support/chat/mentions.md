@@ -21,11 +21,15 @@ Press Escape to close the list without adding a mention. What you typed stays in
 
 Press Backspace right after a mention to remove the whole name at once.
 
-An email address you type yourself, without picking it from the list, stays plain text in the box. Once the message is sent, it shows as a name too.
+Only a person you pick from the list is mentioned. An email address you type yourself stays plain text, in the box and after you send the message, and it doesn't notify anyone.
+
+If you copy a mention out of the message box, it pastes as @ followed by the person's name.
 
 ## How it appears in the conversation
 
-When your message is sent, any email address in it is shown as a highlighted name with a hover card. Other people in the room can hover over the name to see who was mentioned and open a mail link to that address.
+When your message is sent, the person you mentioned shows as their name, with a hover card. Other people in the room can hover over the name to see who was mentioned. The person you mentioned gets a notification.
+
+On a server that updated to Eigen 0.5.0, a message sent before the update shows each mention as the plain email address it named.
 
 ## Who appears in the list
 

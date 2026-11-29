@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
-import { describeFileEvent, toFileEventType } from '@workspace/lib/types/file-history';
+import { describeFileEvent, peopleNamedIn, toFileEventType } from '@workspace/lib/types/file-history';
 import type { FileEditorContent } from '@workspace/lib/types/file-kinds';
 import type { Notification } from '@workspace/lib/types/notification';
 import { UNRESOLVED_TEAM_LABEL } from '@workspace/lib/types/owner';
@@ -150,6 +150,21 @@ describe('describeFileEvent', () => {
             action: 'commented on "Roadmap"',
             primary: '“looks good”',
         });
+    });
+    test('a commented preview names its tokens, and an emote at the viewer reads you by reference', () => {
+        const anna = testRef('Anna0123456789abcdefABCDEFghijkl');
+        const preview = (text: string) => ({ ...base, eventType: 'commented' as const, details: { preview: text } });
+        const names = { resolveName: (ref: string) => (ref === anna ? 'Anna Jansen' : undefined) };
+        expect(peopleNamedIn(preview(`thanks <@${anna}>`).details)).toEqual([anna]);
+        expect(peopleNamedIn(preview(`$wave:${anna}`).details)).toEqual([anna]);
+        expect(describeFileEvent(preview(`thanks <@${anna}>`), 'own', names).primary).toBe('“thanks @Anna Jansen”');
+        expect(describeFileEvent(preview(`$wave:${anna}`), 'own', { ...names, viewer: anna }).primary).toBe(
+            '“waves at you.”',
+        );
+        // An old emote at old Anna's address reads you to no member, whatever address they hold now.
+        expect(describeFileEvent(preview('$wave:anna@acme.com'), 'own', { ...names, viewer: anna }).primary).toBe(
+            '“waves at @anna@acme.com.”',
+        );
     });
     test('acl-changed secondary joins the diff', () => {
         // as const only on eventType — a whole-object as const would make added/removed

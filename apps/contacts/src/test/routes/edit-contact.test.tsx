@@ -20,7 +20,7 @@ const ada: Contact = {
     company: '',
     etag: 'v1',
 };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 const labels = { data: [] };
 
 // The one card on the server, and the etag every update reached it with.

@@ -1,5 +1,20 @@
 import { describe, expect, test } from 'bun:test';
-import { validateCommand } from '../../validation';
+import { parseCommand } from '../../core/chat/commands';
+import type { Reference } from '../../types/owner';
+import { parseReference } from '../../types/owner';
+import { formatMention, validateCommand } from '../../validation';
+
+function ref(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is not a reference`);
+    return parsed.ref;
+}
+
+// The message box writes the person a whisper or an emote names as a token.
+const ANNA = ref('Anna0123456789abcdefABCDEFghijkl');
+const JAN = ref('jan@other.org');
+const anna = formatMention(ANNA);
+const jan = formatMention(JAN);
 
 describe('Command Validation', () => {
     describe('Valid Commands', () => {
@@ -16,13 +31,13 @@ describe('Command Validation', () => {
             expect(validateCommand('/doom')).toEqual({ valid: true, kind: 'builtin-emote' });
         });
 
-        test('accepts targeted emotes', () => {
-            expect(validateCommand('/bow test@example.com')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('/laugh user@domain.com')).toEqual({ valid: true, kind: 'builtin-emote' });
+        test('accepts targeted emotes at a token', () => {
+            expect(validateCommand(`/bow ${anna}`)).toEqual({ valid: true, kind: 'builtin-emote' });
+            expect(validateCommand(`/laugh ${jan}`)).toEqual({ valid: true, kind: 'builtin-emote' });
         });
 
-        test('accepts trout with valid email', () => {
-            expect(validateCommand('/trout test@example.com')).toEqual({ valid: true, kind: 'builtin-emote' });
+        test('accepts trout at a token', () => {
+            expect(validateCommand(`/trout ${anna}`)).toEqual({ valid: true, kind: 'builtin-emote' });
         });
 
         test('accepts help command', () => {
@@ -34,9 +49,9 @@ describe('Command Validation', () => {
             expect(validateCommand('/me waves hello')).toEqual({ valid: true, kind: 'emote' });
         });
 
-        test('accepts whisper with valid email and message', () => {
-            expect(validateCommand('/whisper test@example.com hello there')).toEqual({ valid: true, kind: 'whisper' });
-            expect(validateCommand('/tell user@domain.com hi')).toEqual({ valid: true, kind: 'whisper' });
+        test('accepts whisper to a token with a message', () => {
+            expect(validateCommand(`/whisper ${anna} hello there`)).toEqual({ valid: true, kind: 'whisper' });
+            expect(validateCommand(`/tell ${jan} hi`)).toEqual({ valid: true, kind: 'whisper' });
         });
 
         test('accepts reply with message', () => {
@@ -58,7 +73,7 @@ describe('Command Validation', () => {
 
         test('accepts hide emote', () => {
             expect(validateCommand('/hide')).toEqual({ valid: true, kind: 'builtin-emote' });
-            expect(validateCommand('/hide test@example.com')).toEqual({ valid: true, kind: 'builtin-emote' });
+            expect(validateCommand(`/hide ${jan}`)).toEqual({ valid: true, kind: 'builtin-emote' });
         });
     });
 
@@ -92,22 +107,40 @@ describe('Command Validation', () => {
             });
         });
 
-        test('rejects whisper without email and message', () => {
+        test('rejects whisper without a person and a message', () => {
             expect(validateCommand('/whisper')).toEqual({
                 valid: false,
-                error: '/whisper requires email and message',
+                error: '/whisper requires a person and a message',
             });
-            expect(validateCommand('/tell test@example.com')).toEqual({
+            expect(validateCommand(`/tell ${anna}`)).toEqual({
                 valid: false,
-                error: '/tell requires email and message',
+                error: '/tell requires a person and a message',
             });
         });
 
-        test('rejects whisper with invalid email', () => {
-            expect(validateCommand('/whisper invalid-email hello')).toEqual({
+        test('rejects a whisper or an emote at an address, a name or anything but one token', () => {
+            for (const command of [
+                '/whisper anna@acme.com hello',
+                '/whisper invalid-email hello',
+                '/bow anna@acme.com',
+                '/trout invalid-email',
+                `/wave ${anna}${jan}`,
+            ]) {
+                const result = validateCommand(command);
+                expect({ command, valid: result.valid }).toEqual({ command, valid: false });
+            }
+            expect(validateCommand('/whisper anna@acme.com hello')).toEqual({
                 valid: false,
-                error: "'invalid-email' is not a valid email address",
+                error: 'A whisper names a person picked from the list',
             });
+            expect(validateCommand('/bow not-an-email')).toEqual({
+                valid: false,
+                error: 'An emote names a person picked from the list',
+            });
+        });
+
+        test('an emote with text after its person stays refused', () => {
+            expect(validateCommand(`/wave ${anna} everyone`).valid).toBe(false);
         });
 
         test('rejects reply without message', () => {
@@ -152,20 +185,6 @@ describe('Command Validation', () => {
             });
         });
 
-        test('rejects trout with invalid email', () => {
-            expect(validateCommand('/trout invalid-email')).toEqual({
-                valid: false,
-                error: "'invalid-email' is not a valid email address",
-            });
-        });
-
-        test('rejects targeted emote with invalid email', () => {
-            expect(validateCommand('/bow not-an-email')).toEqual({
-                valid: false,
-                error: "'not-an-email' is not a valid email address",
-            });
-        });
-
         test('rejects whoami with a target', () => {
             expect(validateCommand('/whoami test@example.com')).toEqual({
                 valid: false,
@@ -191,19 +210,35 @@ describe('Command Validation', () => {
             expect(validateCommand('\t/help\n')).toEqual({ valid: true, kind: 'help' });
         });
 
-        test('handles complex email addresses', () => {
-            expect(validateCommand('/whisper user.name+tag@sub.domain.co.uk message')).toEqual({
+        test('handles a guest token with a complex address', () => {
+            expect(validateCommand('/whisper <@user.name+tag@sub.domain.co.uk> message')).toEqual({
                 valid: true,
                 kind: 'whisper',
             });
         });
 
         test('handles messages with spaces', () => {
-            expect(validateCommand('/whisper test@example.com this is a long message')).toEqual({
+            expect(validateCommand(`/whisper ${anna} this is a long message`)).toEqual({
                 valid: true,
                 kind: 'whisper',
             });
             expect(validateCommand('/me does something complicated')).toEqual({ valid: true, kind: 'emote' });
+        });
+    });
+
+    describe('parseCommand', () => {
+        test('a whisper and an emote name their person by the reference in the token', () => {
+            expect(parseCommand(`/whisper ${anna} hello there`)).toEqual({
+                kind: 'whisper',
+                target: ANNA,
+                content: 'hello there',
+            });
+            expect(parseCommand(`/wave ${jan}`)).toEqual({ kind: 'builtin-emote', emoteKey: 'wave', target: JAN });
+            expect(parseCommand('/wave')).toEqual({ kind: 'builtin-emote', emoteKey: 'wave' });
+        });
+
+        test('a whisper at an address is an error', () => {
+            expect(parseCommand('/whisper anna@acme.com hello').kind).toBe('error');
         });
     });
 });

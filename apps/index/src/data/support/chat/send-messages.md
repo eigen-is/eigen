@@ -19,7 +19,7 @@ You can send a message in any chat room you have access to, and edit or delete y
 
 To add a new line without sending, press **Shift+Enter**.
 
-URLs and email addresses you type are turned into links automatically.
+Web addresses you type are turned into links automatically.
 
 ## Edit a message
 
