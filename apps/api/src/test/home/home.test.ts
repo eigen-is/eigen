@@ -1,5 +1,5 @@
-import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
-import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeAll, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import type { MyTeam } from '@workspace/lib/types/settings';
@@ -182,17 +182,23 @@ describe('Home init', () => {
         const user = await createTestUser(`sweep-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Sweep');
         await getHome(user.id);
         await evictHome(user.id);
-        const homeDir = getUserHomePath(user.id);
-        const stale = join(homeDir, `.settings.json.tmp-${crypto.randomUUID()}`);
-        const young = join(homeDir, `.settings.json.tmp-${crypto.randomUUID()}`);
-        writeFileSync(stale, '{}');
-        writeFileSync(young, '{}');
-        const dayAndAnHourAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
-        utimesSync(stale, dayAndAnHourAgo, dayAndAnHourAgo);
+        const staged = join(getUserHomePath(user.id), `.settings.json.tmp-${crypto.randomUUID()}`);
+        writeFileSync(staged, '{}');
 
         await getHome(user.id);
-        expect(existsSync(stale)).toBe(false);
-        expect(existsSync(young)).toBe(true);
+        expect(existsSync(staged)).toBe(true);
+        await evictHome(user.id);
+
+        // The sweep reads a file's change time, which no test can set, so the clock moves instead.
+        setSystemTime(new Date(Date.now() + 25 * 60 * 60 * 1000));
+        try {
+            await getHome(user.id);
+        } finally {
+            setSystemTime();
+        }
+        expect(existsSync(staged)).toBe(false);
+        // This Home's last request is a day ahead, so it would never idle out.
+        await evictHome(user.id);
     });
 
     test('a fresh user home saves its default mount in settings.json and opens it', async () => {
