@@ -54,7 +54,7 @@ function painted(ctx: Context): Painted {
         },
     });
     const element = Object.assign(document.createElement('canvas'), { getContext: () => context });
-    new Canvas(element, ctx, { until: 0, late: false }).drawMain({
+    new Canvas(element, ctx, { until: Number.POSITIVE_INFINITY, late: false }).drawMain({
         scrollWidth: 0,
         scrollHeight: 0,
         drawWidth: 148,

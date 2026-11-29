@@ -8,7 +8,7 @@ import type { Workbook } from '../../../engine/book/workbook';
 import { handleCopy } from '../../../state/events/copy';
 import { consumePendingCopy, SLOW_RULE_COPY } from '../../../state/modules/clipboard';
 import type { RuleFrame } from '../../../state/modules/condition-format';
-import { conditionalStyles, READ_BUDGET_MS } from '../../../state/modules/condition-format';
+import { conditionalStyles, FRAME_WORK_MS, READ_BUDGET_MS } from '../../../state/modules/condition-format';
 import { getFilterColumnColors } from '../../../state/modules/filter';
 import type { Selection } from '../../../state/types';
 import { workbookOf } from '../../book';
@@ -101,7 +101,7 @@ describe('a copy under a slow rule', () => {
         const ctx = bookContext(workbook, { selections: [selection([0, 0, ROWS - 1, COLUMNS - 1])] });
         handleCopy(ctx);
         const first = asked.length;
-        const frame: RuleFrame = { until: 0, late: false };
+        const frame: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
         // The rows the copy reached first are the grid's first screen.
         conditionalStyles(ctx, [[0, 0, 39, COLUMNS - 1]], frame);
         expect(asked.length).toBe(first);

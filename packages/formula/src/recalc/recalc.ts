@@ -284,7 +284,7 @@ export class Recalc {
         this.work = 0;
         let stopped = false;
         try {
-            for (const sheet of workbook.sheets) {
+            walk: for (const sheet of workbook.sheets) {
                 const { columns } = sheet;
                 for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
                     const column = columns[c];
@@ -300,6 +300,11 @@ export class Recalc {
                                 end = column.firstSpanEnd();
                             }
                             continue;
+                        }
+                        // A pass that met its cap between two formulas ends here, with nothing in progress to undo.
+                        if (this.cost >= this.cap && this.stored) {
+                            stopped = true;
+                            break walk;
                         }
                         this.enter(sheet, column, c, row);
                         // After a throw for depth the innermost cell in progress goes first, with no call above it.

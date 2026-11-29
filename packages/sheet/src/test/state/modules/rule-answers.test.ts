@@ -11,7 +11,7 @@ import type { Workbook } from '../../../engine/book/workbook';
 import type { ComputeMap } from '../../../engine/conditional-format';
 import type { Context } from '../../../state/context';
 import type { RuleFrame } from '../../../state/modules/condition-format';
-import { conditionalStyles } from '../../../state/modules/condition-format';
+import { conditionalStyles, FRAME_WORK_MS } from '../../../state/modules/condition-format';
 import { drawFrame, scrollFrame } from '../../../state/render/frame';
 import type { Changed } from '../../../state/view';
 import { settleView } from '../../../state/view';
@@ -75,7 +75,7 @@ afterAll(() => reads.mockRestore());
 
 // One frame's paint of `rects`.
 function paint(ctx: Context, rects: Rect[] = [SCREEN]) {
-    const frame: RuleFrame = { until: 0, late: false };
+    const frame: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
     const map = conditionalStyles(ctx, rects, frame);
     return { map, late: frame.late };
 }
@@ -190,12 +190,12 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         expect(framesUntilWhole(ctx).length).toBe(5);
         expect(asked.length).toBe(36);
         reads.mockClear();
-        const frame: RuleFrame = { until: 0, late: false };
+        const frame: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
         // A step of the view alone, such as a moved selection, is a new context over the same book.
         expect(colored(conditionalStyles({ ...ctx }, [SCREEN], frame))).toEqual(truth(ctx));
         expect(asked.length).toBe(36);
         expect(reads).not.toHaveBeenCalled();
-        expect(frame).toEqual({ until: 0, late: false });
+        expect(frame.late).toBe(false);
         // A part of the screen, as a scroll or a pane paints one, finds the same answers.
         expect(colored(paint(ctx, [[5, 1, 7, 2]]).map)).toEqual(['5_1', '5_2', '7_1', '7_2']);
         expect(asked.length).toBe(36);
@@ -205,11 +205,24 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         const workbook = book();
         const asked = slowAsks(workbook, () => 3);
         const ctx = bookContext(workbook);
-        const frame: RuleFrame = { until: 0, late: false };
+        const frame: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
         conditionalStyles(ctx, [[0, 0, 5, 2]], frame);
         expect(asked.length).toBe(8);
         expect(frame.late).toBe(true);
         conditionalStyles(ctx, [[6, 0, 11, 2]], frame);
+        expect(asked.length).toBe(8);
+    });
+
+    test('a frame whose time the passes before it used asks nothing, is late and the next frame asks', () => {
+        const workbook = book();
+        const asked = slowAsks(workbook, () => 3);
+        const ctx = bookContext(workbook);
+        const frame: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
+        now += FRAME_WORK_MS + 1;
+        conditionalStyles(ctx, [SCREEN], frame);
+        expect(asked.length).toBe(0);
+        expect(frame.late).toBe(true);
+        expect(paint(ctx).late).toBe(true);
         expect(asked.length).toBe(8);
     });
 
@@ -218,7 +231,7 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         // The first pane's two asks take 6 ms; the second's 8 asks of 0.5 ms end at 10, past the frame's 8.
         const asked = slowAsks(workbook, (index) => (index <= 2 ? 3 : 0.5));
         const ctx = bookContext(workbook);
-        const frame: RuleFrame = { until: 0, late: false };
+        const frame: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
         conditionalStyles(ctx, [[0, 0, 0, 1]], frame);
         expect(frame.late).toBe(false);
         conditionalStyles(ctx, [[6, 0, 11, 2]], frame);
@@ -230,13 +243,13 @@ describe('a frame asks for its 8 ms and the next frame asks on', () => {
         const rows = 300;
         const column = () => book({ row: formulaRule('=$A1>5', [[0, 0, rows - 1, 0]]) }, rows);
         reads.mockClear();
-        conditionalStyles(bookContext(column()), [[0, 0, rows - 1, 0]], { until: 0, late: false });
+        conditionalStyles(bookContext(column()), [[0, 0, rows - 1, 0]], { until: now + FRAME_WORK_MS, late: false });
         // Before asks 1, 9, 17 and so on to 297, and once for the rule's cost.
         expect(reads).toHaveBeenCalledTimes(39);
 
         const slow = column();
         const asked = slowAsks(slow, () => 2);
-        const frame: RuleFrame = { until: 0, late: false };
+        const frame: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
         conditionalStyles(bookContext(slow), [[0, 0, rows - 1, 0]], frame);
         // 2 ms an ask: the clock reads 0 before the first 8 asks and 16 after them.
         expect(asked.length).toBe(8);
@@ -349,7 +362,7 @@ describe('the painter gives every pane the frame it was handed', () => {
         const workbook = book();
         const asked = slowAsks(workbook, () => 3);
         const ctx = laidOut(workbook);
-        const rules: RuleFrame = { until: 0, late: false };
+        const rules: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
         drawFrame(canvas, ctx, { scrollLeft: 0, scrollTop: 0 }, undefined, rules);
         expect(asked.length).toBe(8);
         expect(rules.late).toBe(true);
@@ -360,10 +373,10 @@ describe('the painter gives every pane the frame it was handed', () => {
         const asked = slowAsks(workbook, (index) => (index <= 60 ? 0 : 3));
         const ctx = laidOut(workbook);
         const top = { scrollLeft: 0, scrollTop: 0 };
-        drawFrame(canvas, ctx, top, undefined, { until: 0, late: false });
+        drawFrame(canvas, ctx, top, undefined, { until: now + FRAME_WORK_MS, late: false });
         // 20 rows of 3 columns are in view.
         expect(asked.length).toBe(60);
-        const rules: RuleFrame = { until: 0, late: false };
+        const rules: RuleFrame = { until: now + FRAME_WORK_MS, late: false };
         expect(scrollFrame(canvas, ctx, undefined, top, { scrollLeft: 0, scrollTop: 100 }, rules)).toBe(true);
         expect(asked.length).toBe(68);
         expect(rules.late).toBe(true);

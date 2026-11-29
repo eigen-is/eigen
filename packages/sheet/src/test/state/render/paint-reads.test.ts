@@ -70,7 +70,7 @@ function readsACell(spec: SheetSpec): number {
                           : undefined,
     });
     const canvas = new Canvas({ getContext: () => context } as unknown as HTMLCanvasElement, ctx, {
-        until: 0,
+        until: Number.POSITIVE_INFINITY,
         late: false,
     });
     const left = columns[STRIP.left - 1];
