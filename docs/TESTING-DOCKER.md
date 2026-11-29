@@ -27,6 +27,10 @@ Run them one at a time, since two can pick the same subnet; `./docker/test-all.s
 | `test-boot.sh` | The arm64 gate: the candidate images answer `/eigen/health`. Needs a candidate on ghcr.io, so `test-all.sh` skips it. |
 | `test-mail-hardening.sh` | The mail hardening of [MAIL.md § Submission is held to the login's own address](MAIL.md#submission-is-held-to-the-logins-own-address). `PROBES=2,3,4` runs a subset. |
 
+## A local gate run of a new release needs its version in the tree
+
+`test-release.sh` takes the release from the root `package.json`. When that version is published already, the gate treats the candidate as the next patch. Between releases the tree holds the last published version, and the breaking lines of the coming release sit under `## [Unreleased]`, where they count for nothing. So a local run takes the non-breaking path, and with `ACCEPT_BREAKING=1` it fails at once. To gate a release before its version is set, run the gate in a throwaway worktree. In that worktree, set the root `package.json` version to the release and rename `## [Unreleased]` to `## [<version>]` in `CHANGELOG.md`, and commit neither edit. Remove the worktree after the run.
+
 ## See also
 
 - [TESTING.md](TESTING.md): the test suites, CI and the release gates
