@@ -3,8 +3,7 @@
 // from the message can select a module or path. Format-specific modules load via dynamic import, so a doc preview never
 // evaluates the sheet engine and a deck export never loads lowlight.
 
-// The leaf module, not the vector barrel, so a doc export's child loads no canvas code.
-import { isSafeMediaName } from '@workspace/lib/vector/media-refs';
+import { isSafeFileName } from '@workspace/lib/validation';
 import type * as Y from 'yjs';
 import { ApiError } from '../../core/errors';
 import { sanitizeMedia } from '../media';
@@ -29,7 +28,7 @@ import type {
     TransformResult,
     TransformWarning,
 } from './protocol';
-import { toTransferableText, toTransformError } from './protocol';
+import { toTransferableBuffer, toTransferableText, toTransformError } from './protocol';
 
 async function renderPreview(
     request: CollabPreviewJob,
@@ -90,7 +89,7 @@ const MAX_MEDIA_NAMES = 10_000;
 // path, a control character) is document data a peer wrote, and never leaves.
 function mediaLoader(jobId: number): ExportMediaLoader {
     return async (names) => {
-        const mediaNames = [...names].filter(isSafeMediaName).slice(0, MAX_MEDIA_NAMES);
+        const mediaNames = [...names].filter(isSafeFileName).slice(0, MAX_MEDIA_NAMES);
         if (mediaNames.length === 0) return [];
         const media = await new Promise<ExportMedia[]>((resolve) => {
             onMediaReply = resolve;
@@ -158,8 +157,8 @@ async function buildBytesPreviewJson(request: BytesPreviewJob & { data: ArrayBuf
     }
 }
 
-// The three document-sourced kinds dispatch off one materialized doc, so the
-// skipped-blob warning is appended once by the caller rather than in every arm.
+// The document-sourced kinds dispatch off one materialized doc, so the skipped-blob warning is appended once by the
+// caller rather than in every arm.
 async function renderCollabRequest(
     request: CollabTransformJob,
     doc: Y.Doc,
@@ -178,6 +177,10 @@ async function renderCollabRequest(
             const { extractCollabText } = await import('../../search/extract-render');
             const { text, warnings } = await extractCollabText(request.documentType, doc);
             return { result: { text }, warnings };
+        }
+        case 'collab-state': {
+            const { encodeStateAsUpdate } = await import('yjs');
+            return { result: { data: toTransferableBuffer(encodeStateAsUpdate(doc)) }, warnings: [] };
         }
     }
 }

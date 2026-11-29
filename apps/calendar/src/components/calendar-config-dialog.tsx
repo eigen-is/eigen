@@ -1,35 +1,22 @@
 // The dialog that creates one of the user's own calendars or edits it: name, color and the people it is shared
-// with. It also deletes the calendar. Save waits for a name that is more than spaces, and the name is saved trimmed.
-// The sidebar opens it.
+// with. It also deletes the calendar. Create or Save refuses a name of only spaces under the field, and saves the name
+// trimmed. The sidebar opens it.
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '@workspace/lib/auth';
 import { useCreateCalendar, useDeleteCalendar, useUpdateCalendar } from '@workspace/lib/calendar';
 import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
-import { Button } from '@workspace/ui/components/button';
-import { DeleteDialog } from '@workspace/ui/components/delete/delete-dialog';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { ColorPickerSwatch } from '@workspace/ui/components/media';
+import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import { CalendarShareEditor } from './calendar-share-editor';
-
-const calendarFormSchema = z.object({
-    name: z
-        .string()
-        .trim()
-        .min(1, 'Calendar name is required.')
-        .max(CALENDAR_NAME_MAX_LENGTH, 'Calendar name is too long.'),
-    color: z.string().min(1, 'Color is required.'),
-});
-
-type CalendarFormValues = z.infer<typeof calendarFormSchema>;
+import { CalendarShareEditor, ShareWithTeamButton, useShareInput } from './calendar-share-editor';
 
 type CalendarConfigDialogProps = {
     open: boolean;
@@ -46,13 +33,7 @@ export function CalendarConfigDialog({ open, onOpenChange, calendar, calendarCou
 
     return (
         <>
-            <FormDialog
-                open={open}
-                onOpenChange={onOpenChange}
-                title={calendar ? 'Edit calendar' : 'New calendar'}
-                description={calendar ? 'Edit calendar settings and sharing.' : 'Create a new calendar.'}
-                size="md"
-            >
+            <FormDialog open={open} onOpenChange={onOpenChange} title={calendar ? 'Edit calendar' : 'New calendar'}>
                 <CalendarConfigForm
                     ownerId={ownerId}
                     calendar={calendar}
@@ -61,18 +42,24 @@ export function CalendarConfigDialog({ open, onOpenChange, calendar, calendarCou
                 />
             </FormDialog>
 
-            {/* Stacked on the open form, so a cancelled delete leaves its edits in place. */}
-            <DeleteDialog
+            {/* Stacked on the open form, so a canceled delete leaves its edits in place. */}
+            <ConfirmDialog
                 open={showDeleteConfirmation}
                 onOpenChange={setShowDeleteConfirmation}
                 title="Delete calendar"
-                description="Are you sure you want to delete this calendar? All events in it will be lost."
-                itemName={calendar?.name}
-                onDelete={async () => {
+                description={
+                    <>
+                        Are you sure you want to delete <strong>{calendar?.name}</strong>? All events in it will be
+                        lost.
+                    </>
+                }
+                onConfirm={async () => {
                     if (!calendar) return;
                     await deleteCalendar.mutateAsync(calendar.id);
                     onOpenChange(false);
                 }}
+                confirmText="Delete"
+                destructive
             />
         </>
     );
@@ -90,81 +77,62 @@ function CalendarConfigForm({
     calendarCount: number;
     onDelete: () => void;
 }) {
-    const [shares, setShares] = useState<CalendarShare[] | null>(calendar?.shares ?? null);
+    const [opened] = useState(() => ({
+        name: calendar?.name ?? '',
+        color:
+            calendar?.color ?? EIGEN_ACCENT_COLORS_SHUFFLED[calendarCount % EIGEN_ACCENT_COLORS_SHUFFLED.length].value,
+        shares: calendar?.shares ?? null,
+    }));
+    const [name, setName] = useState(opened.name);
+    const [color, setColor] = useState(opened.color);
+    const [shares, setShares] = useState<CalendarShare[] | null>(opened.shares);
+    const shareInput = useShareInput({ shares, onChange: setShares });
 
     const createCalendar = useCreateCalendar(ownerId);
     const updateCalendar = useUpdateCalendar(ownerId);
 
-    const form = useForm<CalendarFormValues>({
-        resolver: zodResolver(calendarFormSchema),
-        defaultValues: calendar
-            ? { name: calendar.name, color: calendar.color }
-            : {
-                  name: '',
-                  color: EIGEN_ACCENT_COLORS_SHUFFLED[calendarCount % EIGEN_ACCENT_COLORS_SHUFFLED.length].value,
-              },
-    });
-    const name = form.watch('name');
+    // Every edit of the shares makes a new list.
+    const changed = name !== opened.name || color !== opened.color || shares !== opened.shares || shareInput.hasText;
 
     return (
-        <Form {...form}>
-            <FormDialogForm
-                canSubmit={name.trim() !== ''}
-                submitLabel="Save"
-                // A failed check resolves without saving, and returning false keeps its messages in view.
-                onSubmit={async () => {
-                    let saved = false;
-                    await form.handleSubmit(async (data) => {
-                        if (calendar) await updateCalendar.mutateAsync({ id: calendar.id, ...data, shares });
-                        else await createCalendar.mutateAsync(data);
-                        saved = true;
-                    })();
-                    if (!saved) return false;
-                }}
-                footerStart={
-                    calendar &&
-                    !calendar.isDefault && (
-                        <Button variant="destructive" onClick={onDelete}>
-                            Delete
-                        </Button>
-                    )
-                }
-            >
-                <div className="flex gap-2">
-                    <FormField
-                        control={form.control}
-                        name="color"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormLabel className="invisible">Color</FormLabel>
-                                <FormControl>
-                                    <ColorPickerSwatch value={field.value} onChange={field.onChange} />
-                                </FormControl>
-                            </FormItem>
-                        )}
-                    />
-                    <FormField
-                        control={form.control}
-                        name="name"
-                        render={({ field, fieldState }) => (
-                            <FormItem className="flex-1">
-                                <FormLabel>Calendar name</FormLabel>
-                                <FormControl>
-                                    <Input placeholder="Enter calendar name" autoFocus {...field} />
-                                </FormControl>
-                                <FormMessage>{fieldState.error?.message}</FormMessage>
-                            </FormItem>
-                        )}
-                    />
-                </div>
-
-                {calendar && (
+        <FormDialogForm
+            changed={changed}
+            submitLabel={calendar ? 'Save' : 'Create'}
+            onSubmit={async () => {
+                const typedShares = shareInput.commitShares();
+                if (!name.trim() || typedShares === false) return false;
+                const data = { name: name.trim(), color };
+                if (calendar)
+                    await updateCalendar.mutateAsync({ id: calendar.id, ...data, shares: typedShares ?? shares });
+                else await createCalendar.mutateAsync(data);
+            }}
+            footerStart={
+                calendar && (
                     <>
-                        <Separator />
-                        <CalendarShareEditor shares={shares} onChange={setShares} />
+                        {!calendar.isDefault && (
+                            <TooltipButton icon={Trash2} tooltipText="Delete calendar" onClick={onDelete} />
+                        )}
+                        <ShareWithTeamButton shares={shares} onChange={setShares} />
                     </>
-                )}
-            </FormDialogForm>
-        </Form>
+                )
+            }
+        >
+            <RequiredTextField
+                label="Calendar name"
+                placeholder="Enter calendar name"
+                maxLength={CALENDAR_NAME_MAX_LENGTH}
+                value={name}
+                onChange={setName}
+                message={FIELD_MESSAGES.nameMissing}
+                addon={<ColorPickerSwatch value={color} onChange={setColor} className="size-6 rounded-sm" />}
+            />
+
+            {calendar && (
+                <>
+                    <Separator />
+                    <CalendarShareEditor shares={shares} onChange={setShares} input={shareInput} />
+                </>
+            )}
+        </FormDialogForm>
     );
 }

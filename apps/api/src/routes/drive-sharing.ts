@@ -1,7 +1,8 @@
 // The Drive HTTP routes about who may use a path and what happens to it: its ACL, its members, the
 // caller's permissions, mail to its collaborators, access requests, its history and its watchers. Each
 // gets its drive from getSharedDrive, which checks the access, except an access request, which comes
-// from someone who has none yet. Guests can't share, so the sharing routes refuse them.
+// from someone who has none yet, and the caller's permissions, which getReaderAccess answers for a
+// visitor without a login too. Guests can't share, so the sharing routes refuse them.
 
 import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
 import type {
@@ -16,7 +17,7 @@ import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest } from '../lib/auth/access';
-import { getSharedDrive } from '../lib/drive';
+import { getReaderAccess, getSharedDrive } from '../lib/drive';
 import { propagateAccessRequest } from '../lib/drive/access-request-propagation';
 import { getHome } from '../lib/home';
 import { betterAuth } from './auth';
@@ -28,23 +29,28 @@ const MAX_SHARE_MESSAGE_LENGTH = 12000;
 
 // One object per event type, so the identity guard below can hold it against ClientFileEventInput.
 const CARD_TEXT = { maxLength: CARD_TITLE_MAX_LENGTH };
-const stickyCardDetails = t.Object({
+const cardDetails = t.Object({
     card: t.String(CARD_TEXT),
     toColumn: t.String(CARD_TEXT),
     cardId: t.String(CARD_TEXT),
 });
 const clientFileEventBody = t.Union([
-    t.Object({ eventType: t.Literal('sticky-added'), details: stickyCardDetails }),
-    t.Object({ eventType: t.Literal('sticky-moved'), details: stickyCardDetails }),
+    t.Object({ eventType: t.Literal('card-added'), details: cardDetails }),
+    t.Object({ eventType: t.Literal('card-moved'), details: cardDetails }),
     t.Object({
-        eventType: t.Literal('sticky-removed'),
+        eventType: t.Literal('card-removed'),
         details: t.Object({ card: t.String(CARD_TEXT), cardId: t.String(CARD_TEXT) }),
     }),
 ]);
 const _clientFileEventBodyMatchesType: TypesEqual<Static<typeof clientFileEventBody>, ClientFileEventInput> = true;
 void _clientFileEventBodyMatchesType;
 
-const visibilitySchema = t.Union([t.Literal('private'), t.Literal('public-read'), t.Literal('public-write')]);
+const visibilitySchema = t.Union([
+    t.Literal('private'),
+    t.Literal('public-read'),
+    t.Literal('public-write'),
+    t.Literal('link'),
+]);
 const _visibilitySchemaMatchesType: TypesEqual<Static<typeof visibilitySchema>, DriveVisibility> = true;
 void _visibilitySchemaMatchesType;
 
@@ -156,14 +162,10 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
     .get(
         '/drive/:ownerId/:mountId/path/:pathId/permissions',
         async ({ params, user }): Promise<DrivePathPermissions> => {
-            const drive = await getSharedDrive(params.ownerId, user);
-            const [canRead, canWrite] = await Promise.all([
-                drive.canRead(params.mountId, params.pathId, user),
-                drive.canWrite(params.mountId, params.pathId, user),
-            ]);
+            const { canRead, canWrite } = await getReaderAccess(params.ownerId, params.mountId, params.pathId, user);
             return { canRead, canWrite };
         },
-        { auth: true },
+        { linkAuth: true },
     )
     .get(
         '/drive/:ownerId/:mountId/path/:pathId/history',

@@ -7,7 +7,7 @@ tags: [mail, getting-started, email, inbox]
 related: [mail/read-and-reply, mail/compose-and-send, drive/get-started]
 crossSections: [getting-started]
 order: 10
-updated: 2026-11-17
+updated: 2026-11-27
 ---
 
 Mail is your email in Eigen. You read, write, and organize messages without leaving the browser.
@@ -40,7 +40,7 @@ If you also read this account in another mail app and made folders of your own t
 
 ## The message list
 
-The middle column lists the messages in the mailbox you've opened, newest first. Each row shows who the message is from, the subject, a short preview of the text, and the date.
+The middle column lists the messages in the mailbox you've opened, newest first, by when each one reached your mailbox. Each row shows who the message is from, the subject, a short preview of the text, and when it arrived. The open message shows the date its sender gave it, which can differ when their clock was off or the mail waited on the way.
 
 Unread messages are shown in bold, so they stand out. A paperclip next to a message means it has an attachment, and a curved arrow next to the date means you've replied to it.
 
@@ -48,7 +48,7 @@ To find a message, type in the **Search emails...** box at the top of the list. 
 
 ## The reading pane
 
-Click a message to open it in the reading pane on the right. You see the subject, who it's from and to, the date, any attachments, and the full message. Opening a message marks it as read.
+Click a message to open it in the reading pane on the right. You see the subject, who it's from and to, the date, any attachments, and the full message. Opening a message marks it as read. To close it and go back to the full list, click **Close** (the **X**) at the right of the toolbar above the message, or press **Esc**.
 
 The toolbar above the message has the actions you'll use most:
 

@@ -1,6 +1,7 @@
 // The browser's way to the API and to the other apps. It resolves the API host, builds the Eden Treaty clients every
 // domain hook calls, and spells the URLs that Eden can't serve, such as downloads, uploads, previews and the
-// WebSocket for collaboration. It also builds the links between apps, such as openDocument for a Drive item.
+// WebSocket for collaboration. It also builds the links between apps, such as openDocument for a Drive item, and
+// checks that the page a sign-in goes on to is one of them.
 
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
@@ -16,6 +17,7 @@ import {
 } from '../types/drive';
 import type { DocumentImportOptions } from '../types/drive-convert';
 import { isImageMime, isInlineEditable } from '../types/file-kinds';
+import { reviveTimestamp } from './revive-timestamp';
 
 // A relative VITE_API_HOST (e.g. "/eigen") gets prefixed with window.location.origin at module load, so the same bundle
 // works on the public domain, a LAN IP or a tunnel. The WebSocket and SSE helpers need it absolute.
@@ -41,38 +43,11 @@ export const api = treaty<app>(API_HOST, {
     fetch: {
         credentials: 'include',
     },
-});
-
-// The one treaty without date revival: Eden's reviver also matches a bare "1990-01-01", and a date-only string turned
-// into a Date shifts the day by timezone. Every route serving one reads through here.
-const plainApi = treaty<app>(API_HOST, {
-    fetch: {
-        credentials: 'include',
-    },
     parseDate: false,
+    onResponse: parseJsonReply,
 });
 
-export const contactsApi = plainApi.contacts;
-// A key to one door: the vcard-preview route serves cards with bare YYYY-MM-DD birthdays, so it reads
-// through the no-revival treaty, and reaching it by hand keeps every other drive route on `driveApi`.
-export const vcardPreviewRoute = (ownerId: string, mountId: string, pathId: string) =>
-    plainApi.drive({ ownerId })({ mountId }).file({ pathId })['vcard-preview'];
-// The mail part beside it serves the same cards with the same bare birthdays, so it reads through the
-// same no-revival treaty.
-export const mailVCardPreviewRoute = (ownerId: string, messageId: string, index: number) =>
-    plainApi.mail({ ownerId }).message({ id: messageId }).attachment({ index }).preview.vcard;
-// The .eml preview pair rides the same treaty for the same reason: its `date` is an ISO instant declared
-// as a string, and Eden's reviver would hand the renderer a Date the type does not admit.
-export const emlPreviewRoute = (ownerId: string, mountId: string, pathId: string) =>
-    plainApi.drive({ ownerId })({ mountId }).file({ pathId })['eml-preview'];
-export const mailEmlPreviewRoute = (ownerId: string, messageId: string, index: number) =>
-    plainApi.mail({ ownerId }).message({ id: messageId }).attachment({ index }).preview.eml;
-// The .ics pair too: an all-day event's `start` is a bare YYYY-MM-DD, and an event titled after a date
-// is a string the card prints — Eden's reviver would hand the card a Date for either.
-export const icsPreviewRoute = (ownerId: string, mountId: string, pathId: string) =>
-    plainApi.drive({ ownerId })({ mountId }).file({ pathId })['ics-preview'];
-export const mailIcsPreviewRoute = (ownerId: string, messageId: string, index: number) =>
-    plainApi.mail({ ownerId }).message({ id: messageId }).attachment({ index }).preview.ics;
+export const contactsApi = api.contacts;
 export const mailApi = api.mail;
 export const publicApi = api.p;
 export const driveApi = api.drive;
@@ -89,6 +64,17 @@ export const setupApi = api.setup;
 export const waitlistApi = api.waitlist;
 export const backupApi = api.admin.backup;
 export const serverBackupApi = api.admin['server-backup'];
+
+// Eden would make a Date of any string that reads as one, a title included, so JSON is parsed here instead. Eden
+// takes a hook's answer as the data before it looks at the status, so a refusal is left for Eden to read.
+async function parseJsonReply(copy: Response): Promise<unknown> {
+    if (copy.ok && copy.headers.get('content-type')?.split(';')[0] === 'application/json') {
+        return JSON.parse(await copy.text(), reviveTimestamp);
+    }
+    // Eden hands over a clone, which would buffer the body beside the original until someone reads or cancels it.
+    copy.body?.cancel().catch(() => {});
+    return undefined;
+}
 
 // Unset is a same-origin relative link, what production serves.
 const SPACE_APP_URL = import.meta.env.VITE_APP_SPACE_URL ?? '';
@@ -168,6 +154,34 @@ export const getLicensesUrl = () => getIndexAppUrl('licenses');
 export const getChangelogUrl = () => getIndexAppUrl('changelog');
 export const getSpaceLogin2faUrl = (search: string = '') => `${getSpaceAppUrl('login-2fa')}${search}`;
 
+// The page a sign-in goes on to, from a `redirect` param anyone can write: a path on this origin, or a page of one of
+// Eigen's apps. Anything else, such as a `javascript:` URL or another site, becomes the start page. A path resolves
+// against this origin, where `//evil` and `/\evil` turn out to name another host.
+export function safeRedirect(target: string): string {
+    const here = window.location.origin;
+    const base = target.startsWith('/') ? here : undefined;
+    if (!URL.canParse(target, base)) return '/';
+    // An unset app URL is a link on this origin.
+    const appOrigins = new Set(
+        [
+            SPACE_APP_URL,
+            MAIL_APP_URL,
+            CONTACTS_APP_URL,
+            DRIVE_APP_URL,
+            DOCS_APP_URL,
+            STICKIES_APP_URL,
+            CHAT_APP_URL,
+            SLIDES_APP_URL,
+            SHEETS_APP_URL,
+            VECTOR_APP_URL,
+            CALENDAR_APP_URL,
+            ADMIN_APP_URL,
+            INDEX_APP_URL,
+        ].map((url) => new URL(url || '/', here).origin),
+    );
+    return appOrigins.has(new URL(target, base).origin) ? target : '/';
+}
+
 export const getPublicAvatarUrl = (emailOrId: string) => `${API_HOST}/p/avatar/${encodeURIComponent(emailOrId)}`;
 // Demo-instance entry: mints a random seeded persona session and 302s into the app.
 export const getDemoEnterUrl = () => `${API_HOST}/p/demo/enter`;
@@ -217,8 +231,7 @@ export const getDrivePreviewUrl = (ownerId: string, mountId: string, pathId: str
     `${API_HOST}/drive/${ownerId}/${mountId}/file/${pathId}/preview${updatedAt ? `?v=${updatedAt.getTime()}` : ''}`;
 export const getDriveThumbnailUrl = (ownerId: string, mountId: string, fileName: string, updatedAt?: Date) =>
     `${API_HOST}/drive/${ownerId}/${mountId}/thumb/${fileName}${updatedAt ? `?v=${updatedAt.getTime()}` : ''}`;
-// Cache-busted thumbnail for image/video items — shared by grid tiles and the preview panel.
-// Trashed items get none: the thumb route rejects paths in trash (getActivePath).
+// Trashed items get none: the thumb route rejects paths in trash.
 export const getDriveItemThumbnail = (path: DrivePath): { showThumbnail: boolean; thumbnailUrl?: string } => {
     const hasVisual = isImageMime(path.mimeType) || path.mimeType.startsWith('video/');
     const thumbnailUrl =
@@ -229,6 +242,8 @@ export const getDriveItemThumbnail = (path: DrivePath): { showThumbnail: boolean
 };
 export const getCollabWebSocketUrl = (ownerId: string, mountId: string, pathId: string) =>
     `${API_HOST.replace('http', 'ws')}/ws/collab/${ownerId}/${mountId}/${pathId}`;
+export const getCollabStateUrl = (ownerId: string, mountId: string, pathId: string) =>
+    `${API_HOST}/collab/${ownerId}/${mountId}/${pathId}/state`;
 const getInlineEditUrl = (ownerId: string, mountId: string, pathId: string) =>
     getDriveAppUrl(`edit/${ownerId}/${mountId}/${pathId}`);
 export const getMailMessageDownloadUrl = (ownerId: string, messageId: string) =>
@@ -253,7 +268,7 @@ function getDocumentUrl(path: DriveItemRef): string | undefined {
     return undefined;
 }
 
-// Same tab always. See LAYOUT.md § Buttons navigate here, links in content open a new tab.
+// Same tab always: a button navigates here, and only a link in content opens a new tab.
 export function openDocument(path: DriveItemRef) {
     const url = getDriveItemUrl(path);
     if (!url) {

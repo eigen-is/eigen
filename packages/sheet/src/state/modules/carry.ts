@@ -1,8 +1,8 @@
 // A carry lands a block of cells somewhere else with what belongs to them: borders, validation rules, merges and
 // conditional formats, each keyed by the source cell it came from, and each changed rule written under its id. A cell
 // whose source has none of these loses its own, one cell at a time, as in Excel. Paths such as a paste, a cut, a fill
-// and the format painter land through carryCells, and each one's callback says what of a source cell lands, its value
-// and link included.
+// and the format painter land through carryCells, and each one's callback says what of a source cell lands.
+// An old writer: it writes the old sheets, which the book the editor shows does not follow.
 
 import type { ConditionalFormatRule } from '@workspace/lib/sheets';
 import {
@@ -35,8 +35,7 @@ type CarriedLines = { sheetId: string; rows: readonly number[]; columns: readonl
 export function carriedLines(ctx: Context, sheetId: string, ranges: readonly SingleRange[]): CarriedLines | undefined {
     const sheet = ctx.book.sheet(sheetId);
     if (!sheet) return undefined;
-    const filters = sheet.records('filterColumn').size > 0;
-    const filtered = (row: number) => filters && sheet.row(row).filtered === 1;
+    const filtered = (row: number) => sheet.row(row).filtered === 1;
     // A merge the ranges touch with both rows the filter leaves out and rows it shows.
     const straddles = ranges.some(({ row, column }) =>
         sheet.mergesIn([row[0], column[0], row[1], column[1]]).some(([top, , bottom]) => {
@@ -45,8 +44,8 @@ export function carriedLines(ctx: Context, sheetId: string, ranges: readonly Sin
             return out > 0 && out < bottom - top + 1;
         }),
     );
-    if (filters && straddles) {
-        ctx.warnDialog = FILTERED_MERGE_REFUSAL;
+    if (straddles) {
+        ctx.warning = FILTERED_MERGE_REFUSAL;
         return undefined;
     }
     const rows = new Set<number>();
@@ -65,7 +64,7 @@ export function carriedLines(ctx: Context, sheetId: string, ranges: readonly Sin
 export function movedLines(ctx: Context, sheetId: string, range: SingleRange): CarriedLines | undefined {
     const lines = carriedLines(ctx, sheetId, [range]);
     if (lines?.rows.length === range.row[1] - range.row[0] + 1) return lines;
-    ctx.warnDialog = FILTERED_MOVE_REFUSAL;
+    ctx.warning = FILTERED_MOVE_REFUSAL;
     return undefined;
 }
 

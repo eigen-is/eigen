@@ -12,7 +12,7 @@ import { functionCopy } from '../../engine/formula-shift';
 import type { Cell, SingleRange } from '../../engine/types';
 import type { Context } from '../context';
 import { getFlowdata, getSheetConfig } from '../context';
-import type { FormulaCell, Rect } from '../types';
+import type { FormulaCell, PixelRect } from '../types';
 import { carryCells } from './carry';
 import { snapshotContext } from './formula-cache';
 import { colLocation, rowLocation, sheetPoint } from './location';
@@ -161,7 +161,7 @@ function fillRange(
 ) {
     // A read through an immer draft makes a child draft of each cell, so the series read a plain view.
     const before = getFlowdata(snapshotContext(ctx));
-    if (ctx.allowEdit === false || before == null) return;
+    if (!ctx.allowEdit || before == null) return;
 
     const config = getSheetConfig(ctx);
     const hiddenRows = new Set(Object.keys(config?.rowhidden ?? {}));
@@ -355,7 +355,7 @@ function lastNumber(shown: Cell['m']) {
 }
 
 // The extend preview renders once per overlay pane region; write every copy, as each region's clip shows its portion.
-function showDropCellSelection({ width, height, top, left }: Rect, container: HTMLDivElement) {
+function showDropCellSelection({ width, height, top, left }: PixelRect, container: HTMLDivElement) {
     for (const selectedExtend of container.querySelectorAll('.sheet-cell-selected-extend')) {
         if (!(selectedExtend instanceof HTMLElement)) continue;
         selectedExtend.style.left = `${left}px`;

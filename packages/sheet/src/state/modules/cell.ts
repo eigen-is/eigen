@@ -1,17 +1,16 @@
 // Reads and writes of single cells in the open sheet, such as a cell's value, its display text and the
 // CSS the editor box shows it in. updateCell commits the cell editor or the formula bar into the matrix:
-// it runs the formula engine, data validation and the row's auto height. Range helpers that read cells,
-// such as getRangeByTxt, live here too.
+// it runs the formula engine, data validation and the row's auto height. Range helpers such as getRangeByTxt
+// and selectionName live here too. The writers are old writers: the book the editor shows does not follow the old matrix.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
-import type { BorderSide } from '@workspace/lib/sheets';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { cloneDeep, isNil, isPlainObject, isString } from 'es-toolkit/compat';
 import { sheetRefName } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
-import type { CellFormatStyle, ComputeMap } from '../../engine/conditional-format';
+import type { ComputeMap } from '../../engine/conditional-format';
 import {
     booleanDisplay,
     cellWrapsText,
@@ -348,7 +347,7 @@ export function updateCell(
     const rule = validationAt(sheet.dataValidations, r, c);
     if (rule?.prohibitInput && !inputPassesRule(ctx, rule, flowdata[r][c], inputText)) {
         cancelNormalSelected(ctx);
-        ctx.warnDialog = describeValidationRule(rule, 'invalid');
+        ctx.warning = describeValidationRule(rule, 'invalid');
         return;
     }
 
@@ -479,6 +478,18 @@ export function getRangetxt(ctx: Context, sheetId: string, range: RangeOrWholeAx
     return `${sheettxt + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
 }
 
+// The last selection's name: a selection that is one merge is named by its first cell, as one cell is, a wider one by
+// its range. The screen reader's line names it so too.
+export function selectionName(context: Context): string {
+    const last = context.selections?.at(-1);
+    if (!(last && last.row_focus != null && last.column_focus != null)) return '';
+    const { row, column } = last;
+    const merge = context.book.sheet(context.currentSheetId)?.merge(last.row_focus, last.column_focus);
+    const oneMerge = merge?.join() === [row[0], column[0], row[1], column[1]].join();
+    const named = merge && oneMerge ? { row: [merge[0], merge[0]], column: [merge[1], merge[1]] } : last;
+    return getRangetxt(context, context.currentSheetId, named);
+}
+
 export function getRangeByTxt(ctx: Context, txt: string) {
     let range: (FormulaDependency | null)[] = [];
     if (txt.indexOf(',') !== -1) {
@@ -514,23 +525,6 @@ export function isAllSelectedCellsInStatus(ctx: Context, attr: RunStyleKey, stat
     });
 }
 
-// The font part of a cell's CSS, for the editor box and the copied HTML. The look is read as a rich cell's runs are, so
-// the box and the runs typed in it agree, and only the keys the look sets write CSS.
-function getFontStyleByCell(look: Readonly<CellAttrs>, checksCF: CellFormatStyle | null) {
-    const style: Record<string, string> = {};
-    const { bl, it, cl, fs, fc } = runStyleOf(look);
-    if (bl) style.fontWeight = 'bold';
-    if (it) style.fontStyle = 'italic';
-    const font = cellFontName(look.ff);
-    if (font) style.fontFamily = getFontFamily(font);
-    if (fs !== SHEET_DEFAULT_FONT_SIZE) style.fontSize = `${fs}pt`;
-    const color = hexColor(checksCF?.textColor) ?? fc;
-    if (color !== DEFAULT_TEXT_COLOR) style.color = color;
-    if (cl) style.textDecoration = 'line-through';
-    if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;
-    return style;
-}
-
 // The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.
 export function editedCellLook(ctx: Context): Readonly<CellAttrs> | undefined {
     const [r, c] = ctx.editingCellPosition;
@@ -552,42 +546,17 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     else if (look.ht === 2) style.textAlign = 'right';
     if (look.vt === 2) style.alignItems = 'flex-end';
     else if (look.vt !== undefined && look.vt !== 1) style.alignItems = 'center';
-    // A rich cell's box shows its own style too: its spans state only where a run differs from it.
-    return Object.assign(style, getFontStyleByCell(look, checksCF));
-}
-
-export function getQKBorder(width: string, type: string, color: string): BorderSide {
-    const nWidth = parseFloat(width);
-    const [medium, thick] = width.includes('pt') ? [1, 1.5] : [2, 3];
-    let bordertype = '';
-    if (!(nWidth < medium)) bordertype = nWidth < thick ? 'Medium' : 'Thick';
-
-    let style = 0;
-    type = type.toLowerCase();
-
-    if (type === 'double') {
-        style = 2;
-    } else if (type === 'dotted') {
-        if (bordertype === 'Medium' || bordertype === 'Thick') {
-            style = 3;
-        } else {
-            style = 10;
-        }
-    } else if (type === 'dashed') {
-        if (bordertype === 'Medium' || bordertype === 'Thick') {
-            style = 4;
-        } else {
-            style = 9;
-        }
-    } else if (type === 'solid') {
-        if (bordertype === 'Medium') {
-            style = 8;
-        } else if (bordertype === 'Thick') {
-            style = 13;
-        } else {
-            style = 1;
-        }
-    }
-
-    return { style, color };
+    // A rich cell's box shows its own style too: its spans state only where a run differs from it. The look is read as
+    // runs are, so the box and the runs typed in it agree.
+    const { bl, it, cl, fs, fc } = runStyleOf(look);
+    if (bl) style.fontWeight = 'bold';
+    if (it) style.fontStyle = 'italic';
+    const font = cellFontName(look.ff);
+    if (font) style.fontFamily = getFontFamily(font);
+    if (fs !== SHEET_DEFAULT_FONT_SIZE) style.fontSize = `${fs}pt`;
+    const color = hexColor(checksCF?.textColor) ?? fc;
+    if (color !== DEFAULT_TEXT_COLOR) style.color = color;
+    if (cl) style.textDecoration = 'line-through';
+    if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;
+    return style;
 }

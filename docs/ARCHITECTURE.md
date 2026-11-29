@@ -12,7 +12,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 |---|---|---|
 | **Home** | `lib/home/home.ts` | One instance per owner: `UserHome`, `TeamHome`, `OrgHome`, `GuestHome` ([STORAGE.md](STORAGE.md)) |
 | **Domain classes** | `lib/[domain]/[domain].ts` | Each domain's business logic, called straight from the routes |
-| **Routes** | `routes/[domain].ts` | Thin Elysia routers; `{auth: true}` guards a route |
+| **Routes** | `routes/[domain].ts` | Thin Elysia routers; `{auth: true}` guards a route, and `{linkAuth: true}` lets a read route answer a visitor with no login ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) |
 | **Databases** | `lib/[domain]/schema.ts`, `db-config.ts`, `lib/core/managed-database.ts` | A Drizzle schema and versioned migrations per database, opened by `ManagedDatabase` ([DATABASE.md](DATABASE.md)) |
 | **Blob store** | `lib/core/blob-store.ts` | Base of the CalDAV and CardDAV stores: the blob is the truth, every column a projection ([CALENDAR.md](CALENDAR.md), [CONTACTS.md](CONTACTS.md)) |
 | **Instance lock** | `instance-lock.ts`, `lib/config/data-lock.ts` | One API process per data folder, `./eigen restore` included ([DATABASE.md](DATABASE.md#one-api-process-owns-a-data-folder)) |
@@ -76,7 +76,8 @@ Route (thin handler)  →  SharedDrive (ACL wrapper)  →  Drive (business logic
 - **Mount** (`lib/mount/mount.ts`): storage and `metadata.db` of one mount over one of three backends; trash, copy, search, sizes and temp files are sibling modules, and versioning is `lib/versioning/` ([STORAGE.md](STORAGE.md#a-mount-is-a-paths-table-over-one-of-three-backends)).
 - **Drive** (`lib/drive/drive.ts`): the API over a Home's mounts, with ACL propagation, the collab document lifecycle, SSE and sharing.
 - **SharedDrive** (`lib/drive/shared-drive.ts`): the ACL-checking wrapper, by composition. `getSharedDrive()` returns the raw `Drive` for the caller's own drive and a `SharedDrive` for another owner's, so a `Drive` method without a wrapper is a type error at the route.
-- **Routes** (`routes/drive.ts` for the tree, with `drive-listings.ts`, `drive-sharing.ts` and `drive-content.ts` beside it): thin handlers through `getSharedDrive`.
+- **LinkDrive** (`lib/drive/link-drive.ts`): the wrapper for a visitor with no login, holding only the reads a public link opens, each behind `canReadByLink`. Fourteen read routes, the collab info and stored state among them, opt in with the `linkAuth` macro (`routes/auth.ts`), which resolves `user: User | null`, and call `getReadDrive(ownerId, user)`: a `SharedDrive` or the owner's `Drive` for a user, a `LinkDrive` for a visitor. A `LinkDrive` has no write method, so a write route can't take one. Every other route keeps `auth: true`, the collab socket included ([ACL.md § A public link opens a path to anyone without a login](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)).
+- **Routes** (`routes/drive.ts` for the tree, with `drive-listings.ts`, `drive-sharing.ts` and `drive-content.ts` beside it): thin handlers through `getSharedDrive`, or `getReadDrive` on a `linkAuth` route.
 
 A few owner-only routes, such as `/shared/by-me`, call `requireSelf` and then `getDrive(user)`; other unwrapped Drive methods serve server code (collab, chat, the relay). A new route that needs one gets a `SharedDrive` wrapper, not this escape hatch.
 
@@ -106,11 +107,12 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 | **Fonts** | `packages/lib/src/constants/fonts.ts`, `scripts/fonts/` | Bundled faces in `unicode-range` slices, and every font stack ([TYPOGRAPHY.md](TYPOGRAPHY.md)) |
 | **App URLs** | `packages/lib/src/constants/app-urls.ts` | `APP_URLS`, each app's production URL |
 | **Mail off** | `packages/lib/src/core/public/hooks/use-public.ts`, `packages/ui/src/components/mail/mail-off-state.tsx` | Without hosted mail, `useEnabledApps()` drops Mail and `MailOffState` is the one `/mail` screen ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#mail-off-hides-the-mail-app-and-keeps-outbound-mail)) |
-| **Admin pages** | `apps/admin/`, `packages/ui/src/components/layout/app/settings-section.tsx` | The owner's pages behind `_auth._owner.tsx`; `useIsOrgOwner` (`packages/lib/src/core/admin/hooks/use-is-admin.ts`) is the one org-owner read, `SettingsFooter` the one Save and Reset bar ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)) |
+| **Admin pages** | `apps/admin/`, `packages/ui/src/components/layout/app/settings-section.tsx` | The owner's pages behind `_auth._owner.tsx`; `useIsOrgOwner` (`packages/lib/src/core/admin/hooks/use-is-admin.ts`) is the one org-owner read, `PageForm` (`packages/ui/src/components/layout/app/page-form.tsx`) the one Save and Reset form ([SERVER-SETTINGS.md](SERVER-SETTINGS.md), [FORMS.md](FORMS.md)) |
 | **Mail constants** | `packages/lib/src/constants/mail.ts` | Send caps, relay port and default sender, shared by mailer and admin |
 | **Yjs utilities** | `packages/lib/src/core/collab/yjs-utils.ts` | `restoreYjsDoc` ([COLLAB.md](COLLAB.md)) and the stickies accessors ([STICKIES.md](STICKIES.md)) |
 | **Menus** | `packages/ui/src/components/context-menu/menu-sections.tsx` | `MenuSections`, the one group order of every menu ([LAYOUT.md](LAYOUT.md#menus-draw-their-rows-in-one-order)) |
-| **Leave guard** | `packages/ui/src/components/layout/app/leave-guard.tsx` | `LeaveGuard` asks before unsaved work is dropped |
+| **Leave guard** | `packages/ui/src/components/layout/app/leave-guard.tsx` | `LeaveGuard` asks before unsaved work is dropped; a page form gets it from `PageForm` ([FORMS.md](FORMS.md#a-page-form-with-unsaved-edits-asks-before-you-leave)) |
+| **Form shells** | `packages/ui/src/components/form-shell.tsx`, `form-dialog.tsx`, `cards/card-form.tsx`, `layout/app/page-form.tsx` | `FormShell` under `FormDialog`, `CardForm` and `PageForm`: keys, "Discard changes?", focus, errors and pending for every form, proved by `expectFormContract` ([FORMS.md](FORMS.md)) |
 | **Collab lifecycle** | `packages/lib/src/core/collab/hooks/use-collab-doc.ts` | `useCollabDoc` owns every collab editor's Y.Doc, provider and undo manager; gate loading on `loaded`, never `synced` ([COLLAB.md](COLLAB.md)) |
 | **Replaced-home reload** | `packages/lib/src/core/home/` | A tab reloads when its data epoch changes ([SSE.md](SSE.md#a-restore-reloads-every-tab-of-the-home)) |
 | **Canvas engine** | `packages/lib/src/vector/`, `packages/ui/src/components/vector/` | A React-free element model in lib, `CanvasEditor` in ui ([CANVAS.md](CANVAS.md)) |
@@ -125,10 +127,12 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 | **Sheets workbook** | `packages/sheet/src/engine/book/`, `packages/lib/src/sheets/ops.ts`, `ops-validate.ts`, `book-codec.ts`, `limits.ts`, `refusal.ts`, `rect.ts` | The headless workbook model step 1b switches Sheets to, over the formula engine: the ops every reader applies in order (a lines op lists spans and a sheet op lists sheets, each in one form), the guard on ops a peer or a file wrote, the `eigensheets/3` snapshot, the limits `fits` weighs and the `Refusal` keys; the editor and the API read every workbook through it, built from the old state, which writers still write ([SHEETS.md § The workbook model](SHEETS.md#the-workbook-model)) |
 | **Sheet cell glyphs** | `packages/sheet/src/state/modules/data-validation.ts`, `cell-glyph.ts` | Tick boxes, list chevrons and corner marks on the canvas ([SHEETS.md](SHEETS.md#a-tick-box-is-a-validation-rule-and-the-value-is-its-state)) |
 | **Sheets export** | `apps/api/src/lib/export/sheets/` | Class-styled HTML and PDF, and the accepted xlsx round-trip drifts ([SHEETS.md](SHEETS.md#the-full-export-styles-cells-by-class)) |
-| **Everyday UI** | `@workspace/ui/components/…`, each from its own sub-path, such as `confirm-dialog` or `layout/app` | Check before building UI: `TooltipButton`, `DeleteDialog`, `ConfirmDialog`, `FormDialog`, `EmptyState`, `LoadingState`, `ErrorState`, `SearchBar`, `FileMenu`, `RequestAccessView`; the rest: [SHARED-PRIMITIVES.md](SHARED-PRIMITIVES.md) |
+| **Everyday UI** | `@workspace/ui/components/…`, each from its own sub-path, such as `confirm-dialog` or `layout/app` | Check before building UI: `TooltipButton`, `ConfirmDialog`, `FormDialog`, `EmptyState`, `LoadingState`, `ErrorState`, `SearchBar`, `FileMenu`, `RequestAccessView`; the rest: [SHARED-PRIMITIVES.md](SHARED-PRIMITIVES.md) |
 | **App shell** | `packages/ui/src/components/layout/app/app-shell.tsx`, `eigen-app.tsx` | `EigenApp` (providers) around `AppShell` (topbar, sidebar, content) ([LAYOUT.md](LAYOUT.md#every-app-is-eigenapp-around-appshell)) |
 | **Layout** | `packages/ui/src/components/layout/app/column-layout.tsx` | `ColumnLayout` and `Column`, one column on a phone ([LAYOUT.md](LAYOUT.md), [MOBILE.md](MOBILE.md)) |
-| **Routing** | `apps/[name]/src/routes/` | TanStack Router, file-based; `_auth.tsx` guards |
+| **Detail column** | `packages/ui/src/components/layout/app/detail-column.tsx`, `phone-detail.tsx`, `packages/ui/src/hooks/use-detail-history.ts`, `use-focus-in-detail.ts` | `DetailColumn`, `PhoneDetail`, `useDetailHistory` and `useFocusInDetail`: one opened thing at the right under the spanning bar, named by the URL, full screen on a phone, with the keymaps standing down while it has the focus ([LAYOUT.md](LAYOUT.md#a-detail-column-opens-at-the-right-under-the-bar-that-spans-the-screen)) |
+| **Tiles and opened items** | `.eigen-block` in `packages/ui/src/styles/globals.css`, `packages/ui/src/components/layout/app/detail-item.tsx` | One square, flat shape for every tile and block, and `DetailItemBlock`, `DetailMeta` and `DetailSection` for an opened card, comment or event ([LAYOUT.md](LAYOUT.md#an-item-is-one-square-block-and-an-opened-item-reads-block-meta-sections)) |
+| **Routing** | `apps/[name]/src/routes/` | TanStack Router, file-based; `_auth.tsx` guards, and a page a public link opens sits outside `_auth` behind `guardLinkRoute` ([LAYOUT.md](LAYOUT.md)) |
 | **Command palette** | `packages/lib/src/core/command-palette/` | The ⌘K dialog ([COMMAND-PALETTE.md](COMMAND-PALETTE.md)) |
 | **In-document search** | `packages/lib/src/doc-search/`, `packages/ui/src/components/search/` | The ⌘F find bar of every eigendoc editor ([IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md)) |
 | **Search** | `apps/api/src/lib/mount/search-index.ts`, `packages/lib/src/core/search/` | Full-text indexes of mail and drive ([SEARCH.md](SEARCH.md)) |
@@ -162,7 +166,7 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 
 ### Dependency direction
 
-**Dependencies run one way: `sheet → lib` and `ui → lib`, never back.** `lib` serves the backend too, while `sheet` and `ui` need React and the DOM, so a lib import of either would load React into the backend. A biome rule enforces it. So the sheet types both sides need (`Cell`, `Sheet`, `Op`, `Range`, …) live in `packages/lib/src/sheets/`, re-exported by the sheet package.
+**Dependencies run one way: `sheet → lib` and `ui → lib`, never back.** `lib` serves the backend too, while `sheet` and `ui` need React and the DOM, so a lib import of either would load React into the backend. A biome rule enforces it. `sheet` also builds on `ui`, such as its dialogs, inputs and list hooks, and `ui` never imports `sheet`. So the sheet types both sides need (`Cell`, `Sheet`, `Op`, `Range`, …) live in `packages/lib/src/sheets/`, re-exported by the sheet package.
 
 `packages/math` is a leaf below all three: anything may import it, and it imports no package and no React, DOM, Bun or Node API, so the browser, the API, a Worker and Node run it unchanged. Its biome rule and tsconfig (`lib: ["ESNext"]`, no `types`) enforce it.
 
@@ -193,7 +197,7 @@ Two names mislead: `download` is a leaf subpath but needs `document`, so it is f
 These caused bugs in more than one domain. `scripts/check-standards.ts` gates the MIME strings, `:ownerId` and hover without touch ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)).
 
 - **Query keys include `ownerId`** for owner-scoped data ([CODE-STANDARDS.md § Key Patterns](CODE-STANDARDS.md#key-patterns)).
-- **Every route-callable `Drive` method has a `SharedDrive` wrapper** with its permission check (`requireRead`, `requireWrite` or `requireDriveOwner`) ([§ Drive Architecture](#drive-architecture)).
+- **Every route-callable `Drive` method has a `SharedDrive` wrapper** with its permission check (`requireRead`, `requireWrite` or `requireDriveOwner`), and one a `linkAuth` route calls also has a `LinkDrive` read that runs the link rule ([§ Drive Architecture](#drive-architecture)).
 - **MIME strings come from the constants** ([§ Eigen file types](#eigen-file-types), gated).
 - **`validateSearch` in a shared route extracts every URL param the route uses**: a missing one, such as `uid`, silently breaks the shared item's detail pane.
 - **Never mutate the TanStack Query cache in place**: use `setQueryData()` or `invalidateQueries()`.

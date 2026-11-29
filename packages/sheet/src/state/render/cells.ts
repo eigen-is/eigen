@@ -16,7 +16,7 @@ import {
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
-import type { Rect } from '../types';
+import type { PixelRect } from '../types';
 import { rgbToHex } from '../utils';
 import { cellOverflowRender, cellTextRender } from './cell-text';
 import { drawDataBar } from './data-bar';
@@ -142,7 +142,7 @@ export function cellRender(
         drawTickBox(renderCtx, tickBox, isCheckboxChecked(rule, display));
         renderCtx.restore();
     } else {
-        if (checksCF?.dataBar?.valueLen && checksCF?.dataBar?.valueLen?.toString() !== 'NaN') {
+        if (checksCF?.dataBar?.valueLen) {
             drawDataBar(
                 renderCtx,
                 checksCF.dataBar,
@@ -188,7 +188,7 @@ export function cellRender(
     }
 }
 
-// The cell's background: a rule's colour over its own, white without either. A merge's fill stops a pixel short.
+// The cell's background: a rule's color over its own, white without either. A merge's fill stops a pixel short.
 function fillCell(
     pass: RenderPass,
     look: Readonly<CellAttrs>,
@@ -256,7 +256,7 @@ function drawTickBox(renderCtx: CanvasRenderingContext2D, rect: CellGlyphRect, c
 // The list chevron takes the cell's own text color at low alpha, as a fixed gray would vanish into a dark fill.
 const DROPDOWN_CHEVRON_ALPHA = 0.55;
 
-function renderDropdownChevron(pass: RenderPass, look: Readonly<CellAttrs>, box: Rect) {
+function renderDropdownChevron(pass: RenderPass, look: Readonly<CellAttrs>, box: PixelRect) {
     const { renderCtx } = pass;
     const rect = dropdownChevronRect(box);
     if (!rect) return;

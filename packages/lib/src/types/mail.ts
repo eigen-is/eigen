@@ -16,8 +16,7 @@ export type AddressObject = {
     text: string;
 };
 
-// A text/calendar attachment summarized at message-read time by the API's canonical ical.js
-// parser (summarizeCalendarInvite). Dates are real Dates on the FE via Eden's reviver.
+// A text/calendar attachment, summarized by the API when the message is read.
 export type CalendarInvite = {
     method: ImipMethod;
     uid: string;
@@ -95,7 +94,10 @@ export type EmailSummary = {
     toAddress: string;
     recipientsAll: string;
     textShort: string;
+    // When the sender says it was sent, from its Date header.
     date: Date;
+    // When it reached this mailbox: its file's mtime, which IMAP reports as its internal date.
+    receivedAt: Date;
     isRead: boolean;
     isFlagged: boolean;
     isDraft: boolean;

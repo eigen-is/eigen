@@ -1,8 +1,9 @@
 // Puts a document back to one of its saved versions. Drive.restoreContainer calls it when a user
-// picks a version in the history panel. It first saves the current state as a version of its own. An
-// open document then takes the old state in place, so connected editors follow without a reload. A
+// picks a version in the history panel. It first saves the current state as a version of its own. A
+// collab document then takes the old state in place, so connected editors follow without a reload. A
 // workbook takes the version as one book of a new generation, which replaces its snapshot and its log, or
-// answers 409 when the workbook changed while the book was built.
+// answers 409 when the workbook changed while the book was built. A chat, or a document whose data.db is
+// gone, gets the version's bytes in place of its data.db instead.
 
 import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -14,7 +15,7 @@ import { resetSheetsCompactionFailures } from '../document/sheets-compaction';
 import { runSheetsRestore } from '../document/transform/run-transform';
 import type { Drive } from '../drive';
 import type { Mount } from '../mount/mount';
-import type { RetentionPolicy } from './retention';
+import { dropPreviews } from '../preview/preview-cache';
 import { DEFAULT_RETENTION } from './retention';
 import { VERSIONS_FOLDER_NAME } from './versions-folder';
 
@@ -23,7 +24,6 @@ export async function restoreContainer(
     mount: Mount,
     container: DrivePath,
     snapshotName: string,
-    policy: RetentionPolicy = DEFAULT_RETENTION,
 ): Promise<void> {
     const versions = await mount.getChildByName(container.id, VERSIONS_FOLDER_NAME);
     if (!versions) throw new ApiError(404, 'No versions folder');
@@ -41,10 +41,28 @@ export async function restoreContainer(
         const state = isCollabType(container.type)
             ? readYjsStateFromFile(tempPath, { label: `restore:${target.name}` })
             : null;
-        // A workbook's book is built first too: a version no book loads from answers 409 here.
-        const book =
-            state && container.type === DRIVE_TYPE_SHEETS ? await versionBook(drive, mount, container.id, state) : null;
-        const gone = await mount.snapshotContainerDataDb(container.id, policy).then(() => false, whenGone(true));
+        // A workbook's book is built first too: a version no book loads from answers 409 here. `base` is the live
+        // snapshot the book replaces, which a gone data.db, with no live document, does not have.
+        let book: { snapshot: string; base: string | undefined } | null = null;
+        if (state && container.type === DRIVE_TYPE_SHEETS) {
+            const version = new Y.Doc();
+            try {
+                Y.applyUpdate(version, state);
+                const open = await drive.getCollabDocument(mount.id, container.id).catch(whenGone(null));
+                const base = open ? readSheetsSnapshotJson(open.doc) : undefined;
+                const snapshot = await runSheetsRestore(
+                    base,
+                    readSheetsSnapshotJson(version),
+                    batchLog(version).toArray(),
+                );
+                book = { snapshot, base };
+            } finally {
+                version.destroy();
+            }
+        }
+        const gone = await mount
+            .snapshotContainerDataDb(container.id, DEFAULT_RETENTION)
+            .then(() => false, whenGone(true));
         if (!gone && state) {
             // The old state goes in as one change, which the document saves to data.db and sends to every
             // connected editor.
@@ -62,6 +80,7 @@ export async function restoreContainer(
         } else {
             // A chat, or a gone data.db, gets the bytes of the version written over data.db.
             await mount.replaceContainerDataDb(container.id, tempPath);
+            await dropPreviews(mount.previewsDir, container.id);
         }
     } finally {
         // A document this restore opened, with nobody connected, closes again whatever the outcome, with no final
@@ -83,25 +102,4 @@ function whenGone<T>(value: T): (error: unknown) => T {
         if (!(error instanceof ApiError && error.status === 410)) throw error;
         return value;
     };
-}
-
-// The snapshot text of the version's book, its whole log landed, as the workbook's next generation, which
-// the live document's snapshot says, and that snapshot as `base`, the state the book replaces. A data.db that is
-// gone has no live document, and gets the bytes.
-async function versionBook(
-    drive: Drive,
-    mount: Mount,
-    containerId: string,
-    state: Uint8Array,
-): Promise<{ snapshot: string; base: string | undefined }> {
-    const version = new Y.Doc();
-    try {
-        Y.applyUpdate(version, state);
-        const live = await drive.getCollabDocument(mount.id, containerId).catch(whenGone(null));
-        const base = live ? readSheetsSnapshotJson(live.doc) : undefined;
-        const snapshot = await runSheetsRestore(base, readSheetsSnapshotJson(version), batchLog(version).toArray());
-        return { snapshot, base };
-    } finally {
-        version.destroy();
-    }
 }

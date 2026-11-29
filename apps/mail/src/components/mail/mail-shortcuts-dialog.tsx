@@ -84,8 +84,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
 type MailShortcutsDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    // Whether the keyboard layer is actually active (the opt-in space setting). When off, the
-    // sheet is still reachable from the toolbar, so it says so rather than implying the keys work.
+    // The keys are an opt-in setting, and the toolbar opens this list either way.
     enabled: boolean;
 };
 
@@ -93,7 +92,7 @@ export function MailShortcutsDialog({ open, onOpenChange, enabled }: MailShortcu
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             {/* flex + max-h so the header stays put and the groups scroll when they don't fit the viewport. */}
-            <DialogContent size="lg" className="flex max-h-[85vh] flex-col">
+            <DialogContent className="flex max-h-[85vh] flex-col">
                 <DialogHeader>
                     <DialogTitle>Keyboard shortcuts</DialogTitle>
                     <DialogDescription>Keyboard shortcuts to move around Mail without the mouse.</DialogDescription>

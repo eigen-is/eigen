@@ -460,17 +460,35 @@ describe('HTML-table paste — merges, borders, row height', () => {
         expect(ctx.sheets[0].config!.merge).toEqual({ '0_0': { r: 0, c: 0, rs: 2, cs: 2 } });
     });
 
-    it('decomposes an inline td border into a cfg.borderInfo entry via getQKBorder', () => {
+    it('decomposes an inline td border into a cfg.borderInfo entry', () => {
         const ctx = makeCtx();
         pasteHtml(ctx, '<table><tr><td style="border:1px solid #0000ff">B</td></tr></table>');
 
-        // 1px solid -> getQKBorder style 1; color passes through verbatim
+        // 1px solid is style 1; the color passes through verbatim
         expect(ctx.sheets[0].config!.borderInfo!['0_0']).toEqual({
             l: { style: 1, color: '#0000ff' },
             r: { style: 1, color: '#0000ff' },
             t: { style: 1, color: '#0000ff' },
             b: { style: 1, color: '#0000ff' },
         });
+    });
+
+    it.each([
+        ['1px solid', 1],
+        ['2px solid', 8],
+        ['3px solid', 13],
+        ['1.5pt solid', 13],
+        ['1pt solid', 8],
+        ['1px dotted', 10],
+        ['2px dotted', 3],
+        ['1px dashed', 9],
+        ['3px dashed', 4],
+        ['3px double', 2],
+        ['2px groove', 0],
+    ])('a %s border takes style %d', (css, style) => {
+        const ctx = makeCtx();
+        pasteHtml(ctx, `<table><tr><td style="border-top:${css} #0000ff">B</td></tr></table>`);
+        expect(ctx.sheets[0].config?.borderInfo?.['0_0']?.t).toEqual({ style, color: '#0000ff' });
     });
 
     it('a td without a border clears the border the destination cell had (paste with formatting)', () => {
@@ -557,7 +575,7 @@ describe('HTML-table paste — merges, borders, row height', () => {
         expect(d[1][0]).toBeNull();
         expect(d[2][0]).toBeNull();
         expect(ctx.sheets[0].config!.merge).toEqual({ '0_0': { r: 0, c: 0, rs: 2, cs: 2 } });
-        expect(ctx.warnDialog).toBe('Cannot perform this operation on merged cells');
+        expect(ctx.warning).toBe('Cannot perform this operation on merged cells');
     });
 
     it('replaces a merge it covers whole, as a paste of this tab does', () => {
@@ -573,7 +591,7 @@ describe('HTML-table paste — merges, borders, row height', () => {
         expect(ctx.sheets[0].config!.merge).toEqual({});
         expect([d[0][0]?.v, d[0][1]?.v, d[1][0]?.v, d[1][1]?.v]).toEqual(['a', 'b', 'c', 'd']);
         expect(d[1][1]?.mc).toBeUndefined();
-        expect(ctx.warnDialog).toBeUndefined();
+        expect(ctx.warning).toBeUndefined();
     });
 
     // HTML ends a span at the table's edge, so a merge does too.
@@ -613,7 +631,7 @@ describe('a refused paste writes nothing', () => {
             pasteHtml(draft, table);
         });
         expect(filterPatch(patches)).toEqual([]);
-        expect(next.warnDialog).toBe(limit);
+        expect(next.warning).toBe(limit);
     });
 
     it('text past the column limit says so and writes nothing', () => {
@@ -623,7 +641,7 @@ describe('a refused paste writes nothing', () => {
             handlePaste(draft, clipboardWith({ text: '9\t8' }));
         });
         expect(filterPatch(patches)).toEqual([]);
-        expect(next.warnDialog).toBe(
+        expect(next.warning).toBe(
             `This action would increase the number of columns in the workbook above the limit of ${MAX_SHEET_COLUMN_COUNT}.`,
         );
     });
@@ -637,7 +655,7 @@ describe('a refused paste writes nothing', () => {
         ctx.sheets[0].data = new Array(rows).fill(row);
         ctx.selections = single(rows - 1, 0);
         handlePaste(ctx, clipboardWith({ text: '9\n8' }));
-        expect(ctx.warnDialog).toBe(
+        expect(ctx.warning).toBe(
             'This action would increase the number of cells in the workbook above the limit of 110,000,000.',
         );
         expect(ctx.sheets[0].data).toHaveLength(rows);
@@ -646,9 +664,9 @@ describe('a refused paste writes nothing', () => {
 
         ctx.sheets[0].data = new Array(rows - 1).fill(row);
         ctx.selections = single(rows - 2, 0);
-        ctx.warnDialog = undefined;
+        ctx.warning = undefined;
         handlePaste(ctx, clipboardWith({ text: '9\n8' }));
-        expect(ctx.warnDialog).toBeUndefined();
+        expect(ctx.warning).toBeUndefined();
         expect(pick(ctx.sheets[0], ['row', 'column'])).toEqual({ row: rows, column: REFERENCE_COLUMN_COUNT });
     });
 
@@ -661,7 +679,7 @@ describe('a refused paste writes nothing', () => {
                 pasteHtml(draft, '<table data-copy-id="own"></table>');
             });
             expect(filterPatch(patches)).toEqual([]);
-            expect(next.warnDialog).toBe(limit);
+            expect(next.warning).toBe(limit);
         });
     }
 

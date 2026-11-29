@@ -51,9 +51,7 @@ export function FxEditor() {
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: callback only refreshed when sheet/selection-shape changes — derived helpers (allowEdit, etc.) are read fresh from `context`
     const onFocus = useCallback(() => {
-        if (context.allowEdit === false) {
-            return;
-        }
+        if (!context.allowEdit) return;
         if ((context.selections?.length ?? 0) > 0 && !context.cellSelectMoving) {
             setFocused(true);
             setContext((draftCtx) => {
@@ -68,9 +66,7 @@ export function FxEditor() {
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
-            if (context.allowEdit === false) {
-                return;
-            }
+            if (!context.allowEdit) return;
             lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
             const { key } = e;
             // The key arrives on the fx box itself, so its ref is unset only once the box unmounts.
@@ -138,7 +134,7 @@ export function FxEditor() {
         });
     }, [editingLook, refs.cellInput, refs.fxInput, setContext]);
 
-    const allowEdit = context.allowEdit !== false && !isSelectionOnHiddenRowCol(context);
+    const allowEdit = context.allowEdit && !isSelectionOnHiddenRowCol(context);
 
     return (
         // eigen-paper: the formula bar reads like the grid, light in dark mode too.

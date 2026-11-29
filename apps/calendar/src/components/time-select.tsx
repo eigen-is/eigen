@@ -3,6 +3,7 @@
 // back into a date, so this file also holds the helpers that write and read that shape, such as a default start.
 
 import { toLocalDateString } from '@workspace/lib/calendar';
+import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import { Input } from '@workspace/ui/components/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { cn } from '@workspace/ui/lib/utils';
@@ -11,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 const TIME_SLOTS = Array.from({ length: 24 * 4 }, (_, i) => minutesToTime(i * 15));
 
 type TimeSelectProps = {
+    id: string;
     value: string;
     onChange: (value: string, dayOffset: number) => void;
     referenceTime?: string;
@@ -18,7 +20,7 @@ type TimeSelectProps = {
     disabled?: boolean;
 };
 
-export function TimeSelect({ value, onChange, referenceTime, minTime, disabled }: TimeSelectProps) {
+export function TimeSelect({ id, value, onChange, referenceTime, minTime, disabled }: TimeSelectProps) {
     const [open, setOpen] = useState(false);
     const [inputValue, setInputValue] = useState(value);
     const listRef = useRef<HTMLDivElement>(null);
@@ -80,6 +82,7 @@ export function TimeSelect({ value, onChange, referenceTime, minTime, disabled }
             <PopoverTrigger asChild>
                 <div className="relative">
                     <Input
+                        id={id}
                         value={inputValue}
                         onChange={(e) => setInputValue(e.target.value)}
                         onBlur={commitInput}
@@ -153,7 +156,7 @@ export function endAfter(start: Date, minutes: number): { date: string; time: st
 // The end once the start moves to `start`: it stays while it is at least 15 minutes later, on any day.
 export function endForStart(start: Date, end: { date: string; time: string }): { date: string; time: string } {
     if (new Date(`${end.date}T${end.time}`).getTime() - start.getTime() >= 15 * 60_000) return end;
-    return endAfter(start, 30);
+    return endAfter(start, NEW_EVENT_MINUTES);
 }
 
 export function addMinutes(time: string, minutes: number): string {

@@ -1,32 +1,23 @@
-// The dialog that adds or edits a label: its name and color, and deleting it after a confirmation. Save waits for a
-// name that is more than spaces, and the name is saved trimmed. Contacts opens it from its label list.
+// The dialog that adds or edits a label: its name and color, and deleting it after a confirmation. A name of only
+// spaces is refused under the field, and the name is saved trimmed. Contacts opens it from its label list.
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { EIGEN_ACCENT_COLORS_SHUFFLED, LABEL_NAME_MAX_LENGTH } from '@workspace/lib/constants';
 import type { Label } from '@workspace/lib/types/label';
-import { Button } from '@workspace/ui/components/button';
-import { DeleteDialog } from '@workspace/ui/components/delete/delete-dialog';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
-import { ColorPickerSwatch } from '@workspace/ui/components/media/color-picker-swatch';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
+import { ColorPickerSwatch } from '@workspace/ui/components/media';
+import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-
-const labelFormSchema = z.object({
-    name: z.string().trim().min(1, 'Label name is required.'),
-    color: z.string().min(1, 'Color is required.'),
-});
-
-export type LabelFormValues = z.infer<typeof labelFormSchema>;
 
 type LabelDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     selectedLabel: Label | null;
     // Rejects when the save fails, which keeps the dialog open.
-    onSubmit: (data: LabelFormValues) => Promise<unknown>;
+    onSubmit: (data: Omit<Label, 'id'>) => Promise<unknown>;
     onDelete: () => void | Promise<void>;
     labelCount?: number;
 };
@@ -43,13 +34,7 @@ export function LabelDialog({
 
     return (
         <>
-            <FormDialog
-                open={open}
-                onOpenChange={onOpenChange}
-                title={selectedLabel ? 'Edit label' : 'Add label'}
-                description={selectedLabel ? 'Make changes to your label here.' : 'Add a new label to your collection.'}
-                size="sm"
-            >
+            <FormDialog open={open} onOpenChange={onOpenChange} title={selectedLabel ? 'Edit label' : 'Add label'}>
                 <LabelForm
                     selectedLabel={selectedLabel}
                     labelCount={labelCount}
@@ -59,13 +44,18 @@ export function LabelDialog({
             </FormDialog>
 
             {/* Stacked on the open form, so a cancelled delete leaves its edits in place. */}
-            <DeleteDialog
+            <ConfirmDialog
                 open={showDeleteConfirmation}
                 onOpenChange={setShowDeleteConfirmation}
                 title="Delete label"
-                description="Are you sure you want to delete this label"
-                itemName={selectedLabel?.name}
-                onDelete={onDelete}
+                description={
+                    <>
+                        Are you sure you want to delete the label <strong>{selectedLabel?.name}</strong>?
+                    </>
+                }
+                onConfirm={onDelete}
+                confirmText="Delete"
+                destructive
             />
         </>
     );
@@ -80,73 +70,38 @@ function LabelForm({
 }: {
     selectedLabel: Label | null;
     labelCount: number;
-    onSubmit: (data: LabelFormValues) => Promise<unknown>;
+    onSubmit: (data: Omit<Label, 'id'>) => Promise<unknown>;
     onDelete: () => void;
 }) {
-    const form = useForm<LabelFormValues>({
-        resolver: zodResolver(labelFormSchema),
-        defaultValues: selectedLabel
-            ? { name: selectedLabel.name, color: selectedLabel.color }
-            : { name: '', color: EIGEN_ACCENT_COLORS_SHUFFLED[labelCount % EIGEN_ACCENT_COLORS_SHUFFLED.length].value },
-    });
-    const name = form.watch('name');
+    // As the dialog opened, so a peer's edit of the label meanwhile isn't a change of this form.
+    const [initial] = useState(() => ({
+        name: selectedLabel?.name ?? '',
+        color:
+            selectedLabel?.color ??
+            EIGEN_ACCENT_COLORS_SHUFFLED[labelCount % EIGEN_ACCENT_COLORS_SHUFFLED.length].value,
+    }));
+    const [name, setName] = useState(initial.name);
+    const [color, setColor] = useState(initial.color);
 
     return (
-        <Form {...form}>
-            <FormDialogForm
-                canSubmit={name.trim() !== ''}
-                submitLabel="Save"
-                // A failed check resolves without calling onSubmit, and returning false keeps its messages in view.
-                onSubmit={async () => {
-                    let saved = false;
-                    await form.handleSubmit(async (data) => {
-                        await onSubmit(data);
-                        saved = true;
-                    })();
-                    if (!saved) return false;
-                }}
-                footerStart={
-                    selectedLabel && (
-                        <Button variant="destructive" onClick={onDelete}>
-                            Delete
-                        </Button>
-                    )
-                }
-            >
-                <div className="flex gap-2">
-                    <FormField
-                        control={form.control}
-                        name="color"
-                        render={({ field, fieldState }) => (
-                            <FormItem>
-                                <FormLabel className="invisible">Color</FormLabel>
-                                <FormControl>
-                                    <ColorPickerSwatch value={field.value} onChange={field.onChange} />
-                                </FormControl>
-                                <FormMessage>{fieldState.error?.message}</FormMessage>
-                            </FormItem>
-                        )}
-                    />
-                    <FormField
-                        control={form.control}
-                        name="name"
-                        render={({ field, fieldState }) => (
-                            <FormItem className="flex-1">
-                                <FormLabel>Label name</FormLabel>
-                                <FormControl>
-                                    <Input
-                                        placeholder="Enter label name"
-                                        autoFocus
-                                        maxLength={LABEL_NAME_MAX_LENGTH}
-                                        {...field}
-                                    />
-                                </FormControl>
-                                <FormMessage>{fieldState.error?.message}</FormMessage>
-                            </FormItem>
-                        )}
-                    />
-                </div>
-            </FormDialogForm>
-        </Form>
+        <FormDialogForm
+            changed={name !== initial.name || color !== initial.color}
+            submitLabel={selectedLabel ? 'Save' : 'Create'}
+            onSubmit={async () => {
+                if (!name.trim()) return false;
+                await onSubmit({ name: name.trim(), color });
+            }}
+            footerStart={selectedLabel && <TooltipButton icon={Trash2} tooltipText="Delete label" onClick={onDelete} />}
+        >
+            <RequiredTextField
+                label="Label name"
+                placeholder="Enter label name"
+                maxLength={LABEL_NAME_MAX_LENGTH}
+                value={name}
+                onChange={setName}
+                message={FIELD_MESSAGES.nameMissing}
+                addon={<ColorPickerSwatch value={color} onChange={setColor} className="size-6 rounded-sm" />}
+            />
+        </FormDialogForm>
     );
 }

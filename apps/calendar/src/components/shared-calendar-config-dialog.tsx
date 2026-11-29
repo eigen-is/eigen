@@ -3,18 +3,18 @@
 
 import { useAuth } from '@workspace/lib/auth';
 import { useCalendarAccess, useDeleteSharedCalendar, useUpdateSharedCalendar } from '@workspace/lib/calendar';
+import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
 import { parseOwnerId } from '@workspace/lib/types';
-import type { CalendarShare, SharedCalendar } from '@workspace/lib/types/calendar';
-import { Button } from '@workspace/ui/components/button';
-import { DeleteDialog } from '@workspace/ui/components/delete/delete-dialog';
+import type { SharedCalendar } from '@workspace/lib/types/calendar';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
+import { Field, FieldContent, FieldTitle } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Label } from '@workspace/ui/components/label';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { ColorPickerSwatch } from '@workspace/ui/components/media';
 import { Separator } from '@workspace/ui/components/separator';
 import { UserItem } from '@workspace/ui/components/user';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-
-const PERMISSION_LABELS: Partial<Record<CalendarShare['permission'], string>> = { write: 'Editor', read: 'Viewer' };
 
 type SharedCalendarConfigDialogProps = {
     open: boolean;
@@ -26,7 +26,7 @@ export function SharedCalendarConfigDialog({ open, onOpenChange, sharedCalendar 
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
     const deleteSharedCalendar = useDeleteSharedCalendar(ownerId);
-    const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+    const [showRemoveConfirmation, setShowRemoveConfirmation] = useState(false);
 
     if (!sharedCalendar) return null;
 
@@ -36,24 +36,30 @@ export function SharedCalendarConfigDialog({ open, onOpenChange, sharedCalendar 
                 open={open}
                 onOpenChange={onOpenChange}
                 title="Shared calendar settings"
-                description={`${sharedCalendar.calendarName} — ${sharedCalendar.permission} access`}
                 size="sm"
+                description={`${sharedCalendar.calendarName} — ${CALENDAR_PERMISSION_LABELS[sharedCalendar.permission]}`}
             >
                 <SharedCalendarConfigForm
                     ownerId={ownerId}
                     sharedCalendar={sharedCalendar}
-                    onRemove={() => setShowDeleteConfirmation(true)}
+                    onRemove={() => setShowRemoveConfirmation(true)}
                 />
             </FormDialog>
 
-            {/* Stacked on the open form, so a cancelled remove leaves the color as the user left it. */}
-            <DeleteDialog
-                open={showDeleteConfirmation}
-                onOpenChange={setShowDeleteConfirmation}
+            {/* Stacked on the open form, so a canceled remove leaves the color as the user left it. */}
+            <ConfirmDialog
+                open={showRemoveConfirmation}
+                onOpenChange={setShowRemoveConfirmation}
                 title="Remove shared calendar"
-                description="Remove this shared calendar from your view? You can be re-added by the owner."
-                itemName={sharedCalendar.calendarName}
-                onDelete={async () => {
+                description={
+                    <>
+                        Remove <strong>{sharedCalendar.calendarName}</strong> from your view? You can be re-added by the
+                        owner.
+                    </>
+                }
+                confirmText="Remove"
+                destructive
+                onConfirm={async () => {
                     await deleteSharedCalendar.mutateAsync(sharedCalendar.id);
                     onOpenChange(false);
                 }}
@@ -72,7 +78,8 @@ function SharedCalendarConfigForm({
     sharedCalendar: SharedCalendar;
     onRemove: () => void;
 }) {
-    const [color, setColor] = useState(sharedCalendar.color || sharedCalendar.calendarColor);
+    const [openedColor] = useState(sharedCalendar.color || sharedCalendar.calendarColor);
+    const [color, setColor] = useState(openedColor);
 
     const updateSharedCalendar = useUpdateSharedCalendar(ownerId);
     const { data: accessData } = useCalendarAccess(sharedCalendar.ownerUserId, sharedCalendar.calendarId);
@@ -81,6 +88,7 @@ function SharedCalendarConfigForm({
 
     return (
         <FormDialogForm
+            changed={color !== openedColor}
             submitLabel="Save"
             onSubmit={async () => {
                 await updateSharedCalendar.mutateAsync({
@@ -89,39 +97,34 @@ function SharedCalendarConfigForm({
                 });
             }}
             footerStart={
-                !isTeamCalendar && (
-                    <Button variant="destructive" onClick={onRemove}>
-                        Remove
-                    </Button>
-                )
+                !isTeamCalendar && <TooltipButton icon={Trash2} tooltipText="Remove calendar" onClick={onRemove} />
             }
         >
-            <div className="space-y-4">
-                <div className="flex items-center gap-3">
-                    <Label>Color</Label>
+            <Field>
+                <FieldTitle>Color</FieldTitle>
+                <FieldContent>
                     <ColorPickerSwatch value={color} onChange={setColor} />
-                </div>
+                </FieldContent>
+            </Field>
 
-                {!isTeamCalendar && (
-                    <>
-                        <Separator />
-
-                        <div>
-                            <Label className="text-sm font-medium">People with access</Label>
-                            <div className="mt-2 space-y-3">
-                                <UserItem userId={sharedCalendar.ownerUserId} label="Owner" />
-                                {accessData?.shares?.map((share) => (
-                                    <UserItem
-                                        key={share.targetId}
-                                        email={share.targetId}
-                                        label={PERMISSION_LABELS[share.permission] ?? share.permission}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    </>
-                )}
-            </div>
+            {!isTeamCalendar && (
+                <>
+                    <Separator />
+                    <Field>
+                        <FieldTitle>People with access</FieldTitle>
+                        <FieldContent className="gap-3">
+                            <UserItem userId={sharedCalendar.ownerUserId} label="Owner" />
+                            {accessData?.shares?.map((share) => (
+                                <UserItem
+                                    key={share.targetId}
+                                    email={share.targetId}
+                                    label={CALENDAR_PERMISSION_LABELS[share.permission]}
+                                />
+                            ))}
+                        </FieldContent>
+                    </Field>
+                </>
+            )}
         </FormDialogForm>
     );
 }

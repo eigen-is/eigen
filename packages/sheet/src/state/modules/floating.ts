@@ -18,7 +18,7 @@ export const FLOATING_BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as con
 
 // The current sheet, when this client may write to it.
 export function editableCurrentSheet(ctx: Context) {
-    if (ctx.allowEdit === false) return undefined;
+    if (!ctx.allowEdit) return undefined;
     const index = getSheetIndex(ctx, ctx.currentSheetId);
     return index == null ? undefined : ctx.sheets[index];
 }

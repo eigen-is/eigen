@@ -9,12 +9,12 @@ import { mapValues } from 'es-toolkit';
 import type { Patch } from 'immer';
 import type { Context } from '../context';
 import type { GlobalCache, Sheet } from '../types';
-import { mergeBorder } from '.';
+import { mergeBorder } from './cell';
 import { editableCurrentSheet } from './floating';
 
 // A pending upload's name is swapped for the real one on every sheet: the user may have switched tabs since the insert.
 export function replaceImageMediaName(ctx: Context, oldName: string, newName: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     for (const sheet of ctx.sheets) {
         for (const image of Object.values(sheet.images ?? {}))
             if (image.mediaName === oldName) image.mediaName = newName;
@@ -22,7 +22,7 @@ export function replaceImageMediaName(ctx: Context, oldName: string, newName: st
 }
 
 export function removeImageByMediaName(ctx: Context, name: string) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     for (const sheet of ctx.sheets) {
         for (const image of Object.values(sheet.images ?? {}))
             if (image.mediaName === name) delete sheet.images?.[image.id];
@@ -71,10 +71,10 @@ export function selectedCellOrigin(ctx: Context): { x: number; y: number } {
     }
     let left = colIndex === 0 ? 0 : ctx.visibledatacolumn[colIndex - 1];
     let top = rowIndex === 0 ? 0 : ctx.visibledatarow[rowIndex - 1];
-    const margeset = mergeBorder(ctx, rowIndex, colIndex);
-    if (margeset) {
-        [top] = margeset.row;
-        [left] = margeset.column;
+    const merge = mergeBorder(ctx, rowIndex, colIndex);
+    if (merge) {
+        [top] = merge.row;
+        [left] = merge.column;
     }
     return { x: left, y: top };
 }

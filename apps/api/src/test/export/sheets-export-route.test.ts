@@ -120,7 +120,7 @@ describe('Sheets export route — a workbook the book cannot hold', () => {
                 { computed: true },
             ),
         );
-        const corrupt = await sheetsFile('Corrupt', (doc) => writeSheetsSnapshot(doc, '{"f":"no format"}', null));
+        const corrupt = await sheetsFile('Corrupt', (doc) => writeSheetsSnapshot(doc, '{"f":"no format"}'));
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         try {
             const unreadable = await exportRequest('html', corrupt);

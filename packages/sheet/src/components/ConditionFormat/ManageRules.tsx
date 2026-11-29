@@ -1,13 +1,14 @@
 // The Manage rules dialog, opened from the Format menu: the current sheet's conditional-format rules in their order,
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
-// button per rule removes that rule by its id at once, so the dialog is a list with only Close in its footer.
+// button per rule asks first, then removes that rule by its id, so the dialog is a list with only Close in its footer.
 
-import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
-import { Button } from '@workspace/ui/components/button';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
-import { X } from 'lucide-react';
-import { useContext } from 'react';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { Trash2 } from 'lucide-react';
+import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { rangeToA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
@@ -29,9 +30,19 @@ export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
+    // The rule whose delete is being asked about.
+    const [deleting, setDeleting] = useState<[string, Readonly<ConditionalFormatRecord>]>();
 
     return (
-        <FormDialog {...dialogProps} title="Manage rules" size="md">
+        <FormDialog
+            {...dialogProps}
+            title="Manage rules"
+            // Enter or Space on the first delete button would remove a rule, so the dialog itself takes the focus.
+            onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+            }}
+        >
             {rules.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-6 text-center">No rules on this sheet.</p>
             ) : (
@@ -41,31 +52,87 @@ export function ManageRules() {
                             <RuleSwatch rule={rule} />
                             <div className="flex-1 min-w-0">
                                 <div className="font-medium truncate">{describeRule(rule)}</div>
-                                <div className="text-xs text-muted-foreground truncate">
-                                    {rule.ranges
-                                        .map(([top, left, bottom, right]) =>
-                                            rangeToA1({ row: [top, bottom], column: [left, right] }),
-                                        )
-                                        .join(', ')}
-                                </div>
+                                <div className="text-xs text-muted-foreground truncate">{rangesText(rule.ranges)}</div>
                             </div>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Delete rule"
+                            <TooltipButton
+                                icon={Trash2}
+                                tooltipText="Delete rule"
                                 className="h-7 w-7 shrink-0"
-                                onClick={() => setContext((ctx) => deleteSheetRule(ctx, id))}
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </Button>
+                                onClick={() => setDeleting([id, rule])}
+                            />
                         </div>
                     ))}
                 </div>
             )}
 
             <DialogFooter showCloseButton />
+            <ConfirmDialog
+                open={deleting !== undefined}
+                onOpenChange={(open) => !open && setDeleting(undefined)}
+                title="Delete rule?"
+                description={
+                    deleting && (
+                        <>
+                            Delete <strong>{describeRule(deleting[1])}</strong> on {rangesText(deleting[1].ranges)}? Its
+                            cells lose this formatting.
+                        </>
+                    )
+                }
+                confirmText="Delete"
+                destructive
+                onConfirm={() => {
+                    if (deleting) setContext((ctx) => deleteSheetRule(ctx, deleting[0]));
+                }}
+            />
         </FormDialog>
     );
+}
+
+function rangesText(ranges: readonly Rect[]): string {
+    return ranges
+        .map(([top, left, bottom, right]) => rangeToA1({ row: [top, bottom], column: [left, right] }))
+        .join(', ');
+}
+
+function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
+    if (rule.type === 'default') {
+        return (
+            <div
+                className="w-8 h-6 rounded border border-border text-2xs font-medium flex items-center justify-center shrink-0"
+                style={{
+                    backgroundColor: rule.format.cellColor ?? undefined,
+                    color: rule.format.textColor ?? undefined,
+                }}
+            >
+                Ab
+            </div>
+        );
+    }
+    if (rule.type === 'colorGradation') {
+        return (
+            <div
+                className="w-8 h-6 rounded border border-border shrink-0"
+                style={{ background: `linear-gradient(to right, ${rule.format.join(', ')})` }}
+            />
+        );
+    }
+    const [color] = rule.format;
+    return (
+        <div className="w-8 h-6 rounded border border-border shrink-0 flex items-center px-0.5">
+            <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: color }} />
+        </div>
+    );
+}
+
+function describeRule(rule: Readonly<ConditionalFormatRecord>): string {
+    switch (rule.type) {
+        case 'colorGradation':
+            return 'Color scale';
+        case 'dataBar':
+            return 'Data bar';
+        case 'default':
+            return describeDefaultRule(rule);
+    }
 }
 
 function describeDefaultRule(rule: Readonly<DefaultRuleRecord>): string {
@@ -99,48 +166,4 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>): string {
         default:
             return label;
     }
-}
-
-function describeRule(rule: Readonly<ConditionalFormatRecord>): string {
-    switch (rule.type) {
-        case 'colorGradation':
-            return 'Color scale';
-        case 'dataBar':
-            return 'Data bar';
-        case 'default':
-            return describeDefaultRule(rule);
-    }
-}
-
-function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
-    if (rule.type === 'default') {
-        return (
-            <div
-                className="w-8 h-6 rounded border border-border text-[10px] font-medium flex items-center justify-center shrink-0"
-                style={{
-                    backgroundColor: rule.format.cellColor ?? undefined,
-                    color: rule.format.textColor ?? undefined,
-                }}
-            >
-                Ab
-            </div>
-        );
-    }
-    if (rule.type === 'colorGradation') {
-        return (
-            <div
-                className="w-8 h-6 rounded border border-border shrink-0"
-                style={{ background: `linear-gradient(to right, ${rule.format.join(', ')})` }}
-            />
-        );
-    }
-    if (rule.type === 'dataBar') {
-        const [color] = rule.format;
-        return (
-            <div className="w-8 h-6 rounded border border-border shrink-0 flex items-center px-0.5">
-                <div className="h-3 w-5 rounded-sm" style={{ backgroundColor: color }} />
-            </div>
-        );
-    }
-    return <div className="w-8 h-6 rounded border border-border shrink-0" />;
 }

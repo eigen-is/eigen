@@ -1,9 +1,11 @@
-// Shared calendar settings names the calendar and the access the user has. Save keeps the user's own color, or none
+// Shared calendar settings keeps the dialog contract, opening on its color, the one thing it edits. It names the
+// calendar and the access the user has. Save keeps the user's own color, or none
 // when it is the owner's, and closes, and a save the server refuses stays open with no unhandled rejection. Remove
 // asks first, on top of the open dialog. A team's calendar can't be removed and lists no people.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { SharedCalendar } from '@workspace/lib/types/calendar';
+import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -106,7 +108,9 @@ const dialogs = () => [...document.querySelectorAll('[role="dialog"]')];
 const dialogTitled = (title: string) => dialogs().find((d) => d.querySelector('h2')?.textContent === title);
 const settings = () => dialogTitled('Shared calendar settings');
 const button = (dialog: Element | undefined, label: string) =>
-    [...(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent === label);
+    [...(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+        (b) => (b.textContent || b.getAttribute('aria-label')) === label,
+    );
 const click = (target: HTMLButtonElement | undefined) =>
     act(async () => {
         if (!target) throw new Error('nothing to click');
@@ -114,11 +118,39 @@ const click = (target: HTMLButtonElement | undefined) =>
     });
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
-test('it names the calendar and the access, and lists the owner and the people with access', async () => {
+// Opens the swatch and picks a color the calendar doesn't have. The popover gives the focus back to the swatch a tick
+// after it closes.
+const pickOtherColor = async () => {
+    await click(button(settings(), 'Color'));
+    const unpicked = [
+        ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button[title]'),
+    ].find((swatch) => !swatch.querySelector('svg'));
+    await click(unpicked);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+};
+
+test('Shared calendar settings keeps the dialog contract', async () => {
+    await expectFormContract({
+        kind: 'dialog',
+        render: () => createElement(Harness, { item: shared({}) }),
+        submitLabel: 'Save',
+        firstField: 'Color',
+        onSubmit: updateShared.mutateAsync,
+        makeChanged: pickOtherColor,
+    });
+});
+
+test('it names the calendar and the access in the share words, and lists the owner and the people with access', async () => {
     await open(shared({}));
-    expect(settings()?.textContent).toContain('Team — read access');
+    expect(settings()?.querySelector('[data-slot="dialog-description"]')?.textContent).toBe('Team — Can view');
     expect(settings()?.textContent).toContain('People with access');
     expect(settings()?.textContent).toContain('ada@example.org');
+    expect(settings()?.textContent).toContain('Can edit');
+});
+
+test('free/busy access reads as the share editor says it', async () => {
+    await open(shared({ permission: 'free-busy' }));
+    expect(settings()?.querySelector('[data-slot="dialog-description"]')?.textContent).toBe('Team — Free/busy');
 });
 
 test("Save with the owner's color stores none, and the dialog closes", async () => {
@@ -150,14 +182,17 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
 
 test('Remove asks on top of the open dialog, and a yes removes it and closes', async () => {
     await open(shared({}));
-    await click(button(settings(), 'Remove'));
-    expect(dialogTitled('Remove shared calendar')).toBeDefined();
+    await click(button(settings(), 'Remove calendar'));
+    expect(dialogTitled('Remove shared calendar')?.querySelector('p')?.innerHTML).toBe(
+        'Remove <strong>Team</strong> from your view? You can be re-added by the owner.',
+    );
+    expect(button(dialogTitled('Remove shared calendar'), 'Remove')?.getAttribute('data-variant')).toBe('destructive');
     expect(settings()).toBeDefined();
     await click(button(dialogTitled('Remove shared calendar'), 'Cancel'));
     expect(settings()).toBeDefined();
 
-    await click(button(settings(), 'Remove'));
-    await click(button(dialogTitled('Remove shared calendar'), 'Delete'));
+    await click(button(settings(), 'Remove calendar'));
+    await click(button(dialogTitled('Remove shared calendar'), 'Remove'));
     await settle();
     expect(deleteShared.mutateAsync.mock.calls).toEqual([['sc1']]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -166,6 +201,6 @@ test('Remove asks on top of the open dialog, and a yes removes it and closes', a
 
 test("a team's calendar can't be removed and lists no people", async () => {
     await open(shared({ ownerUserId: teamOwnerId('0123456789abcdef0123456789abcdef') }));
-    expect(button(settings(), 'Remove')).toBeUndefined();
+    expect(button(settings(), 'Remove calendar')).toBeUndefined();
     expect(settings()?.textContent).not.toContain('People with access');
 });

@@ -4,7 +4,7 @@
 import { rruleToText } from '@workspace/lib/calendar';
 import { formatMonth } from '@workspace/lib/date';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { useMemo } from 'react';
+import type { Options } from 'rrule';
 import { Frequency, RRule } from 'rrule';
 
 type RecurrencePickerProps = {
@@ -17,67 +17,47 @@ type RecurrencePickerProps = {
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-function getWeekdayIndex(date: Date): number {
-    const day = date.getDay();
-    return day === 0 ? 6 : day - 1;
-}
-
-function getWeekOfMonth(date: Date): number {
-    return Math.ceil(date.getDate() / 7);
-}
-
-function getOrdinal(n: number): string {
-    if (n === 1) return 'first';
-    if (n === 2) return 'second';
-    if (n === 3) return 'third';
-    if (n === 4) return 'fourth';
-    return 'last';
-}
-
 export function RecurrencePicker({ value, onChange, startDate, timezone, disabled }: RecurrencePickerProps) {
-    const weekdayIdx = getWeekdayIndex(startDate);
-    const weekOfMonth = getWeekOfMonth(startDate);
-    const dayName = DAY_NAMES[weekdayIdx];
+    const weekdayIndex = getWeekdayIndex(startDate);
+    const nth = getNthInMonth(startDate);
+    const dayName = DAY_NAMES[weekdayIndex];
     const monthName = formatMonth(startDate, 'long');
     const dayOfMonth = startDate.getDate();
 
-    const presets = useMemo(() => {
-        const byDay = [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR, RRule.SA, RRule.SU][weekdayIdx];
-
-        return [
-            {
-                label: 'Does not repeat',
-                value: 'none',
-            },
-            {
-                label: 'Daily',
-                value: new RRule({ freq: Frequency.DAILY }).toString(),
-            },
-            {
-                label: `Weekly on ${dayName}`,
-                value: new RRule({ freq: Frequency.WEEKLY, byweekday: [byDay] }).toString(),
-            },
-            {
-                label: `Monthly on the ${getOrdinal(weekOfMonth)} ${dayName}`,
-                value: new RRule({ freq: Frequency.MONTHLY, byweekday: [byDay.nth(weekOfMonth)] }).toString(),
-            },
-            {
-                label: `Annually on ${dayOfMonth} ${monthName}`,
-                value: new RRule({
-                    freq: Frequency.YEARLY,
-                    bymonth: [startDate.getMonth() + 1],
-                    bymonthday: [dayOfMonth],
-                }).toString(),
-            },
-            {
-                label: 'Every weekday (Monday to Friday)',
-                value: new RRule({
-                    freq: Frequency.WEEKLY,
-                    byweekday: [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR],
-                }).toString(),
-            },
-        ];
-    }, [weekdayIdx, weekOfMonth, dayName, monthName, dayOfMonth, startDate]);
+    const byDay = [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR, RRule.SA, RRule.SU][weekdayIndex];
+    const presets = [
+        {
+            label: 'Does not repeat',
+            value: 'none',
+        },
+        {
+            label: 'Daily',
+            value: ruleString({ freq: Frequency.DAILY }),
+        },
+        {
+            label: `Weekly on ${dayName}`,
+            value: ruleString({ freq: Frequency.WEEKLY, byweekday: [byDay] }),
+        },
+        {
+            label: `Monthly on the ${getOrdinal(nth)} ${dayName}`,
+            value: ruleString({ freq: Frequency.MONTHLY, byweekday: [byDay.nth(nth)] }),
+        },
+        {
+            label: `Annually on ${dayOfMonth} ${monthName}`,
+            value: ruleString({
+                freq: Frequency.YEARLY,
+                bymonth: [startDate.getMonth() + 1],
+                bymonthday: [dayOfMonth],
+            }),
+        },
+        {
+            label: 'Every weekday (Monday to Friday)',
+            value: ruleString({
+                freq: Frequency.WEEKLY,
+                byweekday: [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR],
+            }),
+        },
+    ];
 
     const currentValue = value || 'none';
     const rruleText = rruleToText(value, timezone);
@@ -103,4 +83,29 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
             </Select>
         </div>
     );
+}
+
+function getWeekdayIndex(date: Date): number {
+    const day = date.getDay();
+    return day === 0 ? 6 : day - 1;
+}
+
+// A fifth weekday repeats as the last one, as Google Calendar does, so the event comes back every month.
+function getNthInMonth(date: Date): number {
+    const week = Math.ceil(date.getDate() / 7);
+    return week === 5 ? -1 : week;
+}
+
+// A saved rule comes back as the server's iCal reader prints it, with no "RRULE:" prefix, so a preset is written that
+// way too and a saved rule finds its preset by plain comparison.
+function ruleString(options: Partial<Options>): string {
+    return RRule.optionsToString(options).replace(/^RRULE:/, '');
+}
+
+function getOrdinal(n: number): string {
+    if (n === 1) return 'first';
+    if (n === 2) return 'second';
+    if (n === 3) return 'third';
+    if (n === 4) return 'fourth';
+    return 'last';
 }

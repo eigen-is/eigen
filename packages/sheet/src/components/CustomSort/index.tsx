@@ -4,11 +4,12 @@
 
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import { Checkbox } from '@workspace/ui/components/checkbox';
+import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Label } from '@workspace/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { useContext, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { toA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
@@ -19,6 +20,7 @@ import { clipToUsedExtent, scalarText, sortRange } from '../../state';
 export function CustomSort({ selection }: { selection: Selection }) {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
+    const id = useId();
     const [hasHeaderRow, setHasHeaderRow] = useState(false);
     // The position in the range of the column to sort by, as the Select's value.
     const [sortColumn, setSortColumn] = useState('0');
@@ -44,9 +46,10 @@ export function CustomSort({ selection }: { selection: Selection }) {
     }
 
     return (
-        <FormDialog {...dialogProps} title="Custom sort" size="md">
+        <FormDialog {...dialogProps} title="Custom sort" size="sm">
             <FormDialogForm
                 submitLabel="Sort"
+                changed={hasHeaderRow || sortColumn !== '0' || !ascending}
                 onSubmit={() =>
                     setContext((draftCtx) => {
                         sortRange(draftCtx, selection, ascending, Number(sortColumn), hasHeaderRow);
@@ -57,43 +60,47 @@ export function CustomSort({ selection }: { selection: Selection }) {
                     Sort range from {toA1(range.row[0], columnStart)} to {toA1(range.row[1], columnEnd)}
                 </p>
 
-                <div className="space-y-2.5">
-                    <Label className="flex items-center gap-1.5">
-                        <Checkbox checked={hasHeaderRow} onCheckedChange={(v) => setHasHeaderRow(v === true)} />
-                        Data has a header row
-                    </Label>
+                <Field orientation="horizontal">
+                    <Checkbox
+                        id={`${id}-header`}
+                        checked={hasHeaderRow}
+                        onCheckedChange={(v) => setHasHeaderRow(v === true)}
+                    />
+                    <FieldLabel htmlFor={`${id}-header`}>Data has a header row</FieldLabel>
+                </Field>
 
-                    <div className="flex items-center gap-4">
-                        <div className="flex items-center gap-2 flex-1">
-                            <span>Sort by</span>
-                            <Select value={sortColumn} onValueChange={setSortColumn}>
-                                <SelectTrigger size="sm" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {columns.map(({ offset, label }) => (
-                                        <SelectItem value={String(offset)} key={offset}>
-                                            {label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <RadioGroup
-                            value={ascending ? 'asc' : 'desc'}
-                            onValueChange={(v) => setAscending(v === 'asc')}
-                            className="gap-1.5"
-                        >
-                            <Label className="flex items-center gap-1.5">
-                                <RadioGroupItem value="asc" />
-                                Ascending
-                            </Label>
-                            <Label className="flex items-center gap-1.5">
-                                <RadioGroupItem value="desc" />
-                                Descending
-                            </Label>
-                        </RadioGroup>
+                <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-2 flex-1">
+                        <FieldLabel htmlFor={`${id}-column`} className="shrink-0">
+                            Sort by
+                        </FieldLabel>
+                        <Select value={sortColumn} onValueChange={setSortColumn}>
+                            <SelectTrigger id={`${id}-column`} className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {columns.map(({ offset, label }) => (
+                                    <SelectItem value={String(offset)} key={offset}>
+                                        {label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
+                    <RadioGroup
+                        value={ascending ? 'asc' : 'desc'}
+                        onValueChange={(v) => setAscending(v === 'asc')}
+                        className="gap-1.5"
+                    >
+                        <Label className="flex items-center gap-1.5">
+                            <RadioGroupItem value="asc" />
+                            Ascending
+                        </Label>
+                        <Label className="flex items-center gap-1.5">
+                            <RadioGroupItem value="desc" />
+                            Descending
+                        </Label>
+                    </RadioGroup>
                 </div>
             </FormDialogForm>
         </FormDialog>

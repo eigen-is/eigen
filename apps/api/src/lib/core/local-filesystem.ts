@@ -44,7 +44,7 @@ export class LocalFilesystem {
     // so a power loss can still lose a write there.
     public async syncDir(dirPath: string): Promise<void> {
         try {
-            await this.sync(dirPath);
+            await this.sync(dirPath, 'r');
         } catch (error) {
             if (!warnedDirSyncUnsupported) {
                 warnedDirSyncUnsupported = true;
@@ -53,11 +53,13 @@ export class LocalFilesystem {
         }
     }
 
-    // The bytes must be on the platter before any name points at them.
-    public async writeDurable(filePath: string, data: FileData): Promise<number> {
+    // The bytes must be on the platter before any name points at them. A backdated mtime is set before the fsync, so
+    // the fsync keeps it too.
+    public async writeDurable(filePath: string, data: FileData, modifiedAt?: Date): Promise<number> {
         try {
             const size = await this.write(filePath, data);
-            await this.sync(filePath);
+            if (modifiedAt) await fsPromises.utimes(this.getFilePath(filePath), modifiedAt, modifiedAt);
+            await this.sync(filePath, 'r+');
             return size;
         } catch (error) {
             // No name points at a partial staged file yet, so it goes here.
@@ -111,15 +113,23 @@ export class LocalFilesystem {
         return size;
     }
 
-    // Only an old temp goes, because a young one may be a live write about to rename. It goes through unlink, because
-    // `delete` would also remove the parent folder once it is empty.
     public async sweepAtomicTemps(dir: string, maxAgeMs: number): Promise<void> {
+        await this.sweepStale(dir, maxAgeMs, (name) => name.startsWith('.') && name.includes(ATOMIC_TEMP_INFIX));
+    }
+
+    // A young file may be a write about to rename. Its age is the change time, which no writer can set, where
+    // writeDurable can backdate the mtime. Through unlink, because `delete` would also remove an emptied parent.
+    public async sweepStale(
+        dir: string,
+        maxAgeMs: number,
+        swept: (name: string) => boolean = () => true,
+    ): Promise<void> {
         const now = Date.now();
         for (const name of await this.list(dir)) {
-            if (!name.startsWith('.') || !name.includes(ATOMIC_TEMP_INFIX)) continue;
-            const filePath = `${dir}/${name}`;
+            if (!swept(name)) continue;
+            const filePath = path.join(dir, name);
             try {
-                if (now - (await this.stat(filePath)).mtimeMs > maxAgeMs) await this.unlink(filePath);
+                if (now - (await this.stat(filePath)).ctimeMs > maxAgeMs) await this.unlink(filePath);
             } catch (error) {
                 if (!isEnoent(error)) throw error;
             }
@@ -242,9 +252,10 @@ export class LocalFilesystem {
         return resolveWithinBase(this.baseDir, filePath);
     }
 
-    // An fsync through a handle of its own, which flushes what any handle wrote to the file or folder.
-    private async sync(filePath: string): Promise<void> {
-        const handle = await fsPromises.open(this.getFilePath(filePath), 'r');
+    // An fsync through a handle of its own flushes what any handle wrote. Windows flushes a file only through a handle
+    // that may write it, and Linux opens a folder only to read it.
+    private async sync(filePath: string, flags: 'r' | 'r+'): Promise<void> {
+        const handle = await fsPromises.open(this.getFilePath(filePath), flags);
         try {
             await handle.sync();
         } finally {

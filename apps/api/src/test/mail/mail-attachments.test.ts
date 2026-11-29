@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EmailDraft } from '@workspace/lib/types/mail';
 import type { FileSink } from 'bun';
@@ -666,40 +666,27 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
         });
     });
 
-    test('cleanupStaleDraftTemps removes old files and keeps fresh ones', async () => {
-        // Upload two temp files via the API to ensure the temp dir structure exists
-        const freshFile = new File(['fresh'], 'fresh.txt', { type: 'text/plain' });
-        const freshResult = await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, freshFile);
-        expect(freshResult.tempId).toBeString();
-
-        // Manually create a stale temp file by writing directly to the temp dir.
-        // The temp dir is inside the user's home at <home>/eigen.mail/draft-attachments/.
-        const homeDir = join(mailRootOf(ctx.alice.user.id), 'draft-attachments');
-        const staleId = 'stale-temp-id';
-        writeFileSync(join(homeDir, staleId), 'old-data');
-        writeFileSync(join(homeDir, `${staleId}.json`), JSON.stringify({ filename: 'stale.txt' }));
-
-        // Backdate the stale file's mtime (by renaming trick: not reliable, so use utimes)
-        const { utimesSync } = await import('node:fs');
-        const oldTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
-        utimesSync(join(homeDir, staleId), oldTime, oldTime);
-        utimesSync(join(homeDir, `${staleId}.json`), oldTime, oldTime);
-
-        // The file is 48h old, past the 24h stale age.
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        const maildir = home.mail as unknown as {
-            store: { cleanupStaleDraftTemps: () => Promise<void> };
+    test('a staged attachment nobody saved is swept a day after its upload', async () => {
+        const file = new File(['staged'], 'staged.txt', { type: 'text/plain' });
+        const { tempId } = await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, file);
+        const staged = join(mailRootOf(ctx.alice.user.id), 'draft-attachments', tempId);
+        const { store } = (await getHome(ctx.alice.user.id)).mail as unknown as {
+            store: { cleanupStaleTemps: () => Promise<void> };
         };
-        await maildir.store.cleanupStaleDraftTemps();
 
-        // Fresh file should still exist (uploaded moments ago)
-        const { existsSync } = await import('node:fs');
-        expect(existsSync(join(homeDir, freshResult.tempId))).toBe(true);
+        await store.cleanupStaleTemps();
+        expect(existsSync(staged)).toBe(true);
+        expect(existsSync(`${staged}.json`)).toBe(true);
 
-        // Stale file should be gone
-        expect(existsSync(join(homeDir, staleId))).toBe(false);
-        expect(existsSync(join(homeDir, `${staleId}.json`))).toBe(false);
+        // The sweep reads a file's change time, which no test can set, so the clock moves instead.
+        setSystemTime(new Date(Date.now() + 25 * 60 * 60 * 1000));
+        try {
+            await store.cleanupStaleTemps();
+        } finally {
+            setSystemTime();
+        }
+        expect(existsSync(staged)).toBe(false);
+        expect(existsSync(`${staged}.json`)).toBe(false);
     });
 
     test('a failed staging write keeps its error and its cleanup when closing the writer throws too', async () => {

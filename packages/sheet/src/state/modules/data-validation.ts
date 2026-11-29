@@ -14,7 +14,7 @@ import type { Cell } from '../../engine/types';
 import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import { getFlowdata } from '../context';
-import type { CellMatrix, CellRect, DataValidationDraft, DataValidationRule, Rect, SingleRange } from '../types';
+import type { CellMatrix, CellRect, DataValidationDraft, DataValidationRule, PixelRect, SingleRange } from '../types';
 import { clipToUsedExtent, replaceHtml } from '../utils';
 import { getRangeByTxt, getRealCellValue, scalarText, setCellValue } from './cell';
 import { getcellrange } from './formula-exec';
@@ -66,7 +66,7 @@ export function getDropdownList(ctx: Context, txt: string) {
     return [...list];
 }
 
-export function validateCellData(ctx: Context, item: DataValidationRule, value: CellValueForValidation) {
+function validateCellData(ctx: Context, item: DataValidationRule, value: CellValueForValidation) {
     const { type, type2, value1, value2 } = item;
     if (type === 'dropdown') {
         const list = new Set(getDropdownList(ctx, value1).map(String));
@@ -172,7 +172,7 @@ export type CellGlyphRect = { x: number; y: number; size: number };
 
 // The box a cell lays its text out in, from the painter's edges of the cell less the grid lines: one pixel at the top,
 // two off the width and the height. A hit test passes the same edges in sheet pixels.
-export function cellTextBox(left: number, top: number, right: number, bottom: number): Rect {
+export function cellTextBox(left: number, top: number, right: number, bottom: number): PixelRect {
     return { left, top: top + 1, width: right - left - 2, height: bottom - top - 2 };
 }
 
@@ -183,7 +183,7 @@ export function isCheckboxChecked(item: DataValidationRule, cellValue: CellValue
 
 // A tick box sits where the cell's own alignment puts it, and in the center without one, as in Google Sheets: General
 // alignment does not move it.
-export function checkboxRect(box: Rect, look: Readonly<CellAttrs>): CellGlyphRect {
+export function checkboxRect(box: PixelRect, look: Readonly<CellAttrs>): CellGlyphRect {
     let x = box.left + (box.width - CHECKBOX_SIZE) / 2;
     if (look.ht === 1) {
         x = box.left + CHECKBOX_PADDING;
@@ -223,7 +223,7 @@ export function sheetCellPassesRule(
 
 // Only a click on the box toggles it. A click anywhere else in the cell just selects the cell, so a tick box can be
 // copied, filled and read in the formula bar without flipping. A cell that fails the rule paints no box to click.
-export function isCheckboxClick(ctx: Context, r: number, c: number, box: Rect, x: number, y: number) {
+export function isCheckboxClick(ctx: Context, r: number, c: number, box: PixelRect, x: number, y: number) {
     const rule = getCellDataValidation(ctx, r, c);
     if (rule?.type !== 'checkbox') return false;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
@@ -235,7 +235,7 @@ export function isCheckboxClick(ctx: Context, r: number, c: number, box: Rect, x
 
 // Returns whether the cell toggled. When it did not, the mouse and keyboard callers go on with their normal handling.
 export function checkboxChange(ctx: Context, r: number, c: number) {
-    if (ctx.allowEdit === false) return false;
+    if (!ctx.allowEdit) return false;
     const item = getCellDataValidation(ctx, r, c);
     if (item?.type !== 'checkbox') return false;
     const d = getFlowdata(ctx);
@@ -263,7 +263,7 @@ const DROPDOWN_CHEVRON_MIN_WIDTH = DROPDOWN_CHEVRON_SIZE * 2 + DROPDOWN_CHEVRON_
 
 // Where the chevron sits, for the painter and the mousedown hit test alike. It is right-aligned and centered vertically
 // whatever the cell's alignment, because it marks the cell and is not part of its content.
-export function dropdownChevronRect(box: Rect): CellGlyphRect | undefined {
+export function dropdownChevronRect(box: PixelRect): CellGlyphRect | undefined {
     if (box.width < DROPDOWN_CHEVRON_MIN_WIDTH) return undefined;
     return {
         x: box.left + box.width - DROPDOWN_CHEVRON_PADDING - DROPDOWN_CHEVRON_SIZE,
@@ -274,7 +274,7 @@ export function dropdownChevronRect(box: Rect): CellGlyphRect | undefined {
 
 // A click on the chevron opens the list, as a click on the filter button opens its menu. A click anywhere else in the
 // cell just selects it.
-export function isDropdownChevronClick(ctx: Context, r: number, c: number, box: Rect, x: number, y: number) {
+export function isDropdownChevronClick(ctx: Context, r: number, c: number, box: PixelRect, x: number, y: number) {
     if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return false;
     const rect = dropdownChevronRect(box);
     if (!rect) return false;
@@ -285,7 +285,7 @@ export function isDropdownChevronClick(ctx: Context, r: number, c: number, box: 
 // Puts one rule on a range, in place of the rules its cells had. A tick box seeds its unchecked value into empty cells
 // only, so existing TRUE/FALSE data stays, and only as far as the sheet's cells go.
 export function applyDataValidation(ctx: Context, range: SingleRange, item: DataValidationRule) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const d = getFlowdata(ctx);
     if (!d) return;
     addValidation(getSheet(ctx), crypto.randomUUID(), { ...item }, [range]);
@@ -429,7 +429,7 @@ export function cellFocus(ctx: Context, r: number, c: number) {
     // The list closes for everyone, viewers included. Otherwise a user who lost edit rights would keep a list the last
     // edit session left open.
     ctx.validationListOpen = false;
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const anchor = document.getElementById('sheet-validation-list-anchor');
     if (!anchor) return;
     anchor.style.display = 'none';

@@ -40,7 +40,6 @@ export function FloatingObjectFrame({
     const { context, setContext, aspectLocked } = useContext(WorkbookContext);
     const { kind, id, object } = item;
     const ref = { kind, id };
-    const canEdit = context.allowEdit !== false;
     const stored = sheetFloatingBox(object);
     const [preview, setPreview] = useState<Box | null>(null);
     const box = preview ?? stored;
@@ -61,7 +60,7 @@ export function FloatingObjectFrame({
         // A finger on an object not yet selected pans the grid; the tap that follows selects it (onClick).
         if (e.pointerType === 'touch' && !active) return;
         if (!active) setContext((ctx) => selectFloatingObject(ctx, ref));
-        if (!canEdit) return;
+        if (!context.allowEdit) return;
         const controller = new AbortController();
         drag.current?.abort();
         drag.current = controller;
@@ -115,8 +114,8 @@ export function FloatingObjectFrame({
                 className={cn(
                     'size-full overflow-hidden pointer-events-auto select-none',
                     kind === 'chart' && 'bg-background',
-                    canEdit && 'cursor-move',
-                    active && canEdit && 'touch-none',
+                    context.allowEdit && 'cursor-move',
+                    active && context.allowEdit && 'touch-none',
                 )}
                 style={{
                     transform: box.angle ? `rotate(${box.angle}deg)` : undefined,
@@ -139,7 +138,7 @@ export function FloatingObjectFrame({
                 {children(box)}
             </div>
             {active &&
-                canEdit &&
+                context.allowEdit &&
                 ringLayer &&
                 createPortal(
                     <ObjectTransform

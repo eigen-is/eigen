@@ -9,12 +9,14 @@ import { Workbook } from '../../store/workbook';
 
 const ROWS = 2000;
 const LOOKUPS = 50;
+// Ten times the largest bound below: a walk that keeps reading fails here at once, not at the test's timeout.
+const MOST_READS = 10 * 24 * ROWS;
 
-// The flag reads of column `counted` in the passes of `cap` after C5 is written, which every formula reads.
+// The flag reads of column `counted` in the passes of `cap` after C5 is written, which every formula reads. The
+// first pass counts against the most reads too.
 function flagReads(cells: (cell: CellSink) => void, counted: number, cap: number, expected: Literal): number {
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
     const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
-    recalc.pass(Number.POSITIVE_INFINITY);
     const sheet = workbook.sheets[0];
     const column = sheet.columns[counted];
     const real = column.kind;
@@ -22,11 +24,27 @@ function flagReads(cells: (cell: CellSink) => void, counted: number, cap: number
     column.kind = new Proxy(real, {
         get(target, key) {
             if (typeof key === 'string' && key.charCodeAt(0) < 58) reads += 1;
+            if (reads > MOST_READS) throw new Error(`more than ${MOST_READS} flag reads`);
             const value = Reflect.get(target, key, target);
             return typeof value === 'function' ? value.bind(target) : value;
         },
         set: (target, key, value) => Reflect.set(target, key, value, target),
     });
+    // A walk that keeps going round the spans reads no flag: the reads of the spans have the same most.
+    let spanReads = 0;
+    Reflect.set(
+        column,
+        'flagged',
+        new Proxy(column['flagged'], {
+            get(target, key) {
+                spanReads += 1;
+                if (spanReads > MOST_READS) throw new Error(`more than ${MOST_READS} span reads`);
+                return Reflect.get(target, key, target);
+            },
+        }),
+    );
+    recalc.pass(Number.POSITIVE_INFINITY);
+    reads = 0;
     recalc.setValue(sheet, 4, 2, 2);
     while (recalc.pass(cap).stopped) {}
     column.kind = real;

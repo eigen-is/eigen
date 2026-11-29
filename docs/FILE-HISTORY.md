@@ -30,17 +30,17 @@ The fan-out finds the watchers to notify by walking up the parent chain from the
 - Trash captures the old breadcrumb and the old effective members before `trashPath` re-parents the item to the root and strips its shares. After the trash neither resolves.
 - Permanent delete only notifies. The FK cascade would delete a row at once, so it collects the watchers and the `trashedFrom` chain before the delete.
 - Upload writes one row per file and fans out once per batch, so a 100-file upload is one notification.
-- Copy records `copied` for the root and every descendant, and fans out only at the root, since fresh paths have no watchers yet.
+- Copy records `copied` for the root and every descendant, and fans out only at the root, since fresh paths have no watchers yet. The event names no source, because whoever can read the copy must not learn the original's id; older rows still carry it.
 
 ## Collab edits are attributed on the server
 
-`CollabDocument` maps each connection to its user. It resolves a Yjs update's origin connection back to that user and records `'edited'`, at most once per user per 10 minutes per open document. An update the server applies itself, like a version restore, has no connection origin and records nothing. A stickies board records no `'edited'` at all: every board action already records a `sticky-*` or comment event, and an `'edited'` row would report each drag twice.
+`CollabDocument` maps each connection to its user. It resolves a Yjs update's origin connection back to that user and records `'edited'`, at most once per user per 10 minutes per open document. An update the server applies itself, like a version restore, has no connection origin and records nothing. A stickies board records no `'edited'` at all: every board action already records a `card-*` or comment event, and an `'edited'` row would report each drag twice.
 
 A plain file has no Yjs document, so its rows come from `Drive.writeFileContent`. A save in Drive's inline editor records `'edited'`, once per save with no throttle, because each save is a deliberate act. Any other overwrite, such as a WebDAV PUT or a file moved or copied over a file by WebDAV, records `'uploaded'` with the new size.
 
 ## Clients post only the stickies card events
 
-`POST /drive/:ownerId/:mountId/path/:pathId/history` takes `sticky-added`, `sticky-moved` and `sticky-removed` and needs write access. The route's body schema is the allowlist. Identical events from one actor within 30 s collapse into one row. Each detail string is capped at `CARD_TITLE_MAX_LENGTH` (200), and `useRecordHistory` clips to it before posting.
+`POST /drive/:ownerId/:mountId/path/:pathId/history` takes `card-added`, `card-moved` and `card-removed` and needs write access. The route's body schema is the allowlist. Identical events from one actor within 30 s collapse into one row. Each detail string is capped at `CARD_TITLE_MAX_LENGTH` (200), and `useRecordHistory` clips to it before posting.
 
 Slide, sheet and doc structural changes stay `'edited'`. A stickies action is a discrete, nameable client action. Docs and sheets have no such clean boundary on the client, and the Yjs update log is a short-lived sync buffer, so naming their changes would take interpreting ops on the server.
 

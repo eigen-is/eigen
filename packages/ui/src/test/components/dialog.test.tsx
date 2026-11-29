@@ -8,7 +8,7 @@ import { renderInDocument } from '../render-in-document';
 installHappyDom();
 
 const { act, createElement, useState } = await import('react');
-const { Dialog, DialogContent, DialogDescription, DialogTitle } = await import('../../components/dialog');
+const { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } = await import('../../components/dialog');
 
 let unmount = async () => {};
 afterEach(async () => {
@@ -29,6 +29,24 @@ test('the description breaks long words', async () => {
         ),
     ));
     expect(document.querySelector('[data-slot="dialog-description"]')?.classList.contains('break-words')).toBe(true);
+});
+
+test('a dialog is wide unless it asks to be narrow, and its footer sits in the wide box', async () => {
+    const content = (size?: 'sm') =>
+        createElement(
+            Dialog,
+            { open: true },
+            createElement(
+                DialogContent,
+                { size, 'aria-describedby': undefined },
+                createElement(DialogTitle, null, size ?? 'wide'),
+                createElement(DialogFooter, null, 'Footer'),
+            ),
+        );
+    ({ unmount } = await renderInDocument(createElement('div', null, content(), content('sm'))));
+    const boxes = [...document.querySelectorAll('[data-slot="dialog-content"]')];
+    expect(boxes.map((box) => box.getAttribute('data-size'))).toEqual(['lg', 'sm']);
+    expect(boxes[0]?.querySelector('[data-slot="dialog-footer"]')?.textContent).toBe('Footer');
 });
 
 const dialog = (title: string, onOpenChange: (open: boolean) => void, children?: ReactNode, open = true) =>
@@ -109,6 +127,42 @@ test('Escape from a dialog opened by a button gives the focus back to the button
     await settle();
     expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
     expect(document.activeElement?.hasAttribute('data-opener')).toBe(true);
+});
+
+test('a dialog whose opener was drawn anew while it was open gives the focus to the one with its focus key', async () => {
+    let open = () => {};
+    let move = () => {};
+    // An event chip, such as one a save moved to another day: a new element in another column, with the same key.
+    function Page() {
+        const [isOpen, setOpen] = useState(false);
+        const [day, setDay] = useState(1);
+        open = () => setOpen(true);
+        move = () => setDay(2);
+        const chip = (column: number) =>
+            createElement(
+                'div',
+                { key: column },
+                day === column && createElement('button', { 'data-focus-key': 'gig' }, 'Gig'),
+            );
+        return createElement(
+            'div',
+            null,
+            chip(1),
+            chip(2),
+            dialog('Edit event', setOpen, createElement('input', { autoFocus: true }), isOpen),
+        );
+    }
+    ({ unmount } = await renderInDocument(createElement(Page)));
+    const before = document.querySelector<HTMLElement>('[data-focus-key="gig"]');
+    before?.focus();
+    await act(async () => open());
+    await settle();
+    await act(async () => move());
+    await pressEscape();
+    await settle();
+    const after = document.querySelector('[data-focus-key="gig"]');
+    expect(after).not.toBe(before);
+    expect(document.activeElement).toBe(after);
 });
 
 test('a dialog opened from a row’s menu gives the focus back to the list', async () => {

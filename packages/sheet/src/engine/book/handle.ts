@@ -42,6 +42,11 @@ export function cellsOf(book: Workbook): Book {
     return { sheets: () => sheets, sheet: (id) => byId.get(id) };
 }
 
+// Each sheet's id and name in tab order, as a reference to a sheet by name is looked up.
+export function sheetNames(book: Book): { id: string; name: string }[] {
+    return book.sheets().map(({ id, fields }) => ({ id, name: fields.name }));
+}
+
 // What a value shows in a look, for a reader that holds the look already.
 export function shown(value: Literal, look: Readonly<CellAttrs>): string {
     return numberDisplay(value, look.fa);
@@ -187,6 +192,12 @@ export class Sheet {
             if (low < spans.length && spans[low][0] <= row) return { ...attrs, filtered: 1 };
         }
         return attrs;
+    }
+
+    // A row a person hid or the filter leaves out: neither is on screen.
+    public isRowOut(row: number): boolean {
+        const { hidden, filtered } = this.row(row);
+        return hidden === 1 || filtered === 1;
     }
 
     public column(column: number): Readonly<LineAttrs> {

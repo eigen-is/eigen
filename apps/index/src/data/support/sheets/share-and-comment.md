@@ -6,7 +6,7 @@ category: Sharing
 tags: [sheets, sharing, permissions, comments, collaboration]
 related: [sheets/get-started, drive/share-a-file, getting-started/how-sharing-works]
 order: 120
-updated: 2026-11-09
+updated: 2026-11-27
 ---
 
 A spreadsheet is private to you until you share it. You can give specific people access, share with a whole team, or give anyone with the link the ability to view or edit. Once collaborators have access, you can use cell comments to leave notes and discuss specific values without changing the data itself.
@@ -40,13 +40,16 @@ If you belong to one or more teams, a **Share with team** button appears at the 
 
 Under **General access**, the spreadsheet starts as **Restricted**, meaning only the people you have added can open it.
 
-To share more widely, click the lock icon to switch it to **Unrestricted**. A dropdown appears next to the label where you can choose **Can view** or **Can edit**. Anyone signed in to Eigen who has the link can then open the spreadsheet at that permission level.
+To share more widely, pick another choice from the dropdown under **General access**:
 
-To copy the link, click the link icon next to **People with access**.
+- **Anyone signed in with the link**: anyone who signs in to Eigen and has the link can open the spreadsheet. Choose **Can view** or **Can edit** beside it. With **Can edit**, people who get in through the link can change the spreadsheet, but not who has access. Only the owner and people added by name, or through a team, can do that. With **Can view**, changes from others show up within about 30 seconds, or as soon as they come back to the tab. With **Can edit**, and for people added by name, changes show up live.
+- **Anyone with the link**: anyone who has the link can view the spreadsheet, with no account and no sign-in ([Share with a public link](/support/drive/share-with-a-public-link)).
+
+To copy the link, click the link icon next to **People with access**. Then click **Save**, which closes the dialog.
 
 <div class="eigen-callout">
 
-An **Unrestricted** spreadsheet still requires the other person to sign in to Eigen. It is not open to the public web. There is no anonymous, sign-in-free access.
+With **Anyone signed in with the link**, the other person still signs in to Eigen. Only **Anyone with the link** opens the spreadsheet to someone without an account, and only to view it.
 
 </div>
 
@@ -73,17 +76,17 @@ You need write access to add comments. If you only have view access, the option 
 
 A small triangle appears in the corner of the cell to show it has a comment attached. Rest your mouse on the cell to read the comment's card, and click the card to open the thread.
 
-## Open the comments panel
+## Open the comments column
 
-Click the **Comments** button (the speech bubble icon) in the top-right corner of the toolbar. A number badge shows how many open comments are assigned to you.
+Click the **Comments** button (the speech bubble icon) in the top-right corner of the toolbar. A number badge shows how many open comments are assigned to you. The comments column opens on the right, under the toolbar, in place of any image or chart panel. Click **Comments** again or the X at the top of the column to close it.
 
-The panel slides open on the right and lists every comment, on every tab. Each comment shows its title. A comment on another tab shows that tab's name first, such as "Sheet2 · Cell B2". Click a comment to jump to its cell and open its thread.
+The column lists every comment, on every tab. Each comment shows its title. A comment on another tab shows that tab's name first, such as "Sheet2 · Cell B2". Click a comment to jump to its cell and open its thread. The column widens to give the thread more room. Moved away? Click the comment's colored block at the top of the thread to jump back to its cell. Click **Comments** at the top left of the thread to go back to the list, where you left it.
 
 A red dot on a comment means it has something new for you: a reply in a thread you've written in, a mention, or an assignment. Opening the comment clears the dot.
 
 ## Filter comments
 
-Click the filter button (the funnel icon) at the top of the panel to narrow the list:
+Click the filter button (the funnel icon) at the top of the column to narrow the list:
 
 - **Assigned to**: show comments assigned to **Anyone**, to **Me**, to **Unassigned**, or to one particular person.
 - **Color**: show only comments with the colors you tick.
@@ -94,9 +97,9 @@ Click the filter button (the funnel icon) at the top of the panel to narrow the 
 When a discussion is finished, you can mark the comment resolved.
 
 - Right-click the cell and choose **Resolve comment** from the menu.
-- Or open the comment thread and click the checkmark icon (**Resolve**) near the top of the dialog.
+- Or open the comment thread and click the checkmark icon (**Resolve**) at the top of the column.
 
-Resolved comments stay in the spreadsheet. Switch the panel filter to **Resolved** or **All** to see them. To reopen one, right-click the cell and choose **Reopen comment**, or open the thread and click the circular-arrow icon (**Reopen**).
+Resolved comments stay in the spreadsheet. Switch the filter to **Resolved** or **All** to see them. To reopen one, right-click the cell and choose **Reopen comment**, or open the thread and click the circular-arrow icon (**Reopen**).
 
 ## Edit, change color, or delete a comment
 
@@ -107,10 +110,10 @@ Right-click a cell that has a comment to see its options:
 - **Resolve comment** / **Reopen comment**: toggle the status.
 - **Delete comment**: removes the comment from the cell, once you confirm. To bring it back, press **Ctrl+Z** (Mac: **⌘Z**) before you close the spreadsheet.
 
-To edit the title or description of an existing comment, open the thread and click the pencil icon (**Edit**) near the top of the dialog. The trash icon (**Delete**) at the bottom of the edit form deletes the comment, after you confirm.
+To edit the title or description of an existing comment, open the thread and click the pencil icon (**Edit**) at the top of the column. The trash icon (**Delete**) at the bottom of the edit form deletes the comment, after you confirm.
 
 ## Copy a link to a comment
 
-Open a comment thread and click the link icon (**Copy link**) near the top of the dialog. The link opens the spreadsheet with that comment thread already visible, so you can share it directly with a collaborator.
+Open a comment thread and click the link icon (**Copy link**) at the top of the column. The link opens the spreadsheet with that comment thread already visible, so you can share it directly with a collaborator.
 
 If the comment is deleted later, the link still opens it, but only its title shows, grayed out, with **This comment was deleted** below it. Its replies are gone, and it can't be replied to, resolved or assigned.

@@ -8,7 +8,7 @@ import { useCheckPermissions } from '@workspace/lib/drive';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { ChatMessageInputHandle } from '@workspace/ui/components/chat';
 import { ChatMessageInput, ChatMessageList } from '@workspace/ui/components/chat';
-import { DeleteDialog } from '@workspace/ui/components/delete/delete-dialog';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { DriveAccessDialog } from '@workspace/ui/components/drive/drive-access-dialog';
 import { DriveRenameItem } from '@workspace/ui/components/drive/drive-rename-item';
@@ -17,6 +17,10 @@ import { Column, ColumnLayout, LoadingState, RequestAccessView } from '@workspac
 import { CenteredToolbar, DocumentShareCluster, ToolbarTitle } from '@workspace/ui/components/layout/toolbar';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { useRef, useState } from 'react';
+
+export const Route = createFileRoute('/_auth/$ownerId/$mountId/$chatId')({
+    component: ChatView,
+});
 
 function ChatView() {
     const { chatId } = Route.useParams();
@@ -99,7 +103,7 @@ function ChatRoomView() {
                             placeholder={`Message ${chat.chatName}`}
                             roomMembers={chat.roomMembers}
                             currentUserEmail={chat.currentUserEmail}
-                            messageCount={chat.messages.length + editing.focusTrigger}
+                            focusTrigger={editing.focusTrigger}
                             onKeyDown={editing.onKeyDown}
                             onAttachClick={() => setFilePickerOpen(true)}
                             driveAttachments={chat.driveAttachments}
@@ -119,12 +123,14 @@ function ChatRoomView() {
                 <DriveRenameItem path={chat.chatPath} open={renameDialogOpen} onOpenChange={setRenameDialogOpen} />
             )}
 
-            <DeleteDialog
+            <ConfirmDialog
                 open={!!editing.deleteTarget}
                 onOpenChange={(open) => !open && editing.setDeleteTarget(null)}
                 title="Delete message"
                 description="Are you sure you want to delete this message? This cannot be undone."
-                onDelete={editing.handleDeleteConfirm}
+                onConfirm={editing.handleDeleteConfirm}
+                confirmText="Delete"
+                destructive
             />
 
             <DrivePickerWithUpload
@@ -139,7 +145,3 @@ function ChatRoomView() {
         </>
     );
 }
-
-export const Route = createFileRoute('/_auth/$ownerId/$mountId/$chatId')({
-    component: ChatView,
-});

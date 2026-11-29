@@ -23,7 +23,7 @@ export function sortSelection(ctx: Context, isAsc: boolean) {
 }
 
 export function sortRange(ctx: Context, range: Selection, isAsc: boolean, columnOffset = 0, hasHeaderRow = false) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (sheet == null) return;
 

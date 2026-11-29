@@ -11,8 +11,12 @@ import { renderInDocument } from '../../render-in-document';
 installHappyDom();
 
 const realAuth = await import('@workspace/lib/auth');
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
-// The document's history holds one row, a resolve of the comment of a sticky since deleted from its board.
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: { id: 'me', email: 'me@test.eigen.is' } }),
+    useIsGuest: () => false,
+}));
+// The document's history holds one row, a resolve of the comment of a card since deleted from its board.
 const resolvedRow: FileEvent = {
     id: 'event-1',
     pathId: 'doc-1',
@@ -74,31 +78,36 @@ const text = () => document.body.textContent ?? '';
 const buttons = () =>
     [...document.querySelectorAll('button')].map((b) => b.textContent?.trim() || b.getAttribute('aria-label'));
 
-function renderDialog(deleted: boolean, shown: CommentCard | null = card) {
-    return renderInDocument(
-        createElement(
-            PreviewProvider,
-            null,
-            createElement(CardDialog, {
-                open: true,
-                onOpenChange: () => {},
-                card: shown,
-                entry,
-                ownerId: 'owner-1',
-                mountId: 'm1',
-                pathId: 'doc-1',
-                canWrite: true,
-                deleted,
-                isEditing: false,
-                onEditingChange: () => {},
-                members: [member],
-                currentUserEmail: 'ada@example.com',
-                onUpdate: () => {},
-                onResolve: () => {},
-                onAssign: () => {},
-            }),
-        ),
+// On a page, as every host renders the dialog: its edit form's leave guard needs the router.
+async function renderDialog(deleted: boolean, shown: CommentCard | null = card) {
+    const router = await import('@tanstack/react-router');
+    const dialog = createElement(
+        PreviewProvider,
+        null,
+        createElement(CardDialog, {
+            open: true,
+            onOpenChange: () => {},
+            card: shown,
+            entry,
+            ownerId: 'owner-1',
+            mountId: 'm1',
+            pathId: 'doc-1',
+            canWrite: true,
+            deleted,
+            isEditing: false,
+            onEditingChange: () => {},
+            members: [member],
+            currentUserEmail: 'ada@example.com',
+            onUpdate: () => {},
+            onResolve: () => {},
+            onAssign: () => {},
+        }),
     );
+    const root = router.createRootRoute({ component: router.Outlet });
+    const page = router.createRoute({ getParentRoute: () => root, path: '/', component: () => dialog });
+    const memory = router.createRouter({ routeTree: root.addChildren([page]), history: router.createMemoryHistory() });
+    await memory.load();
+    return renderInDocument(createElement(router.RouterProvider, { router: memory }));
 }
 
 test('the dialog of a deleted comment shows its title and the line, and nothing that acts', async () => {

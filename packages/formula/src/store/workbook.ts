@@ -185,7 +185,7 @@ export class Workbook {
             if (formula !== null || (typeof value !== 'number' && typeof value !== 'boolean')) {
                 numbered.push(column, row);
             }
-            if (formula !== null && !computed) held.markDirty(row);
+            if (formula !== null && !computed) held.flagRows(row, row);
         });
         // The first walk sized the columns, and a source may not report its last cells again.
         for (let c = 0; c < lengths.length; c += 1) sheet.trim(c);
@@ -333,8 +333,8 @@ export class Workbook {
             for (let row = top; row <= bottom; row += 1) {
                 held.setShape(row, shape);
                 this.put(held, row, null);
-                held.markDirty(row);
             }
+            held.flagRows(top, bottom);
         }
     }
 

@@ -1,6 +1,8 @@
 // The shared modal dialog, built on Radix: the overlay, the content box with its corner X, and the header, title,
-// description and footer parts that dialogs across the apps put inside it. Radix stacks the open layers, so Escape
-// and a click outside close only the top one. A closing dialog gives the focus back to what had it as it opened.
+// description and footer parts that dialogs across the apps put inside it. The footer is one row at every width, tools
+// at the left and buttons at the right, and a wide dialog's keeps a line above it and stays in view while the body
+// scrolls. Radix stacks the open layers, so Escape and a click outside close only the top one. A closing dialog gives
+// the focus back to what had it as it opened.
 
 import { Button } from '@workspace/ui/components/button';
 import { useFocusReturn } from '@workspace/ui/hooks/use-focus-return';
@@ -31,18 +33,17 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
     );
 }
 
-type DialogSize = 'xs' | 'sm' | 'md' | 'lg';
+// Two widths: wide unless the dialog is small and has nothing to type in, such as a confirm. A dialog with a lot of
+// content, such as a card or a file picker, is wide. A wide dialog's footer brings its own bottom padding.
+type DialogSize = 'sm' | 'lg';
 
 const dialogSizeMap: Record<DialogSize, string> = {
-    xs: 'sm:max-w-sm',
     sm: 'sm:max-w-md',
-    md: 'sm:max-w-lg',
-    lg: 'sm:max-w-2xl',
+    lg: 'sm:max-w-2xl has-[[data-slot=dialog-footer]]:pb-0',
 };
 
-// A field that closes something of its own on Escape: a combobox with its list open, or a field that marks itself,
-// such as the light editor's link field. Radix hears Escape on the document before the field does, so the dialog has
-// to leave the key alone. cmdk's input says expanded always, because its list is the dialog.
+// A field that closes something of its own on Escape, such as a combobox with its list open. Radix hears Escape on the
+// document first, so the dialog leaves the key alone. cmdk's input is always expanded, because its list is the dialog.
 const OWNS_ESCAPE = '[role="combobox"][aria-expanded="true"]:not([cmdk-input]), [data-owns-escape]';
 
 type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -65,7 +66,7 @@ function OpenDialogContent({
     className,
     children,
     showCloseButton = true,
-    size,
+    size = 'lg',
     onEscapeKeyDown,
     onCloseAutoFocus,
     ref,
@@ -86,13 +87,11 @@ function OpenDialogContent({
         <DialogPrimitive.Content
             ref={composedRef}
             data-slot="dialog-content"
+            data-size={size}
             className={cn(
-                // A form taller than the screen scrolls inside the dialog, so its footer stays on screen. A
-                // caller that sets its own height overrides max-h and overflow. The single column may shrink
-                // below its content: an auto column would grow to fit a very long title and push the footer's
-                // buttons out of the dialog.
-                'fixed top-[50%] left-[50%] z-50 grid grid-cols-1 w-full max-w-[calc(100%-2rem)] max-h-[calc(100vh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-                size ? dialogSizeMap[size] : 'sm:max-w-xl',
+                // The one column may shrink below its content, or a long title would push the footer's buttons out.
+                'group/dialog fixed top-[50%] left-[50%] z-50 grid grid-cols-1 w-full max-w-[calc(100%-2rem)] max-h-[calc(100vh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+                dialogSizeMap[size],
                 className,
             )}
             onEscapeKeyDown={(e) => {
@@ -117,38 +116,41 @@ function OpenDialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-    return (
-        <div
-            data-slot="dialog-header"
-            className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
-            {...props}
-        />
-    );
+    return <div data-slot="dialog-header" className={cn('flex flex-col gap-2', className)} {...props} />;
 }
 
 function DialogFooter({
     className,
+    start,
     showCloseButton = false,
     children,
     ...props
 }: React.ComponentProps<'div'> & {
+    // Tools about the item at the left, such as attach or delete.
+    start?: React.ReactNode;
     showCloseButton?: boolean;
 }) {
     return (
         <div
             data-slot="dialog-footer"
             className={cn(
-                'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&_[data-slot=button]:not([data-size^=icon])]:min-w-20',
+                // A row too wide for the box moves the right-hand buttons to the next line as one group. Text buttons
+                // are at least 80px wide, and icon buttons stay square.
+                'flex flex-wrap items-center gap-2 [&_[data-slot=button]:not([data-size^=icon])]:min-w-20',
+                'group-data-[size=lg]/dialog:sticky group-data-[size=lg]/dialog:bottom-0 group-data-[size=lg]/dialog:-mx-6 group-data-[size=lg]/dialog:px-6 group-data-[size=lg]/dialog:py-4 group-data-[size=lg]/dialog:border-t group-data-[size=lg]/dialog:bg-background',
                 className,
             )}
             {...props}
         >
-            {children}
-            {showCloseButton && (
-                <DialogPrimitive.Close asChild>
-                    <Button variant="outline">Close</Button>
-                </DialogPrimitive.Close>
-            )}
+            {start}
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+                {children}
+                {showCloseButton && (
+                    <DialogPrimitive.Close asChild>
+                        <Button variant="outline">Close</Button>
+                    </DialogPrimitive.Close>
+                )}
+            </div>
         </div>
     );
 }
@@ -168,7 +170,7 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
     return (
         <DialogPrimitive.Description
             data-slot="dialog-description"
-            className={cn('text-sm text-muted-foreground break-words', className)}
+            className={cn('text-sm text-muted-foreground text-pretty break-words', className)}
             {...props}
         />
     );

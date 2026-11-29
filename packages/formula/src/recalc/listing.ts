@@ -206,9 +206,9 @@ export function flag(work: number[], sheet: number, column: number, held: Column
     // One row past the last closes a run that goes on to the end.
     for (let row = top; row <= bottom + 1; row += 1) {
         if (row <= bottom && kind[row] <= SETTLED) {
-            held.markDirty(row);
             if (first < 0) first = row;
         } else if (first >= 0) {
+            held.flagRows(first, row - 1);
             const last = work.length - 4;
             // A run that goes on where the span on top ends is one span with it.
             if (last >= 0 && work[last] === sheet && work[last + 1] === column && work[last + 3] === first - 1) {

@@ -19,8 +19,8 @@ import type {
     FilterOptions,
     GlobalCache,
     LinkCardProps,
+    PixelRect,
     Presence,
-    Rect,
     SearchHighlight,
     Selection,
     Sheet,
@@ -61,9 +61,8 @@ export type Context = {
     searchHighlights?: SearchHighlight[];
     searchActive?: SearchHighlight | null;
     linkCard?: LinkCardProps;
-    // A notice for the overlay to show, such as why an edit was refused. A write sets it, and the
-    // overlay opens the notice and clears it.
-    warnDialog?: string;
+    // A notice for the overlay to toast, such as why an edit was refused. The overlay clears it once shown.
+    warning?: string;
     validationListOpen?: boolean;
 
     filterContextMenu?: {
@@ -115,8 +114,8 @@ export type Context = {
     formulaRangeHighlight: ({
         rangeIndex: number;
         backgroundColor: string;
-    } & Rect)[];
-    formulaRangeSelect: ({ rangeIndex: number } & Rect) | undefined;
+    } & PixelRect)[];
+    formulaRangeSelect: ({ rangeIndex: number } & PixelRect) | undefined;
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 

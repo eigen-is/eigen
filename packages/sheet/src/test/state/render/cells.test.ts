@@ -52,7 +52,7 @@ function paintedTriangles(ctx: Context): Triangle[] {
         },
     });
     const element = Object.assign(document.createElement('canvas'), { getContext: () => context });
-    new Canvas(element, ctx).drawMain({
+    new Canvas(element, ctx, { until: 0, late: false }).drawMain({
         scrollWidth: 0,
         scrollHeight: 0,
         drawWidth: 148,
@@ -78,7 +78,9 @@ describe('a comment mark', () => {
     // An empty cell and a filled one reach the painter by different paths.
     test.each([[undefined], [{ v: 'x' }]])('takes the colour of its card, on a cell holding %p', (a1) => {
         const ctx = commented('card', a1);
-        ctx.commentCards = { card: { id: 'card', title: '', description: '', color: '#123456' } };
+        ctx.commentCards = {
+            card: { id: 'card', title: '', description: '', color: '#123456', chatName: 'card.eigenchat' },
+        };
         expect(paintedFills(ctx)).toEqual(['#123456']);
     });
 
@@ -91,9 +93,9 @@ describe('a comment mark', () => {
             records: { comment: { b: { row: 0, column: 0 }, a: { row: 0, column: 0 }, far: { row: 5, column: 5 } } },
         });
         ctx.commentCards = {
-            a: { id: 'a', title: '', description: '', color: '#aaaaaa' },
-            b: { id: 'b', title: '', description: '', color: '#bbbbbb' },
-            far: { id: 'far', title: '', description: '', color: '#cccccc' },
+            a: { id: 'a', title: '', description: '', color: '#aaaaaa', chatName: 'a.eigenchat' },
+            b: { id: 'b', title: '', description: '', color: '#bbbbbb', chatName: 'b.eigenchat' },
+            far: { id: 'far', title: '', description: '', color: '#cccccc', chatName: 'far.eigenchat' },
         };
         expect(paintedFills(ctx)).toEqual(['#aaaaaa']);
     });

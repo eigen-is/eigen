@@ -1,3 +1,6 @@
+// Asks before a draft goes out with links to documents some recipients can't open. The draft opens it on Send and
+// can give those recipients view access first, or send as it is. Notes under the list name what Send can't share.
+
 import type { DrivePathType } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
 import {
@@ -26,28 +29,11 @@ type ShareAndSendDialogProps = {
     onOpenChange: (open: boolean) => void;
     // Empty when nothing is grantable: the dialog is then a notes-only send confirm.
     grants: ShareGrant[];
-    // Muted informational lines: unshareable refs, chat refs, and the Bcc exclusion.
+    // Muted lines about what Send can't share, such as a chat link or the Bcc recipients.
     notes: string[];
     onShareAndSend: () => Promise<void>;
     onSendWithoutAccess: () => Promise<void>;
 };
-
-function joinList(items: string[]): string {
-    if (items.length <= 1) return items[0] ?? '';
-    if (items.length === 2) return `${items[0]} and ${items[1]}`;
-    return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
-
-// Collapse long recipient lists to a count past five so a large Cc set stays one short line.
-function formatRecipients(emails: string[]): string {
-    return emails.length > 5 ? `${emails.length} recipients` : joinList(emails);
-}
-
-function sameRecipients(a: string[], b: string[]): boolean {
-    if (a.length !== b.length) return false;
-    const other = new Set(b);
-    return a.every((email) => other.has(email));
-}
 
 export function ShareAndSendDialog({
     open,
@@ -57,15 +43,14 @@ export function ShareAndSendDialog({
     onShareAndSend,
     onSendWithoutAccess,
 }: ShareAndSendDialogProps) {
-    const { pending, run, handleOpenChange } = useDialogPending(onOpenChange);
-    // Every footer send action dispatches; focus the recommended primary so a keyboard user's reflexive
-    // Enter shares rather than sending without access (Radix would otherwise focus the first tabbable).
+    const { pending, run, handleOpenChange } = useDialogPending({ open, onOpenChange });
+    // Radix would focus Cancel, the first button, so the dialog focuses the primary instead: a reflexive Enter
+    // shares rather than sending without access.
     const primaryRef = useRef<HTMLButtonElement>(null);
 
     const hasGrants = grants.length > 0;
-    // The lead line names the union of needing recipients. When the per-document sets differ it
-    // overstates some grants, so a closing line qualifies it — lead, list, and closer read as one
-    // sentence. Only missing access is ever granted, so the qualifier is simply the truth.
+    // The lead line names every recipient who needs access. When the documents need different ones, a closing line
+    // says only missing access is granted, so the sentence stays true.
     const sharedSet = hasGrants && grants.every((g) => sameRecipients(g.recipients, grants[0].recipients));
     const allRecipients = [...new Set(grants.flatMap((g) => g.recipients))];
 
@@ -96,6 +81,7 @@ export function ShareAndSendDialog({
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent
+                size="sm"
                 onOpenAutoFocus={(e) => {
                     e.preventDefault();
                     primaryRef.current?.focus();
@@ -133,4 +119,21 @@ export function ShareAndSendDialog({
             </DialogContent>
         </Dialog>
     );
+}
+
+function joinList(items: string[]): string {
+    if (items.length <= 1) return items[0] ?? '';
+    if (items.length === 2) return `${items[0]} and ${items[1]}`;
+    return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+// Past five recipients a count, so a large Cc stays one short line.
+function formatRecipients(emails: string[]): string {
+    return emails.length > 5 ? `${emails.length} recipients` : joinList(emails);
+}
+
+function sameRecipients(a: string[], b: string[]): boolean {
+    if (a.length !== b.length) return false;
+    const other = new Set(b);
+    return a.every((email) => other.has(email));
 }

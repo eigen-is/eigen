@@ -1,12 +1,13 @@
-// The slide rail: one FrameThumbnail per frame, in stored order, reordered by a drag that rewrites a
-// single fractional index. A phone gets SlideStrip instead: the same thumbnails in one row under the
-// deck, which only jumps to a slide, since a phone never edits a deck.
+// The slide rail: one FrameThumbnail per frame, in stored order, which someone who may edit reorders by a drag that
+// rewrites a single fractional index. A phone gets SlideStrip instead: the same thumbnails in one row under the deck,
+// which only jumps to a slide, since a phone never edits a deck.
 
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { getBackgroundStyle } from '@workspace/lib/background';
+import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector';
@@ -27,16 +28,14 @@ const scrollIntoStrip = (row: HTMLDivElement | null) => {
 
 type SlidePanelProps = {
     frames: VectorFrame[];
-    // The whole scene's elements. The rail slices them ONCE below and hands each thumbnail its own
-    // frame's list — per-thumbnail filtering would be O(slides x elements) on every render, and the
-    // thumbnail's memo needs a value that only changes when that slide does.
+    // The whole scene's, sliced once per render, so each thumbnail's memo sees a list that changes only with its slide.
     elements: VectorElement[];
     activeFrameId: string;
     onSelectFrame: (frameId: string) => void;
     onDragStart: (event: DragStartEvent) => void;
     onDragEnd: (event: DragEndEvent) => void;
     dragActiveId: string | null;
-    // The editor's slide menu; absent for a read-only viewer, so no trigger arms.
+    // The editor's slide menu, absent for a reader, who neither opens it nor drags a slide.
     slideMenu?: ReturnType<typeof useContextMenu<string>>;
     matchedFrameIds?: ReadonlySet<string>;
 };
@@ -52,16 +51,18 @@ export function SlidePanel({
     slideMenu,
     matchedFrameIds,
 }: SlidePanelProps) {
-    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_THRESHOLD_PX } }));
     const { resolveMediaUrl } = useMediaResolver();
-    // dragActiveId cancels an armed press the moment a drag starts (the stickies-card mechanism).
+    // dragActiveId cancels an armed press the moment a drag starts.
     const slideLongPress = useLongPress(slideMenu?.openAt ?? noop, { disabled: !!dragActiveId || !slideMenu });
 
     const dragged = frames.find((frame) => frame.id === dragActiveId);
     const elementsByFrame = useElementsByFrame(frames, elements);
 
+    // Thumbnails read no better wider, so the rail leaves the slide the room until 1920 wide, where it matches the
+    // properties panel across from it.
     return (
-        <div className="w-52 flex-shrink-0 border-r bg-muted/30 flex flex-col h-full">
+        <div className="w-52 min-[120rem]:w-64 shrink-0 border-r bg-muted/30 flex flex-col h-full">
             <div className="flex-1 overflow-y-auto p-3 space-y-1">
                 <DndContext
                     sensors={sensors}
@@ -69,7 +70,11 @@ export function SlidePanel({
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
                 >
-                    <SortableContext items={frames.map((frame) => frame.id)} strategy={verticalListSortingStrategy}>
+                    <SortableContext
+                        items={frames.map((frame) => frame.id)}
+                        strategy={verticalListSortingStrategy}
+                        disabled={!slideMenu}
+                    >
                         {frames.map((frame, index) => (
                             <SortableSlide key={frame.id} frameId={frame.id} longPressBind={slideLongPress.bind}>
                                 <div
@@ -118,13 +123,13 @@ export function SlideStrip({ frames, elements, activeFrameId, onSelectFrame, mat
     const elementsByFrame = useElementsByFrame(frames, elements);
 
     return (
-        <div className="flex-shrink-0 overflow-x-auto border-t bg-muted/30">
+        <div className="shrink-0 overflow-x-auto border-t bg-muted/30">
             <div className="flex gap-1 p-2">
                 {frames.map((frame, index) => (
                     <div
                         key={frame.id}
                         ref={frame.id === activeFrameId ? scrollIntoStrip : undefined}
-                        className="w-32 flex-shrink-0"
+                        className="w-32 shrink-0"
                     >
                         <FrameThumbnail
                             frame={frame}
@@ -141,9 +146,8 @@ export function SlideStrip({ frames, elements, activeFrameId, onSelectFrame, mat
     );
 }
 
-// One pass over the scene per render, not one per slide. An element homed to a frame that is gone
-// never appears (the reader re-homes it on read, so this is only a within-tick concern).
-function useElementsByFrame(frames: VectorFrame[], elements: VectorElement[]) {
+// One pass over the scene per render, not one per slide.
+function useElementsByFrame(frames: readonly VectorFrame[], elements: readonly VectorElement[]) {
     return useMemo(() => {
         const byFrame = new Map<string, VectorElement[]>();
         for (const frame of frames) byFrame.set(frame.id, []);
@@ -163,9 +167,7 @@ function SortableSlide({
 }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: frameId });
 
-    // Compose the long-press hook's onPointerDown with dnd-kit's drag-activation listener so a
-    // coarse-pointer press opens the menu without clobbering either side. The hook arms only for
-    // touch, so mouse drag stays byte-identical.
+    // Both dnd-kit and the long press listen to the same pointerdown; the long press arms only for touch.
     const bound = longPressBind(frameId);
     const handlePointerDown = (e: React.PointerEvent) => {
         listeners?.onPointerDown?.(e);

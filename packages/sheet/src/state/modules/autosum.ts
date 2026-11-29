@@ -40,7 +40,7 @@ export function autoSelectionFormula(
     fxInput: HTMLDivElement | null | undefined,
     formula: string,
 ) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const d = getFlowdata(ctx);
     if (d == null) return;
     const sum: Autosum = { ctx, d, cellInput, fxInput, formula };

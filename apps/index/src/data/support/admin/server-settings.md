@@ -5,7 +5,7 @@ type: reference
 tags: [admin, settings, quotas, storage, notifications, mail, backup]
 related: [admin/get-started, admin/storage-quotas, self-hosting/back-up-and-restore]
 order: 80
-updated: 2026-11-17
+updated: 2026-11-25
 ---
 
 The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, backups, and notifications. Only the owner sees it in the sidebar.
@@ -59,7 +59,7 @@ These four limits apply by default to every user. A raised **Default mount (MB)*
 | **Max upload (MB)** | Largest single file a user can upload, at most 1023 MB | 35 MB |
 | **Trash retention (days)** | How long deleted files stay in the Trash before being permanently removed. 0 keeps them until the Trash is emptied. | 30 days |
 
-Enter a number in each field. The **Save** button appears at the bottom of the page once you have made a change.
+Enter a number in each field. The **Save** button appears at the bottom of the page once you have made a change; pressing Enter in a field saves too. A value Eigen can't take, like a quota below its minimum, shows why under its field.
 
 ## Defaults
 
@@ -132,4 +132,4 @@ Click the toggle to change a setting. Click **Reset** to discard all unsaved cha
 
 ## Landing page
 
-Extra buttons on the public landing page, each with a title and a web address. Turn on **Show install section** to add the one-line install command to the landing page. It is off until you turn it on. Click **Add button** for a new one, and the bin icon at the end of a row to take it away. See [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
+Extra buttons on the public landing page, each with a title and a web address. Turn on **Show install section** to add the one-line install command to the landing page. It is off until you turn it on. Click **Add button** for a new one, and the trash icon at the end of a row to take it away. See [Add your own buttons to the landing page](/support/admin/landing-page-buttons).

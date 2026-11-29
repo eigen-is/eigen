@@ -20,6 +20,7 @@
     "cmdk": "^1.1.1",
     "prosemirror-search": "^1.1.1",
     "radix-ui": "^1.8.1",
+    "react-day-picker": "^10.0.2",
     "y-websocket": "^3.1.0",
     "yjs": "^13.6.33"
   },
@@ -42,7 +43,6 @@
     "./components/*": "./src/components/*.tsx",
     "./components/contacts/use-contact-input": "./src/components/contacts/use-contact-input.ts",
     "./components/use-contact-avatar-upload": "./src/components/use-contact-avatar-upload.ts",
-    "./components/delete/delete-dialog": "./src/components/delete/delete-dialog.tsx",
     "./components/search-bar/search-bar": "./src/components/search-bar/search-bar.tsx",
     "./components/transform/object-transform": "./src/components/transform/object-transform.tsx",
     "./components/drive/create-menu": "./src/components/drive/create-menu.ts",
@@ -73,7 +73,6 @@
     "./components/mail": "./src/components/mail/index.ts",
     "./components/media": "./src/components/media/index.ts",
     "./components/mount": "./src/components/mount/index.ts",
-    "./components/notes": "./src/components/notes/index.ts",
     "./components/preview-provider": "./src/components/preview-provider/index.ts",
     "./components/properties-panel": "./src/components/properties-panel/index.ts",
     "./components/search": "./src/components/search/index.ts",
@@ -82,14 +81,17 @@
     "./components/user": "./src/components/user/index.ts",
     "./components/vector": "./src/components/vector/index.ts",
     "./hooks/*": "./src/hooks/*.ts",
+    "./hooks/use-discard-changes": "./src/hooks/use-discard-changes.tsx",
     "./test/canvas-image": "./src/test/canvas-image.ts",
     "./test/closing-dialog": "./src/test/closing-dialog.ts",
     "./test/context-menu-event": "./src/test/context-menu-event.ts",
     "./test/drive-path": "./src/test/drive-path.ts",
+    "./test/form-contract": "./src/test/form-contract.ts",
     "./test/happy-dom": "./src/test/happy-dom.ts",
     "./test/hover-reveal": "./src/test/hover-reveal.ts",
     "./test/menu-rows": "./src/test/menu-rows.ts",
     "./test/press-enter": "./src/test/press-enter.ts",
-    "./test/render-in-document": "./src/test/render-in-document.ts"
+    "./test/render-in-document": "./src/test/render-in-document.ts",
+    "./test/visitor-server": "./src/test/visitor-server.ts"
   }
 }

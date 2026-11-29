@@ -4,9 +4,10 @@
 // none of it comes here. Each kind asks roomFor before its first write, which refuses it or grows the grid.
 
 import { formatForDisplay } from '@tanstack/react-hotkeys';
-import type { CellBorderSides } from '@workspace/lib/sheets';
+import type { BorderSide, CellBorderSides } from '@workspace/lib/sheets';
 import { BORDER_SIDE_CSS, MAX_GRID_SLOTS, sheetFitsGrid } from '@workspace/lib/sheets';
 import { cloneDeep, isEmpty, isNil, times } from 'es-toolkit/compat';
+import { toast } from 'sonner';
 import { MAX_SHEET_COLUMN_COUNT, MAX_SHEET_ROW_COUNT } from '../../engine/defaults';
 import { writeFormulaResult } from '../../engine/format';
 import { functionCopy } from '../../engine/formula-shift';
@@ -18,7 +19,7 @@ import { getSheetConfig } from '../context';
 import { carrySides } from '../modules/border';
 import type { CarryTile } from '../modules/carry';
 import { carriedLines, carryCells, moveCells, movedLines } from '../modules/carry';
-import { getQKBorder, setCellValue } from '../modules/cell';
+import { setCellValue } from '../modules/cell';
 import { computeFormula } from '../modules/formula-exec';
 import { cellsIn, jfrefreshgrid, recomputeCells } from '../modules/refresh';
 import { normalizeSelection } from '../modules/selection';
@@ -34,7 +35,7 @@ type PastedData = { getData: (type: string) => string; files: ArrayLike<File> };
 // The one paste of the grid. It is the workbook's own copy only when the clipboard's table carries its id.
 // An image file goes to the app's insert and upload.
 export function handlePaste(ctx: Context, clipboardData: PastedData, onImageFile?: (file: File) => void) {
-    if (ctx.allowEdit === false || (ctx.selections?.length ?? 0) > 1) return;
+    if (!ctx.allowEdit || (ctx.selections?.length ?? 0) > 1) return;
     ctx.editingCellPosition = [];
 
     const html = clipboardData.getData('text/html');
@@ -60,10 +61,7 @@ export function handlePaste(ctx: Context, clipboardData: PastedData, onImageFile
 
 // A menu row has no paste event, so it reads the clipboard itself and hands the paste what a ⌘V would have had. Where
 // the browser refuses the read, or has no such read, it says to press the key, as Google Sheets does.
-export async function pasteFromClipboard(
-    paste: (clipboardData: DataTransfer) => void,
-    showNotice: (text: string) => void,
-) {
+export async function pasteFromClipboard(paste: (clipboardData: DataTransfer) => void) {
     const clipboardData = new DataTransfer();
     try {
         for (const item of await navigator.clipboard.read()) {
@@ -74,7 +72,7 @@ export async function pasteFromClipboard(
             }
         }
     } catch {
-        showNotice(`Your browser blocks Paste from a menu. Press ${formatForDisplay(SHEET_HOTKEYS.paste)} instead.`);
+        toast.error(`Your browser blocks Paste from a menu. Press ${formatForDisplay(SHEET_HOTKEYS.paste)} instead.`);
         return;
     }
     paste(clipboardData);
@@ -225,7 +223,7 @@ function pasteTable(ctx: Context, html: string) {
                     for (const [side, css] of BORDER_SIDE_CSS) {
                         const shorthand = onEdge[side] ? td.style.getPropertyValue(`border-${css}`) : '';
                         if (isEmpty(shorthand) || shorthand.slice(0, 3).toLowerCase() === '0px') continue;
-                        (borderInfo[`${r + rp}_${c + cp}`] ??= {})[side] = getQKBorder(
+                        (borderInfo[`${r + rp}_${c + cp}`] ??= {})[side] = borderSideOf(
                             td.style.getPropertyValue(`border-${css}-width`),
                             td.style.getPropertyValue(`border-${css}-style`),
                             td.style.getPropertyValue(`border-${css}-color`),
@@ -265,6 +263,19 @@ function pasteTable(ctx: Context, html: string) {
 
     ctx.selections = [{ row: [top, bottom], column: [left, right] }];
     jfrefreshgrid(ctx);
+}
+
+// A pasted cell's border side from its CSS: the width picks a weight, in points or pixels, and the style its kind.
+function borderSideOf(width: string, type: string, color: string): BorderSide {
+    const size = parseFloat(width);
+    const [medium, thick] = width.includes('pt') ? [1, 1.5] : [2, 3];
+    const weight = size < medium ? 'thin' : size < thick ? 'medium' : 'thick';
+    const kind = type.toLowerCase();
+    if (kind === 'double') return { style: 2, color };
+    if (kind === 'dotted') return { style: weight === 'thin' ? 10 : 3, color };
+    if (kind === 'dashed') return { style: weight === 'thin' ? 9 : 4, color };
+    if (kind === 'solid') return { style: weight === 'medium' ? 8 : weight === 'thick' ? 13 : 1, color };
+    return { style: 0, color };
 }
 
 // Plain text, tabs between columns and newlines between rows. A line with fewer columns than the first is left out.
@@ -327,7 +338,7 @@ function clearCoveredMerges(ctx: Context, d: CellMatrix, top: number, bottom: nu
 // The sheet's size grows too, because a reader builds the grid at the stored size.
 function roomFor(ctx: Context, top: number, bottom: number, left: number, right: number): CellMatrix | undefined {
     if (hasPartMC(ctx, top, bottom, left, right)) {
-        ctx.warnDialog = PART_MERGE_REFUSAL;
+        ctx.warning = PART_MERGE_REFUSAL;
         return undefined;
     }
     const sheet = getSheet(ctx);
@@ -339,17 +350,17 @@ function roomFor(ctx: Context, top: number, bottom: number, left: number, right:
     if (rowsToAdd <= 0 && columnsToAdd <= 0) return data;
 
     if (bottom >= MAX_SHEET_ROW_COUNT) {
-        ctx.warnDialog = `This action would increase the number of rows in the workbook above the limit of ${MAX_SHEET_ROW_COUNT}.`;
+        ctx.warning = `This action would increase the number of rows in the workbook above the limit of ${MAX_SHEET_ROW_COUNT}.`;
         return undefined;
     }
     if (right >= MAX_SHEET_COLUMN_COUNT) {
-        ctx.warnDialog = `This action would increase the number of columns in the workbook above the limit of ${MAX_SHEET_COLUMN_COUNT}.`;
+        ctx.warning = `This action would increase the number of columns in the workbook above the limit of ${MAX_SHEET_COLUMN_COUNT}.`;
         return undefined;
     }
     // An imported sheet may be taller or wider than those limits, so a paste within them can still pass the bound on
     // the grid a reader may build. Peers skip a size past it, and a sheet stored past it fails every later open.
     if (!sheetFitsGrid({ row: Math.max(data.length, bottom + 1), column: Math.max(data[0].length, right + 1) })) {
-        ctx.warnDialog = `This action would increase the number of cells in the workbook above the limit of ${MAX_GRID_SLOTS.toLocaleString('en-US')}.`;
+        ctx.warning = `This action would increase the number of cells in the workbook above the limit of ${MAX_GRID_SLOTS.toLocaleString('en-US')}.`;
         return undefined;
     }
 

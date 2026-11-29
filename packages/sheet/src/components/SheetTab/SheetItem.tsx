@@ -1,6 +1,6 @@
-// One tab in the sheet tab strip: its name, renamed in place on a double click, its color, its context menu,
-// and the drag and drop that moves it. A drop renumbers every sheet's order from 0. On a read-only grid a tab only
-// switches the sheet, as the rename, the menu, the drag and the drop each start from a gate on allowEdit.
+// One tab in the sheet tab strip: its name, renamed in place on a double click (Enter saves, Escape drops), its color,
+// its context menu, and the drag and drop that moves it. A drop renumbers every sheet's order from 0. On a read-only
+// grid a tab only switches the sheet, as the rename, the menu, the drag and the drop each start from a gate on allowEdit.
 
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -14,6 +14,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { WorkbookContext } from '../../context';
 import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
@@ -38,7 +39,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const editable = useRef<HTMLSpanElement>(null);
     const [dragOver, setDragOver] = useState(false);
-    const { showNotice } = useDialog();
+    const { showConfirm } = useDialog();
 
     useEffect(() => {
         const name = editable.current;
@@ -68,31 +69,31 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
         [refocusGrid],
     );
 
-    // A refused name throws out of the write, which then applies nothing, and the notice opens outside the recipe.
+    // A refused name throws out of the write, which then applies nothing.
     const onBlur = useCallback(() => {
         const input = editable.current;
         if (input) {
             try {
                 setContext((draftCtx) => editSheetName(draftCtx, id, input));
             } catch (e) {
-                if (e instanceof Error) showNotice(e.message);
+                if (e instanceof Error) toast.error(e.message);
             }
         }
         setEditing(false);
-    }, [id, setContext, showNotice]);
+    }, [id, setContext]);
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLSpanElement>) => {
-            // The blur may open a notice whose OK button takes the focus at once, and the browser would send this
-            // Enter's keypress on to that button and close the notice. Otherwise the next keys go to the grid.
-            if (e.key === 'Enter') {
+            // The blur saves, so Escape puts the old name back first. Either way the next keys go to the grid.
+            if (e.key === 'Escape' && editable.current) editable.current.innerText = sheet.fields.name;
+            if (e.key === 'Enter' || e.key === 'Escape') {
                 e.preventDefault();
                 editable.current?.blur();
                 refs.cellInput.current?.focus({ preventScroll: true });
             }
             e.stopPropagation();
         },
-        [refs.cellInput],
+        [refs.cellInput, sheet.fields.name],
     );
 
     const onDragStart = useCallback(
@@ -105,7 +106,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
 
     const onDrop = useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
-            if (context.allowEdit === false) return;
+            if (!context.allowEdit) return;
             const draggingId = e.dataTransfer.getData('sheetId');
             setContext((draftCtx) => {
                 let draggingSheet: OldSheet | undefined;
@@ -192,11 +193,20 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     onClick={() => {
                         const refusal = lastShownSheetRefusal(context, id, 'delete');
                         if (refusal) {
-                            showNotice(refusal);
+                            toast.error(refusal);
                             return;
                         }
-                        showNotice(`Delete the sheet "${sheet.fields.name}"?`, 'yesno', () => {
-                            setContext((ctx) => deleteSheet(ctx, id));
+                        showConfirm({
+                            title: 'Delete sheet?',
+                            description: (
+                                <>
+                                    Delete <strong>{sheet.fields.name}</strong>? Formulas that refer to it will show a
+                                    #REF! error.
+                                </>
+                            ),
+                            confirmText: 'Delete',
+                            destructive: true,
+                            onConfirm: () => setContext((ctx) => deleteSheet(ctx, id)),
                         });
                     }}
                 >
@@ -296,8 +306,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     <DropdownMenuTrigger asChild>
                         <span
                             className="ml-0.5 inline-flex text-muted-foreground hover:text-foreground"
-                            // Select this tab before opening its menu (like the right-click path), so
-                            // color and every other action target this sheet, not the active one.
+                            // Select this tab before its menu opens, so every action targets this sheet.
                             onClick={(e) => {
                                 e.stopPropagation();
                                 selectSheet();

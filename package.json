@@ -1,6 +1,6 @@
 {
   "name": "eigen",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "private": true,
   "repository": "https://github.com/eigen-is/eigen",
   "type": "module",
@@ -81,6 +81,7 @@
   "patchedDependencies": {
     "@formulajs/formulajs@2.9.3": "patches/@formulajs%2Fformulajs@2.9.3.patch",
     "ical.js@2.2.1": "patches/ical.js@2.2.1.patch",
-    "numfmt@4.1.5": "patches/numfmt@4.1.5.patch"
+    "numfmt@4.1.5": "patches/numfmt@4.1.5.patch",
+    "elysia@1.4.30": "patches/elysia@1.4.30.patch"
   }
 }

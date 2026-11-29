@@ -1,0 +1,141 @@
+// A cell's background and its grid lines, as the grid's own draw paints them: a rule's fill over the cell's own, white
+// without either, and one grid path of every painted cell's right and bottom line, stroked once, which a sheet that
+// hides its grid lines leaves out. Each case paints a two-by-two window and reads the calls off the 2D context.
+
+import { describe, expect, test } from 'bun:test';
+import type { ConditionalFormatRecord } from '@workspace/lib/sheets/ops';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { cellsOf } from '../../../engine/book/handle';
+import { Canvas } from '../../../state/canvas';
+import type { Context } from '../../../state/context';
+import type { SheetSpec } from '../../book';
+import { workbookOf } from '../../book';
+import { workbookContextFactory } from '../factories/context';
+
+installHappyDom();
+
+type Segment = [x0: number, y0: number, x1: number, y1: number];
+
+class RecordedPath {
+    public readonly segments: Segment[] = [];
+    private at: [number, number] = [0, 0];
+
+    public moveTo(x: number, y: number) {
+        this.at = [x, y];
+    }
+
+    public lineTo(x: number, y: number) {
+        this.segments.push([...this.at, x, y]);
+        this.at = [x, y];
+    }
+
+    public rect() {}
+}
+
+Object.assign(globalThis, { Path2D: RecordedPath });
+
+type Painted = { fills: { style: unknown; rect: number[] }[]; strokes: Segment[][] };
+
+// The rectangles the painter fills, each with its style, and the grid paths it strokes.
+function painted(ctx: Context): Painted {
+    const result: Painted = { fills: [], strokes: [] };
+    const state: Record<string | symbol, unknown> = {
+        fillRect: (...rect: number[]) => result.fills.push({ style: state.fillStyle, rect }),
+        stroke: (path?: RecordedPath) => {
+            if (path) result.strokes.push(path.segments);
+        },
+        measureText: () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }),
+    };
+    const context = new Proxy(state, {
+        get: (target, key) => (key in target ? target[key] : () => undefined),
+        set: (target, key, value) => {
+            target[key] = value;
+            return true;
+        },
+    });
+    const element = Object.assign(document.createElement('canvas'), { getContext: () => context });
+    new Canvas(element, ctx, { until: 0, late: false }).drawMain({
+        scrollWidth: 0,
+        scrollHeight: 0,
+        drawWidth: 148,
+        drawHeight: 40,
+        offsetLeft: 0,
+        offsetTop: 0,
+    });
+    return result;
+}
+
+// A1 spans x 0..74 and y 0..20, B2 x 74..148 and y 20..40, and a sheet pixel paints one to the left and one up.
+const grid = (spec: SheetSpec, params: Partial<Context> = {}) => {
+    const ctx = workbookContextFactory({
+        visibledatarow: [20, 40],
+        visibledatacolumn: [74, 148],
+        devicePixelRatio: 1,
+        ...params,
+    });
+    ctx.book = cellsOf(workbookOf({ id: ctx.currentSheetId, ...spec }));
+    return ctx;
+};
+
+const fillRule: ConditionalFormatRecord = {
+    type: 'default',
+    order: 'a0',
+    format: { textColor: null, cellColor: '#00ff00' },
+    conditionName: 'greaterThan',
+    conditionValue: ['0'],
+    ranges: [[0, 1, 0, 1]],
+};
+
+describe("a cell's background", () => {
+    test('each cell is filled with its own color, white without one', () => {
+        const { fills } = painted(grid({ cells: { B1: 1 }, looks: [['A1', { bg: '#ff0000' }]] }));
+        // The first fill clears the window.
+        expect(fills.slice(1)).toEqual([
+            { style: '#ff0000', rect: [-1, -1, 74, 20] },
+            { style: '#FFFFFF', rect: [73, -1, 74, 20] },
+            { style: '#FFFFFF', rect: [-1, 19, 74, 20] },
+            { style: '#FFFFFF', rect: [73, 19, 74, 20] },
+        ]);
+    });
+
+    test("a rule's fill paints over the cell's own", () => {
+        const { fills } = painted(
+            grid({
+                cells: { B1: 1 },
+                looks: [['B1', { bg: '#ff0000' }]],
+                records: { conditionalFormat: { r: fillRule } },
+            }),
+        );
+        expect(fills).toContainEqual({ style: '#00ff00', rect: [73, -1, 74, 20] });
+        expect(fills.some(({ style }) => style === '#ff0000')).toBe(false);
+    });
+
+    test("a merge's fill covers its cells and stops a pixel short of its right edge", () => {
+        const { fills } = painted(
+            grid({ cells: { A1: 'x' }, merges: ['A1:B1'], looks: [['A1:B1', { bg: '#ff0000' }]] }),
+        );
+        expect(fills).toContainEqual({ style: '#ff0000', rect: [-1, -1, 147, 20] });
+    });
+});
+
+describe('the grid lines', () => {
+    test('every cell adds its right and bottom line to one path, stroked once, on the half pixel', () => {
+        const { strokes } = painted(grid({ cells: { A1: 'x' } }));
+        expect(strokes).toHaveLength(1);
+        expect(strokes[0]).toEqual([
+            [72.5, -1, 72.5, 19],
+            [-1, 18.5, 73, 18.5],
+            [146.5, -1, 146.5, 19],
+            [73, 18.5, 147, 18.5],
+            [72.5, 19, 72.5, 39],
+            [-1, 38.5, 73, 38.5],
+            [146.5, 19, 146.5, 39],
+            [73, 38.5, 147, 38.5],
+        ]);
+    });
+
+    test('a sheet that hides its grid lines paints none', () => {
+        const { strokes } = painted(grid({ cells: { A1: 'x' } }, { showGridLines: false }));
+        expect(strokes.flat()).toEqual([]);
+    });
+});

@@ -78,7 +78,7 @@ function sheetContext(): Context {
 // Rows 4995 to 5004 of the sheet, ten rows of twenty pixels.
 function paintAround5000(ctx: Context) {
     const canvas = recordingCanvas();
-    new Canvas(canvas.element, ctx).drawMain({
+    new Canvas(canvas.element, ctx, { until: 0, late: false }).drawMain({
         scrollWidth: 0,
         scrollHeight: 4995 * ROW_HEIGHT,
         drawWidth: 222,
@@ -152,7 +152,7 @@ describe('the painter and a tick box with its own values', () => {
     }
     function paintSheet(ctx: Context, offsetLeft: number, offsetTop: number) {
         const canvas = recordingCanvas();
-        new Canvas(canvas.element, ctx).drawMain({
+        new Canvas(canvas.element, ctx, { until: 0, late: false }).drawMain({
             scrollWidth: 0,
             scrollHeight: 0,
             drawWidth: 222,
@@ -248,7 +248,7 @@ describe('the painter and a list rule', () => {
         }) as Context;
         ctx.book = bookOf(ctx, LIST, [[0, 1, 1, 1]], { cells: { B1: 1, B2: 3 }, looks: [['B1:B2', { fa: '0.00' }]] });
         const canvas = recordingCanvas();
-        new Canvas(canvas.element, ctx).drawMain({
+        new Canvas(canvas.element, ctx, { until: 0, late: false }).drawMain({
             scrollWidth: 0,
             scrollHeight: 0,
             drawWidth: 222,

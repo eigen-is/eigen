@@ -29,7 +29,7 @@ import { editableCurrentSheet, selectFloatingObject } from './floating';
 import { selectedCellOrigin } from './image';
 
 // Where a chart is inserted: upright, as nothing inserts one turned.
-export type ChartInsertBox = Omit<Box, 'angle'>;
+type ChartInsertBox = Omit<Box, 'angle'>;
 
 // Flat, as Google's is, with a seed of its own, so a sketch picked later jitters the same everywhere.
 export function insertChart(ctx: Context, id: string, box: ChartInsertBox, spec: ChartSpec) {
@@ -79,7 +79,7 @@ export function setChartLook(ctx: Context, id: string, look: Partial<ChartLook>)
 // selected, so its panel shows. A selection that holds no chart inserts nothing and returns why.
 export function insertChartFromSelection(ctx: Context, id: string): ChartRangeRefusal | undefined {
     const selection = ctx.selections?.at(-1);
-    if (!selection || ctx.allowEdit === false) return;
+    if (!selection || !ctx.allowEdit) return;
     const [{ row, column }] = clipToUsedExtent(ctx, [selection]);
     const ref = currentRegion(
         { sheetId: ctx.currentSheetId, row: [row[0], row[1]], column: [column[0], column[1]] },

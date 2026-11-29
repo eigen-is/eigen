@@ -8,7 +8,7 @@ import { useRemoveTeam } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { DeleteDialog } from '@workspace/ui/components/delete/delete-dialog';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
 import { Trash2 } from 'lucide-react';
@@ -18,12 +18,12 @@ import { TeamMembersSection } from './team-members-section';
 import { TeamMountsSection } from './team-mounts-section';
 import { TeamSettingsSection } from './team-settings-section';
 
-type TeamDetailToolbarProps = {
+type TeamDetailProps = {
     team: OrgTeam;
-    organizationId?: string;
+    organizationId: string;
 };
 
-export function TeamDetailToolbar({ team, organizationId }: TeamDetailToolbarProps) {
+export function TeamDetailToolbar({ team, organizationId }: TeamDetailProps) {
     const [showDelete, setShowDelete] = useState(false);
     const removeTeam = useRemoveTeam(organizationId);
     const navigate = useNavigate();
@@ -31,7 +31,7 @@ export function TeamDetailToolbar({ team, organizationId }: TeamDetailToolbarPro
 
     const handleRemove = async () => {
         await removeTeam.mutateAsync(team.id);
-        navigate({ to: '/teams', search: {} });
+        await navigate({ to: '/teams', search: {} });
     };
 
     return (
@@ -39,12 +39,19 @@ export function TeamDetailToolbar({ team, organizationId }: TeamDetailToolbarPro
             {team.id !== config?.defaultTeamId && (
                 <>
                     <TooltipButton icon={Trash2} tooltipText="Delete team" onClick={() => setShowDelete(true)} />
-                    <DeleteDialog
+                    <ConfirmDialog
                         open={showDelete}
                         onOpenChange={setShowDelete}
                         title="Delete team"
-                        description={`Delete team "${team.name}"? Its drives, their files and its calendar are deleted too. This cannot be undone.`}
-                        onDelete={handleRemove}
+                        description={
+                            <>
+                                Delete team <strong>{team.name}</strong>? Its drives, their files and its calendar are
+                                deleted too. This cannot be undone.
+                            </>
+                        }
+                        onConfirm={handleRemove}
+                        confirmText="Delete"
+                        destructive
                     />
                 </>
             )}
@@ -52,16 +59,11 @@ export function TeamDetailToolbar({ team, organizationId }: TeamDetailToolbarPro
     );
 }
 
-type TeamDetailProps = {
-    team: OrgTeam;
-    organizationId?: string;
-};
-
 export function TeamDetail({ team, organizationId }: TeamDetailProps) {
     const { data: config } = usePublicConfig();
 
     return (
-        <div className="app-gutter space-y-6 h-full overflow-y-auto">
+        <div className="space-y-6">
             <TeamSettingsSection team={team} organizationId={organizationId} />
 
             {team.id === config?.defaultTeamId && (
@@ -80,7 +82,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
 
             <Separator />
 
-            <TeamMembersSection teamId={team.id} organizationId={organizationId} />
+            <TeamMembersSection team={team} organizationId={organizationId} />
         </div>
     );
 }

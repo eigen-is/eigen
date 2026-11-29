@@ -57,7 +57,7 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     }
 }
 
-export function seletedHighlistByindex(ctx: Context, r1: number, r2: number, c1: number, c2: number) {
+export function rangeBox(ctx: Context, r1: number, r2: number, c1: number, c2: number) {
     const row = ctx.visibledatarow[r2];
     const row_pre = r1 - 1 === -1 ? 0 : ctx.visibledatarow[r1 - 1];
     const col = ctx.visibledatacolumn[c2];
@@ -97,10 +97,10 @@ export function normalizeSelection<T extends Selection[] | undefined>(ctx: Conte
         let col_f = ctx.visibledatacolumn[cf];
         let col_pre_f = cf - 1 === -1 ? 0 : ctx.visibledatacolumn[cf - 1];
 
-        const margeset = mergeBorder(ctx, rf, cf);
-        if (margeset) {
-            [row_pre_f, row_f] = margeset.row;
-            [col_pre_f, col_f] = margeset.column;
+        const merge = mergeBorder(ctx, rf, cf);
+        if (merge) {
+            [row_pre_f, row_f] = merge.row;
+            [col_pre_f, col_f] = merge.column;
         }
 
         selection[i].row = [r1, r2];
@@ -264,7 +264,7 @@ export function pasteHandlerOfPaintModel(
     });
 }
 
-// The merges a row's or a column's stretch of cells meets, on the current sheet.
+// Whether a row's or a column's stretch of cells meets a merge, on the current sheet.
 function rowHasMerged(ctx: Context, r: number, c1: number, c2: number) {
     return ctx.book.sheet(ctx.currentSheetId)?.touchesMerge([r, c1, r, c2]) ?? false;
 }
@@ -376,13 +376,13 @@ function computeMoveHighlightCell(
     let curR = last.row_focus ?? last.row[0];
     let curC = last.column_focus ?? last.column[0];
 
-    const margeset = mergeBorder(ctx, curR, curC);
-    if (margeset) {
-        const str_r = margeset.row[2];
-        const end_r = margeset.row[3];
+    const merge = mergeBorder(ctx, curR, curC);
+    if (merge) {
+        const str_r = merge.row[2];
+        const end_r = merge.row[3];
 
-        const str_c = margeset.column[2];
-        const end_c = margeset.column[3];
+        const str_c = merge.column[2];
+        const end_c = merge.column[3];
 
         if (index > 0) {
             if (position === 'down') {
@@ -429,10 +429,10 @@ function computeMoveHighlightCell(
         moveY = curC;
     }
 
-    const margeset2 = mergeBorder(ctx, curR, curC);
-    if (margeset2) {
-        const [row_pre, row, row_index, row_index_ed] = margeset2.row;
-        const [col_pre, col, col_index, col_index_ed] = margeset2.column;
+    const landed = mergeBorder(ctx, curR, curC);
+    if (landed) {
+        const [row_pre, row, row_index, row_index_ed] = landed.row;
+        const [col_pre, col, col_index, col_index_ed] = landed.column;
         return { row, row_pre, row_index, row_index_ed, col, col_pre, col_index, col_index_ed, moveX, moveY };
     }
 
@@ -928,7 +928,7 @@ export function deleteSelectedCellText(ctx: Context): FormulaCell[] {
 
         for (const { row, column } of selection) {
             if (hasPartMC(ctx, row[0], row[1], column[0], column[1])) {
-                ctx.warnDialog = 'Cannot perform this operation on partially merged cells';
+                ctx.warning = 'Cannot perform this operation on partially merged cells';
                 return changed;
             }
         }
@@ -1018,9 +1018,8 @@ export function calcSelectionInfo(ctx: Context) {
     if (sheet) {
         for (const { row, column } of ctx.selections ?? []) {
             for (const { r, c } of sheet.values([row[0], column[0], row[1], column[1]])) {
-                const { hidden, filtered } = sheet.row(r);
                 const value = sheet.value(r, c);
-                if (hidden || filtered || sheet.column(c).hidden || value === null) continue;
+                if (sheet.isRowOut(r) || sheet.column(c).hidden || value === null) continue;
                 count += 1;
                 if (typeof value !== 'number' || sheet.date(r, c) !== null) continue;
                 sum += value;

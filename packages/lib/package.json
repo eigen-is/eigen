@@ -49,6 +49,7 @@
     "./html": "./src/core/html.ts",
     "./html-dom": "./src/core/html-dom.ts",
     "./mailbox-icons": "./src/core/mailbox-icons.ts",
+    "./revive-timestamp": "./src/core/revive-timestamp.ts",
     "./transfer": "./src/core/transfer.ts",
     "./use-debounced-value": "./src/core/use-debounced-value.ts",
     "./use-held-etag": "./src/core/use-held-etag.ts",
@@ -62,6 +63,7 @@
     "./chat/format-preview": "./src/core/chat/format-preview.ts",
     "./clipboard": "./src/core/clipboard/index.ts",
     "./collab": "./src/core/collab/index.ts",
+    "./collab/collab-state": "./src/core/collab/collab-state.ts",
     "./collab/yjs-utils": "./src/core/collab/yjs-utils.ts",
     "./command-palette": "./src/core/command-palette/index.ts",
     "./comments": "./src/core/comments/index.ts",
@@ -97,7 +99,10 @@
     "./vector": "./src/vector/index.ts",
     "./vector/*": "./src/vector/*.ts",
     "./background": "./src/background/index.ts",
-    "./charts": "./src/charts/index.ts"
+    "./charts": "./src/charts/index.ts",
+    "./test/cost-ratio": "./src/test/cost-ratio.ts",
+    "./test/count-calls": "./src/test/count-calls.ts",
+    "./test/wait-until": "./src/test/wait-until.ts"
   },
   "peerDependencies": {
     "@tiptap/core": "^3.31.3",

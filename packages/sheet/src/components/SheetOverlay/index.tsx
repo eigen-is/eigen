@@ -12,8 +12,9 @@ import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
 import { debounce } from 'es-toolkit/compat';
+import { toast } from 'sonner';
 import { WorkbookContext } from '../../context';
-import { useDialog } from '../../hooks/useDialog';
+import { MAX_SHEET_ROW_COUNT } from '../../engine/defaults';
 import type { Context, GlobalCache } from '../../state';
 import {
     commentHoverAt,
@@ -21,13 +22,13 @@ import {
     freezeOf,
     getCellHyperlink,
     getCellRowColumn,
-    getRangetxt,
     handleCellAreaDoubleClick,
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
     handleOverlayMouseUp,
     overlayRegionForCell,
     selectAll,
+    selectionName,
     showLinkCard,
     tryInsertRowCol,
 } from '../../state';
@@ -46,7 +47,6 @@ const DEFAULT_ADD_ROWS = 50;
 
 export const SheetOverlay: React.FC = () => {
     const { context, getContext, setContext, refs } = useContext(WorkbookContext);
-    const { showNotice } = useDialog();
     const {
         onContextMenu: cellAreaContextMenu,
         openAtPoint: cellAreaLongPressOpen,
@@ -241,26 +241,27 @@ export const SheetOverlay: React.FC = () => {
 
     const handleBottomAddRow = useCallback(() => {
         const { visibledatarow, currentSheetId: id } = getContext();
-        const valueStr = bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS.toString();
-        const count = parseInt(valueStr, 10);
-        if (Number.isNaN(count) || count < 1) return;
+        const count = Number(bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS);
+        if (!Number.isInteger(count) || count < 1 || count > MAX_SHEET_ROW_COUNT) {
+            setContext((draftCtx) => {
+                draftCtx.warning = `Enter a number of rows from 1 to ${MAX_SHEET_ROW_COUNT}`;
+            });
+            return;
+        }
         const index = visibledatarow.length - 1;
         setContext((draftCtx) =>
             tryInsertRowCol(draftCtx, { type: 'row', index, count, direction: 'rightbottom', id }, false),
         );
     }, [getContext, setContext]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: fires once per new warnDialog message; showNotice + setContext are stable
+    // The field is cleared once shown, so the same refusal again warns again.
     useEffect(() => {
-        if (context.warnDialog) {
-            // Consume the event so repeating the same invalid op warns again.
-            const message = context.warnDialog;
-            setTimeout(() => showNotice(message), 240);
-            setContext((ctx) => {
-                ctx.warnDialog = undefined;
-            });
-        }
-    }, [context.warnDialog]);
+        if (!context.warning) return;
+        toast.error(context.warning);
+        setContext((ctx) => {
+            ctx.warning = undefined;
+        });
+    }, [context.warning, setContext]);
 
     // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: syncScroll updates that on every recipe,
     // which would rewind a scroll in progress.
@@ -302,23 +303,11 @@ export const SheetOverlay: React.FC = () => {
     }, [onMouseUp]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: range text recomputed on selection/sheet changes; a merge changes the book
-    const rangeText = useMemo(() => {
-        const lastSelection = context.selections?.at(-1);
-        if (!(lastSelection && lastSelection.row_focus != null && lastSelection.column_focus != null)) return '';
-        const rf = lastSelection.row_focus;
-        const cf = lastSelection.column_focus;
-        const merge = context.book.sheet(context.currentSheetId)?.merge(rf, cf);
-        if (merge?.[0] === rf && merge[1] === cf) {
-            return getRangetxt(context, context.currentSheetId, {
-                column: [cf, cf],
-                row: [rf, rf],
-            });
-        }
-
-        const rawRangeTxt = getRangetxt(context, context.currentSheetId, lastSelection);
+    const rangeText = useMemo(
         // "A1:BB100" becomes "A. 1: BB. 100", which a screen reader reads better.
-        return rawRangeTxt.replace(/([A-Z]+)(\d+)/g, '$1. $2');
-    }, [context.book, context.currentSheetId, context.selections]);
+        () => selectionName(context).replace(/([A-Z]+)(\d+)/g, '$1. $2'),
+        [context.book, context.currentSheetId, context.selections],
+    );
 
     // One overlay region per frozen pane. Passive visuals render into every region, and its clip shows its portion.
     // A stateful singleton renders into the one region that holds its anchor cell.
@@ -392,8 +381,7 @@ export const SheetOverlay: React.FC = () => {
                         height: context.cellmainHeight,
                         cursor: context.cellSelectExtending
                             ? 'crosshair'
-                            : context.filterButtonHover != null ||
-                                (context.allowEdit !== false && context.cellGlyphHover != null)
+                            : context.filterButtonHover != null || (context.allowEdit && context.cellGlyphHover != null)
                               ? 'pointer'
                               : 'default',
                     }}
@@ -495,8 +483,12 @@ export const SheetOverlay: React.FC = () => {
                                     <Input
                                         ref={bottomAddRowInputRef}
                                         type="text"
+                                        aria-label="Rows to add"
                                         className="h-8 w-16"
                                         placeholder={DEFAULT_ADD_ROWS.toString()}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') handleBottomAddRow();
+                                        }}
                                     />
                                     <span className="text-sm text-muted-foreground">(more rows at bottom)</span>
                                     <Button

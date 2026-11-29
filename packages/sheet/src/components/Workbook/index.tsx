@@ -2,7 +2,8 @@
 // document into a Session once, as it mounts, and React renders the Context the Session commits. A change of the view
 // runs as a recipe through setContext, at the call. A document that could not be loaded shows blank and read-only
 // under a banner that says why. A host's hooks stay in a ref read at call time, so a host render writes nothing. It
-// also owns the clipboard listeners and the imperative API a host reaches through its ref.
+// also owns the clipboard listeners, the imperative API a host reaches through its ref, and the menu bar over the grid
+// with a host's pane, such as comments.
 
 import { formatWithLabels, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { chartSpecTexts, isSketchCapped, newChartSpecParts, readChartSpec } from '@workspace/lib/charts';
@@ -40,6 +41,7 @@ import React, {
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
+import { sheetNames } from '../../engine/book/handle';
 import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
 import type { ChartPanelState, Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
 import {
@@ -68,6 +70,8 @@ type AdditionalProps = {
     onChange?: (book: Book, currentSheetId: string) => void;
     toolbarLeftItems?: React.ReactNode;
     toolbarRightItems?: React.ReactNode;
+    // A host's pane, such as its comments, under the menu bar and beside the grid. Its keys are its own.
+    rightSlot?: React.ReactNode;
 };
 
 // Why a document could not be loaded, as the banner over the blank grid says it.
@@ -121,6 +125,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             onChange,
             toolbarLeftItems,
             toolbarRightItems,
+            rightSlot,
             snapshot,
             batches,
             allowEdit = true,
@@ -146,6 +151,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const cellArea = useRef<HTMLDivElement>(null);
         const workbookContainer = useRef<HTMLDivElement>(null);
         const menuBar = useRef<HTMLDivElement>(null);
+        const slot = useRef<HTMLDivElement>(null);
 
         const refs: RefValues = useMemo(
             () => ({
@@ -183,9 +189,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             [session],
         );
 
-        // A changed right opens or closes the grid's controls, and a card's new color repaints its corner mark.
-        // Both take a new context, which every reader and the painter follow. A document that could not be loaded
-        // stays read-only whatever the host's right.
+        // A changed right or a card's new color takes a new context, which every reader and the painter follow, so
+        // the grid's controls open or close and the corner mark repaints.
         const editable = allowEdit && context.refusal === undefined;
         useEffect(() => {
             setContext((ctx) => {
@@ -225,7 +230,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 id: activeId,
                 chart: chartRecord,
                 sheetId: context.currentSheetId,
-                sheets: context.book.sheets().map(({ id, fields }) => ({ id, name: fields.name })),
+                sheets: sheetNames(context.book),
                 categories: typeof resolved === 'object' ? resolved.categories : [],
                 seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, context.book)) : [],
                 sketchCapped: spec !== null && typeof resolved === 'object' && isSketchCapped(spec, resolved),
@@ -335,6 +340,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 // A portalled menu, popover or dialog renders outside this div, but its keydown still bubbles here
                 // through the React tree, where it would move the selection and take the focus out of the menu.
                 if (!(e.target instanceof Node && e.currentTarget.contains(e.target))) return;
+                if (slot.current?.contains(e.target)) return;
                 const { nativeEvent } = e;
                 // The undo and redo keys never reach the grid's handler. An open cell editor leaves them to the
                 // browser, which undoes the typing.
@@ -361,6 +367,17 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         const onCopy = useCallback(
             (e: ClipboardEvent) => {
+                // Text selected in the right slot, such as a comment thread, copies itself, but only while the focus
+                // is outside the workbook: a press on a chart or the grid can leave that selection behind.
+                const inSlot = (node: Node | null | undefined) => !!node && !!slot.current?.contains(node);
+                const { activeElement } = document;
+                const selection = document.getSelection();
+                const selectedInSlot =
+                    !!selection &&
+                    !selection.isCollapsed &&
+                    inSlot(selection.anchorNode) &&
+                    !workbookContainer.current?.contains(activeElement);
+                if (inSlot(activeElement) || selectedInSlot) return;
                 // A text field beside a selected chart or image (the chart panel's title, the image panel's
                 // width) copies its own text.
                 const floating = !isTypingTarget();
@@ -374,7 +391,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     e.preventDefault();
                     writeEigenClipboard(e, { version: 1, items: [item] });
                     globalCache.current.copiedChart = { inline: item.parts, chart };
-                    if (e.type === 'cut' && ctx.allowEdit !== false) setContext(deleteActiveObject);
+                    if (e.type === 'cut' && ctx.allowEdit) setContext(deleteActiveObject);
                     return;
                 }
                 // A selected image wins over the pending cell copy. It goes out as the Eigen clipboard item alone, as
@@ -392,7 +409,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                             box: { width: image.width, height: image.height, angle: image.angle },
                         });
                         writeEigenClipboard(e, { version: 1, items: [item] });
-                        if (e.type === 'cut' && ctx.allowEdit !== false) setContext(deleteActiveObject);
+                        if (e.type === 'cut' && ctx.allowEdit) setContext(deleteActiveObject);
                         return;
                     }
                 }
@@ -496,16 +513,17 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                                 </span>
                             </div>
                         )}
-                        <div className="w-full">
-                            <WorkbookMenuBar
-                                ref={menuBar}
-                                leftItems={toolbarLeftItems}
-                                rightItems={toolbarRightItems}
-                            />
-                            <FxEditor />
+                        <WorkbookMenuBar ref={menuBar} leftItems={toolbarLeftItems} rightItems={toolbarRightItems} />
+                        <div className="flex min-h-0 flex-1">
+                            <div className="flex min-w-0 flex-1 flex-col">
+                                <FxEditor />
+                                <Sheet />
+                                <SheetTab />
+                            </div>
+                            <div ref={slot} className="contents">
+                                {rightSlot}
+                            </div>
                         </div>
-                        <Sheet />
-                        <SheetTab />
                         <FilterMenu />
                     </div>
                 </ModalProvider>

@@ -1,7 +1,8 @@
 // What the grid's view owes to the book: which sheet is on screen, and that sheet's geometry, laid out from the lines
 // the book holds. settleView runs once for every version of the book, whoever made it, with what that version changed:
 // a load changes everything, a recalc pass names the cells whose value it changed, and an edit will name its own. The
-// rule counts and chart drawings kept from version to version are dropped where the version changed what they read.
+// rule counts, rule answers and chart drawings kept from version to version are dropped where the version changed what
+// they read.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
@@ -11,15 +12,16 @@ import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT } from '../engine/d
 import type { Context } from './context';
 import { cancelNormalSelected } from './modules/cell';
 import { forgetChartDrawings } from './modules/chart';
-import { forgetRuleCounts } from './modules/condition-format';
+import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
 import { normalizeSelection } from './modules/selection';
 
-// The cells a version changed, as rectangles by sheet id: their content, their look or their value.
+// The cells a version changed, as rectangles by sheet id: their content, their look or their value. A writer whose
+// version moves cells (lines, a sheet-list change, a sort, a cut-paste move) passes 'all'; a filter does not.
 export type Changed = 'all' | readonly (readonly [sheet: string, rect: Rect])[];
 
 export function settleView(ctx: Context, changed: Changed): void {
-    forgetRuleCounts(ctx.book, changed);
+    forgetRules(ctx.book, changed);
     forgetChartDrawings(ctx.book, changed);
     if (changed !== 'all') return;
     settleCurrentSheet(ctx);
@@ -90,10 +92,8 @@ function layOut(ctx: Context): void {
     createFilterOptions(ctx);
 }
 
-// The grid a sheet shows reaches everything the sheet draws or anchors: its used part, merges, frozen panes, comments,
-// the validations that draw a tick box or a chevron, and the far edge of its images and charts, never less than the
-// default grid. A line that only holds a key shows nothing: a file that hides every row below its data keeps its
-// million rows off the screen.
+// The grid a sheet shows reaches everything it draws or anchors, never less than the default grid. A line that only
+// holds a key shows nothing, so a file that hides every row below its data keeps them off the screen.
 export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
     const { frozenRows = 0, frozenColumns = 0, defaultRowHeight, defaultColWidth } = sheet.fields;
@@ -142,9 +142,8 @@ function lineAt(runs: readonly (readonly [Span, Readonly<LineAttrs>])[], size: n
     return walk(last + 1, size) ? line : last;
 }
 
-// The far edge of each of an axis's first `count` lines, in pixels from the sheet's corner. A line is its stored size
-// with the gridline drawn on its last pixel, as Excel counts it and the export draws it; a line that is hidden or
-// `out` adds nothing.
+// The far edge of each of an axis's first `count` lines, in pixels: its size with the gridline on its last pixel, as
+// Excel counts it and the export draws it. A line that is hidden or `out` adds nothing.
 function edges(
     runs: readonly (readonly [Span, Readonly<LineAttrs>])[],
     out: readonly Span[],

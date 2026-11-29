@@ -1,8 +1,8 @@
 // The layout of a workbook's Yjs doc: a `batches` log of edits, each entry one batch as JSON text, and a `state` map
-// whose `snapshot` holds the stored snapshot's text. Its readers and writers, such as the editor, the server's fold and
-// an import, reach the doc through these helpers, so they agree on that layout and on which of a peer's entries is a
-// batch at all. The editor and the server do not call the batch helpers yet: they still use the old state's `ops` log,
-// whose helpers stand last until that state goes, beside the same snapshot key.
+// whose `snapshot` holds the stored snapshot's text. Its readers and writers, such as the editor's load, the server's
+// fold and a restore, reach the doc through these helpers, so they agree on that layout and on which of a peer's
+// entries is a batch at all. The old state's `ops` log and its helpers stand last, beside the same snapshot key, for
+// the readers of the old state that remain.
 
 import type * as Y from 'yjs';
 import type { Batch } from './ops';
@@ -15,12 +15,8 @@ export function batchLog(doc: Y.Doc): Y.Array<unknown> {
     return doc.getArray('batches');
 }
 
-export function appendBatch(doc: Y.Doc, batch: Batch): void {
-    batchLog(doc).push([JSON.stringify(batch)]);
-}
-
 // An entry that is no valid batch within the batch budget reads as null, so every reader skips it and the batches
-// after it keep their places in the log. A fold reads the entries themselves, which it hands back to writeBookSnapshot.
+// after it keep their places in the log.
 export function readEntry(entry: unknown): Batch | null {
     return typeof entry === 'string' ? readBatch(entry) : null;
 }
@@ -30,10 +26,8 @@ export function readBatches(doc: Y.Doc, from = 0): (Batch | null)[] {
     return batchLog(doc).slice(from).map(readEntry);
 }
 
-// A job passes the state it read: `base`, the snapshot text then (undefined for none), and for a fold the entries it
-// folded from the log's start, or null to replace the whole log. It writes only while the doc is still in that state,
-// texts compared by value, and answers whether it wrote: a peer's batch among the folded ones or another writer's
-// snapshot answers false.
+// Writes only while the doc still holds `base` and its log still opens with the `folded` entries (null replaces the
+// whole log), so a peer's batch or another writer's snapshot since makes the write answer false.
 export function writeBookSnapshot(
     doc: Y.Doc,
     text: string,
@@ -64,35 +58,24 @@ export function readSheetsSnapshotJson(doc: Y.Doc): string | undefined {
 }
 
 // Each entry is one batch of ops, which every reader replays over the snapshot in order. A peer can store anything as
-// an entry, so a reader takes its batches from readSheetsLog or sheetsBatchOf.
+// an entry, so a reader takes its batches from readSheetsLog.
 export function sheetsOpLog(doc: Y.Doc): Y.Array<unknown> {
     return doc.getArray('ops');
 }
 
-// The log's batches from index `from` on, each at its entry's place.
+// The log's batches from index `from` on, each at its entry's place. An entry that is no batch of well-formed ops
+// reads as an empty batch, so it changes nothing and the batches after it keep their places.
 export function readSheetsLog(doc: Y.Doc, from = 0): Op[][] {
-    return sheetsOpLog(doc).slice(from).map(sheetsBatchOf);
+    return sheetsOpLog(doc)
+        .slice(from)
+        .map((entry) => (isOpBatch(entry) ? entry : []));
 }
 
-// A log entry as the batch every reader applies. One that is no batch of well-formed ops reads as an empty batch, so
-// it changes nothing and the batches after it keep their places in the log.
-export function sheetsBatchOf(entry: unknown): Op[] {
-    return isOpBatch(entry) ? entry : [];
-}
-
-// Whether the log still opens with these very entries, compared as objects: a batch a peer wrote since is a new object,
-// even one equal to a batch here.
-export function sheetsLogStartsWith(doc: Y.Doc, entries: readonly unknown[]): boolean {
-    const head = sheetsOpLog(doc).slice(0, entries.length);
-    return head.length === entries.length && head.every((entry, i) => entry === entries[i]);
-}
-
-// A compaction passes how many of the log's first batches the snapshot holds. Every other writer passes null, and its
-// snapshot replaces the whole log.
-export function writeSheetsSnapshot(doc: Y.Doc, snapshotJson: string, folded: number | null): void {
+// The snapshot replaces the old state's whole log, in one transaction.
+export function writeSheetsSnapshot(doc: Y.Doc, snapshotJson: string): void {
     doc.transact(() => {
         sheetsStateMap(doc).set('snapshot', snapshotJson);
         const ops = sheetsOpLog(doc);
-        ops.delete(0, folded ?? ops.length);
+        ops.delete(0, ops.length);
     });
 }

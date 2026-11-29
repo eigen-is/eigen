@@ -10,12 +10,16 @@ const { WebsocketProvider } = await import('y-websocket');
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const realCollab = { ...(await import('@workspace/lib/collab')) };
-const { appendBatch, batchLog, writeBookSnapshot } = await import('@workspace/lib/sheets');
+const { batchLog, writeBookSnapshot } = await import('@workspace/lib/sheets');
 const { Workbook } = await import('@workspace/sheet');
 type WorkbookInstance = import('@workspace/sheet').WorkbookInstance;
 type Batch = import('@workspace/lib/sheets/ops').Batch;
 type UseCollabDocOptions = Parameters<typeof import('@workspace/lib/collab').useCollabDoc>[0];
 type CollabDocContext = Parameters<NonNullable<UseCollabDocOptions['onSync']>>[0];
+
+// A tab's write of one batch to the log.
+const appendBatch = (written: InstanceType<typeof Y.Doc>, batch: Batch) =>
+    batchLog(written).push([JSON.stringify(batch)]);
 
 let doc = new Y.Doc();
 let provider = new WebsocketProvider('ws://localhost:1', 'test', doc, { connect: false });

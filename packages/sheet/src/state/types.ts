@@ -45,7 +45,7 @@ export type {
     SingleRange,
 };
 
-export type Rect = {
+export type PixelRect = {
     top: number;
     left: number;
     width: number;
@@ -158,7 +158,7 @@ export type FilterOptions = {
     width: number;
     height: number;
     // One button per visible column, in the rect the canvas paints and the mousedown hit test reads.
-    items: (Rect & { col: number })[];
+    items: (PixelRect & { col: number })[];
 };
 
 // One undo step: the edit's patches and their inverse. A cell or field path names its sheet by id,

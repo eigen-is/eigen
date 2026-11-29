@@ -8,7 +8,7 @@ import { PresenceLabel } from '@workspace/ui/components/collab';
 import type React from 'react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
-import { cellGlyphAtPointer, createDropCellRange, onCellsMoveStart, seletedHighlistByindex } from '../../state';
+import { cellGlyphAtPointer, createDropCellRange, onCellsMoveStart, rangeBox } from '../../state';
 
 type Props = {
     containerRef: React.RefObject<HTMLDivElement | null>;
@@ -85,7 +85,7 @@ export function OverlayVisuals({ containerRef }: Props) {
                 ?.filter((h) => h.sheetId === context.currentSheetId)
                 .slice(0, 200)
                 .map((h) => {
-                    const rect = seletedHighlistByindex(context, h.r, h.r, h.c, h.c);
+                    const rect = rangeBox(context, h.r, h.r, h.c, h.c);
                     if (!rect) return null;
                     const active =
                         context.searchActive?.sheetId === h.sheetId &&

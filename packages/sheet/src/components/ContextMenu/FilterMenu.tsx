@@ -1,6 +1,6 @@
 // The popover a filtered column's header button opens: sort ascending or descending, and filter the column by color,
-// by a condition or by its values, with a tree of dates for a date column. Each choice saves the column's filter
-// through the filter module, which hides the rows that fail it.
+// by a condition or by its values, with a tree of dates for a date column. Apply saves the column's filter through the
+// filter module, which hides the rows that fail it.
 
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -16,7 +16,6 @@ import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { useDialog } from '../../hooks/useDialog';
 import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
 import {
     clearFilter,
@@ -26,6 +25,7 @@ import {
     getFilterColumnValues,
     getFilterConditionHiddenRows,
     getFilterHiddenRows,
+    SLOW_RULE_FILTER,
     saveFilter,
     sortFilterRange,
 } from '../../state';
@@ -178,13 +178,13 @@ export const FilterMenu: React.FC = () => {
     const [filterColors, setFilterColors] = useState<{
         bgColors: FilterColor[];
         fcColors: FilterColor[];
-    }>({ bgColors: [], fcColors: [] });
+        late: boolean;
+    }>({ bgColors: [], fcColors: [], late: false });
     const [conditionExpanded, setConditionExpanded] = useState(false);
     const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>('none');
     const [conditionValues, setConditionValues] = useState<[string, string]>(['', '']);
     const [showSubMenu, setShowSubMenu] = useState(false);
     const subMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const { showNotice } = useDialog();
     contextRef.current = context;
 
     // Bridge the gap between the trigger and the portaled PopoverContent so the cursor
@@ -265,10 +265,10 @@ export const FilterMenu: React.FC = () => {
             if (col == null) return;
             setContext((draftCtx) => {
                 const errMsg = sortFilterRange(draftCtx, startRow, startCol, endRow, endCol, col, asc);
-                if (errMsg != null) showNotice(errMsg);
+                if (errMsg != null) draftCtx.warning = errMsg;
             });
         },
-        [col, setContext, startRow, startCol, endRow, endCol, showNotice],
+        [col, setContext, startRow, startCol, endRow, endCol],
     );
 
     useEffect(() => {
@@ -372,7 +372,11 @@ export const FilterMenu: React.FC = () => {
                                     onMouseEnter={openSubMenu}
                                     onMouseLeave={closeSubMenu}
                                 >
-                                    {filterColors.bgColors.length < 2 && filterColors.fcColors.length < 2 ? (
+                                    {filterColors.late ? (
+                                        <div className="max-w-64 px-2 py-1 text-muted-foreground">
+                                            {SLOW_RULE_FILTER}
+                                        </div>
+                                    ) : filterColors.bgColors.length < 2 && filterColors.fcColors.length < 2 ? (
                                         <div className="px-2 py-1 text-muted-foreground">
                                             This column contains only one color
                                         </div>
@@ -424,9 +428,10 @@ export const FilterMenu: React.FC = () => {
                                                 onClick={() => {
                                                     if (col == null) return;
                                                     setContext((draftCtx) => {
-                                                        const uncheckedRows = Object.values(filterColors)
-                                                            .flat()
-                                                            .flatMap((v) => (v.checked ? [] : v.rows));
+                                                        const uncheckedRows = [
+                                                            ...filterColors.bgColors,
+                                                            ...filterColors.fcColors,
+                                                        ].flatMap((v) => (v.checked ? [] : v.rows));
                                                         const rowHidden = rowMap(uncheckedRows);
                                                         saveFilter(
                                                             draftCtx,
@@ -444,7 +449,7 @@ export const FilterMenu: React.FC = () => {
                                                     });
                                                 }}
                                             >
-                                                Confirm
+                                                Apply
                                             </Button>
                                         </div>
                                     )}
@@ -608,7 +613,7 @@ export const FilterMenu: React.FC = () => {
                 <div className="h-px my-1 bg-border" />
                 <div className="flex items-center justify-between px-1 py-1">
                     <Button
-                        variant="destructive"
+                        variant="outline"
                         size="sm"
                         onClick={() => {
                             setContext((draftCtx) => {
@@ -655,7 +660,7 @@ export const FilterMenu: React.FC = () => {
                                 });
                             }}
                         >
-                            Confirm
+                            Apply
                         </Button>
                     </div>
                 </div>
