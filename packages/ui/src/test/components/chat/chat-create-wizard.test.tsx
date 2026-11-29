@@ -17,7 +17,7 @@ import { renderInDocument } from '../../render-in-document';
 installHappyDom();
 
 const DESIGN_TEAM = {
-    id: 'team-design',
+    id: 'design0123456789abcdefghijklmnop',
     name: 'Design',
     mounts: [{ id: 'design-drive', rootPathId: 'design-root' }],
     members: [],

@@ -5,7 +5,7 @@
 import { usePerson } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId, parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { cn } from '@workspace/ui/lib/utils';
@@ -79,7 +79,7 @@ export function OwnerInfoPopover({
 }
 
 function TeamMembersContent({ teamId }: { teamId: string }) {
-    const { displayName } = usePerson(parseReference(teamOwnerId(teamId))?.ref);
+    const { displayName } = usePerson(teamOwnerId(teamId));
     const { data: members = [] } = useTeamMembers(teamId);
 
     return (

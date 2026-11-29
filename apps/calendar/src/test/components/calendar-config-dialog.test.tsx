@@ -12,6 +12,9 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
+// Team ids as the server makes them, so each team's owner id is a reference.
+const CREW = 'crew'.padEnd(32, '0');
+
 installHappyDom();
 
 const created = new Date('2026-10-01T00:00:00Z');
@@ -268,7 +271,7 @@ test('the default calendar has no Delete', async () => {
 });
 
 test('Share with team sits in the footer after the trash, as in the Share dialog', async () => {
-    myTeams = [{ id: 'crew', name: 'Crew' }];
+    myTeams = [{ id: CREW, name: 'Crew' }];
     await open(calendar({}));
     const footer = dialogTitled('Edit calendar')?.querySelector('[data-slot="dialog-footer"]');
     expect(
@@ -277,7 +280,7 @@ test('Share with team sits in the footer after the trash, as in the Share dialog
 });
 
 test("a phone's footer shows only the icon of Share with team, and a screen reader still reads its name", async () => {
-    myTeams = [{ id: 'crew', name: 'Crew' }];
+    myTeams = [{ id: CREW, name: 'Crew' }];
     await open(calendar({}));
     const label = [
         ...(dialogTitled('Edit calendar')?.querySelectorAll('[data-slot="dialog-footer"] button span') ?? []),

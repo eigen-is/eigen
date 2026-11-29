@@ -10,6 +10,7 @@ import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
 import { pressKey } from '../../press-key';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -18,8 +19,8 @@ const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(async () => Response.json([]), { preconnect: fetch.preconnect }),
 );
 
-const OWNER: DirectAccessItem = { id: 'owner@example.com', read: true, write: true, owner: true };
-const ADA: DirectAccessItem = { id: 'ada@example.com', read: true, write: true, owner: false };
+const OWNER: DirectAccessItem = { id: testRef('owner@example.com'), read: true, write: true, owner: true };
+const ADA: DirectAccessItem = { id: testRef('ada@example.com'), read: true, write: true, owner: false };
 let entries: DirectAccessItem[] = [];
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.

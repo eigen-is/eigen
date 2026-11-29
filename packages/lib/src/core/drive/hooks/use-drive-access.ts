@@ -7,7 +7,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
-import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
 import { useAuth, useIsGuest } from '../../auth';
 import { useMyTeams } from '../../home';
@@ -29,15 +29,16 @@ export function useDriveAccess(
 ): DriveAccess {
     const { data: breadcrumb } = useBreadcrumb(path.ownerId, path.mountId, preloadedBreadcrumb ? undefined : path.id);
 
-    const baseDirectList = useMemo<DirectAccessItem[]>(
-        () => [
-            { id: path.ownerId, read: true, write: true, owner: true },
+    // A Drive owner is a user or a team, so its owner id always parses; the server's path still types it a string.
+    const baseDirectList = useMemo<DirectAccessItem[]>(() => {
+        const owner = parseReference(path.ownerId)?.ref;
+        return [
+            ...(owner ? [{ id: owner, read: true, write: true, owner: true }] : []),
             ...(path.acl ?? [])
                 .filter((access) => access.id !== path.ownerId)
                 .map((access) => ({ id: access.id, read: access.read, write: access.write, owner: false })),
-        ],
-        [path.acl, path.ownerId],
-    );
+        ];
+    }, [path.acl, path.ownerId]);
 
     const directList = overrideDirectList ?? baseDirectList;
 

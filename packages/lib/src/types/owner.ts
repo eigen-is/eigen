@@ -60,13 +60,12 @@ export function parseReference(value: string): ParsedReference | null {
 
 // A member is their id and a guest their address: a guest's account id goes with the account, the address stays.
 export function referenceOf(user: { id: string; email: string; isGuest: boolean }): Reference {
-    const parsed = parseReference(user.isGuest ? user.email : user.id);
-    if (!parsed) throw new Error(`${user.id} has no reference`);
-    return parsed.ref;
+    return ownReference(user.isGuest ? user.email : user.id);
 }
 
-export function teamOwnerId(teamId: string): string {
-    return `team_${teamId}`;
+// A team's owner id is the reference its shares and messages store.
+export function teamOwnerId(teamId: string): Reference {
+    return ownReference(`team_${teamId}`);
 }
 
 export function orgOwnerId(orgId: string): string {
@@ -88,6 +87,13 @@ function referenceKind(value: string): ReferenceKind | null {
     if (owner.type === 'user') return 'person';
     if (owner.type === 'team' || owner.type === 'org') return owner.type;
     return null;
+}
+
+// For an id our own server gave, which always makes a reference.
+function ownReference(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is no reference`);
+    return parsed.ref;
 }
 
 // A value with a kind is a reference: the one place a string becomes one.

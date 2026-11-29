@@ -9,6 +9,9 @@ import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-di
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
+// Team ids as the server makes them, so each team's owner id is a reference.
+const DESIGN = 't1'.padEnd(32, '0');
+
 // A desktop window, where the list and the detail sit side by side.
 installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
@@ -34,7 +37,7 @@ const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
 const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
 const teams = {
     data: [
-        { id: 't1', name: 'Design', members: [{ userId: 'u2', name: 'Grace Hopper', email: 'grace@test.eigen.is' }] },
+        { id: DESIGN, name: 'Design', members: [{ userId: 'u2', name: 'Grace Hopper', email: 'grace@test.eigen.is' }] },
     ],
     isLoading: false,
 };

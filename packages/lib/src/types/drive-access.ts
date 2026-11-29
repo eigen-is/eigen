@@ -69,10 +69,10 @@ export type EffectiveMember = { ref: Reference; email: string; read: boolean; wr
 // What the caller may do with one path.
 export type DrivePathPermissions = { canRead: boolean; canWrite: boolean };
 
-// One row of the share dialog's access list. A direct entry is the path's own ACL plus the owner
-// row the dialog synthesizes; an inherited one comes from an ancestor folder and names it. A direct row the dialog
-// adds before a save may hold a typed address, which the server turns into a reference.
-export type DirectAccessItem = Omit<DriveACL, 'id'> & { id: string; owner: boolean };
+// One row of the share dialog's access list. A direct entry is the path's own ACL plus the owner row the dialog
+// synthesizes; an inherited one comes from an ancestor folder and names it. A typed address the dialog adds before a
+// save is an address reference, which the server turns into a member's when one holds it.
+export type DirectAccessItem = DriveACL & { owner: boolean };
 export type InheritedAccessItem = DriveACL & { sourceFolderName: string };
 export type DriveAccessItem =
     | (DirectAccessItem & { inherited?: never; sourceFolderName?: never })

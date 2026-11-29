@@ -4,7 +4,7 @@
 
 import { formatDate } from '@workspace/lib/date';
 import type { OrgTeam } from '@workspace/lib/types/admin';
-import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
@@ -114,7 +114,7 @@ export function AdminTeamsTable({ teams, searchQuery, activeTeamId, onRowClick }
                     )}
                 >
                     <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
-                        <UserAvatar reference={parseReference(teamOwnerId(team.id))?.ref} size="sm" />
+                        <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
                         <div className="truncate font-medium text-foreground">{team.name}</div>
                     </div>
                     <div className={cn('items-center text-muted-foreground pr-2', createdVisibility)}>

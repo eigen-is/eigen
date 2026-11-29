@@ -55,9 +55,9 @@ const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
 const OWNER: DirectAccessItem = { id: ME, read: true, write: true, owner: true };
 const MARK_EDITOR: DirectAccessItem = { id: MARK, read: true, write: true, owner: false };
 const ANNA_VIEWER: DirectAccessItem = { id: ANNA, read: true, write: false, owner: false };
-const ADA: DirectAccessItem = { id: 'ada@example.com', read: true, write: true, owner: false };
-const BOB: DirectAccessItem = { id: 'bob@example.com', read: true, write: false, owner: false };
-const ERIN: DirectAccessItem = { id: 'erin@example.com', read: true, write: false, owner: false };
+const ADA: DirectAccessItem = { id: testRef('ada@example.com'), read: true, write: true, owner: false };
+const BOB: DirectAccessItem = { id: testRef('bob@example.com'), read: true, write: false, owner: false };
+const ERIN: DirectAccessItem = { id: testRef('erin@example.com'), read: true, write: false, owner: false };
 const CAROL: InheritedAccessItem = {
     id: testRef('carol@example.com'),
     read: true,
@@ -343,7 +343,7 @@ test('Save adds a person still typed in the field, and saves them with the rest'
         [
             expect.objectContaining({
                 add: [
-                    { id: 'bob@example.com', read: true, write: true },
+                    { id: testRef('bob@example.com'), read: true, write: true },
                     { id: 'dan@example.com', read: true, write: true },
                 ],
                 remove: [],
@@ -624,7 +624,7 @@ test('Save sends exactly what changed and closes once it is saved', async () => 
             {
                 path: notes,
                 add: [
-                    { id: 'bob@example.com', read: true, write: true },
+                    { id: testRef('bob@example.com'), read: true, write: true },
                     { id: 'dan@example.com', read: true, write: true },
                 ],
                 remove: ['ada@example.com'],
@@ -809,14 +809,15 @@ test('Email collaborators for one item closes when the host moves to another', a
 });
 
 test('the owner shares with a team from the footer menu', async () => {
-    myTeams = [team('design')];
+    const teamId = 'design0123456789abcdefghijklmnop';
+    myTeams = [team(teamId)];
     await open();
     await click(button('Share with team'));
     await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Design'));
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
-        [expect.objectContaining({ add: [{ id: teamOwnerId('design'), read: true, write: true }], remove: [] })],
+        [expect.objectContaining({ add: [{ id: teamOwnerId(teamId), read: true, write: true }], remove: [] })],
     ]);
 });
 
