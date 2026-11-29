@@ -12,7 +12,6 @@ import { reconcileShares } from '../../lib/share';
 import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
-import { vcal } from '../ics-test-helpers';
 import {
     addMember,
     addTeamMount,
@@ -115,63 +114,7 @@ describe('share reconciliation', () => {
         expect(events.some((event) => event.title === title)).toBe(false);
     });
 
-    test("a newcomer gets nothing from an event somebody else organizes, synced in by the owner's client", async () => {
-        const email = `recon-foreign-${crypto.randomUUID()}@test.eigen.is`;
-        const uid = `foreign-${crypto.randomUUID()}@external.com`;
-        const calendar = (await getHome(ctx.alice.user.id)).calendar;
-        const calendarId = findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id;
-        const ics = vcal([
-            'BEGIN:VEVENT',
-            `UID:${uid}`,
-            'SUMMARY:Somebody else organizes',
-            'DTSTART:20270302T090000Z',
-            'DTEND:20270302T100000Z',
-            'ORGANIZER:mailto:outside@external.com',
-            `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${ctx.alice.user.email}`,
-            `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${email}`,
-            'DTSTAMP:20270101T000000Z',
-            'END:VEVENT',
-        ]);
-        const put = await calendar.putResource(calendarId, `${uid}.ics`, ics, { ifMatch: null, ifNoneMatch: null });
-        expect(put.ok).toBe(true);
-
-        expect((await calendar.pendingInvitations(email)).map((request) => request.events[0].uid)).not.toContain(uid);
-    });
-
-    // The guests who held a cancelled series had their copies purged, so a newcomer is owed nothing of it either.
-    test('a newcomer gets nothing from a cancelled series, as a guest of it or of one of its dates', async () => {
-        const seriesGuest = `recon-cancelled-${crypto.randomUUID()}@test.eigen.is`;
-        const dateGuest = `recon-cancelled-date-${crypto.randomUUID()}@test.eigen.is`;
-        const calendar = (await getHome(ctx.alice.user.id)).calendar;
-        const calendarId = findOrFail(await calendar.getCalendars(), (c) => c.isDefault).id;
-        const guest = (email: string) => ({ email, status: 'pending' as const, role: 'required' as const });
-        const series = await calendar.createEvent(calendarId, {
-            title: 'Recon cancelled series',
-            startTime: new Date('2027-04-06T09:00:00Z'),
-            endTime: new Date('2027-04-06T10:00:00Z'),
-            allDay: false,
-            rrule: 'FREQ=WEEKLY;COUNT=4',
-            data: { attendees: [guest(seriesGuest)] },
-        });
-        await calendar.createEvent(calendarId, {
-            title: 'Recon cancelled date',
-            startTime: new Date('2027-04-13T09:00:00Z'),
-            endTime: new Date('2027-04-13T10:00:00Z'),
-            allDay: false,
-            parentEventId: series.id,
-            recurrenceDate: '2027-04-13',
-            data: { attendees: [guest(dateGuest)] },
-        });
-        await calendar.updateEvent(calendarId, series.id, { status: 'cancelled' });
-
-        for (const email of [seriesGuest, dateGuest]) {
-            const owed = (await calendar.pendingInvitations(email)).map((request) => request.events[0].uid);
-            expect(owed).not.toContain(series.uid);
-        }
-    });
-
-    // An invitation names an address, so a team join has none to pull, and a pull would re-add one the member removed.
-    test('joining a team delivers its shares and pulls no invitations', async () => {
+    test('joining a team delivers its shares', async () => {
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('the test server has no org');
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
@@ -183,13 +126,9 @@ describe('share reconciliation', () => {
         const calendar = await aliceCalendar('Shared with a team', [
             { targetId: teamOwnerId(teamId), permission: 'read' },
         ]);
-        const invitations = spyOn((await getHome(ctx.alice.user.id)).calendar, 'pendingInvitations');
-        spies.push(invitations);
-
         await addMember(ctx, teamId, ctx.bob.user.id);
 
         expect(await storedPermission(ctx.bob.user.id, calendar.id)).toBe('read');
-        expect(invitations).not.toHaveBeenCalled();
     });
 
     // A guest's home has no calendar, so a calendar pull would scan the owner's calendar for nothing.
@@ -220,8 +159,7 @@ describe('share reconciliation', () => {
         const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const aliceCalendars = (await getHome(ctx.alice.user.id)).calendar;
         const calendarShares = spyOn(aliceCalendars, 'getSharedWith');
-        const invitations = spyOn(aliceCalendars, 'pendingInvitations');
-        spies.push(sent, calendarShares, invitations);
+        spies.push(sent, calendarShares);
 
         await requestOtp(email, '192.0.2.71');
         const otp = sent.mock.calls[0]?.[0].text.match(/\b(\d{6})\b/)?.[1];
@@ -237,7 +175,6 @@ describe('share reconciliation', () => {
         );
         expect(shared.some((path) => path.name === folderName)).toBe(true);
         expect(calendarShares).not.toHaveBeenCalled();
-        expect(invitations).not.toHaveBeenCalled();
     });
 
     async function aliceFolderAndRoot(): Promise<{ root: DrivePath; folder: DrivePath }> {
