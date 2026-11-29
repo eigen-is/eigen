@@ -7,16 +7,22 @@ import { recoverRestoresAfterRestart } from '../../lib/backup/recovery';
 import { CALENDAR_DB_CONFIG } from '../../lib/calendar/db-config';
 import { PATHS } from '../../lib/config/paths';
 import { ApiError } from '../../lib/core';
+import { openLocalDatabase } from '../../lib/core/managed-database';
 import { clearHomeRestoring, openHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
+import { NOTIFICATION_CENTER_DB_CONFIG } from '../../lib/notification-center/db-config';
 import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, runOn, schemaVersionAt } from '../db-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { ensureServer, rejectionOf } from '../setup';
 import {
+    addOldHistoryRow,
     calendarDbPath,
+    historyIn,
     mountDbPath,
     newDataRoot,
+    notificationsDbPath,
+    notificationsIn,
     onDataRoot,
     registryPath,
     registryRows,
@@ -25,6 +31,7 @@ import {
     writeAccounts,
     writeOldCalendar,
     writeOldMount,
+    writeOldNotifications,
     writeOldRegistry,
 } from '../update-pass-test-helpers';
 
@@ -34,6 +41,8 @@ const BEN = { id: id('ben', 'B'), email: 'Ben@test.eigen.is' };
 // A member whose address is outside the mail domain is a member like any other.
 const FREELANCER = { id: id('freelancer', 'C'), email: 'freelancer@other.test' };
 const GUEST = { id: id('guest', 'D'), email: 'guest@other.test', role: 'guest' };
+// A member deleted before the update, whose history rows still hold the id.
+const GONE_ID = id('gone', 'H');
 const ACCOUNTS = [ANNA, BEN, FREELANCER, GUEST];
 const TEAM_ID = id('TeamOps', 'E');
 const TEAM = `team_${TEAM_ID}`;
@@ -83,6 +92,7 @@ describe('the update pass on a data root from before 0.5.0', () => {
     const failed = mountDbPath(root, 'home', `${BEN.id}${FAILED_RESTORE_SUFFIX}20260101-000000`);
     const staged = mountDbPath(root, 'home', '.restore-job1');
     const calendar = calendarDbPath(root, 'home', ANNA.id);
+    const guestNotifications = notificationsDbPath(root, 'guest', GUEST.id);
     let warnings: string[];
 
     beforeAll(async () => {
@@ -112,6 +122,28 @@ describe('the update pass on a data root from before 0.5.0', () => {
         writeOldMount(failed, { 'to-member': [share(ANNA.email)] });
         writeOldMount(staged, { 'to-member': [share(ANNA.email)] });
         writeOldCalendar(calendar, [TEAM, 'jan@other.test']);
+        const row = (id: string, actor: { id: string; email: string }, more?: object) =>
+            addOldHistoryRow(anna, {
+                id,
+                pathId: 'to-member',
+                actorUserId: actor.id,
+                actorEmail: actor.email,
+                ...more,
+            });
+        row('by-member', BEN);
+        row('by-deleted-member', { id: GONE_ID, email: 'gone@test.eigen.is' });
+        row('by-guest', GUEST);
+        row('by-outside-member', FREELANCER);
+        row('shared', ANNA, {
+            eventType: 'acl-changed',
+            details: { added: ['ben@test.eigen.is', 'jan@other.test'], removed: ['gone@test.eigen.is', TEAM] },
+        });
+        row('assigned', ANNA, { eventType: 'assigned', details: { assignee: 'Ben@test.eigen.is', card: 'Plan' } });
+        writeOldNotifications(notificationsDbPath(root, 'home', ANNA.id), [
+            { id: 'request', type: 'access-request', actorEmail: BEN.email, tag: `access-request:o:m:p:${BEN.email}` },
+            { id: 'mail', type: 'mail', actorEmail: 'jan@other.test', tag: 'mail:new' },
+        ]);
+        writeOldNotifications(guestNotifications, [{ id: 'shared', type: 'share', actorEmail: ANNA.email }]);
         writeOldRegistry(root, [
             [ANNA.id, 'ben@test.eigen.is'],
             [ANNA.id, TEAM.toLowerCase()],
@@ -129,7 +161,7 @@ describe('the update pass on a data root from before 0.5.0', () => {
     });
 
     test('a share entry names a member by id, keeps an outside address and a team, and loses a leftover', () => {
-        expect(schemaVersionAt(anna)).toBe(11);
+        expect(schemaVersionAt(anna)).toBe(12);
         expect(sharesIn(anna)).toEqual({
             'to-member': [BEN.id],
             'to-outside-member': [FREELANCER.id],
@@ -147,6 +179,29 @@ describe('the update pass on a data root from before 0.5.0', () => {
         expect(sharesIn(team)).toEqual({ 'to-outsider': ['kim@other.test'], 'to-team': [MEMBERS_TEAM] });
         expect(sharesIn(guest)).toEqual({ 'to-member': [BEN.id] });
         expect(sharesIn(org)).toEqual({ 'to-member': [ANNA.id] });
+    });
+
+    test("a history row's actor is a member's id, a deleted member's too, and a guest's address", () => {
+        expect(historyIn(anna)).toEqual({
+            'by-member': { actor: BEN.id, details: null },
+            'by-deleted-member': { actor: GONE_ID, details: null },
+            'by-guest': { actor: GUEST.email, details: null },
+            'by-outside-member': { actor: FREELANCER.id, details: null },
+            shared: {
+                actor: ANNA.id,
+                details: { added: [BEN.id, 'jan@other.test'], removed: ['gone@test.eigen.is', TEAM] },
+            },
+            assigned: { actor: ANNA.id, details: { assignee: BEN.id, card: 'Plan' } },
+        });
+    });
+
+    test("a notification names its actor and an access request's tag its requester by reference, and a mail no one", () => {
+        expect(notificationsIn(notificationsDbPath(root, 'home', ANNA.id))).toEqual({
+            request: { actor: BEN.id, tag: `access-request:o:m:p:${BEN.id}` },
+            mail: { actor: null, tag: 'mail:new' },
+        });
+        expect(schemaVersionAt(guestNotifications)).toBe(3);
+        expect(notificationsIn(guestNotifications)).toEqual({ shared: { actor: ANNA.id, tag: null } });
     });
 
     test('the sheets are listed and the calendar is emptied', () => {
@@ -181,11 +236,12 @@ describe('the update pass on a data root from before 0.5.0', () => {
     });
 
     test('a second run changes nothing', async () => {
-        const before = [anna, switchedOff, team, setAside, calendar, registryPath(root)].map(stateOf);
+        const files = [anna, switchedOff, team, setAside, calendar, guestNotifications, registryPath(root)];
+        const before = files.map(stateOf);
 
         await pass(root);
 
-        expect([anna, switchedOff, team, setAside, calendar, registryPath(root)].map(stateOf)).toEqual(before);
+        expect(files.map(stateOf)).toEqual(before);
     });
 });
 
@@ -285,6 +341,32 @@ describe('the update pass and its mark', () => {
             logged.mockRestore();
             warned.mockRestore();
         }
+    });
+});
+
+// A notifications.db from 0.5.0 is at 3, so with eigen.db gone it says the mark was lost, as a converted mount does.
+describe('the update pass and a lost mark that only a notifications.db shows', () => {
+    test('a folder from before 0.5.0 is not converted, and the start goes on', async () => {
+        const root = dataRoot('lost-mark-notifications');
+        const converted = notificationsDbPath(root, 'home', ANNA.id);
+        const putBack = mountDbPath(root, 'home', BEN.id);
+        writeAccounts(root, ACCOUNTS);
+        writeOldNotifications(converted, []);
+        await (await openLocalDatabase(NOTIFICATION_CENTER_DB_CONFIG, converted)).close();
+        writeOldMount(putBack, { 'to-member': [share(ANNA.email)] });
+        const logged = quiet('log');
+        const warned = quiet('warn');
+
+        try {
+            await pass(root);
+        } finally {
+            logged.mockRestore();
+            warned.mockRestore();
+        }
+
+        expect(sharesIn(putBack)).toEqual({ 'to-member': [ANNA.email] });
+        expect(schemaVersionAt(putBack)).toBe(10);
+        expect(schemaVersionAt(registryPath(root))).toBe(2);
     });
 });
 

@@ -48,10 +48,12 @@ export function schemaVersionAt(filePath: string): number {
     return readRows<{ version: number }>(filePath, 'SELECT version FROM __schema_version WHERE id = 1')[0].version;
 }
 
-// Rows of a database file, read with no migration.
+// Rows of a database file, read with no migration. A server that closes the file takes it whole for a moment to
+// remove its journal, so the read waits for that as the server's own reads do.
 export function readRows<Row>(filePath: string, query: string): Row[] {
     const db = new Database(filePath, { readwrite: true, create: false });
     try {
+        db.run('PRAGMA busy_timeout = 5000');
         return db.query<Row, []>(query).all();
     } finally {
         db.close();

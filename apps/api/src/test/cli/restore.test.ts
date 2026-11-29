@@ -73,7 +73,14 @@ import {
     openMountMetadata,
     TEST_DATA_DIR,
 } from '../setup';
-import { ageMountToV9, onDataRoot, registryPath, share, sharesIn } from '../update-pass-test-helpers';
+import {
+    ageMountToV9,
+    ageNotificationsToV2,
+    onDataRoot,
+    registryPath,
+    share,
+    sharesIn,
+} from '../update-pass-test-helpers';
 
 // ./eigen restore as the launcher runs it: `restore <archive> --stage` as uid 1000 while Eigen runs, on the data
 // root the API uses, then `restore --swap` as root in the install folder with Eigen stopped. Both run here as
@@ -763,9 +770,10 @@ describe('restore --stage and --swap', () => {
             const bob = (await getTestContext()).bob.user;
             const aliceMetadata = join('home/mounts', aliceMountId, PATHS.DRIVE.METADATA_DB);
             const replace = {
-                ...(await editedMember(fullArchive, alice.id, (folder) =>
-                    ageMountToV9(join(folder, aliceMetadata), [share(bob.email)]),
-                )),
+                ...(await editedMember(fullArchive, alice.id, (folder) => {
+                    ageMountToV9(join(folder, aliceMetadata), [share(bob.email)]);
+                    ageNotificationsToV2(join(folder, 'home', PATHS.NOTIFICATIONS.DB));
+                })),
                 ...(await serverMemberBeforeTheMark(fullArchive)),
             };
 
@@ -781,6 +789,7 @@ describe('restore --stage and --swap', () => {
             }
 
             expect(sharesIn(restored)).toEqual({ 'shared-file': [bob.id] });
+            expect(schemaVersionAt(join(dir, 'data/home', alice.id, PATHS.NOTIFICATIONS.DB))).toBe(3);
             expect(schemaVersionAt(registryPath(join(dir, 'data')))).toBe(2);
         },
         JOB_TIMEOUT_MS,
