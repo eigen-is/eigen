@@ -38,9 +38,10 @@ export function emoteSentence(
     }
     const definition = BUILT_IN_EMOTES[emote.key];
     const ownEmote = author !== null && isViewer(author);
+    // A guest's address may hold `$&`, which a replacement string reads as a pattern, so a person goes in by function.
     const withActor = (sentence: string) =>
         actor
-            ? sentence.replace('{name}', actor)
+            ? sentence.replace('{name}', () => actor)
             : sentence.replace("{name}'s", 'their').replace('{name} ', '').replace('{name}', '');
 
     if (emote.target === undefined) {
@@ -49,9 +50,11 @@ export function emoteSentence(
     }
     const parsed = parseReference(emote.target);
     const target = parsed ? formatMention(parsed.ref) : emote.target;
-    if (ownEmote) return (definition.targetedFirstPerson ?? 'You emote at {target}.').replace('{target}', target);
+    if (ownEmote) return (definition.targetedFirstPerson ?? 'You emote at {target}.').replace('{target}', () => target);
     if (parsed && isViewer(parsed.ref)) return withActor(definition.targetedSecondPerson ?? '{name} emotes at you.');
-    return withActor((definition.targetedThirdPerson ?? '{name} emotes at {target}.').replace('{target}', target));
+    return withActor(
+        (definition.targetedThirdPerson ?? '{name} emotes at {target}.').replace('{target}', () => target),
+    );
 }
 
 // A token whose name has not come yet reads as someone, and an address names itself.

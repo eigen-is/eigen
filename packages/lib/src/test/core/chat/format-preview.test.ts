@@ -47,6 +47,15 @@ describe('emoteSentence', () => {
         expect(emoteSentence('$nosuchemote', ALICE, nobody)).toBe(`${formatMention(ALICE)} does something mysterious.`);
     });
 
+    test('an address holding a replacement pattern such as $& names its guest as written', () => {
+        const guest = ref('a$&b@x.co');
+        expect(emoteSentence(`$wave:${guest}`, ALICE, nobody)).toBe(
+            `${formatMention(ALICE)} waves at ${formatMention(guest)}.`,
+        );
+        expect(emoteSentence(`$wave:${guest}`, ALICE, is(ALICE))).toBe(`You wave at ${formatMention(guest)}.`);
+        expect(emoteSentence('$cheer', guest, nobody)).toBe(`${formatMention(guest)} cheers enthusiastically!`);
+    });
+
     test('an old target that is no reference stays as it was typed', () => {
         expect(emoteSentence('$wave:Anna@Acme.com', ALICE, nobody)).toBe(
             `${formatMention(ALICE)} waves at Anna@Acme.com.`,
