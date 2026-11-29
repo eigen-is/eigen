@@ -110,7 +110,7 @@ describe('Comment lifecycle via chat-create', () => {
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
         expect(row.messageCount).toBe(1);
-        expect(row.lastAuthorEmail).toBe(ctx.alice.user.email);
+        expect(row.lastAuthorEmail).toBe(ctx.alice.user.id);
         expect(row.lastActivityAt).toBeTruthy();
         expect(await createdByOf(chatName)).toBe(ctx.alice.user.email);
     });

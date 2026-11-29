@@ -1,14 +1,18 @@
+// The tables of a chat room's data.db, and the order and filters its queries share, such as the keyset every page of
+// messages walks. A message names its author and a whisper's reader by reference.
+
 import type { ChatAttachment, ChatMessageType } from '@workspace/lib/types/chat';
+import type { Reference } from '@workspace/lib/types/owner';
 import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 export const messages = sqliteTable('messages', {
     id: text('id').primaryKey(),
-    authorEmail: text('authorEmail').notNull(),
+    author: text('author').notNull().$type<Reference>(),
     type: text('type').notNull().$type<ChatMessageType>(),
     content: text('content').notNull(),
     attachments: text('attachments', { mode: 'json' }).$type<ChatAttachment[] | null>(),
-    whisperTo: text('whisperTo'),
+    whisperTo: text('whisperTo').$type<Reference>(),
     replyTo: text('replyTo'),
     editedAt: integer('editedAt', { mode: 'timestamp' }),
     deletedAt: integer('deletedAt', { mode: 'timestamp' }),

@@ -203,10 +203,11 @@ seed_people() {
 }
 
 # check_identity_update <missing items>: what the update from before 0.5.0 does to the seed, each as ok or fail. The
-# sheet and the event are gone by design, every share still opens, the history names its actor by id, and a sheet made
-# since outlives a new start of eigen-api, which deletes no sheet again.
+# sheet and the event are gone by design, every share still opens, the history names its actor by id, the chat
+# message keeps the address it was written with as its author, and a sheet made since outlives a new start of
+# eigen-api, which deletes no sheet again.
 check_identity_update() {
-    local listing history line version booted deleted
+    local listing history messages line version booted deleted
     if [ "$1" = " 'Release sheet.eigensheets' 'sheet cell' event" ]; then
         ok "the sheet is gone and the calendar is empty, as $RELEASE says it leaves them, and the rest of the seed is there"
     else
@@ -228,6 +229,13 @@ check_identity_update() {
         ok "the history of the renamed file names the admin by id as its actor"
     else
         fail "the history of the renamed file does not name the admin by id: $history"
+    fi
+    messages=$(api GET "/chat/$ADMIN_ID/default/$CHAT_ID/messages")
+    if printf '%s' "$messages" | grep -q '"survives the update"' &&
+        printf '%s' "$messages" | grep -q "\"author\":\"$ADMIN_EMAIL\""; then
+        ok "the seeded chat message still shows, under the address it was written with"
+    else
+        fail "the seeded chat message does not show under the address it was written with: $messages"
     fi
     listing=$(api GET "/drive/$ADMIN_ID/default/folder/$ROOT_ID")
     if printf '%s' "$listing" | grep -q "\"id\":\"$MEMBER_ID\"" &&

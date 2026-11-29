@@ -1,8 +1,8 @@
 // How a stored reference is shown, such as a Drive item's owner or a team row, by reference for every kind: usePerson
-// for one, usePersonNames for the names in a line of text, such as a history row. Someone signed in asks the lookup,
-// which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a former
-// member reads as "Deleted account" there. An outside address may take the name on the viewer's own contact card for
-// it, and an own-domain address never takes a name.
+// for one, usePeople for many, such as the names in a history row or the members of a chat. Someone signed in asks the
+// lookup, which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a
+// former member reads as "Deleted account" there. An outside address may take the name on the viewer's own contact card
+// for it, and an own-domain address never takes a name.
 
 import { skipToken, useQueries, useQuery } from '@tanstack/react-query';
 import { API_HOST, getPublicAvatarUrl } from '@workspace/lib/api';
@@ -26,6 +26,8 @@ type ShownPerson = {
     isLoading: boolean;
 };
 
+type ShownName = Pick<ShownPerson, 'displayName' | 'resolvedEmail'>;
+
 export function usePerson(ref: Reference | undefined): ShownPerson {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
@@ -47,9 +49,9 @@ export function usePerson(ref: Reference | undefined): ShownPerson {
     };
 }
 
-// The names of many references at once, such as the people a history row names, each as usePerson shows it. A
-// reference whose answer has not come yet has no name.
-export function usePersonNames(refs: readonly Reference[]): Record<string, string> {
+// Many references at once, such as the people a history row names, each as usePerson shows it. A reference whose
+// answer has not come yet is not in the record.
+export function usePeople(refs: readonly Reference[]): Record<string, ShownName> {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
     const { data: contacts } = useContacts();
@@ -58,7 +60,9 @@ export function usePersonNames(refs: readonly Reference[]): Record<string, strin
             Object.fromEntries(
                 refs.flatMap((ref, i) => {
                     const person = results[i]?.data;
-                    return person === undefined ? [] : [[ref, shown(ref, person, contacts ?? []).displayName]];
+                    if (person === undefined) return [];
+                    const { displayName, resolvedEmail } = shown(ref, person, contacts ?? []);
+                    return [[ref, { displayName, resolvedEmail }]];
                 }),
             ),
         [refs, contacts],

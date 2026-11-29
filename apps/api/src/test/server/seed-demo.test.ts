@@ -827,11 +827,12 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             }
             expect(messagesOf('wind-cover').at(-1)?.createdAt).toBe(daysBefore(3, 15, 30));
 
-            // A whisper is stored with its type and its reader's email, and /me as an emote without the command.
+            // A whisper is stored with its type and its reader's id, and /me as an emote without the command.
             const volunteerRows = messagesOf('volunteers');
             const whisper = volunteerRows.find((row) => row.type === 'whisper');
             expect(whisper?.content).toBe('What are your friends called? The roster just says Maud plus two.');
-            expect(whisper?.whisperTo).toBe(`maud@${MAIL_DOMAIN}`);
+            const maud = query<{ id: string }>(usersDb, `SELECT id FROM user WHERE email = 'maud@${MAIL_DOMAIN}'`);
+            expect(whisper?.whisperTo).toBe(maud[0].id);
             expect(volunteerRows.filter((row) => row.type === 'emote').map((row) => row.content)).toContain(
                 'puts both hands up',
             );

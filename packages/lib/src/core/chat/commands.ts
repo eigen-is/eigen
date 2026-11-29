@@ -1,6 +1,7 @@
 // The slash commands of the chat composer: the list the suggestion popup shows, which commands need a space after
-// them, and the commands that run in the browser and never reach the server, such as /help and /whoami. The server
-// parses the commands it stores as messages itself.
+// them, the commands that run in the browser and never reach the server, such as /help and /whoami, and parseCommand
+// for those stored as messages, such as /whisper. The server parses a posted command with it, and the browser to find
+// the person a whisper or an emote names.
 
 import { validateCommand } from '../../validation';
 import { EMOTE_COMMANDS, getEmoteCommand, resolveEmoteKey } from './emotes';
@@ -93,6 +94,47 @@ export function getLocalCommand(raw: string): LocalCommand {
     }
 
     return null;
+}
+
+type ParsedCommand =
+    | { kind: 'emote'; content: string }
+    | { kind: 'builtin-emote'; emoteKey: string; target?: string }
+    | { kind: 'whisper'; target: string; content: string }
+    | { kind: 'error'; error: string };
+
+export function parseCommand(raw: string): ParsedCommand {
+    const trimmed = raw.trim();
+
+    const validation = validateCommand(trimmed);
+    if (!validation.valid) {
+        return { kind: 'error', error: validation.error };
+    }
+
+    const spaceIdx = trimmed.indexOf(' ');
+    const cmdWord = (spaceIdx > 0 ? trimmed.slice(1, spaceIdx) : trimmed.slice(1)).toLowerCase();
+    const emoteKey = resolveEmoteKey(cmdWord);
+
+    if (emoteKey) {
+        const rest = spaceIdx > 0 ? trimmed.slice(spaceIdx + 1).trim() : '';
+        return rest ? { kind: 'builtin-emote', emoteKey, target: rest } : { kind: 'builtin-emote', emoteKey };
+    }
+
+    if (trimmed.startsWith('/me ')) {
+        return { kind: 'emote', content: trimmed.slice(4) };
+    }
+
+    for (const cmd of ['/whisper ', '/tell ']) {
+        if (trimmed.startsWith(cmd)) {
+            const rest = trimmed.slice(cmd.length);
+            const targetEnd = rest.indexOf(' ');
+            if (targetEnd > 0) {
+                return { kind: 'whisper', target: rest.slice(0, targetEnd), content: rest.slice(targetEnd + 1) };
+            }
+        }
+    }
+
+    // Invite, reply, inspect and help run in the browser (getLocalCommand), so they never reach the server.
+    return { kind: 'error', error: 'Unknown command' };
 }
 
 export function isUnknownCommand(raw: string): boolean {

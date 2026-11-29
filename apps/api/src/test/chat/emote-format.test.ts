@@ -1,39 +1,51 @@
 import { describe, expect, test } from 'bun:test';
 import { formatChatPreview } from '@workspace/lib/chat/format-preview';
+import type { Caller } from '@workspace/lib/types/drive-access';
 import { formatEmoteForViewer } from '../../lib/chat/commands';
+import { testRef } from '../reference-test-helpers';
 
-const alice = { email: 'alice@eigen.is' };
-const bob = { email: 'bob@eigen.is' };
+// Old data and guests name a person by address, which reads as "you" only for the guest with that address.
+const alice = testRef('alice@other.org');
+const bob = testRef('bob@other.org');
+const guest = (email: string): Caller => ({ id: `guest-${email}`, email, isGuest: true, teamIds: [] });
+const member = (email: string): Caller => ({ id: `member-${email}`, email, isGuest: false, teamIds: [] });
 
 describe('formatEmoteForViewer', () => {
-    test('untargeted emote, third-person viewer sees the author email', () => {
-        const out = formatEmoteForViewer('$cheer', alice.email, bob.email);
-        expect(out).toBe('alice@eigen.is cheers enthusiastically!');
+    test('untargeted emote, third-person viewer sees the author address', async () => {
+        expect(await formatEmoteForViewer('$cheer', alice, guest(bob))).toBe(
+            'alice@other.org cheers enthusiastically!',
+        );
     });
 
-    test('untargeted emote, author sees first-person', () => {
-        const out = formatEmoteForViewer('$cheer', alice.email, alice.email);
-        expect(out).toBe('You cheer enthusiastically!');
+    test('untargeted emote, author sees first-person', async () => {
+        expect(await formatEmoteForViewer('$cheer', alice, guest(alice))).toBe('You cheer enthusiastically!');
     });
 
-    test('targeted emote, uninvolved viewer sees both emails', () => {
-        const out = formatEmoteForViewer('$cheer:bob@eigen.is', alice.email, 'carol@eigen.is');
-        expect(out).toBe('alice@eigen.is cheers at bob@eigen.is.');
+    test('targeted emote, uninvolved viewer sees both addresses', async () => {
+        expect(await formatEmoteForViewer(`$cheer:${bob}`, alice, guest('carol@other.org'))).toBe(
+            'alice@other.org cheers at bob@other.org.',
+        );
     });
 
-    test('targeted emote, the target sees the author email second-person', () => {
-        const out = formatEmoteForViewer('$cheer:bob@eigen.is', alice.email, bob.email);
-        expect(out).toBe('alice@eigen.is cheers at you.');
+    test('targeted emote, the target sees the author address second-person', async () => {
+        expect(await formatEmoteForViewer(`$cheer:${bob}`, alice, guest(bob))).toBe('alice@other.org cheers at you.');
     });
 
-    test('targeted emote, author sees the target email first-person', () => {
-        const out = formatEmoteForViewer('$cheer:bob@eigen.is', alice.email, alice.email);
-        expect(out).toBe('You cheer at bob@eigen.is.');
+    test('targeted emote, author sees the target address first-person', async () => {
+        expect(await formatEmoteForViewer(`$cheer:${bob}`, alice, guest(alice))).toBe('You cheer at bob@other.org.');
     });
 
-    test('custom /me emote prefixes the author email', () => {
-        const out = formatEmoteForViewer('waves a flag', alice.email, bob.email);
-        expect(out).toBe('alice@eigen.is waves a flag');
+    test('a member whose address an old emote names is not its you', async () => {
+        expect(await formatEmoteForViewer(`$cheer:${bob}`, alice, member(bob))).toBe(
+            'alice@other.org cheers at bob@other.org.',
+        );
+        expect(await formatEmoteForViewer('$cheer', alice, member(alice))).toBe(
+            'alice@other.org cheers enthusiastically!',
+        );
+    });
+
+    test('custom /me emote prefixes the author address', async () => {
+        expect(await formatEmoteForViewer('waves a flag', alice, guest(bob))).toBe('alice@other.org waves a flag');
     });
 });
 

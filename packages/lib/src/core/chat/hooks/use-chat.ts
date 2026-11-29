@@ -111,26 +111,27 @@ export function usePostMessage(ownerId: string, mountId: string, chatId: string)
     });
 }
 
-// One config, so the live query and useStartChatWith's one-shot fetch share a cache entry.
-function byMembersQueryConfig(ownerId: string, emails: readonly string[]) {
+// One config, so the live query and useStartChatWith's one-shot fetch share a cache entry. A member is a person's
+// reference or a typed address.
+function byMembersQueryConfig(ownerId: string, members: readonly string[]) {
     return {
-        queryKey: chatKeys.byMembers(ownerId, emails),
+        queryKey: chatKeys.byMembers(ownerId, members),
         queryFn: async (): Promise<ChatMatch[]> => {
             const response = await chatApi({ ownerId }).rooms['by-members'].get({
-                query: { emails: emails.join(',') },
+                query: { members: members.join(',') },
             });
             if (response.error) throw new AppError(response);
             return response.data.matches;
         },
-        enabled: emails.length > 0 && !!ownerId,
+        enabled: members.length > 0 && !!ownerId,
         staleTime: STALE_TIME.THIRTY_SECONDS,
     };
 }
 
 // The chats with exactly these members, writable ones first and then the newest, so the wizard can open one
 // instead of making a duplicate.
-export function useFindChatByMembers(ownerId: string, emails: readonly string[]) {
-    return useQuery<ChatMatch[]>(byMembersQueryConfig(ownerId, emails));
+export function useFindChatByMembers(ownerId: string, members: readonly string[]) {
+    return useQuery<ChatMatch[]>(byMembersQueryConfig(ownerId, members));
 }
 
 // The server creates the chat already shared with the members. A create that times out looks for its chat by name
@@ -224,8 +225,8 @@ export function useStartChatWith(): (emails: readonly string[]) => Promise<'open
 export function useInviteToChat(ownerId: string, mountId: string, chatId: string) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ email }: { email: string }) => {
-            const response = await chatApi({ ownerId })({ mountId })({ chatId }).invite.post({ email });
+        mutationFn: async ({ member }: { member: string }) => {
+            const response = await chatApi({ ownerId })({ mountId })({ chatId }).invite.post({ member });
             if (response.error) throw new AppError(response);
             return response.data;
         },

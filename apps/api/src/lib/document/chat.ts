@@ -1,5 +1,5 @@
 // A chat's body for Drive's content search: its newest messages as plain text, one line per message, each
-// line starting with its author's name and email. The content reindex queue reads it when a chat file is due,
+// line starting with how searchablePerson names its author. The content reindex queue reads it when a chat file is due,
 // the way it extracts any other document. It holds the chat's data.db only while it reads.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -20,11 +20,11 @@ export async function readChatContent(mount: Mount, drivePath: DrivePath, capByt
 
     // A chat has few authors, so each one is looked up once and not once per line.
     const authors = new Map<string, Promise<string>>();
-    const author = (email: string) => {
-        let person = authors.get(email);
+    const author = (ref: string) => {
+        let person = authors.get(ref);
         if (!person) {
-            person = searchablePerson(email);
-            authors.set(email, person);
+            person = searchablePerson(ref);
+            authors.set(ref, person);
         }
         return person;
     };
@@ -39,7 +39,7 @@ export async function readChatContent(mount: Mount, drivePath: DrivePath, capByt
                 .select({
                     type: messages.type,
                     content: messages.content,
-                    authorEmail: messages.authorEmail,
+                    author: messages.author,
                     createdAt: messages.createdAt,
                     rowid: sql<number>`rowid`,
                 })
@@ -49,7 +49,7 @@ export async function readChatContent(mount: Mount, drivePath: DrivePath, capByt
                 .limit(CHAT_CONTENT_PAGE)
                 .all();
             for (const row of page) {
-                const piece = `${await author(row.authorEmail)}: ${await searchableMessageText(row)}\n`;
+                const piece = `${await author(row.author)}: ${await searchableMessageText(row)}\n`;
                 if (out.length + piece.length > capBytes) return out;
                 out += piece;
             }

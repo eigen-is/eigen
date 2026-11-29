@@ -6,6 +6,7 @@
 import { expect, mock, test } from 'bun:test';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -19,13 +20,13 @@ const { Dialog, DialogContent, DialogDescription, DialogTitle } = await import('
 const { ChatMessageInput } = await import('../../../components/chat/chat-message-input');
 type ChatMessageInputHandle = import('../../../components/chat/chat-message-input').ChatMessageInputHandle;
 
-const roomMembers = [{ email: 'ada@example.com', displayName: 'Ada' }];
+const roomMembers = [{ ref: testRef('ada@example.com'), email: 'ada@example.com', displayName: 'Ada' }];
 const inputProps = {
     disabled: false,
     readOnly: false,
     placeholder: 'Reply...',
     roomMembers,
-    currentUserEmail: 'me@example.com',
+    viewer: undefined,
     focusTrigger: 0,
     onAttachClick: () => {},
     driveAttachments: [],

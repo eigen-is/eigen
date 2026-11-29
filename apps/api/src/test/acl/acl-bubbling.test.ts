@@ -16,11 +16,11 @@ type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
 const BOB_EMAIL = 'bob@test.eigen.is';
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';
 
-function invite(token: string, ownerId: string, mountId: string, chatId: string, email: string) {
+function invite(token: string, ownerId: string, mountId: string, chatId: string, member: string) {
     return authedRequest(token, `/chat/${ownerId}/${mountId}/${chatId}/invite`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ member }),
     });
 }
 

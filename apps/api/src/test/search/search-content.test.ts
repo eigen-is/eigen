@@ -10,6 +10,7 @@ import {
     assertJson,
     authedRequest,
     chatPost,
+    createTestGuest,
     createTestUser,
     driveDelete,
     driveGet,
@@ -199,10 +200,14 @@ describe('Drive content-index', () => {
             `folder/${rootId}/create/chat`,
             { fileName: 'emote-chat' },
         );
+        const guest = await createTestGuest('Emote Reader');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${chat.id}/acl`, {
+            add: [{ id: guest.email, read: true, write: true }],
+        });
         const post = (content: string) =>
             chatPost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chat.id}/messages`, { content });
-        await post(`/mindblown ${ctx.bob.user.email}`);
-        await post(`/whisper ${ctx.bob.user.email} hushedquokka`);
+        await post(`/mindblown ${guest.email}`);
+        await post(`/whisper ${guest.email} hushedquokka`);
         await home.drive.flushContainerDb(mountId, chat.id);
         await flushContentReindex(home.drive);
 

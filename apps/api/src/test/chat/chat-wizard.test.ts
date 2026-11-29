@@ -48,8 +48,8 @@ function updateAcl(
     });
 }
 
-async function byMembers(token: string, ownerId: string, emails: string): Promise<ChatMatch[]> {
-    const res = await authedRequest(token, `/chat/${ownerId}/rooms/by-members?emails=${encodeURIComponent(emails)}`);
+async function byMembers(token: string, ownerId: string, members: string): Promise<ChatMatch[]> {
+    const res = await authedRequest(token, `/chat/${ownerId}/rooms/by-members?members=${encodeURIComponent(members)}`);
     expect(res.status).toBe(200);
     return ((await res.json()) as { matches: ChatMatch[] }).matches;
 }
@@ -255,11 +255,15 @@ describe('Chat wizard — by-members matching', () => {
         expect(subset.some((m) => m.path.id === oneToOneId)).toBe(true);
     });
 
-    test('an own-domain address no member holds matches no chat', async () => {
+    test('an own-domain address no member holds is refused', async () => {
         const ghost = `ghost-${crypto.randomUUID()}@${bobEmail.split('@')[1]}`;
-        const withBob = await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, `${bobEmail},${ghost}`);
-        expect(withBob).toEqual([]);
-        expect(await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, ghost)).toEqual([]);
+        for (const members of [`${bobEmail},${ghost}`, ghost]) {
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/chat/${ctx.alice.user.id}/rooms/by-members?members=${encodeURIComponent(members)}`,
+            );
+            expect(res.status).toBe(400);
+        }
     });
 
     test('excludes team-ACL, non-private, and trashed chats', async () => {
@@ -359,19 +363,19 @@ describe('Chat wizard — by-members matching', () => {
         if (firstReadonly >= 0) expect(lastWritable).toBeLessThan(firstReadonly);
     });
 
-    test('returns 400 when emails is missing or empty', async () => {
+    test('returns 400 when members is missing or empty', async () => {
         const missing = await authedRequest(ctx.alice.user.sessionToken, `/chat/${ctx.alice.user.id}/rooms/by-members`);
         expect(missing.status).toBe(400);
 
         const empty = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/chat/${ctx.alice.user.id}/rooms/by-members?emails=`,
+            `/chat/${ctx.alice.user.id}/rooms/by-members?members=`,
         );
         expect(empty.status).toBe(400);
 
         const blank = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/chat/${ctx.alice.user.id}/rooms/by-members?emails=${encodeURIComponent(' , ')}`,
+            `/chat/${ctx.alice.user.id}/rooms/by-members?members=${encodeURIComponent(' , ')}`,
         );
         expect(blank.status).toBe(400);
     });
@@ -588,19 +592,19 @@ describe('Chat wizard — create with members', () => {
         expect(res.status).toBe(422);
     });
 
-    test('rejects a non-email member with 422 before creating anything', async () => {
+    test('rejects a team as a member with 400 before creating anything', async () => {
         const before = await driveGetList(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${chatsFolderId}`,
         );
-        // Owner-shaped ids pass the generic ACL validator — the route must reject them as members.
+        // A team passes the share route, but a person chat takes people only.
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Owner-shaped member',
-            members: [`team_${'a'.repeat(32)}`],
+            fileName: 'Team member',
+            members: [teamOwnerId(getServerConfig()?.defaultTeamId ?? '')],
         });
-        expect(res.status).toBe(422);
+        expect(res.status).toBe(400);
 
         const after = await driveGetList(
             ctx.alice.user.sessionToken,
@@ -611,12 +615,12 @@ describe('Chat wizard — create with members', () => {
         expect(after.length).toBe(before.length);
     });
 
-    test('by-members rejects a non-email target with 422', async () => {
+    test('by-members rejects a team with 400', async () => {
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/chat/${ctx.alice.user.id}/rooms/by-members?emails=${encodeURIComponent(`team_${'a'.repeat(32)}`)}`,
+            `/chat/${ctx.alice.user.id}/rooms/by-members?members=${encodeURIComponent(`team_${'a'.repeat(32)}`)}`,
         );
-        expect(res.status).toBe(422);
+        expect(res.status).toBe(400);
     });
 
     test('a plain PUT acl share still emails when userOnAclAdd is on (suppression is opt-in)', async () => {

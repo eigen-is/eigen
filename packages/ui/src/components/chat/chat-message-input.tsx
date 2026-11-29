@@ -6,6 +6,7 @@
 import { rethrowUntoasted } from '@workspace/lib/api-error';
 import { COMMANDS_HELP, commandNeedsSpace, SLASH_COMMANDS } from '@workspace/lib/chat';
 import type { ChatAttachment, RoomMember } from '@workspace/lib/types/chat';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Paperclip, Send } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useFileDropTarget } from '../../hooks/use-file-drop-target';
@@ -29,7 +30,7 @@ type ChatMessageInputProps = {
     readOnly: boolean;
     placeholder: string;
     roomMembers: readonly RoomMember[];
-    currentUserEmail: string;
+    viewer: Reference | undefined;
     // Each change hands the box the focus back, such as when the user's edit of a message ends.
     focusTrigger: number;
     onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>, content: string) => boolean | undefined;
@@ -48,7 +49,7 @@ export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageIn
         readOnly,
         placeholder,
         roomMembers,
-        currentUserEmail,
+        viewer,
         focusTrigger,
         onKeyDown: onKeyDownProp,
         onAttachClick,
@@ -142,9 +143,8 @@ export const ChatMessageInput = forwardRef<ChatMessageInputHandle, ChatMessageIn
 
     const slashTargetMembers = useMemo(() => {
         if (!slashTarget || slashTarget.mode === 'contacts') return [];
-        const selfEmail = currentUserEmail.toLowerCase();
-        return roomMembers.filter((m) => m.email.toLowerCase() !== selfEmail);
-    }, [slashTarget, roomMembers, currentUserEmail]);
+        return roomMembers.filter((m) => m.ref !== viewer);
+    }, [slashTarget, roomMembers, viewer]);
 
     const handleSlashTargetSelect = useCallback(
         (email: string) => {

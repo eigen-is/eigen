@@ -5,7 +5,7 @@ type: reference
 tags: [chat, commands, slash, emotes, whisper]
 related: [chat/get-started, chat/mentions, chat/send-messages]
 order: 120
-updated: 2026-10-06
+updated: 2026-11-29
 ---
 
 Chat has a set of slash commands you type directly in the message box. Start typing `/` and a suggestion list appears. Use the arrow keys to browse it, then press Tab or Enter to complete the command.
@@ -16,11 +16,13 @@ Send `/help` at any time to print the full command list in the room. The output 
 
 | Command | What it does |
 |---|---|
-| `/whisper [email] [message]` | Sends a private message to one person. Other people in the room see a placeholder and cannot read the content. You can also use `/tell` instead of `/whisper`. |
+| `/whisper [email] [message]` | Sends a private message to one person in the room. Other people in the room see a placeholder and cannot read the content. You can also use `/tell` instead of `/whisper`. |
 | `/reply [message]` | Replies to the last whisper you received, without typing the email address again. |
 | `/invite [email]` | Invites someone to the room by email address. They gain access to the room straight away. |
 
 Whisper messages appear with a tinted background and an italic **whisper** label so you can tell them apart from regular messages.
+
+The person you whisper to, or aim an emote at, must be in the room. If nobody in the room has the email address you typed, the message isn't sent and your text stays in the message box.
 
 ## Inspect a person
 

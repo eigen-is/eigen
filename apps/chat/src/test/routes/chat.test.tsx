@@ -9,6 +9,7 @@ import { DRIVE_MIME_CHAT } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the sidebar shows its labels.
@@ -36,7 +37,7 @@ const permissions: { data: { canRead: boolean; canWrite: boolean } | undefined; 
 };
 const message = (id: string, content: string): ChatMessage => ({
     id,
-    authorEmail: 'ada@test.eigen.is',
+    author: testRef('ada@test.eigen.is'),
     type: 'message',
     content,
     attachments: null,
@@ -55,7 +56,7 @@ const room = {
     roomMembers: [],
     readOnly: false,
     disabled: false,
-    currentUserEmail: session.user.email,
+    viewer: undefined,
     mediaFolderId: undefined,
     handleSendMessage: async (content: string) => {
         sent.push(content);

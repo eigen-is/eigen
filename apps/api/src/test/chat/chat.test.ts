@@ -10,12 +10,14 @@ import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home';
-import * as userModule from '../../lib/user';
+import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
+import type { TestUser } from '../setup';
 import {
     authedRequest,
     chatGet,
     chatPost,
+    createTestGuest,
     driveGet,
     drivePost,
     eventually,
@@ -160,8 +162,7 @@ describe('Chat', () => {
             expect(data.id).toBeDefined();
             expect(data.content).toBe('Hello, world!');
             expect(data.type).toBe('message');
-            expect(data.authorEmail).toBe(ctx.alice.user.email);
-            // Containers reference users by email only — no user id ever rides in the message JSON.
+            expect(data.author).toBe(testRef(ctx.alice.user.id));
             expect('authorId' in data).toBe(false);
             messageId = data.id;
         });
@@ -354,11 +355,11 @@ describe('Chat', () => {
                 {
                     content: 'Secret message for Bob only',
                     type: 'whisper',
-                    whisperTo: ctx.bob.user.email,
+                    whisperTo: ctx.bob.user.id,
                 },
             );
             expect(msg.type).toBe('whisper');
-            expect(msg.whisperTo).toBe(ctx.bob.user.email);
+            expect(msg.whisperTo).toBe(testRef(ctx.bob.user.id));
             expect(msg.content).toBe('Secret message for Bob only');
         });
 
@@ -382,9 +383,8 @@ describe('Chat', () => {
                 `${chatId}/messages`,
             );
             const whisper = findOrFail(msgs, (m: ChatMessage) => m.type === 'whisper');
-            expect(whisper.content).toContain('whispers to');
-            expect(whisper.content).toContain('Secret message for Bob only');
-            expect(whisper.whisperTo).toBe(ctx.bob.user.email);
+            expect(whisper.content).toBe(`whispers to ${ctx.bob.user.name}: Secret message for Bob only`);
+            expect(whisper.whisperTo).toBe(testRef(ctx.bob.user.id));
         });
 
         test('Bob sees whisper content (he is the recipient)', async () => {
@@ -396,7 +396,7 @@ describe('Chat', () => {
             );
             const whisper = findOrFail(msgs, (m: ChatMessage) => m.type === 'whisper');
             expect(whisper.content).toBe('whispers to you: Secret message for Bob only');
-            expect(whisper.whisperTo).toBe(ctx.bob.user.email);
+            expect(whisper.whisperTo).toBe(testRef(ctx.bob.user.id));
         });
 
         test('Charlie sees whisper exists but content is hidden', async () => {
@@ -703,8 +703,10 @@ describe('Chat', () => {
 
     describe('Slash Commands', () => {
         let chatId: string;
+        let guest: TestUser;
 
         beforeAll(async () => {
+            guest = await createTestGuest('Slash Guest');
             const chat = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -721,7 +723,10 @@ describe('Chat', () => {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: 'bob@test.eigen.is', read: true, write: true }],
+                        add: [
+                            { id: 'bob@test.eigen.is', read: true, write: true },
+                            { id: guest.email, read: true, write: true },
+                        ],
                     }),
                 },
             );
@@ -787,7 +792,7 @@ describe('Chat', () => {
                 `${chatId}/messages`,
             );
             const me = findOrFail(msgs, (m: ChatMessage) => m.type === 'emote' && m.content.includes('tips hat'));
-            expect(me.content).toContain(ctx.alice.user.email.split('@')[0]);
+            expect(me.content).toBe(`${ctx.alice.user.name} tips hat`);
         });
 
         test('/whisper creates whisper message', async () => {
@@ -796,10 +801,10 @@ describe('Chat', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
-                { content: `/whisper ${ctx.bob.user.email} secret hello` },
+                { content: `/whisper ${guest.email} secret hello` },
             );
             expect(msg.type).toBe('whisper');
-            expect(msg.whisperTo).toBe(ctx.bob.user.email);
+            expect(msg.whisperTo).toBe(testRef(guest.email));
             expect(msg.content).toBe('secret hello');
         });
 
@@ -809,13 +814,13 @@ describe('Chat', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
-                { content: `/tell ${ctx.bob.user.email} tell msg` },
+                { content: `/tell ${guest.email} tell msg` },
             );
             expect(msg.type).toBe('whisper');
             expect(msg.content).toBe('tell msg');
         });
 
-        test('whisper to non-existent user returns error', async () => {
+        test('whisper to someone outside the chat returns error', async () => {
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
@@ -825,10 +830,10 @@ describe('Chat', () => {
                     body: JSON.stringify({ content: '/whisper nobody@fake.eigen.is hello' }),
                 },
             );
-            expect(res.status).toBe(404);
+            expect(res.status).toBe(400);
         });
 
-        test('whisper to non-existent user does not create a message', async () => {
+        test('whisper to someone outside the chat does not create a message', async () => {
             const msgs = await chatGet<ChatMessage[]>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -841,7 +846,7 @@ describe('Chat', () => {
             expect(leaked).toBeUndefined();
         });
 
-        test('whisper via type field to non-existent user returns error', async () => {
+        test('whisper via type field to someone outside the chat returns error', async () => {
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages`,
@@ -855,12 +860,12 @@ describe('Chat', () => {
                     }),
                 },
             );
-            expect(res.status).toBe(404);
+            expect(res.status).toBe(400);
         });
 
-        test('Bob sees whisper sent via /whisper command', async () => {
+        test('the guest sees the whisper sent via /whisper command', async () => {
             const msgs = await chatGet<ChatMessage[]>(
-                ctx.bob.user.sessionToken,
+                guest.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
@@ -869,7 +874,7 @@ describe('Chat', () => {
                 msgs,
                 (m: ChatMessage) => m.type === 'whisper' && m.content === 'whispers to you: secret hello',
             );
-            expect(whisper.whisperTo).toBe(ctx.bob.user.email);
+            expect(whisper.whisperTo).toBe(testRef(guest.email));
         });
 
         test('invalid command returns 400 error', async () => {
@@ -1015,7 +1020,7 @@ describe('Chat', () => {
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: `/whisper ${ctx.alice.user.email} secret` }),
+                    body: JSON.stringify({ content: 'secret', type: 'whisper', whisperTo: ctx.alice.user.id }),
                 },
             );
             expect(res.status).toBe(403);
@@ -1197,13 +1202,13 @@ describe('Chat', () => {
             expect(leaked).toBeUndefined();
         });
 
-        test('whisper with valid email to existing user succeeds', async () => {
+        test('whisper by reference to someone in the chat succeeds', async () => {
             const msg = await chatPost<ChatMessage>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
-                { content: `/whisper ${ctx.bob.user.email} valid whisper` },
+                { content: 'valid whisper', type: 'whisper', whisperTo: ctx.bob.user.id },
             );
             expect(msg.type).toBe('whisper');
             expect(msg.content).toBe('valid whisper');
@@ -1417,7 +1422,7 @@ describe('Chat', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 `${chatId}/messages`,
-                { content: 'Whisper for Bob', type: 'whisper', whisperTo: ctx.bob.user.email },
+                { content: 'Whisper for Bob', type: 'whisper', whisperTo: ctx.bob.user.id },
             );
 
             // Bob should get a notification
@@ -1472,10 +1477,12 @@ describe('Chat', () => {
         // The message is stored before its notifications go out. A lookup that fails then costs only
         // that one notification, never the answer of a message that is posted already.
         test('a failed lookup of a mentioned user still answers the post', async () => {
-            const getUserByEmail = userModule.getUserByEmail;
-            const lookup = spyOn(userModule, 'getUserByEmail').mockImplementation(async (email) => {
-                if (email.toLowerCase() === ctx.bob.user.email.toLowerCase()) throw new Error('auth db down');
-                return getUserByEmail(email);
+            const resolveReference = references.resolveReference;
+            let bobLookups = 0;
+            // The chat's members are read before the post; every later lookup of Bob, such as for his mention, fails.
+            const lookup = spyOn(references, 'resolveReference').mockImplementation(async (ref) => {
+                if (ref === ctx.bob.user.id && ++bobLookups > 1) throw new Error('auth db down');
+                return resolveReference(ref);
             });
             const errors = spyOn(console, 'error').mockImplementation(() => {});
             let res: Response;
@@ -1493,6 +1500,7 @@ describe('Chat', () => {
                 lookup.mockRestore();
                 errors.mockRestore();
             }
+            expect(bobLookups).toBeGreaterThan(1);
             expect(res.status).toBe(200);
             const listed = await chatGet<ChatMessage[]>(
                 ctx.alice.user.sessionToken,
@@ -1614,17 +1622,19 @@ describe('Chat room-db schema migrations', () => {
         } catch {}
     });
 
-    test('a fresh chat db reaches v2 with no authorId column and no read_state table', async () => {
+    const versionOf = (mdb: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>) =>
+        (mdb.db.all(sql`SELECT version FROM __schema_version WHERE id = 1`)[0] as { version: number }).version;
+    const columnsOf = (mdb: ManagedDatabase<typeof CHAT_ROOM_DB_CONFIG.schema>) =>
+        (mdb.db.all(sql`PRAGMA table_info(messages)`) as { name: string }[]).map((c) => c.name);
+
+    test('a fresh chat db reaches v3 with an author column, no authorId and no read_state table', async () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, nextDbPath());
         await mdb.open(0);
 
-        expect(
-            (mdb.db.all(sql`SELECT version FROM __schema_version WHERE id = 1`)[0] as { version: number }).version,
-        ).toBe(2);
-
-        const cols = (mdb.db.all(sql`PRAGMA table_info(messages)`) as { name: string }[]).map((c) => c.name);
-        expect(cols).toContain('authorEmail');
-        expect(cols).not.toContain('authorId');
+        expect(versionOf(mdb)).toBe(3);
+        expect(columnsOf(mdb)).toContain('author');
+        expect(columnsOf(mdb)).not.toContain('authorEmail');
+        expect(columnsOf(mdb)).not.toContain('authorId');
 
         const tables = (mdb.db.all(sql`SELECT name FROM sqlite_master WHERE type='table'`) as { name: string }[]).map(
             (r) => r.name,
@@ -1639,7 +1649,7 @@ describe('Chat room-db schema migrations', () => {
         await mdb.close();
     });
 
-    test('v1 → v2 migration drops authorId + read_state while message rows survive', async () => {
+    test('a v1 chat db reaches v3: authorId and read_state go, and the row keeps its address as its author', async () => {
         const dbPath = nextDbPath();
         const raw = new BunDatabase(dbPath, { create: true });
         raw.exec(V1_SQL);
@@ -1653,21 +1663,44 @@ describe('Chat room-db schema migrations', () => {
         const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
         await mdb.open(0);
 
-        expect(
-            (mdb.db.all(sql`SELECT version FROM __schema_version WHERE id = 1`)[0] as { version: number }).version,
-        ).toBe(2);
-
-        const cols = (mdb.db.all(sql`PRAGMA table_info(messages)`) as { name: string }[]).map((c) => c.name);
-        expect(cols).not.toContain('authorId');
+        expect(versionOf(mdb)).toBe(3);
+        expect(columnsOf(mdb)).not.toContain('authorId');
 
         const tables = (mdb.db.all(sql`SELECT name FROM sqlite_master WHERE type='table'`) as { name: string }[]).map(
             (r) => r.name,
         );
         expect(tables).not.toContain('read_state');
 
-        // The row rides through untouched apart from the dropped column.
-        expect(mdb.db.all(sql`SELECT id, authorEmail, content FROM messages`)).toEqual([
-            { id: 'm1', authorEmail: 'alice@eigen.is', content: 'Hello' },
+        expect(mdb.db.all(sql`SELECT id, author, content FROM messages`)).toEqual([
+            { id: 'm1', author: 'alice@eigen.is', content: 'Hello' },
+        ]);
+
+        await mdb.close();
+    });
+
+    // A chat written before 0.5.0 opens with no accounts at hand, as every chat does, and keeps its addresses.
+    test('a v2 chat db reaches v3 and keeps the addresses of its authors and whisper readers', async () => {
+        const dbPath = nextDbPath();
+        const raw = new BunDatabase(dbPath, { create: true });
+        raw.exec(V1_SQL);
+        raw.exec(`DROP INDEX idx_messages_authorId;
+                  ALTER TABLE messages DROP COLUMN authorId;
+                  DROP TABLE read_state;
+                  INSERT INTO messages (id, authorEmail, type, content, whisperTo)
+                  VALUES ('m1', 'anna@acme.com', 'message', 'Hello', NULL),
+                         ('m2', 'anna@acme.com', 'whisper', 'Psst', 'jan@other.org');
+                  CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0);
+                  INSERT INTO __schema_version (id, version) VALUES (1, 2);`);
+        raw.close();
+
+        const mdb = new ManagedDatabase(CHAT_ROOM_DB_CONFIG, dbPath, {}, true);
+        await mdb.open(0);
+
+        expect(versionOf(mdb)).toBe(3);
+        expect(columnsOf(mdb)).not.toContain('authorEmail');
+        expect(mdb.db.all(sql`SELECT id, author, whisperTo FROM messages ORDER BY id`)).toEqual([
+            { id: 'm1', author: 'anna@acme.com', whisperTo: null },
+            { id: 'm2', author: 'anna@acme.com', whisperTo: 'jan@other.org' },
         ]);
 
         await mdb.close();

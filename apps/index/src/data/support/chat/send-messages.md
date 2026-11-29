@@ -5,7 +5,7 @@ type: how-to
 tags: [chat, messages, editing]
 related: [chat/get-started]
 order: 30
-updated: 2026-11-11
+updated: 2026-11-29
 ---
 
 You can send a message in any chat room you have access to, and edit or delete your own messages afterwards.
@@ -23,7 +23,7 @@ URLs and email addresses you type are turned into links automatically.
 
 ## Edit a message
 
-You can only edit messages you sent yourself.
+You can only edit messages you sent yourself. On a server that updated to Eigen 0.5.0, a message you sent with your account before the update can't be edited or deleted.
 
 1. Hover over the message. A small action bar appears in the top-right corner of it. The bar needs a mouse. You can also right-click the message, or press and hold it on a phone, to open a menu with the same actions: **Edit**, **Delete**, and **Save attachments** when the message has a file attached.
 2. Click the pencil icon (**Edit**).

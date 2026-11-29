@@ -270,6 +270,7 @@ async function main(): Promise<void> {
     const { docSchema } = await import('../lib/document/doc-schema');
     const { drainHomeDeliveries } = await import('../lib/home/home-relay');
     const { writeTeamAvatar } = await import('../lib/user/profile');
+    const { referenceOfUser } = await import('../lib/user/references');
     const { generateImagePreview } = await import('../lib/shared/thumbnails');
     const { renderAttachmentPills } = await import('../lib/mailer/mail-template');
     const { createVCard } = await import('../lib/vcard');
@@ -566,8 +567,8 @@ async function main(): Promise<void> {
                 ...(line.attach?.map(teamDocRef) ?? []),
                 ...uploads.map((upload) => upload.name),
             ];
-            // A whisper names its reader by email, as the chat client sends one.
-            const whisperTo = line.whisperTo ? lookup(userByKey, line.whisperTo).email : undefined;
+            // A whisper names its reader by reference, as the chat client sends one.
+            const whisperTo = line.whisperTo ? referenceOfUser(lookup(userByKey, line.whisperTo)) : undefined;
             const { id } = await room.postMessage(
                 author,
                 line.text,

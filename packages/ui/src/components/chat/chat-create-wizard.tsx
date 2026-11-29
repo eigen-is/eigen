@@ -2,7 +2,8 @@
 // creates anything it looks for an existing chat with exactly those members and offers to open that one instead.
 // Person-first surfaces open it, such as the chat sidebar's New chat button or a contact's Start chat. Both steps are
 // one form on FormShell's keys, and a close with people picked or typed asks first. It creates the chat already shared
-// with the picked people, through useCreateChatRoom.
+// with the picked people, each by the reference the pick carries or else by the typed address, through
+// useCreateChatRoom.
 
 import { openDocument } from '@workspace/lib/api';
 import { AppError } from '@workspace/lib/api-error';
@@ -15,6 +16,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
@@ -53,7 +55,7 @@ import { UserItem } from '../user/user-item';
 
 const MATCH_DEBOUNCE_MS = 300;
 
-type PickedPerson = { email: string; displayName: string };
+type PickedPerson = { email: string; displayName: string; ref?: Reference };
 
 // The people a chat starts with, for a caller that already knows them, such as a contact's Start chat.
 type InitialPerson = { email: string; name?: string };
@@ -110,12 +112,13 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     const createTeamRoom = useCreateChatRoom(teamChatOwnerId, teamMount?.id ?? '');
 
     const pickedEmails = useMemo(() => picked.map((person) => person.email), [picked]);
-    const pickedKey = pickedEmails.join(',');
+    const pickedMembers = useMemo(() => picked.map((person) => person.ref ?? person.email), [picked]);
+    const pickedKey = pickedMembers.join(',');
     const debouncedKey = useDebouncedValue(pickedKey, MATCH_DEBOUNCE_MS);
-    const debouncedEmails = useMemo(() => (debouncedKey ? debouncedKey.split(',') : []), [debouncedKey]);
+    const debouncedMembers = useMemo(() => (debouncedKey ? debouncedKey.split(',') : []), [debouncedKey]);
     const { data: fetchedMatches = [], isPending: matchesPending } = useFindChatByMembers(
         myOwnerId,
-        open && !teamMode ? debouncedEmails : [],
+        open && !teamMode ? debouncedMembers : [],
     );
     // isPending also covers the idle frame before the fetch starts, which isLoading misses. A failed lookup
     // settles too, and the wizard falls through to create.
@@ -137,9 +140,9 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     // The chat's name falls back to an address's local part only for an address nobody knows.
     const contactInput = useContactInput({
         listed: pickedEmails,
-        onAdd: ({ email, displayName = email.split('@')[0] }) => {
+        onAdd: ({ email, displayName = email.split('@')[0], ref }) => {
             if (email === myEmail) return 'You are already in the chat';
-            setPicked((prev) => [...prev, { email, displayName }]);
+            setPicked((prev) => [...prev, { email, displayName, ref }]);
         },
     });
     const step1CanProceed = (teamMode ? !!teamRootId : picked.length > 0 || contactInput.hasText) && !lookupPending;
@@ -156,7 +159,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     }, [initialPeopleKey, myEmail]);
 
     const changed =
-        pickedKey !== seeded.map((person) => person.email).join(',') ||
+        pickedEmails.join(',') !== seeded.map((person) => person.email).join(',') ||
         contactInput.hasText ||
         nameDirty ||
         locationTouched ||
@@ -237,7 +240,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
                     : await createRoom.mutateAsync({
                           parentId: locationTouched ? destination.folderId : undefined,
                           fileName,
-                          members: pickedEmails,
+                          members: pickedMembers,
                           dedupeName: !nameDirty,
                       }),
             );

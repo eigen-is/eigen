@@ -109,7 +109,7 @@ describe('Comment Index', () => {
             expect(comments).toHaveLength(1);
             expect(comments[0].chatName).toBe('discussion-1.eigenchat');
             expect(comments[0].status).toBe('open');
-            expect(comments[0].lastAuthorEmail).toBe(ctx.alice.user.email);
+            expect(comments[0].lastAuthorEmail).toBe(ctx.alice.user.id);
             expect(comments[0].messageCount).toBe(1);
         });
 
@@ -458,7 +458,7 @@ describe('Comment Index', () => {
                 {
                     content: 'secret',
                     type: 'whisper',
-                    whisperTo: BOB_EMAIL,
+                    whisperTo: ctx.bob.user.id,
                 },
             );
         });

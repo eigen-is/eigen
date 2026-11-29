@@ -1,58 +1,61 @@
 // The chat HTTP routes, for example the wizard that creates a chat with its members, and the messages
 // of one chat room. The room is a .eigenchat file in Drive, so a chat in another owner's drive goes
-// through SharedDrive, which checks the access before ChatRoom does the work. A chat's first page of
-// messages counts as an open on the user's Recent page.
+// through SharedDrive, which checks the access before ChatRoom does the work. A member is a person's
+// reference or a typed address. A chat's first page of messages counts as an open on the user's Recent page.
 
 import type { ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
+import { CHAT_MEMBER_KINDS } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_CHAT, stripEigenExtension, withEigenExtension } from '@workspace/lib/types/drive';
 import type { InviteResult } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
-import { MAX_EMAIL_LENGTH, validateEmailTarget } from '@workspace/lib/validation';
+import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf, requireTeamAccess } from '../lib/auth/access';
 import { findChatsByMembers } from '../lib/chat/find-by-members';
 import { ApiError } from '../lib/core/errors';
 import type { Drive } from '../lib/drive';
 import { getDrive, getSharedDrive } from '../lib/drive';
+import { callerOf } from '../lib/drive/acl';
 import { folderIn, withFreeName } from '../lib/drive/naming';
 import { recordOpened } from '../lib/drive/recent';
 import { getTeamHome } from '../lib/home';
+import { getMemberships } from '../lib/user';
+import { acceptReference } from '../lib/user/references';
 import { betterAuth } from './auth';
 import { attachmentReferenceSchema } from './shared-schemas';
 
 const MAX_CHAT_MEMBERS = 100;
 
-// The members of a person chat are email addresses. An owner id, such as `team_…` or a bare user id,
-// would pass the ACL check, so it is refused here, before anything is created.
-function normalizeMemberEmails(raw: string[]): string[] {
-    const emails = raw.map((e) => e.trim().toLowerCase()).filter((e) => e.length > 0);
-    if (emails.length > MAX_CHAT_MEMBERS) throw new ApiError(422, `A chat takes at most ${MAX_CHAT_MEMBERS} members`);
-    for (const email of emails) {
-        const error = validateEmailTarget(email, 'Member');
-        if (error) throw new ApiError(422, error);
-    }
-    return emails;
+// A team is refused, because a team chat is one in the team's drive, with the team's members in it.
+function acceptMembers(values: readonly string[]): Promise<Reference[]> {
+    return Promise.all(values.map((value) => acceptReference(value, CHAT_MEMBER_KINDS)));
 }
 
 export const chatRouter = new Elysia({ name: 'chat' })
     .use(betterAuth)
 
     // The wizard looks for a chat with the same members first, so it opens that one instead of making a
-    // second. It reads only the caller's own Home, so requireSelf and the Drive itself are enough.
+    // second. It reads only the caller's own Home, so requireSelf and the Drive itself are enough. A typed
+    // address is refused when no member holds it, which a guest, who starts no chat, may not ask.
     .get(
         '/chat/:ownerId/rooms/by-members',
         async ({ params, query, user }): Promise<{ matches: ChatMatch[] }> => {
+            requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
-            const emails = normalizeMemberEmails((query.emails ?? '').split(','));
-            if (emails.length === 0) throw new ApiError(400, 'At least one email is required');
+            const values = (query.members ?? '').split(',').filter((value) => value.trim() !== '');
+            if (values.length === 0) throw new ApiError(400, 'At least one member is required');
+            if (values.length > MAX_CHAT_MEMBERS) {
+                throw new ApiError(422, `A chat takes at most ${MAX_CHAT_MEMBERS} members`);
+            }
             const drive = await getDrive(user);
-            return { matches: await findChatsByMembers(drive, user, emails) };
+            return { matches: await findChatsByMembers(drive, user, await acceptMembers(values)) };
         },
         {
             // One address plus its comma per member, so the string cap matches the member cap.
             query: t.Object({
-                emails: t.Optional(t.String({ maxLength: MAX_CHAT_MEMBERS * (MAX_EMAIL_LENGTH + 1) })),
+                members: t.Optional(t.String({ maxLength: MAX_CHAT_MEMBERS * (MAX_EMAIL_LENGTH + 1) })),
             }),
             auth: true,
         },
@@ -76,7 +79,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
                 drive = await getDrive(user);
             }
 
-            const members = normalizeMemberEmails(body.members ?? []);
+            const members = await acceptMembers(body.members ?? []);
             if (!isTeam && members.length === 0) throw new ApiError(422, 'At least one member is required');
             // The wizard checks this too, but the route must, because an empty name would create and share
             // a bare '.eigenchat' dotfile.
@@ -106,7 +109,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
                     await drive.updateACLDelta(
                         params.mountId,
                         chat.id,
-                        { add: members.map((email) => ({ id: email, read: true, write: true })) },
+                        { add: members.map((id) => ({ id, read: true, write: true })) },
                         undefined,
                         undefined,
                         user,
@@ -143,7 +146,8 @@ export const chatRouter = new Elysia({ name: 'chat' })
         async ({ params, query, user }): Promise<ChatMessage[]> => {
             const drive = await getSharedDrive(params.ownerId, user);
             const chat = await drive.getChat(params.mountId, params.chatId);
-            const messages = await chat.getMessagesForUser(user.email, query.limit ?? 50, query.before || undefined);
+            const viewer = callerOf(user, await getMemberships(user.id));
+            const messages = await chat.getMessagesForUser(viewer, query.limit ?? 50, query.before || undefined);
             // An older page is of a chat already open, and a comment thread opens with its document.
             if (!query.before && !chat.containerPath) recordOpened(user, chat.path);
             return messages;
@@ -194,7 +198,11 @@ export const chatRouter = new Elysia({ name: 'chat' })
                 throw new ApiError(403, 'No write permission');
             }
             const chat = await drive.getChat(params.mountId, params.chatId);
-            return await chat.editMessage(params.messageId, body.content, user.email);
+            return await chat.editMessage(
+                params.messageId,
+                body.content,
+                callerOf(user, await getMemberships(user.id)),
+            );
         },
         {
             body: t.Object({ content: t.String() }),
@@ -210,7 +218,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
                 throw new ApiError(403, 'No write permission');
             }
             const chat = await drive.getChat(params.mountId, params.chatId);
-            await chat.deleteMessage(params.messageId, user.email);
+            await chat.deleteMessage(params.messageId, callerOf(user, await getMemberships(user.id)));
             return { success: true };
         },
         { auth: true },
@@ -222,10 +230,10 @@ export const chatRouter = new Elysia({ name: 'chat' })
             // An invite shares the chat, which a guest may not, as on the ACL route.
             requireNonGuest(user);
             const drive = await getSharedDrive(params.ownerId, user);
-            return await drive.inviteToChat(params.mountId, params.chatId, body.email, user);
+            return await drive.inviteToChat(params.mountId, params.chatId, body.member, user);
         },
         {
-            body: t.Object({ email: t.String({ maxLength: MAX_EMAIL_LENGTH }) }),
+            body: t.Object({ member: t.String({ maxLength: MAX_EMAIL_LENGTH }) }),
             auth: true,
         },
     );

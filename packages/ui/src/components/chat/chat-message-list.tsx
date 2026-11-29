@@ -1,14 +1,15 @@
-// A chat's messages, oldest at the top: each with its author and time, its attachments, and an inline editor for
-// the one being edited. A message's own actions, such as Edit and Delete, sit in a bar shown on hover and in the
-// menu a right-click or a long press opens. The list scrolls to a new message at the end and asks for older ones
-// near the top. Its caller, such as the chat page or a comment thread, passes in the messages and the handlers. A
-// caller can put content above the messages that scrolls with them, such as the card a comment thread belongs to.
+// A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and an
+// inline editor for the one being edited. A message's own actions, such as Edit and Delete on the viewer's own
+// messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list scrolls to a new
+// message at the end and asks for older ones near the top. Its caller, such as the chat page or a comment thread,
+// passes in the messages, the handlers and any content that scrolls above them, such as a comment thread's card.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import { isAttachmentReference } from '@workspace/lib/types/chat';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
+import type { Reference } from '@workspace/lib/types/owner';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import { Download, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -33,7 +34,7 @@ import { RichContent } from './rich-content';
 type ChatMessageListProps = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
-    currentUserEmail: string;
+    viewer: Reference | undefined;
     ownerId?: string;
     mountId?: string;
     mediaFolderId?: string | null;
@@ -56,7 +57,7 @@ type ChatMessageListProps = {
 type ChatMenuTarget = { message: ChatMessage; attachment?: FileSubject };
 
 function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
-    if (prev.authorEmail !== curr.authorEmail) return false;
+    if (prev.author !== curr.author) return false;
     const diff = new Date(curr.createdAt).getTime() - new Date(prev.createdAt).getTime();
     return diff < 5 * 60 * 1000;
 }
@@ -64,7 +65,7 @@ function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
 export function ChatMessageList({
     messages,
     isLoading,
-    currentUserEmail,
+    viewer,
     ownerId,
     mountId,
     mediaFolderId,
@@ -102,7 +103,7 @@ export function ChatMessageList({
     // The hover bar and the menu both ask this for a message's actions, so they always offer the same ones.
     const getMessageActions = useCallback(
         (message: ChatMessage) => {
-            const isOwn = message.authorEmail === currentUserEmail;
+            const isOwn = message.author === viewer;
             const hasFileAttachments = !!message.attachments?.some((a) => typeof a === 'string');
             return {
                 canSaveAttachments: hasFileAttachments && !!ownerId && !!mountId,
@@ -110,7 +111,7 @@ export function ChatMessageList({
                 canDelete: isOwn && !!onDeleteMessage,
             };
         },
-        [currentUserEmail, ownerId, mountId, onEditMessage, onDeleteMessage],
+        [viewer, ownerId, mountId, onEditMessage, onDeleteMessage],
     );
 
     const scrollToBottom = useCallback(() => {
@@ -140,10 +141,10 @@ export function ChatMessageList({
 
         if (!prevLastId || lastId === prevLastId) return;
 
-        if (lastMessage?.authorEmail === currentUserEmail || wasNearBottomRef.current) {
+        if (lastMessage?.author === viewer || wasNearBottomRef.current) {
             scrollToBottom();
         }
-    }, [messages, currentUserEmail, scrollToBottom]);
+    }, [messages, viewer, scrollToBottom]);
 
     const onLoadMoreRef = useRef(onLoadMore);
     onLoadMoreRef.current = onLoadMore;
@@ -308,12 +309,7 @@ export function ChatMessageList({
                         >
                             <div className="w-9 shrink-0 pt-0.5">
                                 {!grouped ? (
-                                    <UserAvatar
-                                        name={message.authorEmail}
-                                        email={message.authorEmail}
-                                        userId={message.authorEmail}
-                                        size="sm"
-                                    />
+                                    <UserAvatar reference={message.author} size="sm" />
                                 ) : (
                                     <div className="flex items-start justify-center">
                                         <span className="text-muted-foreground text-xs">✦</span>
@@ -324,7 +320,7 @@ export function ChatMessageList({
                                 {!grouped && (
                                     <div className="flex items-baseline gap-2">
                                         <UserNameCard
-                                            email={message.authorEmail}
+                                            reference={message.author}
                                             className="text-sm font-medium text-foreground"
                                         />
                                         <span className="text-xs text-muted-foreground">
@@ -354,20 +350,13 @@ export function ChatMessageList({
                             {...actionProps}
                         >
                             <div className="w-9 shrink-0 pt-0.5">
-                                {!grouped && (
-                                    <UserAvatar
-                                        name={message.authorEmail}
-                                        email={message.authorEmail}
-                                        userId={message.authorEmail}
-                                        size="sm"
-                                    />
-                                )}
+                                {!grouped && <UserAvatar reference={message.author} size="sm" />}
                             </div>
                             <div className="flex-1 min-w-0 pb-1">
                                 {!grouped && (
                                     <div className="flex items-baseline gap-2">
                                         <UserNameCard
-                                            email={message.authorEmail}
+                                            reference={message.author}
                                             className="text-sm font-medium text-foreground"
                                         />
                                         <span className="text-xs text-muted-foreground">
@@ -397,20 +386,13 @@ export function ChatMessageList({
                         {...actionProps}
                     >
                         <div className="w-9 shrink-0 pt-0.5">
-                            {!grouped && (
-                                <UserAvatar
-                                    name={message.authorEmail}
-                                    email={message.authorEmail}
-                                    userId={message.authorEmail}
-                                    size="sm"
-                                />
-                            )}
+                            {!grouped && <UserAvatar reference={message.author} size="sm" />}
                         </div>
                         <div className="flex-1 min-w-0 pb-1">
                             {!grouped && (
                                 <div className="flex items-baseline gap-2">
                                     <UserNameCard
-                                        email={message.authorEmail}
+                                        reference={message.author}
                                         className="text-sm font-medium text-foreground"
                                     />
                                     <span className="text-xs text-muted-foreground">

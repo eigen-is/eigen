@@ -82,7 +82,7 @@ function ChatRoomView() {
                         <ChatMessageList
                             messages={chat.messages}
                             isLoading={chat.isLoading}
-                            currentUserEmail={chat.currentUserEmail}
+                            viewer={chat.viewer}
                             ownerId={ownerId}
                             mountId={mountId}
                             mediaFolderId={chat.mediaFolderId}
@@ -102,7 +102,7 @@ function ChatRoomView() {
                             readOnly={chat.readOnly}
                             placeholder={`Message ${chat.chatName}`}
                             roomMembers={chat.roomMembers}
-                            currentUserEmail={chat.currentUserEmail}
+                            viewer={chat.viewer}
                             focusTrigger={editing.focusTrigger}
                             onKeyDown={editing.onKeyDown}
                             onAttachClick={() => setFilePickerOpen(true)}
