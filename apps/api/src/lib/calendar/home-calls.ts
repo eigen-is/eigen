@@ -4,7 +4,6 @@
 
 import type { CalendarItem, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { Answerers } from '../home/home-relay';
-import type { InvitationRequest } from './types';
 
 export type CalendarQueries = {
     // Null when the home has no calendar, such as a guest's, or a team's while it is off.
@@ -13,7 +12,6 @@ export type CalendarQueries = {
         ask: { email: string; teamIds: readonly string[] };
         answer: SharedWithMeCalendar[];
     };
-    'calendar:pending-invitations': { ask: { attendeeEmail: string }; answer: InvitationRequest[] };
 };
 
 // The share kinds answer only what the home's own share rows give the asker. The calendars kind lists every calendar
@@ -22,6 +20,4 @@ export const answerCalendar: Answerers<CalendarQueries> = {
     'calendar:calendars': async (home) => (home.hasCalendar ? home.calendar.getCalendars() : null),
     'calendar:shared-with': async (home, ask) =>
         home.hasCalendar ? home.calendar.getSharedWith(ask.email, ask.teamIds) : [],
-    'calendar:pending-invitations': async (home, ask) =>
-        home.hasCalendar ? home.calendar.pendingInvitations(ask.attendeeEmail) : [],
 };

@@ -1,7 +1,7 @@
 // Who may read or write a Drive path, signed in or by its link, decided from the chain of folders above it, and what
 // else that chain says, such as whether the path is in the trash or inside a document. Every access check reads it,
-// such as SharedDrive's before a call it passes on. The helpers that merge, normalize and trim an ACL before Drive
-// saves it live here too.
+// such as SharedDrive's before a call it passes on. The helpers that merge a change into an ACL, checking each
+// reference it adds, and trim it before Drive saves it live here too.
 
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import type { DrivePath, DrivePathType } from '@workspace/lib/types/drive';
@@ -13,14 +13,23 @@ import {
     isDocumentMediaFolder,
     isDocumentType,
 } from '@workspace/lib/types/drive';
-import type { DriveACL, DriveACLDelta, DrivePathPermissions, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type {
+    Caller,
+    DriveACL,
+    DriveACLDelta,
+    DrivePathPermissions,
+    DriveVisibility,
+} from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
-import { parseOwnerId } from '@workspace/lib/types/owner';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { ApiError } from '../core';
 import type { TransformPriority } from '../document/transform/runner';
 import { isContainerDatabase } from '../mount/container-dbs';
 import type { Memberships, User } from '../user';
+import { isGuest } from '../user';
+import { acceptReference } from '../user/references';
 import { isVersionsFolder } from '../versioning/versions-folder';
 
 export type ReaderAccess = DrivePathPermissions & { live: boolean; priority: TransformPriority };
@@ -94,21 +103,22 @@ export function canReadByLink(chain: readonly DrivePath[]): number | null {
     return endsInFile || endsInDocument || endsInMedia ? head : null;
 }
 
-// Held by name, or outside the trash a signed-in link or, while public links are on, a public link. A raw database
-// keeps deleted text, so through a visibility alone only someone who may also write it reads it, a live reader.
-export function canReadFromAncestors(
-    chain: readonly DrivePath[],
-    user: User,
-    memberships: Memberships,
-    publicLinks: boolean,
-): boolean {
-    if (holdsByName(chain, user, memberships.teamIds, 'read')) return true;
-    if (isTrashedChain(chain) || !chain.some((path) => grantsPublicRead(path.visibility, publicLinks))) return false;
-    return !isRawDatabase(chain) || canWriteFromAncestors(chain, user, memberships);
+// Who asks, as an ACL entry names them: a member only by id and a guest only by address. A check builds it once, from
+// the user and the memberships it read.
+export function callerOf(user: User, memberships: Memberships): Caller {
+    return { id: user.id, email: user.email, isGuest: isGuest(user), teamIds: memberships.teamIds };
 }
 
-export function canWriteFromAncestors(chain: readonly DrivePath[], user: User, memberships: Memberships): boolean {
-    if (holdsByName(chain, user, memberships.teamIds, 'write')) return true;
+// Held by name, or outside the trash a signed-in link or, while public links are on, a public link. A raw database
+// keeps deleted text, so through a visibility alone only someone who may also write it reads it, a live reader.
+export function canReadFromAncestors(chain: readonly DrivePath[], caller: Caller, publicLinks: boolean): boolean {
+    if (holdsByName(chain, caller, 'read')) return true;
+    if (isTrashedChain(chain) || !chain.some((path) => grantsPublicRead(path.visibility, publicLinks))) return false;
+    return !isRawDatabase(chain) || canWriteFromAncestors(chain, caller);
+}
+
+export function canWriteFromAncestors(chain: readonly DrivePath[], caller: Caller): boolean {
+    if (holdsByName(chain, caller, 'write')) return true;
     return !isTrashedChain(chain) && chain.some((path) => path.visibility === 'public-write');
 }
 
@@ -116,15 +126,10 @@ export function canWriteFromAncestors(chain: readonly DrivePath[], user: User, m
 // may both write and read it, as an ACL entry can grant write alone. Only a reader by name runs its transforms at
 // foreground priority, so a burst of views through a public or signed-in link can't take the one transform queue from
 // the people it is shared with.
-export function readerAccess(
-    chain: readonly DrivePath[],
-    user: User,
-    memberships: Memberships,
-    publicLinks: boolean,
-): ReaderAccess {
-    const readsByName = holdsByName(chain, user, memberships.teamIds, 'read');
-    const canRead = canReadFromAncestors(chain, user, memberships, publicLinks);
-    const canWrite = canWriteFromAncestors(chain, user, memberships);
+export function readerAccess(chain: readonly DrivePath[], caller: Caller, publicLinks: boolean): ReaderAccess {
+    const readsByName = holdsByName(chain, caller, 'read');
+    const canRead = canReadFromAncestors(chain, caller, publicLinks);
+    const canWrite = canWriteFromAncestors(chain, caller);
     return {
         canRead,
         canWrite,
@@ -133,13 +138,30 @@ export function readerAccess(
     };
 }
 
-// The merge runs on the server, so two people who share at once keep each other's entries. An added entry
-// for an id that is there already replaces it, which is how a permission changes.
-export function mergeACLDelta(current: readonly DriveACL[] | null, delta: DriveACLDelta): DriveACL[] {
-    const removed = new Set((delta.remove ?? []).map(canonicalACLId));
-    const merged = (current ?? []).filter((entry) => !removed.has(canonicalACLId(entry.id)));
-    for (const entry of delta.add ?? []) {
-        const existing = merged.findIndex((e) => canonicalACLId(e.id) === canonicalACLId(entry.id));
+// The merge runs on the server, so two people who share at once keep each other's entries. A removed id must be a
+// reference and matches only the entry that stores it exactly, so removing one that isn't there does nothing. An added
+// id that is there already is kept as it is, a former member's included, and replaces its entry, which is how a
+// permission changes. Any other added id is someone to let in: a reference that must name them now, or a typed address
+// the border turns into one. An address that turns into an id listed already is refused, so it can't change their rights.
+export async function mergeACLDelta(current: readonly DriveACL[] | null, delta: DriveACLDelta): Promise<DriveACL[]> {
+    const stored = new Map<string, Reference>((current ?? []).map((entry) => [entry.id, entry.id]));
+    const removed = new Set<string>();
+    for (const id of delta.remove ?? []) {
+        if (!parseReference(id)) throw new ApiError(400, `${id} is not a person, team or address`);
+        removed.add(id);
+    }
+    const added = await Promise.all(
+        (delta.add ?? []).map(async ({ id, read, write }) => {
+            const kept = stored.get(id);
+            if (kept) return { id: kept, read, write };
+            const ref = await acceptReference(id, ['person', 'team', 'email']);
+            if (stored.has(ref) && !removed.has(ref)) throw new ApiError(400, PERSON_REFUSALS.alreadyHasAccess);
+            return { id: ref, read, write };
+        }),
+    );
+    const merged = (current ?? []).filter((entry) => !removed.has(entry.id));
+    for (const entry of added) {
+        const existing = merged.findIndex((e) => e.id === entry.id);
         if (existing >= 0) {
             merged[existing] = entry;
         } else {
@@ -147,20 +169,6 @@ export function mergeACLDelta(current: readonly DriveACL[] | null, delta: DriveA
         }
     }
     return merged;
-}
-
-// The comparison form of an ACL entry id. Only emails are case-insensitive; every other entry
-// form (team, org, bare auth user id) is case-sensitive and lowercasing it resolves to nothing.
-export function canonicalACLId(id: string): string {
-    return validateEmailAddress(id) ? id.toLowerCase() : id;
-}
-
-export function normalizeACL(acl: readonly DriveACL[] | null): DriveACL[] | null {
-    if (!acl || acl.length === 0) {
-        return null;
-    }
-
-    return acl.map((a) => ({ ...a, id: canonicalACLId(a.id) }));
 }
 
 // The innermost collab container in a root-first chain, or null for a chat on its own.
@@ -180,8 +188,7 @@ export function filterRedundantACL(
     for (const ancestor of ancestors) {
         if (ancestor.id === path.id) continue;
         for (const entry of ancestor.acl ?? []) {
-            const key = canonicalACLId(entry.id);
-            if (!inherited.has(key)) inherited.set(key, { read: entry.read, write: entry.write });
+            if (!inherited.has(entry.id)) inherited.set(entry.id, { read: entry.read, write: entry.write });
         }
     }
 
@@ -189,7 +196,7 @@ export function filterRedundantACL(
     return acl.filter((entry) => {
         const entryParsed = parseOwnerId(entry.id);
         const ownTeam = ownerParsed.type === 'team' && entryParsed.type === 'team' && entryParsed.id === ownerParsed.id;
-        const granted = inherited.get(canonicalACLId(entry.id));
+        const granted = inherited.get(entry.id);
         const covered = granted !== undefined && (!entry.read || granted.read) && (!entry.write || granted.write);
         return !ownTeam && !covered;
     });

@@ -2,7 +2,8 @@
 // opens on the saved draft already holds them, so it fetches none of them again. The route drops them from
 // history state only once a saved draft holds them all. A send with no recipient, or with neither a subject nor a
 // message, says so under To or Subject and focuses it. Cmd+Enter sends, except while a dialog is open over the draft, and
-// a running send keeps Send's label beside a spinner.
+// a running send keeps Send's label beside a spinner. A linked document's share question names a recipient on this
+// server with no account, unless they can read it already.
 import { afterEach, expect, jest, mock, test } from 'bun:test';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { EmailDraft as EmailDraftType } from '@workspace/lib/types/mail';
@@ -226,6 +227,72 @@ test('Cmd+Enter sends, and does nothing while a dialog or an alert dialog is ope
     }
 
     await pressModEnter();
+    expect(sendDraft).toHaveBeenCalledTimes(1);
+});
+
+// A draft that links a plan to the recipients, whose access check answers each as given. Resolves once Send was pressed.
+async function sendPlanTo(recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[]) {
+    const sendDraft = mock(async () => {});
+    network = async (url) => {
+        if (!url.includes('/access-check')) throw new TypeError(`no route for ${url}`);
+        return Response.json({
+            canShare: true,
+            recipients: recipients.map((r) => ({ ...r, needsGuestAdmission: r.ref !== null && !r.hasReadAccess })),
+        });
+    };
+    try {
+        await renderUnderRoute(
+            createElement(EmailDraft, {
+                email: null,
+                prefillDraft: {
+                    to: { value: [], text: recipients.map((r) => r.email).join(', ') },
+                    subject: 'Plan',
+                    html: '<p>See the plan</p>',
+                    text: 'See the plan',
+                    driveReferences: [
+                        {
+                            type: 'reference',
+                            ownerId: 'u1',
+                            mountId: 'default',
+                            id: 'plan',
+                            name: 'Plan.eigendoc',
+                            driveType: 'doc',
+                            mimeType: 'application/eigendoc',
+                        },
+                    ],
+                },
+                sendDraft,
+                onAutoSave: async () => savedForward,
+                isSending: false,
+                onPreparingSendChange: () => {},
+                filePickerOpen: false,
+                onFilePickerOpenChange: () => {},
+            }),
+        );
+        await send();
+    } finally {
+        network = async () => {
+            throw new TypeError('A component test has no network');
+        };
+    }
+    return sendDraft;
+}
+
+test('a recipient on this server with no account is named in the share question and gets no access', async () => {
+    await sendPlanTo([
+        { email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false },
+        { email: 'new@test.eigen.is', ref: null, hasReadAccess: false },
+    ]);
+    const dialog = document.querySelector('[role="dialog"]')?.textContent ?? '';
+    expect(dialog).toContain('Give jan@other.org access to:');
+    expect(dialog).toContain('No account with new@test.eigen.is yet, so it gets no access');
+    expect(dialog).not.toContain('Give new@test.eigen.is');
+});
+
+// As the server answers for a document anyone with its link reads.
+test('a recipient with no account who can read already sends without a question', async () => {
+    const sendDraft = await sendPlanTo([{ email: 'new@test.eigen.is', ref: null, hasReadAccess: true }]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(sendDraft).toHaveBeenCalledTimes(1);
 });
 

@@ -6,6 +6,7 @@
 import type { CalendarItem, CalendarViewMode } from './calendar';
 import type { DriveViewPreferences } from './drive-view';
 import type { MountStorageType, S3Config } from './mount';
+import type { Reference } from './owner';
 
 export type MountSettings = {
     storageType: MountStorageType;
@@ -208,11 +209,12 @@ export type HomeSizeResponse = {
     total: { used: number; max: number };
 };
 
-// A team the signed-in user belongs to, with its enabled mounts and the calendars its home has.
+// A team the signed-in user belongs to, with its enabled mounts and the calendars its home has. A member is named by
+// reference, which a picker hands on, and their address is only shown.
 export type MyTeam = {
     id: string;
     name: string;
-    members: { email: string; name: string }[];
+    members: { ref: Reference; email: string; name: string }[];
     mounts: { id: string; name: string; rootPathId: string | null }[];
     calendars: Pick<CalendarItem, 'id' | 'name' | 'color'>[];
 };

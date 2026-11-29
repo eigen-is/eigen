@@ -17,7 +17,7 @@ import { fileEvents, paths, pathWatchers } from '../mount/schema';
 import { getBatchPublicInfo } from '../space/public';
 import type { User } from '../user';
 import { getMemberships, getUserById } from '../user';
-import { canReadFromAncestors } from './acl';
+import { callerOf, canReadFromAncestors } from './acl';
 
 // Caps per path and none on age, so a quiet file keeps its whole story. Each recorded event trims its
 // path, edits first, so a busy document keeps its other rows.
@@ -218,10 +218,8 @@ export class FileHistory {
                     const watcher = await getUserById(watcherId);
                     if (!watcher) return null;
                     if (opts.excludeEmails?.has(watcher.email.toLowerCase())) return null;
-                    const memberships = await getMemberships(watcherId);
-                    return canReadFromAncestors(opts.verifyAncestors, watcher, memberships, publicLinks)
-                        ? watcherId
-                        : null;
+                    const caller = callerOf(watcher, await getMemberships(watcherId));
+                    return canReadFromAncestors(opts.verifyAncestors, caller, publicLinks) ? watcherId : null;
                 } catch {
                     return null;
                 }

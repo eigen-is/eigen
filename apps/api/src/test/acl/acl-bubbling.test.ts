@@ -77,7 +77,7 @@ describe('ACL Bubbling', () => {
             expect(body.targetPathId).toBe(chatId);
 
             const path = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${chatId}`);
-            expect(path.acl).toContainEqual({ id: CHARLIE_EMAIL, read: true, write: true });
+            expect<unknown[] | null>(path.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: true });
         });
 
         test('duplicate invite returns alreadyHasAccess', async () => {
@@ -98,7 +98,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'newuser@test.eigen.is',
+                'newuser@other.example',
             );
             const body = await assertJson<InviteResult>(res);
             expect(body.alreadyHasAccess).toBe(false);
@@ -109,14 +109,22 @@ describe('ACL Bubbling', () => {
             const { getHome } = await import('../../lib/home');
             const { drive } = await getHome(ctx.alice.user.id);
             await Promise.all([
-                drive.inviteToChat(aliceMountId, chatId, 'racer-a@test.eigen.is'),
+                drive.inviteToChat(aliceMountId, chatId, 'racer-a@other.example'),
                 drive.updateACLDelta(aliceMountId, chatId, {
-                    add: [{ id: 'racer-b@test.eigen.is', read: true, write: false }],
+                    add: [{ id: 'racer-b@other.example', read: true, write: false }],
                 }),
             ]);
             const path = await drive.getPath(aliceMountId, chatId);
-            expect(path?.acl).toContainEqual({ id: 'racer-a@test.eigen.is', read: true, write: true });
-            expect(path?.acl).toContainEqual({ id: 'racer-b@test.eigen.is', read: true, write: false });
+            expect<unknown[] | null | undefined>(path?.acl).toContainEqual({
+                id: 'racer-a@other.example',
+                read: true,
+                write: true,
+            });
+            expect<unknown[] | null | undefined>(path?.acl).toContainEqual({
+                id: 'racer-b@other.example',
+                read: true,
+                write: false,
+            });
         });
     });
 
@@ -162,7 +170,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            expect(docPath.acl).toContainEqual({ id: CHARLIE_EMAIL, read: true, write: true });
+            expect<unknown[] | null>(docPath.acl).toContainEqual({ id: ctx.charlie.user.id, read: true, write: true });
 
             const chatPath = await driveGet(
                 ctx.alice.user.sessionToken,
@@ -170,7 +178,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${chatId}`,
             );
-            const chatCharlie = chatPath.acl?.find((e: DriveACL) => e.id === CHARLIE_EMAIL);
+            const chatCharlie = chatPath.acl?.find((e: DriveACL) => e.id === ctx.charlie.user.id);
             expect(chatCharlie).toBeUndefined();
         });
 
@@ -180,7 +188,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'editor-invite@test.eigen.is',
+                'editor-invite@other.example',
             );
             const body = await assertJson<InviteResult>(res);
             expect(body.targetPathId).toBe(docId);
@@ -191,7 +199,11 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            expect(docPath.acl).toContainEqual({ id: 'editor-invite@test.eigen.is', read: true, write: true });
+            expect<unknown[] | null>(docPath.acl).toContainEqual({
+                id: 'editor-invite@other.example',
+                read: true,
+                write: true,
+            });
         });
 
         test('already has access on container returns alreadyHasAccess', async () => {
@@ -224,7 +236,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'moved-invite@test.eigen.is',
+                'moved-invite@other.example',
             );
             spy.mockRestore();
 
@@ -279,7 +291,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            expect(docPath.acl).toContainEqual({ id: BOB_EMAIL, read: true, write: true });
+            expect<unknown[] | null>(docPath.acl).toContainEqual({ id: ctx.bob.user.id, read: true, write: true });
         });
     });
 
@@ -325,7 +337,7 @@ describe('ACL Bubbling', () => {
 
             // Cleanup
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${chatId}/acl`, {
-                remove: [BOB_EMAIL],
+                remove: [ctx.bob.user.id],
             });
         });
 
@@ -425,7 +437,7 @@ describe('ACL Bubbling', () => {
                 aliceMountId,
                 `path/${docId}`,
             );
-            const charlieEntry = docPath.acl?.find((e: DriveACL) => e.id === CHARLIE_EMAIL);
+            const charlieEntry = docPath.acl?.find((e: DriveACL) => e.id === ctx.charlie.user.id);
             expect(charlieEntry).toBeUndefined();
         });
 
@@ -455,7 +467,7 @@ describe('ACL Bubbling', () => {
                 ctx.alice.user.id,
                 aliceMountId,
                 chatId,
-                'unrestricted-invite@test.eigen.is',
+                'unrestricted-invite@other.example',
             );
             expect(res.status).toBe(200);
         });

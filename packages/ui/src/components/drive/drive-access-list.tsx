@@ -5,8 +5,8 @@
 
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveACL, DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import type { DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
+import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
@@ -63,7 +63,7 @@ export function DriveAccessList({ path, className, onShareClick, scrollable }: D
                     {allEntries.map((access) => (
                         <UserItem
                             key={access.id}
-                            email={access.id}
+                            reference={parseReference(access.id)?.ref}
                             label={access.owner ? 'Owner' : <AccessLabel access={access} />}
                             popover={parseOwnerId(access.id).type === 'team'}
                         />
@@ -127,7 +127,7 @@ function buildSummary(entries: readonly DriveAccessItem[]): string {
     return parts.join(', ');
 }
 
-function AccessLabel({ access }: { access: DriveACL }) {
+function AccessLabel({ access }: { access: DriveAccessItem }) {
     if (access.write) {
         return <span>Editor</span>;
     }

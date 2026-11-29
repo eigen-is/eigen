@@ -95,6 +95,19 @@ describe('Calendar Invites', () => {
             expect(linked).toHaveLength(1);
         });
 
+        test('an attendee whose free-text address is no valid address still gets the mailed invitation', async () => {
+            const mailer = await import('../../lib/mailer/mailer');
+            const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            sent.mockClear();
+            await createEventWithAttendees('Local Host Invite', [{ email: 'bob@localhost' }]);
+            const invite = await eventually(
+                async () => sent.mock.calls.map((call) => call[0]).find((mail) => mail.icalEvent),
+                'the mailed invitation',
+            );
+            sent.mockRestore();
+            expect(JSON.stringify(invite.to)).toContain('bob@localhost');
+        });
+
         test('attendee RSVP accepted', async () => {
             const linked = await bobEvent((e) => e.title === 'Team Standup');
 

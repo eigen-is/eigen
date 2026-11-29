@@ -1,7 +1,7 @@
-// Tells the owner of a file or folder that someone asks for access. The owner gets a notification in their Home and,
-// if the server settings allow it, an email. A team has no notification center, so its members get both instead,
-// except the one who asks. A person who clicks again and again does not send a second email within the hour. The
-// access-request route opens the owner's Home and passes it in.
+// Tells the owner of a file or folder that someone asks for access. The owner gets a notification in their Home, whose
+// tag names the requester by reference, and, if the server settings allow it, an email. A team has no notification
+// center, so its members get both instead, except the one who asks. A person who clicks again and again does not send
+// a second email within the hour. The access-request route opens the owner's Home and passes it in.
 
 import { accessRequestTag } from '@workspace/lib/notification/tags';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
@@ -14,6 +14,7 @@ import { composeAccessRequestEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import { getUserById } from '../user';
+import { referenceOfUser } from '../user/references';
 
 // One mail per requester, path and recipient an hour: the notification folds a repeat on its tag, a mail
 // cannot.
@@ -29,7 +30,7 @@ export async function propagateAccessRequest(
     const path = await home.drive.getPath(mountId, pathId);
     if (!path || path.trashedAt) return;
     const ownerId = home.user.id;
-    const tag = accessRequestTag({ ownerId, mountId, pathId }, requester.email);
+    const tag = accessRequestTag({ ownerId, mountId, pathId }, referenceOfUser(requester));
     // Detached, so the answer doesn't wait on the team's size or tell whether the path exists. It needs no hold on
     // the Home: past this point it reads only memory and the auth database.
     (async () => {

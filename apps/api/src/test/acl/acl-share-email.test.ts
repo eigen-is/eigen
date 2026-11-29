@@ -110,7 +110,7 @@ describe('ACL share email', () => {
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
-        await setAcl(doc.id, { remove: [ctx.bob.user.email] });
+        await setAcl(doc.id, { remove: [ctx.bob.user.id] });
         await new Promise((r) => setTimeout(r, 10));
 
         const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
@@ -131,7 +131,7 @@ describe('ACL share email', () => {
         expect(shared?.body).toBe('share-notify');
         expect(shared?.details).toEqual({ pathType: 'doc' });
 
-        await setAcl(doc.id, { remove: [ctx.bob.user.email] });
+        await setAcl(doc.id, { remove: [ctx.bob.user.id] });
         const unshareList = await assertJson<Notification[]>(
             await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`),
         );

@@ -253,7 +253,7 @@ describe('A fan-out to many homes', () => {
         const held = holdMemberHomes();
         try {
             await aliceChangesAccess(file, { add: [{ id: members[0].email, read: true, write: false }] });
-            await aliceChangesAccess(file, { remove: [members[0].email] });
+            await aliceChangesAccess(file, { remove: [members[0].id] });
             await Bun.sleep(50);
             expect(held.peak()).toBe(1);
 
@@ -380,7 +380,7 @@ describe('A get from many homes', () => {
             expect(watched.status).toBe(200);
         }
         await drivePut(alice.user.sessionToken, alice.user.id, mountId, `path/${revoked.id}/acl`, {
-            remove: [bob.user.email],
+            remove: [bob.user.id],
         });
 
         const user = (await getHomeModule.getHome(bob.user.id)).user;
@@ -714,7 +714,7 @@ describe('A graceful shutdown', () => {
         const held = holdMemberHomes();
         try {
             await aliceChangesAccess(file, { add: [{ id: members[0].email, read: true, write: false }] });
-            await aliceChangesAccess(file, { remove: [members[0].email] });
+            await aliceChangesAccess(file, { remove: [members[0].id] });
             const drained = drainHomeDeliveries();
             held.release();
             await drained;

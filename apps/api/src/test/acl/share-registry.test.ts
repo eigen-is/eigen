@@ -21,6 +21,9 @@ import {
     getTestContext,
 } from '../setup';
 
+// An outside address with no account yet, shared with before its guest first signs in.
+const PENDING_GUEST = `pending-${crypto.randomUUID()}@other.example`;
+
 describe('Share Registry', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
     let aliceCalendarId: string;
@@ -60,6 +63,26 @@ describe('Share Registry', () => {
             const shared = await assertJson<SharedCalendar[]>(sharedRes);
             const found = findOrFail(shared, (s) => s.calendarId === aliceCalendarId);
             expect(found.permission).toBe('read');
+        });
+
+        test('a calendar shared with a member by id is saved and writes no registry entry', async () => {
+            const { getEntriesForTarget } = await import('../../lib/share');
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        shares: [
+                            { targetId: ctx.bob.user.email, permission: 'read' },
+                            { targetId: ctx.charlie.user.id, permission: 'read' },
+                        ],
+                    }),
+                },
+            );
+            expect(res.status).toBe(200);
+            expect(await getEntriesForTarget(ctx.charlie.user.id)).toEqual([]);
         });
 
         test('share drive path with existing user propagates ACL', async () => {
@@ -137,8 +160,8 @@ describe('Share Registry', () => {
     });
 
     describe('Reconciliation', () => {
-        test('new user receives pending shares on creation', async () => {
-            // Share calendar with non-existent email
+        test('a share waits for a guest, and none waits for a colleague who has no account yet', async () => {
+            // A calendar share with an own-domain address before its account exists
             await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}`,
@@ -154,7 +177,6 @@ describe('Share Registry', () => {
                 },
             );
 
-            // Share drive path with non-existent email
             const folderRes = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/default/folder/${aliceRootId}`,
@@ -165,20 +187,20 @@ describe('Share Registry', () => {
                 },
             );
             const folder = (await folderRes.json()) as DrivePath;
+            const shareWith = (id: string) =>
+                authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`,
+                    {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ add: [{ id, read: true, write: true }] }),
+                    },
+                );
+            expect((await shareWith('newuser@test.eigen.is')).status).toBe(400);
+            expect((await shareWith(PENDING_GUEST)).status).toBe(200);
 
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: 'newuser@test.eigen.is', read: true, write: true }],
-                    }),
-                },
-            );
-
-            // Now create the user — reconciliation should fire
+            // The colleague's account appears: nothing was waiting for it
             const { auth } = await import('../../lib/auth/auth');
             const signUp = await auth.api.signUpEmail({
                 body: {
@@ -200,16 +222,22 @@ describe('Share Registry', () => {
             const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
             const sessionToken = match?.[1] || '';
 
-            // New user should have Alice's shared calendar
             const sharedRes = await authedRequest(sessionToken, `/calendar/${newUserId}/shared`);
             const shared = await assertJson<SharedCalendar[]>(sharedRes);
-            const calFound = findOrFail(shared, (s) => s.calendarId === aliceCalendarId);
-            expect(calFound.permission).toBe('write');
+            expect(shared.find((s) => s.calendarId === aliceCalendarId)).toBeUndefined();
 
-            // New user should have Alice's shared drive path
             const driveRes = await authedRequest(sessionToken, `/drive/${newUserId}/shared/with-me`);
             const drivePaths = await assertJson<DrivePath[]>(driveRes);
-            findOrFail(drivePaths, (s) => s.name === 'registry-pending-test');
+            expect(drivePaths.find((s) => s.name === 'registry-pending-test')).toBeUndefined();
+
+            // The guest signs in: the share that waited for the address arrives
+            const { createGuestUser } = await import('../../lib/auth/guest-auth');
+            const { reconcileShares } = await import('../../lib/share');
+            const { getHome } = await import('../../lib/home');
+            const guest = await createGuestUser(PENDING_GUEST);
+            await reconcileShares(guest);
+            const guestPaths = await (await getHome(guest.id)).drive.getSharedPathsWithMe();
+            findOrFail(guestPaths, (s) => s.name === 'registry-pending-test');
         });
 
         test('new team member receives team-shared calendar and drive items via registry', async () => {
@@ -327,31 +355,21 @@ describe('Share Registry', () => {
         test('idempotency: reconciliation called twice produces no duplicates', async () => {
             const { reconcileShares } = await import('../../lib/share');
             const { getUserByEmail } = await import('../../lib/user');
+            const { getHome } = await import('../../lib/home');
 
-            const user = await getUserByEmail('newuser@test.eigen.is');
-            if (!user) throw new Error('newuser missing');
+            const guest = await getUserByEmail(PENDING_GUEST);
+            if (!guest) throw new Error('the guest is missing');
 
-            // Call reconciliation again (entries were already consumed, so this is a no-op)
-            await reconcileShares(user);
-
-            // Sign in to verify
-            const { auth } = await import('../../lib/auth/auth');
-            const signIn = await auth.api.signInEmail({
-                returnHeaders: true,
-                body: { email: 'newuser@test.eigen.is', password: 'testpassword123' },
-            });
-            const setCookie = signIn.headers.get('set-cookie') || '';
-            const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-            const sessionToken = match?.[1] || '';
+            // Call reconciliation again, as each sign-in does
+            await reconcileShares(guest);
 
             // Drive share should still be exactly 1 (not duplicated)
-            const driveRes = await authedRequest(sessionToken, `/drive/${user.id}/shared/with-me`);
-            const drivePaths = await assertJson<DrivePath[]>(driveRes);
+            const drivePaths = await (await getHome(guest.id)).drive.getSharedPathsWithMe();
             const driveMatches = drivePaths.filter((s) => s.name === 'registry-pending-test');
             expect(driveMatches.length).toBe(1);
         });
 
-        test('new user receives a team-owned drive item from a team_ registry source', async () => {
+        test('a guest receives a team-owned drive item from a team_ registry source', async () => {
             const orgId = getServerConfig()!.orgId;
 
             await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
@@ -388,7 +406,7 @@ describe('Share Registry', () => {
                 await authedRequest(ctx.alice.user.sessionToken, `/drive/${teamOwner}/${teamMountId}/root`),
             );
 
-            // A folder OWNED by the team — sharing it to an unknown email mints a team_ SOURCE entry.
+            // A folder OWNED by the team — sharing it to a guest's address mints a team_ SOURCE entry.
             const folderRes = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${teamOwner}/${teamMountId}/folder/${teamRoot.id}`,
@@ -400,7 +418,7 @@ describe('Share Registry', () => {
             );
             const folder = (await folderRes.json()) as DrivePath;
 
-            const email = `team-source-${crypto.randomUUID()}@test.eigen.is`;
+            const email = `team-source-${crypto.randomUUID()}@other.example`;
             await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${teamOwner}/${teamMountId}/path/${folder.id}/acl`,
@@ -414,34 +432,19 @@ describe('Share Registry', () => {
             const { getEntriesForTarget } = await import('../../lib/share/registry');
             expect(await getEntriesForTarget(email)).toContain(teamOwner);
 
-            // Signing up fires reconciliation — the team_ source must now be delivered.
-            const { auth } = await import('../../lib/auth/auth');
-            const signUp = await auth.api.signUpEmail({
-                body: { email, password: 'testpassword123', name: 'Team Source User' },
-            });
-            const newUserId = signUp.user.id;
-            const signIn = await auth.api.signInEmail({
-                returnHeaders: true,
-                body: { email, password: 'testpassword123' },
-            });
-            const setCookie = signIn.headers.get('set-cookie') || '';
-            const sessionToken = setCookie.match(/better-auth\.session_token=([^;]+)/)?.[1] || '';
-
-            const drivePaths = await assertJson<DrivePath[]>(
-                await authedRequest(sessionToken, `/drive/${newUserId}/shared/with-me`),
-            );
-            findOrFail(drivePaths, (s) => s.name === 'team-source-registry-test');
+            // The guest signs in, which reconciles — the team_ source must now be delivered.
+            const { createGuestUser } = await import('../../lib/auth/guest-auth');
+            const { reconcileShares } = await import('../../lib/share');
+            const { getHome } = await import('../../lib/home');
+            const guest = await createGuestUser(email);
+            await reconcileShares(guest);
+            const { drive } = await getHome(guest.id);
+            findOrFail(await drive.getSharedPathsWithMe(), (s) => s.name === 'team-source-registry-test');
 
             // Idempotency: a second reconcile produces no duplicate row.
-            const { reconcileShares } = await import('../../lib/share');
-            const { getUserByEmail } = await import('../../lib/user');
-            const user = await getUserByEmail(email);
-            if (!user) throw new Error('new user missing');
-            await reconcileShares(user);
+            await reconcileShares(guest);
 
-            const drivePaths2 = await assertJson<DrivePath[]>(
-                await authedRequest(sessionToken, `/drive/${newUserId}/shared/with-me`),
-            );
+            const drivePaths2 = await drive.getSharedPathsWithMe();
             expect(drivePaths2.filter((s) => s.name === 'team-source-registry-test').length).toBe(1);
         });
 

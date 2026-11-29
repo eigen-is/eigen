@@ -6,6 +6,7 @@ import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -72,7 +73,7 @@ const entry: CommentEntry = {
     assignee: 'ada@example.com',
     title: 'Check this',
 };
-const member = { email: 'ada@example.com', read: true, write: true };
+const member = { ref: testRef('ada@example.com'), email: 'ada@example.com', read: true, write: true };
 
 const text = () => document.body.textContent ?? '';
 const buttons = () =>

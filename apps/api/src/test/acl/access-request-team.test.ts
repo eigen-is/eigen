@@ -65,7 +65,7 @@ function requestAccess(pathId: string, requester: TestUser): Promise<Response> {
 }
 
 function tagFor(pathId: string, requester: TestUser): string {
-    return `access-request:${teamOwner}:${teamMountId}:${pathId}:${requester.email}`;
+    return `access-request:${teamOwner}:${teamMountId}:${pathId}:${requester.id}`;
 }
 
 async function rowsTagged(user: TestUser, tag: string): Promise<Notification[]> {

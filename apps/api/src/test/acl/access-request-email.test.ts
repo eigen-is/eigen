@@ -86,7 +86,7 @@ describe('Access-request email', () => {
             await authedRequest(ctx.alice.user.sessionToken, `/notifications/${ctx.alice.user.id}`),
         );
         const req = notifs.find(
-            (n) => n.tag === `access-request:${ctx.alice.user.id}:${aliceMountId}:${doc.id}:${ctx.bob.user.email}`,
+            (n) => n.tag === `access-request:${ctx.alice.user.id}:${aliceMountId}:${doc.id}:${ctx.bob.user.id}`,
         );
         expect(req?.title).toBe(`${ctx.bob.user.name} requested access`);
         expect(req?.body).toBe('access-request-on');

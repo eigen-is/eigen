@@ -255,6 +255,13 @@ describe('Chat wizard — by-members matching', () => {
         expect(subset.some((m) => m.path.id === oneToOneId)).toBe(true);
     });
 
+    test('an own-domain address no member holds matches no chat', async () => {
+        const ghost = `ghost-${crypto.randomUUID()}@${bobEmail.split('@')[1]}`;
+        const withBob = await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, `${bobEmail},${ghost}`);
+        expect(withBob).toEqual([]);
+        expect(await byMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, ghost)).toEqual([]);
+    });
+
     test('excludes team-ACL, non-private, and trashed chats', async () => {
         // A chat with a team_* ACL entry — dynamic membership, never a fixed set of people.
         const teamChatId = await createChat(
@@ -436,7 +443,7 @@ describe('Chat wizard — create with members', () => {
         const chat = await assertJson<DrivePath>(res);
         expect(chat.parentId).toBe(chatsFolderId);
         expect(chat.type).toBe('chat');
-        expect(chat.acl).toEqual([{ id: bobEmail, read: true, write: true }]);
+        expect<unknown>(chat.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: true }]);
 
         // Bob resolves the same chat through his shared-with-me mirror once the fan-out drains.
         const matches = await byMembers(ctx.bob.user.sessionToken, ctx.bob.user.id, aliceEmail);

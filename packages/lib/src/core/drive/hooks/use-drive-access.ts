@@ -1,140 +1,69 @@
 // Who can reach a Drive item, as the share dialog and the detail panel show it: the owner and the item's own
-// ACL entries first, then what each parent folder grants, each person once. The rest of the file answers
-// smaller questions, such as whether the user owns an item directly or through a team, had it shared, holds write
-// on it by name, or may write in a folder.
+// ACL entries first, then what each parent folder grants, each reference once. Every row holds a reference, the
+// owner's id included, and the list shows each by looking it up. The rest of the file answers smaller questions,
+// such as whether the user owns an item directly or through a team, had it shared, holds write on it by name, or
+// may write in a folder.
 
-import type { UseQueryResult } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
-import type { ParsedOwnerId } from '@workspace/lib/types/owner';
-import { parseOwnerId } from '@workspace/lib/types/owner';
-import type { PublicUser } from '@workspace/lib/types/public';
+import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
 import { useAuth, useIsGuest } from '../../auth';
 import { useMyTeams } from '../../home';
-import { usePublicUser } from '../../public';
 import { useBreadcrumb } from './reads';
 import { useCheckPermissions } from './sharing';
 
 type DriveAccess = {
-    parsedOwner: ParsedOwnerId;
-    isGroupOwned: boolean;
-    owner: UseQueryResult<PublicUser | null>;
-    breadcrumb: UseQueryResult<DrivePath[]>;
     baseDirectList: readonly DirectAccessItem[];
     directList: readonly DirectAccessItem[];
     inheritedList: readonly InheritedAccessItem[];
     allEntries: readonly DriveAccessItem[];
 };
 
+// A reference keeps its case, as a person's or a team's id names nobody else in another case.
 export function useDriveAccess(
     path: DrivePath,
     overrideDirectList?: readonly DirectAccessItem[],
     preloadedBreadcrumb?: readonly DrivePath[],
 ): DriveAccess {
-    const parsedOwner = useMemo(() => parseOwnerId(path.ownerId), [path.ownerId]);
-    const isGroupOwned = parsedOwner.type === 'team';
-    const owner = usePublicUser(path.ownerId);
-    const breadcrumb = useBreadcrumb(path.ownerId, path.mountId, preloadedBreadcrumb ? undefined : path.id);
+    const { data: breadcrumb } = useBreadcrumb(path.ownerId, path.mountId, preloadedBreadcrumb ? undefined : path.id);
 
-    const baseDirectList = useMemo<DirectAccessItem[]>(() => {
-        const list: DirectAccessItem[] = [];
-
-        if (isGroupOwned) {
-            list.push({
-                id: path.ownerId,
-                read: true,
-                write: true,
-                owner: true,
-            });
-        } else if (owner.data?.email) {
-            list.push({
-                id: owner.data.email,
-                read: true,
-                write: true,
-                owner: true,
-            });
-        } else {
-            return [];
-        }
-
-        for (const access of path.acl ?? []) {
-            if (!isGroupOwned && owner.data?.email && access.id.toLowerCase() === owner.data.email.toLowerCase()) {
-                continue;
-            }
-            if (isGroupOwned && access.id.toLowerCase() === path.ownerId.toLowerCase()) {
-                continue;
-            }
-            list.push({ id: access.id, read: access.read, write: access.write, owner: false });
-        }
-
-        return list;
-    }, [path.acl, path.ownerId, isGroupOwned, owner.data?.email]);
+    const baseDirectList = useMemo<DirectAccessItem[]>(
+        () => [
+            { id: path.ownerId, read: true, write: true, owner: true },
+            ...(path.acl ?? [])
+                .filter((access) => access.id !== path.ownerId)
+                .map((access) => ({ id: access.id, read: access.read, write: access.write, owner: false })),
+        ],
+        [path.acl, path.ownerId],
+    );
 
     const directList = overrideDirectList ?? baseDirectList;
 
-    const breadcrumbData = preloadedBreadcrumb ?? breadcrumb.data;
+    const breadcrumbData = preloadedBreadcrumb ?? breadcrumb;
     const inheritedList = useMemo<InheritedAccessItem[]>(() => {
         if (!breadcrumbData || breadcrumbData.length === 0) return [];
-        const directIds = new Set(directList.map((u) => u.id.toLowerCase()));
-        if (owner.data?.email) directIds.add(owner.data.email.toLowerCase());
-        if (isGroupOwned) directIds.add(path.ownerId.toLowerCase());
-
+        const seen = new Set<string>([path.ownerId, ...directList.map((item) => item.id)]);
         const inherited: InheritedAccessItem[] = [];
-        const seenKeys = new Set<string>();
 
         const ancestors = preloadedBreadcrumb ? breadcrumbData : breadcrumbData.slice(0, -1);
         for (const ancestor of [...ancestors].reverse()) {
-            if (!ancestor.acl) continue;
-            for (const acl of ancestor.acl) {
-                const key = acl.id.toLowerCase();
-                if (directIds.has(key) || seenKeys.has(key)) continue;
-                seenKeys.add(key);
-                inherited.push({
-                    id: acl.id,
-                    read: acl.read,
-                    write: acl.write,
-                    sourceFolderName: ancestor.name,
-                });
+            for (const acl of ancestor.acl ?? []) {
+                if (seen.has(acl.id)) continue;
+                seen.add(acl.id);
+                inherited.push({ id: acl.id, read: acl.read, write: acl.write, sourceFolderName: ancestor.name });
             }
         }
         return inherited;
-    }, [breadcrumbData, directList, owner.data?.email, isGroupOwned, path.ownerId, preloadedBreadcrumb]);
+    }, [breadcrumbData, directList, path.ownerId, preloadedBreadcrumb]);
 
-    const allEntries = useMemo<DriveAccessItem[]>(() => {
-        const seen = new Set<string>();
-        const result: DriveAccessItem[] = [];
+    const allEntries = useMemo<DriveAccessItem[]>(
+        () => [...directList, ...inheritedList.map((item) => ({ ...item, inherited: true as const }))],
+        [directList, inheritedList],
+    );
 
-        for (const item of directList) {
-            const key = item.id.toLowerCase();
-            if (!seen.has(key)) {
-                seen.add(key);
-                result.push(item);
-            }
-        }
-
-        for (const item of inheritedList) {
-            const key = item.id.toLowerCase();
-            if (!seen.has(key)) {
-                seen.add(key);
-                result.push({ ...item, inherited: true });
-            }
-        }
-
-        return result;
-    }, [directList, inheritedList]);
-
-    return {
-        parsedOwner,
-        isGroupOwned,
-        owner,
-        breadcrumb,
-        baseDirectList,
-        directList,
-        inheritedList,
-        allEntries,
-    };
+    return { baseDirectList, directList, inheritedList, allEntries };
 }
 
 export function useIsEffectiveOwnerOf(): (ownerId: string) => boolean {
@@ -170,12 +99,16 @@ export function useCanWriteFolder(ownerId: string, mountId: string, pathId: stri
 // only the item itself counts.
 export function useWritesByName(ownerId: string, mountId: string, folderId: string): (item: DrivePath) => boolean {
     const { user } = useAuth();
+    const isGuest = useIsGuest();
     const { data: myTeams } = useMyTeams();
     const { data: chain } = useBreadcrumb(ownerId, mountId, folderId);
-    const teamIds = useMemo(() => myTeams?.map((team) => team.id) ?? [], [myTeams]);
+    const caller = useMemo(
+        () => user && { id: user.id, email: user.email, isGuest, teamIds: myTeams?.map((team) => team.id) ?? [] },
+        [user, isGuest, myTeams],
+    );
     return useCallback(
-        (item: DrivePath) => !!user && holdsByName([...(chain ?? []), item], user, teamIds, 'write'),
-        [user, teamIds, chain],
+        (item: DrivePath) => !!caller && holdsByName([...(chain ?? []), item], caller, 'write'),
+        [caller, chain],
     );
 }
 
@@ -193,12 +126,13 @@ export function useCanShare(path: DrivePath): boolean {
 // copy. Access through a shared folder, a team drive or a team entry is not one.
 export function useIsSharedWithMe(): (path: DrivePath) => boolean {
     const { user } = useAuth();
+    const isGuest = useIsGuest();
     const isEffectiveOwnerOf = useIsEffectiveOwnerOf();
     return useCallback(
         (path: DrivePath) =>
             !!user &&
             !isEffectiveOwnerOf(path.ownerId) &&
-            !!path.acl?.some((entry) => entry.id.toLowerCase() === user.email.toLowerCase()),
-        [user, isEffectiveOwnerOf],
+            !!path.acl?.some((entry) => entry.id === referenceOf({ id: user.id, email: user.email, isGuest })),
+        [user, isGuest, isEffectiveOwnerOf],
     );
 }

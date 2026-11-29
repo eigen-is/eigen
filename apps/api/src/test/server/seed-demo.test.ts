@@ -12,7 +12,6 @@ import { MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import { textToParagraphHtml } from '@workspace/lib/html';
 import type { EventData } from '@workspace/lib/types/calendar';
-import type { DriveACL } from '@workspace/lib/types/drive-access';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import {
@@ -1043,7 +1042,9 @@ describe.skipIf(!runSlow)('seed-demo', () => {
                 metadataDb,
                 `SELECT acl FROM paths WHERE id = '${sitePlanId}'`,
             );
-            const sitePlanEntries: DriveACL[] = JSON.parse(sitePlanAcl[0].acl ?? '[]');
+            const sitePlanEntries: { id: string; read: boolean; write: boolean }[] = JSON.parse(
+                sitePlanAcl[0].acl ?? '[]',
+            );
             expect(sitePlanEntries).toContainEqual({ id: HEIN_KLARENBEEK.email, read: true, write: false });
 
             // Hein is the one guest: an account with the guest role, in no org, whose home lists the site plan.

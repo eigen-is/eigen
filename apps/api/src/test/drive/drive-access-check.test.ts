@@ -61,8 +61,8 @@ describe('Drive access check', () => {
 
     // 1. ACL read flags: read:true grants, read:false (write:true) does not.
     describe('ACL read flags', () => {
-        const reader = 'ac-reader@test.eigen.is';
-        const writerNoRead = 'ac-writer-noread@test.eigen.is';
+        const reader = 'ac-reader@other.example';
+        const writerNoRead = 'ac-writer-noread@other.example';
         let folderId: string;
 
         beforeAll(async () => {
@@ -87,7 +87,7 @@ describe('Drive access check', () => {
     // A trashed path is its owner's alone, so the owner's sharing dialog counts nobody else as having
     // access, whatever its ACL and visibility say for the restore.
     describe('a path in the trash', () => {
-        const reader = 'ac-trashed-reader@test.eigen.is';
+        const reader = 'ac-trashed-reader@other.example';
 
         test('counts no sharee and no public link as access', async () => {
             const parentId = await createFolder('trashed-parent');
@@ -118,7 +118,7 @@ describe('Drive access check', () => {
 
     // 2. Public visibility: an ancestor or the path itself being public grants read; private denies.
     describe('public visibility', () => {
-        const outsider = 'ac-visibility-outsider@test.eigen.is';
+        const outsider = 'ac-visibility-outsider@other.example';
 
         test('public-read on an ancestor grants child access', async () => {
             const parentId = await createFolder('public-parent');
@@ -137,6 +137,26 @@ describe('Drive access check', () => {
                 await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [outsider]),
             );
             expect(body.recipients.find((r) => r.email === outsider)?.hasReadAccess).toBe(true);
+        });
+
+        test('an own-domain address nobody holds reads a document by its public link, not by a signed-in link', async () => {
+            const nobody = `ac-nobody-${crypto.randomUUID()}@test.eigen.is`;
+            const checkDoc = async (visibility: string): Promise<DriveAccessCheckResult['recipients']> => {
+                const doc = await drivePost<DrivePath>(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    MOUNT,
+                    `folder/${aliceRootId}/create/doc`,
+                    { fileName: `link-doc-${crypto.randomUUID()}` },
+                );
+                await setAcl(doc.id, { visibility });
+                const res = await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, doc.id, [nobody]);
+                return (await assertJson<DriveAccessCheckResult>(res)).recipients;
+            };
+            expect(await checkDoc('link')).toEqual([
+                { email: nobody, ref: null, hasReadAccess: true, needsGuestAdmission: false },
+            ]);
+            expect((await checkDoc('public-read'))[0]?.hasReadAccess).toBe(false);
         });
 
         test('fully private denies read', async () => {

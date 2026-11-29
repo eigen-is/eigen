@@ -1,0 +1,22 @@
+// The reasons the server refuses a person someone adds, such as a share with an address no account holds yet. The
+// server throws these words, and the Share dialog shows a refusal under its people field only when it is one of them,
+// so any other failure, a 400 included, stays a toast.
+
+import { FIELD_MESSAGES } from './field-messages';
+
+export const PERSON_REFUSALS = {
+    noAccountYet: 'No account with this address yet. Ask an admin to create it, or share with a team.',
+    roleAddress: "This address is reserved for mail and can't be shared with.",
+    invalidAddress: FIELD_MESSAGES.invalidEmail,
+    notAllowedHere: "This can't be added here",
+    noAccount: 'No account with this id',
+    noTeam: 'No team with this id',
+    memberByAddress: 'Someone on this server is added by their account, not their address',
+    alreadyHasAccess: 'This person already has access',
+} as const;
+
+const REFUSALS = new Set<string>(Object.values(PERSON_REFUSALS));
+
+export function isPersonRefusal(message: string): boolean {
+    return REFUSALS.has(message);
+}

@@ -1,6 +1,7 @@
 // Finds the chats whose members are exactly the caller and a given set of addresses, so the new-chat wizard can
-// open a chat that already exists instead of making a second one. The chat route calls it. A chat shared with the
-// caller is judged from its own ACL and its owner's user record, without a walk of the folders above it.
+// open a chat that already exists instead of making a second one. The chat route calls it. The addresses are typed,
+// so each becomes the reference a share entry holds. A chat shared with the caller is judged from its own ACL and its
+// owner's user record, without a walk of the folders above it.
 
 import { parseOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
@@ -11,12 +12,16 @@ import { ApiError } from '../core/errors';
 import type { Drive } from '../drive';
 import type { User } from '../user';
 import { getUserById } from '../user';
+import { referenceForAddress, referenceOfUser } from '../user/references';
 
 const MAX_MEMBER_WALKS = 200;
 
 export async function findChatsByMembers(drive: Drive, user: User, emails: readonly string[]): Promise<ChatMatch[]> {
-    const target = new Set(emails.map((e) => e.toLowerCase()));
-    target.add(user.email.toLowerCase());
+    const self = referenceOfUser(user);
+    const refs = await Promise.all(emails.map(referenceForAddress));
+    // An own-domain address no member holds is nobody, so no chat has them as a member.
+    if (refs.includes(null)) return [];
+    const target = new Set<string>([...refs.filter((ref) => ref !== null), self]);
 
     // Own chats carry the caller's ownerId and shared ones their owner's, and each kind is matched its own way.
     const candidates = await drive.getMimeTypeContents(DRIVE_MIME_CHAT);
@@ -33,20 +38,20 @@ export async function findChatsByMembers(drive: Drive, user: User, emails: reado
 
         if (path.ownerId === user.id) {
             // The chat's own ACL is checked first, as the walk of its members below costs far more.
-            if (directEmailsWithinTarget(path.acl, target)) ownCandidates.push(path);
+            if (directEntriesWithinTarget(path.acl, target)) ownCandidates.push(path);
         } else if (parseOwnerId(path.ownerId).type !== 'team') {
             // Another owner's folders are not read here, so the members are the owner and the chat's own ACL.
-            if (!directEmailsWithinTarget(path.acl, target)) continue;
+            if (!directEntriesWithinTarget(path.acl, target)) continue;
             let owner = ownerCache.get(path.ownerId);
             if (owner === undefined) {
                 owner = await getUserById(path.ownerId);
                 ownerCache.set(path.ownerId, owner);
             }
             if (!owner) continue;
-            const memberEmails = (path.acl ?? []).map((e) => e.id.toLowerCase());
-            memberEmails.push(owner.email.toLowerCase());
-            if (sameSet(memberEmails, target)) {
-                matches.push({ path, canWrite: aclGrantsWrite(path.acl, user.email) });
+            const members: string[] = (path.acl ?? []).map((e) => e.id);
+            members.push(referenceOfUser(owner));
+            if (sameSet(members, target)) {
+                matches.push({ path, canWrite: path.acl?.some((e) => e.id === self && e.write) ?? false });
             }
         }
     }
@@ -63,7 +68,7 @@ export async function findChatsByMembers(drive: Drive, user: User, emails: reado
             });
             if (!members) return null;
             return sameSet(
-                members.map((m) => m.email.toLowerCase()),
+                members.map((m) => m.ref),
                 target,
             )
                 ? { path, canWrite: true }
@@ -85,20 +90,15 @@ function hasTeamEntry(acl: readonly DriveACL[] | null): boolean {
 
 // No size floor, because a chat that inherits its ACL has an empty direct one and must still match once the walk
 // adds the ancestor members.
-function directEmailsWithinTarget(acl: readonly DriveACL[] | null, target: ReadonlySet<string>): boolean {
-    return (acl ?? []).every((e) => target.has(e.id.toLowerCase()));
+function directEntriesWithinTarget(acl: readonly DriveACL[] | null, target: ReadonlySet<string>): boolean {
+    return (acl ?? []).every((e) => target.has(e.id));
 }
 
-function aclGrantsWrite(acl: readonly DriveACL[] | null, email: string): boolean {
-    const key = email.toLowerCase();
-    return acl?.some((e) => e.id.toLowerCase() === key && e.write) ?? false;
-}
-
-function sameSet(emails: readonly string[], target: ReadonlySet<string>): boolean {
-    const set = new Set(emails);
+function sameSet(refs: readonly string[], target: ReadonlySet<string>): boolean {
+    const set = new Set(refs);
     if (set.size !== target.size) return false;
-    for (const email of set) {
-        if (!target.has(email)) return false;
+    for (const ref of set) {
+        if (!target.has(ref)) return false;
     }
     return true;
 }

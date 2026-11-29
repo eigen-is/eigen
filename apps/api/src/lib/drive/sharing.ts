@@ -5,13 +5,15 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
+    DriveACL,
     DriveAccessCheckResult,
     DriveAccessRecipient,
     EffectiveMember,
     InviteResult,
 } from '@workspace/lib/types/drive-access';
-import { parseOwnerId } from '@workspace/lib/types/owner';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
+import { isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
 import { composeCollaboratorsEmail } from '../mailer/mail-composers';
@@ -20,8 +22,8 @@ import type { Mount } from '../mount';
 import { getEntriesForTarget } from '../share';
 import type { User } from '../user';
 import { getUserByEmail } from '../user';
-import { canonicalACLId, grantsPublicRead, isTrashedChain } from './acl';
-import { addEffectiveMember, resolveACLToEmails } from './acl-propagation';
+import { referenceForAddress, referenceOfUser, resolveReference, translateAddress } from '../user/references';
+import { canReadByLink, grantsPublicRead, isTrashedChain } from './acl';
 import type { Drive } from './drive';
 
 // Takes the paths whose ACLs count, the breadcrumb first, so a caller that read one already reads no second. A
@@ -30,21 +32,20 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
     const allACL = isTrashedChain(crumbs) ? [] : crumbs.flatMap((crumb) => crumb.acl ?? []);
 
     // Every member of a team has full access to the team's drive. So the team goes in as one more
-    // ACL entry, and resolveACLToEmails turns it into its members.
-    const parsed = parseOwnerId(owner.id);
-    if (parsed.type === 'team') {
-        allACL.push({ id: owner.id, read: true, write: true });
-    }
+    // ACL entry, and resolveACLToMembers turns it into its members.
+    const ownerRef = parseReference(owner.id);
+    if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
 
-    const members = await resolveACLToEmails(allACL);
-    if (parsed.type !== 'team' && owner.email) {
-        addEffectiveMember(members, owner.email, true, true);
+    const members = await resolveACLToMembers(allACL);
+    if (ownerRef?.kind !== 'team') {
+        addEffectiveMember(members, { ref: referenceOfUser(owner), email: owner.email }, true, true);
     }
     return [...members.values()];
 }
 
-// For the dialog that mails a link: for each address, whether that person can already read the path and whether an
-// admin must let them in as a guest first. The owner may always share.
+// For the dialog that mails a link: for each address, who it names, whether that person can already read the path
+// and whether an admin must let them in as a guest first. A mail recipient is a border: a member's address names the
+// member, an outside address itself, and an own-domain address no member holds nobody. The owner may always share.
 export async function checkAccessForEmails(
     owner: User,
     mount: Mount,
@@ -57,27 +58,30 @@ export async function checkAccessForEmails(
     if (crumbs.length === 0) throw new ApiError(404, 'Path not found');
 
     const members = await membersFromCrumbs(owner, crumbs);
-    const memberByEmail = new Map(members.map((m) => [m.email, m]));
+    const memberByRef = new Map(members.map((m) => [m.ref, m]));
     const ancestorPublic =
         !isTrashedChain(crumbs) && crumbs.some((crumb) => grantsPublicRead(crumb.visibility, publicLinks));
+    const readByLink = publicLinks && canReadByLink(crumbs) !== null;
     const openSignup = getServerSettings().guests.openSignup;
 
     const recipients: DriveAccessRecipient[] = [];
     const seen = new Set<string>();
     for (const rawEmail of emails) {
-        const email = rawEmail.toLowerCase();
         // Sending accepts some addresses that sharing refuses, such as a domain without a dot.
         // Sharing with those would only fail.
-        if (!validateEmailAddress(email) || seen.has(email)) continue;
-        seen.add(email);
-        // An entry may grant write without read, so only the read flag counts here.
-        const hasReadAccess = ancestorPublic || (memberByEmail.get(email)?.read ?? false);
-        // Only an unknown address can need an admin, and only when signup is closed.
+        const address = parseReference(rawEmail.trim().toLowerCase());
+        if (address?.kind !== 'email' || seen.has(address.ref)) continue;
+        seen.add(address.ref);
+        const ref = await referenceForAddress(address.ref);
+        // An address that names nobody reads only what a visitor without a login may. An entry may grant write
+        // without read, so only the read flag counts.
+        const hasReadAccess = ref === null ? readByLink : ancestorPublic || (memberByRef.get(ref)?.read ?? false);
+        // Only an outside address without an account can need an admin, and only when signup is closed.
         let needsGuestAdmission = false;
-        if (!openSignup && !(await getUserByEmail(email))) {
-            needsGuestAdmission = (await getEntriesForTarget(email)).length === 0;
+        if (ref === address.ref && !openSignup && !(await getUserByEmail(ref))) {
+            needsGuestAdmission = (await getEntriesForTarget(ref)).length === 0;
         }
-        recipients.push({ email, hasReadAccess, needsGuestAdmission });
+        recipients.push({ email: address.ref, ref, hasReadAccess, needsGuestAdmission });
     }
 
     return { canShare: true, recipients };
@@ -96,8 +100,8 @@ export async function emailCollaborators(
     if (!path) throw new ApiError(404, 'Path not found');
 
     const members = await drive.getEffectiveMembers(mountId, pathId);
-    const self = sender.email.toLowerCase();
-    const recipients = members.filter((m) => sendCopyToSelf || m.email !== self);
+    const self = referenceOfUser(sender);
+    const recipients = members.filter((m) => sendCopyToSelf || m.ref !== self);
 
     const results = await Promise.allSettled(
         recipients.map((member) => sendMail(composeCollaboratorsEmail(path, subject, message, sender, member.email))),
@@ -106,7 +110,8 @@ export async function emailCollaborators(
 }
 
 // Gives someone access to a chat: a chat inside a document shares the document, whose ACL is the one that counts.
-// A checked target is shared as it is, so a move in between can't share a document nobody checked.
+// A checked target is shared as it is, so a move in between can't share a document nobody checked. The address is
+// typed, so it crosses the border.
 export async function inviteToChat(
     drive: Drive,
     mountId: string,
@@ -115,9 +120,7 @@ export async function inviteToChat(
     actor: User | null,
     checkedTarget?: DrivePath,
 ): Promise<InviteResult> {
-    if (!validateEmailAddress(email)) {
-        throw new ApiError(400, 'Invalid email address');
-    }
+    const id = await translateAddress(email);
 
     let targetPath = checkedTarget;
     if (!targetPath) {
@@ -126,8 +129,7 @@ export async function inviteToChat(
         targetPath = (await drive.findContainerPath(mountId, chatPath.parentId ?? '')) ?? chatPath;
     }
 
-    const id = canonicalACLId(email);
-    if (targetPath.acl?.some((entry) => canonicalACLId(entry.id) === id)) {
+    if (targetPath.acl?.some((entry) => entry.id === id)) {
         return { alreadyHasAccess: true, targetPathId: targetPath.id };
     }
 
@@ -140,4 +142,38 @@ export async function inviteToChat(
         actor,
     );
     return { alreadyHasAccess: false, targetPathId: targetPath.id };
+}
+
+// Everyone the entries let in now: a team as its members, a member by id with today's address. An outside address
+// counts before it has an account, as its guest can sign in, and an own-domain address is nobody.
+async function resolveACLToMembers(acls: DriveACL[]): Promise<Map<Reference, EffectiveMember>> {
+    const members = new Map<Reference, EffectiveMember>();
+    for (const acl of acls) {
+        if (parseReference(acl.id)?.kind === 'email') {
+            if (!isMemberDomainAddress(acl.id)) {
+                addEffectiveMember(members, { ref: acl.id, email: acl.id }, acl.read, acl.write);
+            }
+            continue;
+        }
+        for (const user of await resolveReference(acl.id)) {
+            addEffectiveMember(members, { ref: referenceOfUser(user), email: user.email }, acl.read, acl.write);
+        }
+    }
+    return members;
+}
+
+// The map is keyed by reference, and the most permissive entry wins.
+function addEffectiveMember(
+    members: Map<Reference, EffectiveMember>,
+    person: Omit<EffectiveMember, 'read' | 'write'>,
+    read: boolean,
+    write: boolean,
+): void {
+    const existing = members.get(person.ref);
+    if (existing) {
+        existing.read = existing.read || read;
+        existing.write = existing.write || write;
+    } else {
+        members.set(person.ref, { ...person, read, write });
+    }
 }

@@ -71,7 +71,7 @@ export async function resolveNotificationLink(
             const path = await fetchDrivePath(parsed);
             if (!path) return null;
             return getDriveAppUrl(
-                `fs/${parsed.ownerId}/${parsed.mountId}/${path.parentId ?? path.id}?sharePathId=${parsed.pathId}&shareEmail=${encodeURIComponent(parsed.email)}`,
+                `fs/${parsed.ownerId}/${parsed.mountId}/${path.parentId ?? path.id}?sharePathId=${parsed.pathId}&shareRef=${encodeURIComponent(parsed.requester)}`,
             );
         }
 

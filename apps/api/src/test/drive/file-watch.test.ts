@@ -182,7 +182,7 @@ describe('File watch + fan-out', () => {
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'rev.txt'));
 
         // Revoke bob's access, then mutate inside the still-watched folder
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.id] });
         await drivePut(aliceToken, aliceOwnerId, mountId, `path/${file.id}/rename`, { newName: 'rev2.txt' });
 
         const notifications = await notificationsFor(ctx.bob.user.id);
@@ -450,7 +450,7 @@ describe('File watch + fan-out', () => {
         await shareWith(folder.id, ctx.bob.user.email);
         await watch(bobToken, folder.id);
 
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.id] });
 
         const watches = await assertJson<DrivePath[]>(await authedRequest(bobToken, `/drive/${aliceOwnerId}/watches`));
         expect(watches.some((w) => w.id === folder.id)).toBe(false);
@@ -464,7 +464,7 @@ describe('File watch + fan-out', () => {
         const drive = (await getHome(aliceOwnerId)).drive;
         expect((await drive.getWatches(bob)).map((path) => path.id)).toContain(folder.id);
 
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.id] });
 
         expect((await drive.getWatches(bob)).map((path) => path.id)).not.toContain(folder.id);
     });
@@ -484,7 +484,7 @@ describe('File watch + fan-out', () => {
         const watched = [shared, inShared, revoked, inRevoked, ownGrant];
         for (const path of watched) await watch(bobToken, path.id);
 
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${revoked.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${revoked.id}/acl`, { remove: [ctx.bob.user.id] });
 
         const watches = await assertJson<DrivePath[]>(await authedRequest(bobToken, `/drive/${aliceOwnerId}/watches`));
         const listed = new Set(watches.map((w) => w.id));

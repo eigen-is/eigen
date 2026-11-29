@@ -1,11 +1,11 @@
 // The sending side of an invitation. When the organizer of an event invites, changes or cancels, this tells each
 // guest: a guest on this server gets the change in their own Home, a REQUEST taking the decision a mailed one takes,
 // and an external guest gets an email. Every message about a repeating event carries its moved and removed
-// occurrences, and an account that appears later is sent what it was invited to. The event writes call it once they
-// commit, such as a save or a delete, and a guest's answer to an organizer on this server goes back the same way.
+// occurrences. The event writes call it once they commit, such as a save or a delete, and a guest's answer to an
+// organizer on this server goes back the same way.
 
-import { isInvitationFromOthers } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
+import { validateEmailAddress } from '@workspace/lib/validation';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
@@ -16,9 +16,7 @@ import { sendMail } from '../mailer/mailer';
 import { addRegistryEntry } from '../share';
 import type { User } from '../user';
 import { getUserByEmail, isGuest } from '../user';
-import type { Calendar } from './calendar';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest } from './imip';
-import { toEvent } from './mappers';
 import type { InvitationRequest } from './types';
 
 // `series` set means `event` is one occurrence, and the messages name the series id plus its key. Every message about
@@ -44,7 +42,10 @@ export async function propagateInvitation(
         try {
             const targetUser = await getUserByEmail(attendee.email);
             if (!targetUser || isGuest(targetUser)) {
-                if (!updated) await addRegistryEntry(organizerHome.user.id, attendee.email);
+                // A phone may write any text as an address; such an attendee still gets the mail.
+                if (!updated && validateEmailAddress(attendee.email)) {
+                    await addRegistryEntry(organizerHome.user.id, attendee.email);
+                }
                 request ??= composeInviteRequest(event, organizer, series, exceptions);
                 const mail = composeInviteEmail(event, organizer, [attendee], request, updated);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
@@ -131,26 +132,6 @@ export async function propagateCancellation(
             console.error('Failed to propagate cancellation:', error);
         }
     }
-}
-
-// What a newcomer is owed when their account appears: each live series that lists them, and each live occurrence
-// that lists them while its series doesn't. An event somebody else organizes is not this Home's to send, linked or not.
-export function pendingInvitations(calendar: Calendar, email: string): InvitationRequest[] {
-    const address = email.toLowerCase();
-    const lists = (event: CalendarEvent | undefined) =>
-        !!event?.data?.attendees?.some((a) => a.email.toLowerCase() === address);
-    const all = calendar.joinedEvents().all().map(toEvent);
-    const byId = new Map(all.map((event) => [event.id, event]));
-    const exceptionsOf = Map.groupBy(all, (event) => event.parentEventId);
-    return all.flatMap((event) => {
-        const series = event.parentEventId ? byId.get(event.parentEventId) : undefined;
-        if (!lists(event) || lists(series)) return [];
-        if (event.status === 'cancelled' || series?.status === 'cancelled') return [];
-        if (isInvitationFromOthers(series ?? event, calendar.home.user.email)) return [];
-        const exceptions = series ? [] : (exceptionsOf.get(event.id) ?? []);
-        const organizer = organizerOf(calendar.home, undefined, event.data?.organizer);
-        return [invitationRequest(organizer, calendar.home.user.id, email, event, series, exceptions)];
-    });
 }
 
 // Set only for a copy that is one occurrence of a series the guest does not hold. An exception answers through the

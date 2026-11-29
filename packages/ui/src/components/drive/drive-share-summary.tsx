@@ -6,6 +6,7 @@
 
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { parseReference } from '@workspace/lib/types/owner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { UserAvatar } from '@workspace/ui/components/user/user-avatar';
 import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
@@ -50,7 +51,13 @@ export function DriveShareSummary({
                 </Tooltip>
             )}
             {allEntries.slice(0, avatarCount).map((access, index) => (
-                <UserAvatar key={access.id} email={access.id} size="sm" className={cn(index > 0 && '-ml-4')} tooltip />
+                <UserAvatar
+                    key={access.id}
+                    reference={parseReference(access.id)?.ref}
+                    size="sm"
+                    className={cn(index > 0 && '-ml-4')}
+                    tooltip
+                />
             ))}
             {allEntries.length > avatarCount && (
                 <span className="text-xs text-muted-foreground ml-1">+{allEntries.length - avatarCount}</span>

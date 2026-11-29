@@ -1,12 +1,13 @@
 // The server's half of references: which accounts stand behind a stored reference now, who it is shown as, whether a
-// reference a request adds names someone who may be added, and the border where a typed address becomes a reference.
-// Routes that store a person, such as a share, call acceptReference; code that mails or notifies from a stored
-// reference calls resolveReference; the signed-in lookup calls lookUpReferences. A member is only ever their id, so
-// an address on a member domain is never stored.
+// reference a request adds names someone who may be added, and the border where a typed address or a mail recipient
+// becomes one. Routes that store a person, such as a share, call acceptReference; code that mails or notifies from a
+// stored reference calls resolveReference; the signed-in lookup calls lookUpReferences. A member is only ever their
+// id, so an address on a member domain is never stored.
 
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMembers } from '../team/team';
@@ -44,17 +45,17 @@ export async function lookUpReferences(values: readonly string[]): Promise<Recor
 // and an own-domain address are never stored.
 export async function checkReference(value: string, allowed: readonly ReferenceKind[]): Promise<Reference> {
     const parsed = parseReference(value);
-    if (!parsed || !allowed.includes(parsed.kind)) throw new ApiError(400, `${value} can't be added here`);
+    if (!parsed || !allowed.includes(parsed.kind)) throw new ApiError(400, PERSON_REFUSALS.notAllowedHere);
     const { kind, ref } = parsed;
     if (kind === 'person') {
         const member = await getUserById(ref);
-        if (!member || isGuest(member)) throw new ApiError(400, 'No account with this id');
+        if (!member || isGuest(member)) throw new ApiError(400, PERSON_REFUSALS.noAccount);
     }
     if (kind === 'team' && !(await getTeamExists(parseOwnerId(ref).id))) {
-        throw new ApiError(400, 'No team with this id');
+        throw new ApiError(400, PERSON_REFUSALS.noTeam);
     }
     if (kind === 'email' && isMemberDomainAddress(ref)) {
-        throw new ApiError(400, 'Someone on this server is added by their account, not their address');
+        throw new ApiError(400, PERSON_REFUSALS.memberByAddress);
     }
     return ref;
 }
@@ -62,16 +63,27 @@ export async function checkReference(value: string, allowed: readonly ReferenceK
 // The border: a member's address becomes their id, and an outside address stays an address.
 export async function translateAddress(address: string): Promise<Reference> {
     const parsed = parseReference(address.trim().toLowerCase());
-    if (parsed?.kind !== 'email') throw new ApiError(400, `${address} is not a valid address`);
-    if (!isMemberDomainAddress(parsed.ref)) return parsed.ref;
-    if (isRoleAddress(parsed.ref)) {
-        throw new ApiError(400, "This address is reserved for mail and can't be shared with.");
+    if (parsed?.kind !== 'email') throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
+    if (isMemberDomainAddress(parsed.ref) && isRoleAddress(parsed.ref)) {
+        throw new ApiError(400, PERSON_REFUSALS.roleAddress);
     }
-    const member = await getUserByEmail(parsed.ref);
-    if (!member) {
-        throw new ApiError(400, 'No account with this address yet. Ask an admin to create it, or share with a team.');
+    const ref = await referenceForEmail(parsed.ref);
+    if (!ref) {
+        throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
     }
-    return referenceOf({ id: member.id, email: member.email, isGuest: isGuest(member) });
+    return ref;
+}
+
+// The border where an address can't be refused, such as a mail recipient: an own-domain address no member holds is
+// nobody, and so is a value that is no address.
+export async function referenceForAddress(address: string): Promise<Reference | null> {
+    const parsed = parseReference(address.trim().toLowerCase());
+    return parsed?.kind === 'email' ? referenceForEmail(parsed.ref) : null;
+}
+
+// An account the server holds, as it is stored: a member's id, a guest's address.
+export function referenceOfUser(user: User): Reference {
+    return referenceOf({ id: user.id, email: user.email, isGuest: isGuest(user) });
 }
 
 // One field takes a reference or a typed address, so a request shape need not change.
@@ -101,4 +113,10 @@ async function lookUpReference(value: string): Promise<Person> {
         default:
             return { kind: 'nobody' };
     }
+}
+
+async function referenceForEmail(address: Reference): Promise<Reference | null> {
+    if (!isMemberDomainAddress(address)) return address;
+    const member = await getUserByEmail(address);
+    return member && !isGuest(member) ? referenceOfUser(member) : null;
 }

@@ -278,7 +278,7 @@ describe('Recent records an open', () => {
         const open = CollabDocument.open;
         spyOn(CollabDocument, 'open').mockImplementationOnce(async (drive, path) => {
             await drivePut(alice.user.sessionToken, doc.ownerId, doc.mountId, `path/${doc.id}/acl`, {
-                remove: [viewer.email],
+                remove: [viewer.id],
             });
             return open(drive, path);
         });
@@ -575,7 +575,7 @@ describe('Recent lists', () => {
         expect(await listedIds(viewer)).toContain(file.id);
 
         await drivePut(alice.user.sessionToken, alice.user.id, file.mountId, `path/${file.id}/acl`, {
-            remove: [viewer.email],
+            remove: [viewer.id],
         });
         expect(await listedIds(viewer)).not.toContain(file.id);
         expect(await storedIds(viewer)).toContain(file.id);

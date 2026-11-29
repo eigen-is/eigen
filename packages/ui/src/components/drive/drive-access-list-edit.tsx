@@ -1,19 +1,28 @@
 // The editable half of the Share dialog: add people or a team, change or remove each one's access, set the link's
 // general access and, for the owner, whether editors may share. It mounts with the dialog, so each opening starts from
-// the item as it is. Save first adds a person still typed in the field, then sends only what changed, so an old dialog
-// can't undo what another sharer added since. Anyone with the link is offered where the server takes it, and always on
-// an item that has it, so it can be closed.
+// the item as it is. Each row is a reference, or an address typed and not saved yet, and Save sends only what changed,
+// by the reference stored, so an old dialog can't undo what another sharer added since. A person the server refuses
+// shows under the people field. Anyone with the link is offered where the server takes it, and always on an item
+// that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import { useDriveAccess, useIsEffectiveOwner, useUpdateACL } from '@workspace/lib/drive';
+import {
+    isRefusedPerson,
+    useDriveAccess,
+    useEffectiveMembers,
+    useIsEffectiveOwner,
+    useUpdateACL,
+} from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
-import type { DirectAccessItem, DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference, referenceOf } from '@workspace/lib/types/owner';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
     DropdownMenu,
@@ -32,7 +41,7 @@ import {
 } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
 import { ClipboardCopy, Link, Mail, Users } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
@@ -47,10 +56,10 @@ const PUBLIC_LINKS_OFF_NOTE = 'Public links are turned off on this server, so th
 export type DriveAccessListEditProps = {
     path: DrivePath;
     onEmailClick: () => void;
-    prefillEmail?: string;
+    requester?: Reference;
 };
 
-export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveAccessListEditProps) {
+export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAccessListEditProps) {
     const [hasChanges, setHasChanges] = useState(false);
     const [directListOverride, setDirectListOverride] = useState<DirectAccessItem[] | undefined>();
 
@@ -67,13 +76,23 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
 
     const isEffectiveOwner = useIsEffectiveOwner(path.ownerId);
     const { user } = useAuth();
+    const isGuest = useIsGuest();
     const updateACL = useUpdateACL(user?.id ?? '');
+    const myRef = user && referenceOf({ id: user.id, email: user.email, isGuest });
+    const myEmail = user?.email.toLowerCase();
 
-    const excludeEmails = useMemo(() => {
-        const emails = [...directList, ...inheritedList].map((item) => item.id);
-        if (user?.email) emails.push(user.email);
-        return emails;
-    }, [directList, inheritedList, user?.email]);
+    const { data: members } = useEffectiveMembers(path.ownerId, path.mountId, path.id);
+    // Today's address of each person the item or the user's teams know, to the reference a share entry holds for them.
+    const refByAddress = useMemo(
+        () =>
+            new Map<string, Reference>(
+                [...(myTeams ?? []).flatMap((team) => team.members), ...(members ?? [])].map((member) => [
+                    member.email.toLowerCase(),
+                    member.ref,
+                ]),
+            ),
+        [myTeams, members],
+    );
 
     const contactFieldId = useId();
     const generalAccessId = useId();
@@ -83,29 +102,49 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
     const choices = GENERAL_ACCESS_CHOICES.filter((choice) => choice !== 'link' || offersLink);
     const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
 
+    // A pick's reference, else the one a known address names, else the address typed, which the server turns into one.
+    // Your own address is your own entry.
+    const rowId = ({ email, ref }: { email: string; ref?: Reference }): string =>
+        myRef && email === myEmail ? myRef : (ref ?? refByAddress.get(email) ?? email);
+
     // A person set to Remove comes back with the access they had, your own entry included.
-    const withPerson = (email: string): DirectAccessItem[] => {
-        const removed = directList.find((item) => item.id.toLowerCase() === email);
-        const restored = baseDirectList.find((item) => item.id === removed?.id && item.read);
+    const withPerson = (id: string): DirectAccessItem[] => {
+        const removed = directList.find((item) => item.id === id);
+        const restored = baseDirectList.find((item) => item.id === id && item.read);
         return removed
             ? directList.map((item) => (item === removed ? (restored ?? { ...item, read: true, write: true }) : item))
-            : [...directList, { id: email, read: true, write: true, owner: false }];
+            : [...directList, { id, read: true, write: true, owner: false }];
     };
 
+    // A person set to Remove may be added again. A listed member is held by id, so their address, typed or picked from
+    // a contact card, is listed too and left out of the suggestions. Your own address gets its own answer.
+    const listedIds = new Set(directList.filter((item) => item.read).map((item) => item.id));
+    const listedAddresses = [...refByAddress]
+        .filter(([email, ref]) => email !== myEmail && listedIds.has(ref))
+        .map(([email]) => email);
+    const excludeIds = [...directList, ...inheritedList].map((item) => item.id).concat(listedAddresses);
+    if (myEmail) excludeIds.push(myEmail);
+
     const contactInput = useContactInput({
-        // A person set to Remove may be added again.
-        listed: directList.filter((item) => item.read).map((item) => item.id),
-        onAdd: ({ email }) => {
-            const listed = directList.some((item) => item.id.toLowerCase() === email);
-            if (!listed && email === user?.email?.toLowerCase()) return 'You already have access';
-            setDirectListOverride(withPerson(email));
+        listed: [...listedIds, ...listedAddresses],
+        onAdd: (person) => {
+            const id = rowId(person);
+            const setToRemove = directList.some((item) => item.id === id && !item.read);
+            if (id === myRef && !setToRemove) return 'You already have access';
+            setDirectListOverride(withPerson(id));
             setHasChanges(true);
         },
     });
 
+    // The person an access request names waits in the list, so Save shares with them, or the server says why not.
+    const addRequester = useEffectEvent((ref: Reference) => {
+        if (directList.some((item) => item.id === ref && item.read)) return;
+        setDirectListOverride(withPerson(ref));
+        setHasChanges(true);
+    });
     useEffect(() => {
-        if (prefillEmail) contactInput.setValue(prefillEmail);
-    }, [prefillEmail, contactInput.setValue]);
+        if (requester) addRequester(requester);
+    }, [requester]);
 
     const handleAddTeam = (teamId: string) => {
         const id = teamOwnerId(teamId);
@@ -138,14 +177,14 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
         const typed = contactInput.commitTyped();
         if ('refused' in typed) return false;
         if (!hasChanges && !typed.added) return;
-        const list = typed.added ? withPerson(typed.added.email) : directList;
-        const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id.toLowerCase(), item]));
-        const add: DriveACL[] = [];
+        const list = typed.added ? withPerson(rowId(typed.added)) : directList;
+        const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
+        const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
 
         for (const item of list) {
             if (item.owner) continue;
-            const prev = base.get(item.id.toLowerCase());
+            const prev = base.get(item.id);
             if (item.read || item.write) {
                 if (!prev || prev.read !== item.read || prev.write !== item.write) {
                     add.push({ id: item.id, read: item.read, write: item.write });
@@ -156,13 +195,20 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
             }
         }
 
-        await updateACL.mutateAsync({
-            path,
-            add,
-            remove,
-            visibility: visibilityOverride,
-            sharingRestricted: sharingRestrictedOverride,
-        });
+        try {
+            await updateACL.mutateAsync({
+                path,
+                add,
+                remove,
+                visibility: visibilityOverride,
+                sharingRestricted: sharingRestrictedOverride,
+            });
+        } catch (error) {
+            // The hook toasted every other failure.
+            if (!isRefusedPerson(error)) throw error;
+            contactInput.refuse(error.message);
+            return false;
+        }
     };
 
     return (
@@ -202,8 +248,9 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
                 value={contactInput.value}
                 onChange={contactInput.handleChange}
                 onSubmit={contactInput.submit}
+                onPick={contactInput.pick}
                 error={contactInput.error}
-                excludeEmails={excludeEmails}
+                excludeIds={excludeIds}
                 className="mt-2"
             />
 
@@ -220,7 +267,7 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
                             variant="ghost"
                             className="h-7 w-7"
                             onClick={() => {
-                                const emails = [...directList, ...inheritedList].map((e) => e.id).join(', ');
+                                const emails = (members ?? []).map((member) => member.email).join(', ');
                                 copyToClipboard(emails, 'Emails copied to clipboard');
                             }}
                         />
@@ -244,7 +291,10 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
 
                 {directList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
-                        <UserItem email={access.id} popover={parseOwnerId(access.id).type === 'team'} />
+                        <UserItem
+                            reference={parseReference(access.id)?.ref}
+                            popover={parseOwnerId(access.id).type === 'team'}
+                        />
                         {access.owner ? (
                             <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
                         ) : (
@@ -271,7 +321,7 @@ export function DriveAccessListEdit({ path, onEmailClick, prefillEmail }: DriveA
                 {inheritedList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
                         <UserItem
-                            email={access.id}
+                            reference={parseReference(access.id)?.ref}
                             label={<>(inherited from /{access.sourceFolderName})</>}
                             popover={parseOwnerId(access.id).type === 'team'}
                         />

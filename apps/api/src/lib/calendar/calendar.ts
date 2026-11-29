@@ -33,7 +33,6 @@ import * as davStore from './dav-store';
 import { CALENDAR_DB_CONFIG } from './db-config';
 import * as events from './events';
 import * as invitations from './invitations';
-import { pendingInvitations } from './invite-propagation';
 import { dbCalendarToCalendarItem, toEvent } from './mappers';
 import * as occurrences from './occurrences';
 import type { CalendarCollection, PreparedResource, PurgedResource, Tx } from './resource-store';
@@ -43,7 +42,7 @@ import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propa
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
-import type { CreateEventArgs, InvitationLink, InvitationRequest, OccurrenceRef } from './types';
+import type { CreateEventArgs, InvitationLink, OccurrenceRef } from './types';
 
 export class Calendar {
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -539,10 +538,6 @@ export class Calendar {
         occurrence: OccurrenceRef,
     ): Promise<void> {
         return invitations.receiveRsvpForOccurrence(this, eventId, email, status, occurrence);
-    }
-
-    public async pendingInvitations(email: string): Promise<InvitationRequest[]> {
-        return pendingInvitations(this, email);
     }
 
     public async rsvp(
