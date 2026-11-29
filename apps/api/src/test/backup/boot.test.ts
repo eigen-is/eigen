@@ -11,7 +11,7 @@ import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/valida
 import * as archiveModule from '../../lib/backup/archive';
 import { buildRestoreStagingDir, freeArtifactName, getBackupsDir, wipeBackupStaging } from '../../lib/backup/paths';
 import * as recoveryModule from '../../lib/backup/recovery';
-import { dropRestoringMarker, recoverBackupsAfterRestart } from '../../lib/backup/recovery';
+import { dropRestoringMarker, recoverRestoresAfterRestart } from '../../lib/backup/recovery';
 import { restoreHome } from '../../lib/backup/restore';
 import { archiveEnd, DIRECTORY_TYPEFLAG, FILE_TYPEFLAG, headerChunks, padding } from '../../lib/backup/tar';
 import { clearHomeRestoring, openHome } from '../../lib/home/get-home';
@@ -102,7 +102,7 @@ describe('Backup boot', () => {
         });
         const logged = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
             expect(logged.mock.calls.flat().join('\n')).toContain('directory not empty');
         } finally {
             rmSpy.mockRestore();
@@ -116,7 +116,7 @@ describe('Backup boot', () => {
         });
         const logged = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
             expect(logged.mock.calls.flat().join('\n')).toContain('permission denied');
         } finally {
             readSpy.mockRestore();
@@ -132,7 +132,7 @@ describe('Backup boot', () => {
         seedRestoringMarker('boot-job-a', id, aside);
         made.push(join(homeRoot, id));
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home as it was');
         // Only the folder the marker names moves; an older copy stays for the admin to delete.
@@ -150,7 +150,7 @@ describe('Backup boot', () => {
         seedRestoringMarker('boot-job-d', id, aside);
         made.push(join(homeRoot, id));
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home mid-swap');
         expect(existsSync(join(homeRoot, aside))).toBe(false);
@@ -162,7 +162,7 @@ describe('Backup boot', () => {
         const id = 'bootrecoverDDDDDDDDDDDDDDDDDDDDD';
         seedFolder(`${id}${PRE_RESTORE_SUFFIX}20260101-000000`, 'the deleted user');
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(existsSync(join(homeRoot, id))).toBe(false);
         expect(existsSync(join(homeRoot, `${id}${PRE_RESTORE_SUFFIX}20260101-000000`))).toBe(true);
@@ -177,7 +177,7 @@ describe('Backup boot', () => {
         seedFolder(aside, 'the home as it was');
         seedRestoringMarker('boot-job-b', id, aside);
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home as it was');
         expect(existsSync(join(homeRoot, aside))).toBe(false);
@@ -211,7 +211,7 @@ describe('Backup boot', () => {
         const logged = spyOn(console, 'error').mockImplementation(() => {});
 
         try {
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
             const said = logged.mock.calls.flat().join('\n');
             expect(said).toContain(join(homeRoot, id));
             expect(said).toContain(notes);
@@ -227,7 +227,7 @@ describe('Backup boot', () => {
         await expect(openHome(id)).rejects.toThrow('Restore in progress');
         // The next boot, whose rename works, puts the home back. It starts with no home marked.
         clearHomeRestoring(id);
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home as it was');
         expect(existsSync(notes)).toBe(false);
     });
@@ -252,7 +252,7 @@ describe('Backup boot', () => {
         const logged = spyOn(console, 'error').mockImplementation(() => {});
 
         try {
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
             expect(logged.mock.calls.flat().join('\n')).toContain(notes);
         } finally {
             rmSpy.mockRestore();
@@ -261,7 +261,7 @@ describe('Backup boot', () => {
 
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home as it was');
         expect(readFileSync(join(homeRoot, other, 'marker'), 'utf8')).toBe('the other home');
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
         expect(existsSync(notes)).toBe(false);
     });
 
@@ -276,7 +276,7 @@ describe('Backup boot', () => {
         seedRestoringMarker('boot-job-i', id, aside, copy);
         made.push(join(homeRoot, copy));
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home as it was');
         expect(readFileSync(join(homeRoot, copy, 'marker'), 'utf8')).toBe('the copy, put in place');
@@ -290,7 +290,7 @@ describe('Backup boot', () => {
         seedFolder(id, 'half-written, no copy');
         seedRestoringMarker('boot-job-f', id, null);
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(existsSync(join(homeRoot, id))).toBe(false);
         const parked = readdirSync(homeRoot).filter((name) => name.startsWith(`${id}${FAILED_RESTORE_SUFFIX}`));
@@ -312,7 +312,7 @@ describe('Backup boot', () => {
             refused.mockRestore();
         }
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(existsSync(staged)).toBe(false);
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('a home made since the restore');
@@ -327,7 +327,7 @@ describe('Backup boot', () => {
         const staged = seedRestoringMarker('boot-job-e', id, aside);
         dropRestoringMarker(staged);
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         // The home in place is the restored one, and the copy beside it is the safety copy the admin decides about.
         expect(existsSync(staged)).toBe(false);
@@ -344,7 +344,7 @@ describe('Backup boot', () => {
         const staged = seedRestoringMarker('boot-job-torn', id, aside);
         writeFileSync(join(staged, 'restoring.json'), '{"ownerId": "boot');
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(existsSync(staged)).toBe(false);
         expect(existsSync(join(homeRoot, id))).toBe(false);
@@ -397,7 +397,7 @@ describe('Backup boot', () => {
             kept.mockRestore();
         }
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(readFileSync(join(homeRoot, victim, 'marker'), 'utf8')).toBe('the victim home');
         expect(readdirSync(homeRoot).filter((name) => name.startsWith(`${victim}${FAILED_RESTORE_SUFFIX}`))).toEqual(
@@ -418,7 +418,7 @@ describe('Backup boot', () => {
             made.push(dir);
         }
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(staged.filter(existsSync)).toEqual([]);
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home');
@@ -435,7 +435,7 @@ describe('Backup boot', () => {
         writeFileSync(join(staged, `home-${id}`, 'home', 'marker'), 'the restored home');
         made.push(join(homeRoot, id));
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home as it was');
         expect(existsSync(join(homeRoot, aside))).toBe(false);

@@ -88,10 +88,16 @@ export function getMailDomain(): string {
     return process.env['MAIL_DOMAIN'] || getDomain();
 }
 
+// The mail domain the accounts were made on, when MAIL_DOMAIN now names another one.
+export function changedMailDomain(): string | null {
+    const recorded = store.get().mailDomain;
+    return recorded && recorded.toLowerCase() !== getMailDomain().toLowerCase() ? recorded : null;
+}
+
 // Every account's address was made on the recorded mail domain and never changes; on another one nobody can sign in.
 export function assertMailDomainUnchanged(): void {
-    const recorded = store.get().mailDomain;
-    if (!recorded || recorded.toLowerCase() === getMailDomain().toLowerCase()) return;
+    const recorded = changedMailDomain();
+    if (!recorded) return;
     const mismatch = `MAIL_DOMAIN is ${getMailDomain()}, but the accounts on this server use ${recorded}.`;
     if (isProduction()) {
         console.error(mismatch);

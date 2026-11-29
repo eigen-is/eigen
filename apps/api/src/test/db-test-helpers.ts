@@ -29,6 +29,7 @@ export function writeDatabaseAt<S extends SchemaType>(
     mkdirSync(dirname(filePath), { recursive: true });
     const db = new Database(filePath, { create: true });
     try {
+        db.run('PRAGMA journal_mode = WAL');
         db.exec(
             'CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0)',
         );
@@ -64,4 +65,14 @@ export function configAt<S extends SchemaType>(config: DatabaseConfig<S>, versio
         currentVersion: version,
         migrations: config.migrations.filter((migration) => migration.version <= version),
     };
+}
+
+// One statement straight on a database file, such as a stamp put back.
+export function runOn(filePath: string, statement: string): void {
+    const db = new Database(filePath, { readwrite: true, create: false });
+    try {
+        db.run(statement);
+    } finally {
+        db.close();
+    }
 }

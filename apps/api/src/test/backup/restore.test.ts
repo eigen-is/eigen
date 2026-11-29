@@ -34,7 +34,7 @@ import {
     isRestoreStagingName,
 } from '../../lib/backup/paths';
 import * as recoveryModule from '../../lib/backup/recovery';
-import { recoverBackupsAfterRestart } from '../../lib/backup/recovery';
+import { recoverRestoresAfterRestart } from '../../lib/backup/recovery';
 import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import * as verifyModule from '../../lib/backup/verify';
@@ -846,7 +846,7 @@ describe('Backup restoreHome', () => {
 
         const staging = buildRestoreStagingDir(homeDir, jobId);
         expect(existsSync(join(staging, 'restoring.json'))).toBe(true);
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
         expect(restoreStagingFolders()).toEqual([]);
         // The restart that ran the recovery starts with no home marked.
         clearHomeRestoring(target.id);
@@ -885,7 +885,7 @@ describe('Backup restoreHome', () => {
 
         expect((await authedRequest(target.sessionToken, `/drive/${target.id}/mounts`)).status).toBe(503);
         expect(existsSync(homeDir)).toBe(false);
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
         clearHomeRestoring(target.id);
         expect(await rootNames(target.sessionToken, target.id, mountId, rootId)).toEqual(before);
     });
@@ -2084,7 +2084,7 @@ describe('Backup restore killed at any point', () => {
             await restoreKilledAt(point);
             expect(restoreStagingFolders()).toHaveLength(1);
 
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
 
             await expectHomeAsItWas();
             expect(safetyCopies(user.id, FAILED_RESTORE_SUFFIX)).toEqual([]);
@@ -2103,7 +2103,7 @@ describe('Backup restore killed at any point', () => {
         const backupsDir = process.env['EIGEN_BACKUPS_DIR'];
         process.env['EIGEN_BACKUPS_DIR'] = join(TEST_DATA_DIR, 'restore-killed-no-backups');
         try {
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
         } finally {
             if (backupsDir === undefined) delete process.env['EIGEN_BACKUPS_DIR'];
             else process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
@@ -2113,7 +2113,7 @@ describe('Backup restore killed at any point', () => {
         expect(parked).toBeDefined();
         await driveUpload(user.sessionToken, user.id, mountId, rootId, new File(['a day'], 'a-day-of-work.txt'));
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(await rootNames()).toContain('a-day-of-work.txt');
         expect(safetyCopies(user.id, FAILED_RESTORE_SUFFIX)).toEqual([parked]);
