@@ -1,8 +1,10 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { chatActivityTag } from '@workspace/lib/notification/tags';
 import type { ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
+import type { Notification } from '@workspace/lib/types/notification';
 import { eq } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
@@ -78,6 +80,12 @@ function remove(user: TestUser, chatId: string, messageId: string): Promise<Resp
 
 async function messagesFor(user: TestUser, chatId: string): Promise<ChatMessage[]> {
     return assertJson<ChatMessage[]>(await call(user, 'GET', `/chat/${alice().id}/${mountId}/${chatId}/messages`));
+}
+
+async function chatNotices(user: TestUser, chatId: string): Promise<Notification[]> {
+    const tag = chatActivityTag({ ownerId: alice().id, mountId, pathId: chatId });
+    const all = await assertJson<Notification[]>(await call(user, 'GET', `/notifications/${user.id}`));
+    return all.filter((notification) => notification.tag === tag);
 }
 
 async function byMembers(members: string): Promise<Response> {
@@ -165,6 +173,27 @@ describe('New Anna gets nothing of old Anna in a chat', () => {
             expect(whisper.content).toEndWith('[a few hushed words]');
             expect(whisper.whisperTo).toBeNull();
         }
+    });
+
+    test('a post that would reach old Anna as a participant, and a whisper to her id, reach new Anna nothing', async () => {
+        const bob = ctx.bob.user;
+        const { oldAnna, newAnna } = await annaAndHerSuccessor();
+        const chatId = await chatWith(bob.email, oldAnna.email);
+        await assertJson(await post(oldAnna, chatId, { content: 'from old Anna' }));
+        await assertJson(await post(bob, chatId, { content: 'from Bob' }));
+        await writeOldMessages(chatId, [{ id: 'old-by-address', author: oldAnna.email }]);
+        const anna = await newAnna();
+        await assertJson(
+            await call(alice(), 'PUT', `/drive/${alice().id}/${mountId}/path/${chatId}/acl`, {
+                add: [{ id: anna.email, read: true, write: true }],
+            }),
+        );
+
+        const whisper = await post(bob, chatId, { content: 'to Anna', type: 'whisper', whisperTo: oldAnna.id });
+        expect(whisper.status).toBe(400);
+        await assertJson(await post(alice(), chatId, { content: 'to everyone here' }));
+        expect(await chatNotices(bob, chatId)).toHaveLength(1);
+        expect(await chatNotices(anna, chatId)).toEqual([]);
     });
 
     test('Start chat with new Anna finds none of the chats with old Anna', async () => {
@@ -340,6 +369,26 @@ describe('The target of a whisper or an emote', () => {
             `${alice().name} greets ${guest.email} warmly.`,
         ]);
         expect((await seenBy(guest))[1]).toBe(`${alice().name} greets you warmly.`);
+    });
+
+    test('a whisper or an emote at a former member still on the ACL is refused', async () => {
+        const former = await createTestUser(`former-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Former');
+        await deleteUserCompletely(former.id, null);
+        const chatId = await chatWith();
+        await writeOldAcl(chatId, [{ id: testRef(former.id), read: true, write: true }]);
+        const whisper = await post(alice(), chatId, { content: 'hi', type: 'whisper', whisperTo: former.id });
+        const emote = await post(alice(), chatId, { content: `$greet:${former.id}`, type: 'emote' });
+        expect({ whisper: whisper.status, emote: emote.status }).toEqual({ whisper: 400, emote: 400 });
+        expect(await messagesFor(alice(), chatId)).toEqual([]);
+    });
+
+    test("a whisper or an emote at a guest's account id is refused, as the guest's address names them", async () => {
+        const guest = await createTestGuest('Target By Id');
+        const chatId = await chatWith(guest.email);
+        const whisper = await post(alice(), chatId, { content: 'hi', type: 'whisper', whisperTo: guest.id });
+        const emote = await post(alice(), chatId, { content: `$greet:${guest.id}`, type: 'emote' });
+        expect({ whisper: whisper.status, emote: emote.status }).toEqual({ whisper: 400, emote: 400 });
+        expect(await messagesFor(alice(), chatId)).toEqual([]);
     });
 
     test('an emote at a reference outside the chat is refused', async () => {
