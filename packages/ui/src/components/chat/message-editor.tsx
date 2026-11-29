@@ -156,15 +156,16 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         onChange(next);
     };
 
-    // The @ list holds the room's members only, keyed by address.
+    const slashTarget = getSlashTargetQuery(text);
+
+    // The @ list holds the room's members only, keyed by address. In a command's target, such as `/invite @gr`, the
+    // person goes in as the target list would put them.
     const pickMention = (email: string) => {
         const member = roomMembers.find((m) => m.email === email);
         if (!mention || !member) return;
-        editor
-            .chain()
-            .focus()
-            .insertContentAt({ from: mention.from, to: mention.to }, [mentionPill(member.ref, roomMembers), SPACE])
-            .run();
+        const person =
+            slashTarget?.pill === false ? { type: 'text', text: member.email } : mentionPill(member.ref, roomMembers);
+        editor.chain().focus().insertContentAt({ from: mention.from, to: mention.to }, [person, SPACE]).run();
     };
     // Shift+Enter commits an @-mention but is a line break in the slash lists below. With no matches, Enter sends
     // `@foo` as typed, where a commit on the empty list would strip it.
@@ -188,7 +189,6 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         passthroughWhenEmpty: true,
     });
 
-    const slashTarget = getSlashTargetQuery(text);
     const targetListVisible = slashTarget !== null && !slashListVisible;
     const otherMembers = roomMembers.filter((m) => m.ref !== viewer);
     // The person goes in after the command's first space, in place of all that follows: a pill for a whisper or an
@@ -200,9 +200,8 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         const space = head.textContent.indexOf(' ');
         if (space <= 0) return;
         const member = roomMembers.find((m) => m.email === email);
-        const command = head.textContent.slice(1, space).toLowerCase();
         const target =
-            member && takesPerson(command) ? mentionPill(member.ref, roomMembers) : { type: 'text', text: email };
+            member && slashTarget?.pill ? mentionPill(member.ref, roomMembers) : { type: 'text', text: email };
         const person = slashTarget?.appendSpace ? [target, SPACE] : [target];
         editor
             .chain()

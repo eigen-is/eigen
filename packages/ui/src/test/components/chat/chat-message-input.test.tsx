@@ -587,6 +587,18 @@ test('/inspect takes a member as their typed address, not a pill', async () => {
     await cleanup();
 });
 
+test('after /inspect or /invite the @ list puts in the address as text, not a pill', async () => {
+    const { sends, box, cleanup } = await mountSending();
+    for (const command of ['/inspect', '/invite']) {
+        await typeInBox(box, `${command} @gr`);
+        await pressInBox(box, 'Tab');
+        expect(shownText(box)).toBe(`${command} grace@example.com `);
+        await pressInBox(box, 'Enter');
+    }
+    expect(sentTexts(sends)).toEqual(['/inspect grace@example.com', '/invite grace@example.com']);
+    await cleanup();
+});
+
 test('in `/whisper @ad` Tab picks the target, not an @-mention (31)', async () => {
     const { box, cleanup } = await mountSending();
     await typeInBox(box, '/whisper @ad');
