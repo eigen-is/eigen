@@ -47,7 +47,7 @@ import {
 } from './helpers';
 import { buildStorageKey, foldName, MAX_FOLDER_DEPTH, trashStorageKey, validateName } from './names';
 import type * as schema from './schema';
-import { paths } from './schema';
+import { oldSheets, paths } from './schema';
 import * as searchIndex from './search-index';
 import * as sizes from './sizes';
 import * as tempFiles from './temp-files';
@@ -194,6 +194,7 @@ export class Mount {
         if (passive) return;
 
         await this.ensureRootFolder();
+        await this.deleteOldSheets();
 
         // Pending uploads resume before the tmp sweep below. Their staged copies live in stagingDir,
         // which the sweep never touches.
@@ -264,6 +265,48 @@ export class Mount {
         if (this.config.isDefault && parseOwnerId(this.ownerId).type === 'user') {
             await this.createFolder(rootId, CHATS_FOLDER_NAME);
         }
+    }
+
+    // The sheets the update to 0.5.0 listed, in a format this build cannot read. Their rows go in one transaction
+    // before anything reads the mount. Their bytes go in the background, so a bucket that does not answer holds up
+    // no open.
+    private async deleteOldSheets(): Promise<void> {
+        const listed = this.db
+            .select({ id: paths.id, name: paths.name, parentId: paths.parentId })
+            .from(oldSheets)
+            .innerJoin(paths, eq(paths.id, oldSheets.pathId))
+            .all();
+        if (listed.length === 0) return;
+
+        // On `local` a sheet's bytes are one folder, whose key is read off the rows this deletes.
+        const folders = this.isPathBased ? await Promise.all(listed.map((sheet) => this.getStorageKey(sheet.id))) : [];
+        const files = this.db.transaction((tx) => listed.flatMap((sheet) => this.deleteSubtreeInTx(tx, sheet.id)));
+        for (const sheet of listed) {
+            console.log(`[Mount] ${this.ownerId}: deleted the sheet "${sheet.name}", which Eigen 0.5.0 cannot read`);
+            await this.invalidateSizesFrom(sheet.parentId);
+        }
+
+        this.runInBackground('removal of the old sheets', async () => {
+            const deleteDir = this.storage.deleteDir;
+            if (this.isPathBased && deleteDir) {
+                // Exclusive from before the mount serves, because a create of a deleted sheet's name writes
+                // under the same folder.
+                await this.withTreeExclusive(async () => {
+                    for (const { id } of files) await deleteThumbnail(this.thumbsDir, id);
+                    for (const key of folders) {
+                        if (!(await deleteDir.call(this.storage, key))) {
+                            console.warn(`[Mount] deleted an old sheet, but its folder ${key} stays behind`);
+                        }
+                    }
+                });
+                return;
+            }
+            for (const { id, file } of files) {
+                // A mount close aborts its downloads and then waits for this loop, so the loop stops here.
+                if (this.downloads.signal.aborted) return;
+                await this.removeObject(id, file);
+            }
+        });
     }
 
     // ---- Reading the tree ----
