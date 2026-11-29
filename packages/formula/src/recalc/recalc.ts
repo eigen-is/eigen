@@ -215,8 +215,7 @@ export class Recalc {
         const { seeds, fills } = plan;
         for (let f = 0; f < fills.length; f += 6) this.index.reshape(workbook.sheets[fills[f]]);
         for (let at = 0; at < seeds.length; at += 4) {
-            const column = workbook.sheets[seeds[at]].columns[seeds[at + 1]];
-            for (let row = seeds[at + 2]; row <= seeds[at + 3]; row += 1) column.markDirty(row);
+            workbook.sheets[seeds[at]].columns[seeds[at + 1]].flagRows(seeds[at + 2], seeds[at + 3]);
         }
         this.index.mark(workbook, merged(this.seeds.concat(seeds)), this.records.takeUnrecorded());
         this.seeds.length = 0;
@@ -264,9 +263,14 @@ export class Recalc {
                 const { columns } = sheet;
                 for (let c = 0; sheet.pending > 0 && c < columns.length; c += 1) {
                     const column = columns[c];
-                    for (let row = column.settledAbove; column.pending > 0 && row < column.length; row += 1) {
-                        if (column.kind[row] <= SETTLED) continue;
-                        column.settledAbove = row;
+                    let row = column.pendingFrom(0, column.length);
+                    while (row < column.length) {
+                        // Down a block the next row is pending too. Where it is not, the rows the pass computed
+                        // leave the spans and the walk goes on at the next span.
+                        if (column.kind[row] <= SETTLED) {
+                            row = column.pendingFrom(0, column.length);
+                            continue;
+                        }
                         this.enter(sheet, column, c, row);
                         // After a throw for depth the innermost cell in progress goes first, with no call above it.
                         while (this.current >= 0) {
@@ -285,6 +289,7 @@ export class Recalc {
                             }
                         }
                         if (this.looped.size > 0) this.looped.clear();
+                        row += 1;
                     }
                 }
             }
@@ -336,8 +341,13 @@ export class Recalc {
         for (let c = area.left; c <= right; c += 1) {
             const column = sheet.columns[c];
             const end = Math.min(area.bottom + 1, column.length);
-            for (let row = Math.max(top, column.settledAbove); column.pending > 0 && row < end; row += 1) {
-                if (column.kind[row] > SETTLED) this.resolve(sheet, column, c, row);
+            let row = column.pendingFrom(top, end);
+            while (row < end) {
+                this.resolve(sheet, column, c, row);
+                // A cell still pending once it was read is in progress, or read by a compiled text: the walk passes
+                // it. Down a block the next row is pending too, and the rows computed leave the spans at a later walk.
+                row += 1;
+                if (row < end && column.kind[row] <= SETTLED) row = column.pendingFrom(row, end);
             }
         }
         this.areas[reader] = null;
@@ -446,7 +456,7 @@ export class Recalc {
                     const changed = this.keep(column, row, this.workbook.value(column, row));
                     if (changed && computed) extend(this.seeds, sheet.place, c, row);
                 } else if (kind[row] === CellKind.Error && ref[row] === REF.code) {
-                    column.markDirty(row);
+                    column.flagRows(row, row);
                     extend(this.seeds, sheet.place, c, row);
                 }
             }
@@ -458,7 +468,7 @@ export class Recalc {
     private flagBlock(rectangles: readonly number[], at: number): void {
         const { columns } = this.workbook.sheets[rectangles[at]];
         for (let c = rectangles[at + 1]; c <= rectangles[at + 2]; c += 1) {
-            for (let row = rectangles[at + 3]; row <= rectangles[at + 4]; row += 1) columns[c].markDirty(row);
+            columns[c].flagRows(rectangles[at + 3], rectangles[at + 4]);
             this.seeds.push(rectangles[at], c, rectangles[at + 3], rectangles[at + 4]);
         }
     }

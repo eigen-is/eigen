@@ -1,11 +1,12 @@
 // One column of one sheet: four parallel typed arrays over its rows, holding each cell's value and, for a formula,
 // the id of its shape. A column ends at its last cell, is loaded at exactly its rows and grows to an eighth more
 // than it needs. It counts its errors, its formulas still to compute and its cells on a loop, the last two for its
-// sheet too, so a loop can skip a column or a sheet, and holds a row above which none is to compute, where a pass
-// starts. The high bits of `kind` are the recalc's own flags, which move with the cell when rows do.
+// sheet too, so a loop can skip a column or a sheet, and keeps the spans of rows that may hold one to compute, which
+// a pass and the read of an area walk. The high bits of `kind` are the recalc's own flags, which move with the cell
+// when rows do.
 
 import type { Edit } from '../edit/map';
-import { spanEnd } from '../edit/map';
+import { mapSpan, spanEnd } from '../edit/map';
 import { GRID_ROWS } from '../text/a1';
 import type { ColumnIndex } from './column-index';
 
@@ -23,8 +24,12 @@ export const DIRTY = 128;
 const SLACK_MIN = 64;
 const SLACK_MAX = 65_536;
 
+// The most spans a column keeps its pending rows in. With all in use no span is parted and a row outside them joins
+// the span below it: the spans hold more rows that are not pending, and a walk reads the flag of each.
+const SPANS = 128;
+
 // What a sheet counts over all its columns: the formulas still to compute and the cells on a loop.
-type Flagged = { pending: number; loops: number };
+type Counts = { pending: number; loops: number };
 
 export class Column {
     public kind: Uint8Array;
@@ -39,15 +44,16 @@ export class Column {
     public errors = 0;
     public pending = 0;
     public loops = 0;
-    // A lower bound on the first pending row: whatever makes a row pending lowers it, and only the pass raises it.
-    public settledAbove = 0;
     // Goes up when a cell of the column is written, moved or emptied.
     public version = 0;
     // What exact lookups keep of the column, true for one version of it.
     public index: ColumnIndex | null = null;
-    private readonly sheet: Flagged;
+    // Spans of rows in row order, each its first row and the row after its last, no two touching: every pending row
+    // is in one. Whatever makes a row pending adds it, and a walk takes out the rows it finds not pending.
+    private readonly flagged: number[] = [];
+    private readonly sheet: Counts;
 
-    public constructor(length: number, sheet: Flagged) {
+    public constructor(length: number, sheet: Counts) {
         this.sheet = sheet;
         this.kind = new Uint8Array(length);
         this.num = new Float64Array(length);
@@ -88,12 +94,19 @@ export class Column {
         this.shape.fill(shape, top, bottom + 1);
     }
 
-    public markDirty(row: number): void {
-        if (this.kind[row] > SETTLED) return;
-        this.kind[row] |= DIRTY;
-        if (row < this.settledAbove) this.settledAbove = row;
-        this.pending += 1;
-        this.sheet.pending += 1;
+    // Flags the formulas of the rows `top` to `bottom` that are not flagged yet, as one span.
+    public flagRows(top: number, bottom: number): void {
+        const { kind } = this;
+        let count = 0;
+        for (let row = top; row <= bottom; row += 1) {
+            if (kind[row] > SETTLED) continue;
+            kind[row] |= DIRTY;
+            count += 1;
+        }
+        if (count === 0) return;
+        this.pending += count;
+        this.sheet.pending += count;
+        this.flag(top, bottom + 1, count);
     }
 
     // Says whether the cell is on a circular reference, and keeps the count of those cells.
@@ -124,10 +137,12 @@ export class Column {
 
     // Every span's rows are new and empty, and the rows from each on go down by the spans up to it, in one pass per
     // plane from the last row. They stay on the grid: an insert that would push a cell off it never reaches the store.
-    public insertRows({ at, before }: Edit): void {
+    public insertRows(edit: Edit): void {
+        const { at, before } = edit;
         let spans = 0;
         while (spans < at.length && at[spans] < this.length) spans += 1;
         if (spans === 0) return;
+        this.shift(edit);
         const length = this.length + before[spans];
         if (length > this.kind.length) this.resize(capacityFor(length));
         for (const plane of [this.kind, this.num, this.ref, this.shape]) {
@@ -146,7 +161,7 @@ export class Column {
     public deleteRows(edit: Edit): void {
         const { at } = edit;
         if (at[0] >= this.length) return;
-        if (at[0] < this.settledAbove) this.settledAbove = at[0];
+        this.shift(edit);
         const planes = [this.kind, this.num, this.ref, this.shape];
         let length = at[0];
         for (let span = 0; span < at.length && at[span] < this.length; span += 1) {
@@ -177,8 +192,9 @@ export class Column {
         }
         const end = Math.min(to + count, this.length);
         for (const plane of [this.kind, this.num, this.ref, this.shape]) plane.fill(0, to + supplied, end);
-        if (to < this.settledAbove) this.settledAbove = to;
+        const pending = this.pending;
         this.tally(to, to + supplied, 1);
+        if (this.pending > pending) this.flag(to, to + supplied, this.pending - pending);
         this.trim();
         this.version += 1;
     }
@@ -191,6 +207,35 @@ export class Column {
         for (const plane of [this.kind, this.num, this.ref, this.shape]) plane.fill(0, from, end);
         this.version += 1;
         this.trim();
+    }
+
+    // The first pending row from `from` up to `end`, or `end` when there is none. The rows it passes are not pending
+    // and leave the spans, so no later walk reads them.
+    public pendingFrom(from: number, end: number): number {
+        if (this.pending === 0 || from >= end) return end;
+        const { flagged, kind } = this;
+        // A pass walks from the top of the column, so most often the first span is the one.
+        let at = flagged[1] > from ? 0 : this.spanAt(from);
+        while (at < flagged.length && flagged[at] < end) {
+            const first = flagged[at];
+            const after = flagged[at + 1];
+            const top = Math.max(from, first);
+            const bottom = Math.min(end, after);
+            let row = top;
+            while (row < bottom && kind[row] <= SETTLED) row += 1;
+            if (top === first) {
+                if (row === after) flagged.splice(at, 2);
+                else flagged[at] = row;
+            } else if (row === after) {
+                flagged[at + 1] = top;
+                at += 2;
+            } else if (row > top && flagged.length < 2 * SPANS) {
+                flagged.splice(at + 1, 0, top, row);
+                at += 2;
+            }
+            if (row < bottom || bottom === end) return row;
+        }
+        return end;
     }
 
     // Ends the column at its last cell that holds a value or a formula. Whoever empties a cell calls it, so what a
@@ -216,6 +261,60 @@ export class Column {
                 this.sheet.loops += by;
             }
         }
+    }
+
+    // The place in `flagged` of the first span that ends after `row`.
+    private spanAt(row: number): number {
+        const { flagged } = this;
+        let low = 0;
+        let high = flagged.length >> 1;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (flagged[2 * middle + 1] <= row) low = middle + 1;
+            else high = middle;
+        }
+        return 2 * low;
+    }
+
+    // Puts the rows from `top` up to `bottom`, `count` of them just made pending, in the spans, as one span with
+    // those they touch.
+    private flag(top: number, bottom: number, count: number): void {
+        const { flagged } = this;
+        // With no other cell pending the spans are those of rows since computed.
+        if (this.pending === count) flagged.length = 0;
+        const last = flagged.length - 1;
+        // Rows are most often flagged down a column: on from the last span, or below every span.
+        if (last > 0 && flagged[last] === top) {
+            flagged[last] = bottom;
+            return;
+        }
+        const at = last > 0 && flagged[last] < top ? flagged.length : this.spanAt(top - 1);
+        if (at < flagged.length && flagged[at] <= bottom) {
+            let next = at + 2;
+            while (next < flagged.length && flagged[next] <= bottom) next += 2;
+            flagged[at] = Math.min(flagged[at], top);
+            flagged[at + 1] = Math.max(flagged[next - 1], bottom);
+            flagged.splice(at + 2, next - at - 2);
+        } else if (flagged.length < 2 * SPANS) flagged.splice(at, 0, top, bottom);
+        else if (at < flagged.length) flagged[at] = top;
+        else flagged[at - 1] = bottom;
+    }
+
+    // Moves the spans with their rows through an insert or a delete of rows. A delete can leave two spans touching.
+    private shift(edit: Edit): void {
+        const { flagged } = this;
+        const span = { start: 0, end: 0 };
+        let kept = 0;
+        for (let i = 0; i < flagged.length; i += 2) {
+            if (!mapSpan(edit, flagged[i], flagged[i + 1] - 1, span)) continue;
+            if (kept > 0 && flagged[kept - 1] === span.start) flagged[kept - 1] = span.end + 1;
+            else {
+                flagged[kept] = span.start;
+                flagged[kept + 1] = span.end + 1;
+                kept += 2;
+            }
+        }
+        flagged.length = kept;
     }
 
     private resize(capacity: number): void {

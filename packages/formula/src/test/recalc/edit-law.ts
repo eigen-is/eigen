@@ -6,6 +6,7 @@ import type { Engine as EngineType, LineEdit, Move, Rewrite, SheetSource } from 
 import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, mapIndex, sheetEdit as onAxis } from '../../text';
 import { oneSpan, random } from '../edit/support';
+import { spanFault } from '../store/support';
 import type { Applied, Cell, Formula, Kept, Model, ModelSheet, Ref } from './edit-model';
 import {
     applyAdd,
@@ -269,6 +270,15 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             if (engine.slots() !== slots) fail(`${engine.slots()} slots, the columns hold ${slots}`);
             counts.slots += 1;
         };
+        // The spans each column keeps its pending rows in, which the pass and every read of an area walk.
+        const spanned = () => {
+            for (const sheet of engine['workbook'].sheets) {
+                sheet.columns.forEach((column, c) => {
+                    const fault = spanFault(column);
+                    if (fault !== null) fail(`${sheet.id} column ${c}: ${fault}`);
+                });
+            }
+        };
         slotted();
         // The cells of every sheet that hold something in the model or could in the engine.
         const everyCell = (visit: (sheet: ModelSheet, row: number, column: number, cell: Cell | undefined) => void) => {
@@ -281,6 +291,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         };
         const inputs = () => {
             slotted();
+            spanned();
             everyCell((sheet, row, column, cell) => {
                 const text = cell === undefined ? null : textOf(cell, row, column);
                 const held = engine.formulaOf(sheet.id, row, column);
@@ -328,6 +339,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             });
             log.push(`recalc ${cap}`);
             const result = engine.recalc(cap);
+            spanned();
             const listed = new Set<string>();
             for (let at = 0; at < result.changed.length; at += 4) {
                 // A pass names a sheet by its place among the tabs, which the host gave it.
@@ -682,6 +694,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                 recalc(NO_CAP);
             }
             slotted();
+            spanned();
         }
         recalc(NO_CAP);
         counts.workbooks += 1;
