@@ -53,11 +53,9 @@ export const SERVER_RECALC_BUDGET = {
 
 // The time a read gives the formulas nobody computed yet, which the shortest job that reads, a preview, has room for.
 const READ_RECALC_MS = 10_000;
-// What a run keeps after its deadline: the encode and the reply, and a batch or a pass that started just before it.
+// What a run keeps after its deadline: the encode and the reply, a batch that started just before it, and the one
+// call the recalc cannot halt inside, such as a wildcard criterion matching long texts.
 const FOLD_MARGIN_MS = 5_000;
-// The formulas a pass computes between two looks at the clock. Each pass walks every formula column from its top,
-// so fewer, larger passes cost a tall sheet less.
-const RECALC_PASS = 100_000;
 
 // A stored workbook as every server reader takes it: the book, its log landed and its formulas computed, or the key
 // of why no book loads from it. A recalc past the read's time leaves `engine.settled()` false.
@@ -112,10 +110,10 @@ export function replaceBook(
     return { snapshot: encodeBook({ ...book.content(), g: Math.max(replaced?.g ?? 0, book.g) + 1 }) };
 }
 
-// Computes what is left to compute until the book is settled or the clock passes `until`. Formulas it did not reach
-// hold the values they last had.
+// Computes what is left to compute in one pass, which the engine halts, inside a formula too, once the clock passes
+// `until`. Formulas it did not finish hold the values they last had.
 function settle(book: Workbook, until: number): void {
-    while (book.engine.recalc(RECALC_PASS).stopped && performance.now() < until);
+    book.engine.recalc(Number.POSITIVE_INFINITY, () => performance.now() >= until);
 }
 
 // A stored workbook is read in the transform process, which loads the Yjs doc first. `recalcError` is set when the

@@ -238,6 +238,7 @@ function collected(family: Family, value: Value): Held {
 // it: a number that is no number is #NUM!, and a text is no longer than a cell's. `held` are the call's slots.
 export function run(ctx: Evaluator, entry: Entry, held: Held[], count: number, skips: number): Value | Lazy {
     let args: readonly unknown[] = held;
+    ctx.recalc.tick(1);
     if (entry.chosen !== null) return choose(ctx, entry, entry.chosen, held, count);
     const frame = entry.plain ? null : ctx.frames[ctx.calls - 1];
     if (frame !== null) {
