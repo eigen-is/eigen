@@ -133,7 +133,7 @@ function moveToEdge(
 function handleControlPlusArrowKey(ctx: Context, e: KeyboardEvent, shiftPressed: boolean) {
     if (ctx.editingCellPosition.length > 0) return;
 
-    // The grid's own size is the view's, as a sheet's `row` and `column` are set only once a row or column is inserted.
+    // The grid's end is the view's, the content or the default floor, as Home and End take it.
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const maxRow = ctx.visibledatarow.length;
     const maxCol = ctx.visibledatacolumn.length;
@@ -173,9 +173,8 @@ function shownLine(edges: number[], from: number, step: 1 | -1) {
     return from;
 }
 
-// Home and End move along the row as in Google Sheets: Home to the first column past the frozen ones, End to the
-// grid's last column, and with ⌘ or Ctrl to the first cell past the frozen panes or the grid's last cell. With Shift
-// each grows the range there instead, as in Excel.
+// Home and End move as in Google Sheets. Google's Shift+Home and Shift+End do nothing, so with Shift each grows the
+// range there as in Excel.
 function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
     const row = ctx.selections?.at(-1)?.row_focus;
     if (row == null) return;
@@ -199,9 +198,8 @@ function handleHomeEnd(ctx: Context, e: KeyboardEvent) {
     extendFocusTo(ctx, whole ? { row: toRow, column } : { column });
 }
 
-// Page Down and Page Up scroll the view by the part of the screen that scrolls, and move the focus, or with Shift the
-// range's moving end, by as many rows as passed the view's top, so down then up comes back to the same cell. Where the
-// view cannot scroll further they go to the grid's last row, or its first past the frozen ones, as in Excel.
+// The focus moves by as many rows as passed the view's top, so down then up comes back to the same cell. Where the
+// view cannot scroll further it goes to the grid's last row or its first past the frozen ones, as in Excel.
 function handlePage(ctx: Context, e: KeyboardEvent) {
     const last = ctx.selections?.at(-1);
     if (last?.row_focus == null || last.column_focus == null) return;
@@ -346,7 +344,7 @@ function toggleFocusedCheckbox(ctx: Context, kstr: string) {
 // so it runs first, as on a mousedown. Returns false for every other cell and key.
 function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
     if (!e.altKey || e.key !== 'ArrowDown') return false;
-    if (ctx.editingCellPosition.length > 0 || ctx.allowEdit === false) return false;
+    if (ctx.editingCellPosition.length > 0 || !ctx.allowEdit) return false;
     const selection = ctx.selections?.at(-1);
     if (selection?.row_focus == null || selection.column_focus == null) return false;
     const { row_focus: r, column_focus: c } = selection;

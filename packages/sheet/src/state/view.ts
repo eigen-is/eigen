@@ -92,10 +92,8 @@ function layOut(ctx: Context): void {
     createFilterOptions(ctx);
 }
 
-// The grid a sheet shows reaches everything the sheet draws or anchors: its used part, merges, frozen panes, comments,
-// the validations that draw a tick box or a chevron, and the far edge of its images and charts, never less than the
-// default grid. A line that only holds a key shows nothing: a file that hides every row below its data keeps its
-// million rows off the screen.
+// The grid a sheet shows reaches everything it draws or anchors, never less than the default grid. A line that only
+// holds a key shows nothing, so a file that hides every row below its data keeps them off the screen.
 export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
     const { frozenRows = 0, frozenColumns = 0, defaultRowHeight, defaultColWidth } = sheet.fields;
@@ -144,9 +142,8 @@ function lineAt(runs: readonly (readonly [Span, Readonly<LineAttrs>])[], size: n
     return walk(last + 1, size) ? line : last;
 }
 
-// The far edge of each of an axis's first `count` lines, in pixels from the sheet's corner. A line is its stored size
-// with the gridline drawn on its last pixel, as Excel counts it and the export draws it; a line that is hidden or
-// `out` adds nothing.
+// The far edge of each of an axis's first `count` lines, in pixels: its size with the gridline on its last pixel, as
+// Excel counts it and the export draws it. A line that is hidden or `out` adds nothing.
 function edges(
     runs: readonly (readonly [Span, Readonly<LineAttrs>])[],
     out: readonly Span[],

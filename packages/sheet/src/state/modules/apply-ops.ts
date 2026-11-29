@@ -1,7 +1,6 @@
-// Applies one op batch to the editor's context. applySheetsBatch, which the replay applies a joiner's batches with,
-// runs on the plain sheets outside immer, and one recipe writes what changed into the context. Every sheet, row or
-// column change of the open workbook comes through here, such as a peer's batch, an undo step or the author's own row
-// op, so every tab ends the same. It reports the ops that moved rows, which the undo stacks follow.
+// Applies one op batch to the editor's old context: applySheetsBatch runs on the plain sheets outside immer, and one
+// recipe writes what changed into the context. It reports the ops that moved rows, which the undo stacks follow.
+// An old writer: peers' batches and the author's edits reach the book, and only the old undo steps still call this.
 
 import { isRecord } from '@workspace/lib/guards';
 import { produce } from 'immer';

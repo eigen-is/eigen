@@ -5,7 +5,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import type { Context } from '../context';
 import { getSheetConfig } from '../context';
-import type { RangeOrWholeAxis, Rect } from '../types';
+import type { PixelRect, RangeOrWholeAxis } from '../types';
 import { getRangetxt, mergeMoveMain } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
@@ -13,9 +13,9 @@ import { formulaUIState, setFunctionHTMLIndex } from './formula-cache';
 import { caretTakesRange } from './formula-editor';
 import { getcellrange } from './formula-exec';
 import { colLocation, rowLocation, sheetPoint } from './location';
-import { seletedHighlistByindex } from './selection';
+import { rangeBox } from './selection';
 
-export function createFormulaRangeSelect(ctx: Context, select: { rangeIndex: number } & Rect) {
+export function createFormulaRangeSelect(ctx: Context, select: { rangeIndex: number } & PixelRect) {
     ctx.formulaRangeSelect = select;
 }
 
@@ -38,13 +38,7 @@ export function createRangeHighlight(ctx: Context, inputInnerHtmlStr: string, ig
             cellrange.sheetId === ctx.currentSheetId ||
             (!cellrange.sheetId && ctx.formulaCache.rangetosheet === ctx.currentSheetId)
         ) {
-            const rect = seletedHighlistByindex(
-                ctx,
-                cellrange.row[0],
-                cellrange.row[1],
-                cellrange.column[0],
-                cellrange.column[1],
-            );
+            const rect = rangeBox(ctx, cellrange.row[0], cellrange.row[1], cellrange.column[0], cellrange.column[1]);
             if (rect) {
                 formulaRanges.push({
                     rangeIndex,

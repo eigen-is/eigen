@@ -43,13 +43,13 @@ export type RenderPass = {
     colStart: number;
     colEnd: number;
     cfCompute: ComputeMap | null;
-    // What lies over a cell, each read once per pass over the rectangle in view (inViewLookup): the merge, the
-    // validation rule, and the first comment's id.
-    mergeAt: (r: number, c: number) => Rect | undefined;
     // The looks of the view: the spans that tile it, read once a pass, which the borders walk, and a cell's look in
     // view laid out from them.
     lookSpans: readonly LookSpan<Readonly<CellAttrs>>[];
     lookAt: (r: number, c: number) => Readonly<CellAttrs>;
+    // What lies over a cell, each read once per pass over the rectangle in view: the merge, the validation rule, and
+    // the first comment's id.
+    mergeAt: (r: number, c: number) => Rect | undefined;
     validationAt: (r: number, c: number) => DataValidationRule | undefined;
     commentAt: (r: number, c: number) => string | undefined;
     cellOverflowMap: CellOverflowMap;

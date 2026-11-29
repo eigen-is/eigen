@@ -460,17 +460,35 @@ describe('HTML-table paste — merges, borders, row height', () => {
         expect(ctx.sheets[0].config!.merge).toEqual({ '0_0': { r: 0, c: 0, rs: 2, cs: 2 } });
     });
 
-    it('decomposes an inline td border into a cfg.borderInfo entry via getQKBorder', () => {
+    it('decomposes an inline td border into a cfg.borderInfo entry', () => {
         const ctx = makeCtx();
         pasteHtml(ctx, '<table><tr><td style="border:1px solid #0000ff">B</td></tr></table>');
 
-        // 1px solid -> getQKBorder style 1; color passes through verbatim
+        // 1px solid is style 1; the color passes through verbatim
         expect(ctx.sheets[0].config!.borderInfo!['0_0']).toEqual({
             l: { style: 1, color: '#0000ff' },
             r: { style: 1, color: '#0000ff' },
             t: { style: 1, color: '#0000ff' },
             b: { style: 1, color: '#0000ff' },
         });
+    });
+
+    it.each([
+        ['1px solid', 1],
+        ['2px solid', 8],
+        ['3px solid', 13],
+        ['1.5pt solid', 13],
+        ['1pt solid', 8],
+        ['1px dotted', 10],
+        ['2px dotted', 3],
+        ['1px dashed', 9],
+        ['3px dashed', 4],
+        ['3px double', 2],
+        ['2px groove', 0],
+    ])('a %s border takes style %d', (css, style) => {
+        const ctx = makeCtx();
+        pasteHtml(ctx, `<table><tr><td style="border-top:${css} #0000ff">B</td></tr></table>`);
+        expect(ctx.sheets[0].config?.borderInfo?.['0_0']?.t).toEqual({ style, color: '#0000ff' });
     });
 
     it('a td without a border clears the border the destination cell had (paste with formatting)', () => {

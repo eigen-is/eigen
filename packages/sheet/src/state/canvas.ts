@@ -170,7 +170,7 @@ export class Canvas {
         renderCtx.stroke(pass.gridLines);
         drawCellBorders(pass);
 
-        // Clear right gray area when last column is rendered to prevent overflow
+        // Text that spills past the last column would paint over the gray beyond the grid.
         if (colEnd === lastColumn) {
             renderCtx.clearRect(
                 lastColRight - scrollWidth + offsetLeft - 1,

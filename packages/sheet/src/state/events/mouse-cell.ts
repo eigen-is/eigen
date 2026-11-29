@@ -103,10 +103,10 @@ export function handleCellAreaMouseDown(
 
     let row_index_ed = row_index;
     let col_index_ed = col_index;
-    const margeset = mergeBorder(ctx, row_index, col_index);
-    if (margeset) {
-        [row_pre, row, row_index, row_index_ed] = margeset.row;
-        [col_pre, col, col_index, col_index_ed] = margeset.column;
+    const merge = mergeBorder(ctx, row_index, col_index);
+    if (merge) {
+        [row_pre, row, row_index, row_index_ed] = merge.row;
+        [col_pre, col, col_index, col_index_ed] = merge.column;
     }
 
     showLinkCard(ctx, row_index, col_index, false, true);
@@ -121,7 +121,7 @@ export function handleCellAreaMouseDown(
 
     // cellFocus has just put the list's hidden anchor on this cell, and skips that when editing is not allowed, so a
     // read-only viewer sees the chevron but gets no list.
-    if (glyph === 'dropdown' && ctx.allowEdit !== false) ctx.validationListOpen = true;
+    if (glyph === 'dropdown' && ctx.allowEdit) ctx.validationListOpen = true;
 
     // A cell scrolled partly out of view scrolls back in, with one request for both axes.
     if (pane === 'main') {
@@ -442,10 +442,10 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     // A tick-box cell changes only through a click on its box, so a double click opens no cell editor.
     if (getCellDataValidation(ctx, row_index, col_index)?.type === 'checkbox') return;
 
-    const margeset = mergeBorder(ctx, row_index, col_index);
-    if (margeset) {
-        [, , row_index] = margeset.row;
-        [, , col_index] = margeset.column;
+    const merge = mergeBorder(ctx, row_index, col_index);
+    if (merge) {
+        [, , row_index] = merge.row;
+        [, , col_index] = merge.column;
     }
 
     const focus = ctx.selections?.[0];

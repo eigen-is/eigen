@@ -4,7 +4,7 @@
 // none of it comes here. Each kind asks roomFor before its first write, which refuses it or grows the grid.
 
 import { formatForDisplay } from '@tanstack/react-hotkeys';
-import type { CellBorderSides } from '@workspace/lib/sheets';
+import type { BorderSide, CellBorderSides } from '@workspace/lib/sheets';
 import { BORDER_SIDE_CSS, MAX_GRID_SLOTS, sheetFitsGrid } from '@workspace/lib/sheets';
 import { cloneDeep, isEmpty, isNil, times } from 'es-toolkit/compat';
 import { toast } from 'sonner';
@@ -19,7 +19,7 @@ import { getSheetConfig } from '../context';
 import { carrySides } from '../modules/border';
 import type { CarryTile } from '../modules/carry';
 import { carriedLines, carryCells, moveCells, movedLines } from '../modules/carry';
-import { getQKBorder, setCellValue } from '../modules/cell';
+import { setCellValue } from '../modules/cell';
 import { computeFormula } from '../modules/formula-exec';
 import { cellsIn, jfrefreshgrid, recomputeCells } from '../modules/refresh';
 import { normalizeSelection } from '../modules/selection';
@@ -35,7 +35,7 @@ type PastedData = { getData: (type: string) => string; files: ArrayLike<File> };
 // The one paste of the grid. It is the workbook's own copy only when the clipboard's table carries its id.
 // An image file goes to the app's insert and upload.
 export function handlePaste(ctx: Context, clipboardData: PastedData, onImageFile?: (file: File) => void) {
-    if (ctx.allowEdit === false || (ctx.selections?.length ?? 0) > 1) return;
+    if (!ctx.allowEdit || (ctx.selections?.length ?? 0) > 1) return;
     ctx.editingCellPosition = [];
 
     const html = clipboardData.getData('text/html');
@@ -223,7 +223,7 @@ function pasteTable(ctx: Context, html: string) {
                     for (const [side, css] of BORDER_SIDE_CSS) {
                         const shorthand = onEdge[side] ? td.style.getPropertyValue(`border-${css}`) : '';
                         if (isEmpty(shorthand) || shorthand.slice(0, 3).toLowerCase() === '0px') continue;
-                        (borderInfo[`${r + rp}_${c + cp}`] ??= {})[side] = getQKBorder(
+                        (borderInfo[`${r + rp}_${c + cp}`] ??= {})[side] = borderSideOf(
                             td.style.getPropertyValue(`border-${css}-width`),
                             td.style.getPropertyValue(`border-${css}-style`),
                             td.style.getPropertyValue(`border-${css}-color`),
@@ -263,6 +263,19 @@ function pasteTable(ctx: Context, html: string) {
 
     ctx.selections = [{ row: [top, bottom], column: [left, right] }];
     jfrefreshgrid(ctx);
+}
+
+// A pasted cell's border side from its CSS: the width picks a weight, in points or pixels, and the style its kind.
+function borderSideOf(width: string, type: string, color: string): BorderSide {
+    const size = parseFloat(width);
+    const [medium, thick] = width.includes('pt') ? [1, 1.5] : [2, 3];
+    const weight = size < medium ? 'thin' : size < thick ? 'medium' : 'thick';
+    const kind = type.toLowerCase();
+    if (kind === 'double') return { style: 2, color };
+    if (kind === 'dotted') return { style: weight === 'thin' ? 10 : 3, color };
+    if (kind === 'dashed') return { style: weight === 'thin' ? 9 : 4, color };
+    if (kind === 'solid') return { style: weight === 'medium' ? 8 : weight === 'thick' ? 13 : 1, color };
+    return { style: 0, color };
 }
 
 // Plain text, tabs between columns and newlines between rows. A line with fewer columns than the first is left out.

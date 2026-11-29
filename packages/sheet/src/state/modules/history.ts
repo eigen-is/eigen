@@ -1,8 +1,7 @@
-// What ⌘Z and ⌘⇧Z do in this tab. An edit is recorded as an entry of immer patches that names its sheet by id, and
-// undo and redo turn an entry into the next context and the batch to send. A cell or field entry skips a target a peer
-// changed since, applies the rest through applySheetWrites and recalculates the formulas it writes back. A structural
-// entry, such as a row op or a rename, leaves the stacks at a peer's first batch, so its step finds the workbook as it
-// left it and applies exactly the ops it sends, through applyOpBatch. The Workbook keeps the stacks.
+// What ⌘Z and ⌘⇧Z do in this tab. An edit is recorded as an entry of immer patches that names its sheet by id. A cell
+// or field entry skips a target a peer changed since and applies the rest through applySheetWrites; a structural
+// entry, such as a row op, leaves the stacks at a peer's first batch and applies exactly its ops through applyOpBatch.
+// An old writer: the editor's undo is off until it writes the book, so only recordEntry runs and the steps wait to go.
 
 import type { MergeCell } from '@workspace/lib/sheets';
 import { applySheetWrites } from '@workspace/lib/sheets/yjs-ops';

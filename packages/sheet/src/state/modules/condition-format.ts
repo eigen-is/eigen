@@ -168,18 +168,14 @@ function isCellReference(value: string): boolean {
     return value.startsWith('=');
 }
 
-// What each rule counted over its ranges, such as the largest number or the values that repeat, kept from version
-// to version of the book: a rule keeps its record while nobody changes it, and forgetRules drops the counts of a rule
-// when a version changed a cell in its ranges.
+// What each rule counted over its ranges, such as the largest number, kept by its record, which stays the same object
+// from version to version while nobody changes the rule.
 const counts = new WeakMap<Readonly<ConditionalFormatRecord>, readonly (RangeStyler | null)[]>();
 // Each formula rule compiled once. An ask stays true through every edit, so it is kept as long as the rule is.
 const asks = new WeakMap<Readonly<ConditionalFormatRecord>, (row: number, column: number) => Literal | null>();
 
-// What a formula rule answered at the cells asked so far: a byte a cell, in blocks of up to BLOCK_ROWS rows by
-// BLOCK_COLUMNS columns of one of its ranges, made as cells are asked. An answer is FRESH when the sheet handle its
-// block names asked it, the handle of one version. A version that changed values alone leaves the answers of the last
-// one, which a cell shows until it is asked again; forgetRules drops them all when cells may have moved. `cost` is
-// the milliseconds an ask took when last timed.
+// What a formula rule answered at the cells asked so far, a byte a cell in blocks of one of its ranges. An answer is
+// FRESH when the sheet handle its block names, one version's, asked it; `cost` is an ask's last timed milliseconds.
 type Answers = { cost: number; blocks: Map<number, { sheet: Sheet; bytes: Uint8Array }> };
 let answers = new WeakMap<Readonly<ConditionalFormatRecord>, Answers>();
 const BLOCK_ROWS = 64;
@@ -187,9 +183,7 @@ const BLOCK_COLUMNS = 64;
 const TRUE = 1;
 const KNOWN = 2;
 const FRESH = 4;
-// The bytes all answers may hold, a block counted with what its array, stamp and key cost beside its cells (measured,
-// about 210 bytes). 200 rules over 20 columns hold 4.5 KB a row scrolled past, and a forged sheet of 1,024 rules over
-// the whole grid 18 MB a screen. Past the cap a paint keeps the blocks it reads and the others go.
+// The bytes all answers may hold, a block counted with what its array, stamp and key cost beside its cells.
 const ANSWERS_CAP_BYTES = 64 * 1024 * 1024;
 const BLOCK_OVERHEAD_BYTES = 210;
 let answerBytes = 0;
@@ -209,12 +203,8 @@ export type RuleFrame = { until: number; late: boolean };
 // One block of a rule's answers, from its top-left cell, with the cells of it a paint reads.
 type Block = { key: number; bytes: Uint8Array; top: number; left: number; width: number; cells: Rect };
 
-// The styles the current sheet's rules give the cells of `rects`, on each cell the rules applied first to last. A
-// formula rule styles a cell by the answer held for it, and is asked first wherever this version has none: the rule
-// that was cheapest when last timed first, and within a rule the cells that never had an answer. A paint passes its
-// `frame`, its time starting at its first ask, and a copy or a filter by color one whose `until` it set. Once the time
-// is up the cells left keep what they held and the frame is late; a caller without one asks every cell before it
-// returns.
+// The styles the current sheet's rules give the cells of `rects`, the rules applied first to last. Once the `frame`'s
+// time is up the cells left keep what they held and the frame is late; with no frame every cell is asked.
 export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: RuleFrame): ComputeMap {
     const map: ComputeMap = {};
     const sheet = ctx.book.sheet(ctx.currentSheetId);
@@ -336,9 +326,8 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], frame?: 
     return map;
 }
 
-// A version that names the cells whose value it changed drops the counts of the rules over them and leaves every
-// answer, which the next paint asks again. Any other version may have moved cells, as a line insert, a sort or a
-// change of the sheet list does, and a kept answer would color another row's cell: every answer goes.
+// A version that may have moved cells drops every answer, as a kept one would color another row's cell. One that names
+// the cells it changed drops only the counts of the rules over them.
 export function forgetRules(book: Book, changed: Changed): void {
     if (changed === 'all') {
         for (const sheet of book.sheets()) {
