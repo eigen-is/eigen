@@ -49,16 +49,19 @@ function ref(value: string): Reference {
     return parsed.ref;
 }
 
-// A member of the room and a guest on it, each with the address the lookup gives.
+// A member of the room and a guest on it, each with the address the lookup gives, and a share that only writes.
 const BOB = ref('bob00000000000000000000000000000');
 const JAN = ref('jan@other.org');
+const WREN = ref('wren0000000000000000000000000000');
 const MEMBERS: EffectiveMember[] = [
     { ref: BOB, email: 'bob@acme.com', read: true, write: true },
     { ref: JAN, email: JAN, read: true, write: true },
+    { ref: WREN, email: 'wren@acme.com', read: false, write: true },
 ];
 const LOOKUP: Record<string, Person> = {
     [BOB]: { kind: 'member', name: 'Bob Jansen', email: 'Bob@acme.com', avatar: `p/avatar/${BOB}` },
     [JAN]: { kind: 'email', email: JAN, memberDomain: false },
+    [WREN]: { kind: 'member', name: 'Wren Writer', email: 'wren@acme.com', avatar: `p/avatar/${WREN}` },
 };
 
 function path(over: Partial<DrivePath> & Pick<DrivePath, 'id' | 'name' | 'type' | 'mimeType'>): DrivePath {
@@ -234,6 +237,12 @@ test('the composer is disabled until the media folder is known', async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
     });
     expect(seen.room?.disabled).toBe(false);
+    await unmount();
+});
+
+test('the room lists only people who can read it, so a share that only writes is never offered', async () => {
+    const { room, unmount } = await renderRoom();
+    expect(room().roomMembers.map((member) => member.ref)).toEqual([BOB, JAN]);
     await unmount();
 });
 

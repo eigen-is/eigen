@@ -82,9 +82,12 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
     // The tag carries the chat's file name, not the stripped label the header shows.
     useAutoMarkChatRead(user?.id ?? '', containerPathId ?? chatId, containerPathId ? chatPath?.name : undefined);
 
-    // A member shows once the lookup has answered for them, with the address it gives.
+    // A member shows once the lookup has answered for them, with the address it gives. Only a reader is in the chat.
     const { data: effectiveMembers } = useEffectiveMembers(ownerId, mountId, chatId);
-    const memberRefs = useMemo(() => (effectiveMembers ?? []).map((m) => m.ref), [effectiveMembers]);
+    const memberRefs = useMemo(
+        () => (effectiveMembers ?? []).filter((m) => m.read).map((m) => m.ref),
+        [effectiveMembers],
+    );
     const people = usePeople(memberRefs);
     const roomMembers: RoomMember[] = useMemo(
         () =>
