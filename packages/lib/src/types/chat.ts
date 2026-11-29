@@ -40,7 +40,6 @@ export type ChatMessage = {
     createdAt: Date;
 };
 
-// The address is the one the lookup shows for the member, which a typed whisper or emote target is matched with.
 // A chat slash command as validateCommand reads it. A whisper or an emote names its person by reference, and a local
 // command such as /invite by the address as typed.
 export type ChatCommand =
@@ -54,6 +53,7 @@ export type ChatCommand =
     | { kind: 'inspect'; target: string }
     | { kind: 'error'; error: string };
 
+// The address is the one the lookup shows for the member, which a typed whisper or emote target is matched with.
 export type RoomMember = {
     ref: Reference;
     email: string;
