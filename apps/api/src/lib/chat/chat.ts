@@ -331,6 +331,8 @@ export class ChatRoom {
             if (!existing || !isReference(existing.author, editor)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
+            // An emote or a whisper names its target in what is stored, so an edit could retarget it unchecked.
+            if (existing.type !== 'message') throw new ApiError(400, 'Only a plain message can be edited');
             await db.update(schema.messages).set({ content, editedAt: now }).where(eq(schema.messages.id, messageId));
             return existing;
         });
@@ -340,14 +342,12 @@ export class ChatRoom {
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_EDITED, members);
 
-        if (existing.type !== 'whisper') {
-            await this.updateCommentIndex(async (index) => {
-                await index.updateActivity(this.path.name, existing.author, false);
-                for (const email of extractMentionedEmails(content)) {
-                    await index.addMention(this.path.name, email);
-                }
-            }, members);
-        }
+        await this.updateCommentIndex(async (index) => {
+            await index.updateActivity(this.path.name, existing.author, false);
+            for (const email of extractMentionedEmails(content)) {
+                await index.addMention(this.path.name, email);
+            }
+        }, members);
 
         return updated;
     }

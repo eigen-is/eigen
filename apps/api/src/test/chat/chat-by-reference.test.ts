@@ -68,8 +68,8 @@ function post(user: TestUser, chatId: string, body: object): Promise<Response> {
     return call(user, 'POST', `/chat/${alice().id}/${mountId}/${chatId}/messages`, body);
 }
 
-function edit(user: TestUser, chatId: string, messageId: string): Promise<Response> {
-    return call(user, 'PATCH', `/chat/${alice().id}/${mountId}/${chatId}/messages/${messageId}`, { content: 'edited' });
+function edit(user: TestUser, chatId: string, messageId: string, content = 'edited'): Promise<Response> {
+    return call(user, 'PATCH', `/chat/${alice().id}/${mountId}/${chatId}/messages/${messageId}`, { content });
 }
 
 function remove(user: TestUser, chatId: string, messageId: string): Promise<Response> {
@@ -106,14 +106,13 @@ async function writeOldMessages(
     });
 }
 
-async function storedAuthor(chatId: string, messageId: string): Promise<string | undefined> {
+async function storedMessage(chatId: string, messageId: string): Promise<typeof messages.$inferSelect | undefined> {
     const { drive } = await getHome(alice().id);
     const dataDb = await drive.getChildByName(mountId, chatId, CONTAINER_DATA_DB);
     if (!dataDb) throw new Error('the chat has no data.db');
-    return drive.withDatabase(mountId, CHAT_ROOM_DB_CONFIG, dataDb.id, async ({ db }) => {
-        const row = await db.select().from(messages).where(eq(messages.id, messageId)).get();
-        return row?.author;
-    });
+    return drive.withDatabase(mountId, CHAT_ROOM_DB_CONFIG, dataDb.id, async ({ db }) =>
+        db.select().from(messages).where(eq(messages.id, messageId)).get(),
+    );
 }
 
 // A share entry as a build from before 0.5.0 wrote it.
@@ -210,7 +209,7 @@ describe('Who may edit and delete a message', () => {
         const chatId = await chatWith();
         const message = await assertJson<ChatMessage>(await post(alice(), chatId, { content: 'mine' }));
         expect(message.author).toBe(testRef(alice().id));
-        expect(await storedAuthor(chatId, message.id)).toBe(alice().id);
+        expect((await storedMessage(chatId, message.id))?.author).toBe(testRef(alice().id));
         expect((await edit(alice(), chatId, message.id)).status).toBe(200);
         expect((await remove(alice(), chatId, message.id)).status).toBe(200);
     });
@@ -220,7 +219,7 @@ describe('Who may edit and delete a message', () => {
         const chatId = await chatWith(guest.email);
         const message = await assertJson<ChatMessage>(await post(guest, chatId, { content: 'from a guest' }));
         expect(message.author).toBe(testRef(guest.email));
-        expect(await storedAuthor(chatId, message.id)).toBe(guest.email);
+        expect((await storedMessage(chatId, message.id))?.author).toBe(testRef(guest.email));
         await writeOldMessages(chatId, [{ id: 'old-guest', author: guest.email }]);
 
         for (const id of [message.id, 'old-guest']) {
@@ -237,6 +236,26 @@ describe('Who may edit and delete a message', () => {
         expect((await remove(bob, chatId, 'old-bob')).status).toBe(404);
         const old = findOrFail(await messagesFor(bob, chatId), (m) => m.id === 'old-bob');
         expect(old.author).toBe(testRef(bob.email));
+    });
+
+    test('only a plain message can be edited, so an edit cannot retarget an own emote or whisper', async () => {
+        const bob = ctx.bob.user;
+        const chatId = await chatWith(bob.email);
+        const emote = await assertJson<ChatMessage>(
+            await post(alice(), chatId, { content: `$greet:${bob.id}`, type: 'emote' }),
+        );
+        const whisper = await assertJson<ChatMessage>(
+            await post(alice(), chatId, { content: 'for Bob', type: 'whisper', whisperTo: bob.id }),
+        );
+        const plain = await assertJson<ChatMessage>(await post(alice(), chatId, { content: 'plain' }));
+
+        for (const message of [emote, whisper]) {
+            const status = (await edit(alice(), chatId, message.id, `$wave:${ctx.charlie.user.id}`)).status;
+            const stored = await storedMessage(chatId, message.id);
+            const after = { type: message.type, status, content: stored?.content, edited: stored?.editedAt };
+            expect(after).toEqual({ type: message.type, status: 400, content: message.content, edited: null });
+        }
+        expect((await edit(alice(), chatId, plain.id)).status).toBe(200);
     });
 });
 
