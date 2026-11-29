@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import * as leaves from '../../edit/leaves';
 import { Engine } from '../../index';
-import { parseStored, sheetEdit, transformLines } from '../../text';
 
 const BLOCKS = 1000;
 const NO_CAP = Number.MAX_SAFE_INTEGER;
@@ -30,24 +30,15 @@ function engineOf(text: string, blocks = BLOCKS): Engine {
     return engine;
 }
 
-function least(rounds: number, run: () => void): number {
-    let best = Number.POSITIVE_INFINITY;
-    for (let round = 0; round < rounds; round += 1) {
-        const start = performance.now();
+// The walks of a formula's whole tree that `run` makes, which an edit reaching none of its references needs none of.
+function walks(run: () => void): number {
+    const walk = spyOn(leaves, 'mapLeaves');
+    try {
         run();
-        best = Math.min(best, performance.now() - start);
+        return walk.mock.calls.length;
+    } finally {
+        walk.mockRestore();
     }
-    return best;
-}
-
-// What one walk of the formula's tree costs here and now: the plan of an edit that reaches none of its references
-// must cost far less than a walk per block, whatever the machine's load.
-function walk(text: string): number {
-    const tree = parseStored(text);
-    if ('reason' in tree) throw new Error(tree.reason);
-    return least(5, () =>
-        transformLines(tree, sheetEdit({ insert: true, spans: [[0, 0]], sheet: 's2', rows: true }), 's1', 0),
-    );
 }
 
 describe('a structural edit does not walk a formula it changes no reference of', () => {
@@ -56,30 +47,39 @@ describe('a structural edit does not walk a formula it changes no reference of',
         ['a reference above the edit', READING],
     ])('rows inserted and deleted below a thousand blocks of a long formula with %s', (_, text) => {
         const engine = engineOf(text);
-        const budget = (walk(text) * BLOCKS) / 8;
-        let insert = false;
-        const edit = least(4, () => {
-            insert = !insert;
-            expect(
-                engine.editLines({ insert, spans: [[2 * BLOCKS + 10, 2 * BLOCKS + 10]], sheet: 's1', rows: true })
-                    .rewrites,
-            ).toEqual([]);
+        const edits = walks(() => {
+            for (const insert of [true, false]) {
+                expect(
+                    engine.editLines({ insert, spans: [[2 * BLOCKS + 10, 2 * BLOCKS + 10]], sheet: 's1', rows: true })
+                        .rewrites,
+                ).toEqual([]);
+            }
         });
-        expect(edit).toBeLessThan(budget);
         expect(engine.formulaOf('s1', 2 * BLOCKS - 2, 0)).toBe(text);
+        expect(edits).toBe(0);
     });
 
     test('a cell moved beside a thousand blocks of a long formula', () => {
         const engine = engineOf(READING);
-        const budget = (walk(READING) * BLOCKS) / 8;
-        let column = 7;
-        const edit = least(4, () => {
-            const toColumn = column === 7 ? 8 : 7;
-            const move = { fromSheet: 's1', row: 3, column, rows: 1, columns: 1, toSheet: 's1', toRow: 3, toColumn };
-            expect(engine.moveCells(move).rewrites).toEqual([]);
-            column = toColumn;
+        const moves = walks(() => {
+            for (const [column, toColumn] of [
+                [7, 8],
+                [8, 7],
+            ]) {
+                const move = {
+                    fromSheet: 's1',
+                    row: 3,
+                    column,
+                    rows: 1,
+                    columns: 1,
+                    toSheet: 's1',
+                    toRow: 3,
+                    toColumn,
+                };
+                expect(engine.moveCells(move).rewrites).toEqual([]);
+            }
         });
-        expect(edit).toBeLessThan(budget);
+        expect(moves).toBe(0);
     });
 
     test('the edit that reaches the reference rewrites every block', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { MergeCell, Op, Sheet } from '@workspace/lib/sheets';
 import { encodeSheetsSnapshot } from '@workspace/lib/sheets';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import {
     createDefaultSheets,
     DEFAULT_SHEET_COLUMN_COUNT,
@@ -870,28 +871,37 @@ describe('a merge off the grid', () => {
 // Two tabs merging at once leave merges that overlap, which the readers keep as stored. A row or column op stamps each
 // merge's cells, so its cost is the cells the sheet holds, never the lines a merge spans.
 describe('merges that overlap, each the grid tall', () => {
-    test.each(['row', 'column'] as const)('a %s op over two thousand of them takes no time', (type) => {
+    // A sheet of four cells under two thousand merges, each from its own corner on the diagonal, `tall` rows high.
+    const sheetOf = (tall: number): Sheet => {
         const merge: Record<string, MergeCell> = {};
-        for (let i = 0; i < 2000; i += 1) merge[`${i}_${i}`] = { r: i, c: i, rs: 1_000_000, cs: 16000 - i };
-        const sheet: Sheet = {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            data: [
-                [null, null],
-                [null, null],
-            ],
-            config: { merge },
-        };
-        const insert: Op = {
-            op: 'insertRowCol',
-            id: 's1',
-            path: [],
-            value: { type, index: 0, count: 1, direction: 'lefttop' },
-        };
-        const start = performance.now();
-        const [moved] = replaySheetsOps([sheet], [[insert]]);
-        expect(performance.now() - start).toBeLessThan(500);
-        expect(Object.keys(moved.config?.merge ?? {})).toHaveLength(2000);
-    });
+        for (let i = 0; i < 2000; i += 1) merge[`${i}_${i}`] = { r: i, c: i, rs: tall, cs: 16000 - i };
+        const data = [
+            [null, null],
+            [null, null],
+        ];
+        return { id: 's1', name: 'One', order: 0, data, config: { merge } };
+    };
+
+    test.each(['row', 'column'] as const)(
+        'a %s op over two thousand of them costs what one-row merges do',
+        async (type) => {
+            const insert: Op = {
+                op: 'insertRowCol',
+                id: 's1',
+                path: [],
+                value: { type, index: 0, count: 1, direction: 'lefttop' },
+            };
+            const [moved] = replaySheetsOps([sheetOf(1_000_000)], [[insert]]);
+            expect(Object.keys(moved.config?.merge ?? {})).toHaveLength(2000);
+            // Forty ops make a reading. At 20,000 rows a walk of the lines costs some fifty times the cells, and
+            // fails in seconds where the grid's million rows would hold the run for minutes.
+            const ops = (tall: number) => ({
+                run: () => {
+                    for (let round = 0; round < 40; round += 1) replaySheetsOps([sheetOf(tall)], [[insert]]);
+                },
+            });
+            const ratio = await costRatio(ops(20_000), ops(1));
+            expect(ratio).toBeLessThan(8);
+        },
+    );
 });
