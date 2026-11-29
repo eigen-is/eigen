@@ -5,6 +5,7 @@ import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/valida
 import { buildRestoreStagingDir } from '../../lib/backup/paths';
 import { recoverRestoresAfterRestart } from '../../lib/backup/recovery';
 import { CALENDAR_DB_CONFIG } from '../../lib/calendar/db-config';
+import { PATHS } from '../../lib/config/paths';
 import { ApiError } from '../../lib/core';
 import { clearHomeRestoring, openHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
@@ -75,6 +76,9 @@ describe('the update pass on a data root from before 0.5.0', () => {
     const anna = mountDbPath(root, 'home', ANNA.id);
     const switchedOff = mountDbPath(root, 'home', ANNA.id, 'archive');
     const team = mountDbPath(root, 'team', TEAM_ID);
+    const guest = mountDbPath(root, 'guest', GUEST.id);
+    // An org's home has no database today, and one it gets later is converted like any other.
+    const org = mountDbPath(root, 'org', id('org', 'G'));
     const setAside = mountDbPath(root, 'home', `${ANNA.id}${PRE_RESTORE_SUFFIX}20260101-000000`);
     const failed = mountDbPath(root, 'home', `${BEN.id}${FAILED_RESTORE_SUFFIX}20260101-000000`);
     const staged = mountDbPath(root, 'home', '.restore-job1');
@@ -96,6 +100,13 @@ describe('the update pass on a data root from before 0.5.0', () => {
             { budget: [share('sheet-only@other.test')] },
         );
         writeOldMount(switchedOff, { 'to-member': [share('BEN@test.eigen.is')] });
+        const mounts = {
+            default: { storageType: 'local', enabled: true },
+            archive: { storageType: 'local', enabled: false },
+        };
+        writeFileSync(join(root, 'home', ANNA.id, PATHS.SETTINGS), JSON.stringify({ mounts }));
+        writeOldMount(guest, { 'to-member': [share(BEN.email)] });
+        writeOldMount(org, { 'to-member': [share(ANNA.email)] });
         writeOldMount(team, { 'to-outsider': [share('kim@other.test')], 'to-team': [share(MEMBERS_TEAM)] });
         writeOldMount(setAside, { 'to-outsider': [share('piet@other.test')], 'to-member': [share(ANNA.email)] });
         writeOldMount(failed, { 'to-member': [share(ANNA.email)] });
@@ -131,9 +142,11 @@ describe('the update pass on a data root from before 0.5.0', () => {
         expect(warnings.some((line) => line.includes('gone@test.eigen.is') && line.includes('to-leftover'))).toBe(true);
     });
 
-    test('a mount that is switched off and a team home are converted like any other', () => {
+    test('a mount its settings switch off, a team home, a guest home and an org home are converted like any other', () => {
         expect(sharesIn(switchedOff)).toEqual({ 'to-member': [BEN.id] });
         expect(sharesIn(team)).toEqual({ 'to-outsider': ['kim@other.test'], 'to-team': [MEMBERS_TEAM] });
+        expect(sharesIn(guest)).toEqual({ 'to-member': [BEN.id] });
+        expect(sharesIn(org)).toEqual({ 'to-member': [ANNA.id] });
     });
 
     test('the sheets are listed and the calendar is emptied', () => {
