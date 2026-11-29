@@ -1,9 +1,8 @@
 // The editable half of the Share dialog: add people or a team, change or remove each one's access, set the link's
 // general access and, for the owner, whether editors may share. It mounts with the dialog, so each opening starts from
-// the item as it is. Each row is a reference, or an address typed and not saved yet, and Save sends only what changed,
-// by the reference stored, so an old dialog can't undo what another sharer added since. A person the server refuses
-// shows under the people field. Anyone with the link is offered where the server takes it, and always on an item
-// that has it, so it can be closed.
+// the item as it is. Save sends only what changed, by the reference stored, so an old dialog can't undo what another
+// sharer added since. A person the server refuses shows under the people field. Anyone with the link is offered where
+// the server takes it, and always on an item that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
@@ -17,12 +16,11 @@ import {
 } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
-import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
@@ -116,17 +114,24 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             : [...directList, { id, read: true, write: true, owner: false }];
     };
 
-    // A person set to Remove may be added again. A listed member is held by id, so their address, typed or picked from
-    // a contact card, is listed too and left out of the suggestions. Your own address gets its own answer.
-    const listedIds = new Set(directList.filter((item) => item.read).map((item) => item.id));
-    const listedAddresses = [...refByAddress]
-        .filter(([email, ref]) => email !== myEmail && listedIds.has(ref))
-        .map(([email]) => email);
-    const excludeIds: string[] = [...[...directList, ...inheritedList].map((item) => item.id), ...listedAddresses];
-    if (myEmail) excludeIds.push(myEmail);
+    // Who has access here, by reference and by the address of a member the list holds by id, so typing or picking them
+    // is refused either way. A person set to Remove may be added again, and your own address gets its own answer.
+    const holders = directList.filter((item) => item.read).map((item) => item.id);
+    const listed: string[] = [
+        ...holders,
+        ...[...refByAddress]
+            .filter(([email, ref]) => email !== myEmail && holders.includes(ref))
+            .map(([email]) => email),
+    ];
+    // The suggestions also leave out every row shown, and you.
+    const notSuggested = [
+        ...listed,
+        ...[...directList, ...inheritedList].map((item) => item.id),
+        ...(myEmail ? [myEmail] : []),
+    ];
 
     const contactInput = useContactInput({
-        listed: [...listedIds, ...listedAddresses],
+        listed,
         onAdd: (person) => {
             const id = rowId(person);
             if (!id) return FIELD_MESSAGES.invalidEmail;
@@ -252,7 +257,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 onSubmit={contactInput.submit}
                 onPick={contactInput.pick}
                 error={contactInput.error}
-                excludeIds={excludeIds}
+                excludeIds={notSuggested}
                 className="mt-2"
             />
 
@@ -293,7 +298,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
                 {directList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
-                        <UserItem reference={access.id} popover={parseOwnerId(access.id).type === 'team'} />
+                        <UserItem reference={access.id} popover={parseReference(access.id)?.kind === 'team'} />
                         {access.owner ? (
                             <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
                         ) : (
@@ -322,7 +327,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                         <UserItem
                             reference={access.id}
                             label={<>(inherited from /{access.sourceFolderName})</>}
-                            popover={parseOwnerId(access.id).type === 'team'}
+                            popover={parseReference(access.id)?.kind === 'team'}
                         />
                         <span className="text-xs text-muted-foreground w-28 text-right">
                             {access.write ? 'Editor' : 'Viewer'}
