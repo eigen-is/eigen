@@ -81,3 +81,11 @@ export const pathWatchers = sqliteTable(
         userIdx: index('idx_path_watchers_user').on(table.userId),
     }),
 );
+
+// The sheets of a format Eigen 0.5.0 cannot read, listed once by the migration that made this table. The mount
+// deletes each listed path when it next opens to serve, and a sheet made since is never on it.
+export const oldSheets = sqliteTable('old_sheets', {
+    pathId: text('pathId')
+        .primaryKey()
+        .references(() => paths.id, { onDelete: 'cascade' }),
+});
