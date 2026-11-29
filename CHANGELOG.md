@@ -12,7 +12,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Shares (breaking)** — a file or folder loses its share with an address on your own mail domain that has no account, and with an address that isn't a valid email address. Every other share stays
 - **Backups of one account (breaking)** — a backup of one account or team made before 0.5.0 can't be restored
 - **Rollback (breaking)** — going back after this update isn't supported. With a drive in a bucket, `./eigen rollback` doesn't bring back the spreadsheets the update deleted, and a document opened since doesn't open on the earlier version
-- **People in Activity** — in Drive's Recent activity and an editor's Activity, a person whose account was deleted shows as their name with "(deleted)", never as whoever has their address now
+- **People in Activity** — in Drive's Recent activity and an editor's Activity, a deleted person never shows as whoever has their address now. They show as their name with "(deleted)", or as "Deleted account" if deleted before this update
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
 
 ## [0.4.5] - 2026-11-27
