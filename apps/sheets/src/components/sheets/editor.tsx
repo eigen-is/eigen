@@ -1,7 +1,8 @@
 // The Sheets editor page: the Workbook grid over its collab document, with the toolbar, find, and the comments column
 // or the image and chart panel in the workbook's right slot. SheetEditor is what the sheet route renders for one open
 // workbook, and the grid it mounts loads the stored document useSheet read. Every workbook opens read-only until the
-// edit door is built, and every hook that uploads or writes follows the grid's flag, so a drop leaves no orphan file.
+// edit door is built, and every hook or menu row that uploads or writes follows the grid's flag, File › Import
+// included, so a drop leaves no orphan file.
 
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
@@ -311,7 +312,14 @@ export function SheetEditor({
     );
 
     const leftItems = useMemo(
-        () => <ToolbarLeftItems path={path} canWrite={canWrite} onAccessDialogOpen={onAccessDialogOpen} />,
+        () => (
+            <ToolbarLeftItems
+                path={path}
+                canWrite={canWrite}
+                allowEdit={allowEdit}
+                onAccessDialogOpen={onAccessDialogOpen}
+            />
+        ),
         [path, canWrite, onAccessDialogOpen],
     );
 
