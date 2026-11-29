@@ -143,6 +143,17 @@ describe('A mention is a token', () => {
         expect(all.filter((n) => n.type === 'mention-chat' && n.body?.startsWith('ask'))).toEqual([]);
     });
 
+    test('a token in a whisper’s text notifies nobody', async () => {
+        const { bob, charlie } = { bob: ctx.bob.user, charlie: ctx.charlie.user };
+        const chat = await chatWith(bob.email, charlie.email);
+        await assertJson(
+            await post(alice(), chat.id, { content: `/whisper ${mention(bob.id)} ask ${mention(charlie.id)}` }),
+        );
+        // Settled in a chat of its own, because a mention in this chat would take the same tag.
+        const all = await settled(charlie, (await chatWith(charlie.email)).id);
+        expect(all.filter((n) => n.type !== 'share' && n.tag?.includes(chat.id))).toEqual([]);
+    });
+
     test('new Anna: an old mention of old Anna’s address notifies nobody', async () => {
         const email = `anna-${crypto.randomUUID()}@test.eigen.is`;
         const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
@@ -161,12 +172,14 @@ describe('The server checks every token', () => {
     test('a token naming a lie or a person outside the chat is refused at save, in an emote and in a whisper', async () => {
         const bob = ctx.bob.user;
         const outsider = await createTestGuest('Token Outsider');
+        const lying = await lyingReferences();
         const lies = [
-            ...(await lyingReferences()).filter((lie) => !lie.memberAddress),
+            ...lying,
             { what: 'a member outside the chat', value: ctx.charlie.user.id },
             { what: 'a guest outside the chat', value: outsider.email },
         ];
-        const chat = await chatWith(bob.email);
+        // The member whose address lies is in the chat, so only the address in the token is refused.
+        const chat = await chatWith(bob.email, ...lying.filter((lie) => lie.memberAddress).map((lie) => lie.value));
         for (const lie of lies) {
             const token = `<@${lie.value}>`;
             const attempts = {
@@ -209,9 +222,10 @@ describe('The server checks every token', () => {
 
     test('an edit refuses a new token that lies, and keeps the message as it was', async () => {
         const bob = ctx.bob.user;
-        const chat = await chatWith(bob.email);
+        const lies = await lyingReferences();
+        const chat = await chatWith(bob.email, ...lies.filter((lie) => lie.memberAddress).map((lie) => lie.value));
         const message = await assertJson<ChatMessage>(await post(alice(), chat.id, { content: 'plain' }));
-        for (const lie of (await lyingReferences()).filter((l) => !l.memberAddress)) {
+        for (const lie of lies) {
             const res = await edit(alice(), chat.id, message.id, `plain <@${lie.value}>`);
             expect({ lie: lie.what, status: res.status }).toEqual({ lie: lie.what, status: 400 });
         }
