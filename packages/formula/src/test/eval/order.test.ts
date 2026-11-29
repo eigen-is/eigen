@@ -141,14 +141,16 @@ describe('the order of a column', () => {
         expect(evaluate('=COUNTIF(A2:A5,">2")', cells)).toBe(3);
     });
 
+    // Texts fill the rows under the range, so only the range's share of the column keeps the column from being sorted.
     test('a range that is the lesser part of its column is read, and the column is not sorted', () => {
         const sorts = spyOn(Float64Array.prototype, 'sort');
         const engine = sheet(2000, '=COUNTIF($A$1:$A$900,">"&$A1)+RANK($A1,$A$1:$A$900)', 50);
+        for (let row = 900; row < 2000; row += 1) engine.setValue('s1', row, 0, `t${row}`);
         engine.recalc(ALL);
         const held = Array.from({ length: 900 }, (_, row) => ((row * 7919) % 10007) + 0.5);
         const above = (row: number) => held.filter((number) => number > held[row]).length;
         expect(values(engine, 3)).toEqual([0, 1, 2].map((row) => 2 * above(row) + 1));
-        expect(sortsOf(sorts, 2000)).toBe(0);
+        expect(sortsOf(sorts, 900)).toBe(0);
     });
 
     test('the order of texts is built at the second ask of a version, and never for one ask', () => {
