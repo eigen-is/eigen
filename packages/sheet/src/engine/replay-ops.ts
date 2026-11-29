@@ -26,7 +26,7 @@ import { namesSheet } from './formula-shift';
 import type { RecalcBudgets, RecomputeSeeds } from './recalc';
 import { recomputeAfter } from './recalc';
 import type { DeleteRowColOp, InsertRowColOp } from './rowcol';
-import { applySheetsDeleteRowCol, applySheetsInsertRowCol, editOf } from './rowcol';
+import { applySheetsDeleteRowCol, applySheetsInsertRowCol, rowColEdit } from './rowcol';
 import { normalizeSheetConfig } from './sheet-config';
 import type { RenameSheetOp } from './sheet-name';
 import { applySheetDelete, applySheetRename, legalSheetNames } from './sheet-name';
@@ -175,7 +175,7 @@ function seedsOf(
     const lines: RecomputeSeeds['lines'][number][] = [];
     for (const { op } of moved) {
         const { id, type } = op;
-        const edit = editOf(op);
+        const edit = rowColEdit(op);
         const [at] = edit.at;
         // A later op moves the lines an earlier one opened or closed, as it moves the cells on them.
         for (const [i, seed] of lines.entries()) {
@@ -293,7 +293,7 @@ export function hidesEverySheet(before: readonly Sheet[], after: readonly Sheet[
 }
 
 // A row or column op moves the cells after it on its sheet, and it needs the sheet's matrix to apply.
-export function isRowColOp(op: Op): boolean {
+function isRowColOp(op: Op): boolean {
     return op.op === 'insertRowCol' || op.op === 'deleteRowCol';
 }
 

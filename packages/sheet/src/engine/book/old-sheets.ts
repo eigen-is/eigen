@@ -1,7 +1,6 @@
-// The old state's sheets, as the editor's context holds them, as the content a workbook loads, so the editor reads a
-// real book that shows what the old state shows while the old writers write the old state. Every value is the old
-// engine's, so the content says it is computed. The context rebuilds its book through bookOf whenever its sheets
-// change, and the server's readers build theirs through it.
+// The old state's sheets as the content a workbook loads, so a reader that still holds old sheets reads a real book.
+// The server's readers, such as the export and the search index, build theirs through bookOf. Every value is the
+// old engine's, so the content says it is computed.
 // A peer's op or a stored snapshot can hold what no writer of ours does: what a book cannot hold is dropped here, once.
 
 import { GRID_COLUMNS, GRID_ROWS, isLine, sheetFinder, storedText } from '@workspace/formula/text';

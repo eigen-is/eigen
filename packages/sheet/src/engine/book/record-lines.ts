@@ -34,7 +34,7 @@ import { mapChartRefs } from '../chart-data';
 
 // How a span meets the grid's end under a line edit: a merge's end moves as a line does, a filter's end on the last
 // line stays there, and a rule's or a chart's range over the whole axis, Excel's `A:A`, also stays whole.
-export type Reach = 'closed' | 'open' | 'whole';
+type Reach = 'closed' | 'open' | 'whole';
 
 // One line edit, all its spans at once, as the fields of records go through it. An op makes one and every part reads it.
 export class LineMap {

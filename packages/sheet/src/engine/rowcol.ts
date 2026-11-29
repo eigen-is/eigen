@@ -5,7 +5,7 @@
 // such an op applies, such as the editor's own insert and the server's replay of the op log.
 
 import type { Edit } from '@workspace/formula/text';
-import { GONE, editOf as lineEdit, mapIndex, mapSpan } from '@workspace/formula/text';
+import { editOf, GONE, mapIndex, mapSpan } from '@workspace/formula/text';
 import type { CellMatrix, MergeCell, Sheet, SheetChart } from '@workspace/lib/sheets';
 import {
     cloneSides,
@@ -47,11 +47,11 @@ type InsertLines = Pick<InsertRowColOp, 'type' | 'index' | 'count' | 'direction'
 type DeleteLines = Pick<DeleteRowColOp, 'type' | 'start' | 'end'>;
 
 // A row or column op as mapIndex and mapSpan read it: one span, the lines the op adds or deletes.
-export function editOf(op: InsertLines | DeleteLines): Edit {
+export function rowColEdit(op: InsertLines | DeleteLines): Edit {
     const lines = op.type === 'row' ? REFERENCE_ROW_COUNT : REFERENCE_COLUMN_COUNT;
-    if (!('index' in op)) return lineEdit(false, [[op.start, op.end]], lines);
+    if (!('index' in op)) return editOf(false, [[op.start, op.end]], lines);
     const first = op.direction === 'lefttop' ? op.index : op.index + 1;
-    return lineEdit(true, [[first, first + op.count - 1]], lines);
+    return editOf(true, [[first, first + op.count - 1]], lines);
 }
 
 type AxisRange = { row: readonly number[]; column: readonly number[] };
@@ -205,7 +205,7 @@ export function applySheetsInsertRowCol<S extends ShiftedSheet>(sheets: S[], op:
     const newCfg: ExtendedSheetConfig = { ...target.config };
     const newData = op.type === 'row' ? [...data] : data.map((row) => [...row]);
     newTarget.data = newData;
-    const edit = editOf(op);
+    const edit = rowColEdit(op);
     const [insertAt] = edit.at;
 
     const { merges, unmerged } = shiftMerges(cfg, op.type, edit);
@@ -273,7 +273,7 @@ export function applySheetsDeleteRowCol<S extends ShiftedSheet>(sheets: S[], op:
     const newData = op.type === 'row' ? [...data] : data.map((row) => [...row]);
     newTarget.data = newData;
     const removeCount = op.end - op.start + 1;
-    const edit = editOf(op);
+    const edit = rowColEdit(op);
 
     const { merges, unmerged } = shiftMerges(cfg, op.type, edit);
     newCfg.merge = merges;

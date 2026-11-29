@@ -59,22 +59,22 @@ export function unitsOf({ s, link, qp }: Extra): number {
 
 export class Extras {
     private places: number[] = [];
-    private held: Extra[] = [];
+    private entries: Extra[] = [];
 
-    // `total` counts the units of the entries of every sheet of the workbook: each write here adds what it changed.
-    public constructor(private readonly total: { extras: number }) {}
+    // `held` counts the units of the entries of every sheet of the workbook: each write here adds what it changed.
+    public constructor(private readonly held: { extras: number }) {}
 
-    // What the limits count of this sheet's entries, in units of `EXTRA_WEIGHT`, walked.
+    // What the limits count of this sheet's entries, in the units of `unitsOf`, walked.
     public weight(): number {
         let units = 0;
-        for (const extra of this.held) units += unitsOf(extra);
+        for (const extra of this.entries) units += unitsOf(extra);
         return units;
     }
 
     public at(row: number, column: number): Extra | undefined {
         const place = placeOf(row, column);
         const at = this.search(place);
-        return this.places[at] === place ? this.held[at] : undefined;
+        return this.places[at] === place ? this.entries[at] : undefined;
     }
 
     // The entries of a block in column order.
@@ -101,7 +101,7 @@ export class Extras {
                 if (next !== column || row > rects[live[block]][2]) block = sweep.after(row) - 1;
                 if (block >= 0 && rects[live[block]][2] >= row) {
                     column = next;
-                    visit(row, column, this.held[at], live[block]);
+                    visit(row, column, this.entries[at], live[block]);
                     at += 1;
                 } else {
                     column = -1;
@@ -112,22 +112,22 @@ export class Extras {
         });
     }
 
-    // Puts what a cell holds in place of what it held. A cell that holds none of the three has no entry, so writing
+    // Puts what a cell holds in place of what it entries. A cell that holds none of the three has no entry, so writing
     // none deletes.
     public write(row: number, column: number, extra: Extra): void {
         const place = placeOf(row, column);
         const at = this.search(place);
-        const old = this.places[at] === place ? this.held[at] : undefined;
+        const old = this.places[at] === place ? this.entries[at] : undefined;
         const replaced = old ? 1 : 0;
         const entry = entryOf(extra);
         if (!old && !entry) return;
-        this.total.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
+        this.held.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
         if (entry) {
             this.places.splice(at, replaced, place);
-            this.held.splice(at, replaced, entry);
+            this.entries.splice(at, replaced, entry);
         } else {
             this.places.splice(at, replaced);
-            this.held.splice(at, replaced);
+            this.entries.splice(at, replaced);
         }
     }
 
@@ -152,25 +152,25 @@ export class Extras {
         this.take(target);
         const shift = placeOf(toRow, toColumn) - placeOf(top, left);
         const places: number[] = [];
-        const held: Extra[] = [];
+        const entries: Extra[] = [];
         let at = 0;
         // Both lists ascend, and a block shifted whole still does, so one pass merges them.
         for (const [row, column, extra] of block) {
-            this.total.extras += unitsOf(extra);
+            this.held.extras += unitsOf(extra);
             const place = placeOf(row, column) + shift;
             for (; at < this.places.length && this.places[at] < place; at += 1) {
                 places.push(this.places[at]);
-                held.push(this.held[at]);
+                entries.push(this.entries[at]);
             }
             places.push(place);
-            held.push(extra);
+            entries.push(extra);
         }
         for (; at < this.places.length; at += 1) {
             places.push(this.places[at]);
-            held.push(this.held[at]);
+            entries.push(this.entries[at]);
         }
         this.places = places;
-        this.held = held;
+        this.entries = entries;
     }
 
     // Whether the insert would push an entry off the grid's end.
@@ -183,22 +183,22 @@ export class Extras {
     // The new lines hold nothing, and the entries of deleted lines go with them: one pass takes every entry through
     // all the spans, and the places still ascend.
     public lines({ rows, axis }: LineMap): void {
-        const { places, held } = this;
+        const { places, entries } = this;
         let kept = 0;
         for (let at = 0; at < places.length; at += 1) {
             const row = places[at] % GRID_ROWS;
             const column = (places[at] - row) / GRID_ROWS;
             const line = mapIndex(axis, rows ? row : column);
             if (line === GONE) {
-                this.total.extras -= unitsOf(held[at]);
+                this.held.extras -= unitsOf(entries[at]);
                 continue;
             }
             places[kept] = rows ? placeOf(line, column) : placeOf(row, line);
-            held[kept] = held[at];
+            entries[kept] = entries[at];
             kept += 1;
         }
         places.length = kept;
-        held.length = kept;
+        entries.length = kept;
     }
 
     // Puts in each cell the sweep covers what `to` makes of its entry and its rectangle's place, `to` of none where it
@@ -226,10 +226,10 @@ export class Extras {
             }
         }
         const order = changed.map((_, at) => at).sort((a, b) => changed[a] - changed[b]);
-        const { places, held } = this;
+        const { places, entries } = this;
         const size = places.length;
         const laid: number[] = [];
-        const laidHeld: Extra[] = [];
+        const laidEntries: Extra[] = [];
         const stretches: { first: number; after: number; from: number; until: number; shift: number }[] = [];
         let shift = 0;
         for (let change = 0; change < order.length; ) {
@@ -239,26 +239,26 @@ export class Extras {
             for (; change < order.length; change += 1) {
                 const place = changed[order[change]];
                 if (after < size && places[after] < place) break;
-                const old = places[after] === place ? held[after] : undefined;
+                const old = places[after] === place ? entries[after] : undefined;
                 if (old) after += 1;
                 const entry = old ? to(old, owners[order[change]]) : blanks[owners[order[change]]];
-                this.total.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
+                this.held.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
                 if (entry) {
                     laid.push(place);
-                    laidHeld.push(entry);
+                    laidEntries.push(entry);
                 }
             }
             shift += laid.length - from - (after - first);
             stretches.push({ first, after, from, until: laid.length, shift });
         }
-        if (shift > 0) for (const list of [places, held]) list.length = size + shift;
+        if (shift > 0) for (const list of [places, entries]) list.length = size + shift;
         // The entries after a stretch, up to the next one, move by its shift: those that move back first, in order,
         // then those that move on, from the last, so none is written over before it moved.
         const slide = (at: number) => {
             const { after, shift } = stretches[at];
             const end = stretches[at + 1]?.first ?? size;
             places.copyWithin(after + shift, after, end);
-            held.copyWithin(after + shift, after, end);
+            entries.copyWithin(after + shift, after, end);
         };
         for (let at = 0; at < stretches.length; at += 1) if (stretches[at].shift < 0) slide(at);
         for (let at = stretches.length - 1; at >= 0; at -= 1) if (stretches[at].shift > 0) slide(at);
@@ -267,32 +267,32 @@ export class Extras {
         for (const { first, from, until, shift } of stretches) {
             for (let k = from; k < until; k += 1) {
                 places[first + moved + k - from] = laid[k];
-                held[first + moved + k - from] = laidHeld[k];
+                entries[first + moved + k - from] = laidEntries[k];
             }
             moved = shift;
         }
-        for (const list of [places, held]) list.length = size + shift;
+        for (const list of [places, entries]) list.length = size + shift;
     }
 
     // Takes the entries of a block out and returns them, in column order.
     private take([top, left, bottom, right]: Rect): Placed<Extra>[] {
-        const { places, held } = this;
+        const { places, entries } = this;
         const taken: Placed<Extra>[] = [];
         let kept = 0;
         for (let at = 0; at < places.length; at += 1) {
             const row = places[at] % GRID_ROWS;
             const column = (places[at] - row) / GRID_ROWS;
             if (row >= top && row <= bottom && column >= left && column <= right) {
-                this.total.extras -= unitsOf(held[at]);
-                taken.push([row, column, held[at]]);
+                this.held.extras -= unitsOf(entries[at]);
+                taken.push([row, column, entries[at]]);
                 continue;
             }
             places[kept] = places[at];
-            held[kept] = held[at];
+            entries[kept] = entries[at];
             kept += 1;
         }
         places.length = kept;
-        held.length = kept;
+        entries.length = kept;
         return taken;
     }
 
