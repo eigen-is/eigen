@@ -131,9 +131,8 @@ function unresolvedLabel(ref: Reference): string {
     return kind === 'team' ? UNRESOLVED_TEAM_LABEL : DELETED_ACCOUNT_LABEL;
 }
 
-// The caller puts the actor in front. In 'own' the item's name is left out, because the list's title shows it. The
-// details are narrowed with `in`, because the Pick loses the union. resolveName names a reference, and an address in
-// a comment's preview, which still names people by address; viewerEmail reads an emote at the viewer there.
+// The caller puts the actor in front, and in 'own' the list's title names the item. A comment's preview still names
+// people by address, so resolveName takes an address too, and viewerEmail finds an emote at the viewer there.
 export function describeFileEvent(
     event: Pick<FileEvent, 'eventType' | 'details' | 'pathName' | 'pathType'>,
     ctx: 'own' | 'container',
