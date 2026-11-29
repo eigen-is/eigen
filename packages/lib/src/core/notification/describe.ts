@@ -4,7 +4,7 @@
 
 import type { ActivityLines } from '@workspace/lib/types/file-history';
 import type { Notification } from '@workspace/lib/types/notification';
-import type { Reference } from '@workspace/lib/types/owner';
+import type { ChatPreviewOpts } from '../chat/format-preview';
 import { formatChatPreview } from '../chat/format-preview';
 import { formatDayMonth, formatTime } from '../date';
 import { CHAT_NOTIFICATION_TYPES } from './tags';
@@ -16,10 +16,7 @@ export const CHAT_TEXT_NOTIFICATION_TYPES: ReadonlySet<string> = new Set(
 );
 
 // Notification.type is a plain string, so the details narrow by `in` rather than by the type.
-export function describeNotification(
-    n: Notification,
-    opts: { nameOf: (ref: Reference) => string | undefined; viewer?: Reference },
-): ActivityLines {
+export function describeNotification(n: Notification, opts: ChatPreviewOpts): ActivityLines {
     const details = n.details;
     let secondary: string | undefined;
     let primary = n.body ?? undefined;

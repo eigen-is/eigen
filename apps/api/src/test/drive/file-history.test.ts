@@ -154,7 +154,7 @@ describe('describeFileEvent', () => {
     test('a commented preview names its tokens, and an emote at the viewer reads you by reference', () => {
         const anna = testRef('Anna0123456789abcdefABCDEFghijkl');
         const preview = (text: string) => ({ ...base, eventType: 'commented' as const, details: { preview: text } });
-        const names = { resolveName: (ref: string) => (ref === anna ? 'Anna Jansen' : undefined) };
+        const names = { nameOf: (ref: string) => (ref === anna ? 'Anna Jansen' : undefined) };
         expect(peopleNamedIn(preview(`thanks <@${anna}>`).details)).toEqual([anna]);
         expect(peopleNamedIn(preview(`$wave:${anna}`).details)).toEqual([anna]);
         expect(describeFileEvent(preview(`thanks <@${anna}>`), 'own', names).primary).toBe('“thanks @Anna Jansen”');
@@ -183,7 +183,7 @@ describe('describeFileEvent', () => {
             eventType: 'acl-changed' as const,
             details: { added: [testRef(`team_${teamId}`)], removed: [] },
         };
-        expect(describeFileEvent(e, 'own', { resolveName: () => 'Design' }).secondary).toBe('Added Design');
+        expect(describeFileEvent(e, 'own', { nameOf: () => 'Design' }).secondary).toBe('Added Design');
         // A team the viewer can't resolve stays unnamed rather than showing team_<id>.
         expect(describeFileEvent(e, 'own').secondary).toBe(`Added ${UNRESOLVED_TEAM_LABEL}`);
     });
