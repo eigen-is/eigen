@@ -125,7 +125,7 @@ describe('the open', () => {
 
     test('of a computed snapshot reads no formula and changes nothing', () => {
         const { count, recalc } = counted(cells, true);
-        expect(recalc.pass(NO_CAP)).toEqual({ loops: [], stopped: false, changed: [] });
+        expect(recalc.pass(NO_CAP, null)).toEqual({ loops: [], stopped: false, changed: [] });
         expect(count.ran).toBe(0);
     });
 
@@ -143,7 +143,7 @@ describe('the open', () => {
             ],
             true,
         );
-        expect(recalc.pass(NO_CAP)).toEqual({
+        expect(recalc.pass(NO_CAP, null)).toEqual({
             loops: [{ sheet: 's', row: 0, column: 0 }],
             stopped: false,
             changed: [],
@@ -153,7 +153,7 @@ describe('the open', () => {
 
     test('of one that is not computed computes every formula once', () => {
         const { count, recalc } = counted(cells, false);
-        expect(recalc.pass(NO_CAP).stopped).toBe(false);
+        expect(recalc.pass(NO_CAP, null).stopped).toBe(false);
         expect(count.ran).toBe(400);
     });
 
@@ -233,7 +233,7 @@ describe('the open', () => {
             true,
         );
         expect(recalc.settled()).toBe(true);
-        expect(recalc.pass(NO_CAP)).toEqual({ loops: [], stopped: false, changed: [] });
+        expect(recalc.pass(NO_CAP, null)).toEqual({ loops: [], stopped: false, changed: [] });
         expect(count.ran).toBe(0);
     });
 

@@ -44,10 +44,10 @@ function flagReads(cells: (cell: CellSink) => void, counted: number, cap: number
             },
         }),
     );
-    recalc.pass(Number.POSITIVE_INFINITY);
+    recalc.pass(Number.POSITIVE_INFINITY, null);
     reads = 0;
     recalc.setValue(sheet, 4, 2, 2);
-    while (recalc.pass(cap).stopped) {}
+    while (recalc.pass(cap, null).stopped) {}
     column.kind = real;
     expect(workbook.value(sheet.columns[1], 0)).toBe(expected);
     return reads;
@@ -81,7 +81,7 @@ test('a formula above the rows another reads is on no loop with a cell that read
         cell(0, 1, null, '=RC[-1]+1');
     };
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
-    const { loops } = new Recalc(workbook, FUNCTIONS, 0, 0, false).pass(Number.POSITIVE_INFINITY);
+    const { loops } = new Recalc(workbook, FUNCTIONS, 0, 0, false).pass(Number.POSITIVE_INFINITY, null);
     const [total, reader] = workbook.sheets[0].columns;
     expect([loops, workbook.value(total, 0), workbook.value(reader, 0)]).toEqual([[], 45, 46]);
 });
@@ -117,7 +117,7 @@ test('a pass through a column whose every other row is pending asks for the next
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
     const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
     const sheet = workbook.sheets[0];
-    recalc.pass(Number.POSITIVE_INFINITY);
+    recalc.pass(Number.POSITIVE_INFINITY, null);
     recalc.setValue(sheet, 4, 2, 2);
     const pendingFrom = Column.prototype.pendingFrom;
     let asks = 0;
@@ -126,7 +126,7 @@ test('a pass through a column whose every other row is pending asks for the next
         return pendingFrom.call(this, from, end);
     };
     try {
-        recalc.pass(Number.POSITIVE_INFINITY);
+        recalc.pass(Number.POSITIVE_INFINITY, null);
     } finally {
         Column.prototype.pendingFrom = pendingFrom;
     }

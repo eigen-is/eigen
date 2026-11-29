@@ -47,7 +47,7 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
         const [sheet] = workbook.sheets;
         recalc.fillFormula(sheet, 1, 2, count, 2, stored('=$B$1&A2', 'C2'), null);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         // Every text is held by a cell here, and each write makes as many again of the same lengths.
         const { weight, size } = workbook.strings;
         expect(weight).toBeGreaterThan(SWEEP_FLOOR);
@@ -55,7 +55,7 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const before = megabytes();
         for (let i = 1; i <= 24; i += 1) {
             recalc.setValue(sheet, 0, 1, `Item ${i % 10}/`);
-            recalc.pass(NO_CAP);
+            recalc.pass(NO_CAP, null);
             // Twice what the cells held at the last sweep, and what this pass made.
             expect(workbook.strings.weight).toBeLessThanOrEqual(3 * weight);
             expect(workbook.strings.size).toBeLessThanOrEqual(3 * size);
@@ -73,11 +73,11 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
         const [sheet] = workbook.sheets;
         recalc.fillFormula(sheet, 0, 2, 0, 2, stored('=TEXTJOIN(", ",TRUE,A1:A3000)', 'C1'), null);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         const before = megabytes();
         for (let i = 0; i < 2000; i += 1) {
             recalc.setValue(sheet, i, 0, `edit ${i}`);
-            recalc.pass(NO_CAP);
+            recalc.pass(NO_CAP, null);
             // The table is far below the floor at its sweeps, so it is the floor and what one pass made.
             expect(workbook.strings.weight).toBeLessThanOrEqual(1.1 * SWEEP_FLOOR);
         }
@@ -90,11 +90,11 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const names = texts('a', 1000, (row) => `name ${row}`);
         const workbook = new Workbook([names, texts('b', 100_000, (row) => `Row ${row} ${'x'.repeat(88)}`)], false);
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         expect(workbook.strings.weight).toBeGreaterThan(SWEEP_FLOOR);
         const before = megabytes();
         recalc.edit({ kind: ChangeKind.RemoveSheet, sheet: 'b' });
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         // Measured: 33 megabytes given back with the sweep, 1 without.
         expect(before - megabytes()).toBeGreaterThan(15);
         expect(workbook.strings.weight).toBe(new Workbook([names], false).strings.weight);

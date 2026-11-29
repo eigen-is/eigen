@@ -244,7 +244,7 @@ export class Recalc {
 
     // Computes the formulas that the cells written since the last pass reach, those that ask the workbook itself or
     // read a clock that was set, and what an earlier pass left, in sheet, column, row order where no read asks another.
-    public pass(cap: number, halt: (() => boolean) | null = null): RecalcResult {
+    public pass(cap: number, halt: (() => boolean) | null): RecalcResult {
         const { workbook } = this;
         workbook.sweep();
         this.passes += 1;
