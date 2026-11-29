@@ -94,12 +94,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         [myTeams, members],
     );
 
-    const excludeIds = useMemo(() => {
-        const emails = [...directList, ...inheritedList].map((item) => item.id);
-        if (user?.email) emails.push(user.email);
-        return emails;
-    }, [directList, inheritedList, user?.email]);
-
     const contactFieldId = useId();
     const generalAccessId = useId();
 
@@ -123,11 +117,13 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     };
 
     // A person set to Remove may be added again. A listed member is held by id, so their address, typed or picked from
-    // a contact card, is listed too; your own address gets its own answer.
+    // a contact card, is listed too and left out of the suggestions. Your own address gets its own answer.
     const listedIds = new Set(directList.filter((item) => item.read).map((item) => item.id));
     const listedAddresses = [...refByAddress]
         .filter(([email, ref]) => email !== myEmail && listedIds.has(ref))
         .map(([email]) => email);
+    const excludeIds = [...directList, ...inheritedList].map((item) => item.id).concat(listedAddresses);
+    if (myEmail) excludeIds.push(myEmail);
 
     const contactInput = useContactInput({
         listed: [...listedIds, ...listedAddresses],

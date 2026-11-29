@@ -82,6 +82,8 @@ let myTeams: MyTeam[] = [];
 let effectiveMembers: EffectiveMember[] = [];
 let publicLinks = true;
 let suggestions: ContactSuggestion[] = [];
+// What the dialog last asked the suggestions to leave out.
+let excludedFromSuggestions: readonly string[] = [];
 
 const updateACL = mock(async (_variables: unknown) => {});
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -114,7 +116,10 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
-    useContactSuggestions: () => ({ suggestions, isLoading: false }),
+    useContactSuggestions: (_query: string, _onlyInternalMails?: boolean, excludeIds: readonly string[] = []) => {
+        excludedFromSuggestions = excludeIds;
+        return { suggestions, isLoading: false };
+    },
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
@@ -495,12 +500,14 @@ test('an access request opens with the requester waiting by name, and a deleted 
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
-// The list holds Mark by id, so his address, typed or from his contact card, names the entry already there.
+// The list holds Mark by id, so his address, typed or from his contact card, names the entry already there, and the
+// suggestions leave his card out.
 test("a listed member's address, typed or picked from a personal contact, is refused and sends nothing", async () => {
     const email = 'mark@test.eigen.is';
     baseDirectList = [OWNER, MARK_EDITOR];
     effectiveMembers = [{ ref: MARK, email, read: true, write: true }];
     await open();
+    expect(excludedFromSuggestions).toContain(email);
     await addByEnter(email);
     expect(fieldError()).toBe(`${email} is already in the list`);
     await unmount();
