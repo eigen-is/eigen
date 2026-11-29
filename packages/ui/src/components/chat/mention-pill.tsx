@@ -49,7 +49,7 @@ export const MentionPill = Node.create({
 function MentionPillView({ node }: NodeViewProps) {
     const email: string = node.attrs.email;
     return (
-        <NodeViewWrapper as="span" aria-label={email} className="rounded bg-primary/10 px-0.5 text-primary">
+        <NodeViewWrapper as="span" className="rounded bg-primary/10 px-0.5 text-primary">
             <UserNameCard email={email} className="font-medium" />
         </NodeViewWrapper>
     );

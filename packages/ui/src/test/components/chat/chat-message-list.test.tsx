@@ -166,7 +166,6 @@ test('an edit opens on the stored text, a member as a pill, focused with the car
     expect(document.activeElement).toBe(box.view.dom);
     expect(box.state.selection.from).toBe(box.state.doc.content.size - 1);
     expect(shownText(box)).toBe('anna@acme.com, can you check <b>this</b> &amp;that? Thanks Ada Lovelace');
-    expect(box.view.dom.querySelector('[aria-label="ada@example.com"]')).not.toBeNull();
     expect(box.view.dom.querySelector('b')).toBeNull();
     await cleanup();
 });

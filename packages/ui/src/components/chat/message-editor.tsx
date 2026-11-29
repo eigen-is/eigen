@@ -104,6 +104,7 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         () => ({
             attributes: {
                 role: 'combobox',
+                'aria-multiline': 'true',
                 class: 'min-w-0 rounded-lg border bg-background px-3 py-2.5 text-sm leading-[1.125] focus:outline-none focus:ring-1 focus:ring-ring min-h-[40px] max-h-[120px] overflow-y-auto',
             },
             // Before the keymaps, and on a phone too, where ProseMirror hands Return on only here.

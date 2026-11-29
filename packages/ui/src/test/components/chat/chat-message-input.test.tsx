@@ -235,7 +235,6 @@ test('a failed send puts back the person it mentions as a pill, not as bare text
     expect(sentTexts(sends)).toEqual(['hi ada@example.com see you']);
     await act(async () => sends[0].reject());
     expect(shownText(box)).toBe('hi Ada Lovelace see you');
-    expect(box.view.dom.querySelector('[aria-label="ada@example.com"]')).not.toBeNull();
     await cleanup();
 });
 
@@ -346,6 +345,16 @@ test('the box is named and shows its placeholder while empty (40)', async () => 
     await cleanup();
 });
 
+test('the box says it takes several lines, and a pill is read by the name it shows', async () => {
+    const { box, cleanup } = await mountSending();
+    expect(box.view.dom.getAttribute('aria-multiline')).toBe('true');
+    await typeInBox(box, '@ad');
+    await pressInBox(box, 'Tab');
+    expect(shownText(box)).toBe('Ada Lovelace ');
+    expect(box.view.dom.querySelectorAll('[aria-label]')).toHaveLength(0);
+    await cleanup();
+});
+
 test('the box takes the focus as it opens unless the host turns that off, and on each new focus trigger (13, 14)', async () => {
     const opened = await mountSending();
     expect(document.activeElement).toBe(opened.box.view.dom);
@@ -438,7 +447,6 @@ test('a picked person shows as their name and is sent as their bare address with
     await typeInBox(box, 'thanks @ad');
     await pressInBox(box, 'Tab');
     expect(shownText(box)).toBe('thanks Ada Lovelace ');
-    expect(box.view.dom.querySelector('[aria-label="ada@example.com"]')?.textContent).toBe('Ada Lovelace');
     await typeInBox(box, '!');
     await pressInBox(box, 'Enter');
     expect(sentTexts(sends)).toEqual(['thanks ada@example.com !']);
@@ -624,9 +632,10 @@ test('a typed target that matches nobody in the chat refuses the send, keeps the
 });
 
 test('an address typed in the body of a message stays text', async () => {
-    const { sends, box, send, cleanup } = await mountSending();
-    await send('mail ada@example.com later');
-    expect(box.view.dom.querySelector('[aria-label="ada@example.com"]')).toBeNull();
+    const { sends, box, cleanup } = await mountSending();
+    await typeInBox(box, 'mail ada@example.com later');
+    expect(shownText(box)).toBe('mail ada@example.com later');
+    await pressInBox(box, 'Enter');
     expect(sentTexts(sends)).toEqual(['mail ada@example.com later']);
     await cleanup();
 });
