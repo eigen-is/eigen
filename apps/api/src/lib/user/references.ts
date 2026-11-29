@@ -1,9 +1,7 @@
-// The server's half of references: which accounts stand behind a stored reference now, who it is shown as, whether a
-// reference a request adds names someone who may be added, and the border where a typed address or a mail recipient
-// becomes one. Routes that store a person, such as a share, call acceptReference; code that mails or notifies from a
-// stored reference calls resolveReference; the signed-in lookup calls lookUpReferences, and a sentence the server
-// writes, such as a chat emote, names its people by referenceLabel. A member is only ever their id, so an address on a
-// member domain is never stored.
+// The server's half of references: which accounts stand behind a stored reference now, who it is shown as, whether
+// a reference a request adds names someone who may be added, and the border where a typed address or a mail recipient
+// becomes one. Code that stores, mails or names a person calls these, such as a share or a chat notification. A member
+// is only ever their id, so an address on a member domain is never stored.
 
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
@@ -43,9 +41,9 @@ export async function lookUpReferences(values: readonly string[]): Promise<Recor
     return Object.fromEntries(entries);
 }
 
-// A stored reference in words, as the browser shows it. A value that is no reference stays as it is.
-export async function referenceLabel(value: string): Promise<string> {
-    return parseReference(value) ? personLabel(await lookUpReference(value)) : value;
+// A stored reference in words, as the browser shows it.
+export async function referenceLabel(ref: Reference): Promise<string> {
+    return personLabel(await lookUpReference(ref));
 }
 
 // A reference a request adds: a person must be a member who exists now and a team must exist. A guest's account id
@@ -68,7 +66,7 @@ export async function checkReference(value: string, allowed: readonly ReferenceK
 }
 
 // The border: a member's address becomes their id, and an outside address stays an address.
-export async function translateAddress(address: string): Promise<Reference> {
+async function translateAddress(address: string): Promise<Reference> {
     const parsed = parseReference(address.trim().toLowerCase());
     if (parsed?.kind !== 'email') throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
     if (isMemberDomainAddress(parsed.ref) && isRoleAddress(parsed.ref)) {

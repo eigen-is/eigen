@@ -4,7 +4,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { acceptReference, checkReference, resolveReference, translateAddress } from '../../lib/user/references';
+import { acceptReference, checkReference, resolveReference } from '../../lib/user/references';
 import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
 import type { TestContext, TestUser } from '../setup';
@@ -68,29 +68,29 @@ describe('references', () => {
         });
     });
 
-    describe('translateAddress', () => {
+    describe('acceptReference with a typed address', () => {
         test("gives an own-domain member's id, in any case", async () => {
-            expect<string>(await translateAddress(ctx.bob.user.email.toUpperCase())).toBe(ctx.bob.user.id);
+            expect<string>(await acceptReference(ctx.bob.user.email.toUpperCase(), ['person'])).toBe(ctx.bob.user.id);
         });
 
         test('refuses an own-domain address with no member, and says what to do', async () => {
-            const error = await rejectionOf(translateAddress(`nobody-${crypto.randomUUID()}@test.eigen.is`));
+            const error = await rejectionOf(acceptReference(`nobody-${crypto.randomUUID()}@test.eigen.is`, ['person']));
             expect(error instanceof ApiError && error.status).toBe(400);
             expect(error.message).toBe(NO_ACCOUNT);
         });
 
         test("refuses a former member's address", async () => {
-            expect((await rejectionOf(translateAddress(leaver.email))).message).toBe(NO_ACCOUNT);
+            expect((await rejectionOf(acceptReference(leaver.email, ['person']))).message).toBe(NO_ACCOUNT);
         });
 
         test('refuses a role address with a sentence of its own', async () => {
-            const error = await rejectionOf(translateAddress('postmaster@test.eigen.is'));
+            const error = await rejectionOf(acceptReference('postmaster@test.eigen.is', ['person']));
             expect(error instanceof ApiError && error.status).toBe(400);
             expect(error.message).toBe("This address is reserved for mail and can't be shared with.");
         });
 
         test('gives an outside address in lower case', async () => {
-            expect<string>(await translateAddress(' Jan@Other.ORG ')).toBe('jan@other.org');
+            expect<string>(await acceptReference(' Jan@Other.ORG ', ['email'])).toBe('jan@other.org');
         });
     });
 
