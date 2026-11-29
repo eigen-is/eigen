@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import * as leaves from '../../edit/leaves';
 import { Engine } from '../../index';
+import * as printer from '../../text/printer';
 
 const BLOCKS = 1000;
 const NO_CAP = Number.MAX_SAFE_INTEGER;
@@ -30,14 +31,19 @@ function engineOf(text: string, blocks = BLOCKS): Engine {
     return engine;
 }
 
-// The walks of a formula's whole tree that `run` makes, which an edit reaching none of its references needs none of.
-function walks(run: () => void): number {
+// The walks of a formula's whole tree and the prints of its stored text that `run` makes, which an edit reaching none
+// of its references needs none of.
+function work(run: () => void): { walks: number; prints: number } {
     const walk = spyOn(leaves, 'mapLeaves');
+    const key = spyOn(printer, 'storedKey');
+    const print = spyOn(printer, 'printStored');
     try {
         run();
-        return walk.mock.calls.length;
+        return { walks: walk.mock.calls.length, prints: key.mock.calls.length + print.mock.calls.length };
     } finally {
         walk.mockRestore();
+        key.mockRestore();
+        print.mockRestore();
     }
 }
 
@@ -47,7 +53,7 @@ describe('a structural edit does not walk a formula it changes no reference of',
         ['a reference above the edit', READING],
     ])('rows inserted and deleted below a thousand blocks of a long formula with %s', (_, text) => {
         const engine = engineOf(text);
-        const edits = walks(() => {
+        const edits = work(() => {
             for (const insert of [true, false]) {
                 expect(
                     engine.editLines({ insert, spans: [[2 * BLOCKS + 10, 2 * BLOCKS + 10]], sheet: 's1', rows: true })
@@ -56,12 +62,12 @@ describe('a structural edit does not walk a formula it changes no reference of',
             }
         });
         expect(engine.formulaOf('s1', 2 * BLOCKS - 2, 0)).toBe(text);
-        expect(edits).toBe(0);
+        expect(edits).toEqual({ walks: 0, prints: 0 });
     });
 
     test('a cell moved beside a thousand blocks of a long formula', () => {
         const engine = engineOf(READING);
-        const moves = walks(() => {
+        const moves = work(() => {
             for (const [column, toColumn] of [
                 [7, 8],
                 [8, 7],
@@ -79,12 +85,17 @@ describe('a structural edit does not walk a formula it changes no reference of',
                 expect(engine.moveCells(move).rewrites).toEqual([]);
             }
         });
-        expect(moves).toBe(0);
+        expect(moves).toEqual({ walks: 0, prints: 0 });
     });
 
     test('the edit that reaches the reference rewrites every block', () => {
         const engine = engineOf(READING, 3);
-        expect(engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows: true }).rewrites).toHaveLength(3);
+        const { walks, prints } = work(() => {
+            const { rewrites } = engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows: true });
+            expect(rewrites).toHaveLength(3);
+        });
+        expect(walks).toBeGreaterThan(0);
+        expect(prints).toBeGreaterThan(0);
         expect([1, 3, 5].map((row) => engine.formulaOf('s1', row, 0))).toEqual(Array(3).fill(`${LONG}+R2C5`));
     });
 });

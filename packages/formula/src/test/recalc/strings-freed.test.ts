@@ -3,10 +3,12 @@ import { FUNCTIONS } from '../../functions/library';
 import type { SheetSource } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { StringTable } from '../../store/strings';
-import { ChangeKind, SWEEP_FLOOR, Workbook } from '../../store/workbook';
+import { ChangeKind, Workbook } from '../../store/workbook';
 import { engineOf, stored, valueAt } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
+// The weight in characters below which the string table is never swept.
+const FLOOR = 2 ** 22;
 
 // A text of its own that weighs as much as a cell's text can, in mixed case so that its comparison key is another.
 const long = (label: string) => `${label} ${'x'.repeat(30_000)}`;
@@ -50,7 +52,7 @@ describe('the string table weighs what the cells hold now, within the factor a s
         recalc.pass(NO_CAP, null);
         // Every text is held by a cell here, and each write makes as many again of the same lengths.
         const { weight, size } = workbook.strings;
-        expect(weight).toBeGreaterThan(SWEEP_FLOOR);
+        expect(weight).toBeGreaterThan(FLOOR);
         const keep = spyOn(StringTable.prototype, 'keep');
         const before = megabytes();
         for (let i = 1; i <= 24; i += 1) {
@@ -79,7 +81,7 @@ describe('the string table weighs what the cells hold now, within the factor a s
             recalc.setValue(sheet, i, 0, `edit ${i}`);
             recalc.pass(NO_CAP, null);
             // The table is far below the floor at its sweeps, so it is the floor and what one pass made.
-            expect(workbook.strings.weight).toBeLessThanOrEqual(1.1 * SWEEP_FLOOR);
+            expect(workbook.strings.weight).toBeLessThanOrEqual(1.1 * FLOOR);
         }
         // Measured: 3 megabytes more with the sweep, 122 without.
         expect(megabytes() - before).toBeLessThan(40);
@@ -91,7 +93,7 @@ describe('the string table weighs what the cells hold now, within the factor a s
         const workbook = new Workbook([names, texts('b', 100_000, (row) => `Row ${row} ${'x'.repeat(88)}`)], false);
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
         recalc.pass(NO_CAP, null);
-        expect(workbook.strings.weight).toBeGreaterThan(SWEEP_FLOOR);
+        expect(workbook.strings.weight).toBeGreaterThan(FLOOR);
         const before = megabytes();
         recalc.edit({ kind: ChangeKind.RemoveSheet, sheet: 'b' });
         recalc.pass(NO_CAP, null);

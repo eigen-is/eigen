@@ -221,6 +221,21 @@ describe('a capped pass goes on in the spans that are left', () => {
         expect(totals.compared).toBeGreaterThan(400);
     }, 120_000);
 
+    test('the read of an area that starts inside a span reads no pending row above it', () => {
+        // A1 reads B1, which reads A2:A3: a read from the span's first row would meet A1 and call it a loop.
+        const cells = (cell: (row: number, column: number, value: Literal | null, formula: string | null) => void) => {
+            cell(0, 0, null, '=RC[1]+1');
+            cell(1, 0, 1, null);
+            cell(2, 0, null, '=R[-1]C*2');
+            cell(0, 1, null, '=SUM(R[1]C[-1]:R[2]C[-1])');
+        };
+        for (const cap of [...CAPS, NO_CAP]) {
+            const engine = new Engine([{ id: 's1', name: 's1', cells }], 0, 0, false);
+            while (engine.recalc(cap).stopped);
+            expect([cap, engine.valueOf('s1', 0, 0), engine.valueOf('s1', 0, 1)]).toEqual([cap, 4, 3]);
+        }
+    });
+
     test('capped passes down a block read few more flags than one pass does, as each goes on where the last stopped', () => {
         const total = (cell: (row: number, column: number, value: Literal | null, formula: string | null) => void) => {
             cell(0, 0, 1, null);
