@@ -10,7 +10,7 @@ Three things surprise people: the tag is both the row's identity and the source 
 
 ## Every user and guest home has its own notification database
 
-`UserHome` and `GuestHome` create a `NotificationCenter` over `eigen.notifications/notifications.db` in the home folder. A `TeamHome` has none, because no one signs in as a team, and the relay knows no team rule. So every producer resolves its recipients to users first. Only an access request on a team-owned path means a team: `propagateAccessRequest` asks `TeamHome.membersToNotify` for the members, skipping the actor, and pushes the notification to each member's own home. The team's `notifyMembers` setting (missing means on) turns that off, and then nobody is told. On a team home `home.notifications` answers 404, so code that may run there calls `home.notify`, which drops the notice where there is no notification center, as it does for a notification pushed to a team id. Every new user joins the default team ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#every-new-user-joins-the-default-team)), so an access request on its paths reaches nearly everyone. The routes (`apps/api/src/routes/notification.ts`) are self-only.
+`UserHome` and `GuestHome` create a `NotificationCenter` over `eigen.notifications/notifications.db` in the home folder. A `TeamHome` has none, because no one signs in as a team, and the relay knows no team rule. So every producer resolves its recipients to users first. Only an access request on a team-owned path means a team: `propagateAccessRequest` asks `TeamHome.membersToNotify` for the members, skipping the requester by reference, and pushes the notification to each member's own home. The team's `notifyMembers` setting (missing means on) turns that off, and then nobody is told. On a team home `home.notifications` answers 404, so code that may run there calls `home.notify`, which drops the notice where there is no notification center, as it does for a notification pushed to a team id. Every new user joins the default team ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#every-new-user-joins-the-default-team)), so an access request on its paths reaches nearly everyone. The routes (`apps/api/src/routes/notification.ts`) are self-only.
 
 ## A notification about a path puts it in Recent
 
@@ -34,7 +34,7 @@ The tag also carries the ids the link is built from, so each producer's tag deci
 | `mail` | `Mail` (`lib/mail/mail-domain.ts`) | `mail:new`, a constant, so all incoming mail folds into one row |
 | `mention-chat`, `mention-comment`, `chat-message`, `comment-reply` | `ChatRoom.postMessage` | built in `core/notification/tags.ts` ([the tags name the thread](#chat-and-comment-tags-name-the-thread)) |
 | `assigned` | `propagateAssignment` (`lib/drive/assignment-propagation.ts`), from `Drive.assignComment` | built in `core/notification/tags.ts` |
-| `access-request` | `propagateAccessRequest` (`lib/drive/access-request-propagation.ts`) | `access-request:{ownerId}:{mountId}:{pathId}:{email}` |
+| `access-request` | `propagateAccessRequest` (`lib/drive/access-request-propagation.ts`) | `access-request:{ownerId}:{mountId}:{pathId}:{requester}`, the requester's reference |
 | `file-event` | `FileHistory.notifyWatchers` | `file-event:{ownerId}:{mountId}:{pathId}`; burst events tag the parent folder ([FILE-HISTORY.md](FILE-HISTORY.md#notifications-coalesce-per-file-and-bursts-per-folder)) |
 | `admin-alert` | `alertUser` and `alertOwner` (`lib/user/alert-owner.ts`): backup verify to the admin who started it (`lib/backup/jobs.ts`), whole-server backup (`lib/backup/server-job.ts`, `upload-job.ts`, `server-archives.ts`) and mail queue (`routes/internal.ts`) to the owner | `backup-verify-{ownerId}`, `server-backup-{archive}`, `server-backup-warnings-{archive}` and `server-backup-upload-{archive}` (`interrupted` for the boot's alert), `mail-queue-backlog` |
 
@@ -54,17 +54,23 @@ With `coalesce: true`, `persist()` reads the row with the same tag first. If tha
 
 ## Chat and comment tags name the thread
 
-The five chat, comment and assignment tags are built and parsed in `tags.ts` too. A standalone chat is tagged with its own path. A comment thread is tagged with the container it comments on plus the thread's chat name, so the notification links to the document and still names the thread inside it. A mention adds the mentioned email, so each person's mention is their own row.
+The five chat, comment and assignment tags are built and parsed in `tags.ts` too. A standalone chat is tagged with its own path. A comment thread is tagged with the container it comments on plus the thread's chat name, so the notification links to the document and still names the thread inside it. A mention adds the mentioned address, so each person's mention is their own row.
+
+Accepted: a mention's tag still ends in the mentioned address, while the update to 0.5.0 turns that address in an older tag into the member's id. A mention written after the update next to one converted then folds into a second row for the same thread, until mentions name people by reference. The readers parse only the path and the chat name, so nothing else breaks.
 
 `chatThreadKey` is what a reader compares on. `useAutoMarkChatRead` (`packages/lib/src/core/chat/hooks/use-chat-unread.ts`) marks exactly the open thread's rows read, which is why a comment card passes the container's path id with its chat name rather than the thread's own id. `useUnreadChatIds` uses the tag's path id, so a comment's unread dot sits on the document. `useUnreadCommentChatNames` keeps the chat name for one document, so inside it the card itself carries a dot, in the comment sidebar and on a Stickies board. The dot follows the notifications, not a per-user read marker: a member who never posted in the thread, isn't the owner and wasn't mentioned or assigned gets no row, so no dot. An assignment has the comment shape, so it clears with the card's other rows when the card opens. Only the assignee ever gets that row, so whoever clears it is the assignee. The three hooks read the bell's list, which holds every unread row however old ([The bell counts always and lists on open](#the-bell-counts-always-and-lists-on-open)), so a chat buried under newer rows still shows its dot and still clears when opened.
 
 ## Your own actions and plain edits never notify
 
-Every producer skips the actor, so your own share, message or edit never notifies you. Collaborator edits to a document notify nobody directly: that would be too noisy. They reach people only through a watch (`file-event`) and the activity panels. `actorEmail` is the sharer, organizer, mail sender, author or requester on every type except `admin-alert`, which has no actor.
+Every producer skips the actor, so your own share, message or edit never notifies you. Collaborator edits to a document notify nobody directly: that would be too noisy. They reach people only through a watch (`file-event`) and the activity panels.
+
+## The actor is a reference, and a team or a mail has none
+
+`actor` names who caused the row by one reference ([PROPOSAL_ACCOUNT_IDENTITY.md § 2.2](proposals/PROPOSAL_ACCOUNT_IDENTITY.md#22-the-reference)): a member's id or a guest's address, written through `referenceOfUser`, so the sharer, author, requester, assigner or the member whose Home sent an invitation. A team is never an actor: a share from a team, a team calendar's share and an invitation from a team calendar store none and keep the team's name in the title. A mail stores none either, because its sender is only the From line, which anyone can write. An invitation by mail from outside names its organizer by address, so it has none too. An `admin-alert` has none. The bell shows the actor's picture through the lookup by reference ([ACTIVITY-ROWS.md](ACTIVITY-ROWS.md#an-actor-is-shown-by-reference)).
 
 ## Titles are stored as display text
 
-A producer composes the title and body when it persists, with Eigen extensions stripped (`stripEigenExtension`), and the bell shows them as stored. The phrasing rules, and the chat-derived bodies that are the exception, are in [ACTIVITY-ROWS.md](ACTIVITY-ROWS.md#a-row-is-an-action-a-primary-line-and-an-optional-secondary-line).
+A producer composes the title and body when it persists, with Eigen extensions stripped (`stripEigenExtension`), and the bell shows them as stored. A name in them is the one of that moment, a member's included, so an old row keeps the name it was written with after a rename or a delete, and the update to 0.5.0 leaves the text of older rows as written. The phrasing rules, and the chat-derived bodies that are the exception, are in [ACTIVITY-ROWS.md](ACTIVITY-ROWS.md#a-row-is-an-action-a-primary-line-and-an-optional-secondary-line).
 
 ## The row stores ids, and the client builds the link
 

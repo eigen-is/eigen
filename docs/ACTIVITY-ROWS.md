@@ -21,9 +21,13 @@ The avatar slot is always there, so rows align whether or not an actor resolves.
 ## The action line says who did what, where
 
 - The pattern is `<Actor> <verb> [object or place]`, past tense, as short as it can be while staying clear. Two arrival rows break it: `New mail from <sender>` and `New message from <author> in "<chat>"`.
-- An actor is their display name, else the email's local part. A share or unshare without an actor reads `Shared with you` or `Access removed`.
+- A notification's title holds the actor's name as it was when the row was written. A share or unshare without an actor reads `Shared with you` or `Access removed`.
 - A Drive item's name is double-quoted inside the action and bare as the primary line. A column name stays bare.
-- Your own actions read "You" in the panels, decided at render time by comparing `actorUserId` with the viewer. A notification keeps its stored actor name, which is never you, because every producer skips the actor.
+- Your own actions read "You" in the panels, decided at render time by comparing the row's `actor` with the viewer's reference (`referenceOf`), so a guest is "You" by their address. A notification keeps its stored actor name, which is never you, because every producer skips the actor.
+
+## An actor is shown by reference
+
+A row's `actor` is a reference, a member's id or a guest's address ([PROPOSAL_ACCOUNT_IDENTITY.md § 2.2](proposals/PROPOSAL_ACCOUNT_IDENTITY.md#22-the-reference)), and `ActivityRow` and the panels' actor name show it through `usePerson`: a member by today's name and photo, a former member as "Anna Jansen (deleted)", an id nobody knows as "Deleted account", a guest by address. The lookup never answers who holds an address now, so a deleted member's old rows never take the name or photo of a later holder of the address. A row with no actor, such as a mail or a team's share, keeps an empty avatar slot.
 
 ## One phrasing layer serves the server and the panels
 
@@ -33,7 +37,7 @@ The avatar slot is always there, so rows align whether or not an actor resolves.
 
 ## The client formats what depends on the viewer
 
-An invite's start time is stored as epoch milliseconds in `details.startTime` and formatted by `describeNotification`, so it shows in the viewer's timezone, not the server's. The same goes for "You" in the panels and for an assignment's target, which reads `you` for the viewer and a display name for anyone else.
+An invite's start time is stored as epoch milliseconds in `details.startTime` and formatted by `describeNotification`, so it shows in the viewer's timezone, not the server's. The same goes for "You" in the panels and for an assignment's target, which reads `you` for the viewer and a display name for anyone else, both compared by reference.
 
 ## Chat-derived bodies are stored raw and rendered at display time
 
@@ -41,9 +45,9 @@ Mentions, chat messages, comment replies and comment previews persist the raw me
 
 A `file-event` row counts as chat-derived only when its `details` carry a `chatName`, since card titles and file names in other file events must not be rewritten. The toast has no viewer identity in scope, so an emote aimed at you shows your name there, not "you".
 
-## Team names in a sharing row are resolved before the body is stored
+## Names in a sharing or assignment row are resolved before the body is stored
 
-An `acl-changed` row's secondary line lists the added and removed principals. An email reads fine as it is, but a `team_<id>` does not, so teams are named, with `UNRESOLVED_TEAM_LABEL` (`packages/lib/src/types/owner.ts`) when the team can't be resolved. The panel resolves names at render time through `usePublicUsers`. The notification body is stored, so the server resolves them first through `getBatchPublicInfo` in `notifyWatchers`; a stored body can't be fixed at render time.
+An `acl-changed` row's secondary line lists the added and removed people and teams, and an `assigned` row names the assignee, all by reference (`peopleNamedIn`). An id reads as nothing to a person, so each is named the way `usePerson` names it (`personLabel`), and one not yet resolved reads as `UNRESOLVED_TEAM_LABEL` for a team or "Deleted account" for a person. The panel resolves names at render time through `usePersonNames`, and an assignment to the viewer reads `you`. The notification body is stored, so the server resolves them first through `lookUpReferences` in `notifyWatchers`; a stored body can't be fixed at render time. A comment's preview still names people by address, and those addresses go through the public-user lookup.
 
 ## A click opens in the same tab
 
@@ -52,7 +56,7 @@ Every row is navigation, so a plain click opens its target in the same tab: the 
 The targets live in two functions: `resolveNotificationLink` (`packages/lib/src/core/notification/resolve-link.ts`) for notifications and `resolveEventUrl` (`packages/ui/src/components/drive/activity-event-list.tsx`) for panel rows. The rules they share:
 
 - A card or comment event deep-links into its document with `?card=` or `?chat=`. A removed card links to the board only, since the card is gone.
-- An `acl-changed` row and an access request open the share dialog (`?sharePathId=`). An access request also fills in the requester's email.
+- An `acl-changed` row and an access request open the share dialog (`?sharePathId=`). An access request also fills in the requester's reference (`?shareRef=`).
 - A calendar invite opens Calendar's default view on the day of its occurrence with `?eventId=` (`calendarEventLink`), taking the start time from the tag.
 - A panel row for a trashed or deleted item, an unshare and an admin alert link nowhere.
 
