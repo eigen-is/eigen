@@ -34,7 +34,7 @@ import {
     isRestoreStagingName,
 } from '../../lib/backup/paths';
 import * as recoveryModule from '../../lib/backup/recovery';
-import { recoverBackupsAfterRestart } from '../../lib/backup/recovery';
+import { recoverRestoresAfterRestart } from '../../lib/backup/recovery';
 import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import * as verifyModule from '../../lib/backup/verify';
@@ -74,6 +74,7 @@ import {
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { ageMountToV9 } from '../update-pass-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -846,7 +847,7 @@ describe('Backup restoreHome', () => {
 
         const staging = buildRestoreStagingDir(homeDir, jobId);
         expect(existsSync(join(staging, 'restoring.json'))).toBe(true);
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
         expect(restoreStagingFolders()).toEqual([]);
         // The restart that ran the recovery starts with no home marked.
         clearHomeRestoring(target.id);
@@ -885,7 +886,7 @@ describe('Backup restoreHome', () => {
 
         expect((await authedRequest(target.sessionToken, `/drive/${target.id}/mounts`)).status).toBe(503);
         expect(existsSync(homeDir)).toBe(false);
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
         clearHomeRestoring(target.id);
         expect(await rootNames(target.sessionToken, target.id, mountId, rootId)).toEqual(before);
     });
@@ -965,6 +966,37 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         expect(error.message).toMatch(/at collab schema v999, newer than this server/);
 
         await expectNotTaken(user.id, before);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+    });
+
+    // Such an archive names members by address, and only the update's own pass could convert it with the accounts
+    // of that day. Its registry rows are from before too, and none of them is written.
+    test("a home's archive from before 0.5.0 is refused before the home is taken", async () => {
+        const names = await rootNames(user.sessionToken, user.id, mountId, rootId);
+        const artifact = await backup(user.id, new Date(Date.now() + 60_000), async (manifest, folder) => {
+            ageMountToV9(join(folder, `home/mounts/${mountId}/metadata.db`));
+            await restateEntry(manifest, folder, `home/mounts/${mountId}/metadata.db`);
+            writeFileSync(join(folder, ARCHIVE_SHARES_FILE), JSON.stringify([{ targetIdentifier: 'team_lowercased' }]));
+            await restateEntry(manifest, folder, ARCHIVE_SHARES_FILE);
+        });
+        const before = await untakenState(user.id);
+
+        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-before-050-${Date.now()}`));
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error.message).toBe(`${artifact} was made before Eigen 0.5.0, so it cannot be restored`);
+
+        await expectNotTaken(user.id, before);
+        expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toEqual(names);
+        expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toEqual([]);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+    });
+
+    test("a home's archive of 0.5.0 is taken", async () => {
+        const artifact = await backup(user.id, new Date(Date.now() + 90_000));
+
+        await restoreHome(artifact, user.id, `restore-at-050-${Date.now()}`);
+
+        expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toContain('still-here.png');
         rmSync(join(getBackupsDir(), artifact), { force: true });
     });
 
@@ -2084,7 +2116,7 @@ describe('Backup restore killed at any point', () => {
             await restoreKilledAt(point);
             expect(restoreStagingFolders()).toHaveLength(1);
 
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
 
             await expectHomeAsItWas();
             expect(safetyCopies(user.id, FAILED_RESTORE_SUFFIX)).toEqual([]);
@@ -2103,7 +2135,7 @@ describe('Backup restore killed at any point', () => {
         const backupsDir = process.env['EIGEN_BACKUPS_DIR'];
         process.env['EIGEN_BACKUPS_DIR'] = join(TEST_DATA_DIR, 'restore-killed-no-backups');
         try {
-            await recoverBackupsAfterRestart();
+            recoverRestoresAfterRestart();
         } finally {
             if (backupsDir === undefined) delete process.env['EIGEN_BACKUPS_DIR'];
             else process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
@@ -2113,7 +2145,7 @@ describe('Backup restore killed at any point', () => {
         expect(parked).toBeDefined();
         await driveUpload(user.sessionToken, user.id, mountId, rootId, new File(['a day'], 'a-day-of-work.txt'));
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(await rootNames()).toContain('a-day-of-work.txt');
         expect(safetyCopies(user.id, FAILED_RESTORE_SUFFIX)).toEqual([parked]);

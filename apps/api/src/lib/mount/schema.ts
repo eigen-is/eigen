@@ -33,13 +33,9 @@ export const paths = sqliteTable('paths', {
     contentIndexedAt: integer('contentIndexedAt', { mode: 'timestamp' }),
 });
 
-// The write-behind upload queue of an S3 mount: one row per storage key that still owes an upload, deleted when the
-// bucket acknowledges it. It lives in metadata.db, so the queue's state is durable at once, changes in the same
-// transaction as the path rows it guards, and moves with the Home. `stagingPath` is only the file name of a frozen
-// staged copy in the mount's staging folder. That copy is a VACUUM INTO copy of a managed database, or a plain file a
-// home restore staged. The folder is joined in at read time, so a moved data folder still works. The times are plain
-// milliseconds. `isDatabase` says what the copy holds. It is true for a managed database, whose copy is refused before
-// the upload if it lost its SQLite header. It is false for a plain file a restore staged, which has no header to check.
+// The write-behind upload queue of an S3 mount, one row per storage key that still owes an upload. `stagingPath` is a
+// file name in the mount's staging folder, so a moved data folder still works, and the times are plain milliseconds.
+// `isDatabase` is false for a plain file a restore staged, which has no SQLite header to check before the upload.
 export const pendingUploads = sqliteTable('pending_uploads', {
     storageKey: text('storageKey').primaryKey(),
     stagingPath: text('stagingPath').notNull(),
@@ -81,3 +77,11 @@ export const pathWatchers = sqliteTable(
         userIdx: index('idx_path_watchers_user').on(table.userId),
     }),
 );
+
+// The sheets of a format Eigen 0.5.0 cannot read, listed once by the migration that made this table. The mount
+// deletes each listed path when it next opens to serve, and a sheet made since is never on it.
+export const oldSheets = sqliteTable('old_sheets', {
+    pathId: text('pathId')
+        .primaryKey()
+        .references(() => paths.id, { onDelete: 'cascade' }),
+});

@@ -1,3 +1,8 @@
+import { Database } from 'bun:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { DatabaseConfig, SchemaType } from '../lib/core/managed-database';
+
 // The one failure a blob write has left: the transaction carrying it rolls back. The throw goes inside the
 // callback, so SQLite really does undo the statements — a throw before it would prove nothing. Returns the undo.
 export function breakTransaction(domain: { db: unknown }): () => void {
@@ -11,4 +16,63 @@ export function breakTransaction(domain: { db: unknown }): () => void {
     return () => {
         db.transaction = original;
     };
+}
+
+// A database file as an older build left it: the config's migrations up to `version`, that stamp, and then the rows
+// the test seeds. Later migrations then meet a file the existing ones wrote, not a hand-drawn table.
+export function writeDatabaseAt<S extends SchemaType>(
+    config: DatabaseConfig<S>,
+    version: number,
+    filePath: string,
+    seed?: (db: Database) => void,
+): void {
+    mkdirSync(dirname(filePath), { recursive: true });
+    const db = new Database(filePath, { create: true });
+    try {
+        db.run('PRAGMA journal_mode = WAL');
+        db.exec(
+            'CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0)',
+        );
+        for (const migration of config.migrations) {
+            if (migration.version <= version) migration.up(db);
+        }
+        db.run('INSERT INTO __schema_version (id, version) VALUES (1, ?)', [version]);
+        seed?.(db);
+    } finally {
+        db.close();
+    }
+}
+
+// The stamp of a database file, read with no migration.
+export function schemaVersionAt(filePath: string): number {
+    return readRows<{ version: number }>(filePath, 'SELECT version FROM __schema_version WHERE id = 1')[0].version;
+}
+
+// Rows of a database file, read with no migration.
+export function readRows<Row>(filePath: string, query: string): Row[] {
+    const db = new Database(filePath, { readwrite: true, create: false });
+    try {
+        return db.query<Row, []>(query).all();
+    } finally {
+        db.close();
+    }
+}
+
+// The config an older build had: the migrations up to `version` and nothing after.
+export function configAt<S extends SchemaType>(config: DatabaseConfig<S>, version: number): DatabaseConfig<S> {
+    return {
+        ...config,
+        currentVersion: version,
+        migrations: config.migrations.filter((migration) => migration.version <= version),
+    };
+}
+
+// One statement straight on a database file, such as a stamp put back.
+export function runOn(filePath: string, statement: string): void {
+    const db = new Database(filePath, { readwrite: true, create: false });
+    try {
+        db.run(statement);
+    } finally {
+        db.close();
+    }
 }

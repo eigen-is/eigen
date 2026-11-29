@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import type { BackupProgress, BackupShare } from '@workspace/lib/types/backup';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { buildBackupStamp, incompleteReason, parseBackupShares } from '@workspace/lib/validation';
-import { getAvatarsDir } from '../config/paths';
+import { getAvatarsDir, PATHS } from '../config/paths';
 import { ApiError } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
@@ -29,6 +29,7 @@ import {
     materializeMount,
     mountIdsIn,
     redateTrash,
+    schemaVersionOf,
 } from './materialize-mount';
 import {
     ARCHIVE_AVATAR_DIR,
@@ -42,6 +43,10 @@ import {
 import { dropRestoringMarker, putHomeBack, wipeRestoreStagingDir, writeRestoringMarker } from './recovery';
 import { forgetSafetyCopySize, resolveSafetyCopy } from './safety-copy';
 import { requireVerified, verifyFolder } from './verify';
+
+// The first metadata.db version of Eigen 0.5.0: an older archive names members by address, which only the update to
+// 0.5.0 could convert. A fixed number, never the current version, or each new migration would refuse older archives.
+const OLDEST_RESTORABLE_METADATA = 11;
 
 // What a restore does once the home is out of everyone's hands and its folder is aside: put the new
 // folder at `homeDir`. The step that prepared it returns it, so it closes over whatever that step judged.
@@ -80,10 +85,16 @@ export async function restoreHome(
             const incomplete = incompleteReason(manifest);
             if (incomplete) throw new ApiError(400, `${artifactName} ${incomplete}`);
             requireVerified(await verifyFolder(folder, onProgress), artifactName);
+            const unpackedHome = path.join(folder, ARCHIVE_HOME_DIR);
+            for (const mountId of mountIdsIn(unpackedHome)) {
+                const metadataPath = path.join(unpackedHome, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
+                if (fs.existsSync(metadataPath) && schemaVersionOf(metadataPath) < OLDEST_RESTORABLE_METADATA) {
+                    throw new ApiError(400, `${artifactName} was made before Eigen 0.5.0, so it cannot be restored`);
+                }
+            }
             // A mount the backup skipped carries nothing. It stays disabled in the restored settings.json, and
             // snapshotHome left its folder out.
             const carried = manifest.mounts.filter((summary) => !summary.skipped);
-            const unpackedHome = path.join(folder, ARCHIVE_HOME_DIR);
             // Before materializeMount, which leaves every trash date alone.
             redateRestoredTrash(
                 ownerId,

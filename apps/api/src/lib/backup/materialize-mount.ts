@@ -154,6 +154,16 @@ export function newerSchema(db: Database, config: DatabaseConfig<SchemaType>): s
     return `at ${config.name} schema v${version}, newer than this server supports (v${config.currentVersion}) — restore it on a server at least as new`;
 }
 
+// The schema stamp of a database file, read with no migration.
+export function schemaVersionOf(filePath: string): number {
+    const db = openToCheck(filePath);
+    try {
+        return readSchemaVersion(db);
+    } finally {
+        db.close();
+    }
+}
+
 // SQLite's verdict on the pages of a database that is there.
 export function quickCheck(filePath: string): string {
     return readToJudge(filePath, readQuickCheck);
