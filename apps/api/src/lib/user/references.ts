@@ -66,7 +66,7 @@ export async function translateAddress(address: string): Promise<Reference> {
     if (isMemberDomainAddress(parsed.ref) && isRoleAddress(parsed.ref)) {
         throw new ApiError(400, "This address is reserved for mail and can't be shared with.");
     }
-    const ref = await referenceForAddress(parsed.ref);
+    const ref = await referenceForEmail(parsed.ref);
     if (!ref) {
         throw new ApiError(400, 'No account with this address yet. Ask an admin to create it, or share with a team.');
     }
@@ -77,10 +77,7 @@ export async function translateAddress(address: string): Promise<Reference> {
 // nobody, and so is a value that is no address.
 export async function referenceForAddress(address: string): Promise<Reference | null> {
     const parsed = parseReference(address.trim().toLowerCase());
-    if (parsed?.kind !== 'email') return null;
-    if (!isMemberDomainAddress(parsed.ref)) return parsed.ref;
-    const member = await getUserByEmail(parsed.ref);
-    return member && !isGuest(member) ? referenceOfUser(member) : null;
+    return parsed?.kind === 'email' ? referenceForEmail(parsed.ref) : null;
 }
 
 // An account the server holds, as it is stored: a member's id, a guest's address.
@@ -115,4 +112,10 @@ async function lookUpReference(value: string): Promise<Person> {
         default:
             return { kind: 'nobody' };
     }
+}
+
+async function referenceForEmail(address: Reference): Promise<Reference | null> {
+    if (!isMemberDomainAddress(address)) return address;
+    const member = await getUserByEmail(address);
+    return member && !isGuest(member) ? referenceOfUser(member) : null;
 }
