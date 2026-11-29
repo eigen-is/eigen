@@ -56,7 +56,17 @@ A whisper's target must be a registered user, or the post answers 404. On read, 
 
 The post waits for the user lookups only. The message is stored before them, so a lookup that fails is logged and skips only that person's notification. The deliveries go out through the relay's `pushToHomes` after the post answers. Each one opens the recipient's home, one home at a time within a fan-out, and no fan-out waits for another ([ACL.md § Share Propagation](ACL.md#share-propagation)).
 
-The mention list in the composer opens on `@` only at the start of the text or after whitespace, a comma or a period, so typing an email never triggers it. The tags these notifications carry, and how opening a thread marks them read, are in [NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#chat-and-comment-tags-name-the-thread).
+The mention list in the message box opens on an `@` at the caret that starts a line or follows whitespace, a comma or a period, so typing an email never triggers it ([§ The message box](#the-message-box-stores-plain-text-and-shows-a-pill-for-each-person)). The tags these notifications carry, and how opening a thread marks them read, are in [NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#chat-and-comment-tags-name-the-thread).
+
+## The message box stores plain text and shows a pill for each person
+
+The composer under a room or a comment thread and the box a sent message is edited in are one small TipTap editor, `MessageEditor` (`packages/ui/src/components/chat/`), with three things in it: text, line breaks and a pill for a person. It is not `LightEditor`, which writes HTML and has six other users. A message is stored as plain text as before: a line break is `\n`, a pill is the person's bare address, and the whole is trimmed. So the server's mention, command and search readers see what they always saw. Stored text comes into the editor as a JSON document built by `messageToDoc`, never through HTML, so `<b>` and `&amp;` in a message stay literal. The pill node lives in a module of its own that only the editor imports, since a `Node.create` beside a text reader would put TipTap in every app's first load ([DOCS.md § One schema](DOCS.md#one-schema-serves-the-editor-and-every-server-renderer)).
+
+**A space goes next to a pill only where the address pattern would read the neighbour as part of the address.** `EMAIL_FIND_REGEX` has no word boundary, so "hi" typed against a pill would store `hiada@example.com`, a different address that notifies nobody. `docToMessage` adds the space in that case and nowhere else, so "ada@example.com, can you" comes back byte for byte.
+
+A pill comes only from a pick, or from the person a whisper or an emote names. That target is always a pill: a typed full address becomes one on the space after it, or at the latest on Enter, when it matches a member of the room (case-insensitive), and with no match the box refuses the send, keeps the text and says why. An address typed in the body of a message stays text, and an edit opens with a pill only for a current member's address.
+
+Enter sends through ProseMirror's `handleKeyDown`, not a React key handler, because on Chrome for Android ProseMirror hands Return on only there. Escape is the exception: a dialog hears it on the document first and marks it handled when the box owns it, and ProseMirror skips a handled key, so the box takes Escape on its way up. The clear after a send and the put-back after a failed one leave no undo step, so undo after a send brings nothing back. Edit is offered on a plain message only, since an emote or a whisper stores no text to edit.
 
 ## Every change reaches each effective member over SSE
 
