@@ -3,7 +3,7 @@
 // deleted. From the host's ?chat= it derives the open comment, whether it is deleted, and whether the chat names
 // nothing. It opens and closes nothing: the URL does, which the host's comment hook writes.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useState } from 'react';
 import type * as Y from 'yjs';
 import type { CommentEntry } from '../../../types/chat';
@@ -65,6 +65,7 @@ export function useCommentLifecycle({
     const [deleteCardId, requestDelete] = useState<string | null>(null);
 
     const { user } = useAuth();
+    const me = useMyReference();
     // A visitor, with no login, reads the cards in the document and not the server's index rows or members.
     const indexPathId = user ? pathId : '';
     const { data: allComments = [], isPending: commentsPending } = useComments(ownerId, mountId, indexPathId);
@@ -74,7 +75,7 @@ export function useCommentLifecycle({
     const cards = useCommentCards(doc, mapName);
     const createCard = useCreateCommentCard(ownerId, mountId, pathId, chatFolderId, mediaFolderId, doc, mapName);
     const updateCard = useUpdateCommentCard(doc, mapName);
-    const assignedCount = useAssignedCommentCount(cards, allComments, activeCardIds, user?.email ?? '');
+    const assignedCount = useAssignedCommentCount(cards, allComments, activeCardIds, me);
     const isCardDeleted = useIsCardDeleted(activeCardIds, ready);
 
     // A chat waits for the index rows too, which a visitor never reads, or a comment whose card is gone would read as

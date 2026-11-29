@@ -4,6 +4,7 @@
 import type { ChatAttachment } from './chat';
 import type { DriveCollabType, DrivePath } from './drive';
 import { DRIVE_TYPE_STICKIES } from './drive';
+import type { Reference } from './owner';
 
 export type CommentCard = {
     id: string;
@@ -11,7 +12,8 @@ export type CommentCard = {
     description: string;
     color?: string;
     chatName: string;
-    creator?: string;
+    // A card made before 0.5.0 holds its creator's address.
+    creator?: Reference;
     createdAt?: number;
     attachments?: ChatAttachment[];
     // When a canvas deleted the card. The other hosts delete a comment by stripping its anchor, but a canvas card

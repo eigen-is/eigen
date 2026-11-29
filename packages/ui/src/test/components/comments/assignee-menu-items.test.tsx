@@ -1,15 +1,18 @@
 // Assign to is a choice: a submenu of Me, Unassigned and the members, the assignee checked.
 import { afterEach, expect, mock, test } from 'bun:test';
+import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu, renderOpenMenu } from '../../menu-rows';
 import { testRef } from '../../reference';
 
 installHappyDom();
 
+const ME = testRef('me'.padEnd(32, '0'));
+const OLIVIA = testRef('olivia'.padEnd(32, '0'));
 const realPublic = await import('@workspace/lib/public');
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicUsers: () => ({ 'olivia@example.com': { name: 'Olivia' } }),
+    usePeople: () => ({ [OLIVIA]: { displayName: 'Olivia', resolvedEmail: 'olivia@example.com' } }),
 }));
 // The avatar's initial would read into the row's name.
 mock.module('../../../components/comments/member-avatar', () => ({ MemberAvatar: () => null }));
@@ -21,20 +24,18 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 const members = [
-    { ref: testRef('me@example.com'), email: 'me@example.com', read: true, write: true },
-    { ref: testRef('olivia@example.com'), email: 'olivia@example.com', read: true, write: true },
+    { ref: ME, email: 'me@example.com', read: true, write: true },
+    { ref: OLIVIA, email: 'olivia@example.com', read: true, write: true },
 ];
 
-async function render(assignee: string | null, onAssign = (_email: string | null) => {}) {
-    ({ unmount } = await renderOpenMenu(
-        createElement(AssigneeMenuItems, { members, currentUserEmail: 'me@example.com', assignee, onAssign }),
-    ));
+async function render(assignee: Reference | null, onAssign = (_ref: Reference | null) => {}) {
+    ({ unmount } = await renderOpenMenu(createElement(AssigneeMenuItems, { members, me: ME, assignee, onAssign })));
     expect(menuRows()).toEqual(['Assign to']);
     await openSubmenu('Assign to');
 }
 
 test('the assignee is checked, the current user pinned as Me', async () => {
-    await render('olivia@example.com');
+    await render(OLIVIA);
     expect(checkRows()).toEqual([
         ['Me', 'false'],
         ['Unassigned', 'false'],
@@ -43,9 +44,9 @@ test('the assignee is checked, the current user pinned as Me', async () => {
 });
 
 test('an unassigned card checks Unassigned, and Me assigns the current user', async () => {
-    const onAssign = mock((_email: string | null) => {});
+    const onAssign = mock((_ref: Reference | null) => {});
     await render(null, onAssign);
     expect(checkRows().filter(([, checked]) => checked === 'true')).toEqual([['Unassigned', 'true']]);
     await clickRow('Me');
-    expect(onAssign.mock.calls).toEqual([['me@example.com']]);
+    expect(onAssign.mock.calls).toEqual([[ME]]);
 });

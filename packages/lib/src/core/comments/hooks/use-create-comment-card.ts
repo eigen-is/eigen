@@ -3,7 +3,7 @@
 // board's duplicate drag calls it too. writeCardToDoc is the plain write, which a new board's first card also uses.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '@workspace/lib/auth';
+import { useMyReference } from '@workspace/lib/auth';
 import { invalidateComments } from '@workspace/lib/chat';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import { nanoid } from 'nanoid';
@@ -52,9 +52,9 @@ export function useCreateCommentCard(
     const createChatRef = useRef(createChat);
     createChatRef.current = createChat;
     const resolveAttachments = useResolveCardAttachments(ownerId, mountId, mediaFolderId);
-    const { user } = useAuth();
-    const userEmailRef = useRef(user?.email);
-    userEmailRef.current = user?.email;
+    const me = useMyReference();
+    const meRef = useRef(me);
+    meRef.current = me;
 
     // anchorInTransact runs inside the card's transaction, so the card and the host's anchor are one undo step. It must
     // be synchronous: whatever it awaits or defers runs outside the transaction.
@@ -82,7 +82,7 @@ export function useCreateCommentCard(
                 description: input.description ?? '',
                 color: input.color,
                 chatName: chatPath.name,
-                creator: userEmailRef.current,
+                creator: meRef.current,
                 createdAt: Date.now(),
                 attachments,
             };

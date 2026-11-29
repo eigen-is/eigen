@@ -14,7 +14,10 @@ mock.module('@workspace/lib/drive', () => ({
     useMediaResolver: () => ({ resolveMediaPath: () => undefined }),
 }));
 const realAuth = await import('@workspace/lib/auth');
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { email: 'me@example.com' } }) }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: { id: 'me'.padEnd(32, '0'), email: 'me@example.com' } }),
+}));
 afterAll(() => {
     mock.module('@workspace/lib/drive', () => realDrive);
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -33,7 +36,7 @@ const entries: CommentEntry[] = [
         status: 'open',
         resolvedBy: null,
         resolvedAt: null,
-        lastAuthorEmail: null,
+        lastAuthor: null,
         lastActivityAt: null,
         messageCount: 3,
         createdAt: new Date(0),

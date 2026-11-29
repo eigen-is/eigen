@@ -3,7 +3,7 @@
 
 import type { useCommentFilter } from '@workspace/lib/comments';
 import { COMMENT_STATUS_LABELS } from '@workspace/lib/comments';
-import { useResolvedUser } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
 
 type FilterSummaryProps = {
     filter: ReturnType<typeof useCommentFilter>;
@@ -13,15 +13,14 @@ type FilterSummaryProps = {
 
 export function FilterSummary({ filter, onClear, inline = false }: FilterSummaryProps) {
     const { assignee, colors, status } = filter.filter;
-    const memberEmail = typeof assignee === 'object' ? assignee.email : '';
-    const { displayName } = useResolvedUser({ email: memberEmail });
+    const { displayName } = usePerson(typeof assignee === 'object' ? assignee.ref : undefined);
 
     // Status always leads ("Open · assigned to me") so the strip describes what the list
     // shows, not just the deltas from the defaults.
     const parts: string[] = [COMMENT_STATUS_LABELS[status]];
     if (assignee === 'me') parts.push('assigned to me');
     else if (assignee === 'unassigned') parts.push('unassigned');
-    else if (typeof assignee === 'object') parts.push(`assigned to ${displayName || memberEmail.split('@')[0]}`);
+    else if (typeof assignee === 'object') parts.push(`assigned to ${displayName}`);
     if (colors) parts.push(`${colors.size} color${colors.size === 1 ? '' : 's'}`);
 
     return (

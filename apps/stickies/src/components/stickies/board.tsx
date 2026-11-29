@@ -4,7 +4,7 @@
 
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useUnreadCommentChatNames } from '@workspace/lib/chat';
 import { boardCardIds, getIdArray, getItemMapRoot, useYjsUndoHotkeys } from '@workspace/lib/collab';
 import { matchesCommentFilter, useCommentFilter } from '@workspace/lib/comments';
@@ -16,6 +16,7 @@ import { commentMapName } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_STICKIES } from '@workspace/lib/types/drive';
+import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
@@ -89,6 +90,7 @@ export function StickiesBoard({
         provider,
     } = useBoard(ownerId, path.mountId, path.id, chatFolderId, canWrite);
     const { user } = useAuth();
+    const me = useMyReference();
 
     // A card is in use while a column lists it, the rule the server's sweep reads too. The board's columns change
     // whenever a column or the card map does, so they say when to read the doc again.
@@ -149,10 +151,9 @@ export function StickiesBoard({
     const editColumnId = columnSettings.value;
     // The board shows resolved cards too by default, and clearing the filter returns to that.
     const commentFilter = useCommentFilter({ status: 'all' });
-    const currentUserEmail = user?.email ?? '';
     const isCardVisible = useCallback(
-        (card: CommentCard) => matchesCommentFilter(card, entryOf(card), commentFilter.filter, currentUserEmail),
-        [entryOf, commentFilter.filter, currentUserEmail],
+        (card: CommentCard) => matchesCommentFilter(card, entryOf(card), commentFilter.filter, me),
+        [entryOf, commentFilter.filter, me],
     );
     const activityOpen = panel === 'activity';
     const activityColumn = activityOpen ? (
@@ -182,7 +183,7 @@ export function StickiesBoard({
     const [scrollToTopOf, setScrollToTopOf] = useState<{ columnId: string; n: number } | null>(null);
 
     const onSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: string | null) => {
+        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!yjsDoc || !addTargetColumn) return;
             const targetColumnId = addTargetColumn;
             const card = await createCard({ ...patch, attachments }, (card) => {
@@ -315,7 +316,6 @@ export function StickiesBoard({
                                         onAddColumn={() => setIsAddColumnDialogOpen(true)}
                                         filter={commentFilter}
                                         members={members}
-                                        currentUserEmail={currentUserEmail}
                                         // A visitor without a login gets no activity, since it lists the history.
                                         onToggleActivity={
                                             user ? () => (activityOpen ? close() : showList('activity')) : undefined
@@ -403,7 +403,6 @@ export function StickiesBoard({
                                             onSave={onSaveNew}
                                             allowAttachments={!!mediaFolderId}
                                             members={members}
-                                            currentUserEmail={user?.email}
                                             dialogTitle="Add card"
                                             submitLabel="Add card"
                                         />

@@ -2,12 +2,21 @@
 // it was counts as no change. It compares with what it opened with, so a value the host learns late, such as the
 // card's assignee, is no change and Save leaves it alone. Its Description is a named field that shows its placeholder,
 // and a missing title's message describes the Title field.
-import { expect, mock, test } from 'bun:test';
+import { afterAll, expect, mock, test } from 'bun:test';
+import type { Reference } from '@workspace/lib/types/owner';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
+
+// Signed out, so the form shows no assignee row of its own.
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
+afterAll(() => {
+    mock.module('@workspace/lib/auth', () => realAuth);
+});
 
 const { act, createElement, useState } = await import('react');
 const { CardForm } = await import('../../../components/cards/card-form');
@@ -70,9 +79,9 @@ test('Description is named by its label and shows its placeholder', async () => 
 test('an assignee the host learns after the edit opened is no change, and Save leaves it alone', async () => {
     const onChangedChange = mock((_changed: boolean) => {});
     const onSave = mock((..._args: unknown[]) => {});
-    let learn = (_assignee: string) => {};
+    let learn = (_assignee: Reference) => {};
     function LateEntry() {
-        const [assignee, setAssignee] = useState<string | null>(null);
+        const [assignee, setAssignee] = useState<Reference | null>(null);
         learn = setAssignee;
         return createElement(CardForm, {
             mode: 'edit',
@@ -85,7 +94,7 @@ test('an assignee the host learns after the edit opened is no change, and Save l
         });
     }
     await renderInDocument(createElement(LateEntry));
-    await act(async () => learn('ada@example.org'));
+    await act(async () => learn(testRef('ada@example.org')));
     expect(onChangedChange.mock.calls.at(-1)?.[0]).toBe(false);
     await type('Title', 'Audit card, checked');
     const save = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Save');
