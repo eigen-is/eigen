@@ -95,7 +95,7 @@ export async function runUpdatePass(): Promise<void> {
                 }
             }
         } catch (error) {
-            if (error instanceof NotConvertedError) {
+            if (markLost && error instanceof NotConvertedError) {
                 console.warn(`[update] ${filePath} was not converted at the update to 0.5.0, so Eigen refuses it`);
                 continue;
             }

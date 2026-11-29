@@ -4,9 +4,11 @@ import { dirname, join } from 'node:path';
 import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { buildRestoreStagingDir } from '../../lib/backup/paths';
 import { recoverRestoresAfterRestart } from '../../lib/backup/recovery';
+import { CALENDAR_DB_CONFIG } from '../../lib/calendar/db-config';
 import { ApiError } from '../../lib/core';
 import { clearHomeRestoring, openHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
+import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, runOn, schemaVersionAt } from '../db-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { ensureServer, rejectionOf } from '../setup';
@@ -309,6 +311,35 @@ describe('the update pass when a database cannot be converted', () => {
             expect(schemaVersionAt(registryPath(root))).toBe(2);
         } finally {
             logged.mockRestore();
+            errors.mockRestore();
+        }
+    });
+
+    // No migration answers "not converted" to the accounts today. One a later conversion adds must not pass as skipped.
+    test('with the accounts in hand, a database that answers "not converted" is a failure', async () => {
+        const root = dataRoot('not-converted');
+        const calendar = calendarDbPath(root, 'home', ANNA.id);
+        writeAccounts(root, ACCOUNTS);
+        writeOldCalendar(calendar, []);
+        writeOldRegistry(root);
+        const emptying = spyOn(CALENDAR_DB_CONFIG.migrations[2], 'up').mockImplementation(() => {
+            throw new NotConvertedError();
+        });
+        const logged = quiet('log');
+        const warned = quiet('warn');
+        const errors = quiet('error');
+
+        try {
+            const refusal = await rejectionOf(pass(root));
+
+            expect(refusal.message).toContain('1 database');
+            expect(errors.mock.calls.some((call) => String(call[0]).includes(calendar))).toBe(true);
+            expect(schemaVersionAt(calendar)).toBe(2);
+            expect(schemaVersionAt(registryPath(root))).toBe(1);
+        } finally {
+            emptying.mockRestore();
+            logged.mockRestore();
+            warned.mockRestore();
             errors.mockRestore();
         }
     });
