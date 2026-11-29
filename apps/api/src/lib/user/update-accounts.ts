@@ -13,8 +13,8 @@ export type UpdateAccounts = {
     // domain that no member holds.
     convertAddress(address: string): Reference | null;
     // A history row's actor, stored as the account id beside the address. A deleted member keeps their id, so they
-    // are never merged with a later holder of the address.
-    convertActor(userId: string, address: string): Reference;
+    // are never merged with a later holder of the address. Null for a pair that names no one.
+    convertActor(userId: string, address: string): Reference | null;
 };
 
 // A database from before 0.5.0 that holds something only the update pass could convert.
@@ -56,9 +56,7 @@ export function accountsFrom(
             memberIds ??= new Set(members().values());
             const lower = address.trim().toLowerCase();
             const keepsId = lower === '' || isMemberDomain(lower) || memberIds.has(userId);
-            const actor = parseReference(keepsId ? userId : lower)?.ref;
-            if (!actor) throw new Error(`The actor ${userId} <${address}> is no reference`);
-            return actor;
+            return parseReference(keepsId ? userId : lower)?.ref ?? null;
         },
     };
 }

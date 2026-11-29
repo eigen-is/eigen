@@ -65,6 +65,12 @@ describe('the accounts the update pass converts with', () => {
         expect(accounts.convertActor(GONE_ID, '')).toBe(testRef(GONE_ID));
     });
 
+    test("a history row's actor that names no one is nobody, such as an address an older validator let in", () => {
+        const accounts = accountsFrom(() => [ANNA], onAcme);
+        expect(accounts.convertActor(GUEST_ID, 'jan@localhost')).toBeNull();
+        expect(accounts.convertActor('not-an-id', '')).toBeNull();
+    });
+
     test('with no accounts every question is refused with a 503 that names the update', () => {
         const refusal = new NotConvertedError();
         expect(refusal.status).toBe(503);

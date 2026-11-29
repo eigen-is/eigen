@@ -266,6 +266,30 @@ describe('metadata.db v12, the history', () => {
         expect(columns).toEqual(['id', 'pathId', 'eventType', 'actor', 'details', 'createdAt']);
     });
 
+    test('a row whose actor names no one goes, with a line in the log, and every other row stays', async () => {
+        const filePath = writeV11((db) => {
+            addEvent(db, 'before', ANNA);
+            addEvent(db, 'old-guest', { id: GUEST.id, email: 'jan@localhost' });
+            addEvent(db, 'after', GUEST);
+        });
+        const logged = spyOn(console, 'warn').mockImplementation(() => {});
+
+        try {
+            await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
+
+            expect(schemaVersionAt(filePath)).toBe(12);
+            expect(eventsIn(filePath)).toEqual([
+                { id: 'before', actor: ANNA.id, details: null },
+                { id: 'after', actor: 'jan@other.test', details: null },
+            ]);
+            const lines = logged.mock.calls.map((call) => String(call[0]));
+            expect(lines.filter((line) => line.includes('jan@localhost')).length).toBe(1);
+            expect(lines.some((line) => line.includes('file name'))).toBe(true);
+        } finally {
+            logged.mockRestore();
+        }
+    });
+
     test('with no accounts, a file with a history row is refused and keeps it, at every open', async () => {
         const filePath = writeV11((db) => addEvent(db, 'member', ANNA));
 

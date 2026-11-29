@@ -335,7 +335,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
             },
             {
                 // Until 0.5.0 a history row named its actor twice, by account id and by address, and the people in its
-                // details by address. Each becomes one reference. The table is built again, so the two columns go.
+                // details by address. Each becomes one reference, and a row whose actor names no one goes. The table
+                // is built again, so the two columns go.
                 version: 12,
                 up: (db) => {
                     db.exec(`
@@ -360,9 +361,12 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                                 actorEmail: string;
                                 details: string | null;
                                 createdAt: number;
+                                name: string;
                             },
                             []
-                        >(`SELECT rowid, * FROM file_events`)
+                        >(
+                            `SELECT file_events.rowid, file_events.*, paths.name FROM file_events JOIN paths ON paths.id = file_events.pathId`,
+                        )
                         .all();
                     const insert = db.prepare(
                         `INSERT INTO file_events_v12 (rowid, id, pathId, eventType, actor, details, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -386,6 +390,12 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                             details = JSON.stringify({ ...assigned, assignee: person(assigned.assignee) });
                         }
                         const actor = accounts.convertActor(row.actorUserId, row.actorEmail);
+                        if (!actor) {
+                            console.warn(
+                                `[mount-metadata] "${row.name}" loses a history row by ${row.actorEmail || row.actorUserId}`,
+                            );
+                            continue;
+                        }
                         insert.run(row.rowid, row.id, row.pathId, row.eventType, actor, details, row.createdAt);
                     }
                     insert.finalize();
