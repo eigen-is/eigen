@@ -19,6 +19,8 @@ const MAX_MEMBER_WALKS = 200;
 export async function findChatsByMembers(drive: Drive, user: User, emails: readonly string[]): Promise<ChatMatch[]> {
     const self = referenceOfUser(user);
     const refs = await Promise.all(emails.map(referenceForAddress));
+    // An own-domain address no member holds is nobody, so no chat has them as a member.
+    if (refs.includes(null)) return [];
     const target = new Set<string>([...refs.filter((ref) => ref !== null), self]);
 
     // Own chats carry the caller's ownerId and shared ones their owner's, and each kind is matched its own way.
