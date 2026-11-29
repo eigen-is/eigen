@@ -101,7 +101,7 @@ export async function runUpdatePass(): Promise<void> {
             }
             failed++;
             console.error(
-                `[update] ${filePath} could not be converted to Eigen 0.5.0: ${describeError(error)}. Eigen does not start until it can. Repair the file, or run ./eigen rollback, or move ${home.dir} out of the data folder. A home folder that is moved out is lost for good: Eigen refuses it when it is put back, and refuses its backups from before 0.5.0.`,
+                `[update] ${filePath} could not be converted to Eigen 0.5.0: ${describeError(error)}. Eigen does not start until it can. Repair the file, or run ./eigen rollback, or move ${home.dir} out of the data folder. A folder that is moved out does not come back whole: put back, a drive in it with a share by email address does not open.`,
             );
         }
     }

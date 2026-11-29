@@ -317,7 +317,7 @@ describe('the update pass when a database cannot be converted', () => {
             // The ways out, and what moving the folder out costs.
             expect(named[0]).toContain('./eigen rollback');
             expect(named[0]).toContain(dirname(dirname(dirname(damaged))));
-            expect(named[0]).toContain('lost for good');
+            expect(named[0]).toContain('does not come back whole');
 
             rmSync(damaged);
             writeOldMount(damaged, { 'to-member': [share(BEN.email)] });
