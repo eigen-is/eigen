@@ -23,6 +23,7 @@ import type {
 import { holdsByName } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { ApiError } from '../core';
 import type { TransformPriority } from '../document/transform/runner';
 import { isContainerDatabase } from '../mount/container-dbs';
@@ -139,9 +140,9 @@ export function readerAccess(chain: readonly DrivePath[], caller: Caller, public
 
 // The merge runs on the server, so two people who share at once keep each other's entries. A removed id must be a
 // reference and matches only the entry that stores it exactly, so removing one that isn't there does nothing. An added
-// id that is there already is kept as it is, a former member's included. Any other added id is someone to let in: a
-// reference that must name them now, or a typed address the border turns into one. An added entry for an id that is
-// there already replaces it, which is how a permission changes.
+// id that is there already is kept as it is, a former member's included, and replaces its entry, which is how a
+// permission changes. Any other added id is someone to let in: a reference that must name them now, or a typed address
+// the border turns into one. An address that turns into an id listed already is refused, so it can't change their rights.
 export async function mergeACLDelta(current: readonly DriveACL[] | null, delta: DriveACLDelta): Promise<DriveACL[]> {
     const stored = new Map<string, Reference>((current ?? []).map((entry) => [entry.id, entry.id]));
     const removed = new Set<string>();
@@ -150,11 +151,13 @@ export async function mergeACLDelta(current: readonly DriveACL[] | null, delta: 
         removed.add(id);
     }
     const added = await Promise.all(
-        (delta.add ?? []).map(async ({ id, read, write }) => ({
-            id: stored.get(id) ?? (await acceptReference(id, ['person', 'team', 'email'])),
-            read,
-            write,
-        })),
+        (delta.add ?? []).map(async ({ id, read, write }) => {
+            const kept = stored.get(id);
+            if (kept) return { id: kept, read, write };
+            const ref = await acceptReference(id, ['person', 'team', 'email']);
+            if (stored.has(ref) && !removed.has(ref)) throw new ApiError(400, PERSON_REFUSALS.alreadyHasAccess);
+            return { id: ref, read, write };
+        }),
     );
     const merged = (current ?? []).filter((entry) => !removed.has(entry.id));
     for (const entry of added) {

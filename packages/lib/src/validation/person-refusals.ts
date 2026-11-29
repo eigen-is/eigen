@@ -12,6 +12,7 @@ export const PERSON_REFUSALS = {
     noAccount: 'No account with this id',
     noTeam: 'No team with this id',
     memberByAddress: 'Someone on this server is added by their account, not their address',
+    alreadyHasAccess: 'This person already has access',
 } as const;
 
 const REFUSALS = new Set<string>(Object.values(PERSON_REFUSALS));

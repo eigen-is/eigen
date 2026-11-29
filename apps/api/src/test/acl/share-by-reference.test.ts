@@ -6,6 +6,7 @@ import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { Notification } from '@workspace/lib/types/notification';
 import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -168,6 +169,18 @@ describe('A share entry names its person by reference', () => {
         expect(res.status).toBe(400);
         expect(await res.text()).toContain(NO_ACCOUNT_YET);
         expect(await aclOf(doc.id)).toBeNull();
+    });
+
+    test("a typed address of someone listed by id is refused, so it can't change their rights", async () => {
+        const doc = await createDoc();
+        await assertJson(await putAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: false }] }));
+        const res = await putAcl(doc.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
+        expect(res.status).toBe(400);
+        expect(await res.text()).toContain(PERSON_REFUSALS.alreadyHasAccess);
+        expect(await aclOf(doc.id)).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
+
+        await assertJson(await putAcl(doc.id, { add: [{ id: ctx.bob.user.id, read: true, write: true }] }));
+        expect(await aclOf(doc.id)).toEqual([{ id: ctx.bob.user.id, read: true, write: true }]);
     });
 
     test('the add route refuses each lying reference', async () => {
