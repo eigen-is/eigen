@@ -22,7 +22,7 @@ const random = chat('c2', 'Random.eigenchat');
 const design = chat('c3', 'Design crit.eigenchat', 'team-1');
 
 // The app's data, stubbed: one object per hook, so the effects that depend on them settle.
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 const guest = { value: false };
 const sections: {
     personal: DrivePath[];
