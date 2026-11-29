@@ -83,9 +83,8 @@ export function refuseDocumentWrite(crumbs: readonly DrivePath[], adding?: Drive
     if (!intoOpenFolder) throw new ApiError(423, DOCUMENT_WRITE_ERROR);
 }
 
-// What a visitor without a login may read: the index of the highest path with a link, or null. The chain is folders,
-// then at most a file, or a collab document and at most its media/ and a file in it, which leaves out every raw
-// database. The link is at or above that end.
+// The index of the highest path with a link, for a visitor without a login, or null. Past its folders the chain may
+// hold only a file, or a collab document with at most its media/ and a file in it, so no raw database.
 export function canReadByLink(chain: readonly DrivePath[]): number | null {
     const head = chain.findIndex((path) => path.visibility === 'link');
     if (head < 0 || isTrashedChain(chain)) return null;
@@ -121,10 +120,8 @@ export function canWriteFromAncestors(chain: readonly DrivePath[], caller: Calle
     return !isTrashedChain(chain) && chain.some((path) => path.visibility === 'public-write');
 }
 
-// What a signed-in reader may do with a path. A live reader syncs it over the collab socket: they read it by name, or
-// may both write and read it, as an ACL entry can grant write alone. Only a reader by name runs its transforms at
-// foreground priority, so a burst of views through a public or signed-in link can't take the one transform queue from
-// the people it is shared with.
+// A live reader syncs the path over the collab socket. Only a reader by name runs transforms in the foreground, so a
+// burst of views through a link can't take the one transform queue from the people it is shared with.
 export function readerAccess(chain: readonly DrivePath[], caller: Caller, publicLinks: boolean): ReaderAccess {
     const readsByName = holdsByName(chain, caller, 'read');
     const canRead = canReadFromAncestors(chain, caller, publicLinks);
