@@ -27,6 +27,7 @@ import {
     handleOverlayMouseUp,
     overlayRegionForCell,
     selectAll,
+    selectionName,
     showLinkCard,
     tryInsertRowCol,
 } from '../../state';
@@ -34,7 +35,6 @@ import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
 import { ValidationHintCard } from '../DataValidation/HintCard';
 import { FloatingObjects } from '../FloatingObjects';
-import { selectionName } from '../FxEditor/NameBox';
 import { LinkEditCard } from '../LinkEditCard';
 import { ColumnHeader } from './ColumnHeader';
 import { InputBox } from './InputBox';

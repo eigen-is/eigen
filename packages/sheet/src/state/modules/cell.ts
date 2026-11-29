@@ -1,7 +1,7 @@
 // Reads and writes of single cells in the open sheet, such as a cell's value, its display text and the
 // CSS the editor box shows it in. updateCell commits the cell editor or the formula bar into the matrix:
 // it runs the formula engine, data validation and the row's auto height. Range helpers such as getRangeByTxt
-// live here too. The writers are old writers: the book the editor shows does not follow the old matrix.
+// and selectionName live here too. The writers are old writers: the book the editor shows does not follow the old matrix.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
@@ -476,6 +476,18 @@ export function getRangetxt(ctx: Context, sheetId: string, range: RangeOrWholeAx
         return sheettxt + columnIndexToLabel(column[0]) + (row[0] + 1);
     }
     return `${sheettxt + columnIndexToLabel(column[0]) + (row[0] + 1)}:${columnIndexToLabel(column[1])}${row[1] + 1}`;
+}
+
+// The last selection's name: a selection that is one merge is named by its first cell, as one cell is, a wider one by
+// its range. The screen reader's line names it so too.
+export function selectionName(context: Context): string {
+    const last = context.selections?.at(-1);
+    if (!(last && last.row_focus != null && last.column_focus != null)) return '';
+    const { row, column } = last;
+    const merge = context.book.sheet(context.currentSheetId)?.merge(last.row_focus, last.column_focus);
+    const oneMerge = merge?.join() === [row[0], column[0], row[1], column[1]].join();
+    const named = merge && oneMerge ? { row: [merge[0], merge[0]], column: [merge[1], merge[1]] } : last;
+    return getRangetxt(context, context.currentSheetId, named);
 }
 
 export function getRangeByTxt(ctx: Context, txt: string) {

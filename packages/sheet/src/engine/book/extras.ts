@@ -112,7 +112,7 @@ export class Extras {
         });
     }
 
-    // Puts what a cell holds in place of what it entries. A cell that holds none of the three has no entry, so writing
+    // Puts what a cell holds in place of what it held. A cell that holds none of the three has no entry, so writing
     // none deletes.
     public write(row: number, column: number, extra: Extra): void {
         const place = placeOf(row, column);
