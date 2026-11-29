@@ -30,29 +30,37 @@ export function messageToDoc(text: string, members: readonly RoomMember[]): JSON
 // The text as it is stored, untrimmed. Text typed against a pill would join its address into another one, so a space
 // goes between them exactly where the address pattern would read the neighbour as part of it.
 export function docToMessage(doc: ProseMirrorNode): string {
-    const parts: (string | { email: string })[] = [];
+    const parts: { text: string; pill: boolean }[] = [];
     doc.forEach((paragraph, _offset, index) => {
-        if (index > 0) parts.push('\n');
+        if (index > 0) parts.push({ text: '\n', pill: false });
         paragraph.forEach((node) => {
-            if (node.type.name === MENTION_PILL) parts.push({ email: node.attrs.email });
-            else parts.push(node.isText ? node.textContent : '\n');
+            const pill = node.type.name === MENTION_PILL;
+            parts.push({ text: pill ? node.attrs.email : node.isText ? node.textContent : '\n', pill });
         });
     });
     let text = '';
-    for (const [index, part] of parts.entries()) {
-        if (typeof part === 'string') {
+    for (const [index, { text: part, pill }] of parts.entries()) {
+        if (!pill) {
             text += part;
             continue;
         }
-        if (!readsAlone(text.slice(-1) + part.email, part.email)) text += ' ';
-        text += part.email;
-        const after = parts
-            .slice(index + 1)
-            .map((p) => (typeof p === 'string' ? p : p.email))
-            .join('');
-        if (after && !readsAlone(part.email + after, part.email)) text += ' ';
+        if (!readsAlone(text.slice(-1) + part, part)) text += ' ';
+        text += part;
+        const after = wordFrom(parts, index + 1);
+        if (after && !readsAlone(part + after, part)) text += ' ';
     }
     return text;
+}
+
+// An address holds no whitespace, so the text up to the next one is all the pattern can join to a pill.
+function wordFrom(parts: readonly { text: string }[], start: number): string {
+    let word = '';
+    for (let index = start; index < parts.length; index++) {
+        const end = parts[index].text.search(/\s/);
+        if (end !== -1) return word + parts[index].text.slice(0, end);
+        word += parts[index].text;
+    }
+    return word;
 }
 
 // The first address the pattern reads in the text is the pill's own, and no longer.
