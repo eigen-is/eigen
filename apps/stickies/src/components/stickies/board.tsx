@@ -109,7 +109,7 @@ export function StickiesBoard({
         mapName: commentMapName(DRIVE_TYPE_STICKIES),
         ready: loaded,
     });
-    const { allComments, cards, createCard, assignComment, members, setOpenCardId, openChat, openCard } = lifecycle;
+    const { allComments, cards, createCard, members, setOpenCardId, openChat, openCard } = lifecycle;
 
     // The command palette's search in comments. It is a new object each render, and usePaletteDocSearch keeps it
     // stable itself, so the reveal closure always sees the current cards.
@@ -186,12 +186,9 @@ export function StickiesBoard({
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!yjsDoc || !addTargetColumn) return;
             const targetColumnId = addTargetColumn;
-            const card = await createCard({ ...patch, attachments }, (card) => {
+            const card = await createCard({ ...patch, attachments, assignee }, (card) => {
                 getIdArray(getItemMapRoot(yjsDoc, 'columns').get(targetColumnId), 'taskIds')?.insert(0, [card.id]);
             });
-            if (assignee !== undefined && card) {
-                assignComment.mutate({ chatName: card.chatName, assignee, title: card.title });
-            }
             recordHistory.mutate({
                 eventType: 'card-added',
                 details: {
@@ -204,7 +201,7 @@ export function StickiesBoard({
             setAddTargetColumn(null);
             setAddOpen(false);
         },
-        [yjsDoc, addTargetColumn, createCard, assignComment, recordHistory.mutate, board.columns],
+        [yjsDoc, addTargetColumn, createCard, recordHistory.mutate, board.columns],
     );
 
     const handleAddCard = useCallback((columnId: string) => {

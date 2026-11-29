@@ -499,7 +499,7 @@ const TiptapEditor = ({
             }
         },
     });
-    const { allComments, cards, createCard, assignComment, members, assignedCount } = lifecycle;
+    const { allComments, cards, createCard, members, assignedCount } = lifecycle;
     // A comment's own anchor, such as its highlighted text, opens its thread without a reveal, so the caret stays where
     // the click put it.
     openCommentRef.current = lifecycle.setOpenCardId;
@@ -589,16 +589,13 @@ const TiptapEditor = ({
     const handleSaveNew = useCallback(
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!pendingMarkRange) return;
-            const card = await createCard({ title: pendingMarkRange.text, ...patch, attachments }, (created) =>
+            await createCard({ title: pendingMarkRange.text, ...patch, attachments, assignee }, (created) =>
                 addCommentAnchor(editor, pendingMarkRange, created.id),
             );
-            if (assignee !== undefined && card) {
-                assignComment.mutate({ chatName: card.chatName, assignee, title: card.title });
-            }
             setPendingMarkRange(null);
             setAddOpen(false);
         },
-        [editor, pendingMarkRange, createCard, assignComment],
+        [editor, pendingMarkRange, createCard],
     );
 
     // A comment highlights its text in its card's color until it is resolved, and the open one in the find bar's mark,
