@@ -74,6 +74,7 @@ import {
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { ageMountToV9 } from '../update-pass-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -965,6 +966,37 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         expect(error.message).toMatch(/at collab schema v999, newer than this server/);
 
         await expectNotTaken(user.id, before);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+    });
+
+    // Such an archive names members by address, and only the update's own pass could convert it with the accounts
+    // of that day. Its registry rows are from before too, and none of them is written.
+    test("a home's archive from before 0.5.0 is refused before the home is taken", async () => {
+        const names = await rootNames(user.sessionToken, user.id, mountId, rootId);
+        const artifact = await backup(user.id, new Date(Date.now() + 60_000), async (manifest, folder) => {
+            ageMountToV9(join(folder, `home/mounts/${mountId}/metadata.db`));
+            await restateEntry(manifest, folder, `home/mounts/${mountId}/metadata.db`);
+            writeFileSync(join(folder, ARCHIVE_SHARES_FILE), JSON.stringify([{ targetIdentifier: 'team_lowercased' }]));
+            await restateEntry(manifest, folder, ARCHIVE_SHARES_FILE);
+        });
+        const before = await untakenState(user.id);
+
+        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-before-050-${Date.now()}`));
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error.message).toBe(`${artifact} was made before Eigen 0.5.0, so it cannot be restored`);
+
+        await expectNotTaken(user.id, before);
+        expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toEqual(names);
+        expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toEqual([]);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+    });
+
+    test("a home's archive of 0.5.0 is taken", async () => {
+        const artifact = await backup(user.id, new Date(Date.now() + 90_000));
+
+        await restoreHome(artifact, user.id, `restore-at-050-${Date.now()}`);
+
+        expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toContain('still-here.png');
         rmSync(join(getBackupsDir(), artifact), { force: true });
     });
 
