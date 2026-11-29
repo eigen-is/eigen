@@ -19,16 +19,14 @@ import { fetchPerson, fetchPublicUser } from '../user-batcher';
 import { publicUserKeys } from './keys';
 
 type ShownPerson = {
-    kind: Person['kind'] | undefined;
     displayName: string;
     resolvedEmail: string;
     avatarSrc: string;
-    isLoading: boolean;
 };
 
-type ShownName = Pick<ShownPerson, 'displayName' | 'resolvedEmail'>;
-
-export function usePerson(ref: Reference | undefined): ShownPerson {
+export function usePerson(
+    ref: Reference | undefined,
+): ShownPerson & { kind: Person['kind'] | undefined; isLoading: boolean } {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
     const isEmail = parseReference(ref ?? '')?.kind === 'email';
@@ -51,7 +49,7 @@ export function usePerson(ref: Reference | undefined): ShownPerson {
 
 // Many references at once, such as the people a history row names, each as usePerson shows it. A reference whose
 // answer has not come yet is not in the record.
-export function usePeople(refs: readonly Reference[]): Record<string, ShownName> {
+export function usePeople(refs: readonly Reference[]): Record<string, ShownPerson> {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
     const { data: contacts } = useContacts();
@@ -60,9 +58,7 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownName>
             Object.fromEntries(
                 refs.flatMap((ref, i) => {
                     const person = results[i]?.data;
-                    if (person === undefined) return [];
-                    const { displayName, resolvedEmail } = shown(ref, person, contacts ?? []);
-                    return [[ref, { displayName, resolvedEmail }]];
+                    return person === undefined ? [] : [[ref, shown(ref, person, contacts ?? [])]];
                 }),
             ),
         [refs, contacts],
@@ -90,11 +86,7 @@ async function askPublicRoute(ref: Reference): Promise<Person> {
 }
 
 // An address gets the plain fallback picture: asking for its photo would show whoever holds the address now.
-function shown(
-    ref: string,
-    person: Person | null,
-    contacts: readonly Contact[],
-): Omit<ShownPerson, 'kind' | 'isLoading'> {
+function shown(ref: string, person: Person | null, contacts: readonly Contact[]): ShownPerson {
     switch (person?.kind) {
         case 'member':
             return { displayName: person.name, resolvedEmail: person.email, avatarSrc: `${API_HOST}/${person.avatar}` };
