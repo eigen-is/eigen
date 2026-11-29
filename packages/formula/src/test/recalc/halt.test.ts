@@ -168,6 +168,19 @@ describe('a halted pass', () => {
         expect(engine.valueOf('s1', 0, 0)).toBe(238_894);
     });
 
+    test('is asked as a formula makes its arrays, and the next pass makes them again', () => {
+        const engine = new Engine([{ id: 's1', name: 'One', cells: () => {} }], 0, 0, true);
+        engine.setFormula('s1', 0, 0, '=SUM(ROW(R1:R1000000)*2+1)');
+        let asked = 0;
+        const result = engine.recalc(ALL, () => {
+            asked += 1;
+            return true;
+        });
+        expect([result.stopped, asked, engine.isPending('s1', 0, 0)]).toEqual([true, 1, true]);
+        expect(engine.recalc(ALL).stopped).toBe(false);
+        expect(engine.valueOf('s1', 0, 0)).toBe(1_000_002_000_000);
+    });
+
     test('is asked once a stride of work, not at every formula', () => {
         const engine = new Engine(
             [

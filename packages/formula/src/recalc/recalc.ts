@@ -48,7 +48,8 @@ const CELL = 6;
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 
-// The work between two asks of whether the host halts the pass, in formulas and bodies run and cells a range names.
+// The work between two asks of whether the host halts the pass: formulas and bodies run, cells a range names, and
+// what a formula spends, such as array elements.
 const STRIDE = 1024;
 
 const UNWIND = Object.freeze({ reason: 'the evaluation nests too deep' });
@@ -410,11 +411,12 @@ export class Recalc {
         };
     }
 
-    // Work the running formula is about to do: itself, a body, or the cells of a range it reads. Once a stride, the
-    // host is asked, and a halt stops the pass here, inside a formula as a cap stops it. An ask is never halted.
+    // Work the running formula is about to do: itself, a body, the cells of a range it reads or what it spends. Once
+    // a stride the host is asked, and a halt stops the pass here, inside a formula as a cap does. No ask is halted.
     public tick(units: number): void {
+        if (this.halt === null) return;
         this.work += units;
-        if (this.work < STRIDE || this.size === 0 || this.halt === null) return;
+        if (this.work < STRIDE || this.size === 0) return;
         this.work = 0;
         if (this.halt()) throw STOP;
     }
@@ -433,12 +435,13 @@ export class Recalc {
         return true;
     }
 
-    // Spends work the running formula is about to do, such as the characters of a text, before it does it: it adds
-    // to what the pass costs. Past what one formula may do, the formula stops (`Evaluator.result`).
+    // Spends work the running formula is about to do, such as the characters of a text, before it does it, on the
+    // pass's cost and its stride. Past what one formula may do, the formula stops (`Evaluator.result`).
     public spend(units: number): void {
         const made = this.made[this.current] + units;
         if (made > MOST_WORK) throw SPENT;
         this.made[this.current] = made;
+        this.tick(units);
     }
 
     // The next number in [0, 1) the running formula draws. Its n-th draw is made of the seed, its sheet, its row, its
