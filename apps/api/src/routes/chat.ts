@@ -22,6 +22,7 @@ import { betterAuth } from './auth';
 import { attachmentReferenceSchema } from './shared-schemas';
 
 const MAX_CHAT_MEMBERS = 100;
+const MAX_MESSAGE_LENGTH = 50000;
 
 // The members of a person chat are email addresses. An owner id, such as `team_…` or a bare user id,
 // would pass the ACL check, so it is refused here, before anything is created.
@@ -176,7 +177,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
         },
         {
             body: t.Object({
-                content: t.String({ maxLength: 50000 }),
+                content: t.String({ maxLength: MAX_MESSAGE_LENGTH }),
                 type: t.Optional(t.Union([t.Literal('message'), t.Literal('emote'), t.Literal('whisper')])),
                 whisperTo: t.Optional(t.String()),
                 replyTo: t.Optional(t.String()),
@@ -197,7 +198,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
             return await chat.editMessage(params.messageId, body.content, user.email);
         },
         {
-            body: t.Object({ content: t.String() }),
+            body: t.Object({ content: t.String({ maxLength: MAX_MESSAGE_LENGTH }) }),
             auth: true,
         },
     )
