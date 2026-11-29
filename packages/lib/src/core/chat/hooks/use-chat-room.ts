@@ -1,8 +1,8 @@
 // Everything a chat room view needs, in one hook: the messages in order, the members, the attachments waiting to be
 // sent, and the send handler, which also runs slash commands such as /help or /invite. Such a command leaves the
 // attachments waiting. A whisper or an emote goes out as the box wrote it, its person a mention token, and the server
-// parses it. A chat file and a comment thread on a document both render through it. Its state belongs to one room, so the
-// component that calls it is keyed by the chat's id.
+// parses it. A chat file and a comment thread on a document both render through it. Its state belongs to one room, so
+// the component that calls it is keyed by the chat's id.
 
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -119,14 +119,13 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         [viewer],
     );
 
-    const findLastWhisperFrom = useCallback(() => {
-        if (lastWhisperFromRef.current) return lastWhisperFromRef.current;
-        for (let i = messages.length - 1; i >= 0; i--) {
-            const msg = messages[i];
-            if (msg.type === 'whisper' && msg.whisperTo === viewer) return msg.author;
-        }
-        return null;
-    }, [messages, viewer]);
+    const findLastWhisperFrom = useCallback(
+        () =>
+            lastWhisperFromRef.current ??
+            messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer)?.author ??
+            null,
+        [messages, viewer],
+    );
 
     const mediaFolder = useMemo(
         () => chatContents.find((item) => item.name === CONTAINER_MEDIA_FOLDER) ?? null,

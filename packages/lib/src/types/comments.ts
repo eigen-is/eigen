@@ -12,7 +12,6 @@ export type CommentCard = {
     description: string;
     color?: string;
     chatName: string;
-    // A card made before 0.5.0 holds its creator's address.
     creator?: Reference;
     createdAt?: number;
     attachments?: ChatAttachment[];

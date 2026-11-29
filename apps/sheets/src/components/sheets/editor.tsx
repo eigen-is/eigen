@@ -140,7 +140,7 @@ export function SheetEditor({
             if (cell) workbookRef.current?.revealSearchMatch(cell);
         },
     });
-    const { allComments, cards, createCard, assignComment, members, assignedCount } = lifecycle;
+    const { allComments, cards, createCard, members, assignedCount } = lifecycle;
     // The filter lives here, so it survives closing and opening the column.
     const commentFilter = useCommentFilter();
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
@@ -186,8 +186,8 @@ export function SheetEditor({
         [mediaFolderId, startUpload, fitToPane],
     );
 
-    // A copied image lands at the size and angle it had, not fitted to the pane. One from another document goes in under
-    // a pending name, is re-uploaded into this sheet's media folder, and is then renamed.
+    // A copied image lands at the size and angle it had, not fitted to the pane. One from another document goes in
+    // under a pending name, is re-uploaded into this sheet's media folder, and is then renamed.
     const handlePasteEigenImage = useCallback(
         async (item: EigenClipboardImageItem) => {
             if (!mediaFolderId) return;
@@ -279,18 +279,15 @@ export function SheetEditor({
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             if (!addTargetCell || !workbookRef.current) return;
             const cell = addTargetCell;
-            const card = await createCard({ title: addInitialTitle, ...patch, attachments }, (created) => {
+            await createCard({ title: addInitialTitle, ...patch, attachments, assignee }, (created) => {
                 const grid = workbookRef.current?.getFlowdata();
                 const existing = grid?.[cell.r]?.[cell.c]?.commentCardIds ?? [];
                 workbookRef.current?.setCellFormat(cell.r, cell.c, 'commentCardIds', [...existing, created.id]);
             });
-            if (assignee !== undefined && card) {
-                assignComment.mutate({ chatName: card.chatName, assignee, title: card.title });
-            }
             setAddTargetCell(null);
             setAddOpen(false);
         },
-        [addTargetCell, addInitialTitle, createCard, assignComment],
+        [addTargetCell, addInitialTitle, createCard],
     );
 
     // Each edit is one op. The workbook then reports the written object again through onActiveObjectChange.
@@ -398,8 +395,7 @@ export function SheetEditor({
                 )}
                 <div className="flex min-h-0 w-full flex-1 overflow-hidden">
                     {/* On a phone the column covers the workbook, which stays mounted so its document survives the
-                        visit and the engine measures its canvas again as it shows. Hiding takes the find bar too: it
-                        floats in this wrapper. */}
+                        visit. The find bar floats in this wrapper, so it hides with the workbook. */}
                     <PhoneDetail detail={commentsColumn}>
                         <div className="flex-1 overflow-hidden">
                             <DocSearchProvider

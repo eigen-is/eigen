@@ -4,12 +4,12 @@
 // names the actor already. A preview shows each token as the name its caller has looked up; it looks nobody up.
 
 import type { Reference } from '../../types/owner';
-import { parseReference } from '../../types/owner';
+import { parseReference, unresolvedLabel } from '../../types/owner';
 import { findMentions, formatMention, mentionsAsText } from '../../validation';
 import { BUILT_IN_EMOTES } from './built-in-emotes';
 
-type FormatChatPreviewOpts = {
-    nameOf: (ref: Reference) => string | undefined;
+export type ChatPreviewOpts = {
+    nameOf?: (ref: Reference) => string | undefined;
     viewer?: Reference;
 };
 
@@ -23,8 +23,7 @@ export function builtInEmote(content: string): { key: string; target?: string } 
     return colonIdx > 0 ? { key, target: raw.slice(colonIdx + 1) } : { key };
 }
 
-// With no author the sentence leaves the actor out. An old emote's target may be an address as it was typed, which
-// is no reference and stays as typed.
+// With no author the sentence leaves the actor out.
 export function emoteSentence(
     content: string,
     author: Reference | null,
@@ -57,12 +56,8 @@ export function emoteSentence(
     );
 }
 
-// A token whose name has not come yet reads as someone, and an address names itself.
-export function formatChatPreview(text: string, opts: FormatChatPreviewOpts): string {
-    return mentionsAsText(
-        withTokens(text, opts.viewer),
-        (ref) => opts.nameOf(ref) ?? (parseReference(ref)?.kind === 'email' ? ref : 'someone'),
-    );
+export function formatChatPreview(text: string, opts?: ChatPreviewOpts): string {
+    return mentionsAsText(withTokens(text, opts?.viewer), (ref) => opts?.nameOf?.(ref) ?? unresolvedLabel(ref));
 }
 
 // The people a preview names, for its caller to look up first.

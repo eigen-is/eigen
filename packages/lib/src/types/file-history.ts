@@ -2,13 +2,13 @@
 // written and read, and the words a timeline row says for each. The server writes most events itself; a client may
 // post only a few kinds.
 
+import type { ChatPreviewOpts } from '../core/chat/format-preview';
 import { formatChatPreview, peopleInChatPreview } from '../core/chat/format-preview';
 import { formatFileSize } from '../core/format';
 import type { DrivePathType } from './drive';
 import { DRIVE_TYPE_STICKIES, stripEigenExtension } from './drive';
 import type { Reference } from './owner';
-import { parseReference, UNRESOLVED_TEAM_LABEL } from './owner';
-import { DELETED_ACCOUNT_LABEL } from './public';
+import { unresolvedLabel } from './owner';
 
 export type FileEventDetailsMap = {
     uploaded: { size: number };
@@ -125,24 +125,18 @@ export function peopleNamedIn(details: FileEvent['details'] | undefined): Refere
     return [];
 }
 
-// A reference before its name is known: a team's id is never shown, and a person nobody knows is a deleted account.
-function unresolvedLabel(ref: Reference): string {
-    const kind = parseReference(ref)?.kind;
-    if (kind === 'email') return ref;
-    return kind === 'team' ? UNRESOLVED_TEAM_LABEL : DELETED_ACCOUNT_LABEL;
-}
-
 // The caller puts the actor in front, and in 'own' the list's title names the item.
 export function describeFileEvent(
     event: Pick<FileEvent, 'eventType' | 'details' | 'pathName' | 'pathType'>,
     ctx: 'own' | 'container',
-    opts?: { resolveName?: (ref: Reference) => string | undefined; viewer?: Reference },
+    opts?: ChatPreviewOpts,
 ): ActivityLines {
     const name = stripEigenExtension(event.pathName);
     const container = ctx === 'container';
     const details = event.details;
     // A comment on a Stickies board is one of its cards.
     const comment = event.pathType === DRIVE_TYPE_STICKIES ? 'a card' : 'a comment';
+    const label = (ref: Reference) => opts?.nameOf?.(ref) ?? unresolvedLabel(ref);
 
     switch (event.eventType) {
         case 'renamed': {
@@ -164,7 +158,6 @@ export function describeFileEvent(
             const d = details && 'added' in details ? details : null;
             let secondary: string | undefined;
             if (d) {
-                const label = (ref: Reference) => opts?.resolveName?.(ref) ?? unresolvedLabel(ref);
                 const added = d.added.map(label).join(', ');
                 const removed = d.removed.map(label).join(', ');
                 if (d.added.length && d.removed.length) secondary = `Added ${added} · removed ${removed}`;
@@ -184,9 +177,7 @@ export function describeFileEvent(
             const d = details && 'preview' in details ? details : null;
             return {
                 action: container ? `commented on "${name}"` : 'commented',
-                primary: d
-                    ? `“${formatChatPreview(d.preview, { nameOf: (ref) => opts?.resolveName?.(ref), viewer: opts?.viewer })}”`
-                    : undefined,
+                primary: d ? `“${formatChatPreview(d.preview, opts)}”` : undefined,
             };
         }
         case 'card-added': {
@@ -213,11 +204,7 @@ export function describeFileEvent(
         }
         case 'assigned': {
             const d = details && 'assignee' in details ? details : null;
-            const who = d
-                ? d.assignee === opts?.viewer
-                    ? 'you'
-                    : (opts?.resolveName?.(d.assignee) ?? unresolvedLabel(d.assignee))
-                : undefined;
+            const who = d ? (d.assignee === opts?.viewer ? 'you' : label(d.assignee)) : undefined;
             return {
                 action: container ? `assigned ${comment} in "${name}"` : `assigned ${comment}`,
                 primary: d?.card ?? (who ? `to ${who}` : undefined),

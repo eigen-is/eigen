@@ -14,7 +14,8 @@ export const COMMENT_STATUS_FILTERS = ['open', 'resolved', 'all'] as const;
 
 type CommentFilter = {
     assignee: CommentAssigneeFilter;
-    colors: Set<string> | null; // null = all; matches card.color || ''
+    // No pick shows every color, so unticking the last one never hides every card.
+    colors: ReadonlySet<string> | null;
     status: (typeof COMMENT_STATUS_FILTERS)[number];
 };
 
@@ -72,7 +73,7 @@ export function matchesCommentFilter(
     filter: CommentFilter,
     me: Reference | undefined,
 ): boolean {
-    // Missing entry = unseeded card: open and unassigned.
+    // A card with no entry yet is open and unassigned.
     const status = entry?.status ?? 'open';
     if (filter.status !== 'all' && status !== filter.status) return false;
 
@@ -90,7 +91,7 @@ function sameAssignee(a: CommentAssigneeFilter, b: CommentAssigneeFilter): boole
     return a.ref === b.ref;
 }
 
-function sameColors(a: Set<string> | null, b: Set<string> | null): boolean {
+function sameColors(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): boolean {
     if (!a || !b) return a === b;
     return a.size === b.size && [...a].every((color) => b.has(color));
 }

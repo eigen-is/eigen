@@ -208,7 +208,7 @@ export class FileHistory {
                 pathType: opts.pathType,
             },
             'container',
-            { resolveName: (ref) => names[ref] && personLabel(names[ref]) },
+            { nameOf: (ref) => names[ref] && personLabel(names[ref]) },
         );
         const cardId = details && 'cardId' in details ? details.cardId : undefined;
         const chatName = details && 'chatName' in details ? details.chatName : undefined;

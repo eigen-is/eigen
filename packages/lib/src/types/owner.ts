@@ -80,6 +80,13 @@ export function isExternalOwnerId(ownerId: string): boolean {
     return ownerId.startsWith('external_');
 }
 
+// A reference whose name is not known yet, such as before the lookup answers: an address names itself.
+export function unresolvedLabel(ref: Reference): string {
+    const kind = parseReference(ref)?.kind;
+    if (kind === 'email') return ref;
+    return kind === 'team' ? UNRESOLVED_TEAM_LABEL : 'someone';
+}
+
 function referenceKind(value: string): ReferenceKind | null {
     if (isExternalOwnerId(value)) return null;
     if (validateEmailAddress(value)) return value === value.trim().toLowerCase() ? 'email' : null;

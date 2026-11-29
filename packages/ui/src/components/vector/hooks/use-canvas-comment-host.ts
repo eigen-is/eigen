@@ -85,7 +85,7 @@ export function useCanvasCommentHost({
             if (el) onReveal(el, growPx);
         },
     });
-    const { allComments, cards: lifecycleCards, createCard, assignComment, assignedCount } = lifecycle;
+    const { allComments, cards: lifecycleCards, createCard, assignedCount } = lifecycle;
 
     const commentSearchHalf = useDocCommentSearchHalf(ownerId, path.mountId, path.id);
     const commentFilter = useCommentFilter();
@@ -110,7 +110,7 @@ export function useCanvasCommentHost({
     const handleSaveNew = useCallback(
         async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             const anchorId = commentAnchorId;
-            const card = await createCard({ ...patch, attachments });
+            const card = await createCard({ ...patch, attachments, assignee });
             if (card && anchorId) {
                 const el = doc.elements.find((e) => e.id === anchorId);
                 const ids = el ? parseIdList(el.commentCardIds) : [];
@@ -120,13 +120,10 @@ export function useCanvasCommentHost({
                     doc.updateElementUntracked(anchorId, { commentCardIds: serializeIdList([...ids, card.id]) });
                 }
             }
-            if (assignee !== undefined && card) {
-                assignComment.mutate({ chatName: card.chatName, assignee, title: card.title });
-            }
             setCommentAnchorId(null);
             setAddOpen(false);
         },
-        [commentAnchorId, createCard, assignComment, doc.elements, doc.updateElementUntracked],
+        [commentAnchorId, createCard, doc.elements, doc.updateElementUntracked],
     );
 
     return {

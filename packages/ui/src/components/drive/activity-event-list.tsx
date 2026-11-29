@@ -32,7 +32,7 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
     const people = useMemo(() => [...new Set(events.flatMap((e) => peopleNamedIn(e.details)))], [events]);
     const named = usePeople(people);
     const previewOpts = useMemo(
-        () => ({ resolveName: (ref: Reference) => named[ref]?.displayName, viewer }),
+        () => ({ nameOf: (ref: Reference) => named[ref]?.displayName, viewer }),
         [named, viewer],
     );
 

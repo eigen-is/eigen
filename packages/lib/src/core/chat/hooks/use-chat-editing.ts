@@ -45,9 +45,9 @@ export function useChatEditing(chat: ChatRoomState): ChatEditing {
     const onKeyDown = useCallback(
         (e: KeyboardEvent, content: string) => {
             if (e.key === 'ArrowUp' && !content.trim()) {
-                const lastOwn = [...chat.messages]
-                    .reverse()
-                    .find((m) => m.author === chat.viewer && !m.deletedAt && m.type === 'message');
+                const lastOwn = chat.messages.findLast(
+                    (m) => m.author === chat.viewer && !m.deletedAt && m.type === 'message',
+                );
                 if (lastOwn) {
                     e.preventDefault();
                     setEditingMessageId(lastOwn.id);

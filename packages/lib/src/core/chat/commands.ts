@@ -1,10 +1,10 @@
 // The slash commands of the chat composer: the list the suggestion popup shows, which commands need a space after
-// them, the commands that run in the browser and never reach the server, such as /help and /whoami, and parseCommand
-// for those stored as messages, such as /whisper, which the server parses as they are posted. A whisper or an emote
-// names its person by a mention token, and parseCommand gives the reference in it.
+// them, and which side runs a command validateCommand has read. getLocalCommand picks those the browser runs, such as
+// /help and /whoami, and parseCommand those stored as messages, such as /whisper, which the server reads as they are
+// posted.
 
-import type { Reference } from '../../types/owner';
-import { readMention, validateCommand } from '../../validation';
+import type { ChatCommand } from '../../types/chat';
+import { validateCommand } from '../../validation';
 import { EMOTE_COMMANDS, getEmoteCommand, resolveEmoteKey } from './emotes';
 
 export { getEmoteCommand, resolveEmoteKey };
@@ -54,85 +54,36 @@ export function commandNeedsSpace(command: string): boolean {
     return !noSpaceCommands.has(command);
 }
 
-type LocalCommand =
-    | { kind: 'help' }
-    | { kind: 'whoami' }
-    | { kind: 'inspect'; target: string }
-    | { kind: 'invite'; target: string }
-    | { kind: 'reply'; content: string }
-    | { kind: 'error'; error: string }
-    | null;
+type LocalCommand = Extract<ChatCommand, { kind: 'help' | 'whoami' | 'inspect' | 'invite' | 'reply' | 'error' }>;
 
-export function getLocalCommand(raw: string): LocalCommand {
-    const trimmed = raw.trim();
-    if (!trimmed.startsWith('/')) return null;
-
-    const validation = validateCommand(trimmed);
-
-    if (!validation.valid) {
-        return { kind: 'error', error: validation.error };
+// A command that never reaches the server, or the error of any command; null for plain text and a stored command.
+export function getLocalCommand(raw: string): LocalCommand | null {
+    if (!raw.trim().startsWith('/')) return null;
+    const command = validateCommand(raw);
+    switch (command.kind) {
+        case 'builtin-emote':
+        case 'emote':
+        case 'whisper':
+            return null;
+        default:
+            return command;
     }
-
-    if (validation.kind === 'help') return { kind: 'help' };
-    if (validation.kind === 'whoami') return { kind: 'whoami' };
-
-    for (const cmd of ['/inspect ', '/look ', '/finger ']) {
-        if (trimmed.startsWith(cmd)) {
-            const target = trimmed.slice(cmd.length).trim();
-            if (target) return { kind: 'inspect', target };
-        }
-    }
-
-    if (trimmed.startsWith('/invite ')) {
-        const target = trimmed.slice(8).trim();
-        if (target) return { kind: 'invite', target };
-    }
-
-    if (trimmed.startsWith('/reply ')) {
-        return { kind: 'reply', content: trimmed.slice(7) };
-    }
-
-    return null;
 }
 
-type ParsedCommand =
-    | { kind: 'emote'; content: string }
-    | { kind: 'builtin-emote'; emoteKey: string; target?: Reference }
-    | { kind: 'whisper'; target: Reference; content: string }
-    | { kind: 'error'; error: string };
+type ParsedCommand = Extract<ChatCommand, { kind: 'builtin-emote' | 'emote' | 'whisper' | 'error' }>;
 
+// A command that runs in the browser never reaches the server, so here it is unknown.
 export function parseCommand(raw: string): ParsedCommand {
-    const trimmed = raw.trim();
-
-    const validation = validateCommand(trimmed);
-    if (!validation.valid) {
-        return { kind: 'error', error: validation.error };
+    const command = validateCommand(raw);
+    switch (command.kind) {
+        case 'builtin-emote':
+        case 'emote':
+        case 'whisper':
+        case 'error':
+            return command;
+        default:
+            return { kind: 'error', error: 'Unknown command' };
     }
-
-    const spaceIdx = trimmed.indexOf(' ');
-    const cmdWord = (spaceIdx > 0 ? trimmed.slice(1, spaceIdx) : trimmed.slice(1)).toLowerCase();
-    const emoteKey = resolveEmoteKey(cmdWord);
-
-    if (emoteKey) {
-        const target = spaceIdx > 0 ? readMention(trimmed.slice(spaceIdx + 1).trim()) : null;
-        return target ? { kind: 'builtin-emote', emoteKey, target } : { kind: 'builtin-emote', emoteKey };
-    }
-
-    if (trimmed.startsWith('/me ')) {
-        return { kind: 'emote', content: trimmed.slice(4) };
-    }
-
-    for (const cmd of ['/whisper ', '/tell ']) {
-        if (trimmed.startsWith(cmd)) {
-            const rest = trimmed.slice(cmd.length);
-            const targetEnd = rest.indexOf(' ');
-            const target = readMention(rest.slice(0, targetEnd));
-            if (target) return { kind: 'whisper', target, content: rest.slice(targetEnd + 1) };
-        }
-    }
-
-    // Invite, reply, inspect and help run in the browser (getLocalCommand), so they never reach the server.
-    return { kind: 'error', error: 'Unknown command' };
 }
 
 export function isUnknownCommand(raw: string): boolean {
