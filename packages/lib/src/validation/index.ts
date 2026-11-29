@@ -35,6 +35,7 @@ export { EMAIL_FIND_REGEX, MAX_EMAIL_LENGTH, validateEmailAddress, validateEmail
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';
 export { MIN_PASSWORD_LENGTH, validatePasswordStrength } from './password';
+export { isPersonRefusal, PERSON_REFUSALS } from './person-refusals';
 export {
     MAX_RESTART_MESSAGE_LENGTH,
     MAX_RESTART_WAIT_SECONDS,

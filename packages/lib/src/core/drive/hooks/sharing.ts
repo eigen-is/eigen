@@ -12,6 +12,7 @@ import type {
     DrivePathPermissions,
     DriveVisibility,
 } from '@workspace/lib/types/drive-access';
+import { isPersonRefusal } from '@workspace/lib/validation';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateAclUpdated, invalidateViewerLists } from './keys';
@@ -46,12 +47,17 @@ export function useUpdateACL(viewerId: string) {
             if (viewerId !== variables.path.ownerId) invalidateViewerLists(queryClient, viewerId);
             toast.success('Sharing updated');
         },
-        // The Share dialog shows a person the server refuses (400) under its people field, so a toast would say it twice.
+        // The Share dialog shows a person the server refuses under its people field, so a toast would say it twice.
         onError: (error) => {
-            if (error instanceof AppError && error.status === 400) return;
+            if (isRefusedPerson(error)) return;
             onMutationError(error);
         },
     });
+}
+
+// A 400 that names a person the server won't take, such as an address no account holds yet.
+export function isRefusedPerson(error: unknown): error is AppError {
+    return error instanceof AppError && error.status === 400 && isPersonRefusal(error.message);
 }
 
 export function useEmailCollaborators(ownerId: string, mountId: string) {
