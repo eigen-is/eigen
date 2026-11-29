@@ -256,9 +256,9 @@ describe('a walk of products that ends early leaves the next one right', () => {
             false,
         );
         const recalc = new Recalc(workbook, new Map([...FUNCTIONS, [thrower.name, thrower]]), 0, 0, false);
-        expect(() => recalc.pass(Number.POSITIVE_INFINITY)).toThrow('a body that throws');
+        expect(() => recalc.pass(Number.POSITIVE_INFINITY, null)).toThrow('a body that throws');
         fail = false;
-        recalc.pass(Number.POSITIVE_INFINITY);
+        recalc.pass(Number.POSITIVE_INFINITY, null);
         const { columns } = workbook.sheets[0];
         expect([workbook.value(columns[13], 0), workbook.value(columns[13], 1)]).toEqual([
             4000 + 4002000,

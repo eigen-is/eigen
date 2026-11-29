@@ -4,6 +4,7 @@ import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { Workbook } from '@workspace/sheet/engine';
 import { loadBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
@@ -256,6 +257,28 @@ describe('compactBook', () => {
         expect(fold.folded).toBe(1);
         expect(decodeBook(fold.snapshot)?.computed).toBe(false);
         expect(bytes(loaded(fold.snapshot, entries.slice(1)))).toBe(whole);
+    });
+
+    test('a recalc stops inside one long formula at its first look past the deadline, stored as not computed', async () => {
+        const cells: Record<string, number> = {};
+        for (let row = 1; row <= 100_000; row += 1) {
+            cells[`A${row}`] = row % 97;
+            cells[`C${row}`] = row % 13;
+            if (row <= 1_000) cells[`B${row}`] = row % 89;
+        }
+        const snapshot = encodeBook({ ...workbookOf({ id: 'S', cells }).content(), g: 1, now: 45_000 });
+        // The whole run passes at the recalc's first look at the clock, the third reading. The one formula alone
+        // takes seconds, so a fold that finished it would cost far more than one that holds a plain formula.
+        const fold = (formula: string) => {
+            const restore = clockJumpsAt(3, TRANSFORM_LIMITS.compact.deadlineMs);
+            const fold = folded(snapshot, [entry(45_001, typed(0, 4, formula))]);
+            restore();
+            return fold;
+        };
+        const slow = '=SUM(SUMIF(R1C1:R100000C1,">"&R1C2:R1000C2,R1C3:R100000C3))';
+        expect(decodeBook(fold(slow).snapshot)?.computed).toBe(false);
+        expect(decodeBook(fold('=R1C1').snapshot)?.computed).toBe(true);
+        expect(await costRatio({ run: () => fold(slow) }, { run: () => fold('=R1C1') })).toBeLessThan(1.5);
     });
 
     test.each(UNLOADABLE)('answers the key of why no book loads from %s, with nothing to write', (_name, text, key) => {

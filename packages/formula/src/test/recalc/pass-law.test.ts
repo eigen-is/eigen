@@ -87,7 +87,7 @@ function runLaw(seed: number, steps: number) {
         typeof value === 'object' && value !== null && 'text' in value ? value.text : value;
     const settle = () => {
         const cap = CAPS[pick(CAPS.length)];
-        while (recalc.pass(cap).stopped) {
+        while (recalc.pass(cap, null).stopped) {
             counts.stopped += 1;
             bounded(`a pass of ${cap}`);
         }
@@ -195,7 +195,7 @@ function runLaw(seed: number, steps: number) {
             what = 'an ask';
         } else if (drawn < 13) {
             const cap = CAPS[pick(CAPS.length)];
-            if (recalc.pass(cap).stopped) counts.stopped += 1;
+            if (recalc.pass(cap, null).stopped) counts.stopped += 1;
             what = `a pass of ${cap}`;
         } else {
             settle();
@@ -242,7 +242,7 @@ describe('a capped pass goes on in the spans that are left', () => {
                 set: (target, key, value) => Reflect.set(target, key, value, target),
             });
             let passes = 1;
-            while (recalc.pass(cap).stopped) passes += 1;
+            while (recalc.pass(cap, null).stopped) passes += 1;
             column.kind = real;
             expect(workbook.value(column, 1999)).toBe(2000);
             expect(column.pendingFrom(0, column.length)).toBe(column.length);

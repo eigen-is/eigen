@@ -34,7 +34,7 @@ function spanWrites(column: Column, act: () => void): number {
 function bookOf(cells: (cell: CellSink) => void, computed: boolean): { workbook: Workbook; recalc: Recalc } {
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], computed);
     const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, computed);
-    recalc.pass(Number.POSITIVE_INFINITY);
+    recalc.pass(Number.POSITIVE_INFINITY, null);
     return { workbook, recalc };
 }
 
@@ -61,7 +61,7 @@ describe('a run of rows is flagged with one span operation', () => {
         const column = sheet.columns[1];
         const writes = spanWrites(column, () => {
             recalc.setValue(sheet, 0, 0, 7);
-            recalc.pass(1);
+            recalc.pass(1, null);
         });
         expect([column.pending, workbook.value(column, 1)]).toEqual([ROWS - 1, 9]);
         expect(writes).toBeLessThan(16);
@@ -71,7 +71,7 @@ describe('a run of rows is flagged with one span operation', () => {
         const { workbook, recalc } = bookOf(filled('=NOW()+ROW()', true), true);
         const column = workbook.sheets[0].columns[1];
         recalc.setClock(1, 0);
-        const writes = spanWrites(column, () => recalc.pass(1));
+        const writes = spanWrites(column, () => recalc.pass(1, null));
         expect(column.pending).toBe(ROWS - 1);
         expect(writes).toBeLessThan(16);
     });

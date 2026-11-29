@@ -139,9 +139,9 @@ export class Engine {
     }
 
     // Computes the formulas the writes and edits since the last recalc reach, and what a load left to compute. After
-    // `cap` formulas the pass stops, and the next one goes on.
-    public recalc(cap: number): RecalcResult {
-        return this.calc.pass(cap);
+    // `cap` formulas the pass stops, and so it does, inside a formula too, once `halt` says so; the next one goes on.
+    public recalc(cap: number, halt: (() => boolean) | null = null): RecalcResult {
+        return this.calc.pass(cap, halt);
     }
 
     // Whether every value is what a full pass computed: nothing written, edited, clocked or hidden since the last

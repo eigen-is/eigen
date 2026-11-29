@@ -201,8 +201,8 @@ function run(seed: number, books: number): Marked {
         for (let marking = 0; marking < 14; marking += 1) {
             const before = pick(12);
             if (before === 3 || before === 4) {
-                if (recalc.pass(1 + pick(6)).stopped) counts.stops += 1;
-            } else if (before === 5) recalc.pass(Number.POSITIVE_INFINITY);
+                if (recalc.pass(1 + pick(6), null).stopped) counts.stops += 1;
+            } else if (before === 5) recalc.pass(Number.POSITIVE_INFINITY, null);
             else if (before < 9) {
                 // Formulas computed one by one: half of those pending, the ones of one column, or one alone.
                 const one = before === 8 ? pick(pendingOf(workbook).size + 1) : -1;
@@ -305,7 +305,7 @@ function written(seed: number, books: number): { passes: number; computed: numbe
             const reached = seeds.length > 0 ? closure(workbook, readers, seeds, unrecorded) : [];
             if (seeds.length > 0) unrecorded = false;
             for (const key of reached) expected.add(key);
-            recalc.pass(Number.POSITIVE_INFINITY);
+            recalc.pass(Number.POSITIVE_INFINITY, null);
             const shown = new Set<number>();
             workbook.sheets.forEach((sheet, s) => {
                 sheet.columns.forEach((cells, column) => {

@@ -105,7 +105,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
         const [sheet] = workbook.sheets;
         for (let row = 1; row <= count; row += 1) recalc.fillFormula(sheet, row, 1, row, 1, `=R1C1+${row}`, null);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         expect(workbook.shapes.size).toBe(count);
         for (let i = 0; i < 100; i += 1) {
             const edit = sheetEdit({ insert: true, spans: [[0, 0]], sheet: 'a', rows: true });
@@ -113,7 +113,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         }
         // The shapes in the cells and those the last edit left behind, which the next rebuild forgets.
         expect(workbook.shapes.size).toBeLessThanOrEqual(2 * count);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         expect(workbook.value(sheet.columns[1], count + 100)).toBe(1 + count);
         expect(sheet.columns[1].pending).toBe(0);
     }, 60_000);
@@ -127,7 +127,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         }
         // A row inserted between this formula and the cell it reads adds a digit to it, which is one too many.
         recalc.fillFormula(sheet, 0, 60, 0, 60, `=R[9]C${'+1'.repeat((MAX_STORED_LENGTH - 6) / 2)}`, null);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         expect(workbook.shapes.size).toBe(51);
         for (let count = 1; count <= 30; count += 1) {
             const edit = sheetEdit({ insert: true, spans: oneSpan(5, count), sheet: 'a', rows: true });
@@ -140,7 +140,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
             edit: sheetEdit({ insert: false, spans: [[5, 5]], sheet: 'a', rows: true }),
         });
         expect(rewrites).toHaveLength(51);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         // The edit that went through rewrote the long formula too.
         expect(workbook.shapes.size).toBe(102);
         expect(sheet.columns[60].pending).toBe(0);
@@ -165,13 +165,13 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
             false,
         );
         const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         expect(workbook.shapes.size).toBe(21);
         for (let count = 9; count < 109; count += 1) {
             const edit = sheetEdit({ insert: true, spans: oneSpan(0, count), sheet: 'x', rows: true });
             expect(() => recalc.edit({ kind: ChangeKind.Lines, edit })).toThrow(EditRefusal);
         }
-        recalc.pass(NO_CAP);
+        recalc.pass(NO_CAP, null);
         // The shapes in the cells and the twenty one refused edit made, in the ids the next rebuild freed.
         expect(workbook.shapes.size).toBe(41);
     });
@@ -183,7 +183,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
         for (let i = 1; i <= 100; i += 1) {
             recalc.fillFormula(sheet, 0, 1, 0, 1, `=R1C1+${i}`, null);
             recalc.setValue(sheet, 0, 1, i);
-            recalc.pass(NO_CAP);
+            recalc.pass(NO_CAP, null);
         }
         // No block ever held one, and each rebuild after a new shape forgot the one before.
         expect(workbook.shapes.size).toBe(1);
@@ -198,7 +198,7 @@ describe('a shape no cell holds any more is forgotten, and the next new shape ta
                 recalc.fillFormula(sheet, row, 1, row, 1, `=R1C1+${i * 3 + row}`, null);
             // The three shapes in the cells and the three they took the place of, which the pass forgets.
             expect(workbook.shapes.size).toBeLessThanOrEqual(6);
-            recalc.pass(NO_CAP);
+            recalc.pass(NO_CAP, null);
         }
         expect(workbook.value(sheet.columns[1], 2)).toBe(1 + 3002);
     });

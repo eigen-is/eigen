@@ -28,7 +28,8 @@ export type RecalcResult = {
     // Every cell of the workbook that is on a circular reference, in sheet, column, row order. Final only when
     // `stopped` is false. Only computing finds a loop, so one loaded with other values than #REF! shows once computed.
     readonly loops: readonly CellAddress[];
-    // True when the pass met its cap with formulas still to compute. What it computed stays, and the next goes on.
+    // True when the pass met its cap or its host halted it, with formulas still to compute. What it computed stays,
+    // and the next goes on.
     readonly stopped: boolean;
     // The cells whose value the pass changed, as runs down a column: the place of the sheet, the column, the
     // first and the last row. They are true until the next edit or pass.
@@ -47,8 +48,12 @@ const CELL = 6;
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 
+// The work between two asks of whether the host halts the pass: formulas and bodies run, cells a range names, and
+// what a formula spends, such as array elements.
+const STRIDE = 1024;
+
 const UNWIND = Object.freeze({ reason: 'the evaluation nests too deep' });
-const STOP = Object.freeze({ reason: 'the recalc computed as many formulas as its cap' });
+const STOP = Object.freeze({ reason: 'the recalc met its cap, or its host halted it' });
 
 export class Recalc {
     private readonly workbook: Workbook;
@@ -82,6 +87,9 @@ export class Recalc {
     // What the pass has cost so far, in formulas computed and array elements made, and how much it may.
     private cost = 0;
     private cap = 0;
+    // The host's word that the pass must end now, and the work done since it was last asked.
+    private halt: (() => boolean) | null = null;
+    private work = 0;
     // Whether the pass has stored a formula yet.
     private stored = false;
     // What each cell in progress has made since its formula last started.
@@ -236,7 +244,7 @@ export class Recalc {
 
     // Computes the formulas that the cells written since the last pass reach, those that ask the workbook itself or
     // read a clock that was set, and what an earlier pass left, in sheet, column, row order where no read asks another.
-    public pass(cap: number): RecalcResult {
+    public pass(cap: number, halt: (() => boolean) | null): RecalcResult {
         const { workbook } = this;
         workbook.sweep();
         this.passes += 1;
@@ -268,6 +276,8 @@ export class Recalc {
         this.cost = 0;
         this.stored = false;
         this.cap = cap;
+        this.halt = halt;
+        this.work = 0;
         let stopped = false;
         try {
             for (const sheet of workbook.sheets) {
@@ -357,6 +367,7 @@ export class Recalc {
         for (let c = area.left; c <= right; c += 1) {
             const column = sheet.columns[c];
             const end = Math.min(area.bottom + 1, column.length);
+            if (end > top) this.tick(end - top);
             let row = column.pendingFrom(top, end);
             while (row < end) {
                 this.resolve(sheet, column, c, row);
@@ -400,6 +411,16 @@ export class Recalc {
         };
     }
 
+    // Work the running formula is about to do: itself, a body, the cells of a range it reads or what it spends. Once
+    // a stride the host is asked, and a halt stops the pass here, inside a formula as a cap does. No ask is halted.
+    public tick(units: number): void {
+        if (this.halt === null) return;
+        this.work += units;
+        if (this.work < STRIDE || this.size === 0) return;
+        this.work = 0;
+        if (this.halt()) throw STOP;
+    }
+
     // The cell whose formula is running, as a reference.
     public running(): Reference {
         const at = this.current;
@@ -414,12 +435,13 @@ export class Recalc {
         return true;
     }
 
-    // Spends work the running formula is about to do, such as the characters of a text, before it does it: it adds
-    // to what the pass costs. Past what one formula may do, the formula stops (`Evaluator.result`).
+    // Spends work the running formula is about to do, such as the characters of a text, before it does it, on the
+    // pass's cost and its stride. Past what one formula may do, the formula stops (`Evaluator.result`).
     public spend(units: number): void {
         const made = this.made[this.current] + units;
         if (made > MOST_WORK) throw SPENT;
         this.made[this.current] = made;
+        this.tick(units);
     }
 
     // The next number in [0, 1) the running formula draws. Its n-th draw is made of the seed, its sheet, its row, its
@@ -600,6 +622,7 @@ export class Recalc {
         // The cap is met before a formula runs, so a pass that stops throws no finished formula away, and never
         // before the first store of the pass: a formula that costs more than the cap alone would hold every pass up.
         if (this.cost >= this.cap && this.stored) throw STOP;
+        this.tick(1);
         // A formula that runs again after a throw for depth makes its arrays again, and its draws.
         this.made[at] = 0;
         this.drew[at] = 0;

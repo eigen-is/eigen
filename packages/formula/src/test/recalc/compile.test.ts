@@ -469,7 +469,7 @@ describe('nothing is computed or stored', () => {
         const build = () => {
             const workbook = new Workbook([{ id: 's1', name: 'Sheet1', cells }], false);
             const recalc = new Recalc(workbook, FUNCTIONS, 45000, 3, false);
-            recalc.pass(NO_CAP);
+            recalc.pass(NO_CAP, null);
             return { workbook, recalc, sheet: workbook.sheets[0] };
         };
         const planes = (workbook: Workbook) =>
@@ -494,7 +494,7 @@ describe('nothing is computed or stored', () => {
         }
         expect({ planes: planes(used.workbook), tables: tables(used.workbook) }).toEqual(before);
         expect(used.recalc.settled()).toBe(true);
-        expect(used.recalc.pass(NO_CAP)).toEqual({ loops: [], stopped: false, changed: [] });
+        expect(used.recalc.pass(NO_CAP, null)).toEqual({ loops: [], stopped: false, changed: [] });
         // The same writes and edit meet both alike: no record or mark of the texts is left to follow.
         for (const { recalc, sheet } of [used, twin]) {
             recalc.setValue(sheet, 3, 0, 40);
@@ -504,7 +504,7 @@ describe('nothing is computed or stored', () => {
             });
             recalc.setValue(sheet, 0, 0, 7);
         }
-        expect(used.recalc.pass(NO_CAP)).toEqual(twin.recalc.pass(NO_CAP));
+        expect(used.recalc.pass(NO_CAP, null)).toEqual(twin.recalc.pass(NO_CAP, null));
         expect(planes(used.workbook)).toEqual(planes(twin.workbook));
     }, 120_000);
 });
