@@ -79,7 +79,7 @@ The update removes some data for good:
 
 - **Every spreadsheet is deleted**, the ones in the trash too, because 0.5.0 stores spreadsheets in a new way. To keep one, download it before the update with **File → Download → Microsoft Excel (.xlsx)**, and import it again afterwards.
 - **Every calendar is emptied.** Its events are gone, and it is no longer shared with anyone. Its name and color stay. A phone or computer that syncs with Eigen starts its sync over and finds the calendar empty.
-- **A share with an address on your own mail domain that has no account is removed.** Every other share stays.
+- **A share with an address on your own mail domain that has no account is removed**, and so is a share with an address that isn't a valid email address. Every other share stays.
 - **A backup of one account or team from before 0.5.0 cannot be restored** on 0.5.0.
 
 ### When Eigen does not start after the update
