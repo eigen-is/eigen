@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2522 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2529 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1222,7 +1222,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1336)
+## Utilities & constants (1343)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1483,14 +1483,17 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readChartLook` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `readChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `builtInEmote` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `commandNeedsSpace` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `COMMANDS_HELP` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
+| `emoteSentence` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `formatChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `getEmoteCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/emotes.ts |
 | `getLocalCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `handleChatSSEvent` | `@workspace/lib/chat` | packages/lib/src/core/chat/sse-handlers.ts |
 | `isUnknownCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `parseCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
+| `peopleInChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `resolveEmoteKey` | `@workspace/lib/chat` | packages/lib/src/core/chat/emotes.ts |
 | `SLASH_COMMANDS` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `BUILT_IN_EMOTES` | `@workspace/lib/chat/built-in-emotes` | packages/lib/src/core/chat/built-in-emotes.ts |
@@ -2120,9 +2123,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `buildBackupStamp` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `canUploadServerArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `CONTROL_CHARS` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
-| `EMAIL_FIND_REGEX` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `cutOnTokenEdge` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `FAILED_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `FIELD_MESSAGES` | `@workspace/lib/validation` | packages/lib/src/validation/field-messages.ts |
+| `findMentions` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
+| `formatMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isPersonRefusal` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
@@ -2131,6 +2136,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_EMAIL_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `MAX_RESTART_MESSAGE_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
+| `mentionsAsText` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `MIN_PASSWORD_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
 | `NO_CONTROL_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `ON_DEMAND_BACKUP_REASONS` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -2150,6 +2156,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseStringRecord` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `PERSON_REFUSALS` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `PRE_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
+| `readMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `resolveWebLink` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `RESTART_MESSAGE_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `RESTART_NOTICE_EXPIRY_MS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |

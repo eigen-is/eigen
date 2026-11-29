@@ -1,9 +1,11 @@
 // The composer's message box, row by row of what it must keep doing (the numbers are the rows of the box's parity
 // list), each written as what is typed or pressed and what is sent. The text it sends is what a room stores: line
-// breaks as \n, a person as their bare address, the whole trimmed. A Radix dialog dismisses on Escape from a document
+// breaks as \n, a person as a mention token, the whole trimmed. A Radix dialog dismisses on Escape from a document
 // capture listener, which runs before the box hears the key, so Escape with a list open must close only the list.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { RoomMember } from '@workspace/lib/types/chat';
+import type { Reference } from '@workspace/lib/types/owner';
+import { formatMention } from '@workspace/lib/validation';
 import { deleteBackward, messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { testRef } from '../../reference';
@@ -11,19 +13,25 @@ import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const NAMES: Record<string, string> = {
-    'ada@example.com': 'Ada Lovelace',
-    'grace@example.com': 'Grace Hopper',
-    'me@example.com': 'Me Myself',
-};
+// A member is their reference, with the address the lookup gives for them, which a typed target matches.
+const ME = testRef('me'.padEnd(32, '0'));
+const ADA = testRef('ada'.padEnd(32, '0'));
+const GRACE = testRef('grace'.padEnd(32, '0'));
+const roomMembers: RoomMember[] = [
+    { ref: ADA, email: 'ada@example.com', displayName: 'Ada Lovelace' },
+    { ref: GRACE, email: 'grace@example.com', displayName: 'Grace Hopper' },
+    { ref: ME, email: 'me@example.com', displayName: 'Me Myself' },
+];
+const [ada, grace] = [formatMention(ADA), formatMention(GRACE)];
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: (email && NAMES[email.toLowerCase()]) ?? email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
+    usePerson: (ref?: Reference) => ({
+        kind: 'member',
+        displayName: roomMembers.find((m) => m.ref === ref)?.displayName ?? '',
+        resolvedEmail: '',
+        avatarSrc: '',
         isLoading: false,
     }),
 }));
@@ -41,13 +49,6 @@ const { ChatMessageInput } = await import('../../../components/chat/chat-message
 type ChatMessageInputHandle = import('../../../components/chat/chat-message-input').ChatMessageInputHandle;
 type InputProps = Parameters<typeof ChatMessageInput>[0];
 
-// A member is their reference, with the address the lookup gives for them, which a typed target and a pill match.
-const ME = testRef('me'.padEnd(32, '0'));
-const roomMembers: RoomMember[] = [
-    { ref: testRef('ada'.padEnd(32, '0')), email: 'ada@example.com', displayName: 'Ada Lovelace' },
-    { ref: testRef('grace'.padEnd(32, '0')), email: 'grace@example.com', displayName: 'Grace Hopper' },
-    { ref: ME, email: 'me@example.com', displayName: 'Me Myself' },
-];
 const inputProps = {
     disabled: false,
     readOnly: false,
@@ -235,7 +236,7 @@ test('a failed send puts back the person it mentions as a pill, not as bare text
     await typeInBox(box, 'hi @ad');
     await pressInBox(box, 'Enter');
     await send('see you');
-    expect(sentTexts(sends)).toEqual(['hi ada@example.com see you']);
+    expect(sentTexts(sends)).toEqual([`hi ${ada} see you`]);
     await act(async () => sends[0].reject());
     expect(shownText(box)).toBe('hi Ada Lovelace see you');
     await cleanup();
@@ -441,18 +442,27 @@ test('arrows move the pick, and Tab, Enter and Shift+Enter each pick (21, 25)', 
     await pressInBox(box, 'Enter', { shiftKey: true });
     expect(sends).toHaveLength(0);
     await pressInBox(box, 'Enter');
-    expect(sentTexts(sends)).toEqual(['grace@example.com ada@example.com grace@example.com']);
+    expect(sentTexts(sends)).toEqual([`${grace} ${ada} ${grace}`]);
     await cleanup();
 });
 
-test('a picked person shows as their name and is sent as their bare address with no @ (25)', async () => {
+test('a picked person shows as their name and is sent as the token of their reference (25)', async () => {
     const { sends, box, cleanup } = await mountSending();
     await typeInBox(box, 'thanks @ad');
     await pressInBox(box, 'Tab');
     expect(shownText(box)).toBe('thanks Ada Lovelace ');
     await typeInBox(box, '!');
     await pressInBox(box, 'Enter');
-    expect(sentTexts(sends)).toEqual(['thanks ada@example.com !']);
+    expect(sentTexts(sends)).toEqual([`thanks ${ada} !`]);
+    await cleanup();
+});
+
+test('a pill copied out of the box as plain text is @ and its name', async () => {
+    const { box, cleanup } = await mountSending();
+    await typeInBox(box, 'thanks @ad');
+    await pressInBox(box, 'Tab');
+    await typeInBox(box, 'for it');
+    expect(box.getText()).toBe('thanks @Ada Lovelace for it');
     await cleanup();
 });
 
@@ -474,7 +484,7 @@ test('a mouse pick keeps the focus in the box (26)', async () => {
     await cleanup();
 });
 
-test('a letter typed straight after or before a pill gets one space, and punctuation gets none', async () => {
+test('a pill has its own edges, so text typed straight against it is sent as typed', async () => {
     const { sends, box, cleanup } = await mountSending();
     const pick = async (query: string) => {
         await typeInBox(box, query);
@@ -506,12 +516,7 @@ test('a letter typed straight after or before a pill gets one space, and punctua
     });
     await typeInBox(box, '(');
     await pressInBox(box, 'Enter');
-    expect(sentTexts(sends)).toEqual([
-        'ada@example.com s',
-        'ada@example.com, can you?',
-        'hi ada@example.com',
-        '(ada@example.com).',
-    ]);
+    expect(sentTexts(sends)).toEqual([`${ada}s`, `${ada}, can you?`, `hi${ada}`, `(${ada}).`]);
     await cleanup();
 });
 
@@ -558,7 +563,7 @@ test('after /whisper the members but the user complete the target as a pill, and
     expect(shownText(box)).toBe('/whisper Grace Hopper ');
     await typeInBox(box, 'psst');
     await pressInBox(box, 'Enter');
-    expect(sentTexts(sends)).toEqual(['/whisper grace@example.com psst']);
+    expect(sentTexts(sends)).toEqual([`/whisper ${grace} psst`]);
     await cleanup();
 });
 
@@ -568,7 +573,17 @@ test('an emote takes its target from the members, as a pill with no space after 
     await pressInBox(box, 'Tab');
     expect(shownText(box)).toBe('/wave Ada Lovelace');
     await pressInBox(box, 'Enter');
-    expect(sentTexts(sends)).toEqual(['/wave ada@example.com']);
+    expect(sentTexts(sends)).toEqual([`/wave ${ada}`]);
+    await cleanup();
+});
+
+test('/inspect takes a member as their typed address, not a pill', async () => {
+    const { sends, box, cleanup } = await mountSending();
+    await typeInBox(box, '/inspect gr');
+    await pressInBox(box, 'Tab');
+    expect(shownText(box)).toBe('/inspect grace@example.com');
+    await pressInBox(box, 'Enter');
+    expect(sentTexts(sends)).toEqual(['/inspect grace@example.com']);
     await cleanup();
 });
 
@@ -586,7 +601,7 @@ test('a typed whisper target of a member becomes a pill on the space after it', 
     expect(shownText(box)).toBe('/whisper Grace Hopper ');
     await typeInBox(box, 'hi');
     await pressInBox(box, 'Enter');
-    expect(sentTexts(sends)).toEqual(['/whisper grace@example.com hi']);
+    expect(sentTexts(sends)).toEqual([`/whisper ${grace} hi`]);
     await cleanup();
 });
 
@@ -601,11 +616,7 @@ test('a typed target made a pill keeps the space after it, before what is typed 
         expect(shownText(box)).toBe(shown);
         await pressInBox(box, 'Enter');
     }
-    expect(sentTexts(sends)).toEqual([
-        '/whisper ada@example.com ?ok',
-        '/whisper ada@example.com hi',
-        '/wave ada@example.com !',
-    ]);
+    expect(sentTexts(sends)).toEqual([`/whisper ${ada} ?ok`, `/whisper ${ada} hi`, `/wave ${ada} !`]);
     await cleanup();
 });
 
@@ -616,7 +627,7 @@ test('a typed emote target of a member becomes a pill on Enter at the latest', a
     });
     expect(shownText(box)).toBe('/wave ada@example.com');
     await send('');
-    expect(sentTexts(sends)).toEqual(['/wave ada@example.com']);
+    expect(sentTexts(sends)).toEqual([`/wave ${ada}`]);
     await act(async () => sends[0].reject());
     expect(shownText(box)).toBe('/wave Ada Lovelace');
     await cleanup();

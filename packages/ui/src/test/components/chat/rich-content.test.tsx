@@ -1,5 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
+import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
+import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
@@ -26,5 +30,67 @@ describe('RichContent links', () => {
         expect(html).toContain(`href="${origin}/docs/doc/owner-1/m1/p1"`);
         expect(html).toContain('target="_blank"');
         expect(html).toContain('rel="noopener noreferrer"');
+    });
+});
+
+// The signed-in lookup answers who a token names; the test's fake fetch stands in for it.
+const ANNA = testRef('anna0123456789abcdefghijklmnopqr');
+const LOOKUP: Record<string, Person> = {
+    [ANNA]: { kind: 'member', name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
+};
+const viewer = { id: 'viewer0123456789abcdefghijklmnop', email: 'viewer@acme.com', role: 'user' };
+// A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: viewer, isAuthenticated: true, isLoading: false }),
+    useIsGuest: () => false,
+}));
+afterAll(() => mock.module('@workspace/lib/auth', () => realAuth));
+beforeEach(() => {
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                const url = String(input instanceof Request ? input.url : input);
+                const ids: string[] = init?.body ? (JSON.parse(String(init.body)) as { ids: string[] }).ids : [];
+                if (url.endsWith('/users/lookup')) {
+                    return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
+                }
+                return Response.json([]);
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+});
+afterEach(() => mock.restore());
+
+async function shown(text: string, until: string): Promise<HTMLElement> {
+    const { container } = await renderInDocument(createElement(RichContent, { text }));
+    await waitUntil(() => (container.textContent ?? '').includes(until), until);
+    return container;
+}
+
+describe('RichContent mentions', () => {
+    test('a token shows as the name of the person it names', async () => {
+        const container = await shown(`thanks <@${ANNA}>!`, 'Anna Jansen');
+        expect(container.textContent).toBe('thanks Anna Jansen!');
+    });
+
+    test('an address is plain text, never a person, whoever holds it today', async () => {
+        const container = await shown(`mail anna@acme.com, or <@${ANNA}>`, 'Anna Jansen');
+        expect(container.textContent).toBe('mail anna@acme.com, or Anna Jansen');
+        expect(container.querySelectorAll('a')).toHaveLength(0);
+    });
+
+    test('a token is read before links and tags, so <…> is not taken for either', async () => {
+        const container = await shown(`<b><@${ANNA}></b> https://example.com/<@${ANNA}>`, 'Anna Jansen');
+        expect(container.textContent).toBe('<b>Anna Jansen</b> https://example.com/Anna Jansen');
+        expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/');
+        expect(container.querySelector('b')).toBeNull();
+    });
+
+    test('a token of no reference stays as it was typed', async () => {
+        const container = await shown('<@not-a-reference> stays', 'stays');
+        expect(container.textContent).toBe('<@not-a-reference> stays');
     });
 });
