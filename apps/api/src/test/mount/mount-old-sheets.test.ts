@@ -1,14 +1,21 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MountConfig } from '@workspace/lib/types/mount';
+import { PATHS } from '../../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { readRows, schemaVersionAt } from '../db-test-helpers';
-import { createS3MountConfig, holdUploadRetries, SETTLE_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
+import {
+    createS3MountConfig,
+    holdUploadRetries,
+    SETTLE_BOUND_MS,
+    STALL_BOUND_MS,
+    settlesWithin,
+} from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 import { ageMountToV9 } from '../update-pass-test-helpers';
@@ -150,6 +157,45 @@ describe('the sheets from before 0.5.0', () => {
 
         expect((await pathIds(passive)).sort()).toEqual([...seeded.kept, ...seeded.gone].sort());
         expect(readRows(metadataPath(baseDir, config), 'SELECT pathId FROM old_sheets').length).toBe(3);
+    });
+
+    // On `local` a sheet's folder is its name path, so a new sheet of the same name writes where the removal deletes.
+    test('on local, a sheet made under the name of one whose folder is being removed keeps its own folder', async () => {
+        const baseDir = join(DIR, 'same-name');
+        const config = createTestMountConfig('sheets-same-name', 'local');
+        const storageDir = join(baseDir, 'store');
+        const storage = new LocalStorage(storageDir);
+        const first = await openMount(baseDir, config, storage);
+        await first.mount.createFolder((await first.mount.getRootFolder())?.id ?? '', 'Budget', 'sheets');
+        await first.close();
+        ageMountToV9(metadataPath(baseDir, config));
+        const { promise: removing, resolve: remove } = Promise.withResolvers<void>();
+        const deleteDir = storage.deleteDir.bind(storage);
+        const deletes = spyOn(storage, 'deleteDir').mockImplementation(async (key) => {
+            await removing;
+            return deleteDir(key);
+        });
+        const logged = spyOn(console, 'log').mockImplementation(() => {});
+
+        try {
+            const second = await openMount(baseDir, config, storage);
+            const root = (await second.mount.getRootFolder())?.id ?? '';
+            const creating = second.mount.createFolder(root, 'Budget', 'sheets');
+            // The create waits for the removal, so the bound runs out; with no lock it is done well within it.
+            await settlesWithin([creating], STALL_BOUND_MS);
+            remove();
+            const fresh = await creating;
+            await second.mount.backgroundDone();
+
+            expect(deletes.mock.calls.length).toBe(1);
+            const folder = join(storageDir, PATHS.DRIVE.DATA_DIR, await second.mount.getStorageKey(fresh));
+            expect(existsSync(folder)).toBe(true);
+            await second.close();
+        } finally {
+            remove();
+            deletes.mockRestore();
+            logged.mockRestore();
+        }
     });
 
     test('on s3 with a bucket that never answers, the open returns with the rows gone and the deletes still running', async () => {
