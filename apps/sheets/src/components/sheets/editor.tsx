@@ -186,8 +186,8 @@ export function SheetEditor({
         [mediaFolderId, startUpload, fitToPane],
     );
 
-    // A copied image lands at the size and angle it had, not fitted to the pane. One from another document goes in under
-    // a pending name, is re-uploaded into this sheet's media folder, and is then renamed.
+    // A copied image lands at the size and angle it had, not fitted to the pane. One from another document goes in
+    // under a pending name, is re-uploaded into this sheet's media folder, and is then renamed.
     const handlePasteEigenImage = useCallback(
         async (item: EigenClipboardImageItem) => {
             if (!mediaFolderId) return;
@@ -395,8 +395,7 @@ export function SheetEditor({
                 )}
                 <div className="flex min-h-0 w-full flex-1 overflow-hidden">
                     {/* On a phone the column covers the workbook, which stays mounted so its document survives the
-                        visit and the engine measures its canvas again as it shows. Hiding takes the find bar too: it
-                        floats in this wrapper. */}
+                        visit. The find bar floats in this wrapper, so it hides with the workbook. */}
                     <PhoneDetail detail={commentsColumn}>
                         <div className="flex-1 overflow-hidden">
                             <DocSearchProvider

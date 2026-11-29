@@ -140,8 +140,8 @@ export function StickiesBoard({
     useStickiesPresence(provider, user, presenceCardIds);
     const cardPresence = useCardPresence(provider);
 
-    // The undo keys are off while a dialog, such as the card editor, or the activity column has the focus, so ⌘Z there
-    // never undoes the board.
+    // The undo keys are off while a dialog, such as the card editor, or the activity column has the focus, so ⌘Z
+    // there never undoes the board.
     const dialogOpen = useDialogOpen();
     const focusInDetail = useFocusInDetail();
     useYjsUndoHotkeys(undoManager, canWrite && !dialogOpen && !focusInDetail);

@@ -396,16 +396,16 @@ const TiptapEditor = ({
         if (bandsAllowed) openStory(pos, at);
         else editor.commands.setNodeSelection(pos);
     };
-    // Google's Insert › Footnote: the reference after the selection, and its note open with the caret in it. Where no
-    // note opens, a viewer's and a phone's, none goes in: ⌘⌥F from a phone's keyboard would leave one nobody can edit.
+    // Google's Insert › Footnote: the reference after the selection, its note open with the caret in it. Where no
+    // note opens, a viewer's and a phone's, none goes in, or ⌘⌥F on a phone would leave a note nobody can edit.
     const insertFootnote = () => {
         const pos = bandsAllowed ? insertNote(editor) : null;
         if (pos !== null) openNoteRef.current(pos);
         return pos !== null;
     };
     insertFootnoteRef.current = insertFootnote;
-    // Word's Insert › Text box: a box in the flow after the selection, open with the caret in it. Where no story opens,
-    // a viewer's and a phone's, none goes in.
+    // Word's Insert › Text box: a box in the flow after the selection, open with the caret in it. Where no story
+    // opens, a viewer's and a phone's, none goes in.
     const insertBox = () => {
         const { tr } = editor.state;
         const pos = bandsAllowed ? insertTextBox(tr) : null;
