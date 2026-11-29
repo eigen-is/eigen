@@ -1,9 +1,10 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { FUNCTIONS } from '../../functions/library';
 import { fn } from '../../functions/registry';
 import type { CellSink, Literal, SheetSource } from '../../index';
 import { Engine, NA, REF } from '../../index';
 import { Recalc } from '../../recalc/recalc';
+import { Column } from '../../store/column';
 import { Workbook } from '../../store/workbook';
 import { random } from '../store/support';
 import type { Cells } from './support';
@@ -378,6 +379,30 @@ describe('the cap', () => {
             [false, 10],
         ]);
         expect(done()).toEqual([101, 102, 103, 104, 105, 106, 107, 108, 109, 110]);
+    });
+
+    test('a pass that meets its cap between two formulas ends there, with no formula entered and undone', () => {
+        const engine = sheetOf((cell) => {
+            for (let row = 0; row < 10; row += 1) cell(row, 0, null, '=ROW()*2');
+        });
+        // Every formula entered is first taken off any loop, and so is one a stopped pass undoes.
+        const entered = spyOn(Column.prototype, 'setLoop');
+        try {
+            expect(engine.recalc(3).stopped).toBe(true);
+            expect(entered).toHaveBeenCalledTimes(3);
+        } finally {
+            entered.mockRestore();
+        }
+        expect(engine.recalc(NO_CAP).stopped).toBe(false);
+        expect(engine.valueOf('s1', 9, 0)).toBe(20);
+    });
+
+    test('a cap of 0 still stores one formula a pass, so passes always go on', () => {
+        const engine = sheetOf((cell) => {
+            for (let row = 0; row < 3; row += 1) cell(row, 0, null, '=ROW()*2');
+        });
+        expect(engine.recalc(0).stopped).toBe(true);
+        expect([0, 1].map((row) => engine.valueOf('s1', row, 0))).toEqual([2, null]);
     });
 
     test('a cap smaller than a chain is deep stores the chain that is running, and starts no formula after it', () => {
