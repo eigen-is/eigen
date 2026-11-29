@@ -148,11 +148,8 @@ export class ChatRoom {
         // A comment thread inside a document keeps the document's comment index up to date.
         if (type !== 'whisper') {
             await this.updateCommentIndex(async (index) => {
-                await index.ensureComment(this.path.name, actor);
+                await index.ensureComment(this.path.name);
                 await index.updateActivity(this.path.name, actor);
-                for (const email of extractMentionedEmails(content)) {
-                    await index.addMention(this.path.name, email);
-                }
             }, members);
         }
 
@@ -342,12 +339,7 @@ export class ChatRoom {
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_EDITED, members);
 
-        await this.updateCommentIndex(async (index) => {
-            await index.updateActivity(this.path.name, existing.author, false);
-            for (const email of extractMentionedEmails(content)) {
-                await index.addMention(this.path.name, email);
-            }
-        }, members);
+        await this.updateCommentIndex((index) => index.updateActivity(this.path.name, existing.author, false), members);
 
         return updated;
     }

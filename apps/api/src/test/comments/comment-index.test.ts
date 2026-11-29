@@ -7,6 +7,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { CommentIndex } from '../../lib/chat';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import * as commentSchema from '../../lib/chat/comment-schema';
+import { testRef } from '../reference-test-helpers';
 import {
     assertJson,
     authedRequest,
@@ -109,7 +110,7 @@ describe('Comment Index', () => {
             expect(comments).toHaveLength(1);
             expect(comments[0].chatName).toBe('discussion-1.eigenchat');
             expect(comments[0].status).toBe('open');
-            expect(comments[0].lastAuthorEmail).toBe(ctx.alice.user.id);
+            expect(comments[0].lastAuthor).toBe(testRef(ctx.alice.user.id));
             expect(comments[0].messageCount).toBe(1);
         });
 
@@ -123,8 +124,7 @@ describe('Comment Index', () => {
             expect(comments[0].messageCount).toBe(2);
         });
 
-        // The search text and the creator stay on the server. No client reads them, and the text can be
-        // RECENT_TEXT_CAP characters a thread.
+        // The search text stays on the server. No client reads it, and it can be RECENT_TEXT_CAP characters a thread.
         test('the list ships the panel fields only', async () => {
             const res = await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'comments');
             const comments = await assertJson<CommentEntry[]>(res);
@@ -133,7 +133,7 @@ describe('Comment Index', () => {
                 'chatName',
                 'createdAt',
                 'lastActivityAt',
-                'lastAuthorEmail',
+                'lastAuthor',
                 'messageCount',
                 'resolvedAt',
                 'resolvedBy',
@@ -192,7 +192,7 @@ describe('Comment Index', () => {
             const comments = await assertJson<CommentEntry[]>(listRes);
             const resolved = findOrFail(comments, (c: CommentEntry) => c.chatName === chatName);
             expect(resolved.status).toBe('resolved');
-            expect(resolved.resolvedBy).toBe(ctx.alice.user.email);
+            expect(resolved.resolvedBy).toBe(testRef(ctx.alice.user.id));
             expect(resolved.resolvedAt).toBeTruthy();
             expect(resolved.title).toBe('Fix header');
 
@@ -469,7 +469,7 @@ describe('Comment Index', () => {
             expect(comments).toHaveLength(1);
             expect(comments[0].chatName).toBe('whisper-chat.eigenchat');
             expect(comments[0].messageCount).toBe(0);
-            expect(comments[0].lastAuthorEmail).toBeNull();
+            expect(comments[0].lastAuthor).toBeNull();
         });
     });
 
@@ -646,11 +646,11 @@ describe('CommentIndex.assign', () => {
         return new CommentIndex(drizzle(raw, { schema: commentSchema }));
     }
 
-    test('assign sets the assignee email', async () => {
+    test('assign sets the assignee', async () => {
         const index = makeIndex();
-        await index.ensureComment('a.eigenchat', 'alice@test.eigen.is');
+        await index.ensureComment('a.eigenchat');
 
-        await index.assign('a.eigenchat', 'bob@test.eigen.is');
+        await index.assign('a.eigenchat', testRef('bob@test.eigen.is'));
 
         const entries = await index.list();
         expect(entries).toHaveLength(1);
@@ -659,10 +659,10 @@ describe('CommentIndex.assign', () => {
 
     test('reassign overwrites the previous assignee', async () => {
         const index = makeIndex();
-        await index.ensureComment('a.eigenchat', 'alice@test.eigen.is');
-        await index.assign('a.eigenchat', 'bob@test.eigen.is');
+        await index.ensureComment('a.eigenchat');
+        await index.assign('a.eigenchat', testRef('bob@test.eigen.is'));
 
-        await index.assign('a.eigenchat', 'charlie@test.eigen.is');
+        await index.assign('a.eigenchat', testRef('charlie@test.eigen.is'));
 
         const [entry] = await index.list();
         expect(entry).toMatchObject({ assignee: 'charlie@test.eigen.is' });
@@ -670,8 +670,8 @@ describe('CommentIndex.assign', () => {
 
     test('assign with null clears the assignee', async () => {
         const index = makeIndex();
-        await index.ensureComment('a.eigenchat', 'alice@test.eigen.is');
-        await index.assign('a.eigenchat', 'bob@test.eigen.is');
+        await index.ensureComment('a.eigenchat');
+        await index.assign('a.eigenchat', testRef('bob@test.eigen.is'));
 
         await index.assign('a.eigenchat', null);
 
@@ -681,9 +681,9 @@ describe('CommentIndex.assign', () => {
 
     test('assigning an unknown chatName is a no-op (UPDATE matches nothing, no throw)', async () => {
         const index = makeIndex();
-        await index.ensureComment('a.eigenchat', 'alice@test.eigen.is');
+        await index.ensureComment('a.eigenchat');
 
-        await index.assign('ghost.eigenchat', 'bob@test.eigen.is');
+        await index.assign('ghost.eigenchat', testRef('bob@test.eigen.is'));
 
         const entries = await index.list();
         expect(entries).toHaveLength(1);
@@ -692,7 +692,7 @@ describe('CommentIndex.assign', () => {
 
     test('list() rows expose assignee (null when unset)', async () => {
         const index = makeIndex();
-        await index.ensureComment('a.eigenchat', 'alice@test.eigen.is');
+        await index.ensureComment('a.eigenchat');
 
         const [entry] = await index.list();
         expect(Object.keys(entry)).toContain('assignee');
@@ -708,26 +708,22 @@ describe('CommentIndex.deleteRowsWithoutThread', () => {
         return { index: new CommentIndex(drizzle(raw, { schema: commentSchema })), raw };
     }
 
-    test('drops the row, the mentions and the search hit of every thread that is gone', async () => {
-        const { index, raw } = makeIndex();
+    test('drops the row and the search hit of every thread that is gone', async () => {
+        const { index } = makeIndex();
         for (const name of ['kept.eigenchat', 'gone.eigenchat']) {
-            await index.ensureComment(name, BOB_EMAIL);
+            await index.ensureComment(name);
             await index.setRecentText(name, `needle in ${name}`);
-            await index.addMention(name, BOB_EMAIL);
         }
-        // A mention whose row never existed is gone too.
-        await index.addMention('mention-only.eigenchat', BOB_EMAIL);
 
         index.deleteRowsWithoutThread(new Set(['kept.eigenchat']));
 
         expect((await index.list()).map((entry) => entry.chatName)).toEqual(['kept.eigenchat']);
-        expect(raw.query('SELECT chatName FROM comment_mentions').all()).toEqual([{ chatName: 'kept.eigenchat' }]);
         expect((await index.searchComments('needle')).map((match) => match.id)).toEqual(['kept.eigenchat']);
     });
 
     test('drops nothing while every thread is there, whatever the case of its name', async () => {
         const { index } = makeIndex();
-        await index.ensureComment('Kept.eigenchat', BOB_EMAIL);
+        await index.ensureComment('Kept.eigenchat');
         index.deleteRowsWithoutThread(new Set(['kept.eigenchat']));
         expect(await index.list()).toHaveLength(1);
     });
