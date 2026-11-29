@@ -35,11 +35,11 @@ export const COLLAB_DB_CONFIG: DatabaseConfig<typeof schema> = {
             version: 2,
             up: (db) =>
                 db.exec(`
-                CREATE TABLE doc_format (
+                CREATE TABLE IF NOT EXISTS doc_format (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     version INTEGER NOT NULL
                 );
-                INSERT INTO doc_format (id, version) VALUES (1, 1);
+                INSERT OR IGNORE INTO doc_format (id, version) VALUES (1, 1);
             `),
         },
     ],

@@ -1,6 +1,6 @@
 # Databases
 
-> **TLDR:** Every Eigen database is SQLite through Drizzle, opened by `ManagedDatabase` (`apps/api/src/lib/core/managed-database.ts`), which owns versioned migrations, WAL mode, dirty tracking, the sync tick and the snapshot trigger. Each domain keeps its schema and migrations in its own `db-config.ts`. There are three kinds: server databases in `data/server/`, a Home's local databases, and container databases that live in Drive and sync through their mount. Not obvious from the code: an open refuses a schema newer than the binary, only contacts and calendar ask for `synchronous = FULL`, the `-wal` and `-shm` files are SQLite's to remove, and an instance lock keeps a second API off a data folder.
+> **TLDR:** Every Eigen database is SQLite through Drizzle, opened by `ManagedDatabase` (`apps/api/src/lib/core/managed-database.ts`), which owns versioned migrations, WAL mode, dirty tracking, the sync tick and the snapshot trigger. Each domain keeps its schema and migrations in its own `db-config.ts`. There are three kinds: server databases in `data/server/`, a Home's local databases, and container databases that live in Drive and sync through their mount. Not obvious from the code: an open refuses a schema newer than the binary, a migration that turns an address into an account gets the accounts from the update pass and refuses without them, only contacts and calendar ask for `synchronous = FULL`, the `-wal` and `-shm` files are SQLite's to remove, and an instance lock keeps a second API off a data folder.
 
 Eigen has no central database of user content. Each user and team has a Home, its own data folder ([STORAGE.md](STORAGE.md#every-owners-data-lives-under-one-folder)), with small databases of its own: one per mount for the Drive tree, plus one for each domain it serves, such as mail, contacts and calendar. Each collab document and chat carries its databases inside its container, the Drive folder that is the document ([COLLAB.md](COLLAB.md)), so they go along when the document is copied or backed up. No database mixes two owners' content, and that keeps a Home movable ([SCALABILITY.md](SCALABILITY.md)) and a document portable. Read this doc before you add a table, a migration or a database.
 
@@ -38,7 +38,38 @@ Before applying anything, `runMigrations` refuses a database whose stamp is high
 
 A stamp that is not an integer is refused the same way (503 `unreadable schema stamp`). Only Eigen's migrations write it, and a non-number compares false against every migration, so the database would open with nothing migrated and fail on its first query instead.
 
-A missing stamp row is recreated at 0 by `INSERT OR IGNORE`, and every migration runs again. The `CREATE ... IF NOT EXISTS` steps pass. The first step that can't run twice, such as an `ADD COLUMN` or a `DROP COLUMN`, fails inside its transaction, and the open fails. A database whose migrations can all run twice just opens: collab, the share registry and `waitlist.db`, each a single v1 of `IF NOT EXISTS` steps. `shared.db` is not one: its v3 rebuilds `shared_paths` from the old columns, which a second run doesn't find.
+A missing stamp row is recreated at 0 by `INSERT OR IGNORE`, and every migration runs again. The `CREATE ... IF NOT EXISTS` steps pass. The first step that can't run twice, such as an `ADD COLUMN` or a `DROP COLUMN`, fails inside its transaction, and the open fails. A database whose migrations can all run twice just opens: collab and `waitlist.db`, whose every step is `IF NOT EXISTS` or `OR IGNORE`. The share registry is one only while it is empty, because its v2 refuses a registry that holds rows ([A migration that converts an address gets the accounts from the update pass](#a-migration-that-converts-an-address-gets-the-accounts-from-the-update-pass)). `shared.db` is not one: its v3 rebuilds `shared_paths` from the old columns, which a second run doesn't find.
+
+## A migration that converts an address gets the accounts from the update pass
+
+Until 0.5.0 a share names a member by address, and from 0.5.0 on by the member's id ([ACL.md](ACL.md)). Only the accounts as they are at the update can turn one into the other: converted on a later day, an address goes to whoever holds it then. So the conversion is a migration of the database that holds the row, and that migration gets the accounts as an argument. A config with such a migration is built by a function (`mountDbConfig`, `shareRegistryDbConfig`), and the constant every opener imports is built with none (`NO_ACCOUNTS`, `apps/api/src/lib/user/update-accounts.ts`). Only the update pass builds one with accounts.
+
+A migration asks only for a row that holds something to convert. So a new or empty database, and one from before 0.5.0 with no address in it, runs every migration with no accounts. Asked with none, the migration throws `NotConvertedError`, a 503, and rolls back: the database keeps its rows and is refused at every open. A mount's `metadata.db` that is refused is a drive missing from its Home, with a line in the log (`Drive.init`). `apps/api/src/test/home/update-pass-rerun.test.ts` pins both.
+
+The accounts module imports nothing that opens a file. `./eigen restore` loads the mount's and the registry's config beside a live server, and it must not create or change a file in `data/server/`.
+
+## The update pass converts every home once, before the server listens
+
+`runUpdatePass` (`apps/api/src/lib/home/update-pass.ts`) is a step of the server's start. It runs after the restart has put an interrupted restore right ([BACKUP.md](BACKUP.md#boot-recovery-finishes-or-undoes-an-interrupted-restore)) and before anything opens a Home. It walks every folder in the four folders that hold Homes and opens each mount's `metadata.db` and the `calendar.db`, one file at a time, with a config built with the accounts. It goes by folder and not by account, so a guest's Home, a Home whose account is gone, a mount that is switched off and the copy a restore set aside are all converted with no rule of their own. It opens no Home: an open resumes uploads, purges trash and refuses a Home that a restore holds shut, and a conversion needs none of that.
+
+The mark that the pass ran is `eigen.db` at version 2 or higher, read from the file. Its v2 migration replaces the share registry with one row per share with an address or a team, which the pass reads from the Homes in place, and that write is the last step of the pass. The mark decides only whether the pass runs. What happens to a database is decided by its own version, so a converted file is skipped whatever the mark says.
+
+| `eigen.db` at the start | The pass |
+|---|---|
+| At 2 or higher | Does not run |
+| At 1 | Converts with the accounts |
+| Missing, and no Home database is past its last version before 0.5.0 | Writes it at 1, then converts with the accounts |
+| Missing, and a Home database is converted already | Converts nothing that needs the accounts, and builds the registry again |
+
+A missing `eigen.db` beside a converted database means the mark was lost after the update, such as by a removed file, so the accounts are a later day's. A database from before 0.5.0 that turns up then stays refused, which is logged and does not stop the start. The pass writes `eigen.db` at 1 before its first conversion, so a crash halfway leaves the file at 1 and the next start converts the rest with the accounts. Accepted: with the mark lost, a crash between the registry's two migrations leaves `eigen.db` at 1 beside converted Homes, and the next start converts with that day's accounts. That is the gap between two commits of one open, on a path that starts with a file removed by hand. Reopen if a mark can be lost any other way.
+
+A database that cannot be converted is logged with its ways out, and the walk goes on, so one start names every failure. The pass then sets no mark and the start exits with code 1, as it does for a changed mail domain. `server.ts` exits itself: an error thrown out of that module leaves the process up for as long as a timer runs. The container starts again, and each try skips the files that are converted. The pass also checks the mail domain itself and stops in every mode, because `assertMailDomainUnchanged` only warns outside production and a conversion with the wrong domain cannot be undone. `apps/api/src/test/home/update-pass.test.ts` and `update-pass-process.test.ts` beside it pin the table and the failures.
+
+## A migration lists what the mount must delete
+
+A migration sees only its own file, and deleting a path's bytes needs the mount's storage. So `metadata.db` v10 only lists the sheets of the format before 0.5.0, in `old_sheets`, and `Mount.init` deletes the listed paths when the mount next opens to serve: their rows in one transaction before anything reads the mount, their bytes in the background, so a bucket that does not answer holds up no open. A passive open, such as a backup of a mount that is switched off, deletes nothing and the list waits.
+
+The list is written once per file. A sheet made since is never on it, so the delete cannot repeat when the update pass runs again. On `local` the background job takes the tree lock before the mount serves, because a create of a deleted sheet's name writes under the same folder ([STORAGE.md](STORAGE.md#on-local-a-key-is-a-name-path-so-renames-lock-the-whole-tree)).
 
 ## The dirty watermark moves only after `onSync` returns
 

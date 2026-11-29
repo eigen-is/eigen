@@ -6,10 +6,10 @@ category: Maintenance
 tags: [self-hosting, update, rollback, release, breaking]
 related: [self-hosting/back-up-and-restore, self-hosting/commands-and-files]
 order: 80
-updated: 2026-11-08
+updated: 2026-11-29
 ---
 
-An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had.
+An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had. The update to 0.5.0 is the exception: read [The update to 0.5.0](#the-update-to-050) before you run it.
 
 ## Update to the newest release
 
@@ -71,8 +71,33 @@ When the check itself stops before it can tell, for example because the server r
 
 `./eigen rollback --yes` skips the questions, for scripts. A rollback goes back one update, not further. To go back further, `./eigen rollback --help` lists the backups earlier updates made that Eigen kept, and `./eigen restore <file>` puts one of them back.
 
+## The update to 0.5.0
+
+From 0.5.0 on, Eigen stores who a file is shared with by account, not by email address. The first start of 0.5.0 converts the data of every account and team once, before Eigen answers anyone. That start takes longer than usual, and `./eigen update` waits for it.
+
+The update removes some data for good:
+
+- **Every spreadsheet is deleted**, the ones in the trash too, because 0.5.0 stores spreadsheets in a new way. To keep one, download it before the update with **File → Download → Microsoft Excel (.xlsx)**, and import it again afterwards.
+- **Every calendar is emptied.** Its events are gone, and it is no longer shared with anyone. Its name and color stay. A phone or computer that syncs with Eigen starts its sync over and finds the calendar empty.
+- **A share with an address on your own mail domain that has no account is removed.** Every other share stays.
+- **A backup of one account or team from before 0.5.0 cannot be restored** on 0.5.0.
+
+### When Eigen does not start after the update
+
+If a database cannot be converted, Eigen does not start, and `./eigen update` ends with "Eigen did not start; ./eigen logs shows why". In `./eigen logs`, each file that failed has a line that starts with `[update]`. Eigen has served nobody yet, so your data and the backup the update made still match. Eigen keeps trying to start, and each try skips what it already converted.
+
+There are three ways out:
+
+1. Repair the file the log names, then run `./eigen restart`.
+2. Run `./eigen rollback`. See [Going back after 0.5.0](#going-back-after-050).
+3. Move the folder of that account out of `data/`, then run `./eigen restart`. The data of that account is then lost for good: Eigen refuses the folder when you put it back, and it refuses the backups of that account from before 0.5.0.
+
+### Going back after 0.5.0
+
+A rollback after the update to 0.5.0 is not supported. `./eigen rollback` still runs. On a server that keeps its files on its own disk, it puts back the backup the update made. When a drive keeps its files in a bucket, that backup does not hold them: the spreadsheets the update deleted stay gone, and a document that was opened on 0.5.0 does not open on the version before.
+
 ## What 1.0 means for your data
 
 Eigen is not 1.0 yet. Until then, a release can change how Eigen stores something, and it does not keep the old way working. It converts what you have once, or that data does not open after the update. Stickies boards are the exception: they keep working across releases.
 
-A release like that marks the change as breaking in its notes. `./eigen update` shows you the notes, asks before it goes on, and makes a Full backup first, so `./eigen rollback` can bring everything back. Read the notes before you say yes.
+A release like that marks the change as breaking in its notes. `./eigen update` shows you the notes, asks before it goes on, and makes a Full backup first. Read the notes before you say yes: they say what the update removes, and whether `./eigen rollback` can still bring everything back.
