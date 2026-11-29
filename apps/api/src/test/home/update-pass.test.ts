@@ -370,6 +370,29 @@ describe('the update pass and a lost mark that only a notifications.db shows', (
     });
 });
 
+describe('the update pass and a folder under the team homes that is no team id', () => {
+    test('it converts the folder and the team beside it, and the folder gives the registry no row', async () => {
+        const root = dataRoot('odd-team-folder');
+        const team = mountDbPath(root, 'team', TEAM_ID);
+        const odd = mountDbPath(root, 'team', 'not-a-team-id');
+        writeAccounts(root, ACCOUNTS);
+        writeOldMount(team, { 'to-outsider': [share('outsider@other.test')] });
+        writeOldMount(odd, { 'to-member': [share(BEN.email)], 'to-outsider': [share('odd@other.test')] });
+        const logged = quiet('log');
+
+        try {
+            await pass(root);
+        } finally {
+            logged.mockRestore();
+        }
+
+        expect(sharesIn(team)).toEqual({ 'to-outsider': ['outsider@other.test'] });
+        expect(sharesIn(odd)).toEqual({ 'to-member': [BEN.id], 'to-outsider': ['odd@other.test'] });
+        expect(registryRows(root)).toEqual([`${TEAM} → outsider@other.test`]);
+        expect(schemaVersionAt(registryPath(root))).toBe(2);
+    });
+});
+
 describe('the update pass when a database cannot be converted', () => {
     test('it converts every other file, names the one that failed and sets no mark, and the next run converts only that one', async () => {
         const root = dataRoot('one-fails');

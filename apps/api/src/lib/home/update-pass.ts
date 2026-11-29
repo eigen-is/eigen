@@ -6,7 +6,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { and, isNotNull, notInArray } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
@@ -41,7 +41,7 @@ import { accountsFrom, NO_ACCOUNTS, NotConvertedError } from '../user/update-acc
 const MARK_VERSION = 2;
 
 // `sharedFrom` is the owner whose shares count for the registry: null for a copy a restore set aside, and for a
-// kind of home that shares nothing.
+// folder that shares nothing, such as a guest's or one under the team homes that is no team id.
 type HomeFolder = { dir: string; sharedFrom: string | null };
 
 type PersonDatabase = {
@@ -140,7 +140,7 @@ function homeFolders(): HomeFolder[] {
             if (copy?.kind === 'failed-restore') continue;
             let sharedFrom: string | null = null;
             if (!copy && kind === USER_HOMES_DIR) sharedFrom = entry.name;
-            if (!copy && kind === TEAM_HOMES_DIR) sharedFrom = teamOwnerId(entry.name);
+            if (!copy && kind === TEAM_HOMES_DIR) sharedFrom = parseReference(`team_${entry.name}`)?.ref ?? null;
             folders.push({ dir: path.join(homesDir, entry.name), sharedFrom });
         }
     }

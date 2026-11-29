@@ -10,16 +10,13 @@ export function parseContactInput(value: string): ParsedContactInput {
     const emailMatch = value.match(/<(.+)>/);
 
     if (emailMatch) {
-        const email = emailMatch[1].toLowerCase();
+        const email = emailMatch[1].trim().toLowerCase();
         if (!validateEmailAddress(email)) return null;
         const displayName = value.split('<')[0].trim();
         return { email, displayName: displayName || undefined };
     }
 
-    if (validateEmailAddress(value)) {
-        const email = value.trim().toLowerCase();
-        return { email };
-    }
+    if (validateEmailAddress(value)) return { email: value.trim().toLowerCase() };
 
     return null;
 }

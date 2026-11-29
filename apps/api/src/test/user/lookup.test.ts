@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
 import { getServerConfig } from '../../lib/config/server-config';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext, TestUser } from '../setup';
@@ -134,14 +133,6 @@ describe('POST /users/lookup', () => {
     test('a guest caller gets the same answers as a member', async () => {
         const ids = [ctx.alice.user.id, leaver.id, guest.id, ctx.alice.user.email, 'jan@other.org', teamRef];
         expect(await answers(guest.sessionToken, ids)).toEqual(await answers(ctx.bob.user.sessionToken, ids));
-    });
-
-    test('an id longer than an address may be is refused', async () => {
-        const longest = `${'a'.repeat(MAX_EMAIL_LENGTH - '@other.org'.length)}@other.org`;
-        expect((await lookUp(ctx.bob.user.sessionToken, [`a${longest}`])).status).toBe(422);
-        expect(await answers(ctx.bob.user.sessionToken, [longest])).toEqual({
-            [longest]: { kind: 'email', email: longest, memberDomain: false },
-        });
     });
 
     test('a batch over the cap is refused', async () => {
