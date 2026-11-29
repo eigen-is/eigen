@@ -10,6 +10,7 @@ import { useMyTeams } from '@workspace/lib/home';
 import type { ChatAttachment, ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
+import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
@@ -81,8 +82,8 @@ export function useMessages(ownerId: string, mountId: string, chatId: string | u
                       return response.data;
                   }
                 : skipToken,
-        initialPageParam: undefined as string | undefined,
-        getNextPageParam: (lastPage: ChatMessage[]) => {
+        initialPageParam: undefined,
+        getNextPageParam: (lastPage: ChatMessage[]): string | undefined => {
             if (lastPage.length < MESSAGE_PAGE_SIZE) return undefined;
             return lastPage[0]?.id;
         },
@@ -96,7 +97,7 @@ export function usePostMessage(ownerId: string, mountId: string, chatId: string)
         mutationFn: async (body: {
             content: string;
             type?: 'message' | 'emote' | 'whisper';
-            whisperTo?: string;
+            whisperTo?: Reference;
             replyTo?: string;
             attachments?: ChatAttachment[];
         }) => {
