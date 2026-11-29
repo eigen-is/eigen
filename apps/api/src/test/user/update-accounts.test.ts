@@ -4,6 +4,8 @@ import { testRef } from '../reference-test-helpers';
 
 const ANNA = { id: 'annaAAAAAAAAAAAAAAAAAAAAAAAAAAAA', email: 'Anna@acme.test' };
 const OUTSIDER = { id: 'outsiderBBBBBBBBBBBBBBBBBBBBBBBB', email: 'freelancer@other.test' };
+const GONE_ID = 'goneCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
+const GUEST_ID = 'guestDDDDDDDDDDDDDDDDDDDDDDDDDDD';
 const onAcme = (address: string) => address.endsWith('@acme.test');
 
 describe('the accounts the update pass converts with', () => {
@@ -45,11 +47,30 @@ describe('the accounts the update pass converts with', () => {
         expect(reads).toBe(1);
     });
 
+    // A history row stored the account id beside the address until 0.5.0.
+    test("a history row's actor keeps its id on the member domain, a deleted member's included", () => {
+        const accounts = accountsFrom(() => [ANNA], onAcme);
+        expect(accounts.convertActor(ANNA.id, 'Anna@acme.test')).toBe(testRef(ANNA.id));
+        expect(accounts.convertActor(GONE_ID, 'gone@acme.test')).toBe(testRef(GONE_ID));
+    });
+
+    test("a history row's actor is a member's id outside the mail domain, and else the guest's address", () => {
+        const accounts = accountsFrom(() => [ANNA, OUTSIDER], onAcme);
+        expect(accounts.convertActor(OUTSIDER.id, 'freelancer@other.test')).toBe(testRef(OUTSIDER.id));
+        expect(accounts.convertActor(GUEST_ID, 'Jan@Other.test')).toBe(testRef('jan@other.test'));
+    });
+
+    test("a history row's actor with no address keeps its id", () => {
+        const accounts = accountsFrom(() => [ANNA], onAcme);
+        expect(accounts.convertActor(GONE_ID, '')).toBe(testRef(GONE_ID));
+    });
+
     test('with no accounts every question is refused with a 503 that names the update', () => {
         const refusal = new NotConvertedError();
         expect(refusal.status).toBe(503);
         expect(refusal.message).toBe('This database was made before Eigen 0.5.0 and was not converted at the update');
         expect(() => NO_ACCOUNTS.convertAddress('anna@acme.test')).toThrow(NotConvertedError);
         expect(() => NO_ACCOUNTS.convertAddress('jan@other.test')).toThrow(refusal.message);
+        expect(() => NO_ACCOUNTS.convertActor(ANNA.id, 'anna@acme.test')).toThrow(NotConvertedError);
     });
 });
