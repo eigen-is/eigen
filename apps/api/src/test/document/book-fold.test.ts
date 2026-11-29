@@ -84,14 +84,13 @@ function cells(text: string): [number, number, unknown][] {
     return book.sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
 }
 
-// Until the returned restore, the clock jumps `by` at its `at`-th reading. A fold reads it once at its start and once
-// after each entry it lands, so a jump of half a run ends the landing after `at - 1` entries.
+// Until the returned restore, the clock stands still and jumps `by` at its `at`-th reading. A fold reads it once at
+// its start and once after each entry it lands, so a jump of half a run ends the landing after `at - 1` entries.
 function clockJumpsAt(at: number, by: number): () => void {
-    const realNow = performance.now.bind(performance);
     let readings = 0;
     const clock = spyOn(performance, 'now').mockImplementation(() => {
         readings += 1;
-        return realNow() + (readings >= at ? by : 0);
+        return readings >= at ? by : 0;
     });
     return () => clock.mockRestore();
 }

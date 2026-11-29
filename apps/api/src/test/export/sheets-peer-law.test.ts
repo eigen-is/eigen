@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets';
 import { encodeSheetsSnapshot, isOpBatch, sheetsOpLog, writeSheetsSnapshot } from '@workspace/lib/sheets';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import * as Y from 'yjs';
 import {
     overlappingMerges,
@@ -13,11 +14,18 @@ import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { renderEigensheetsPreviewBody } from '../../lib/preview/eigensheets-render';
 import { extractCollabText } from '../../lib/search/extract-render';
 
+// A random state has no honest twin to compare its cost with: the run's timeout bounds the states together, and the
+// second test the costly shapes a peer can store, each against a state of as much that is no such shape.
 const SEEDS = Number(process.env['PEER_LAW_SEEDS'] ?? 2000);
-// What one small state's four readers may take together: the slowest legal state takes about 3 s alone and twice that
-// under `bun run check`. A hang never reaches the check, so the run's own timeout is the other half of the bound.
-const STATE_MS = 10_000;
 const noMedia = async () => [];
+
+// A document of the first peer state's sheets with one op in its log.
+function docOf(op: Op): Y.Doc {
+    const doc = new Y.Doc();
+    writeSheetsSnapshot(doc, encodeSheetsSnapshot(peerState(1).sheets, { computed: true }));
+    sheetsOpLog(doc).push([[op]]);
+    return doc;
+}
 
 // The four readers of one document, each failure named.
 async function readAll(doc: Y.Doc): Promise<string[]> {
@@ -52,36 +60,35 @@ describe('export/sheets peer law', () => {
                 expect({ seed, refused: error instanceof Refusal }).toEqual({ seed, refused: true });
                 continue;
             }
-            const start = performance.now();
-            const failures = await readAll(doc);
-            expect({ seed, failures, slow: performance.now() - start > STATE_MS }).toEqual({
-                seed,
-                failures: [],
-                slow: false,
-            });
+            expect({ seed, failures: await readAll(doc) }).toEqual({ seed, failures: [] });
             read += 1;
         }
         expect(read).toBeGreaterThan(SEEDS / 2);
     }, 600_000);
 
     // Overlapping merges are an edge case the readers draw as stored, and a wide null matrix costs only what it holds.
-    test('8,000 small merges under 8,000 whole-grid ones, and a wide row over 20,000 null rows, as peer ops, read in time', async () => {
-        const states: [string, Op][] = [
-            ['merges', { op: 'replace', id: 's0', path: ['config', 'merge'], value: overlappingMerges(8000) }],
-            ['matrix', { op: 'replace', id: 's0', path: ['data'], value: wideMatrix(20000) }],
+    test('8,000 small merges under 8,000 whole-grid ones, and a wide row over 20,000 null rows, as peer ops, read at the cost of a plain state', async () => {
+        const apart: Record<string, unknown> = {};
+        for (let i = 0; i < 16000; i += 1) apart[`a${i}`] = { r: i * 3, c: (i * 7) % 16000, rs: 1, cs: 1 };
+        const held = [Array.from({ length: 16384 }, (_, column) => ({ v: column })), ...Array(20000).fill(null)];
+        const states: [string, Op, Op][] = [
+            [
+                'merges',
+                { op: 'replace', id: 's0', path: ['config', 'merge'], value: overlappingMerges(8000) },
+                { op: 'replace', id: 's0', path: ['config', 'merge'], value: apart },
+            ],
+            [
+                'matrix',
+                { op: 'replace', id: 's0', path: ['data'], value: wideMatrix(20000) },
+                { op: 'replace', id: 's0', path: ['data'], value: held },
+            ],
         ];
-        for (const [state, op] of states) {
+        for (const [state, op, plain] of states) {
             expect(isOpBatch([op])).toBe(true);
-            const doc = new Y.Doc();
-            writeSheetsSnapshot(doc, encodeSheetsSnapshot(peerState(1).sheets, { computed: true }));
-            sheetsOpLog(doc).push([[op]]);
-            const start = performance.now();
-            const failures = await readAll(doc);
-            expect({ state, failures, slow: performance.now() - start > STATE_MS }).toEqual({
-                state,
-                failures: [],
-                slow: false,
-            });
+            const read = { setup: () => docOf(op), run: readAll };
+            expect({ state, failures: await readAll(docOf(op)) }).toEqual({ state, failures: [] });
+            const ratio = await costRatio(read, { setup: () => docOf(plain), run: readAll });
+            expect({ state, costly: ratio > 1 }).toEqual({ state, costly: false });
         }
     }, 600_000);
 });

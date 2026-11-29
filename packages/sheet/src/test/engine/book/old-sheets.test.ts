@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { Cell, CellBorderSides, SheetChart, SheetImage } from '@workspace/lib/sheets';
+import type { Cell, CellBorderSides, MergeCell, SheetChart, SheetImage } from '@workspace/lib/sheets';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { cellsOf } from '../../../engine/book/handle';
 import { bookContentOf, bookOf, oldId, scopedId } from '../../../engine/book/old-sheets';
@@ -26,8 +27,16 @@ const FORMATS = ['General', '0.00', '#,##0', '0%', 'yyyy-mm-dd', '"$"#,##0.00', 
 const COLORS = ['#ff0000', 'rgb(51, 51, 51)', '#00ff00'];
 const SIDE = { style: 1, color: '#000000' };
 const ERRORS = ['#DIV/0!', '#N/A', '#VALUE!', '#REF!'];
-// What a state a peer forged at size may take through the bridge and the book, where the base took about 10 ms.
-const BOUND_MS = 500;
+
+// The book the old sheets load as.
+const loaded = (sheets: Parameters<typeof bookContentOf>[0]) => cellsOf(new Workbook(bookContentOf(sheets)));
+
+// A side of a cost ratio: the sheets loaded `count` times, so a reading is long enough to compare.
+const rounds = (count: number, sheets: Parameters<typeof bookContentOf>[0]) => ({
+    run: () => {
+        for (let round = 0; round < count; round += 1) loaded(sheets);
+    },
+});
 
 // A cell as the old writers leave one: a value with the display its writer stores, a formula with the old engine's
 // value, a rich text, a link or only a look, with style keys, a stray 0 flag and comment cards among them.
@@ -535,23 +544,25 @@ describe('engine/book/old-sheets', () => {
     });
 
     // Two tabs merging at once leave overlapping merges, and one peer op can store any number of them.
-    test('8,000 small merges under 8,000 whole-grid ones load as a book in a bounded time', () => {
-        const sheets = [
-            { id: 's', name: 'S', order: 0, data: [[{ v: 1 }]], config: { merge: overlappingMerges(8000) } },
+    test('8,000 small merges under 8,000 whole-grid ones load as a book at the cost of as many apart', async () => {
+        const sheetsOf = (merge: Record<string, MergeCell>) => [
+            { id: 's', name: 'S', order: 0, data: [[{ v: 1 }]], config: { merge } },
         ];
-        const start = performance.now();
-        const book = cellsOf(new Workbook(bookContentOf(sheets)));
-        expect(performance.now() - start).toBeLessThan(BOUND_MS);
+        const overlapping = sheetsOf(overlappingMerges(8000));
+        const book = loaded(overlapping);
         expect(book.sheet('s')?.records('merge').size).toBe(16000);
+        const apart: Record<string, MergeCell> = {};
+        for (let i = 0; i < 16000; i += 1) apart[`a${i}`] = { r: i * 3, c: (i * 7) % 16000, rs: 1, cs: 1 };
+        // About 1; some 230 when a merge is checked against the ones before it in an index of the grid's tiles.
+        const ratio = await costRatio(rounds(5, overlapping), rounds(5, sheetsOf(apart)));
+        expect(ratio).toBeLessThan(10);
     });
 
     // A peer's matrix can hold one wide row and many null rows: the walk costs what the rows hold, not their product.
-    test('a 16,384-wide row over 4,000 null rows loads in a bounded time, a border on a null row kept', () => {
+    test('a 16,384-wide row over 4,000 null rows loads for less than the row holding values, a border on a null row kept', async () => {
         const data = wideMatrix(4000);
         const borderInfo = { '2000_9000': { t: SIDE }, '4000_16383': { b: SIDE }, '4001_0': { t: SIDE } };
-        const start = performance.now();
-        const sheet = cellsOf(new Workbook(bookContentOf([{ id: 's', name: 'S', data, config: { borderInfo } }])));
-        expect(performance.now() - start).toBeLessThan(BOUND_MS);
+        const sheet = loaded([{ id: 's', name: 'S', data, config: { borderInfo } }]);
         const look = (row: number, column: number) => sheet.sheet('s')?.look(row, column);
         expect([look(2000, 9000)?.bdt, look(4000, 16383)?.bdb, look(2001, 9000)?.bdt, look(4001, 0)?.bdt]).toEqual([
             SIDE,
@@ -559,6 +570,13 @@ describe('engine/book/old-sheets', () => {
             undefined,
             undefined,
         ]);
+        // About 0.3; past 1 when every column of the wide row is walked down every row.
+        const held = [Array.from({ length: 16384 }, (_, column) => ({ v: column })), ...Array(4000).fill(null)];
+        const ratio = await costRatio(
+            rounds(3, [{ id: 's', name: 'S', data, config: { borderInfo } }]),
+            rounds(3, [{ id: 's', name: 'S', data: held, config: { borderInfo } }]),
+        );
+        expect(ratio).toBeLessThan(1);
     });
 
     test('the matrix is as wide as its first row, and a cell under a border is one cell', () => {
