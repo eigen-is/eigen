@@ -486,7 +486,7 @@ export class SharedDrive {
 
     // An invite to a chat inside a document shares the document. So it needs write on the chat, and the right to
     // share the document.
-    public async inviteToChat(mountId: string, chatId: string, email: string): Promise<InviteResult> {
+    public async inviteToChat(mountId: string, chatId: string, member: string): Promise<InviteResult> {
         const memberships = await getMemberships(this.user.id);
         await this.requireWrite(mountId, chatId, memberships);
 
@@ -495,7 +495,7 @@ export class SharedDrive {
 
         const container = await this.drive.findContainerPath(mountId, chatPath.parentId ?? '');
         const target = await this.requireShare(mountId, (container ?? chatPath).id, memberships);
-        return this.drive.inviteToChat(mountId, chatId, email, this.user, target);
+        return this.drive.inviteToChat(mountId, chatId, member, this.user, target);
     }
 
     // ---- Chats and comments ----

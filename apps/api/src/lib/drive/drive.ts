@@ -986,11 +986,11 @@ export class Drive {
     public async inviteToChat(
         mountId: string,
         chatId: string,
-        email: string,
+        member: string,
         actor: User | null = null,
         checkedTarget?: DrivePath,
     ): Promise<InviteResult> {
-        return inviteToChat(this, mountId, chatId, email, actor, checkedTarget);
+        return inviteToChat(this, mountId, chatId, member, actor, checkedTarget);
     }
 
     // The paths of this owner whose own ACL lets the user read them, directly or through a team. Trashed paths are
