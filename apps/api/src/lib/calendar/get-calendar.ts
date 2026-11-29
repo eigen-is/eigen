@@ -104,7 +104,7 @@ export async function routedCalendar(ownerId: string): Promise<Calendar | null> 
 export async function syncTeamCalendars(user: User): Promise<SharedCalendar[]> {
     const { calendar } = await getHome(user.id);
     const { teamIds } = await getMemberships(user.id);
-    const ownTeams = teamIds.map(teamOwnerId);
+    const ownTeams: readonly string[] = teamIds.map(teamOwnerId);
     const teamOwners = ownTeams.filter(homeFolderExists);
     // Joining or leaving a team runs no share propagation, and a push can be lost, so every entry of an owner outside
     // the user's teams is resolved again here, from the shares that owner still has for them.
