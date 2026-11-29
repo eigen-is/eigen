@@ -2,8 +2,10 @@
 // Cmd+Enter, closing with and without changes, the leave guard, an invalid submit, the pending button and a close while
 // the save runs. A test renders the real form through `render` and calls expectFormContract once; the probes of its
 // kind each render it afresh in a memory router. A form that breaks one on purpose names it in `except` with its
-// reason. Call `installHappyDom()` first.
+// reason. The helpers that type into a field, the chat message box among them, live here too. Call
+// `installHappyDom()` first.
 import type { Mock } from 'bun:test';
+import type { Editor } from '@tiptap/core';
 import type { ReactElement } from 'react';
 import { pressEnter } from './press-enter';
 import { pressKey } from './press-key';
@@ -482,6 +484,41 @@ export async function type(target: string | HTMLElement, value: string): Promise
         input.dispatchEvent(new Event('input', { bubbles: true }));
     });
 }
+
+// The chat message box, a rich-text field: its editor, text typed at its caret one character at a time as a person
+// types it, and keys pressed in it. happy-dom fires no input a contenteditable would read, so typing goes through the
+// editor's commands, and a line break is the one Shift+Enter makes.
+export async function messageBox(within: ParentNode = document): Promise<Editor> {
+    const { Editor } = await import('@tiptap/core');
+    const element = within.querySelector('.ProseMirror');
+    if (!element || !('editor' in element) || !(element.editor instanceof Editor)) {
+        throw new Error('no message box');
+    }
+    return element.editor;
+}
+
+export async function typeInBox(box: Editor, text: string): Promise<void> {
+    for (const char of text) {
+        await act(() =>
+            char === '\n' ? box.commands.setHardBreak() : box.commands.insertContent({ type: 'text', text: char }),
+        );
+    }
+}
+
+// The character before the caret goes, as the browser's own Backspace takes it, which happy-dom has not.
+export async function deleteBackward(box: Editor): Promise<void> {
+    const { from } = box.state.selection;
+    await act(() => box.commands.deleteRange({ from: from - 1, to: from }));
+}
+
+export async function pressInBox(box: Editor, key: string, init: KeyboardEventInit = {}): Promise<KeyboardEvent> {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+    await act(() => box.view.dom.dispatchEvent(event));
+    return event;
+}
+
+// The box's text as the person sees it, a pill as the name it shows.
+export const shownText = (box: Editor): string => box.view.dom.textContent ?? '';
 
 const contentOf = (element: HTMLElement) =>
     element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.value : element.innerHTML;

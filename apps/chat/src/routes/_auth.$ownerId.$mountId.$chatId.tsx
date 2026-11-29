@@ -94,6 +94,7 @@ function ChatRoomView() {
                             editingMessageId={editing.editingMessageId}
                             onSaveEdit={editing.handleSaveEdit}
                             onCancelEdit={editing.endEditing}
+                            roomMembers={chat.roomMembers}
                         />
                         <ChatMessageInput
                             ref={chatInputRef}
