@@ -8,6 +8,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
 
+### Fixed
+
+- **Filters in Sheets** — **Create filter** on one cell covers the whole table around it, and on a header row the rows below it, so **Filter by values** lists them and sorting works
+- **Number formats in Sheets** — a date less than half a second before midnight shows the next day under a format without a time, `?/?` of 1.005 shows 1/1, and a comma before % divides by a thousand, as in Excel
+
 ## [0.4.5] - 2026-11-27
 
 A file, a folder or a document can be shared with anyone who has its address, without an account. Calendar gains Day, 3-day and Schedule views with keyboard shortcuts, and an event opens in a panel beside the grid. Comments in Docs, Sheets, Slides and Vector open in a column beside the page, and forms across the apps save, cancel and ask about unsaved changes the same way. Public links are on after the update, and Admin › Guest access turns them off.
@@ -62,8 +67,6 @@ A file, a folder or a document can be shared with anyone who has its address, wi
 
 ### Fixed
 
-- **Filters in Sheets** — **Create filter** on one cell covers the whole table around it, and on a header row the rows below it, so **Filter by values** lists them and sorting works
-- **Number formats in Sheets** — a date less than half a second before midnight shows the next day under a format without a time, `?/?` of 1.005 shows 1/1, and a comma before % divides by a thousand, as in Excel
 - **Monthly repeats in Calendar** — an event that starts in the fifth week of its month and repeats "Monthly on the last Friday" now comes back on the last Friday of every month, not only in months with five
 - **Repeats in Calendar** — an event set to repeat weekly, daily or another preset shows that choice again when you edit it, instead of Custom
 - **This and following events in Calendar** — changing them no longer shows an earlier edited date twice. Deleting a changed occurrence of your own event no longer offers the choice, which closed the dialog without deleting anything
