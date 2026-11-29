@@ -14,6 +14,8 @@ const ME = testRef('me'.padEnd(32, '0'));
 const BOB = testRef('bob'.padEnd(32, '0'));
 const names: Record<string, string> = { [BOB]: 'Bob Jones' };
 const notifications: Notification[] = [];
+// Every person the bell asked the lookup for.
+const lookedUp = new Set<Reference>();
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -35,8 +37,10 @@ mock.module('@workspace/lib/notification', () => ({
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePeople: (refs: readonly Reference[]) =>
-        Object.fromEntries(refs.map((ref) => [ref, { displayName: names[ref] ?? '', resolvedEmail: '' }])),
+    usePeople: (refs: readonly Reference[]) => {
+        for (const ref of refs) lookedUp.add(ref);
+        return Object.fromEntries(refs.map((ref) => [ref, { displayName: names[ref] ?? '', resolvedEmail: '' }]));
+    },
     usePerson: () => ({ kind: 'member', displayName: '', resolvedEmail: '', avatarSrc: '', isLoading: false }),
 }));
 afterAll(() => {
@@ -77,5 +81,15 @@ async function openBell(shown: Notification[]) {
 test('a chat row names a token by the name the lookup gives', async () => {
     const { text, cleanup } = await openBell([notice({ body: `hi ${formatMention(BOB)}` })]);
     expect(text).toContain('hi @Bob Jones');
+    await cleanup();
+});
+
+test('the bell looks up the people of chat text only, so a mail that quotes a token looks up nobody', async () => {
+    const CAROL = testRef('carol'.padEnd(32, '0'));
+    lookedUp.clear();
+    const quoted = `Re: ${formatMention(CAROL)}`;
+    const { text, cleanup } = await openBell([notice({ type: 'mail', title: 'New mail', body: quoted })]);
+    expect(text).toContain(quoted);
+    expect([...lookedUp]).toEqual([]);
     await cleanup();
 });

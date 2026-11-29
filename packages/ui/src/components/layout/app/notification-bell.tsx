@@ -4,6 +4,7 @@
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { peopleInChatPreview } from '@workspace/lib/chat/format-preview';
 import {
+    CHAT_TEXT_NOTIFICATION_TYPES,
     describeNotification,
     isClickableNotification,
     resolveNotificationLink,
@@ -82,7 +83,13 @@ export function NotificationBell() {
 
     // The people a chat body names, such as a mention or an emote's target, are looked up for their names.
     const people = useMemo(
-        () => [...new Set(notifications.flatMap((n) => peopleInChatPreview(n.body ?? '')))],
+        () => [
+            ...new Set(
+                notifications.flatMap((n) =>
+                    CHAT_TEXT_NOTIFICATION_TYPES.has(n.type) ? peopleInChatPreview(n.body ?? '') : [],
+                ),
+            ),
+        ],
         [notifications],
     );
     const named = usePeople(people);
