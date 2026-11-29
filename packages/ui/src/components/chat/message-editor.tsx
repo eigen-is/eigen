@@ -136,7 +136,9 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         if (!target || !(target.ended || atEnter)) return null;
         const member = roomMembers.find((m) => m.email.toLowerCase() === target.text.toLowerCase());
         if (!member) return target.text;
-        editor.commands.insertContentAt({ from: target.from, to: target.to }, pill(member.email));
+        // The space that ended it goes in again after the pill, so the caret stays after the space.
+        const person = target.ended ? [pill(member.email), SPACE] : [pill(member.email)];
+        editor.commands.insertContentAt({ from: target.from, to: target.to + (target.ended ? 1 : 0) }, person);
         return null;
     };
 

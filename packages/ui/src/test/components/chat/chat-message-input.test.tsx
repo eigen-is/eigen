@@ -579,6 +579,25 @@ test('a typed whisper target of a member becomes a pill on the space after it', 
     await cleanup();
 });
 
+test('a typed target made a pill keeps the space after it, before what is typed next', async () => {
+    const { sends, box, cleanup } = await mountSending();
+    for (const [typed, shown] of [
+        ['/whisper ada@example.com ?ok', '/whisper Ada Lovelace ?ok'],
+        ['/whisper ada@example.com hi', '/whisper Ada Lovelace hi'],
+        ['/wave ada@example.com !', '/wave Ada Lovelace !'],
+    ]) {
+        await typeInBox(box, typed);
+        expect(shownText(box)).toBe(shown);
+        await pressInBox(box, 'Enter');
+    }
+    expect(sentTexts(sends)).toEqual([
+        '/whisper ada@example.com ?ok',
+        '/whisper ada@example.com hi',
+        '/wave ada@example.com !',
+    ]);
+    await cleanup();
+});
+
 test('a typed emote target of a member becomes a pill on Enter at the latest', async () => {
     const { sends, box, send, cleanup } = await mountSending();
     await act(async () => {
