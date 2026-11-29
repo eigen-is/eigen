@@ -1,7 +1,7 @@
 // A sheet tab's Hide hides its sheet, unless it is the last one shown: the workbook always shows one, so Hide then
 // warns that it can't and leaves the sheet as it was. Delete asks first, and refuses the same way, also when a peer's
 // delete made its sheet the last one shown while its confirm was open. A name the rename refuses, such as an empty one,
-// shows an error toast with the reason and puts the old name back.
+// shows an error toast with the reason and puts the old name back, and Enter on it gives the keys back to the grid.
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -69,6 +69,22 @@ test('an empty name shows an error toast with the reason and keeps the old name'
     expect(dialog.dialogs()).toHaveLength(0);
     expect(dialog.context().sheets[0]?.name).toBe('First');
     expect(name.innerText).toBe('First');
+});
+
+test('Enter on a name the rename refuses gives the keys back to the grid', async () => {
+    const dialog = await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    const name = document.querySelector<HTMLElement>('[role="button"] span');
+    if (!name) throw new Error('no tab name');
+    await act(async () => name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(document.activeElement).toBe(name);
+    await act(async () => {
+        name.innerText = 'Second';
+        name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(dialog.context().sheets[0]?.name).toBe('First');
+    expect(name.innerText).toBe('First');
+    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
 });
 
 // Picks a row of the first tab's menu, and waits out the tick after which Radix runs its close focus.

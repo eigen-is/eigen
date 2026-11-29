@@ -1138,3 +1138,50 @@ describe('a version restore on an open workbook', () => {
         await home.drive.closeCollabDocument(mountId, created.id);
     }, 30_000);
 });
+
+describe('a version restore on a workbook nobody has open', () => {
+    let home: Home;
+    let mountId: string;
+    let rootId: string;
+
+    beforeAll(async () => {
+        const ctx = await getTestContext();
+        mountId = 'default';
+        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        rootId = root.id;
+        home = await getHome(ctx.alice.user.id);
+    });
+
+    test('a socket that connects during the restore keeps the document open, and it gets the restored book', async () => {
+        const created = await home.drive.create(mountId, rootId, 'restore-while-joining', 'sheets', home.user);
+        const collab = await home.drive.getCollabDocument(mountId, created.id);
+        writeBookSnapshot(collab.doc, SNAPSHOT, readSheetsSnapshotJson(collab.doc), null);
+        batchLog(collab.doc).push([edit(0, 0, 1)]);
+        const version = await home.drive.saveVersion(mountId, created.id);
+        batchLog(collab.doc).push([edit(0, 0, 2)]);
+        await home.drive.closeCollabDocument(mountId, created.id, { skipFinalSnapshot: true });
+
+        // The socket joins once the restore opened the document and built the book, before the book is written.
+        const { mount } = await home.drive.resolveFile(mountId, created.id);
+        const conn = makeSpyConn();
+        const save = mount.snapshotContainerDataDb.bind(mount);
+        const spy = spyOn(mount, 'snapshotContainerDataDb').mockImplementationOnce(async (...args) => {
+            (await home.drive.getCollabDocument(mountId, created.id)).subscribe(home.user, conn);
+            return save(...args);
+        });
+        try {
+            await home.drive.restoreContainer(mountId, created.id, version.name, home.user);
+            expect(home.drive.hasCollabDocument(mountId, created.id)).toBe(true);
+            const live = await home.drive.getCollabDocument(mountId, created.id);
+            expect(live.connectionCount).toBe(1);
+            expect(snapshotValues(live.doc)).toEqual([[0, 0, 1]]);
+            expect(batchLog(live.doc).length).toBe(0);
+            // The sync step 1 at the subscribe, then the restored book as an update.
+            expect(conn.sent.length).toBeGreaterThan(1);
+            live.unsubscribe(conn);
+        } finally {
+            spy.mockRestore();
+            await home.drive.closeCollabDocument(mountId, created.id, { skipFinalSnapshot: true });
+        }
+    }, 30_000);
+});
