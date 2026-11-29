@@ -6,10 +6,15 @@
 // that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
-import { AppError } from '@workspace/lib/api-error';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import { useDriveAccess, useIsEffectiveOwner, useUpdateACL } from '@workspace/lib/drive';
+import {
+    isRefusedPerson,
+    useDriveAccess,
+    useEffectiveMembers,
+    useIsEffectiveOwner,
+    useUpdateACL,
+} from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
@@ -76,6 +81,19 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const myRef = user && referenceOf({ id: user.id, email: user.email, isGuest });
     const myEmail = user?.email.toLowerCase();
 
+    const { data: members } = useEffectiveMembers(path.ownerId, path.mountId, path.id);
+    // Today's address of each person the item or the user's teams know, to the reference a share entry holds for them.
+    const refByAddress = useMemo(
+        () =>
+            new Map<string, Reference>(
+                [...(myTeams ?? []).flatMap((team) => team.members), ...(members ?? [])].map((member) => [
+                    member.email.toLowerCase(),
+                    member.ref,
+                ]),
+            ),
+        [myTeams, members],
+    );
+
     const excludeEmails = useMemo(() => {
         const emails = [...directList, ...inheritedList].map((item) => item.id);
         if (user?.email) emails.push(user.email);
@@ -90,9 +108,10 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const choices = GENERAL_ACCESS_CHOICES.filter((choice) => choice !== 'link' || offersLink);
     const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
 
-    // A pick's reference, else the address typed, which the server turns into one. Your own address is your own entry.
+    // A pick's reference, else the one a known address names, else the address typed, which the server turns into one.
+    // Your own address is your own entry.
     const rowId = ({ email, ref }: { email: string; ref?: Reference }): string =>
-        myRef && email === myEmail ? myRef : (ref ?? email);
+        myRef && email === myEmail ? myRef : (ref ?? refByAddress.get(email) ?? email);
 
     // A person set to Remove comes back with the access they had, your own entry included.
     const withPerson = (id: string): DirectAccessItem[] => {
@@ -103,9 +122,15 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             : [...directList, { id, read: true, write: true, owner: false }];
     };
 
+    // A person set to Remove may be added again. A listed member is held by id, so their address, typed or picked from
+    // a contact card, is listed too; your own address gets its own answer.
+    const listedIds = new Set(directList.filter((item) => item.read).map((item) => item.id));
+    const listedAddresses = [...refByAddress]
+        .filter(([email, ref]) => email !== myEmail && listedIds.has(ref))
+        .map(([email]) => email);
+
     const contactInput = useContactInput({
-        // A person set to Remove may be added again.
-        listed: directList.filter((item) => item.read).map((item) => item.id),
+        listed: [...listedIds, ...listedAddresses],
         onAdd: (person) => {
             const id = rowId(person);
             const setToRemove = directList.some((item) => item.id === id && !item.read);
@@ -183,9 +208,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {
-            // The hook toasted every other failure. A 400 names a person the server won't take, such as an address
-            // with no account yet, which the people field says.
-            if (!(error instanceof AppError) || error.status !== 400) throw error;
+            // The hook toasted every other failure.
+            if (!isRefusedPerson(error)) throw error;
             contactInput.refuse(error.message);
             return false;
         }
@@ -247,7 +271,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             variant="ghost"
                             className="h-7 w-7"
                             onClick={() => {
-                                const emails = [...directList, ...inheritedList].map((e) => e.id).join(', ');
+                                const emails = (members ?? []).map((member) => member.email).join(', ');
                                 copyToClipboard(emails, 'Emails copied to clipboard');
                             }}
                         />
@@ -301,7 +325,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 {inheritedList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
                         <UserItem
-                            reference={access.id}
+                            reference={parseReference(access.id)?.ref}
                             label={<>(inherited from /{access.sourceFolderName})</>}
                             popover={parseOwnerId(access.id).type === 'team'}
                         />

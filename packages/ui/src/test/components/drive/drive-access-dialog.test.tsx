@@ -1,22 +1,29 @@
 // The Share dialog keeps the dialog contract. It lists who has access and saves only what changed, then closes; with
 // nothing changed Save closes like Cancel. Enter in the people field adds that person and saves nothing, and Save adds
-// a person still typed there first. A person already listed, or yourself, is refused under the field, and a person set
-// to Remove, yourself included, may be added back. A save that fails stays open with the edits kept. General access
+// a person still typed there first. A person already listed, by their address too, or yourself, is refused under the
+// field, and a person set to Remove, yourself included, may be added back. Copy emails copies today's addresses. A save that fails stays open with the edits kept. General access
 // is one picker of three choices, the third offered on a file, folder or document while the server allows public
 // links, and a stored link shows whatever the server says. The read-only list's header is a button the keyboard
 // reaches. The owner gets the Share with team menu, and a viewer who may only look gets Close alone, as does someone
 // who edits only through the signed-in link: sharing needs an owner, or write held by name. In the trash, even the
 // owner only sees the list. Every row is a reference shown by its lookup, a former member as deleted, and a change or a
-// Remove sends the reference stored; a picked member goes as their reference, and a typed address as typed. A person
-// the server refuses, such as an address with no account yet, is named under the field. An access request opens with
+// Remove sends the reference stored, a team's included; a picked member goes as their reference, and a typed address as
+// typed. A person the server refuses, such as an address with no account yet, is named under the field, and any other
+// failure is the hook's toast. An access request opens with
 // the requester waiting in the list.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
-import type { DirectAccessItem, DriveACL, InheritedAccessItem } from '@workspace/lib/types/drive-access';
+import type {
+    DirectAccessItem,
+    DriveACL,
+    EffectiveMember,
+    InheritedAccessItem,
+} from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
+import type { MyTeam } from '@workspace/lib/types/settings';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -63,13 +70,16 @@ const PEOPLE: Record<string, string> = {
     [MARK]: 'Mark de Vries',
     [ANNA]: 'Anna Jansen (deleted)',
 };
+const team = (id: string): MyTeam => ({ id, name: 'Design', members: [], mounts: [], calendars: [] });
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
 let baseDirectList: DirectAccessItem[] = [];
 let isGuest = false;
 let isEffectiveOwner = true;
-let myTeams: { id: string; name: string }[] = [];
+let myTeams: MyTeam[] = [];
+// Who the server says can reach the item, by reference with today's address.
+let effectiveMembers: EffectiveMember[] = [];
 let publicLinks = true;
 let suggestions: ContactSuggestion[] = [];
 
@@ -84,6 +94,7 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useUpdateACL: () => ({ mutateAsync: updateACL }),
     useIsEffectiveOwner: () => isEffectiveOwner,
+    useEffectiveMembers: () => ({ data: effectiveMembers }),
     useDriveAccess: (path: DrivePath, override?: DirectAccessItem[]) => {
         // A second item, which Erin can see and nobody else.
         const base = path.id === plans.id ? [OWNER, ERIN] : baseDirectList;
@@ -157,6 +168,7 @@ beforeEach(() => {
     breadcrumb = [];
     sharedPath = notes;
     myTeams = [];
+    effectiveMembers = [];
     publicLinks = true;
     suggestions = [];
     requester = undefined;
@@ -483,6 +495,106 @@ test('an access request opens with the requester waiting by name, and a deleted 
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
+// The list holds Mark by id, so his address, typed or from his contact card, names the entry already there.
+test("a listed member's address, typed or picked from a personal contact, is refused and sends nothing", async () => {
+    const email = 'mark@test.eigen.is';
+    baseDirectList = [OWNER, MARK_EDITOR];
+    effectiveMembers = [{ ref: MARK, email, read: true, write: true }];
+    await open();
+    await addByEnter(email);
+    expect(fieldError()).toBe(`${email} is already in the list`);
+    await unmount();
+
+    suggestions = [{ kind: 'personal', id: 'card', displayName: 'Mark de Vries', email }];
+    await open();
+    await type('Add people', 'mar');
+    await act(async () => {
+        dialog()
+            ?.querySelector('li')
+            ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(fieldError()).toBe(`${email} is already in the list`);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL).not.toHaveBeenCalled();
+    expect(people()).toEqual(['Olivia Owner: Owner', 'Mark de Vries: Editor', 'carol@example.com: Viewer']);
+});
+
+test('a member set to Remove and typed again by address comes back as their own entry', async () => {
+    baseDirectList = [OWNER, MARK_EDITOR];
+    effectiveMembers = [{ ref: MARK, email: 'mark@test.eigen.is', read: true, write: true }];
+    await open();
+    await chooseAccess('Mark de Vries', 'Remove');
+    await addByEnter('mark@test.eigen.is');
+    expect(people()).toEqual(['Olivia Owner: Owner', 'Mark de Vries: Editor', 'carol@example.com: Viewer']);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ add: [], remove: [] })]]);
+});
+
+test("the owner's address typed by an editor is refused as already in the list", async () => {
+    const email = 'mark@test.eigen.is';
+    baseDirectList = [
+        { ...MARK_EDITOR, owner: true },
+        { ...ADA, id: ME },
+    ];
+    effectiveMembers = [{ ref: MARK, email, read: true, write: true }];
+    isEffectiveOwner = false;
+    sharedPath = sharedNotes(MY_EDITOR_ENTRY);
+    await open();
+    await type('Add people', email);
+    await click(button('Save'));
+    await settle();
+    expect(fieldError()).toBe(`${email} is already in the list`);
+    expect(updateACL).not.toHaveBeenCalled();
+});
+
+test('Copy emails copies the address each person has today, never an id', async () => {
+    baseDirectList = [OWNER, MARK_EDITOR, ANNA_VIEWER];
+    effectiveMembers = [
+        { ref: ME, email: MY_EMAIL, read: true, write: true },
+        { ref: MARK, email: 'mark@test.eigen.is', read: true, write: true },
+        { ref: testRef('jan@other.org'), email: 'jan@other.org', read: true, write: false },
+    ];
+    const written = spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    await open();
+    await click(dialog()?.querySelector('button[aria-label="Copy emails"]'));
+    const copied = written.mock.calls;
+    written.mockRestore();
+    expect(copied).toEqual([[`${MY_EMAIL}, mark@test.eigen.is, jan@other.org`]]);
+});
+
+test('a 400 that names no person is no field error: the hook toasted it and the dialog stays', async () => {
+    updateACL.mockImplementationOnce(async () => {
+        const failure = new AppError({
+            status: 400,
+            error: { status: 400, value: 'Cannot change the inside of a document' },
+        });
+        onMutationError(failure);
+        throw failure;
+    });
+    await open();
+    await addByEnter('dan@example.com');
+    await click(button('Save'));
+    await settle();
+    expect(fieldError()).toBeUndefined();
+    expect(contactField().getAttribute('aria-invalid')).not.toBe('true');
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test('Remove on a team sends its team_ reference', async () => {
+    const teamId = 'abcdef0123456789abcdef0123456789';
+    const teamRef = testRef(teamOwnerId(teamId));
+    baseDirectList = [OWNER, { id: teamRef, read: true, write: false, owner: false }];
+    await open();
+    // A team's name opens a popover, so its row is found by its picker, the first one beside the owner's.
+    await click(triggers()[0]);
+    await click(options().find((option) => option.textContent?.trim() === 'Remove'));
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ add: [], remove: [teamRef] })]]);
+});
+
 test('a person already in the list stays in the field, refused under it', async () => {
     await open();
     await addByEnter('ada@example.com');
@@ -690,7 +802,7 @@ test('Email collaborators for one item closes when the host moves to another', a
 });
 
 test('the owner shares with a team from the footer menu', async () => {
-    myTeams = [{ id: 'design', name: 'Design' }];
+    myTeams = [team('design')];
     await open();
     await click(button('Share with team'));
     await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Design'));
@@ -771,7 +883,7 @@ test('someone who edits only through the signed-in link, by-name viewer or not, 
 test('an editor by name, through a team or through a folder above edits the list, as the owner does', async () => {
     // A team id in the shape the server hands out, as the server matches only those.
     const teamId = 'abcdef0123456789abcdef0123456789';
-    myTeams = [{ id: teamId, name: 'Design' }];
+    myTeams = [team(teamId)];
     const byTeam = { id: testRef(teamOwnerId(teamId)), read: true, write: true };
     const above = { ...sharedNotes(MY_EDITOR_ENTRY), id: 'projects', name: 'Projects' };
     const below = { ...sharedNotes(), visibility: 'public-write' } as const;
