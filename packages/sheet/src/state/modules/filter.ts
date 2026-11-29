@@ -52,21 +52,18 @@ export function getFilterButtonAtPosition(ctx: Context, x: number, y: number) {
 }
 
 // The current sheet's filter range as border and button rects, in sheet coordinates. Every canvas pass and every
-// mouse move reads them, so deriveView builds them once, when the range or the grid geometry changes.
+// mouse move reads them, so the view builds them once, when the range or the grid geometry changes.
 export function createFilterOptions(ctx: Context) {
     delete ctx.filterOptions;
-    if (ctx.allowEdit === false) return;
-    const sheet = ctx.sheets.find(({ id }) => id === ctx.currentSheetId);
-    const filterRange = sheet?.filterRange;
-    if (!filterRange) return;
+    if (!ctx.allowEdit) return;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    const [filter] = sheet?.records('filter').values() ?? [];
+    if (!sheet || !filter) return;
 
-    // An imported range can reach past the grid and is stored as it is; the view is clamped because the scans read flowdata[r].
-    const lastRow = (sheet.data?.length ?? 0) - 1;
-    const lastCol = ctx.visibledatacolumn.length - 1;
-    const r1 = filterRange.row[0];
-    const r2 = Math.min(filterRange.row[1], lastRow);
-    const c1 = filterRange.column[0];
-    const c2 = Math.min(filterRange.column[1], lastCol);
+    // An imported range can reach past the shown grid, which the buttons and the scans stop at.
+    const [r1, c1, bottomRow, rightColumn] = filter.rect;
+    const r2 = Math.min(bottomRow, ctx.visibledatarow.length - 1);
+    const c2 = Math.min(rightColumn, ctx.visibledatacolumn.length - 1);
     if (r1 > r2 || c1 > c2) return;
 
     const bottom = ctx.visibledatarow[r2] ?? 0;
@@ -85,10 +82,9 @@ export function createFilterOptions(ctx: Context) {
         items: [],
     };
 
-    const colhidden = sheet.config?.colhidden;
     for (let c = c1; c <= c2; c += 1) {
         // A hidden column is zero-width, so it has no room for a button.
-        if (colhidden?.[c] != null) continue;
+        if (sheet.column(c).hidden === 1) continue;
 
         const colStart = c === 0 ? 0 : ctx.visibledatacolumn[c - 1];
         const colEnd = ctx.visibledatacolumn[c];
@@ -100,7 +96,7 @@ export function createFilterOptions(ctx: Context) {
 }
 
 export function clearFilter(ctx: Context) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     const sheet = getSheet(ctx);
     ctx.filterContextMenu = undefined;
     // Delete in place: a fresh object would replace the whole rowhidden map on the wire.
@@ -113,7 +109,7 @@ export function clearFilter(ctx: Context) {
 // Toggles the filter: clears the one there is, else filters the selection grown to its data, as Google Sheets does. A
 // single cell takes the table around it, and one row is a header that takes the rows of its table below it.
 export function createFilter(ctx: Context) {
-    if (ctx.allowEdit === false) return;
+    if (!ctx.allowEdit) return;
     if ((ctx.selections?.length ?? 0) > 1) return;
     const sheet = getSheet(ctx);
     if (sheet.filterRange) {
@@ -475,8 +471,7 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
         const fc = toHexColor(checksCF?.textColor ?? (look.fc || '#000000'));
 
         // A row hidden by hand counts as one a filter hides, as both leave it out of view.
-        const { hidden, filtered } = sheet.row(r);
-        const isRowHidden = hidden === 1 || filtered === 1;
+        const isRowHidden = sheet.isRowOut(r);
         const bgData = bgMap.get(bg);
         if (bgData != null) {
             bgData.rows.push(r);

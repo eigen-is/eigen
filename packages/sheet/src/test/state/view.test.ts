@@ -171,6 +171,34 @@ describe('the layout of a load', () => {
             height: 2 * ctx.defaultrowlen,
         });
     });
+
+    test("the filter's buttons come from the book's filter, one on every shown column of its header row", () => {
+        const ctx = laidOut({
+            records: { filter: { f: { rect: [1, 0, 10, 3] } } },
+            columns: [[[2, 2], { hidden: 1 }]],
+        });
+        const width = ctx.defaultcollen;
+        expect(ctx.filterOptions).toMatchObject({
+            startRow: 1,
+            endRow: 10,
+            startCol: 0,
+            endCol: 3,
+            left: 0,
+            top: ctx.defaultrowlen,
+            width: 3 * width - 1,
+            height: 10 * ctx.defaultrowlen - 1,
+        });
+        expect(ctx.filterOptions?.items.map(({ col }) => col)).toEqual([0, 1, 3]);
+        expect(ctx.filterOptions?.items[0]).toMatchObject({ left: width - 20, top: ctx.defaultrowlen, width: 20 });
+    });
+
+    test('a filter that reaches past the shown grid stops at its edge, and a read-only view has none', () => {
+        const rect: Rect = [0, 0, 5000, 100];
+        const filter = { f: { rect } };
+        expect(laidOut({ records: { filter } }).filterOptions).toMatchObject({ endRow: 99, endCol: 25 });
+        expect(laidOut({}).filterOptions).toBeUndefined();
+        expect(bookContext(workbookOf({ records: { filter } }), { allowEdit: false }).filterOptions).toBeUndefined();
+    });
 });
 
 describe('the sheet on screen', () => {
