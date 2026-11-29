@@ -1,8 +1,8 @@
 // What a restart does about the backup work the last process left behind, before the API listens. A per-home restore
 // killed before its install was done leaves a note beside the home that says how to undo it; a home it cannot put back
 // stays shut until a later boot does. The staging folder in backups/ is wiped, and, once the update pass has run, a
-// server backup left running is marked failed. A restore writes and removes its note, and undoes a failed install, through here. This module loads
-// the API's jobs and settings, so ./eigen restore's stage must not import it.
+// server backup left running is marked failed. A restore writes and removes its note, and undoes a failed install,
+// through here. This module loads the API's jobs and settings, so ./eigen restore's stage must not import it.
 
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
