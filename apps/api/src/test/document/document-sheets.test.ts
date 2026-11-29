@@ -193,7 +193,7 @@ describe('document/sheets', () => {
         const sheets: Sheet[] = [
             { id: 'sheet-1', name: 'Sheet1', order: 0, celldata: [{ r: 0, c: 0, v: { v: 'hi' } }], config: {} },
         ];
-        writeSheetsSnapshot(collab.doc, encodeSheetsSnapshot(sheets, { computed: false }), null);
+        writeSheetsSnapshot(collab.doc, encodeSheetsSnapshot(sheets, { computed: false }));
 
         expect(collab.doc.getArray('ops').length).toBe(0);
         const { mount, path } = await home.drive.resolveFile(mountId, sheetsPath.id);
@@ -906,13 +906,13 @@ describe('document/sheets — addSheetsBatch', () => {
 describe('document/sheets — a new snapshot', () => {
     test('a replacing import writes its snapshot and empties the log in one update', () => {
         const doc = new Y.Doc();
-        writeSheetsSnapshot(doc, encodeSheetsSnapshot([], { computed: true }), null);
+        writeSheetsSnapshot(doc, encodeSheetsSnapshot([], { computed: true }));
         doc.getArray<Op[]>('ops').push([[{ op: 'replace', path: ['x'], value: 1 }]]);
 
         let updates = 0;
         doc.on('update', () => updates++);
         const imported = encodeSheetsSnapshot([], { computed: false });
-        writeSheetsSnapshot(doc, imported, null);
+        writeSheetsSnapshot(doc, imported);
 
         expect(updates).toBe(1);
         expect(readSheetsSnapshotJson(doc)).toBe(imported);

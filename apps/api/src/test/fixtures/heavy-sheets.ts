@@ -215,7 +215,7 @@ export function buildHeavyOps(batches = 40, opsPerBatch = 25, rows = 600, cols =
 // keys off — only pass true for value-complete sheets; false makes an export recompute,
 // the safe direction.
 export function writeSheetsToYjs(doc: Y.Doc, sheets: Sheet[], opts: { computed: boolean }): void {
-    writeSheetsSnapshot(doc, encodeSheetsSnapshot(sheets, opts), null);
+    writeSheetsSnapshot(doc, encodeSheetsSnapshot(sheets, opts));
 }
 
 // Seeds a collab doc the way the editor does: one snapshot write, then each op

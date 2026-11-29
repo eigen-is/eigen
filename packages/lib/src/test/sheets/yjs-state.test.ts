@@ -4,13 +4,11 @@ import { MAX_BATCH_JSON } from '../../sheets/limits';
 import type { Batch } from '../../sheets/ops';
 import type { Op } from '../../sheets/types';
 import {
-    appendBatch,
     batchLog,
     readBatches,
     readEntry,
     readSheetsLog,
     readSheetsSnapshotJson,
-    sheetsLogStartsWith,
     sheetsOpLog,
     writeBookSnapshot,
 } from '../../sheets/yjs-state';
@@ -42,7 +40,7 @@ test.each([
     expect(readSheetsLog(doc, 2)).toEqual([typed('after')]);
 });
 
-test('a batch of well-formed ops reads as the entry itself, so the log still starts with it', () => {
+test('a batch of well-formed ops reads as the entry itself', () => {
     const structural: Op[] = [
         { op: 'insertRowCol', id: 's1', path: [], value: { type: 'row', index: 0, count: 1, direction: 'lefttop' } },
         { op: 'addSheet', path: [], value: { id: 's2', name: 'Two', celldata: [{ r: 0, c: 0, v: null }] } },
@@ -52,8 +50,6 @@ test('a batch of well-formed ops reads as the entry itself, so the log still sta
     const entries = sheetsOpLog(doc).toArray();
     expect<unknown>(readSheetsLog(doc)[0]).toBe(entries[0]);
     expect<unknown>(readSheetsLog(doc)[2]).toBe(entries[2]);
-    expect(sheetsLogStartsWith(doc, entries)).toBe(true);
-    expect(sheetsLogStartsWith(doc, [entries[0], entries[2]])).toBe(false);
 });
 
 test('a value nested past any call stack is walked without a throw', () => {
@@ -70,6 +66,9 @@ const batch = (v: number, g = 0): Batch => ({
     seed: v,
     ops: [{ kind: 'input', sheet: 's', cells: [[0, 0, { v }]] }],
 });
+
+// A tab's write of one batch to the log.
+const appendBatch = (doc: Y.Doc, written: Batch) => batchLog(doc).push([JSON.stringify(written)]);
 
 function logOf(...batches: Batch[]): Y.Doc {
     const doc = new Y.Doc();

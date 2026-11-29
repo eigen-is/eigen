@@ -44,7 +44,7 @@ describe('export/sheets peer law', () => {
         for (let seed = 1; seed <= SEEDS; seed += 1) {
             const { sheets, batches } = peerState(seed);
             const doc = new Y.Doc();
-            writeSheetsSnapshot(doc, encodeSheetsSnapshot(sheets, { computed: true }), null);
+            writeSheetsSnapshot(doc, encodeSheetsSnapshot(sheets, { computed: true }));
             sheetsOpLog(doc).push(batches);
             try {
                 sheetsBook(readSheetsFromDoc(doc, { recalc: false }).sheets);
@@ -73,7 +73,7 @@ describe('export/sheets peer law', () => {
         for (const [state, op] of states) {
             expect(isOpBatch([op])).toBe(true);
             const doc = new Y.Doc();
-            writeSheetsSnapshot(doc, encodeSheetsSnapshot(peerState(1).sheets, { computed: true }), null);
+            writeSheetsSnapshot(doc, encodeSheetsSnapshot(peerState(1).sheets, { computed: true }));
             sheetsOpLog(doc).push([[op]]);
             const start = performance.now();
             const failures = await readAll(doc);

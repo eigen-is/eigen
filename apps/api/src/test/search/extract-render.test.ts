@@ -341,7 +341,7 @@ describe('extractCollabText', () => {
             celldata: [{ r: 0, c: 0, v: { v: 'A1' } }],
         };
         const snapshot = encodeSheetsSnapshot([sheet], { computed: false });
-        writeSheetsSnapshot(doc, snapshot.replace('"name":"Sheet1"', '"name":"Sheet1","charts":{"c1":null}'), null);
+        writeSheetsSnapshot(doc, snapshot.replace('"name":"Sheet1"', '"name":"Sheet1","charts":{"c1":null}'));
         const { text } = await extractCollabText('eigensheets', doc);
         expect(text).toBe('A1');
         doc.destroy();
