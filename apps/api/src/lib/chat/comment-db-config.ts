@@ -83,8 +83,6 @@ export const COMMENT_INDEX_DB_CONFIG: DatabaseConfig<typeof commentSchema> = {
             up: (db) => db.exec(`ALTER TABLE comments ADD COLUMN assignee TEXT;`),
         },
         {
-            // Separate from v4: running dev servers stamped v4 as assignee-only mid-build,
-            // and a stamped migration can never be amended in place.
             version: 5,
             up: (db) => db.exec(`ALTER TABLE comments ADD COLUMN title TEXT;`),
         },

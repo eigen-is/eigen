@@ -37,9 +37,8 @@ function acceptMembers(values: readonly string[]): Promise<Reference[]> {
 export const chatRouter = new Elysia({ name: 'chat' })
     .use(betterAuth)
 
-    // The wizard looks for a chat with the same members first, so it opens that one instead of making a
-    // second. It reads only the caller's own Home, so requireSelf and the Drive itself are enough. A typed
-    // address is refused when no member holds it, which a guest, who starts no chat, may not ask.
+    // The wizard opens a chat with the same members instead of making a second. A guest starts no chat, and the
+    // refusal of an address no member holds would tell them who has an account.
     .get(
         '/chat/:ownerId/rooms/by-members',
         async ({ params, query, user }): Promise<{ matches: ChatMatch[] }> => {

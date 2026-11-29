@@ -1,9 +1,7 @@
-// One chat room: a .eigenchat file in Drive, which is a standalone chat or a comment thread inside a
-// document. Drive opens a room for each chat request. The room stores, edits and deletes messages, and
-// keeps a comment thread's row in the document's comment index up to date. A message names its author and
-// a whisper's reader by reference, and only that person may edit it or read it. Every person a message names, by a
-// mention token or as a whisper's or an emote's target, must be someone in the chat. After a post it notifies the
-// people mentioned, the earlier participants and the file's watchers.
+// One chat room: a .eigenchat file in Drive, which is a standalone chat or a comment thread inside a document.
+// Drive opens a room for each chat request, such as a post or an edit. The room stores, edits and deletes messages,
+// keeps a comment thread's row in the document's comment index up to date, and after a post notifies the people it
+// concerns, such as those mentioned and the file's watchers.
 
 import { parseCommand } from '@workspace/lib/chat/commands';
 import { builtInEmote, emoteSentence } from '@workspace/lib/chat/format-preview';
@@ -100,15 +98,14 @@ export class ChatRoom {
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);
 
-        // A mention, a whisper or an emote names someone in the chat by the reference the chat holds for them. A
-        // typed address is never looked up, so a member's address names nobody here. A preview reads any text in an
-        // emote's wire form as an emote, so such a target is checked whatever the type.
+        // A typed address is never looked up, so only the reference the chat holds for a member names them. A preview
+        // reads any text in an emote's wire form as an emote, so such a target is checked whatever the type.
         const targets = [type === 'whisper' ? whisperTo : undefined, builtInEmote(content)?.target];
         const mentions = findMentions(content).map((mention) => mention.ref);
         if ([...mentions, ...targets].some((ref) => ref !== undefined && !memberRefs.has(ref))) {
             throw new ApiError(400, NOT_IN_CHAT);
         }
-        const reader = (type === 'whisper' && members.find((member) => member.ref === whisperTo)?.ref) || null;
+        const reader = type === 'whisper' ? (members.find((member) => member.ref === whisperTo)?.ref ?? null) : null;
 
         const id = crypto.randomUUID();
         const now = new Date();
@@ -176,9 +173,8 @@ export class ChatRoom {
             const notify = (userIds: string[], notification: NotificationPersistInput) => {
                 pushToHomes(userIds, { type: 'notification', notification });
             };
-            // A reference reaches the accounts behind it now, so a former member and an address left in old data
-            // reach nobody. The message is stored already, so a failed lookup costs only that notification: it is
-            // logged, and the post still answers.
+            // The message is stored already, so a failed lookup costs only that notification: it is logged, and the
+            // post still answers.
             const accountsOf = (ref: Reference) =>
                 resolveReference(ref).catch((error: unknown) => {
                     console.error(`Failed to look up ${ref} for a chat notification:`, error);

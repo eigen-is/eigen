@@ -649,7 +649,7 @@ async function main(): Promise<void> {
         for (const { spec, card } of cards) {
             if (!spec.assignTo) continue;
             const commentAuthor = lookup(userByKey, spec.author);
-            const assignee = userForRole(spec.assignTo).id;
+            const assignee = referenceOfUser(userForRole(spec.assignTo));
             await teamDrive.assignComment(teamMountId, docPath.id, card.chatName, assignee, commentAuthor, card.title);
         }
         await teamDrive.flushContainerDb(teamMountId, docPath.id);
@@ -758,7 +758,7 @@ async function main(): Promise<void> {
             attachments: [...covers.map((upload) => upload.name), ...(card.attach?.map(teamDocRef) ?? [])],
         });
         if (card.assignTo) {
-            const assignee = userForRole(card.assignTo).id;
+            const assignee = referenceOfUser(userForRole(card.assignTo));
             await teamDrive.assignComment(teamMountId, boardId, chatName, assignee, boardAuthor, card.title);
         }
         if (card.resolvedBy) {
