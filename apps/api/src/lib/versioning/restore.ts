@@ -41,9 +41,25 @@ export async function restoreContainer(
         const state = isCollabType(container.type)
             ? readYjsStateFromFile(tempPath, { label: `restore:${target.name}` })
             : null;
-        // A workbook's book is built first too: a version no book loads from answers 409 here.
-        const book =
-            state && container.type === DRIVE_TYPE_SHEETS ? await versionBook(drive, mount, container.id, state) : null;
+        // A workbook's book is built first too: a version no book loads from answers 409 here. `base` is the live
+        // snapshot the book replaces, which a gone data.db, with no live document, does not have.
+        let book: { snapshot: string; base: string | undefined } | null = null;
+        if (state && container.type === DRIVE_TYPE_SHEETS) {
+            const version = new Y.Doc();
+            try {
+                Y.applyUpdate(version, state);
+                const open = await drive.getCollabDocument(mount.id, container.id).catch(whenGone(null));
+                const base = open ? readSheetsSnapshotJson(open.doc) : undefined;
+                const snapshot = await runSheetsRestore(
+                    base,
+                    readSheetsSnapshotJson(version),
+                    batchLog(version).toArray(),
+                );
+                book = { snapshot, base };
+            } finally {
+                version.destroy();
+            }
+        }
         const gone = await mount.snapshotContainerDataDb(container.id, policy).then(() => false, whenGone(true));
         if (!gone && state) {
             // The old state goes in as one change, which the document saves to data.db and sends to every
@@ -83,25 +99,4 @@ function whenGone<T>(value: T): (error: unknown) => T {
         if (!(error instanceof ApiError && error.status === 410)) throw error;
         return value;
     };
-}
-
-// The snapshot text of the version's book, its whole log landed, as the workbook's next generation, which
-// the live document's snapshot says, and that snapshot as `base`, the state the book replaces. A data.db that is
-// gone has no live document, and gets the bytes.
-async function versionBook(
-    drive: Drive,
-    mount: Mount,
-    containerId: string,
-    state: Uint8Array,
-): Promise<{ snapshot: string; base: string | undefined }> {
-    const version = new Y.Doc();
-    try {
-        Y.applyUpdate(version, state);
-        const live = await drive.getCollabDocument(mount.id, containerId).catch(whenGone(null));
-        const base = live ? readSheetsSnapshotJson(live.doc) : undefined;
-        const snapshot = await runSheetsRestore(base, readSheetsSnapshotJson(version), batchLog(version).toArray());
-        return { snapshot, base };
-    } finally {
-        version.destroy();
-    }
 }

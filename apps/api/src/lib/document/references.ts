@@ -65,7 +65,9 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
             // The stored sheets name what the add of them would.
             name({ kind: 'sheet', add: book.sheets });
             // One entry's batch is held at a time.
-            for (const entry of batchLog(doc).toArray()) readEntry(entry)?.ops.forEach(name);
+            for (const entry of batchLog(doc).toArray()) {
+                for (const op of readEntry(entry)?.ops ?? []) name(op);
+            }
             break;
         }
         case 'stickies':

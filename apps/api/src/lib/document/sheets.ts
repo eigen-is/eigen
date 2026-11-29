@@ -1,8 +1,7 @@
-// A workbook's Yjs doc on the server, in the transform process. `readBook` is the one read: the snapshot and the log
-// through the one load, then a recalc within the read's time. `compactBook` folds the head of the log into a new
-// snapshot when the document closes, and `replaceBook` builds the book a restore writes over a document. The readers
-// of the old state, such as an export, the preview and Import… as new tabs, read through `readSheetsFromDoc`,
-// `sheetsBook` and `addSheetsBatch`.
+// A workbook's Yjs doc on the server, in the transform process. `compactBook` folds the head of the log into a new
+// snapshot when the document closes, and `replaceBook` builds the book a restore writes over a document. Readers such
+// as an export, the preview and Import… as new tabs still read the old state through `readSheetsFromDoc`, `sheetsBook`
+// and `addSheetsBatch`; `readBook`, the read of the new book, has no reader yet.
 
 import type { Op, Sheet } from '@workspace/lib/sheets';
 import {
@@ -56,8 +55,8 @@ export const SERVER_RECALC_BUDGET = {
 const READ_RECALC_MS = 10_000;
 // What a run keeps after its deadline: the encode and the reply, and a batch or a pass that started just before it.
 const FOLD_MARGIN_MS = 5_000;
-// The formulas a pass computes between two looks at the clock. A pass walks each column of formulas from its top, so
-// a tall sheet pays for every pass: 30 passes over three million formulas cost a tenth more than one.
+// The formulas a pass computes between two looks at the clock. Each pass walks every formula column from its top,
+// so fewer, larger passes cost a tall sheet less.
 const RECALC_PASS = 100_000;
 
 // A stored workbook as every server reader takes it: the book, its log landed and its formulas computed, or the key
