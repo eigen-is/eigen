@@ -43,7 +43,7 @@ An invite's start time is stored as epoch milliseconds in `details.startTime` an
 
 Mentions, chat messages, comment replies and comment previews persist the raw message text, emote wire form and mention tokens included ([CHAT.md](CHAT.md#a-mention-is-a-token-the-server-checks)). `formatChatPreview` (`packages/lib/src/core/chat/format-preview.ts`) renders it in both describe functions and in the SSE toast. An emote becomes the chat's sentence without the actor, because the row already names them (`dances with @Marloes Robijn`, or `dances with you` for the viewer, decided by reference). A token becomes "@" and the name the lookup gives it, "@someone" until the answer comes, and a guest's token their address; an address in the text stays as it is. The bell and the history list look up the people a body names with `peopleInChatPreview`, and the toast reads the lookup's cache only. So the stored `body` differs from what every surface shows, on purpose.
 
-A `file-event` row counts as chat-derived only when its `details` carry a `chatName`, since card titles and file names in other file events must not be rewritten. The toast has no viewer identity in scope, so an emote aimed at you shows your name there, not "you".
+A `file-event` row is never chat-derived, a comment's included: `notifyWatchers` names its preview's people before it stores the body, and a second pass would read a token hidden in a display name. The toast has no viewer identity in scope, so an emote aimed at you shows your name there, not "you".
 
 ## Names in a sharing or assignment row are resolved before the body is stored
 
