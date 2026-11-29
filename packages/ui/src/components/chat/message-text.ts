@@ -7,7 +7,9 @@ import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { RoomMember } from '@workspace/lib/types/chat';
 import { EMAIL_FIND_REGEX } from '@workspace/lib/validation';
-import { MENTION_PILL } from './mention-pill';
+
+// The pill node's name, here so that reading a message needs no editor.
+export const MENTION_PILL = 'mention';
 
 // Only a member's address becomes a pill. Any other address stays text, as it was typed.
 export function messageToDoc(text: string, members: readonly RoomMember[]): JSONContent {

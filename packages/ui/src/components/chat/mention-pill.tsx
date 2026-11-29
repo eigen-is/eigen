@@ -5,8 +5,7 @@
 import type { NodeViewProps } from '@tiptap/react';
 import { mergeAttributes, Node, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { UserNameCard } from '../user/user-name-card';
-
-export const MENTION_PILL = 'mention';
+import { MENTION_PILL } from './message-text';
 
 export const MentionPill = Node.create({
     name: MENTION_PILL,

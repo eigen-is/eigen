@@ -15,7 +15,7 @@ type UseSuggestionsOptions = {
     acceptShiftEnter?: boolean;
 };
 
-type SuggestionKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
+export type SuggestionKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
 
 type UseSuggestionsResult = {
     // Whether the list shows: visible, and not closed with Escape since it last opened.

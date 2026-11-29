@@ -1,5 +1,6 @@
-// The serializer runs on every keystroke, so a message of many pills, up to the post route's length limit, must cost
-// about what the same pills cost spread over small messages. A cost is bounded by a ratio of two runs in one process.
+// The stored text of the message box. The serializer runs on every keystroke, so a message of many pills, up to the
+// post route's length limit, must cost about what the same pills cost spread over small messages, a ratio of two runs
+// in one process. And the module stays free of the pill node, so reading a message loads no editor.
 import { expect, test } from 'bun:test';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -31,4 +32,10 @@ test('a message of many pills costs no more per pill than a short one', async ()
         },
     );
     expect(ratio).toBeLessThan(4);
+});
+
+test('the text module reads messages without loading the pill node, and with it TipTap', async () => {
+    const source = await Bun.file(new URL('../../../components/chat/message-text.ts', import.meta.url)).text();
+    const imported = new Bun.Transpiler({ loader: 'ts' }).scanImports(source).map((entry) => entry.path);
+    expect(imported).not.toContain('./mention-pill');
 });

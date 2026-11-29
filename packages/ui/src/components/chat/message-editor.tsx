@@ -15,12 +15,13 @@ import type { RoomMember } from '@workspace/lib/types/chat';
 import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isFilesOnlyClipboard } from '../../hooks/use-file-paste-target';
+import type { SuggestionKey } from '../../hooks/use-suggestions';
 import { useSuggestions } from '../../hooks/use-suggestions';
 import { ChatPlayerSuggest } from './chat-player-suggest';
 import { ChatSlashSuggest } from './chat-slash-suggest';
 import { getSlashTargetQuery, takesPerson } from './chat-utils';
-import { MENTION_PILL, MentionPill } from './mention-pill';
-import { docToMessage, messageToDoc } from './message-text';
+import { MentionPill } from './mention-pill';
+import { docToMessage, MENTION_PILL, messageToDoc } from './message-text';
 
 export type MessageEditorHandle = {
     // The message as it is stored, a typed person made a pill first. Null, with the reason shown, when that person is
@@ -321,8 +322,6 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
 type EditorCallbacks = { keyDown: (event: KeyboardEvent) => boolean; update: () => void; blur: () => void };
 
 type MentionQuery = { query: string; from: number; to: number };
-
-type SuggestionKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
 
 // A pill reads as a letter here, so an @ right after one opens no list and no query runs across one.
 const PILL_LETTER = String.fromCharCode(0xfffc);
