@@ -6,6 +6,11 @@ import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
+// Team ids as the server makes them, so each team's owner id is a reference.
+const ACME = 't0'.padEnd(32, '0');
+const DESIGN = 't1'.padEnd(32, '0');
+const SALES = 't2'.padEnd(32, '0');
+
 installHappyDom();
 
 // The public config names the default team; stubbed so the section reads it without a server. A copy,
@@ -13,7 +18,7 @@ installHappyDom();
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { orgId: 'org-1', defaultTeamId: 't0' } }),
+    usePublicConfig: () => ({ data: { orgId: 'org-1', defaultTeamId: ACME } }),
 }));
 const removeMember = mock(async (_member: { teamId: string; userId: string }) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
@@ -62,8 +67,8 @@ test('a user in no team shows the count and the empty state', async () => {
 
 test("a user's teams are listed by name under the count", async () => {
     const section = await renderSection([
-        { id: 't2', name: 'Sales' },
-        { id: 't1', name: 'Design' },
+        { id: SALES, name: 'Sales' },
+        { id: DESIGN, name: 'Design' },
     ]);
     expect(section.querySelector('h3')?.textContent).toBe('Teams (2)');
     expect([...section.querySelectorAll('.divide-y > div')].map((row) => row.textContent)).toEqual(['Design', 'Sales']);
@@ -71,8 +76,8 @@ test("a user's teams are listed by name under the count", async () => {
 
 test('the default team is listed and counted like any other, with no remove button', async () => {
     const section = await renderSection([
-        { id: 't1', name: 'Design' },
-        { id: 't0', name: 'Acme' },
+        { id: DESIGN, name: 'Design' },
+        { id: ACME, name: 'Acme' },
     ]);
     expect(section.querySelector('h3')?.textContent).toBe('Teams (2)');
     expect([...section.querySelectorAll('.divide-y > div')].map((row) => row.textContent)).toEqual(['Acme', 'Design']);
@@ -80,15 +85,15 @@ test('the default team is listed and counted like any other, with no remove butt
     expect(section.querySelector('button[aria-label="Remove from Design"]')).not.toBeNull();
 
     await unmount();
-    const onlyDefault = await renderSection([{ id: 't0', name: 'Acme' }]);
+    const onlyDefault = await renderSection([{ id: ACME, name: 'Acme' }]);
     expect(onlyDefault.querySelector('h3')?.textContent).toBe('Teams (1)');
     expect(onlyDefault.textContent).not.toContain('Not in any team yet');
 });
 
 test("each team's remove button is named after the team", async () => {
     const section = await renderSection([
-        { id: 't2', name: 'Sales' },
-        { id: 't1', name: 'Design' },
+        { id: SALES, name: 'Sales' },
+        { id: DESIGN, name: 'Design' },
     ]);
     expect(section.querySelector('button[aria-label="Remove from Design"]')).not.toBeNull();
     expect(section.querySelector('button[aria-label="Remove from Sales"]')).not.toBeNull();
@@ -96,7 +101,7 @@ test("each team's remove button is named after the team", async () => {
 });
 
 test('the remove button asks first, and Remove takes the user out of that team', async () => {
-    const section = await renderSection([{ id: 't1', name: 'Design' }]);
+    const section = await renderSection([{ id: DESIGN, name: 'Design' }]);
     await act(async () => section.querySelector<HTMLButtonElement>('button[aria-label="Remove from Design"]')?.click());
     expect(removeMember).not.toHaveBeenCalled();
     const question = document.querySelector('[role="dialog"]');
@@ -105,6 +110,6 @@ test('the remove button asks first, and Remove takes the user out of that team',
 
     const remove = [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Remove');
     await act(async () => remove?.click());
-    expect(removeMember.mock.calls).toEqual([[{ teamId: 't1', userId: 'u1' }]]);
+    expect(removeMember.mock.calls).toEqual([[{ teamId: DESIGN, userId: 'u1' }]]);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 });

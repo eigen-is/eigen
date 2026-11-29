@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router';
 import { useLabels } from '@workspace/lib/contacts';
 import { useMyTeams } from '@workspace/lib/home';
 import type { Label } from '@workspace/lib/types/label';
-import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { LabelManager } from '@workspace/ui/components/labels';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
@@ -45,9 +45,7 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
                     {myTeams.map((team) => (
                         <SidebarItem
                             key={team.id}
-                            icon={
-                                <UserAvatar reference={parseReference(teamOwnerId(team.id))?.ref} className="h-4 w-4" />
-                            }
+                            icon={<UserAvatar reference={teamOwnerId(team.id)} className="h-4 w-4" />}
                             label={team.name}
                             to="/$filterType/$filterId"
                             params={{ filterType: 'team', filterId: team.id }}

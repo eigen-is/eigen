@@ -11,7 +11,8 @@ import { renderInDocument } from '../../render-in-document';
 installHappyDom();
 
 let isGuest = false;
-const session = { user: { id: 'user-1', email: 'editor@example.com' } };
+const ME = 'user1'.padEnd(32, '0');
+const session = { user: { id: ME, email: 'editor@example.com' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => isGuest }));
 
@@ -31,7 +32,7 @@ const sharedDoc = drivePath({
     name: 'Plan.eigendoc',
     mimeType: 'application/eigendoc',
     type: 'doc',
-    ownerId: 'user-1',
+    ownerId: ME,
     parentId: 'root',
     acl: [{ id: testRef('friend@example.com'), read: true, write: true }],
 });
@@ -59,7 +60,7 @@ async function renderRunner(onAfterAction?: (actionType: string, data: Record<st
     const seen: { runner: DriveActionRunner | null } = { runner: null };
     function Probe() {
         seen.runner = useDriveActionRunner({
-            ownerId: 'user-1',
+            ownerId: ME,
             mountId: 'default',
             currentPath: null,
             capabilities: DRIVE_CAPABILITIES.browse,
@@ -118,7 +119,7 @@ test('a delete that only partly goes through runs the after-delete step for the 
     const after: unknown[] = [];
     const runner = await renderRunner((actionType, data) => after.push([actionType, data.id]));
     const files = ['good', 'bad', 'other'].map((id) =>
-        drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: 'user-1', parentId: 'root' }),
+        drivePath({ id, name: `${id}.txt`, mimeType: 'text/plain', ownerId: ME, parentId: 'root' }),
     );
     await act(async () => runner.run('trash', files));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));

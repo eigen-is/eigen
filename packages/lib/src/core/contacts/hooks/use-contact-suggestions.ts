@@ -27,9 +27,8 @@ export function useContactSuggestions(
     // A member of several teams keeps the first team they are found in, since the palette needs only one team page
     // to open them on.
     const teamMembers = useMemo(() => {
-        if (!myTeams) return new Map<string, TeamMemberSuggestion>();
         const members = new Map<string, TeamMemberSuggestion>();
-        for (const team of myTeams) {
+        for (const team of myTeams ?? []) {
             for (const member of team.members) {
                 const key = member.email.toLowerCase();
                 if (members.has(key)) continue;
@@ -40,8 +39,11 @@ export function useContactSuggestions(
     }, [myTeams]);
 
     const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
-    // A reference keeps its case and an address matches in any, so each value is held as it is and in lower case.
-    const excluded = useMemo(() => new Set(excludeIds.flatMap((id) => [id, id.toLowerCase()])), [excludeIds]);
+    // An address matches in any case; an id keeps its case.
+    const excluded = useMemo(
+        () => new Set(excludeIds.map((id) => (id.includes('@') ? id.toLowerCase() : id))),
+        [excludeIds],
+    );
 
     const suggestions = useMemo(() => {
         if (!lowerQuery || lowerQuery.length < 2) return [];

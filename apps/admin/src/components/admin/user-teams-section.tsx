@@ -5,7 +5,7 @@
 
 import { usePublicConfig } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
-import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { DetailSection, EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
@@ -41,7 +41,7 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
                 <div className="divide-y">
                     {teams.map((team) => (
                         <div key={team.id} className="flex items-center gap-3 py-2">
-                            <UserAvatar reference={parseReference(teamOwnerId(team.id))?.ref} size="sm" />
+                            <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
                             <span className="flex-1 min-w-0 truncate text-sm font-medium">{team.name}</span>
                             {team.id !== config?.defaultTeamId && (
                                 <TooltipButton

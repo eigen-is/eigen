@@ -1,12 +1,11 @@
 // The editable half of the Share dialog: add people or a team, change or remove each one's access, set the link's
 // general access and, for the owner, whether editors may share. It mounts with the dialog, so each opening starts from
-// the item as it is. Each row is a reference, or an address typed and not saved yet, and Save sends only what changed,
-// by the reference stored, so an old dialog can't undo what another sharer added since. A person the server refuses
-// shows under the people field. Anyone with the link is offered where the server takes it, and always on an item
-// that has it, so it can be closed.
+// the item as it is. Save sends only what changed, by the reference stored, so an old dialog can't undo what another
+// sharer added since. A person the server refuses shows under the people field. Anyone with the link is offered where
+// the server takes it, and always on an item that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import {
     isRefusedPerson,
@@ -17,12 +16,12 @@ import {
 } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
-import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
     DropdownMenu,
@@ -76,9 +75,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
     const isEffectiveOwner = useIsEffectiveOwner(path.ownerId);
     const { user } = useAuth();
-    const isGuest = useIsGuest();
     const updateACL = useUpdateACL(user?.id ?? '');
-    const myRef = user && referenceOf({ id: user.id, email: user.email, isGuest });
+    const myRef = useMyReference();
     const myEmail = user?.email.toLowerCase();
 
     const { data: members } = useEffectiveMembers(path.ownerId, path.mountId, path.id);
@@ -102,13 +100,13 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const choices = GENERAL_ACCESS_CHOICES.filter((choice) => choice !== 'link' || offersLink);
     const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
 
-    // A pick's reference, else the one a known address names, else the address typed, which the server turns into one.
-    // Your own address is your own entry.
-    const rowId = ({ email, ref }: { email: string; ref?: Reference }): string =>
-        myRef && email === myEmail ? myRef : (ref ?? refByAddress.get(email) ?? email);
+    // A pick's reference, else the one a known address names, else the address typed, which the server turns into a
+    // member's when one holds it. Your own address is your own entry.
+    const rowId = ({ email, ref }: { email: string; ref?: Reference }): Reference | undefined =>
+        myRef && email === myEmail ? myRef : (ref ?? refByAddress.get(email) ?? parseReference(email)?.ref);
 
     // A person set to Remove comes back with the access they had, your own entry included.
-    const withPerson = (id: string): DirectAccessItem[] => {
+    const withPerson = (id: Reference): DirectAccessItem[] => {
         const removed = directList.find((item) => item.id === id);
         const restored = baseDirectList.find((item) => item.id === id && item.read);
         return removed
@@ -116,19 +114,27 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             : [...directList, { id, read: true, write: true, owner: false }];
     };
 
-    // A person set to Remove may be added again. A listed member is held by id, so their address, typed or picked from
-    // a contact card, is listed too and left out of the suggestions. Your own address gets its own answer.
-    const listedIds = new Set(directList.filter((item) => item.read).map((item) => item.id));
-    const listedAddresses = [...refByAddress]
-        .filter(([email, ref]) => email !== myEmail && listedIds.has(ref))
-        .map(([email]) => email);
-    const excludeIds = [...directList, ...inheritedList].map((item) => item.id).concat(listedAddresses);
-    if (myEmail) excludeIds.push(myEmail);
+    // Who has access here, by reference and by the address of a member the list holds by id, so typing or picking them
+    // is refused either way. A person set to Remove may be added again, and your own address gets its own answer.
+    const holders = directList.filter((item) => item.read).map((item) => item.id);
+    const listed: string[] = [
+        ...holders,
+        ...[...refByAddress]
+            .filter(([email, ref]) => email !== myEmail && holders.includes(ref))
+            .map(([email]) => email),
+    ];
+    // The suggestions also leave out every row shown, and you.
+    const notSuggested = [
+        ...listed,
+        ...[...directList, ...inheritedList].map((item) => item.id),
+        ...(myEmail ? [myEmail] : []),
+    ];
 
     const contactInput = useContactInput({
-        listed: [...listedIds, ...listedAddresses],
+        listed,
         onAdd: (person) => {
             const id = rowId(person);
+            if (!id) return FIELD_MESSAGES.invalidEmail;
             const setToRemove = directList.some((item) => item.id === id && !item.read);
             if (id === myRef && !setToRemove) return 'You already have access';
             setDirectListOverride(withPerson(id));
@@ -176,8 +182,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         // A person still typed in the field is saved with the rest, built here since the state update hasn't rendered yet.
         const typed = contactInput.commitTyped();
         if ('refused' in typed) return false;
-        if (!hasChanges && !typed.added) return;
-        const list = typed.added ? withPerson(rowId(typed.added)) : directList;
+        const added = typed.added && rowId(typed.added);
+        if (!hasChanges && !added) return;
+        const list = added ? withPerson(added) : directList;
         const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
         const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
@@ -250,7 +257,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 onSubmit={contactInput.submit}
                 onPick={contactInput.pick}
                 error={contactInput.error}
-                excludeIds={excludeIds}
+                excludeIds={notSuggested}
                 className="mt-2"
             />
 
@@ -291,10 +298,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
                 {directList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
-                        <UserItem
-                            reference={parseReference(access.id)?.ref}
-                            popover={parseOwnerId(access.id).type === 'team'}
-                        />
+                        <UserItem reference={access.id} popover={parseReference(access.id)?.kind === 'team'} />
                         {access.owner ? (
                             <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
                         ) : (
@@ -321,9 +325,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 {inheritedList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
                         <UserItem
-                            reference={parseReference(access.id)?.ref}
+                            reference={access.id}
                             label={<>(inherited from /{access.sourceFolderName})</>}
-                            popover={parseOwnerId(access.id).type === 'team'}
+                            popover={parseReference(access.id)?.kind === 'team'}
                         />
                         <span className="text-xs text-muted-foreground w-28 text-right">
                             {access.write ? 'Editor' : 'Viewer'}

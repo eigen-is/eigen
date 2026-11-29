@@ -4,7 +4,7 @@
 
 import { publicApi, usersApi } from '@workspace/lib/api';
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
-import type { Person, PublicUser } from '../../types/public';
+import type { Person, PublicUser } from '@workspace/lib/types/public';
 import { AppError } from '../api-error';
 
 // The public route leaves out an id or address without an account, which resolves null so the miss is cached.
