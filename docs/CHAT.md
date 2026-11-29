@@ -66,7 +66,7 @@ The composer under a room or a comment thread and the box a sent message is edit
 
 A pill comes only from a pick, or from the person a whisper or an emote names. That target is always a pill: a typed full address becomes one on the space after it, or at the latest on Enter, when it matches a member of the room (case-insensitive), and with no match the box refuses the send, keeps the text and says why. An address typed in the body of a message stays text, and an edit opens with a pill only for a current member's address.
 
-Enter sends through ProseMirror's `handleKeyDown`, not a React key handler, because on Chrome for Android ProseMirror hands Return on only there. Escape is the exception: a dialog hears it on the document first and marks it handled when the box owns it, and ProseMirror skips a handled key, so the box takes Escape on its way up. The clear after a send and the put-back after a failed one leave no undo step, so undo after a send brings nothing back. Edit is offered on a plain message only, since an emote or a whisper stores no text to edit.
+Enter sends through ProseMirror's `handleKeyDown`, not a React key handler, because on Chrome for Android ProseMirror hands Return on only there. Escape is the exception: a dialog hears it on the document first and marks it handled when the box owns it, and ProseMirror skips a handled key, so the box takes Escape on its way up. The clear after a send and the put-back after a failed one leave no undo step, so undo after a send brings nothing back. Edit is offered on a plain message only, because only a plain message has an edit in place.
 
 ## Every change reaches each effective member over SSE
 
