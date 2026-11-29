@@ -26,9 +26,10 @@ const grace: Contact = {
     labels: ['l1'],
     etag: 'e2',
 };
+const ME = 'u1'.padEnd(32, '0');
 // No email on any card: a row with one resolves its account, which a test without a server leaves loading.
-const me: Contact = { id: 'c3', firstName: 'Me', lastName: 'Myself', email: [], phone: [], eigenId: 'u1', etag: 'e3' };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const me: Contact = { id: 'c3', firstName: 'Me', lastName: 'Myself', email: [], phone: [], eigenId: ME, etag: 'e3' };
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
     data: [],
     isLoading: false,

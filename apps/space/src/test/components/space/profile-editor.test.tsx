@@ -19,7 +19,7 @@ const me: Contact = {
     company: '',
     etag: 'v1',
 };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 
 // The one card on the server, and the etag every update reached it with.
 const server = { contact: me, revision: 1, writes: [] as string[] };
