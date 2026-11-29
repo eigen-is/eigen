@@ -4,9 +4,9 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { and, sql } from 'drizzle-orm';
-import { searchableMessageText, searchNames } from '../chat/commands';
 import { CHAT_ROOM_DB_CONFIG } from '../chat/db-config';
 import { messages, NEWEST_FIRST, olderThan, SEARCHABLE_MESSAGES } from '../chat/schema';
+import { searchableMessageText, searchNames } from '../chat/search-text';
 import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
 

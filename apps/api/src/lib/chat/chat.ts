@@ -29,11 +29,11 @@ import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB, CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
 import type { User } from '../user';
 import { referenceOfUser, resolveReference } from '../user/references';
-import { searchableMessageText, searchNames } from './commands';
 import type { CommentIndex } from './comment-index';
 import { RECENT_TEXT_CAP, withCommentIndex } from './comment-index';
 import { CHAT_ROOM_DB_CONFIG } from './db-config';
 import * as schema from './schema';
+import { searchableMessageText, searchNames } from './search-text';
 import { broadcastCommentIndexUpdated, buildChatEvent } from './sse-events';
 
 const NOT_IN_CHAT = 'A message names only people in this chat';
