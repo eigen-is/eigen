@@ -78,9 +78,8 @@ export function PinnedAssigneeFilterRows({
     );
 }
 
-// The keys that move the caret in the person search. Let ArrowLeft and ArrowRight through and a menu around the list
-// would close its submenu or move to the next bar menu; let Home and End through and cmdk would select the first or
-// last person instead.
+// These keys only move the caret in the person search. Through, the arrows would close a submenu around the list or
+// move to the next bar menu, and Home and End would make cmdk select the first or last person.
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 type MemberCommandListProps = {

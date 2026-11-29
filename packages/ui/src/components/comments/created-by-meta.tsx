@@ -1,5 +1,5 @@
 // "Created by Anna on 5 Jan 2026, 14:30" in an opened card's meta row. The creator is the reference the card stores,
-// so a card made before 0.5.0, which holds an address, shows that address and never today's holder of it.
+// shown by the person's current name, with a hover card of who they are.
 
 import { formatDateTime } from '@workspace/lib/date';
 import type { Reference } from '@workspace/lib/types/owner';

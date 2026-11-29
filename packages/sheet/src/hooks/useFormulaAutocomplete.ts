@@ -1,3 +1,7 @@
+// The keys and the insert of the function-name list under a formula being typed, for both formula editors, such as
+// the cell editor and the formula bar. Both read the workbook's function candidates; only the element the name goes
+// into differs. Arrows and Escape go through useSuggestions, and a pick inserts the name and closes the list.
+
 import { useSuggestions } from '@workspace/ui/hooks/use-suggestions';
 import type React from 'react';
 import { useCallback, useContext } from 'react';
@@ -11,14 +15,12 @@ type UseFormulaAutocompleteOptions = {
 
 type UseFormulaAutocompleteResult = {
     selectedIndex: number;
-    onItemsChange: (count: number, names: string[]) => void;
+    onItemsChange: (names: readonly string[]) => void;
     insertFormula: (formulaName: string) => void;
-    // Returns true when the key was consumed; callers should early-return in that case.
+    // True when the list took the key, so the editor ignores it.
     handleKeyDown: (e: React.KeyboardEvent) => boolean;
 };
 
-// Wires the formula-autocomplete popup keyboard + insertion path for InputBox and FxEditor.
-// Both editors share the same `context.functionCandidates` source; only the target editor element differs.
 export function useFormulaAutocomplete({
     targetRef,
     enabled,
@@ -64,7 +66,6 @@ export function useFormulaAutocomplete({
                     return true;
                 }
             }
-            // useSuggestions covers ArrowUp/ArrowDown (navigation) and Escape (dismiss).
             return suggest.handleKeyDown(e);
         },
         [visible, candidates, suggest.selectedIndex, suggest.handleKeyDown, insertFormula],

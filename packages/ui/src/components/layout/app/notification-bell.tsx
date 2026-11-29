@@ -2,7 +2,7 @@
 // names. describeNotification gives each row its words, and the row shows who acted by reference.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
-import { peopleInChatPreview } from '@workspace/lib/chat/format-preview';
+import { peopleInChatPreview } from '@workspace/lib/chat';
 import {
     CHAT_TEXT_NOTIFICATION_TYPES,
     describeNotification,
@@ -16,7 +16,6 @@ import {
 } from '@workspace/lib/notification';
 import { usePeople } from '@workspace/lib/public';
 import type { Notification } from '@workspace/lib/types/notification';
-import type { Reference } from '@workspace/lib/types/owner';
 import { Bell, Check, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ActivityRow } from '../../activity-row';
@@ -25,9 +24,11 @@ import { CountBadge } from '../../count-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '../../popover';
 import { NotificationBadge } from './notification-badge';
 
+type PreviewOptions = Parameters<typeof describeNotification>[1];
+
 type NotificationItemProps = {
     notification: Notification;
-    previewOpts: { nameOf: (ref: Reference) => string | undefined; viewer?: Reference };
+    previewOpts: PreviewOptions;
     onMarkRead: (id: string) => void;
     onDismiss: (id: string) => void;
 };
@@ -94,8 +95,8 @@ export function NotificationBell() {
     );
     const named = usePeople(people);
     const viewer = useMyReference();
-    const previewOpts = useMemo(
-        () => ({ nameOf: (ref: Reference) => named[ref]?.displayName, viewer }),
+    const previewOpts = useMemo<PreviewOptions>(
+        () => ({ nameOf: (ref) => named[ref]?.displayName, viewer }),
         [named, viewer],
     );
 

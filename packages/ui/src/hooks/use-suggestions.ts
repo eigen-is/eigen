@@ -21,7 +21,7 @@ type UseSuggestionsResult<T> = {
     // Whether the list shows: visible, and not closed with Escape since it last opened.
     open: boolean;
     selectedIndex: number;
-    onItemsChange: (count: number, items: readonly T[]) => void;
+    onItemsChange: (items: readonly T[]) => void;
     // True when the list took the key, so the box ignores it.
     handleKeyDown: (e: SuggestionKey) => boolean;
     // Whether handleKeyDown takes keys right now: the input's aria-expanded.
@@ -43,10 +43,10 @@ export function useSuggestions<T>({
 
     selectedIndexRef.current = selectedIndex;
 
-    const onItemsChange = useCallback((count: number, items: readonly T[]) => {
-        setCount(count);
+    const onItemsChange = useCallback((items: readonly T[]) => {
+        setCount(items.length);
         itemsRef.current = items;
-        if (count > 0) setSelectedIndex((prev) => Math.min(prev, count - 1));
+        if (items.length > 0) setSelectedIndex((prev) => Math.min(prev, items.length - 1));
     }, []);
 
     useEffect(() => {

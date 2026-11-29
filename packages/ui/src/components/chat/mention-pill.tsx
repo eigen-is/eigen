@@ -1,6 +1,6 @@
 // A person mentioned in a message, drawn in the message box as one unit that shows their name. It holds their
-// reference, and the stored text holds a mention token for it where the pill sits. Only the message box imports this
-// module, so a page that only reads messages never loads the editor.
+// reference, and the stored text holds a mention token for it where the pill sits. It is a module of its own because it
+// loads TipTap, and the text helpers a page that only reads messages uses must not.
 
 import type { NodeViewProps } from '@tiptap/react';
 import { mergeAttributes, Node, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';

@@ -1,9 +1,8 @@
 // The New chat dialog: step 1 picks people or a team, step 2 names the chat and picks where it lives. Before it
 // creates anything it looks for an existing chat with exactly those members and offers to open that one instead.
 // Person-first surfaces open it, such as the chat sidebar's New chat button or a contact's Start chat. Both steps are
-// one form on FormShell's keys, and a close with people picked or typed asks first. It creates the chat already shared
-// with the picked people, each by the reference the pick carries or else by the typed address, through
-// useCreateChatRoom.
+// one form on FormShell's keys, and a close with people picked or typed asks first. useCreateChatRoom creates the
+// chat already shared with the picked people.
 
 import { openDocument } from '@workspace/lib/api';
 import { AppError } from '@workspace/lib/api-error';
