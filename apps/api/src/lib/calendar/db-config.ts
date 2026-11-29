@@ -1,9 +1,13 @@
+// The schema of a home's calendar.db, as versioned migrations: the calendars, the iCalendar bytes of each event with
+// the rows projected from them, and the calendars other owners share with this home. Calendar opens the file through
+// the managed database, which runs the migrations it lacks.
+
 import type { DatabaseConfig } from '../core/managed-database';
 import * as schema from './schema';
 
 export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'calendar',
-    currentVersion: 2,
+    currentVersion: 3,
     schema,
     // A calendar's bytes live here now, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
@@ -148,6 +152,19 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
                 CREATE INDEX idx_events_uid_calendar ON events(calendarId, uid);
                 CREATE INDEX idx_events_uid ON events(uid);
                 CREATE INDEX idx_resource_tombstones_cal_ctag ON resource_tombstones(calendarId, deletedAtCtag);
+            `),
+        },
+        {
+            // Events and shares from before 0.5.0 name people by address, and none is rewritten: every calendar is
+            // emptied and keeps its name and color. The counters move, so a client's sync token is refused and its
+            // next sync starts over. Events go with their resource.
+            version: 3,
+            up: (db) =>
+                db.exec(`
+                DELETE FROM resources;
+                DELETE FROM resource_tombstones;
+                DELETE FROM shared_calendars;
+                UPDATE calendars SET shares = NULL, ctag = ctag + 1, syncGen = MAX(syncGen + 1, unixepoch());
             `),
         },
     ],
