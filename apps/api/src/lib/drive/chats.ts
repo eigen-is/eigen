@@ -52,10 +52,8 @@ export async function seedCommentRow(
     await withCommentIndex(drive, mountId, container.id, (index) => index.ensureComment(chatPath.name));
 }
 
-// The server's comment index holds who is assigned, so the history row is written here and not from a client event,
-// and only for an assignment. The assignee gets a direct notification, so the watchers' copy skips them. A new
-// assignee is a person or a typed address who can reach the document now; the stored one is kept as it is, even when
-// their account is gone.
+// The server's comment index holds who is assigned, so the history row is written here and not from a client event.
+// A new assignee must reach the document now, while the stored one stays as it is, even when their account is gone.
 export async function assignComment(
     drive: Drive,
     ownerId: string,
