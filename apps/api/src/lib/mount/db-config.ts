@@ -307,16 +307,27 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                         .all();
                     const write = db.prepare(`UPDATE paths SET acl = ? WHERE id = ?`);
                     for (const row of shared) {
-                        const entries: { id: string }[] = JSON.parse(row.acl);
+                        const entries: { id: string; read: boolean; write: boolean }[] = JSON.parse(row.acl);
                         // Only an address asks the accounts, so a file with none to convert opens without them.
                         if (!entries.some((entry) => entry.id.includes('@'))) continue;
-                        const converted: { id: string }[] = [];
+                        // Two entries can come to name one person, such as two spellings of an address. A rights
+                        // change replaces one entry per person, so one stays, with the higher rights of the two.
+                        const converted = new Map<string, (typeof entries)[number]>();
                         for (const entry of entries) {
                             const id = entry.id.includes('@') ? accounts.convertAddress(entry.id) : entry.id;
-                            if (id) converted.push({ ...entry, id });
-                            else console.warn(`[mount-metadata] "${row.name}" is no longer shared with ${entry.id}`);
+                            if (!id) {
+                                console.warn(`[mount-metadata] "${row.name}" is no longer shared with ${entry.id}`);
+                                continue;
+                            }
+                            const same = converted.get(id);
+                            if (same) {
+                                same.read ||= entry.read;
+                                same.write ||= entry.write;
+                            } else {
+                                converted.set(id, { ...entry, id });
+                            }
                         }
-                        write.run(converted.length > 0 ? JSON.stringify(converted) : null, row.id);
+                        write.run(converted.size > 0 ? JSON.stringify([...converted.values()]) : null, row.id);
                     }
                     write.finalize();
                 },

@@ -136,6 +136,25 @@ describe('metadata.db v11, the share entries', () => {
         }
     });
 
+    // A later rights change replaces one entry per person, so a second one would keep the rights it had.
+    test('entries that come to name one person end as one entry, with the higher rights of the two', async () => {
+        const filePath = writeV9((db) => {
+            addPath(db, {
+                id: 'two-spellings',
+                acl: [share('Jan@other.test'), { id: 'jan@other.test', read: true, write: true }, share(TEAM)],
+            });
+            addPath(db, { id: 'id-and-address', acl: [{ id: ANNA.id, read: true, write: true }, share(ANNA.email)] });
+        });
+
+        await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
+
+        expect(aclOf(filePath, 'two-spellings')).toEqual([
+            { id: 'jan@other.test', read: true, write: true },
+            share(TEAM),
+        ]);
+        expect(aclOf(filePath, 'id-and-address')).toEqual([{ id: ANNA.id, read: true, write: true }]);
+    });
+
     test('with no accounts, a file with an address to convert is refused and keeps it, at every open', async () => {
         const filePath = writeV9((db) => addPath(db, { id: 'member', acl: [share('anna@acme.test')] }));
 
