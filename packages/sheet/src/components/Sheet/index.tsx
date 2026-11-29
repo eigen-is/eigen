@@ -98,9 +98,8 @@ export const Sheet: React.FC = () => {
         rafIdRef.current = requestAnimationFrame(draw);
     }, [refs.canvas, refs.globalCache]);
 
-    // A loaded font and a restored canvas each need a whole redraw, though neither changes the context. A font
-    // that finishes loading changes the text's widths, and the font watcher drops the cached measurements before
-    // it calls the grid. A canvas whose bitmap the browser dropped comes back blank.
+    // A loaded font changes the text's widths and a canvas whose bitmap the browser dropped comes back blank, so
+    // each redraws whole, though neither changes the context.
     useEffect(() => {
         const canvas = refs.canvas.current;
         const drawWhole = () => {
@@ -132,9 +131,7 @@ export const Sheet: React.FC = () => {
         return () => cancelAnimationFrame(rafIdRef.current);
     }, []);
 
-    // eigen-paper: the workbook surface keeps its light rendering in dark mode
-    // (globals.css convention) — canvas, headers, and every overlay painting on
-    // the grid resolve theme tokens to light values.
+    // eigen-paper keeps the grid, its headers and its overlays light in dark mode, as paper is.
     return (
         <div className="eigen-paper flex flex-1 flex-col min-h-0 relative bg-muted">
             <div ref={placeholderRef} className="w-full h-full block" />
