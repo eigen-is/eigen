@@ -6,6 +6,7 @@ import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import { DRIVE_TYPE_FOLDER } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
+import type { Reference } from '@workspace/lib/types/owner';
 import { withCommentIndex } from '../chat';
 import { broadcastCommentIndexUpdated } from '../chat/sse-events';
 import { ApiError } from '../core';
@@ -66,11 +67,11 @@ export async function assignComment(
     const assignee = assigneeEmail ? assigneeEmail.toLowerCase() : null;
     // Read once for the check and the broadcast, because it walks the whole ACL.
     let members: EffectiveMember[] | undefined;
+    let assigneeRef: Reference | undefined;
     if (assignee) {
         members = await drive.getEffectiveMembers(mountId, pathId);
-        if (!members.some((member) => member.email === assignee)) {
-            throw new ApiError(400, 'Assignee is not a member of this document');
-        }
+        assigneeRef = members.find((member) => member.email === assignee)?.ref;
+        if (!assigneeRef) throw new ApiError(400, 'Assignee is not a member of this document');
     }
     const card = title?.slice(0, CARD_TITLE_MAX_LENGTH);
     const changed = await withCommentIndex(drive, mountId, pathId, async (index) => {
@@ -83,13 +84,13 @@ export async function assignComment(
         if (assigneeChanged) await index.assign(chatName, assignee);
         return assigneeChanged;
     });
-    if (changed && assignee) {
+    if (changed && assigneeRef) {
         await drive.recordFileEvent(
             mountId,
             pathId,
             user,
-            { eventType: 'assigned', details: { assignee, card, chatName } },
-            { excludeEmails: new Set([assignee]) },
+            { eventType: 'assigned', details: { assignee: assigneeRef, card, chatName } },
+            { notified: new Set([assigneeRef]) },
         );
     }
     broadcastCommentIndexUpdated(drive, ownerId, mountId, pathId, members).catch(() => {});

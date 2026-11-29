@@ -1,9 +1,10 @@
-// How a stored reference is shown, such as a Drive item's owner or a team row: one hook, by reference, for every
-// kind. Someone signed in asks the lookup, which also knows a former member's name; a visitor on a public link can
-// ask only the public route by id, so a former member reads as "Deleted account" there. An outside address may take
-// the name on the viewer's own contact card for it, and an own-domain address never takes a name.
+// How a stored reference is shown, such as a Drive item's owner or a team row, by reference for every kind: usePerson
+// for one, usePersonNames for the names in a line of text, such as a history row. Someone signed in asks the lookup,
+// which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a former
+// member reads as "Deleted account" there. An outside address may take the name on the viewer's own contact card for
+// it, and an own-domain address never takes a name.
 
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { skipToken, useQueries, useQuery } from '@tanstack/react-query';
 import { API_HOST, getPublicAvatarUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { useContacts } from '@workspace/lib/contacts';
@@ -12,6 +13,8 @@ import { contactFullName, findContactByEmail } from '@workspace/lib/types/contac
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
+import { personLabel } from '@workspace/lib/types/public';
+import { useCallback } from 'react';
 import { fetchPerson, fetchPublicUser } from '../user-batcher';
 import { publicUserKeys } from './keys';
 
@@ -44,6 +47,35 @@ export function usePerson(ref: Reference | undefined): ShownPerson {
     };
 }
 
+// The names of many references at once, such as the people a history row names, each as usePerson shows it. A
+// reference whose answer has not come yet has no name.
+export function usePersonNames(refs: readonly Reference[]): Record<string, string> {
+    const { user, isLoading: isLoadingAuth } = useAuth();
+    const signedIn = user !== null;
+    const { data: contacts } = useContacts();
+    const combine = useCallback(
+        (results: { data?: Person | null }[]) =>
+            Object.fromEntries(
+                refs.flatMap((ref, i) => {
+                    const person = results[i]?.data;
+                    return person === undefined ? [] : [[ref, shown(ref, person, contacts ?? []).displayName]];
+                }),
+            ),
+        [refs, contacts],
+    );
+    return useQueries({
+        queries: refs.map((ref) => ({
+            queryKey: publicUserKeys.person(ref, signedIn),
+            queryFn:
+                !isLoadingAuth && (signedIn || parseReference(ref)?.kind !== 'email')
+                    ? () => (signedIn ? fetchPerson(ref) : askPublicRoute(ref))
+                    : skipToken,
+            staleTime: Infinity,
+        })),
+        combine,
+    });
+}
+
 // The public route answers a current member or a team by id, and leaves out everyone else.
 async function askPublicRoute(ref: Reference): Promise<Person> {
     const found = await fetchPublicUser(ref);
@@ -65,9 +97,8 @@ function shown(
         case 'team':
             return { displayName: person.name, resolvedEmail: 'Team', avatarSrc: `${API_HOST}/${person.avatar}` };
         case 'former':
-            return { displayName: `${person.name} (deleted)`, resolvedEmail: '', avatarSrc: getPublicAvatarUrl(ref) };
         case 'nobody':
-            return { displayName: 'Deleted account', resolvedEmail: '', avatarSrc: getPublicAvatarUrl(ref) };
+            return { displayName: personLabel(person), resolvedEmail: '', avatarSrc: getPublicAvatarUrl(ref) };
         case 'email': {
             if (person.memberDomain)
                 return { displayName: person.email, resolvedEmail: '', avatarSrc: getPublicAvatarUrl('') };

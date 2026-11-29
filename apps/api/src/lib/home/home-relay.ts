@@ -8,6 +8,7 @@ import type { Attendee, CalendarShare } from '@workspace/lib/types/calendar';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import type { NotificationPersistInput } from '@workspace/lib/types/notification';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { Semaphore } from '../../utils/semaphore';
 import { settlesWithin } from '../../utils/timing';
@@ -27,7 +28,7 @@ import type { Home } from './home';
 // A message is plain data, so that it can later travel to a home in another process. The target
 // home does the whole job itself, its events and notifications included.
 type HomeMessage =
-    | { type: 'drive:acl-change'; path: DrivePath; acl: DriveACL[] | null; actorEmail?: string; actorName?: string }
+    | { type: 'drive:acl-change'; path: DrivePath; acl: DriveACL[] | null; actor?: Reference; actorName?: string }
     | ({ type: 'drive:recent-open' } & DrivePathRef)
     | {
           type: 'calendar:share';
@@ -35,7 +36,7 @@ type HomeMessage =
           calendarId: string;
           name: string;
           permission: CalendarShare['permission'] | null;
-          actorEmail?: string;
+          actor?: Reference;
           actorName?: string;
       }
     | ({ type: 'calendar:request' } & InvitationRequest)
@@ -81,7 +82,7 @@ async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
 
     switch (message.type) {
         case 'drive:acl-change':
-            await home.drive.receiveSharedPathChange(message.path, message.acl, message.actorEmail, message.actorName);
+            await home.drive.receiveSharedPathChange(message.path, message.acl, message.actor, message.actorName);
             break;
         case 'drive:recent-open':
             home.drive.touchRecent(message.ownerId, message.mountId, message.pathId);
@@ -93,16 +94,11 @@ async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
                     message.calendarId,
                     message.name,
                     message.permission,
-                    message.actorEmail,
+                    message.actor,
                     message.actorName,
                 );
             } else {
-                await home.calendar.removeShare(
-                    message.ownerId,
-                    message.calendarId,
-                    message.actorEmail,
-                    message.actorName,
-                );
+                await home.calendar.removeShare(message.ownerId, message.calendarId, message.actor, message.actorName);
             }
             break;
         case 'calendar:request':

@@ -11,6 +11,7 @@ import * as Y from 'yjs';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home';
 import { getUserById } from '../../lib/user';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -141,7 +142,7 @@ describe('File watch + fan-out', () => {
         const renamed = notifications.find((n) => n.tag === fileEventTag(aliceOwnerId, mountId, file.id));
         expect(renamed?.title).toBe('Alice Test renamed');
         expect(renamed?.body).toBe('deep.txt → deeper.txt');
-        expect(renamed?.actorEmail).toBe(ctx.alice.user.email);
+        expect(renamed?.actor).toBe(testRef(ctx.alice.user.id));
     });
 
     test('events in an unwatched sibling tree do not notify', async () => {
@@ -518,6 +519,35 @@ describe('File watch + fan-out', () => {
         expect(await countSelects()).toBe(before);
     });
 
+    // A guest's account id goes with the account and the address stays, so a guest is stored as the address.
+    test("a guest's change names the guest by address in the history and in a watcher's notification", async () => {
+        const guest = await createTestGuest('Actor Guest');
+        const folder = await createFolder('WatchGuestActor');
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, {
+            add: [
+                { id: guest.email, read: true, write: true },
+                { id: ctx.bob.user.email, read: true, write: false },
+            ],
+        });
+        await watch(bobToken, folder.id);
+        const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'by-guest.txt'));
+
+        await drivePut(guest.sessionToken, aliceOwnerId, mountId, `path/${file.id}/rename`, { newName: 'renamed.txt' });
+
+        const events = await assertJson<FileEvent[]>(
+            await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}/history`),
+        );
+        expect(findOrFail(events, (event) => event.eventType === 'renamed').actor).toBe(testRef(guest.email));
+        const rows = await notificationsWhen(
+            ctx.bob.user.id,
+            (list) => list.some((n) => n.tag === fileEventTag(aliceOwnerId, mountId, file.id)),
+            "the guest's rename",
+        );
+        const renamed = findOrFail(rows, (n) => n.tag === fileEventTag(aliceOwnerId, mountId, file.id));
+        expect(renamed.actor).toBe(testRef(guest.email));
+        expect(renamed.title).toBe(`${guest.name} renamed`);
+    });
+
     test('guests cannot watch', async () => {
         const { email, sessionToken: guestToken } = await createTestGuest('Watch Guest');
 
@@ -611,7 +641,7 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const edited = await waitForEdited(doc.id, 1);
             expect(edited).toHaveLength(1);
-            expect(edited[0].actorEmail).toBe(ctx.alice.user.email);
+            expect(edited[0].actor).toBe(testRef(ctx.alice.user.id));
         });
 
         test('edits from two users record two attributed rows', async () => {
@@ -633,7 +663,9 @@ describe('File events: collab edits, client posts, comments', () => {
             collab.handleMessage(connB, syncUpdateMessage(editB), true);
 
             const edited = await waitForEdited(doc.id, 2);
-            expect(edited.map((e) => e.actorEmail).sort()).toEqual([ctx.alice.user.email, ctx.bob.user.email].sort());
+            expect(edited.map((e) => e.actor).sort()).toEqual(
+                [testRef(ctx.alice.user.id), testRef(ctx.bob.user.id)].sort(),
+            );
         });
 
         test('repeat edits from the same user within the throttle window record one row', async () => {
@@ -688,7 +720,7 @@ describe('File events: collab edits, client posts, comments', () => {
             const moved = (await history(board.id)).find((e) => e.eventType === 'card-moved');
             expect(moved).toBeDefined();
             expect(moved!.details).toEqual(cardMoved.details);
-            expect(moved!.actorEmail).toBe(ctx.alice.user.email);
+            expect(moved!.actor).toBe(testRef(ctx.alice.user.id));
         });
 
         test('a read-only collaborator cannot post client events', async () => {
@@ -812,7 +844,7 @@ describe('File events: collab edits, client posts, comments', () => {
             // toMatchObject, not toEqual: chat.ts additively records `chatName` in commented
             // details (its deep-link field) — assert the preview here, leave chatName to chat's tests.
             expect(commented[0].details).toMatchObject({ preview: 'first comment' });
-            expect(commented[0].actorEmail).toBe(ctx.alice.user.email);
+            expect(commented[0].actor).toBe(testRef(ctx.alice.user.id));
 
             // bob (watcher, never commented) gets exactly ONE file-event row, no comment-reply
             const notifications = await notificationsWhen(

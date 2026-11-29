@@ -74,7 +74,7 @@ import {
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
-import { ageMountToV9 } from '../update-pass-test-helpers';
+import { ageMountToV9, ageMountToV11, ageNotificationsToV2 } from '../update-pass-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -989,6 +989,29 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toEqual(names);
         expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toEqual([]);
         rmSync(join(getBackupsDir(), artifact), { force: true });
+    });
+
+    // Its history names its actors by address, and its notifications too, which only the update's pass converts.
+    test("a home's archive with a history or notifications from before 0.5.0 is refused before the home is taken", async () => {
+        const metadata = `home/mounts/${mountId}/metadata.db`;
+        const notifications = `home/${PATHS.NOTIFICATIONS.DB}`;
+        const histories = await backup(user.id, new Date(Date.now() + 70_000), async (manifest, folder) => {
+            ageMountToV11(join(folder, metadata));
+            await restateEntry(manifest, folder, metadata);
+        });
+        const notices = await backup(user.id, new Date(Date.now() + 80_000), async (manifest, folder) => {
+            ageNotificationsToV2(join(folder, notifications));
+            await restateEntry(manifest, folder, notifications);
+        });
+        const before = await untakenState(user.id);
+
+        for (const artifact of [histories, notices]) {
+            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-before-050-${Date.now()}`));
+            expect(error.message).toBe(`${artifact} was made before Eigen 0.5.0, so it cannot be restored`);
+            await expectNotTaken(user.id, before);
+            rmSync(join(getBackupsDir(), artifact), { force: true });
+        }
+        expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toEqual([]);
     });
 
     test("a home's archive of 0.5.0 is taken", async () => {

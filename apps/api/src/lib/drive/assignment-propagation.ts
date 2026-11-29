@@ -11,6 +11,7 @@ import { assignedTitle, composeAssignedEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import { getUserByEmail, isGuest } from '../user';
+import { referenceOfUser } from '../user/references';
 
 // One mail per person and document an hour: a notification folds a repeat on its tag, a mail cannot.
 const assignMailWindow = new WindowLimiter(60 * 60 * 1000, 1);
@@ -40,7 +41,7 @@ export async function propagateAssignment(
         type: 'notification',
         notification: {
             type: 'assigned',
-            actorEmail: actor.email,
+            actor: referenceOfUser(actor),
             title: assignedTitle(path, actor),
             tag: commentAssignedTag({ ownerId: path.ownerId, mountId: path.mountId, pathId: path.id, chatName }),
             details: { pathType: path.type },

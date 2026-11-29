@@ -10,7 +10,7 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 11;
+const CURRENT_VERSION = 12;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
@@ -331,6 +331,79 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                         write.run(converted.size > 0 ? JSON.stringify([...converted.values()]) : null, row.id);
                     }
                     write.finalize();
+                },
+            },
+            {
+                // Until 0.5.0 a history row named its actor twice, by account id and by address, and the people in its
+                // details by address. Each becomes one reference, and a row whose actor names no one goes. The table
+                // is built again, so the two columns go.
+                version: 12,
+                up: (db) => {
+                    db.exec(`
+                    CREATE TABLE file_events_v12 (
+                        id TEXT PRIMARY KEY,
+                        pathId TEXT NOT NULL,
+                        eventType TEXT NOT NULL,
+                        actor TEXT NOT NULL,
+                        details TEXT,
+                        createdAt INTEGER NOT NULL DEFAULT (unixepoch()),
+                        FOREIGN KEY (pathId) REFERENCES paths(id) ON DELETE CASCADE
+                    );
+                `);
+                    const rows = db
+                        .query<
+                            {
+                                rowid: number;
+                                id: string;
+                                pathId: string;
+                                eventType: string;
+                                actorUserId: string;
+                                actorEmail: string;
+                                details: string | null;
+                                createdAt: number;
+                                name: string;
+                            },
+                            []
+                        >(
+                            `SELECT file_events.rowid, file_events.*, paths.name FROM file_events JOIN paths ON paths.id = file_events.pathId`,
+                        )
+                        .all();
+                    const insert = db.prepare(
+                        `INSERT INTO file_events_v12 (rowid, id, pathId, eventType, actor, details, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    );
+                    // An own-domain address that nobody holds names nobody, and is kept as the plain address.
+                    const person = (value: string) =>
+                        value.includes('@') ? (accounts.convertAddress(value) ?? value) : value;
+                    for (const row of rows) {
+                        let details = row.details;
+                        // The two kinds that name people, as at v12, literal.
+                        if (details && row.eventType === 'acl-changed') {
+                            const people: { added: string[]; removed: string[] } = JSON.parse(details);
+                            details = JSON.stringify({
+                                ...people,
+                                added: people.added.map(person),
+                                removed: people.removed.map(person),
+                            });
+                        }
+                        if (details && row.eventType === 'assigned') {
+                            const assigned: { assignee: string } = JSON.parse(details);
+                            details = JSON.stringify({ ...assigned, assignee: person(assigned.assignee) });
+                        }
+                        const actor = accounts.convertActor(row.actorUserId, row.actorEmail);
+                        if (!actor) {
+                            console.warn(
+                                `[mount-metadata] "${row.name}" loses a history row by ${row.actorEmail || row.actorUserId}`,
+                            );
+                            continue;
+                        }
+                        insert.run(row.rowid, row.id, row.pathId, row.eventType, actor, details, row.createdAt);
+                    }
+                    insert.finalize();
+                    db.exec(`
+                    DROP TABLE file_events;
+                    ALTER TABLE file_events_v12 RENAME TO file_events;
+                    CREATE INDEX idx_file_events_path_created ON file_events(pathId, createdAt);
+                `);
                 },
             },
         ],

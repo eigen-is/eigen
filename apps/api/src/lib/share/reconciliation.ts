@@ -26,7 +26,9 @@ export async function reconcileShares(user: User, teamId?: string): Promise<void
             const parsed = parseOwnerId(fromUserId);
             const team = parsed.type === 'team' ? await getTeam(parsed.id) : null;
             const owner = parsed.type === 'team' ? null : await getUserById(fromUserId);
-            const actor = team ? { actorName: team.name } : owner && { actorEmail: owner.email, actorName: owner.name };
+            const actor = team
+                ? { actorName: team.name }
+                : owner && { actor: referenceOfUser(owner), actorName: owner.name };
             if (!actor) continue;
 
             const paths = (await getFromHomes([fromUserId], 'drive:shared-with', { user })).get(fromUserId) ?? [];
@@ -45,7 +47,7 @@ export async function reconcileShares(user: User, teamId?: string): Promise<void
                     calendarId: result.calendarId,
                     name: result.name,
                     permission: result.permission,
-                    actorEmail: owner.email,
+                    actor: referenceOfUser(owner),
                     actorName: owner.name,
                 });
             }

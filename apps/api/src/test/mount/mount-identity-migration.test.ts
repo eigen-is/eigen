@@ -78,7 +78,7 @@ describe('metadata.db v10, the list of old sheets', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(11);
+        expect(schemaVersionAt(filePath)).toBe(12);
         const listed = readRows<{ pathId: string }>(filePath, 'SELECT pathId FROM old_sheets ORDER BY pathId');
         expect(listed.map((row) => row.pathId)).toEqual(['sheet', 'sheet-in-trash', 'trashed-sheet']);
     });
@@ -87,7 +87,7 @@ describe('metadata.db v10, the list of old sheets', () => {
         const filePath = nextDbPath();
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(11);
+        expect(schemaVersionAt(filePath)).toBe(12);
         expect(readRows(filePath, 'SELECT pathId FROM old_sheets')).toEqual([]);
     });
 
@@ -120,7 +120,7 @@ describe('metadata.db v11, the share entries', () => {
         try {
             await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
 
-            expect(schemaVersionAt(filePath)).toBe(11);
+            expect(schemaVersionAt(filePath)).toBe(12);
             expect(aclOf(filePath, 'member')).toEqual([share(ANNA.id)]);
             expect(aclOf(filePath, 'outside-member')).toEqual([share(FREELANCER.id)]);
             expect(aclOf(filePath, 'outsider')).toEqual([{ id: 'jan@other.test', read: true, write: true }]);
@@ -177,7 +177,7 @@ describe('metadata.db v11, the share entries', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(11);
+        expect(schemaVersionAt(filePath)).toBe(12);
         expect(aclOf(filePath, 'team')).toEqual([share(TEAM)]);
     });
 
@@ -192,6 +192,126 @@ describe('metadata.db v11, the share entries', () => {
 
         await (await openLocalDatabase(mountDbConfig(accounts), filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(11);
+        expect(schemaVersionAt(filePath)).toBe(12);
+    });
+});
+
+describe('metadata.db v12, the history', () => {
+    const GONE = { id: 'goneDDDDDDDDDDDDDDDDDDDDDDDDDDDD', email: 'gone@acme.test' };
+    const GUEST = { id: 'guestEEEEEEEEEEEEEEEEEEEEEEEEEEE', email: 'Jan@other.test' };
+
+    function writeV11(seed: (db: Database) => void): string {
+        const filePath = nextDbPath();
+        writeDatabaseAt(MOUNT_DB_CONFIG, 11, filePath, (db) => {
+            db.run(
+                `INSERT INTO paths (id, name, type, ownerId, mimeType) VALUES ('root', 'Drive', 'folder', 'owner', 'x')`,
+            );
+            addPath(db, { id: 'file' });
+            seed(db);
+        });
+        return filePath;
+    }
+
+    function addEvent(
+        db: Database,
+        id: string,
+        actor: { id: string; email: string },
+        eventType = 'edited',
+        details?: object,
+    ) {
+        db.run(
+            `INSERT INTO file_events (id, pathId, eventType, actorUserId, actorEmail, details, createdAt)
+             VALUES (?, 'file', ?, ?, ?, ?, 100)`,
+            [id, eventType, actor.id, actor.email, details ? JSON.stringify(details) : null],
+        );
+    }
+
+    const eventsIn = (filePath: string) =>
+        readRows<{ id: string; actor: string; details: string | null }>(
+            filePath,
+            'SELECT id, actor, details FROM file_events ORDER BY rowid',
+        ).map((row) => ({ id: row.id, actor: row.actor, details: row.details && JSON.parse(row.details) }));
+
+    test('with the accounts, each actor becomes one reference and the people in the details are converted', async () => {
+        const filePath = writeV11((db) => {
+            addEvent(db, 'member', ANNA);
+            addEvent(db, 'deleted-member', GONE);
+            addEvent(db, 'guest', GUEST);
+            addEvent(db, 'outside-member', FREELANCER);
+            addEvent(db, 'shared', ANNA, 'acl-changed', {
+                added: ['anna@acme.test', 'jan@other.test', TEAM],
+                removed: ['gone@acme.test', ANNA.id],
+            });
+            addEvent(db, 'assigned', ANNA, 'assigned', { assignee: 'anna@acme.test', card: 'Plan' });
+            addEvent(db, 'assigned-to-nobody', ANNA, 'assigned', { assignee: 'gone@acme.test' });
+        });
+
+        await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
+
+        expect(schemaVersionAt(filePath)).toBe(12);
+        expect(eventsIn(filePath)).toEqual([
+            { id: 'member', actor: ANNA.id, details: null },
+            { id: 'deleted-member', actor: GONE.id, details: null },
+            { id: 'guest', actor: 'jan@other.test', details: null },
+            { id: 'outside-member', actor: FREELANCER.id, details: null },
+            {
+                id: 'shared',
+                actor: ANNA.id,
+                details: { added: [ANNA.id, 'jan@other.test', TEAM], removed: ['gone@acme.test', ANNA.id] },
+            },
+            { id: 'assigned', actor: ANNA.id, details: { assignee: ANNA.id, card: 'Plan' } },
+            { id: 'assigned-to-nobody', actor: ANNA.id, details: { assignee: 'gone@acme.test' } },
+        ]);
+        const columns = readRows<{ name: string }>(filePath, 'PRAGMA table_info(file_events)').map((c) => c.name);
+        expect(columns).toEqual(['id', 'pathId', 'eventType', 'actor', 'details', 'createdAt']);
+    });
+
+    test('a row whose actor names no one goes, with a line in the log, and every other row stays', async () => {
+        const filePath = writeV11((db) => {
+            addEvent(db, 'before', ANNA);
+            addEvent(db, 'old-guest', { id: GUEST.id, email: 'jan@localhost' });
+            addEvent(db, 'after', GUEST);
+        });
+        const logged = spyOn(console, 'warn').mockImplementation(() => {});
+
+        try {
+            await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
+
+            expect(schemaVersionAt(filePath)).toBe(12);
+            expect(eventsIn(filePath)).toEqual([
+                { id: 'before', actor: ANNA.id, details: null },
+                { id: 'after', actor: 'jan@other.test', details: null },
+            ]);
+            const lines = logged.mock.calls.map((call) => String(call[0]));
+            expect(lines.filter((line) => line.includes('jan@localhost')).length).toBe(1);
+            expect(lines.some((line) => line.includes('file name'))).toBe(true);
+        } finally {
+            logged.mockRestore();
+        }
+    });
+
+    test('with no accounts, a file with a history row is refused and keeps it, at every open', async () => {
+        const filePath = writeV11((db) => addEvent(db, 'member', ANNA));
+
+        for (const _attempt of [1, 2]) {
+            const refused = await openLocalDatabase(MOUNT_DB_CONFIG, filePath).catch((error: unknown) => error);
+            expect(refused).toBeInstanceOf(NotConvertedError);
+            expect(schemaVersionAt(filePath)).toBe(11);
+            expect(readRows(filePath, 'SELECT actorUserId, actorEmail FROM file_events')).toEqual([
+                { actorUserId: ANNA.id, actorEmail: ANNA.email },
+            ]);
+        }
+    });
+
+    test('with no accounts, a new file and a file with no history migrate', async () => {
+        const empty = writeV11(() => {});
+        const fresh = nextDbPath();
+
+        for (const filePath of [empty, fresh]) {
+            const managed = await openLocalDatabase(MOUNT_DB_CONFIG, filePath);
+            await managed.close();
+            expect(schemaVersionAt(filePath)).toBe(12);
+            expect(readRows(filePath, 'SELECT * FROM file_events')).toEqual([]);
+        }
     });
 });

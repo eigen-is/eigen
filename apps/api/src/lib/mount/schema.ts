@@ -4,6 +4,7 @@
 import type { DrivePathDetails, DrivePathType } from '@workspace/lib/types/drive';
 import type { DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
 import type { FileEventDetailsMap, FileEventType } from '@workspace/lib/types/file-history';
+import type { Reference } from '@workspace/lib/types/owner';
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -53,8 +54,7 @@ export const fileEvents = sqliteTable(
             .notNull()
             .references(() => paths.id, { onDelete: 'cascade' }),
         eventType: text('eventType').notNull().$type<FileEventType>(),
-        actorUserId: text('actorUserId').notNull(),
-        actorEmail: text('actorEmail').notNull(),
+        actor: text('actor').notNull().$type<Reference>(),
         details: text('details', { mode: 'json' }).$type<FileEventDetailsMap[keyof FileEventDetailsMap] | null>(),
         createdAt: integer('createdAt', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
     },

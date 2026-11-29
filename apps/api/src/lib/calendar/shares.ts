@@ -6,11 +6,11 @@
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import { calendarShareTag } from '@workspace/lib/notification/tags';
 import type { CalendarShare, SharedCalendar, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq, sql } from 'drizzle-orm';
 import { ApiError } from '../core';
-import { actorDisplayName } from '../user';
 import type { Calendar } from './calendar';
 import { dbRowToSharedCalendar } from './mappers';
 import * as schema from './schema';
@@ -50,18 +50,17 @@ export function receiveShare(
     calendarId: string,
     calendarName: string,
     permission: CalendarShare['permission'],
-    actorEmail?: string,
+    actor?: Reference,
     actorName?: string,
 ): void {
     const before = ensureSharedEntry(calendar, ownerUserId, calendarId, calendarName, permission);
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_SHARED, ownerUserId));
     // A share PUT resends every grant, so only a new or raised one tells the reader.
     if (before && PERMISSION_RANK[permission] <= PERMISSION_RANK[before]) return;
-    const actor = actorDisplayName(actorName, actorEmail);
     calendar.home.notify({
         type: 'calendar-share',
-        actorEmail,
-        title: actor ? `${actor} shared a calendar` : 'Calendar shared with you',
+        actor,
+        title: actorName ? `${actorName} shared a calendar` : 'Calendar shared with you',
         body: calendarName,
         tag: calendarShareTag(calendarId, ownerUserId),
     });
@@ -71,7 +70,7 @@ export function removeShare(
     calendar: Calendar,
     ownerUserId: string,
     calendarId: string,
-    actorEmail?: string,
+    actor?: Reference,
     actorName?: string,
 ): void {
     const existing = sharedEntry(calendar, ownerUserId, calendarId);
@@ -79,11 +78,10 @@ export function removeShare(
 
     calendar.db.delete(schema.sharedCalendars).where(eq(schema.sharedCalendars.id, existing.id)).run();
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_UNSHARED, ownerUserId));
-    const actor = actorDisplayName(actorName, actorEmail);
     calendar.home.notify({
         type: 'calendar-unshare',
-        actorEmail,
-        title: actor ? `${actor} removed your access` : 'Access removed',
+        actor,
+        title: actorName ? `${actorName} removed your access` : 'Access removed',
         body: existing.calendarName,
     });
 }

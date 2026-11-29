@@ -5,10 +5,22 @@ import { teamOwnerId } from '@workspace/lib/types';
 import { getServerConfig } from '../../lib/config/server-config';
 import { evictHome, getHome, shutdownAllHomes } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
+import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt } from '../db-test-helpers';
 import type { TestContext } from '../setup';
 import { createTeam, createTestUser, drivePut, getTestContext, TEST_DATA_DIR } from '../setup';
-import { ageMountToV9, mountDbPath, registryPath, registryRows, share, sharesIn } from '../update-pass-test-helpers';
+import {
+    addOldHistoryRow,
+    ageMountToV9,
+    ageMountToV11,
+    mountDbPath,
+    notificationsDbPath,
+    registryPath,
+    registryRows,
+    share,
+    sharesIn,
+    writeOldNotifications,
+} from '../update-pass-test-helpers';
 
 // The update pass and the homes of a running install: a pass that runs again on converted data, and a drive from
 // before 0.5.0 that arrives after the pass.
@@ -107,6 +119,51 @@ describe('a drive from before 0.5.0 that the update pass never saw', () => {
         const home = await getHome(user.id);
 
         expect(home.drive.getMounts().length).toBe(1);
-        expect(schemaVersionAt(metadata)).toBe(11);
+        expect(schemaVersionAt(metadata)).toBe(12);
+    });
+
+    test('at v11 with a history row, the home opens without that drive and the row stays', async () => {
+        const user = await createTestUser('copied-in-history@test.eigen.is', 'testpassword123', 'History');
+        const [mount] = (await getHome(user.id)).drive.getMounts();
+        await evictHome(user.id);
+        const metadata = mountDbPath(TEST_DATA_DIR, 'home', user.id, mount.id);
+        ageMountToV11(metadata);
+        const [root] = readRows<{ id: string }>(metadata, 'SELECT id FROM paths WHERE parentId IS NULL');
+        addOldHistoryRow(metadata, { id: 'old', pathId: root.id, actorUserId: user.id, actorEmail: user.email });
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            const home = await getHome(user.id);
+            expect(home.drive.getMounts()).toEqual([]);
+            expect(schemaVersionAt(metadata)).toBe(11);
+            expect(readRows(metadata, 'SELECT actorEmail FROM file_events')).toEqual([{ actorEmail: user.email }]);
+        } finally {
+            errors.mockRestore();
+            await evictHome(user.id);
+        }
+    });
+});
+
+describe('notifications from before 0.5.0 that the update pass never saw', () => {
+    beforeAll(async () => {
+        await getTestContext();
+    });
+
+    test("with an actor's address in them, the home is refused at every open and the row stays", async () => {
+        const user = await createTestUser('copied-in-notices@test.eigen.is', 'testpassword123', 'Notices');
+        await getHome(user.id);
+        await evictHome(user.id);
+        const notifications = notificationsDbPath(TEST_DATA_DIR, 'home', user.id);
+        for (const suffix of ['', '-wal', '-shm']) rmSync(`${notifications}${suffix}`, { force: true });
+        writeOldNotifications(notifications, [{ id: 'old', type: 'share', actorEmail: 'alice@test.eigen.is' }]);
+
+        for (const _open of [1, 2]) {
+            const refusal = await getHome(user.id).catch((error: unknown) => error);
+            expect(refusal).toBeInstanceOf(NotConvertedError);
+            expect(schemaVersionAt(notifications)).toBe(2);
+        }
+        expect(readRows(notifications, 'SELECT actorEmail FROM notifications')).toEqual([
+            { actorEmail: 'alice@test.eigen.is' },
+        ]);
     });
 });

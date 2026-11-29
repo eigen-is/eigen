@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { CALENDAR_DB_CONFIG } from '../lib/calendar/db-config';
 import { PATHS, SERVER_DATABASES, SERVER_DIR } from '../lib/config/paths';
 import { MOUNT_DB_CONFIG } from '../lib/mount/db-config';
+import { NOTIFICATION_CENTER_DB_CONFIG } from '../lib/notification-center/db-config';
 import { SHARE_REGISTRY_DB_CONFIG } from '../lib/share/db-config';
 import { readRows, writeDatabaseAt } from './db-test-helpers';
 import { TEST_DATA_DIR } from './test-env';
@@ -68,12 +69,13 @@ export function writeOldMount(
     });
 }
 
-// A metadata.db this build wrote, put back to how 0.4.x left it: v10 and v11 change no table v9 had, so a file
-// without the list of old sheets and stamped 9 is a v9 file. `shares` adds one file shared with those entries.
+// A metadata.db this build wrote, put back to how 0.4.x left it: v10 added the list of old sheets and v12 named a
+// history row's actor once, and v11 changed no table, so a file without the list, with the old history and stamped 9
+// is a v9 file. `shares` adds one file shared with those entries.
 export function ageMountToV9(filePath: string, shares?: OldShare[]): void {
     const db = new Database(filePath, { readwrite: true, create: false });
     try {
-        db.exec('DROP TABLE old_sheets; UPDATE __schema_version SET version = 9;');
+        db.exec(`DROP TABLE old_sheets; ${HISTORY_BEFORE_V12} UPDATE __schema_version SET version = 9;`);
         if (!shares) return;
         db.run(
             `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, acl)
@@ -83,6 +85,114 @@ export function ageMountToV9(filePath: string, shares?: OldShare[]): void {
     } finally {
         db.close();
     }
+}
+
+// A metadata.db this build wrote, put back to v11, the last version before the history named its actor once.
+export function ageMountToV11(filePath: string): void {
+    const db = new Database(filePath, { readwrite: true, create: false });
+    try {
+        db.exec(`${HISTORY_BEFORE_V12} UPDATE __schema_version SET version = 11;`);
+    } finally {
+        db.close();
+    }
+}
+
+// The history as v5 made it. The address of a member's row is not known here, and a row with none keeps its id.
+const HISTORY_BEFORE_V12 = `
+    CREATE TABLE file_events_v11 (
+        id TEXT PRIMARY KEY,
+        pathId TEXT NOT NULL,
+        eventType TEXT NOT NULL,
+        actorUserId TEXT NOT NULL,
+        actorEmail TEXT NOT NULL,
+        details TEXT,
+        createdAt INTEGER NOT NULL DEFAULT (unixepoch()),
+        FOREIGN KEY (pathId) REFERENCES paths(id) ON DELETE CASCADE
+    );
+    INSERT INTO file_events_v11 (rowid, id, pathId, eventType, actorUserId, actorEmail, details, createdAt)
+        SELECT rowid, id, pathId, eventType, actor, CASE WHEN actor LIKE '%@%' THEN actor ELSE '' END, details, createdAt
+        FROM file_events;
+    DROP TABLE file_events;
+    ALTER TABLE file_events_v11 RENAME TO file_events;
+    CREATE INDEX idx_file_events_path_created ON file_events(pathId, createdAt);
+`;
+
+// A history row as 0.4.x wrote it, in a metadata.db at v9 or v11.
+export function addOldHistoryRow(
+    filePath: string,
+    row: { id: string; pathId: string; actorUserId: string; actorEmail: string; eventType?: string; details?: object },
+): void {
+    const db = new Database(filePath, { readwrite: true, create: false });
+    try {
+        db.run(
+            `INSERT INTO file_events (id, pathId, eventType, actorUserId, actorEmail, details) VALUES (?, ?, ?, ?, ?, ?)`,
+            [
+                row.id,
+                row.pathId,
+                row.eventType ?? 'edited',
+                row.actorUserId,
+                row.actorEmail,
+                row.details ? JSON.stringify(row.details) : null,
+            ],
+        );
+    } finally {
+        db.close();
+    }
+}
+
+// Each history row of a metadata.db as the current build reads it: its actor and its details.
+export function historyIn(filePath: string): Record<string, { actor: string; details: unknown }> {
+    const rows = readRows<{ id: string; actor: string; details: string | null }>(
+        filePath,
+        'SELECT id, actor, details FROM file_events',
+    );
+    return Object.fromEntries(
+        rows.map((row) => [row.id, { actor: row.actor, details: row.details && JSON.parse(row.details) }]),
+    );
+}
+
+export function notificationsDbPath(root: string, homesDir: string, folder: string): string {
+    return join(root, homesDir, folder, PATHS.NOTIFICATIONS.DB);
+}
+
+// A v2 notifications.db with one notification per row, as 0.4.x wrote them.
+export function writeOldNotifications(
+    filePath: string,
+    rows: { id: string; type: string; actorEmail: string | null; tag?: string }[],
+): void {
+    writeDatabaseAt(NOTIFICATION_CENTER_DB_CONFIG, 2, filePath, (db) => {
+        for (const row of rows) {
+            db.run(`INSERT INTO notifications (id, type, actorEmail, title, tag) VALUES (?, ?, ?, 'Title', ?)`, [
+                row.id,
+                row.type,
+                row.actorEmail,
+                row.tag ?? null,
+            ]);
+        }
+    });
+}
+
+// A notifications.db this build wrote, put back to v2, which named a notification's actor by address.
+export function ageNotificationsToV2(filePath: string): void {
+    const db = new Database(filePath, { readwrite: true, create: false });
+    try {
+        db.exec(`
+            ALTER TABLE notifications ADD COLUMN actorEmail TEXT;
+            ALTER TABLE notifications DROP COLUMN actor;
+            UPDATE __schema_version SET version = 2;
+        `);
+    } finally {
+        db.close();
+    }
+}
+
+// Each notification of a notifications.db as the current build reads it: its actor and its tag.
+export function notificationsIn(filePath: string): Record<string, { actor: string | null; tag: string | null }> {
+    const rows = readRows<{ id: string; actor: string | null; tag: string | null }>(
+        filePath,
+        'SELECT id, actor, tag FROM notifications',
+    );
+    return Object.fromEntries(rows.map((row) => [row.id, { actor: row.actor, tag: row.tag }]));
 }
 
 export function calendarDbPath(root: string, homesDir: string, folder: string): string {

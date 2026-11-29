@@ -1,8 +1,14 @@
-import { useResolvedUser } from '@workspace/lib/public';
+// A person's name in a line of text, with a hover card of who they are. Given a reference it shows what usePerson
+// says, such as the actor of a history row; given an address or an id it still resolves through the older lookup and
+// shows the part of the address before the @ until the name arrives.
+
+import { usePerson, useResolvedUser } from '@workspace/lib/public';
+import type { Reference } from '@workspace/lib/types/owner';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../hover-card';
 import { UserItem } from './user-item';
 
 export type UserNameCardProps = {
+    reference?: Reference;
     name?: string;
     email?: string;
     userId?: string;
@@ -10,12 +16,16 @@ export type UserNameCardProps = {
     mailLink?: boolean;
 };
 
-// Display name + UserItem hover card; shows the email local part until the batched fetch resolves.
-export function UserNameCard({ name, email, userId, className, mailLink = false }: UserNameCardProps) {
-    const { displayName, resolvedEmail } = useResolvedUser({ userId, email, name });
+export function UserNameCard({ reference, name, email, userId, className, mailLink = false }: UserNameCardProps) {
+    const person = usePerson(reference);
+    const { displayName, resolvedEmail } = useResolvedUser(reference ? {} : { userId, email, name });
 
     const localPart = (email || resolvedEmail || '').split('@')[0];
-    const label = displayName && displayName !== resolvedEmail ? displayName : localPart || displayName;
+    const label = reference
+        ? person.displayName
+        : displayName && displayName !== resolvedEmail
+          ? displayName
+          : localPart || displayName;
 
     return (
         <HoverCard>
@@ -23,7 +33,7 @@ export function UserNameCard({ name, email, userId, className, mailLink = false 
                 <span className={className}>{label}</span>
             </HoverCardTrigger>
             <HoverCardContent className="w-auto p-3">
-                <UserItem userId={userId} email={email} name={name} mailLink={mailLink} />
+                <UserItem reference={reference} userId={userId} email={email} name={name} mailLink={mailLink} />
             </HoverCardContent>
         </HoverCard>
     );

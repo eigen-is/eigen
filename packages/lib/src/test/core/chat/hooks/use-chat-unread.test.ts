@@ -22,7 +22,7 @@ function row(type: string, tag: string, read = false): Notification {
     return {
         id: tag,
         type,
-        actorEmail: 'bob@example.com',
+        actor: null,
         title: 't',
         body: null,
         tag,

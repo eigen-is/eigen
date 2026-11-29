@@ -11,6 +11,7 @@ import { messages } from '../../lib/chat/schema';
 import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import * as userModule from '../../lib/user';
+import { testRef } from '../reference-test-helpers';
 import {
     authedRequest,
     chatGet,
@@ -1388,7 +1389,7 @@ describe('Chat', () => {
                 (n) => n.type === 'chat-message' && n.title.includes('Notification Chat'),
             );
             expect(chatNotification).toBeDefined();
-            expect(chatNotification!.actorEmail).toBe(ctx.bob.user.email);
+            expect(chatNotification!.actor).toBe(testRef(ctx.bob.user.id));
             expect(chatNotification!.title).toBe('New message from Bob Test in "Notification Chat"');
             expect(chatNotification!.body).toBe('Hello from Bob');
         });
@@ -1397,7 +1398,7 @@ describe('Chat', () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/notifications/${ctx.bob.user.id}`);
             const notifications = (await res.json()) as Notification[];
             const selfNotification = notifications.find(
-                (n) => n.type === 'chat-message' && n.actorEmail === ctx.bob.user.email,
+                (n) => n.type === 'chat-message' && n.actor === ctx.bob.user.id,
             );
             expect(selfNotification).toBeUndefined();
         });

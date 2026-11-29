@@ -44,9 +44,11 @@ import { dropRestoringMarker, putHomeBack, wipeRestoreStagingDir, writeRestoring
 import { forgetSafetyCopySize, resolveSafetyCopy } from './safety-copy';
 import { requireVerified, verifyFolder } from './verify';
 
-// The first metadata.db version of Eigen 0.5.0: an older archive names members by address, which only the update to
-// 0.5.0 could convert. A fixed number, never the current version, or each new migration would refuse older archives.
-const OLDEST_RESTORABLE_METADATA = 11;
+// The first versions in which no share, history row or notification names a member by address. An older archive
+// holds addresses that only the update to 0.5.0 could convert. Fixed numbers, never the current version, or each new
+// migration would refuse older archives.
+const OLDEST_RESTORABLE_METADATA = 12;
+const OLDEST_RESTORABLE_NOTIFICATIONS = 3;
 
 // What a restore does once the home is out of everyone's hands and its folder is aside: put the new
 // folder at `homeDir`. The step that prepared it returns it, so it closes over whatever that step judged.
@@ -86,9 +88,16 @@ export async function restoreHome(
             if (incomplete) throw new ApiError(400, `${artifactName} ${incomplete}`);
             requireVerified(await verifyFolder(folder, onProgress), artifactName);
             const unpackedHome = path.join(folder, ARCHIVE_HOME_DIR);
-            for (const mountId of mountIdsIn(unpackedHome)) {
-                const metadataPath = path.join(unpackedHome, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
-                if (fs.existsSync(metadataPath) && schemaVersionOf(metadataPath) < OLDEST_RESTORABLE_METADATA) {
+            const floors = mountIdsIn(unpackedHome).map((mountId) => ({
+                filePath: path.join(unpackedHome, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB),
+                oldest: OLDEST_RESTORABLE_METADATA,
+            }));
+            floors.push({
+                filePath: path.join(unpackedHome, PATHS.NOTIFICATIONS.DB),
+                oldest: OLDEST_RESTORABLE_NOTIFICATIONS,
+            });
+            for (const { filePath, oldest } of floors) {
+                if (fs.existsSync(filePath) && schemaVersionOf(filePath) < oldest) {
                     throw new ApiError(400, `${artifactName} was made before Eigen 0.5.0, so it cannot be restored`);
                 }
             }

@@ -30,6 +30,7 @@ import type { DatabaseConfig, SchemaType } from '../core/managed-database';
 import { openLocalDatabase } from '../core/managed-database';
 import { mountDbConfig } from '../mount/db-config';
 import { oldSheets, paths } from '../mount/schema';
+import { notificationCenterDbConfig } from '../notification-center/db-config';
 import { shareRegistryDbConfig } from '../share/db-config';
 import type { shareRegistry } from '../share/schema';
 import { isGuest } from '../user/guest';
@@ -101,7 +102,7 @@ export async function runUpdatePass(): Promise<void> {
             }
             failed++;
             console.error(
-                `[update] ${filePath} could not be converted to Eigen 0.5.0: ${describeError(error)}. Eigen does not start until it can. Repair the file, or run ./eigen rollback, or move ${home.dir} out of the data folder. A folder that is moved out does not come back whole: put back, a drive in it with a share by email address does not open.`,
+                `[update] ${filePath} could not be converted to Eigen 0.5.0: ${describeError(error)}. Eigen does not start until it can. Repair the file, or run ./eigen rollback, or move ${home.dir} out of the data folder. A folder that is moved out does not come back whole: put back, a database in it that names a person, such as a drive with a history, is refused.`,
             );
         }
     }
@@ -178,7 +179,14 @@ function personDatabasesIn(homeDir: string): PersonDatabase[] {
                     .map((share) => share.targetId),
             ),
     };
-    return [...mounts, calendar].filter((database) => fs.existsSync(database.filePath));
+    // A notification names nobody the registry needs.
+    const notificationsPath = path.join(homeDir, PATHS.NOTIFICATIONS.DB);
+    const notifications: PersonDatabase = {
+        filePath: notificationsPath,
+        lastOldVersion: 2,
+        convert: (accounts) => withLocalDatabase(notificationCenterDbConfig(accounts), notificationsPath, () => []),
+    };
+    return [...mounts, calendar, notifications].filter((database) => fs.existsSync(database.filePath));
 }
 
 // A file that does not read ran no migration. The walk meets it again and reports it.

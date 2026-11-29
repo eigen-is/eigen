@@ -12,6 +12,7 @@ import * as homeRelay from '../../lib/home/home-relay';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { foldName } from '../../lib/mount/names';
+import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,
@@ -164,9 +165,9 @@ describe('Comment assignee', () => {
             const d = e.details;
             return !!d && 'assignee' in d && d.chatName === chatName;
         });
-        expect(row.actorEmail).toBe(ctx.alice.user.email);
+        expect(row.actor).toBe(testRef(ctx.alice.user.id));
         const details = row.details && 'assignee' in row.details ? row.details : null;
-        expect(details?.assignee).toBe(ctx.bob.user.email);
+        expect(details?.assignee).toBe(testRef(ctx.bob.user.id));
         expect(details?.card).toBe('Fix header');
     });
 
@@ -175,7 +176,7 @@ describe('Comment assignee', () => {
         const notification = findOrFail(await notificationsFor(ctx.bob.user.id), (n: Notification) => n.tag === tag);
         expect(notification.type).toBe('assigned');
         expect(notification.title).toContain('assign-doc');
-        expect(notification.actorEmail).toBe(ctx.alice.user.email);
+        expect(notification.actor).toBe(testRef(ctx.alice.user.id));
     });
 
     test('re-assigning the already-selected member is a no-op: no new event, no new notification', async () => {
@@ -251,6 +252,44 @@ describe('Comment assignee', () => {
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
         expect(row.assignee).toBe(ghost);
+        const assigned = (await assignedEvents()).at(0);
+        expect(assigned?.details && 'assignee' in assigned.details && assigned.details.assignee).toBe(testRef(ghost));
+    });
+
+    // The assignee hears of it once, as the assignment, so the watchers' copy skips them by who they are.
+    test('an assignee who watches the document gets the assignment and no watcher notification', async () => {
+        const token = ctx.alice.user.sessionToken;
+        const root = await driveGet<DrivePath>(token, ctx.alice.user.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(token, ctx.alice.user.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: 'assign-watcher',
+        });
+        await drivePut(token, ctx.alice.user.id, mountId, `path/${doc.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: true }],
+        });
+        const folder = findOrFail(
+            await driveGet<DrivePath[]>(token, ctx.alice.user.id, mountId, `folder/${doc.id}`),
+            (c: DrivePath) => c.name === 'chat',
+        );
+        const thread = await drivePost<DrivePath>(
+            token,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${folder.id}/create/chat`,
+            {
+                fileName: 'watched',
+            },
+        );
+        await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.alice.user.id}/${mountId}/path/${doc.id}/watch`, {
+            method: 'POST',
+        });
+
+        const res = await patchAssignee(token, ctx.alice.user.id, mountId, doc.id, thread.name, ctx.bob.user.email);
+        expect(res.status).toBe(200);
+        await homeRelay.drainHomeDeliveries();
+
+        const rows = await notificationsFor(ctx.bob.user.id);
+        expect(rows.some((n) => n.type === 'assigned' && (n.tag ?? '').includes(doc.id))).toBe(true);
+        expect(rows.some((n) => n.tag === `file-event:${ctx.alice.user.id}:${mountId}:${doc.id}`)).toBe(false);
     });
 
     test('a thread with no index row answers 404 to a status or assignee write, with no event and no notification', async () => {

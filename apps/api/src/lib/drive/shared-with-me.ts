@@ -9,13 +9,15 @@ import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
 import { getEigenDocInfoByType, isFolderType, stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { aclGrants } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Home } from '../home';
 import { getFromHomes } from '../home/home-relay';
 import type { Memberships, User } from '../user';
-import { actorDisplayName, getMemberships } from '../user';
+import { getMemberships } from '../user';
+import { referenceOfUser } from '../user/references';
 import { callerOf } from './acl';
 import type { SharedDb } from './shared';
 import { sharedPaths } from './shared-schema';
@@ -26,11 +28,10 @@ export async function receiveSharedPathChange(
     home: Home,
     path: DrivePath,
     newACL: DriveACL[] | null,
-    actorEmail?: string,
+    actor?: Reference,
     actorName?: string,
 ): Promise<void> {
     const displayName = stripEigenExtension(path.name);
-    const actorDisplay = actorDisplayName(actorName, actorEmail);
     const memberships = await getMemberships(home.user.id);
     // An owner, and a member of the team that owns the path, see it in their own drive already.
     const owner = parseOwnerId(path.ownerId);
@@ -51,11 +52,11 @@ export async function receiveSharedPathChange(
         home.broadcast(buildDriveEvent(SSEventType.DRIVE_ACL_UNSHARED, path));
         // A user who left a share did it themselves, and one who now sees the path in their own drive lost nothing,
         // so neither gets a notice.
-        if (!owns && actorEmail?.toLowerCase() !== home.user.email.toLowerCase()) {
+        if (!owns && actor !== referenceOfUser(home.user)) {
             home.notify({
                 type: 'unshare',
-                actorEmail,
-                title: actorDisplay ? `${actorDisplay} removed your access` : 'Access removed',
+                actor,
+                title: actorName ? `${actorName} removed your access` : 'Access removed',
                 body: displayName,
                 details: { pathType: path.type },
             });
@@ -78,8 +79,8 @@ export async function receiveSharedPathChange(
     const noun = info?.noun ?? info?.label.toLowerCase() ?? (isFolderType(path.type) ? 'folder' : 'file');
     home.notify({
         type: 'share',
-        actorEmail,
-        title: actorDisplay ? `${actorDisplay} shared a ${noun}` : 'Shared with you',
+        actor,
+        title: actorName ? `${actorName} shared a ${noun}` : 'Shared with you',
         body: displayName,
         tag: shareTag({ ownerId: path.ownerId, mountId: path.mountId, pathId: path.id }),
         details: { pathType: path.type },
