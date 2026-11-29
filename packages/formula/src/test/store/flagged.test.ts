@@ -236,10 +236,12 @@ describe('through any flags, walks, line edits and taken rows', () => {
                     column.reach(rows - 1);
                     column.fillShape(0, rows - 1, 1);
                 } else if (drawn < 3) {
-                    // Rows apart, or a block from its top down.
+                    // Rows or runs of rows apart, or a block from its top down.
                     const stride = 1 + pick(3);
                     const bottom = Math.min(column.length, row + pick(rows));
-                    for (let at = row; at < bottom; at += stride) column.flagRows(at, at);
+                    for (let at = row; at < bottom; at += stride) {
+                        column.flagRows(at, Math.min(column.length - 1, at + pick(2 * stride)));
+                    }
                 } else if (drawn === 3) {
                     for (let at = pick(8); at < other.length; at += 1 + pick(8)) other.flagRows(at, at);
                 } else if (drawn === 4) {

@@ -67,9 +67,8 @@ export class ColumnIndex {
         return index.texts;
     }
 
-    // The rows whose cell equals a number, a text given by the id of its upper-cased form or a boolean given as 0 or
-    // 1, and the rows that hold an error. Of the empty cells, each stretch as its first row and the row after it.
-    // Null on the first ask of its part at a version: the caller reads the cells itself.
+    // The rows whose cell equals a number, a text by the id of its upper-cased form or a boolean as 0 or 1, or holds
+    // an error; the empty cells as stretches, each its first row and the row after it. Null as `texts` is.
     public static rows(
         column: Column,
         strings: StringTable,

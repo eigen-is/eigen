@@ -2,8 +2,7 @@
 // the id of its shape. A column ends at its last cell, is loaded at exactly its rows and grows to an eighth more
 // than it needs. It counts its errors, its formulas still to compute and its cells on a loop, the last two for its
 // sheet too, so a loop can skip a column or a sheet, and keeps the spans of rows that may hold one to compute, which
-// a pass and the read of an area walk. The high bits of `kind` are the recalc's own flags, which move with the cell
-// when rows do.
+// a pass and the read of an area walk.
 
 import type { Edit } from '../edit/map';
 import { mapSpan, spanEnd } from '../edit/map';

@@ -4,7 +4,7 @@
 // reading a cell still to be computed computes it first, so no order is worked out ahead, and a cell met while it is
 // computed is on a loop. The areas a formula works out as it runs are told to the `Records`, which a marking follows.
 
-import { bindSheets, breakSheets } from '../edit/sheets';
+import { bindSheets } from '../edit/sheets';
 import { Evaluator, SPENT } from '../eval/evaluator';
 import { FACT_BITS, Fact, shapeFacts } from '../eval/facts';
 import type { Registry } from '../functions/registry';
@@ -14,7 +14,6 @@ import type { Sheet } from '../store/sheet';
 import type { Change, Draft, Literal, Workbook } from '../store/workbook';
 import { ChangeKind } from '../store/workbook';
 import { parseStored } from '../text/parser';
-import { storedKey } from '../text/printer';
 import { ERROR, REF } from '../values/errors';
 import type { Reference, Scalar } from '../values/value';
 import type { Rewrite } from './edit-plan';
@@ -132,7 +131,12 @@ export class Recalc {
     // The era of what is running, a formula of a pass or an ask: an ask's is below 0, so neither takes a carry of
     // the other.
     public get era(): number {
-        return this.size === 0 ? -1 - this.moves - this.passes : this.moves;
+        return this.asking ? -1 - this.moves - this.passes : this.moves;
+    }
+
+    // An ask runs while no cell of a pass is in progress: it is halted by nothing and computes no cell it reads.
+    private get asking(): boolean {
+        return this.size === 0;
     }
 
     // No seed waits, the clock is stamped, no sheet's rows changed, and no formula is flagged.
@@ -380,22 +384,19 @@ export class Recalc {
         this.areas[reader] = null;
     }
 
-    // A stored text parsed, bound as the shape table binds it (but past the stored limit, which no stored key is) and
-    // its facts worked out, once. The text is no shape: an ask computes it as if it sat in the cell, against the
-    // values the cells hold, one still to be computed its last, and stores, flags and records nothing.
+    // A stored text parsed, bound as a formula entering the workbook is, and its facts worked out, once. An ask
+    // computes it as if it sat in the cell, against the values the cells hold, and stores, flags and records nothing.
     public compile(text: string): (sheet: Sheet, row: number, c: number) => Scalar {
         const parsed = parseStored(text);
         if ('reason' in parsed) return () => ERROR;
-        const named = (name: string) => this.workbook.named(name)?.id;
-        const bound = bindSheets(parsed, named);
-        const tree = bound === parsed || typeof storedKey(bound) === 'string' ? bound : breakSheets(parsed, named);
+        const tree = bindSheets(parsed, (name) => this.workbook.named(name)?.id)?.tree ?? parsed;
         const facts = shapeFacts(tree, this.functions);
         if ((facts & Fact.Kept) !== 0) return () => REF;
         const resolves = (facts & Fact.Resolves) !== 0;
         const anchored = (facts & Fact.Anchored) !== 0;
         return (sheet, row, c) => {
-            // It runs as the first cell in progress while the list stays empty, which no pass leaves it: so a read
-            // starts no cell (`resolve`), and its draws, its work and what it resolves are its own.
+            // It runs in the first place of the list while the list stays empty, so its draws, its work and what
+            // it resolves are its own.
             this.current = 0;
             this.sheets[0] = sheet;
             this.rows[0] = row;
@@ -416,7 +417,7 @@ export class Recalc {
     public tick(units: number): void {
         if (this.halt === null) return;
         this.work += units;
-        if (this.work < STRIDE || this.size === 0) return;
+        if (this.work < STRIDE || this.asking) return;
         this.work = 0;
         if (this.halt()) throw STOP;
     }
@@ -542,8 +543,7 @@ export class Recalc {
 
     // Computes a cell that a formula in progress reads.
     private resolve(sheet: Sheet, column: Column, c: number, row: number): void {
-        // No cell in progress reads it, so a compiled text does, and the cell keeps its value.
-        if (this.size === 0) return;
+        if (this.asking) return;
         if (column.kind[row] & RUNNING) {
             this.close(column, row);
             return;

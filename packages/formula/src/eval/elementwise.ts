@@ -111,7 +111,6 @@ const READ = 5;
 
 // One operand of an operation, laid out along its result as a column stores its cells: per element of the result
 // a kind, a number, which is 1 for TRUE and 0 for what is no number, and the id of a text or the code of an error.
-// One value is laid out once, for every element.
 class Operand {
     public readonly kind: Uint8Array;
     public readonly num: Float64Array;

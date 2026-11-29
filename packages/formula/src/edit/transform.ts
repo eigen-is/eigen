@@ -116,9 +116,9 @@ export function hostClasses<Shape>(
     if (axis.insert) for (const offset of offsets) starts.push(firstPushed(axis) - offset);
     starts.sort((a, b) => a - b);
     const classes: HostClass<Shape>[] = [];
-    for (let start = from, fixed = 0, next = 0; start <= to; start = next) {
-        while (fixed < starts.length && starts[fixed] <= start) fixed += 1;
-        next = fixed < starts.length ? starts[fixed] : to + 1;
+    for (let start = from, passed = 0, next = 0; start <= to; start = next) {
+        while (passed < starts.length && starts[passed] <= start) passed += 1;
+        next = passed < starts.length ? starts[passed] : to + 1;
         // The edges of a span are its first line and, on a delete, the line after it.
         for (const offset of offsets) {
             const line = start + offset;

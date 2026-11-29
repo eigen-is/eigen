@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { EditRefusal, Engine } from '../../index';
+import { Column } from '../../store/column';
 import { GRID_COLUMNS, GRID_ROWS } from '../../text';
 import { oneSpan } from '../edit/support';
 import { engineOf } from './support';
@@ -36,6 +37,24 @@ function read(engine: Engine): string[] {
         }
     }
     return cells;
+}
+
+// The blocks of formulas `run` gives a shape, and of those the ones that held it already, which a fill does not need.
+function fills(run: () => void): { blocks: number; kept: number } {
+    const fill = Column.prototype.fillShape;
+    let blocks = 0;
+    let kept = 0;
+    const spy = spyOn(Column.prototype, 'fillShape').mockImplementation(function (this: Column, top, bottom, shape) {
+        blocks += 1;
+        if (this.shape.subarray(top, bottom + 1).every((held) => held === shape)) kept += 1;
+        fill.call(this, top, bottom, shape);
+    });
+    try {
+        run();
+        return { blocks, kept };
+    } finally {
+        spy.mockRestore();
+    }
 }
 
 // A workbook loaded with the cells an engine holds, where it holds them: what the edit left, built without the edit.
@@ -108,7 +127,10 @@ describe('lines up to the end of the grid are edited, or push a cell off it; lin
             expect(read(engine)).toEqual(read(twin));
             return;
         }
-        engine.editLines(edit);
+        // Every edit here rewrites a formula, and one whose text it leaves is not filled again.
+        const filled = fills(() => engine.editLines(edit));
+        expect(filled.blocks).toBeGreaterThan(0);
+        expect(filled.kept).toBe(0);
         const direct = loaded(engine);
         engine.recalc(NO_CAP);
         direct.recalc(NO_CAP);

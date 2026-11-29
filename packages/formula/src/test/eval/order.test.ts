@@ -132,6 +132,25 @@ describe('the order of a column', () => {
         expect([sortsOf(numbers, 2000), sortsOf(whole, 2000)]).toEqual([0, 0]);
     });
 
+    test('a number of the column just above or just under the range is not ranked with it', () => {
+        const cells = { A1: 20, A2: 5, A3: 3, A4: 1, A5: 4, A6: 10, A7: 'text' };
+        expect(evaluate('=RANK(3,A2:A5)', cells)).toBe(3);
+        expect(evaluate('=RANK(3,A2:A5)', { ...cells, A1: 'text' })).toBe(3);
+        expect(evaluate('=RANK(3,A2:A5)', { ...cells, A6: 'text' })).toBe(3);
+        expect(evaluate('=RANK(3,A2:A5)', { ...cells, A1: 'text', A6: 'text' })).toBe(3);
+        expect(evaluate('=COUNTIF(A2:A5,">2")', cells)).toBe(3);
+    });
+
+    test('a range that is the lesser part of its column is read, and the column is not sorted', () => {
+        const sorts = spyOn(Float64Array.prototype, 'sort');
+        const engine = sheet(2000, '=COUNTIF($A$1:$A$900,">"&$A1)+RANK($A1,$A$1:$A$900)', 50);
+        engine.recalc(ALL);
+        const held = Array.from({ length: 900 }, (_, row) => ((row * 7919) % 10007) + 0.5);
+        const above = (row: number) => held.filter((number) => number > held[row]).length;
+        expect(values(engine, 3)).toEqual([0, 1, 2].map((row) => 2 * above(row) + 1));
+        expect(sortsOf(sorts, 2000)).toBe(0);
+    });
+
     test('the order of texts is built at the second ask of a version, and never for one ask', () => {
         const sorts = spyOn(Int32Array.prototype, 'sort');
         const one = sheet(2000, '=COUNTIF($B$1:$B$2000,">k3")', 1);
