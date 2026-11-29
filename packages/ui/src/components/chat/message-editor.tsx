@@ -11,7 +11,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { COMMANDS_HELP, commandNeedsSpace, SLASH_COMMANDS } from '@workspace/lib/chat';
+import { commandNeedsSpace, SLASH_COMMANDS } from '@workspace/lib/chat';
 import type { RoomMember } from '@workspace/lib/types/chat';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -308,7 +308,6 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
             )}
             <ChatSlashSuggest
                 query={slashQuery ?? ''}
-                commandsHelp={COMMANDS_HELP}
                 onSelect={pickCommand}
                 visible={slashSuggest.open}
                 selectedIndex={slashSuggest.selectedIndex}

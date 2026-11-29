@@ -1,3 +1,7 @@
+// The list of function names under a formula being typed, such as SUM and SUMIF for "=SU", in the cell editor and the
+// formula bar. It shows the workbook's function candidates, the highlighted one with its description, and reports the
+// names it shows, so useFormulaAutocomplete can commit one from the keyboard.
+
 import { useScrollToIndex } from '@workspace/ui/hooks/use-scroll-to-index';
 import { cn } from '@workspace/ui/lib/utils';
 import { useContext, useEffect, useMemo, useRef } from 'react';
@@ -9,7 +13,7 @@ type FormulaSearchProps = {
     open: boolean;
     selectedIndex: number;
     onSelect: (formulaName: string) => void;
-    onItemsChange: (count: number, names: string[]) => void;
+    onItemsChange: (names: readonly string[]) => void;
 };
 
 export function FormulaSearch({ anchorRef, open, selectedIndex, onSelect, onItemsChange }: FormulaSearchProps) {
@@ -21,7 +25,7 @@ export function FormulaSearch({ anchorRef, open, selectedIndex, onSelect, onItem
     const names = useMemo(() => items.map((i) => i.n), [items]);
 
     useEffect(() => {
-        onItemsChange(names.length, names);
+        onItemsChange(names);
     }, [names, onItemsChange]);
 
     return (

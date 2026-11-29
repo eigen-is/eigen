@@ -1,29 +1,21 @@
+// The slash command list under a chat message box: the commands, aliases included, that start with what is typed,
+// each with its help line. The box moves the selection and commits it through useSuggestions, and the list reports the
+// commands it shows so a key press can pick one.
+
+import { COMMANDS_HELP } from '@workspace/lib/chat';
 import { cn } from '@workspace/ui/lib/utils';
 import { useEffect, useMemo, useRef } from 'react';
 import { useScrollToIndex } from '../../hooks/use-scroll-to-index';
 
-type CommandHelp = {
-    cmd: string;
-    desc: string;
-};
-
 type ChatSlashSuggestProps = {
     query: string;
-    commandsHelp: CommandHelp[];
     onSelect: (command: string) => void;
     visible: boolean;
     selectedIndex: number;
-    onItemsChange: (count: number, commands: string[]) => void;
+    onItemsChange: (commands: readonly string[]) => void;
 };
 
-export function ChatSlashSuggest({
-    query,
-    commandsHelp,
-    onSelect,
-    visible,
-    selectedIndex,
-    onItemsChange,
-}: ChatSlashSuggestProps) {
+export function ChatSlashSuggest({ query, onSelect, visible, selectedIndex, onItemsChange }: ChatSlashSuggestProps) {
     const listRef = useRef<HTMLUListElement>(null);
     useScrollToIndex(listRef, selectedIndex);
 
@@ -32,28 +24,20 @@ export function ChatSlashSuggest({
 
         const q = query.toLowerCase();
         const seen = new Set<string>();
-        const results: { cmd: string; desc: string }[] = [];
-
-        for (const help of commandsHelp) {
+        return COMMANDS_HELP.filter((help) => {
             const primaryCmd = help.cmd.split(',')[0].split(' ')[0].trim();
             const allCmds = help.cmd.split(',').map((c) => c.trim().split(' ')[0]);
-
-            if (allCmds.some((c) => c.toLowerCase().startsWith(q))) {
-                if (!seen.has(primaryCmd)) {
-                    seen.add(primaryCmd);
-                    results.push({ cmd: help.cmd, desc: help.desc });
-                }
-            }
-        }
-
-        return results;
-    }, [visible, query, commandsHelp]);
+            if (seen.has(primaryCmd) || !allCmds.some((c) => c.toLowerCase().startsWith(q))) return false;
+            seen.add(primaryCmd);
+            return true;
+        });
+    }, [visible, query]);
 
     const cmds = useMemo(() => items.map((i) => i.cmd.split(',')[0].split(' ')[0].trim()), [items]);
 
     useEffect(() => {
-        onItemsChange(items.length, cmds);
-    }, [items.length, cmds, onItemsChange]);
+        onItemsChange(cmds);
+    }, [cmds, onItemsChange]);
 
     if (items.length === 0) return null;
 

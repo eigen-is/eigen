@@ -14,7 +14,7 @@ type ChatPlayerSuggestProps = {
     onSelect: (suggestion: ContactSuggestion) => void;
     visible: boolean;
     selectedIndex: number;
-    onItemsChange: (count: number, items: readonly ContactSuggestion[]) => void;
+    onItemsChange: (items: readonly ContactSuggestion[]) => void;
     includeContacts: boolean;
 };
 
@@ -53,7 +53,7 @@ export function ChatPlayerSuggest({
     }, [visible, query, roomMembers, contactSuggestions, includeContacts]);
 
     useEffect(() => {
-        onItemsChange(items.length, items);
+        onItemsChange(items);
     }, [items, onItemsChange]);
 
     return (
