@@ -4,9 +4,11 @@
 
 A user meets rooms in three places. The chat app (`apps/chat/`) lists the rooms they are in, their teams' rooms included. Every comment card in a doc, sheet, slide deck, drawing or stickies board opens a room stored inside that document, so a comment thread is a chat with a different look ([COMMENTS.md](COMMENTS.md)). And **Start chat** in the contacts menu starts a chat with that person.
 
-A room is a container: a Drive folder named like a file, such as `Project.eigenchat`, holding `data.db` with the messages and `media/` with the attachments ([STORAGE.md](STORAGE.md#containers-name-users-by-email-never-by-id)). Storage, sharing, versioning and trash all come from Drive, so chat adds no infrastructure of its own. Whoever can read the room is a member ([ACL.md](ACL.md)). Unlike the editors, a room is not a Yjs document ([COLLAB.md](COLLAB.md)). A message is a row, and the other members hear about it over SSE, which the home relay carries to each member's own home ([SSE.md](SSE.md), [SCALABILITY.md](SCALABILITY.md)).
+A room is a container: a Drive folder named like a file, such as `Project.eigenchat`, holding `data.db` with the messages and `media/` with the attachments ([STORAGE.md](STORAGE.md#a-chat-names-a-member-by-id-the-other-containers-by-email)). Storage, sharing, versioning and trash all come from Drive, so chat adds no infrastructure of its own. Whoever can read the room is a member ([ACL.md](ACL.md)). Unlike the editors, a room is not a Yjs document ([COLLAB.md](COLLAB.md)). A message is a row, and the other members hear about it over SSE, which the home relay carries to each member's own home ([SSE.md](SSE.md), [SCALABILITY.md](SCALABILITY.md)).
 
-The one idea is that a room is a portable file. That is why it stores emails and never user ids, and why the new-chat wizard works to hide that a chat is a file. The sections cover storage and membership, comment threads, commands, notifications, paging, attachments and the wizard. Three things in them surprise people:
+The one idea is that a room is a portable file whose people are references. A reference is the one string Eigen stores for a person: a member's account id, a guest's address ([ACL.md](ACL.md)). The new-chat wizard works to hide that a chat is a file. The sections cover storage and membership, comment threads, commands, notifications, paging, attachments and the wizard. Four things in them surprise people:
+
+- A member may not edit or delete their own message from before 0.5.0 ([§ A message names its people by reference](#a-message-names-its-people-by-reference)).
 
 - Built-in emotes are stored as keys and phrased per viewer ([§ Emotes](#emotes-are-stored-as-keys-and-phrased-per-viewer)).
 - The server redacts whispers before they leave it ([§ The server redacts whispers](#the-server-redacts-whispers)).
@@ -16,13 +18,15 @@ The one idea is that a room is a portable file. That is why it stores emails and
 
 Each `.eigenchat` is one room. Messages are appended, paged and soft-deleted, never merged, so SQLite with an index on `createdAt` fits them better than a Yjs document. The table is in `apps/api/src/lib/chat/schema.ts`.
 
-## A room stores emails, never user ids
+## A message names its people by reference
 
-Authorship (`authorEmail`) and the whisper target (`whisperTo`) are emails. A chat container is a portable unit that can be copied, restored or moved to another server, and a user id means nothing outside the auth database it came from. Edit and delete ownership and whisper visibility compare the caller's lowercased email against the row. The notification fan-out resolves each email to a user through `getUserByEmail` and skips an email without an account.
+The author (`author`) and a whisper's reader (`whisperTo`) are references. A post stores the acting user through `referenceOfUser`: a member's id, a guest's address, never a guest's account id. Edit, delete and who reads a whisper ask `isReference` whether the caller is the stored reference, so a member's address matches no member. An address an older build stored is a reference of the kind email, and chat `data.db` v3 only renamed its column. So an old message whose author is a member's address shows as that plain address, nobody may edit or delete it, and an old whisper to or from a member is read by nobody, while a guest's old messages stay theirs. A former member, or new holder of their address, gets nothing: the stored id is not theirs, and the address names no member.
+
+Notices start from the stored references and go to the accounts `resolveReference` gives now, so a former member and an address left in old data reach nobody. A copy on another server keeps a member's id, which names nobody there.
 
 ## Membership is the Drive ACL
 
-A user who can read the room is in it: `read` shows the messages and `write` posts, edits and deletes. The `:chatId` routes go through `getSharedDrive()`, and the write routes also check `canWrite`. Edit and delete additionally require that the caller wrote the message, and answer 404 otherwise.
+A user who can read the room is in it: `read` shows the messages and `write` posts, edits and deletes. The `:chatId` routes go through `getSharedDrive()`, and the write routes also check `canWrite`. Edit and delete additionally require that the caller is the message's stored author, and answer 404 otherwise.
 
 The access dialog opens from the toolbar's Share button, which only a writer sees. A personal chat also opens it from the share summary on the left of the toolbar (`DriveShareSummary`). A team chat shows the team's avatar there instead, so a read-only member of a team chat has no way into the dialog, on any viewport.
 
@@ -36,15 +40,19 @@ A document container has a `chat/` folder, and every `.eigenchat` in it is the t
 
 Commands the server stores as messages are the built-in emotes, `/me` and `/whisper` (alias `/tell`). `parseCommand` (`apps/api/src/lib/chat/commands.ts`) turns them into an `emote` or `whisper` row. `/help`, `/inspect` (`/look`, `/finger`), `/whoami`, `/invite` and `/reply` run in the browser (`getLocalCommand`, `packages/lib/src/core/chat/commands.ts`) and never reach the server; `/invite` calls the invite route. Anything else starting with `/` shows a local error.
 
-Both sides validate with the same `validateCommand` (`packages/lib/src/validation/command.ts`), and the emote list `EMOTE_COMMANDS` (`packages/lib/src/core/chat/emotes.ts`) feeds both the server parser and the autocomplete. An emote's `canTarget` and `requiresTarget` flags decide whether it takes an email.
+Both sides validate with the same `validateCommand` (`packages/lib/src/validation/command.ts`) and parse with the same `parseCommand`, and the emote list `EMOTE_COMMANDS` (`packages/lib/src/core/chat/emotes.ts`) feeds both the parser and the autocomplete. An emote's `canTarget` and `requiresTarget` flags decide whether it takes a target.
+
+## A whisper or an emote names someone in the room
+
+The target of a whisper or a built-in emote must be the reference of an effective member of the room, a guest's address included, or the post answers 400. The server never looks up a typed address for a target, so a member's address names nobody there. The browser does it: `useChatRoom` matches a typed address against the address the lookup gives for each room member, case-insensitively, and sends the whisper with `whisperTo` and the emote as `$key:<reference>` in an `emote` body. With no match it refuses the send with a toast, and the composer keeps the text. The server checks that body form too, so no route stores an emote at someone outside the room.
 
 ## Emotes are stored as keys and phrased per viewer
 
-A built-in emote is stored in its wire form, `$dance` or `$dance:marloes@example.com`, not as a sentence. The sentence depends on who reads it: the author sees "You dance with …", the target sees "… dances with you", everyone else the third person. `getMessagesForUser` renders it per viewer with `formatEmoteForViewer`, using the phrases in `BUILT_IN_EMOTES` (`packages/lib/src/core/chat/built-in-emotes.ts`). Notification bodies keep the wire form and render it at display time ([ACTIVITY-ROWS.md](ACTIVITY-ROWS.md#chat-derived-bodies-are-stored-raw-and-rendered-at-display-time)). Every search indexes the third-person sentence instead, through `searchableMessageText`, so Drive's content index and the comment index find an emote by its words and never by its key. Every email in that sentence keeps its place and gets the account's name before it, as in "Dana Quillfeather (dana@example.com) waves at …", so a search finds the emote by a person's name and by their email. That holds for an email typed in a `/me` text too: the address stays as typed. `searchablePerson` looks the name up when the index is written. An address with no account, or a lookup that fails, stays the bare email, so a failed lookup never keeps a message out of the index. Drive's chat body starts each line with its author in the same form.
+A built-in emote is stored in its wire form, `$dance` or `$dance:<reference>`, not as a sentence. The sentence depends on who reads it: the author sees "You dance with …", the target sees "… dances with you", everyone else the third person. `getMessagesForUser` renders it per viewer with `formatEmoteForViewer`, using the phrases in `BUILT_IN_EMOTES` (`packages/lib/src/core/chat/built-in-emotes.ts`), and writes each person as the browser shows them (`referenceLabel`): a member by name, an address as itself. Notification bodies keep the wire form and render it at display time ([ACTIVITY-ROWS.md](ACTIVITY-ROWS.md#chat-derived-bodies-are-stored-raw-and-rendered-at-display-time)). Every search indexes the third-person sentence instead, through `searchableMessageText`, so Drive's content index and the comment index find an emote by its words and never by its key. Each person in that sentence is the account's name with its address after it, as in "Dana Quillfeather (dana@example.com) waves at …", so a search finds the emote by a person's name and by their email. An address typed in a `/me` text keeps its place and gets the name before it. `searchablePerson` looks the account up when the index is written. A former member reads as the browser shows them, and an address no guest holds, or a lookup that fails, stays the bare address, so a failed lookup never keeps a message out of the index. Drive's chat body starts each line with its author in the same form.
 
 ## The server redacts whispers
 
-A whisper's target must be a registered user, or the post answers 404. On read, the server rewrites every whisper for the viewer: author and recipient see the text, anyone else gets `[a few hushed words]` with the target kept and the attachments stripped. The browser of a non-participant never holds the text. A whisper also stays out of Drive's content index and the comment index (`SEARCHABLE_MESSAGES`, `chat/schema.ts`) and out of the file history, and notifies only its recipient.
+On read, the server rewrites every whisper for the viewer: author and reader see the text, anyone else gets `[a few hushed words]` with the reader named and the attachments stripped. The browser of a non-participant never holds the text. A whisper also stays out of Drive's content index and the comment index (`SEARCHABLE_MESSAGES`, `chat/schema.ts`) and out of the file history, and notifies only its recipient.
 
 ## A message notifies mentions, participants and watchers once each
 
@@ -98,15 +106,15 @@ Adding members is an ACL edit, so step 1 uses the share dialog's `ContactAddRow`
 
 ### Matching compares effective member sets
 
-`GET /chat/:ownerId/rooms/by-members?emails=…` returns the standalone chats whose members are exactly the caller plus `emails`, writable first, then most recently updated. Writable means the caller owns the chat or the caller's ACL entry has `write`. Matching never looks at the name, so a renamed chat still matches. `findChatsByMembers` (`apps/api/src/lib/chat/find-by-members.ts`) reads the caller's own mounts plus their Shared with me, which reads each shared chat from its owner ([ACL.md](ACL.md#shared-with-me-reads-each-path-from-its-owner)). Both lists are the caller's own, which is why the route is self-only.
+`GET /chat/:ownerId/rooms/by-members?members=…` returns the standalone chats whose members are exactly the caller plus `members`, writable first, then most recently updated. Each member is a reference or a typed address, which the route turns into a member's id or refuses, as the share route does. A guest may not ask, because the refusal tells whether someone holds an address. Writable means the caller owns the chat or the caller's ACL entry has `write`. Matching never looks at the name, so a renamed chat still matches. `findChatsByMembers` (`apps/api/src/lib/chat/find-by-members.ts`) reads the caller's own mounts plus their Shared with me, which reads each shared chat from its owner ([ACL.md](ACL.md#shared-with-me-reads-each-path-from-its-owner)). Both lists are the caller's own, which is why the route is self-only.
 
-A chat's members are its effective member emails: path ACL, ancestor ACLs, expanded teams and the owner, all lowercased. A chat whose membership is not a fixed set of people never matches:
+A chat's members are its effective members' references: path ACL, ancestor ACLs, expanded teams and the owner. A chat whose membership is not a fixed set of people never matches:
 
 - a public link (`visibility !== 'private'`), since anyone with the link is a member
 - a direct `team_*` ACL entry, since team membership changes
 - a chat on a team drive, since every team member is implicitly in it
 
-Own chats pass a cheap direct-ACL subset screen before the costly `getEffectiveMembers` walk. The walks run concurrently and stop at the `MAX_MEMBER_WALKS` most recently updated candidates, so a match past the cap is missed and the wizard offers create instead. A shared-with-me chat skips the walk: only its own row is read from its owner, so its set is the owner's email plus the direct entries.
+Own chats pass a cheap direct-ACL subset screen before the costly `getEffectiveMembers` walk. The walks run concurrently and stop at the `MAX_MEMBER_WALKS` most recently updated candidates, so a match past the cap is missed and the wizard offers create instead. A shared-with-me chat skips the walk: only its own row is read from its owner, so its set is the owner's reference plus the direct entries.
 
 The panel suggests; it never guards. Two point-in-time misses are accepted:
 
@@ -115,7 +123,7 @@ The panel suggests; it never guards. Two point-in-time misses are accepted:
 
 ### Create and share are one server-side step
 
-`POST /chat/:ownerId/:mountId/rooms {parentId?, fileName, members?, dedupeName?}` creates the chat and shares it with `{read, write}` per member in one request, then returns the `DrivePath`. Members are emails by contract: both wizard routes trim, lowercase and validate them first (`normalizeMemberEmails`), and reject owner-shaped ids like `team_*`. Guest and account-less emails are allowed, because they become ACL entries exactly like a share. A personal chat without members is a 422, before anything is created.
+`POST /chat/:ownerId/:mountId/rooms {parentId?, fileName, members?, dedupeName?}` creates the chat and shares it with `{read, write}` per member in one request, then returns the `DrivePath`. A member is a person's reference or a typed address (`acceptReference` with `CHAT_MEMBER_KINDS`), and both wizard routes and the invite check it first. A team is refused, since a team chat lives in the team's drive. An outside address, with or without an account, is allowed, because it becomes an ACL entry exactly like a share; an own-domain address no member holds is refused. A personal chat without members is a 422, before anything is created.
 
 A wizard chat is born shared. If the ACL step fails, the route trashes and purges the fresh container and rethrows, because a created-but-unshared chat is worse than a clean error. `dedupeName` is set for the wizard's generated default names and suffixes a collision (`Name (2)`). A name the user typed omits it, and a duplicate is a 409 shown inline.
 
@@ -133,7 +141,7 @@ Picking a team in the footer switches the wizard to team mode. The people rows c
 
 ### Contacts open an existing chat directly
 
-**Start chat** in the contacts menu (`apps/contacts/src/components/contacts/contact-menu.tsx`, shared by the list's context menu and the detail toolbar) shows for any selected person with an email except yourself. An address without an account becomes an ACL invite, so there is no registered-user gate. For one person, `useStartChatWith` first finds which of their addresses belongs to an account and prefers it, because the first address can be a later-added alias and the match is keyed by the account address. Exactly one writable match opens directly. Otherwise, and for several people, the wizard opens pre-filled.
+**Start chat** in the contacts menu (`apps/contacts/src/components/contacts/contact-menu.tsx`, shared by the list's context menu and the detail toolbar) shows for any selected person with an email except yourself. An address without an account becomes an ACL invite, so there is no registered-user gate. For one person, `useStartChatWith` first finds which of their addresses belongs to an account and prefers it, because the first address can be a later-added alias and the server turns only an account's own address into that member. Exactly one writable match opens directly. Otherwise, and for several people, the wizard opens pre-filled.
 
 ## See also
 

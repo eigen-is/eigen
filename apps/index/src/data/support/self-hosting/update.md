@@ -82,6 +82,8 @@ The update removes some data for good:
 - **A share with an address on your own mail domain that has no account is removed**, and so is a share with an address that isn't a valid email address. Every other share stays.
 - **A backup of one account or team from before 0.5.0 cannot be restored** on 0.5.0.
 
+Chats keep every message, under the address it was sent from. For someone with an account, those old messages are no longer theirs: they can't edit or delete them, an old whisper to or from them can't be read by anyone, and an old emote aimed at them no longer says "you". A guest's old messages stay theirs.
+
 ### When Eigen does not start after the update
 
 If a database cannot be converted, Eigen does not start, and `./eigen update` ends with "Eigen did not start; ./eigen logs shows why". In `./eigen logs`, each file that failed has a line that starts with `[update]`. Eigen has served nobody yet, so nobody has changed anything since the update made its backup. Eigen keeps trying to start, and each try skips what it already converted.
