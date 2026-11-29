@@ -752,10 +752,14 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             }));
             expect(cards.length).toBeGreaterThanOrEqual(3);
             const defaultCardColor = EIGEN_STICKIES_COLORS[0][1].value;
+            // A card names its creator by reference, and every persona is a member, so by id.
+            const memberIds = new Set(query<{ id: string }>(usersDb, 'SELECT id FROM user').map((row) => row.id));
+            const idOf = (key: string) =>
+                query<{ id: string }>(usersDb, `SELECT id FROM user WHERE email = '${key}@${MAIL_DOMAIN}'`)[0]?.id;
             for (const card of cards) {
                 expect(card.color).toBe(defaultCardColor);
                 expect(card.chatName).toEndWith('.eigenchat');
-                expect(card.creator).toContain('@');
+                expect(memberIds.has(card.creator)).toBe(true);
             }
             const anchored = new Set<string>();
             collectCommentMarkIds(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment('default')), anchored);
@@ -776,7 +780,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             for (const task of tasks) {
                 expect(task.color).toBe(defaultCardColor);
                 expect(task.chatName).toEndWith('.eigenchat');
-                expect(task.creator).toContain('@');
+                expect(memberIds.has(task.creator)).toBe(true);
             }
 
             // Threads are dated after they are posted: every message keeps its insertion order and sits at its
@@ -849,14 +853,12 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             );
             expect(
                 boardIndex.filter((row) => row.assignee).map(({ title, assignee }) => ({ title, assignee })),
-            ).toEqual([
-                { title: 'Recruit 10 more volunteers', assignee: `${personaByRole('volunteers').key}@${MAIL_DOMAIN}` },
-            ]);
+            ).toEqual([{ title: 'Recruit 10 more volunteers', assignee: idOf(personaByRole('volunteers').key) }]);
             expect(
                 boardIndex
                     .filter((row) => row.status === 'resolved')
                     .map(({ title, resolvedBy }) => ({ title, resolvedBy })),
-            ).toEqual([{ title: 'Book shuttle buses', resolvedBy: `saar@${MAIL_DOMAIN}` }]);
+            ).toEqual([{ title: 'Book shuttle buses', resolvedBy: idOf('saar') }]);
 
             // A cover is an image in the board's media/, named first among its card's attachments.
             expect(mediaNames(metadataDb, `${KANBAN.name}.eigenstickies`)).toEqual(['storm-over-the-field.webp']);
