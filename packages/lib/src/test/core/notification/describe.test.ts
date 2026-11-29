@@ -23,6 +23,11 @@ function notice(overrides: Partial<Notification>): Notification {
 }
 
 describe('describeNotification', () => {
+    test('a chat notice names a token by the name its caller looked up', () => {
+        const lines = describeNotification(notice({ body: `hi ${formatMention(BOB)}` }), { nameOf });
+        expect(lines.primary).toBe('hi @Bob Jones');
+    });
+
     test('a watcher’s comment notice reads as the server named it, a token in a display name included', () => {
         const body = `“hi @${formatMention(BOB)}”`;
         const lines = describeNotification(
