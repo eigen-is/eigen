@@ -5,9 +5,17 @@
 import type { Sheet } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { initSheetData } from '../../../state/modules/sheet';
+import type { BookDocument } from '../../../state/session';
+import { documentOf } from '../../document';
 import { bookContentOf } from './old-book';
 
-export function stored(sheets: Sheet[]): { snapshot: string; batches: [] } {
+// One document per list of sheets: a test that renders its grid again hands it the same document, as a host does, since
+// a new one is the document to load again.
+const documents = new WeakMap<Sheet[], { stored: BookDocument }>();
+
+export function stored(sheets: Sheet[]): { stored: BookDocument } {
+    const held = documents.get(sheets);
+    if (held) return held;
     const entered = sheets.map((sheet) => ({ ...sheet }));
     for (const sheet of entered) initSheetData(sheet);
     const content = bookContentOf(entered);
@@ -16,5 +24,7 @@ export function stored(sheets: Sheet[]): { snapshot: string; batches: [] } {
             Reflect.deleteProperty(floating, 'id');
         }
     }
-    return { snapshot: encodeBook(content), batches: [] };
+    const document = { stored: documentOf(encodeBook(content)).stored };
+    documents.set(sheets, document);
+    return document;
 }

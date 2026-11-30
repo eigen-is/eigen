@@ -1,9 +1,9 @@
 // The Workbook: the sheet editor's root component and the context every part of the grid reads. It loads the host's
-// document into a Session once, as it mounts, and React renders the Context the Session commits. A change of the view
-// runs as a recipe through setContext, at the call. A document that could not be loaded shows blank and read-only
-// under a banner that says why. A host's hooks stay in a ref read at call time, so a host render writes nothing. It
-// also owns the clipboard listeners, the imperative API a host reaches through its ref, and the menu bar over the grid
-// with a host's pane, such as comments.
+// document into a Session as it mounts, and into a new one when the host hands it the document again, and React
+// renders the Context the Session commits. A change of the view runs as a recipe through setContext, at the call. A
+// document that could not be loaded shows blank and read-only under a banner that says why. A host's hooks stay in a
+// ref read at call time, so a host render writes nothing. It also owns the clipboard listeners, the imperative API a
+// host reaches through its ref, and the menu bar over the grid with a host's pane, such as comments.
 
 import { formatWithLabels, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { chartSpecTexts, isSketchCapped, newChartSpecParts, readChartSpec } from '@workspace/lib/charts';
@@ -55,6 +55,7 @@ import {
     sheetChartClipboardItem,
 } from '../../state';
 import { consumePendingCopy } from '../../state/modules/clipboard';
+import type { BookDocument } from '../../state/session';
 import { Session } from '../../state/session';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
@@ -67,6 +68,8 @@ import { ComputingChip } from './computing-chip';
 export type WorkbookInstance = ReturnType<typeof generateAPIs>;
 
 type AdditionalProps = {
+    // The host's document. A new one is the document to load again: the grid keeps its view and starts over on it.
+    stored: BookDocument;
     // The book after each change, with the sheet the tab shows. A document that could not be loaded hands none.
     onChange?: (book: Book, currentSheetId: string) => void;
     toolbarLeftItems?: React.ReactNode;
@@ -121,15 +124,14 @@ function activeFloating(ctx: Context): { image?: Readonly<ImageRecord>; chart?: 
     };
 }
 
-export const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
+export const Workbook = React.forwardRef<WorkbookInstance, Omit<Settings, 'snapshot' | 'batches'> & AdditionalProps>(
     (
         {
             onChange,
             toolbarLeftItems,
             toolbarRightItems,
             rightSlot,
-            snapshot,
-            batches,
+            stored,
             allowEdit = true,
             hooks,
             commentCards,
@@ -168,10 +170,14 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             [],
         );
 
-        // The document loads once, in the worker the grid's mount starts.
-        const [session] = useState(() =>
-            Session.load({ ...defaultContext(refs), allowEdit, commentCards }, snapshot, batches),
-        );
+        // The document loads in the worker the grid's mount starts. A new document from the host is loaded by a new
+        // Session, in a new worker, which shows the view the last one left.
+        const [loaded, setLoaded] = useState(() => ({
+            stored,
+            session: Session.load({ ...defaultContext(refs), allowEdit, commentCards }, stored),
+        }));
+        const { session } = loaded;
+        if (loaded.stored !== stored) setLoaded({ stored, session: session.again(stored) });
         useEffect(() => session.run(), [session]);
         // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
         // call and React renders it a moment later, so a read outside render sees a change made just before.

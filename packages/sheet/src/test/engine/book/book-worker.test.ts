@@ -1,5 +1,6 @@
-// The body of the worker that holds an editor's workbook, driven with no worker: what it posts for a load, for a batch
-// of each kind and for a recalc, that every message is answered, and what a formula rule answers over a rectangle.
+// The body of the worker that holds an editor's workbook, driven with no worker: what it posts for a load, for the
+// entries of the log of each kind and for a recalc, that every message is answered and counted, what a late entry, a
+// press of undo and a book behind its log post, and what a formula rule answers over a rectangle.
 
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
@@ -20,15 +21,27 @@ function bodyOf(...specs: SheetSpec[]) {
         sent.push(message);
     });
     const book = workbookOf(...specs);
-    body.take({ t: 'load', snapshot: encodeBook(book.content()), batches: [] });
+    body.take({ t: 'load', snapshot: encodeBook(book.content()), entries: [] });
     const books = () => posts.filter((post): post is BookPost => post.t === 'book');
-    const batch = (...ops: Op[]): BookPost => {
-        const typed: Batch = { g: 0, now: 45_000, seed: 7, ops };
-        body.take({ t: 'batch', batch: typed });
+    // The log as the tab holds it: each entry sent is placed there, and a press's batch is appended.
+    const entries: string[] = [];
+    const log = (at: number, own: boolean, ...ops: Op[]): BookPost => {
+        const typed: Batch = { g: 0, now: 45_000 + entries.length, seed: 7, ops };
+        entries.splice(at, 0, JSON.stringify(typed));
+        body.take({ t: 'log', at, entries: [entries[at]], own });
         const [last] = books().slice(-1);
         return last;
     };
-    return { body, posts, sent, books, batch };
+    // A peer's batch at the end of the log, and the tab's own.
+    const batch = (...ops: Op[]): BookPost => log(entries.length, false, ...ops);
+    const own = (...ops: Op[]): BookPost => log(entries.length, true, ...ops);
+    const press = (redo = false): BookPost => {
+        body.take({ t: 'undo', redo, now: 45_900, seed: 9 });
+        const [last] = books().slice(-1);
+        if (last.made !== undefined) entries.push(last.made);
+        return last;
+    };
+    return { body, posts, sent, books, batch, own, log, press, entries };
 }
 
 // The parts of each sheet a post carries.
@@ -82,7 +95,7 @@ describe('a load', () => {
             seed: 1,
             ops: [{ kind: 'input', sheet: 's', cells: [[0, 1, { f: '=RC[-1]*3' }]] }],
         };
-        body.take({ t: 'load', snapshot: encodeBook(content), batches: [formula] });
+        body.take({ t: 'load', snapshot: encodeBook(content), entries: [JSON.stringify(formula)] });
         expect(books()[1].settled).toBe(false);
         body.recalc();
         const [, , values] = books();
@@ -96,7 +109,7 @@ describe('a load', () => {
     test('a text that is no book answers with the reason and the blank book', () => {
         const posts: FromWorker[] = [];
         const body = new BookWorker((message) => posts.push(message));
-        body.take({ t: 'load', snapshot: '{', batches: [] });
+        body.take({ t: 'load', snapshot: '{', entries: [] });
         expect(posts).toHaveLength(1);
         expect(posts[0]).toMatchObject({ t: 'book', fresh: true, refusal: 'unreadable', settled: true });
         expect(posts[0].t === 'book' && posts[0].dress?.order).toEqual(['sheet-1']);
@@ -107,8 +120,13 @@ describe('a load', () => {
         body.take({
             t: 'load',
             snapshot: encodeBook(workbookOf({ id: 'z', cells: { A1: 'new' } }).content()),
-            batches: [
-                { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'input', sheet: 'z', cells: [[1, 0, { v: 'old' }]] }] },
+            entries: [
+                JSON.stringify({
+                    g: 0,
+                    now: 45_000,
+                    seed: 1,
+                    ops: [{ kind: 'input', sheet: 'z', cells: [[1, 0, { v: 'old' }]] }],
+                }),
             ],
         });
         const [, post] = books();
@@ -119,7 +137,7 @@ describe('a load', () => {
     test('a second load of the same document tells its texts and formulas again, for the copy that starts over', () => {
         const { body, books } = bodyOf({ id: 'a', cells: { A1: 'same', B1: '=A1&"!"' } });
         const snapshot = encodeBook(workbookOf({ id: 'a', cells: { A1: 'same', B1: '=A1&"!"' } }).content());
-        body.take({ t: 'load', snapshot, batches: [] });
+        body.take({ t: 'load', snapshot, entries: [] });
         const [first, second] = books();
         const told = (post: BookPost) => [post.values.news.texts, post.values.news.shapes].map((tells) => tells.length);
         expect(told(second)).toEqual(told(first));
@@ -208,12 +226,12 @@ describe('a batch', () => {
         }
     });
 
-    test('the book refuses answers with the reason, no dress, and is still settled', () => {
+    test("a peer's the book refuses is answered with no reason, and is still settled", () => {
         const { batch, body, books } = bodyOf(spec);
         const count = books().length;
         const refused = batch({ kind: 'sheet', delete: ['s'] });
         expect(books()).toHaveLength(count + 1);
-        expect([refused.refusal, refused.dress, refused.settled]).toEqual(['last-sheet', undefined, true]);
+        expect([refused.refusal, refused.settled]).toEqual([undefined, true]);
         body.recalc();
         expect(books()).toHaveLength(count + 1);
     });
@@ -222,7 +240,6 @@ describe('a batch', () => {
         const { batch } = bodyOf(spec, { id: 't', cells: { A1: '=1+1' } });
         // The delete lands and the last-sheet refusal takes it back: the sheet's formulas were interned again.
         const refused = batch({ kind: 'sheet', delete: ['t'] }, { kind: 'sheet', delete: ['s'] });
-        expect(refused.refusal).toBe('last-sheet');
         expect(refused.values.all).toEqual(['s', 't']);
         expect(runs(refused).length).toBeGreaterThan(0);
         const cells = batch(
@@ -230,16 +247,29 @@ describe('a batch', () => {
             { kind: 'record', sheet: 's', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 },
             { kind: 'record', sheet: 's', type: 'merge', id: 'n', set: { rect: [1, 1, 2, 2] }, whole: 1 },
         );
-        expect(cells.refusal).toBe('merge-overlap');
         expect(runs(cells)).toEqual([['s', 9, 9, 0]]);
+    });
+
+    test('of the tab itself that does not land is answered with the reason and the whole book', () => {
+        const { own, entries, body, books } = bodyOf(spec);
+        const refused = own(
+            { kind: 'input', sheet: 's', cells: [[9, 9, { v: 1 }]] },
+            { kind: 'record', sheet: 's', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 },
+            { kind: 'record', sheet: 's', type: 'merge', id: 'n', set: { rect: [1, 1, 2, 2] }, whole: 1 },
+        );
+        expect(refused.refusal).toBe('merge-overlap');
+        expect(refused.values.all).toEqual(['s']);
+        expect(parts(refused)).toEqual([['s', ['bands', 'columns', 'extras', 'records', 'rows']]]);
+        // One the validator reads as no batch has no reason, and the whole book all the same.
+        body.take({ t: 'log', at: entries.length, entries: ['{"g":0}'], own: true });
+        const [unread] = books().slice(-1);
+        expect([unread.refusal, unread.values.all]).toEqual([undefined, ['s']]);
     });
 
     test('of another generation is skipped whole and still answered', () => {
         const { body, books } = bodyOf(spec);
-        body.take({
-            t: 'batch',
-            batch: { g: 3, now: 1, seed: 1, ops: [{ kind: 'input', sheet: 's', cells: [[0, 0, { v: 99 }]] }] },
-        });
+        const other = { g: 3, now: 1, seed: 1, ops: [{ kind: 'input', sheet: 's', cells: [[0, 0, { v: 99 }]] }] };
+        body.take({ t: 'log', at: 0, entries: [JSON.stringify(other)], own: false });
         const [, answer] = books();
         expect([answer.refusal, answer.dress, answer.values.runs, answer.settled]).toEqual([
             undefined,
@@ -360,5 +390,97 @@ describe('the copy a view keeps from the posts', () => {
         body.recalc();
         land();
         expect([view.valueOf('s', 0, 0), view.valueOf('s', 0, 1)]).toEqual([41, 42]);
+    });
+});
+
+describe('the log', () => {
+    const spec: SheetSpec = { id: 's', cells: { A1: 1, B1: '=A1*2' } };
+    const typed = (row: number, column: number, v: number | string): Op => ({
+        kind: 'input',
+        sheet: 's',
+        cells: [[row, column, { v }]],
+    });
+
+    test('every post counts the log and undo messages answered so far, and names the generation and the steps', () => {
+        const { batch, own, press, body, books } = bodyOf(spec);
+        expect(books()[0]).toMatchObject({ taken: 0, g: 0, steps: [0, 0] });
+        expect(batch(typed(5, 5, 1))).toMatchObject({ taken: 1, steps: [0, 0] });
+        expect(own(typed(0, 0, 3))).toMatchObject({ taken: 2, steps: [1, 0], settled: false });
+        body.recalc();
+        expect(books().at(-1)).toMatchObject({ taken: 2, steps: [1, 0], settled: true });
+        expect(press()).toMatchObject({ taken: 3, steps: [0, 1] });
+        expect(press()).toMatchObject({ taken: 4, steps: [0, 1] });
+    });
+
+    test('a late entry that commutes posts its own cells, and one that does not the whole book in log order', () => {
+        const { log, own } = bodyOf(spec);
+        own(typed(0, 0, 3));
+        const onTop = log(0, false, typed(7, 3, 'late'));
+        expect(runs(onTop)).toEqual([['s', 3, 7, 1]]);
+        expect(onTop.values.all).toBeUndefined();
+        const replayed = log(0, false, typed(0, 0, 'first'));
+        expect(replayed.values.all).toEqual(['s']);
+        expect(parts(replayed)).toEqual([['s', ['bands', 'columns', 'extras', 'records', 'rows']]]);
+        expect(replayed.steps).toEqual([0, 0]);
+        const view = new ValueView();
+        view.land(replayed.values);
+        expect(view.valueOf('s', 0, 0)).toBe(3);
+    });
+
+    test('an entry before the ones it can take back posts reload, once, and the book takes nothing more', () => {
+        const { body, posts, books } = bodyOf(spec);
+        const text = JSON.stringify({ g: 0, now: 45_000, seed: 1, ops: [typed(0, 0, 9)] });
+        body.take({ t: 'log', at: 5, entries: [text], own: false });
+        expect(posts.at(-1)).toEqual({ t: 'reload' });
+        const count = books().length;
+        body.take({ t: 'log', at: 0, entries: [text], own: false });
+        body.take({ t: 'undo', redo: false, now: 45_900, seed: 1 });
+        expect(posts.filter(({ t }) => t === 'reload')).toHaveLength(1);
+        // Each is answered all the same, with nothing changed.
+        expect(books()).toHaveLength(count + 2);
+        expect(books().at(-1)).toMatchObject({ taken: 3, steps: [0, 0], settled: true });
+        expect(runs(books()[count])).toEqual([]);
+    });
+
+    test('a load the book refused takes no entry, and answers each', () => {
+        const posts: FromWorker[] = [];
+        const body = new BookWorker((message) => posts.push(message));
+        body.take({ t: 'load', snapshot: '{', entries: [] });
+        const first: Batch = { g: 0, now: 45_000, seed: 1, ops: [typed(0, 0, 9)] };
+        body.take({
+            t: 'log',
+            at: 0,
+            entries: [JSON.stringify({ ...first, ops: [{ ...first.ops[0], sheet: 'sheet-1' }] })],
+            own: false,
+        });
+        expect(posts).toHaveLength(2);
+        expect(posts[1]).toMatchObject({ t: 'book', taken: 1, fresh: false, values: { runs: [] } });
+    });
+
+    test('a press posts the batch it made as its text, the cells it wrote, and what is left to compute', () => {
+        const { own, press, body, books, entries } = bodyOf(spec);
+        own(typed(0, 0, 3));
+        body.recalc();
+        const undone = press();
+        expect(undone.made).toBe(JSON.stringify({ g: 0, now: 45_900, seed: 9, ops: [typed(0, 0, 1)] }));
+        expect(entries).toHaveLength(2);
+        expect(runs(undone)).toEqual([['s', 0, 0, 1]]);
+        expect(undone.settled).toBe(false);
+        body.recalc();
+        const view = new ValueView();
+        for (const post of books()) view.land(post.values);
+        expect(view.valueOf('s', 0, 1)).toBe(2);
+        expect(press(true).made).toBe(JSON.stringify({ g: 0, now: 45_900, seed: 9, ops: [typed(0, 0, 3)] }));
+    });
+
+    test('a press on an empty stack is answered with nothing, and one a peer emptied with the notice', () => {
+        const { own, batch, press, books } = bodyOf(spec);
+        const count = books().length;
+        const silent = press();
+        expect(books()).toHaveLength(count + 1);
+        expect([silent.made, silent.notice, silent.dress, runs(silent)]).toEqual([undefined, undefined, undefined, []]);
+        own({ kind: 'lines', sheet: 's', rows: true, insert: true, spans: [[0, 0]] });
+        batch(typed(9, 9, 1));
+        expect(press().notice).toBe('undo-lost');
     });
 });

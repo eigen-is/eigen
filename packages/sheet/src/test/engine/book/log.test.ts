@@ -1,0 +1,471 @@
+// The log as a tab's worker follows it, in directed rows: entries that land at the end, late ones on top or by a
+// replay, the reload before the ring, the clock, the bounds of the ring and of the stacks, and the undo law. A step
+// and its redo return the bytes; a peer's write between them stays; a press on a stack a peer cut says so; and a
+// step too large to send is dropped unapplied.
+
+import { describe, expect, test } from 'bun:test';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { MAX_BATCH_JSON, MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
+import type { Batch, Op } from '@workspace/lib/sheets/ops';
+import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import { applyOps } from '../../../engine/book/apply-ops';
+import { loadBook } from '../../../engine/book/load-book';
+import { Log } from '../../../engine/book/log';
+import type { Workbook } from '../../../engine/book/workbook';
+import type { SheetSpec } from '../../book';
+import { reader, workbookOf } from '../../book';
+import { linesOp } from './book-fixtures';
+import { bytes } from './bytes';
+
+let seed = 0;
+// A batch's text as a tab stores it: each with a clock of its own.
+function textOf(...ops: Op[]): string {
+    seed += 1;
+    const batch: Batch = { g: 0, now: 45_000 + seed, seed, ops };
+    const text = JSON.stringify(batch);
+    if (!readEntry(text)) throw new Error(`no valid batch: ${text.slice(0, 200)}`);
+    return text;
+}
+const typed = (address: [row: number, column: number], v: string | number, sheet = 'S'): Op => ({
+    kind: 'input',
+    sheet,
+    cells: [[...address, { v }]],
+});
+
+// A log over a book, beside the tab's own list of entries: `take` places entries as the tab's log holds them, and
+// `press` appends the batch a press made. `fresh` is the book a new load of the snapshot and that list gives.
+function tabOf(...specs: SheetSpec[]) {
+    const snapshot = encodeBook(workbookOf(...specs).content());
+    const book = loadBook(snapshot, []);
+    if (typeof book === 'string') throw new Error(book);
+    const log = new Log(book, 0);
+    const entries: (string | null)[] = [];
+    const fresh = (): Workbook => {
+        const loaded = loadBook(snapshot, entries.map(readEntry));
+        if (typeof loaded === 'string') throw new Error(loaded);
+        return loaded;
+    };
+    return {
+        book,
+        log,
+        entries,
+        fresh,
+        take: (at: number, own: boolean, ...texts: (string | null)[]) => {
+            entries.splice(at, 0, ...texts);
+            return log.take(at, texts, own);
+        },
+        end: (own: boolean, ...ops: Op[]) => {
+            const text = textOf(...ops);
+            entries.push(text);
+            return log.take(entries.length - 1, [text], own);
+        },
+        press: (redo = false) => {
+            seed += 1;
+            const taken = log.press(redo, 45_000 + seed, seed);
+            if (taken.made !== undefined) entries.push(taken.made);
+            return taken;
+        },
+        // The book reads as a fresh load of the log.
+        same: () => expect(bytes(book)).toBe(bytes(fresh())),
+        value: (row: number, column: number) => reader(book).sheet('S')?.value(row, column),
+        merges: () => [...(reader(book).sheet('S')?.records('merge').keys() ?? [])],
+    };
+}
+
+// The bounds of the ring and of the stacks: entries, and code units of JSON text.
+const RING_BATCHES = 200;
+const RING_WEIGHT = 16 * 1024 * 1024;
+const STACK_STEPS = 200;
+const STACK_WEIGHT = 32 * 1024 * 1024;
+
+const spec: SheetSpec = { id: 'S', cells: { A1: 'old', B1: '=NOW()', C1: '=RAND()' } };
+
+describe('entries the log gained', () => {
+    test('at its end land in order, each with its clock', () => {
+        const tab = tabOf(spec);
+        expect(tab.end(false, typed([0, 0], 'one'))?.wrote).toHaveLength(2);
+        expect(tab.end(true, typed([1, 0], 'two'))?.wrote).toHaveLength(2);
+        expect(tab.value(0, 0)).toBe('one');
+        tab.same();
+    });
+
+    test('a late batch that commutes lands on top, and the clock is the last batch of the log', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'mine'));
+        const late = tab.take(0, false, textOf(typed([5, 5], 'theirs')));
+        // Only the late batch's own cells are told, and the tab's step stays.
+        expect(late?.wrote).toEqual([typed([5, 5], 'theirs'), { kind: 'input', sheet: 'S', cells: [[5, 5, null]] }]);
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.same();
+    });
+
+    test('a late batch that writes the same cell is a replay: the log order wins, the whole book is told', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'mine'));
+        const late = tab.take(0, false, textOf(typed([0, 0], 'theirs')));
+        expect(late?.wrote).toBeNull();
+        expect(tab.value(0, 0)).toBe('mine');
+        expect(tab.log.steps()).toEqual([0, 0]);
+        tab.same();
+    });
+
+    test('a replay takes the overtaken batches back newest first', () => {
+        const tab = tabOf(spec);
+        tab.end(false, typed([0, 0], 'one'));
+        tab.end(false, typed([0, 0], 'two'));
+        // A late row above: the cell the two wrote holds what it held before them, one row down.
+        tab.take(0, false, textOf({ kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] }));
+        expect([tab.value(0, 0), tab.value(1, 0)]).toEqual(['two', 'old']);
+        tab.same();
+    });
+
+    test('a late batch over one the book refused is a replay, as the refused one may now land', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 1 }, merges: ['A3:B4'] });
+        const merge = (id: string, rect: [number, number, number, number]): Op => ({
+            kind: 'record',
+            sheet: 'S',
+            type: 'merge',
+            id,
+            set: { rect },
+            whole: 1,
+        });
+        const [held] = tab.merges();
+        const refused = tab.end(true, merge('n', [3, 1, 4, 2]));
+        expect(refused?.refusal).toBe('merge-overlap');
+        // The late batch deletes the merge that stood in the way.
+        const late = tab.take(0, false, textOf({ kind: 'record', sheet: 'S', type: 'merge', id: held }));
+        expect(late?.wrote).toBeNull();
+        expect(tab.merges()).toEqual(['n']);
+        tab.same();
+    });
+
+    test('a replay that leaves no batch landed puts the clock back to the one before the ring', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 1 }, merges: ['A3:B4'] });
+        const overlap: Op = {
+            kind: 'record',
+            sheet: 'S',
+            type: 'merge',
+            id: 'n',
+            set: { rect: [3, 1, 4, 2] },
+            whole: 1,
+        };
+        const sheetGone = typed([0, 0], 2, 'gone');
+        // A batch that lands, then a late entry of another generation before it and a replay that refuses it.
+        tab.end(false, typed([9, 0], 'x'));
+        tab.take(0, false, textOf({ kind: 'sheet', delete: ['S'] }), textOf(overlap), textOf(sheetGone));
+        tab.same();
+    });
+
+    test('an own batch a replay refuses, having landed before, is told as lost', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 1 } });
+        const merge = (id: string, rect: [number, number, number, number]): Op => ({
+            kind: 'record',
+            sheet: 'S',
+            type: 'merge',
+            id,
+            set: { rect },
+            whole: 1,
+        });
+        expect(tab.end(true, merge('mine', [0, 0, 1, 1]))?.refusal).toBeUndefined();
+        const late = tab.take(0, false, textOf(merge('theirs', [1, 1, 2, 2])));
+        expect(late?.notice).toBe('edit-lost');
+        expect(tab.merges()).toEqual(['theirs']);
+        tab.same();
+    });
+
+    test('an own batch that does not land leaves the whole book to tell, with the reason when it was refused', () => {
+        const tab = tabOf(spec);
+        expect(tab.end(true, { kind: 'sheet', delete: ['S'] })).toEqual({ wrote: null, refusal: 'last-sheet' });
+        expect(tab.take(1, true, 'no batch')).toEqual({ wrote: null });
+        expect(tab.take(2, true, textOf(typed([0, 0], 1)).replace('"g":0', '"g":4'))).toEqual({ wrote: null });
+        // A peer's is told by its ops alone, and its refusal is its author's to hear.
+        const peers = tab.end(false, { kind: 'sheet', delete: ['S'] });
+        expect(peers).toEqual({ wrote: [{ kind: 'sheet', delete: ['S'] }] });
+        expect(tab.log.steps()).toEqual([0, 0]);
+        tab.same();
+    });
+
+    test('entries that are no batch, or of another generation, keep their place and change nothing', () => {
+        const tab = tabOf(spec);
+        tab.take(0, false, null, 'x', textOf(typed([0, 0], 1)).replace('"g":0', '"g":9'));
+        tab.end(false, typed([0, 0], 'two'));
+        tab.take(1, false, textOf(typed([0, 0], 'late')));
+        expect(tab.value(0, 0)).toBe('two');
+        tab.same();
+    });
+});
+
+describe('the ring', () => {
+    test(`holds the newest ${RING_BATCHES} entries: a batch before them answers null, one at its start replays`, () => {
+        const tab = tabOf(spec);
+        for (let at = 0; at <= RING_BATCHES; at += 1) tab.end(false, typed([at, 0], at));
+        expect(tab.log.take(0, [textOf(typed([0, 0], 'late'))], false)).toBeNull();
+        const inside = tab.take(1, false, textOf(typed([1, 0], 'late')));
+        expect(inside?.wrote).toBeNull();
+        expect(tab.value(1, 0)).toBe(1);
+        tab.same();
+    });
+
+    test('an entry past the end of the log answers null too', () => {
+        const tab = tabOf(spec);
+        expect(tab.log.take(1, [textOf(typed([0, 0], 1))], false)).toBeNull();
+    });
+
+    test('keeps the clock of the last batch that left it, for a replay that lands none', () => {
+        const tab = tabOf(spec);
+        for (let at = 0; at <= RING_BATCHES; at += 1) tab.end(false, typed([at, 0], at));
+        // The whole ring is entries that are no batch, then one more that is: the clock is the left batch's.
+        for (let at = 0; at < RING_BATCHES; at += 1) tab.take(tab.entries.length, false, null);
+        tab.end(false, { kind: 'sheet', delete: ['S'] });
+        tab.take(tab.entries.length - 1, false, null);
+        tab.same();
+    });
+
+    test(`holds at most ${RING_WEIGHT / 2 ** 20} MB of entries and inverses`, () => {
+        const tab = tabOf(spec);
+        const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
+        const fill = (row: number): Op => ({
+            kind: 'input',
+            sheet: 'S',
+            cells: Array.from({ length: 40 }, (_, column) => [row, column, { v: `${column}${long}` }]),
+        });
+        // Each batch weighs 5 MB, and nearly nothing as an inverse: the ring holds as many as fit, and one more pushes
+        // the first out.
+        const fit = Math.floor(RING_WEIGHT / JSON.stringify(fill(0)).length);
+        for (let row = 1; row <= fit; row += 1) tab.end(false, fill(row));
+        expect(tab.take(0, false, textOf(typed([50, 0], 1)))).not.toBeNull();
+        tab.end(false, fill(fit + 1));
+        expect(tab.log.take(1, [textOf(typed([51, 0], 1))], false)).toBeNull();
+    });
+});
+
+describe('undo and redo', () => {
+    test('a step and its redo return the bytes', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' }, looks: [['A1:A2', { bl: 1 }]] });
+        const before = bytes(tab.fresh());
+        tab.end(true, typed([0, 0], 'new'), { kind: 'format', sheet: 'S', ranges: [[0, 0, 3, 3]], clear: ['bl'] });
+        const after = encodeBook(tab.book.content());
+        expect(tab.log.steps()).toEqual([1, 0]);
+        const undone = tab.press();
+        expect(undone.made).toBeDefined();
+        expect(tab.log.steps()).toEqual([0, 1]);
+        // The clock is the press's, so the bytes are compared on the cells.
+        const cells = (text: string) => JSON.stringify(JSON.parse(text).sheets);
+        expect(cells(bytes(tab.book))).toBe(cells(before));
+        tab.same();
+        tab.press(true);
+        expect(tab.log.steps()).toEqual([1, 0]);
+        expect(cells(encodeBook(tab.book.content()))).toBe(cells(after));
+        tab.same();
+    });
+
+    test('held presses each build on the one before', () => {
+        const tab = tabOf(spec);
+        for (const v of ['a', 'b', 'c']) tab.end(true, typed([0, 0], v));
+        tab.press();
+        tab.press();
+        expect(tab.value(0, 0)).toBe('a');
+        tab.press(true);
+        expect(tab.value(0, 0)).toBe('b');
+        expect(tab.log.steps()).toEqual([2, 1]);
+        tab.same();
+    });
+
+    test('an own edit ends the redo steps', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'a'));
+        tab.press();
+        tab.end(true, typed([1, 0], 'b'));
+        expect(tab.log.steps()).toEqual([1, 0]);
+        expect(tab.press(true)).toEqual({ wrote: [] });
+    });
+
+    test('a press on a stack that was empty all along is silent, and changes nothing', () => {
+        const tab = tabOf(spec);
+        expect(tab.press()).toEqual({ wrote: [] });
+        expect(tab.press(true)).toEqual({ wrote: [] });
+        expect(tab.entries).toEqual([]);
+    });
+
+    test("a peer's write between stays: the step goes back only where the cell holds what the edit left", () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'mine'), typed([1, 0], 'mine too'));
+        tab.end(false, typed([0, 0], 'theirs'), typed([2, 0], 'theirs too'));
+        tab.press();
+        expect([tab.value(0, 0), tab.value(1, 0), tab.value(2, 0)]).toEqual(['theirs', null, 'theirs too']);
+        tab.same();
+        // A step a peer left nothing of uses up its press, silently.
+        tab.end(true, typed([4, 0], 'mine'));
+        tab.end(false, typed([4, 0], 'theirs'));
+        const entries = tab.entries.length;
+        expect(tab.press()).toEqual({ wrote: [] });
+        expect(tab.entries).toHaveLength(entries);
+        expect(tab.log.steps()).toEqual([0, 0]);
+    });
+
+    test("a peer's rows shift a step to where its cells went, and drop one whose cells they deleted", () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([5, 0], 'deleted'));
+        tab.end(true, typed([9, 0], 'moved'));
+        tab.end(false, linesOp(true, false, 4, 3));
+        expect(tab.value(6, 0)).toBe('moved');
+        // The newest step went with its cell, and the one below is gone.
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.press();
+        expect(tab.value(6, 0)).toBeNull();
+        tab.same();
+        expect(tab.press().notice).toBe('undo-lost');
+    });
+
+    test("any peer's batch ends the steps that renumber places, the newest and all below, on both stacks", () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'below'));
+        tab.end(true, linesOp(true, true, 0, 1));
+        tab.end(true, typed([7, 0], 'above'));
+        tab.end(true, typed([8, 0], 'redo me'));
+        tab.press();
+        expect(tab.log.steps()).toEqual([3, 1]);
+        tab.end(false, typed([20, 20], 'peer'));
+        expect(tab.log.steps()).toEqual([1, 1]);
+        tab.press();
+        // The stack is empty because a peer cut it, and says so until the tab's next own edit.
+        expect(tab.press().notice).toBe('undo-lost');
+        tab.press(true);
+        tab.press(true);
+        expect(tab.press(true).notice).toBeUndefined();
+        tab.end(true, typed([9, 0], 'mine'));
+        for (let step = 0; step < 3; step += 1) tab.press();
+        expect(tab.log.steps()).toEqual([0, 3]);
+        expect(tab.press().notice).toBeUndefined();
+        tab.same();
+    });
+
+    test('a structural step alone goes back whole while no peer wrote', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' } });
+        const before = bytes(tab.fresh());
+        tab.end(true, linesOp(true, true, 0, 2));
+        expect(tab.value(2, 0)).toBe('old');
+        tab.press();
+        expect(tab.value(0, 0)).toBe('old');
+        const cells = (text: string) => JSON.stringify(JSON.parse(text).sheets);
+        expect(cells(bytes(tab.book))).toBe(cells(before));
+        tab.same();
+    });
+
+    test('a replay empties both stacks, and the next press on each says a peer did', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'a'));
+        tab.end(true, typed([1, 0], 'b'));
+        tab.press();
+        tab.take(0, false, textOf(typed([0, 0], 'late')));
+        expect(tab.log.steps()).toEqual([0, 0]);
+        expect(tab.press().notice).toBe('undo-lost');
+        expect(tab.press(true).notice).toBe('redo-lost');
+    });
+
+    test('a step the book refuses is told with the reason and is gone', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 1 }, merges: ['A3:B4'] });
+        const [held] = tab.merges();
+        tab.end(true, { kind: 'record', sheet: 'S', type: 'merge', id: held });
+        // A peer's merge now stands where the step would put the old one back.
+        tab.end(false, { kind: 'record', sheet: 'S', type: 'merge', id: 'p', set: { rect: [3, 1, 4, 2] }, whole: 1 });
+        const entries = tab.entries.length;
+        const refused = tab.press();
+        expect(refused.refusal).toBe('merge-overlap');
+        expect(refused.made).toBeUndefined();
+        expect(tab.entries).toHaveLength(entries);
+        expect(tab.log.steps()).toEqual([0, 0]);
+        tab.same();
+    });
+
+    test(`keeps the newest ${STACK_STEPS} steps`, () => {
+        const tab = tabOf(spec);
+        for (let at = 0; at < STACK_STEPS + 5; at += 1) tab.end(true, typed([at, 0], at));
+        expect(tab.log.steps()).toEqual([STACK_STEPS, 0]);
+        tab.press();
+        tab.press();
+        expect(tab.log.steps()).toEqual([STACK_STEPS - 2, 2]);
+        // The oldest steps left: the last one still there is the sixth edit.
+        for (let at = 0; at < STACK_STEPS - 2; at += 1) tab.press();
+        expect([tab.value(4, 0), tab.value(5, 0)]).toEqual([4, null]);
+    });
+});
+
+describe('the falsifier of the design', () => {
+    // Messages queued behind a busy worker with no hold on the tab: X typed, a press, then Y typed at index 1.
+    test('A: a retype in the cell an undo restores is overtaken by the undo, and every reader agrees', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'typo'));
+        const made = tab.log.press(false, 45_900, 9).made ?? '';
+        const retype = tab.take(1, true, textOf(typed([0, 0], 'right')));
+        tab.entries.push(made);
+        expect(retype?.wrote).toBeNull();
+        expect(tab.value(0, 0)).toBe('old');
+        expect(tab.log.steps()).toEqual([0, 0]);
+        tab.same();
+    });
+
+    test('B: a retype in another cell lands on top, is the newest undo step and ends the redo steps', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'typo'));
+        const made = tab.log.press(false, 45_900, 9).made ?? '';
+        const retype = tab.take(1, true, textOf(typed([5, 0], 'right')));
+        tab.entries.push(made);
+        expect(retype?.wrote).toHaveLength(2);
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.same();
+        tab.press();
+        expect([tab.value(0, 0), tab.value(5, 0)]).toEqual(['old', null]);
+        tab.same();
+    });
+});
+
+describe('the weights', () => {
+    const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
+    // A column of long texts, each its own: 130 of them pass the batch bound.
+    const texts = (count: number): SheetSpec => ({
+        id: 'S',
+        cells: Object.fromEntries(Array.from({ length: count }, (_, row) => [`A${row + 1}`, `${row}${long}`])),
+    });
+
+    test('an edit whose inverse is past the batch bound is done without a step, and told', () => {
+        const tab = tabOf(texts(130));
+        const done = tab.end(true, { kind: 'input', sheet: 'S', runs: [[[0, 0, 129, 0], null]] });
+        expect(done?.notice).toBe('no-undo');
+        expect(tab.value(0, 0)).toBeNull();
+        expect(tab.log.steps()).toEqual([0, 0]);
+    });
+
+    test('a step whose batch text is past the bound is dropped unapplied, and told', () => {
+        // The inverse alone is ten characters within the bound; the batch around it is not.
+        const wide: Op = { kind: 'input', sheet: 'S', runs: [[[0, 0, 126, 1], null]] };
+        const withB1 = (length: number): SheetSpec => ({
+            id: 'S',
+            cells: { ...texts(127).cells, B1: 'y'.repeat(length) },
+        });
+        const room = MAX_BATCH_JSON - 10 - JSON.stringify(applyOps(workbookOf(withB1(1)), [wide])).length;
+        expect(room).toBeGreaterThan(0);
+        const tab = tabOf(withB1(1 + room));
+        expect(tab.end(true, wide)?.notice).toBeUndefined();
+        expect(tab.log.steps()).toEqual([1, 0]);
+        const entries = tab.entries.length;
+        expect(tab.press()).toEqual({ wrote: [], notice: 'step-too-large' });
+        expect(tab.value(0, 0)).toBeNull();
+        expect(tab.entries).toHaveLength(entries);
+        expect(tab.log.steps()).toEqual([0, 0]);
+        tab.same();
+    }, 60_000);
+
+    test(`the stacks hold at most ${STACK_WEIGHT / 2 ** 20} MB: the oldest steps leave first`, () => {
+        const tab = tabOf({ id: 'S' });
+        const fill = (row: number): Op => ({
+            kind: 'input',
+            sheet: 'S',
+            cells: Array.from({ length: 100 }, (_, column) => [row, column, { v: `${column}${long}` }]),
+        });
+        // Each edit weighs 12.5 MB as written: the stacks hold as many as fit, and one more pushes the first out.
+        const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
+        for (let row = 0; row <= fit; row += 1) tab.end(true, fill(row));
+        expect(tab.log.steps()).toEqual([fit, 0]);
+    }, 60_000);
+});

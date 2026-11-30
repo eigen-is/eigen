@@ -3,6 +3,7 @@
 // no fill handle and no band that moves the cells. A grid that edits has each of them.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { documentOf } from '../../document';
 
 installHappyDom();
 
@@ -21,7 +22,7 @@ async function mount(allowEdit: boolean) {
     document.body.append(container);
     const root = createRoot(container);
     await act(async () => {
-        root.render(createElement(Workbook, { snapshot: undefined, batches: [], allowEdit, hooks: {} }));
+        root.render(createElement(Workbook, { stored: documentOf(undefined).stored, allowEdit, hooks: {} }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());

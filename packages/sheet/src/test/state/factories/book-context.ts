@@ -53,7 +53,7 @@ function answersOf(workbook: Workbook, deliver: (land: () => void) => void): Rul
         const body = new BookWorker((message) => {
             if (message.t === 'answers') deliver(() => rules.land(message.id, message.bytes));
         });
-        body.take({ t: 'load', snapshot: encodeBook(workbook.content()), batches: [] });
+        body.take({ t: 'load', snapshot: encodeBook(workbook.content()), entries: [] });
         body.take({ t: 'ask', ...ask });
     });
     return rules;

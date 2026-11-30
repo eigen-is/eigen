@@ -17,6 +17,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
 import { cellsOf } from '../../../../../../packages/sheet/src/engine/book/handle';
 import { Workbook } from '../../../../../../packages/sheet/src/engine/book/workbook';
+import { documentOf } from '../../../../../../packages/sheet/src/test/document';
 
 installHappyDom();
 
@@ -63,7 +64,7 @@ const workbook = {
 const hover = { target: null, report: mock(), enterCard: mock(), leaveCard: mock(), dismiss: mock() };
 let doc = new Y.Doc();
 const sheet = {
-    stored: { snapshot: undefined, batches: [] },
+    stored: documentOf(undefined).stored,
     synced: true,
     offline: false,
     loaded: true,

@@ -10,7 +10,7 @@ import { BookWorker } from '../engine/book/book-worker';
 type Workers = {
     // Every worker started so far, the newest last, with the messages it was posted.
     // `post` lands a message as one the browser held when the worker failed or ended: it ignores `terminated`. `take`
-    // hands the worker a message no Session sends yet, such as a peer's batch.
+    // hands the worker a message with no Session, such as an entry at an index no log of a test has.
     started: {
         taken: ToWorker[];
         take: (message: ToWorker) => void;

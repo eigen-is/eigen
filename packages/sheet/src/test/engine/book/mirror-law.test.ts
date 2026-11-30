@@ -1,8 +1,9 @@
 // THE MIRROR LAW. The copy an editor's painting thread keeps, a value view and a dress fed only by what the worker's
-// body posts, reads the same as a workbook that took the same batches on its own: every sheet, part, cell, value and
-// formula, after the load and after every burst of batches, refused ones and ones of another generation among them.
-// Each post crosses as a real one does, its typed arrays transferred, so the body keeps none it handed over. A sheet
-// renamed to the name a formula already reads binds that formula, which the copy must show too.
+// body posts, reads the same as a workbook loaded from the same log: every sheet, part, cell, value and formula,
+// after the load and after every burst of entries. The entries are the tab's own and peers', at the end of the log
+// and late inside it, refused ones and ones of another generation among them, and presses of undo and redo. Each post
+// crosses as a real one does, its typed arrays transferred, so the body keeps none it handed over. A sheet renamed
+// to the name a formula already reads binds that formula, which the copy must show too.
 
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -10,6 +11,7 @@ import type { Batch } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { FromWorker } from '../../../engine/book/book-worker';
 import { BookWorker } from '../../../engine/book/book-worker';
@@ -22,7 +24,8 @@ import { ValueView } from '../../../engine/book/value-view';
 import { workbookOf } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import { below, randomOf } from './book-fixtures';
-import { modelAfter, modelOf } from './model';
+import { decoded } from './bytes';
+import { modelOf } from './model';
 
 // The gate runs 220 books, over 3,000 batches; the suite a part of them.
 const BOOKS = Number(process.env['MIRROR_LAW_BOOKS'] ?? 40);
@@ -73,20 +76,33 @@ function read(book: Book, dress: Dress) {
 }
 
 describe('the mirror law', () => {
-    test('the copy fed by the body reads as a workbook that took the same batches', () => {
+    test('the copy fed by the body reads as a workbook loaded from the same log', () => {
         let batches = 0;
         let refused = 0;
+        let late = 0;
+        let made = 0;
         let cells = 0;
         for (let seed = 1; seed <= BOOKS; seed += 1) {
             const random = randomOf(seed);
             const content = randomBookContent(random);
-            let model = modelOf(content);
             const snapshot = encodeBook(content);
-            const head = loadBook(snapshot, []);
-            if (typeof head === 'string') throw new Error(`seed ${seed}: ${head}`);
+            // The log as the tab holds it, and the messages the body was sent after the load.
+            const entries: string[] = [];
+            let sent = 0;
+            const loaded = () => {
+                const book = loadBook(snapshot, entries.map(readEntry));
+                if (typeof book === 'string') throw new Error(`seed ${seed}: ${book}`);
+                return book;
+            };
             const { copy, take } = copyOf();
             const body = new BookWorker(take);
+            const answer = () => {
+                const post = copy.posts.at(-1);
+                if (post?.t !== 'book') throw new Error(`seed ${seed}: no answer`);
+                return post;
+            };
             const same = (at: string) => {
+                const head = loaded();
                 head.engine.recalc();
                 body.recalc();
                 const mine = read(cellsOf(copy.dress, copy.view), copy.dress);
@@ -97,40 +113,53 @@ describe('the mirror law', () => {
                 } catch (error) {
                     throw new Error(`seed ${seed} ${at}: ${error}`);
                 }
-                const last = copy.posts.at(-1);
-                expect(last?.t === 'book' && last.settled).toBe(true);
+                expect(answer().settled).toBe(true);
+                expect(answer().taken).toBe(sent);
             };
-            body.take({ t: 'load', snapshot, batches: [] });
+            body.take({ t: 'load', snapshot, entries: [] });
             same('load');
             for (let step = 0; step < STEPS; step += 1) {
-                // One to three batches before the recalc, as batches posted during one land together.
+                // One to three messages before the recalc, as those posted during one land together.
                 for (let burst = below(random, 4) === 0 ? 1 + below(random, 3) : 1; burst > 0; burst -= 1) {
-                    const drawn = batchOf(random, model, randomAnyOp);
+                    if (below(random, 6) === 0) {
+                        body.take({ t: 'undo', redo: below(random, 3) === 0, now: 45_500 + step, seed: step });
+                        made += 1;
+                        sent += 1;
+                        const text = answer().made;
+                        if (text !== undefined) entries.push(text);
+                        continue;
+                    }
+                    const head = loaded();
+                    const drawn = batchOf(random, modelOf(decoded(encodeBook(head.content()))), randomAnyOp);
                     // Now and then a batch of another generation, which every reader skips whole.
                     const batch: Batch = below(random, 25) === 0 ? { ...drawn, g: drawn.g + 1 } : drawn;
+                    const own = below(random, 2) === 0;
+                    // A peer's batch can stand anywhere before the entries the tab already holds.
+                    const at = own || below(random, 4) > 0 ? entries.length : below(random, entries.length + 1);
+                    if (at < entries.length) late += 1;
                     let refusal: RefusalKey | undefined;
-                    if (batch.g === head.g) {
+                    if (own && batch.g === head.g) {
                         try {
                             applyOps(head, batch.ops);
-                            head.setClock(batch.now, batch.seed);
-                            const next = modelAfter(model, batch);
-                            if (typeof next !== 'string') model = next;
                         } catch (error) {
                             if (!(error instanceof Refusal)) throw error;
                             refusal = error.key;
                             refused += 1;
                         }
                     }
-                    body.take({ t: 'batch', batch });
+                    entries.splice(at, 0, JSON.stringify(batch));
+                    body.take({ t: 'log', at, entries: [entries[at]], own });
                     batches += 1;
-                    const answer = copy.posts.at(-1);
-                    expect(answer?.t === 'book' ? answer.refusal : 'no answer').toBe(refusal);
+                    sent += 1;
+                    expect(answer().refusal).toBe(refusal);
                 }
                 same(`step ${step}`);
             }
         }
-        expect(batches).toBeGreaterThanOrEqual(BOOKS * STEPS);
+        expect(batches).toBeGreaterThanOrEqual(BOOKS * STEPS * 0.8);
         expect(refused).toBeGreaterThan(0);
+        expect(late).toBeGreaterThan(BOOKS);
+        expect(made).toBeGreaterThan(BOOKS);
         expect(cells).toBeGreaterThan(0);
     }, 600_000);
 
@@ -142,7 +171,7 @@ describe('the mirror law', () => {
         if (typeof head === 'string') throw new Error(head);
         const { copy, take } = copyOf();
         const body = new BookWorker(take);
-        body.take({ t: 'load', snapshot, batches: [] });
+        body.take({ t: 'load', snapshot, entries: [] });
         const formulas: string[] = [];
         for (const name of ['Foo', 'Bar']) {
             const batch: Batch = {
@@ -153,7 +182,7 @@ describe('the mirror law', () => {
             };
             applyOps(head, batch.ops);
             head.engine.recalc();
-            body.take({ t: 'batch', batch });
+            body.take({ t: 'log', at: formulas.length, entries: [JSON.stringify(batch)], own: false });
             body.recalc();
             const mine = read(cellsOf(copy.dress, copy.view), copy.dress);
             expect(mine).toEqual(read(cellsOf(head, head.engine), head));

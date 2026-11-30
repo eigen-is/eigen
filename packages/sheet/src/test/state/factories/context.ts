@@ -110,7 +110,7 @@ export function contextFactory({
         const body = new BookWorker((message) => {
             if (message.t === 'answers') rules.land(message.id, message.bytes);
         });
-        body.take({ t: 'load', snapshot: encodeBook(bookContentOf(ctx.sheets ?? [])), batches: [] });
+        body.take({ t: 'load', snapshot: encodeBook(bookContentOf(ctx.sheets ?? [])), entries: [] });
         body.take({ t: 'ask', ...ask });
     });
     const ctx: Partial<Context> = {

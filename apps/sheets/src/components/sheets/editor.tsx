@@ -415,8 +415,7 @@ export function SheetEditor({
                                     {stored && (
                                         <Workbook
                                             ref={workbookRef}
-                                            snapshot={stored.snapshot}
-                                            batches={stored.batches}
+                                            stored={stored}
                                             onChange={handleWorkbookChange}
                                             allowEdit={allowEdit}
                                             toolbarLeftItems={leftItems}

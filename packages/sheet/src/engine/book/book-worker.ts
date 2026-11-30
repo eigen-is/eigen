@@ -1,46 +1,62 @@
 // The body of the worker that holds an editor's one workbook, a plain class so a test drives it with no worker. It
-// loads the document, takes batches in the order they are posted, and after each message posts what the painting
-// thread's copy must now hold: the parts of the dress a batch changed and the rows of values it wrote, as typed arrays
-// the post transfers. A recalc runs whole, one tick after the batches that wait, and posts the values it changed.
-// A formula rule is asked here, over a rectangle, against settled values.
+// loads the document, follows the tab's log through the entries the tab posts, in the order it posts them, and runs
+// the tab's undo and redo. After each message it posts what the painting thread's copy must now hold: the parts of
+// the dress a batch changed and the rows of values it wrote, as typed arrays the post transfers, or the whole book.
+// A recalc runs whole, one tick after the messages that wait, and posts the values it changed. A formula rule is
+// asked here, over a rectangle, against settled values.
 
 import { Telling } from '@workspace/formula';
 import { GRID_ROWS } from '@workspace/formula/text';
-import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
-import { applyOps } from './apply-ops';
+import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { DressPart, DressPost } from './dress';
 import { DRESS_PARTS } from './dress';
 import { blankBook, loadBook } from './load-book';
+import type { Notice, Outcome } from './log';
+import { Log } from './log';
 import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
 
 // A formula rule as typed at its anchor cell, asked at every cell of a rectangle of a sheet.
 export type RuleAsk = { id: number; sheet: string; formula: string; row: number; column: number; rect: Rect };
 
+// `load` carries the document as stored, each entry of its log as its text or null for one that is no text. `log`
+// carries the entries the tab's log gained at index `at`, `own` those the tab wrote itself, and `undo` is one press.
 export type ToWorker =
-    | { t: 'load'; snapshot: string | undefined; batches: readonly (Batch | null)[] }
-    | { t: 'batch'; batch: Batch }
+    | { t: 'load'; snapshot: string | undefined; entries: readonly (string | null)[] }
+    | { t: 'log'; at: number; entries: readonly (string | null)[]; own: boolean }
+    | { t: 'undo'; redo: boolean; now: number; seed: number }
     | ({ t: 'ask' } & RuleAsk);
 
 // What the copy must now hold. `fresh` is a load: the copy starts over, and `refusal` is why it shows the blank book.
-// After a batch `refusal` is why none of it landed. `settled` says the values are those of a finished recalc.
+// `taken` counts the `log` and `undo` messages answered so far, each by one post. After an own batch `refusal` is why
+// it did not land, and after a press `made` is the text of the batch it made, for the tab to append to its log.
+// `steps` counts the undo and the redo steps left. `settled` says the values are those of a finished recalc.
 export type BookPost = {
     t: 'book';
+    taken: number;
     fresh: boolean;
+    g: number;
     refusal?: RefusalKey;
+    notice?: Notice;
+    made?: string;
+    steps: [undo: number, redo: number];
     dress?: DressPost;
     values: ValuePost;
     settled: boolean;
 };
 
-// A rule's answers over its rectangle, a byte a cell in row order: 1 where the rule holds.
-export type FromWorker = BookPost | { t: 'answers'; id: number; bytes: Uint8Array };
+// `reload` says an entry stands in the log before the ones this worker can take back: the tab loads the document
+// again, in a new worker. A rule's answers over its rectangle are a byte a cell in row order: 1 where the rule holds.
+export type FromWorker = BookPost | { t: 'reload' } | { t: 'answers'; id: number; bytes: Uint8Array };
 
 export class BookWorker {
     private book: Workbook = blankBook();
+    // None while the book is not the document's: a refused load, or a book behind its log.
+    private log: Log | undefined;
+    private taken = 0;
     private telling = new Telling();
     // Whether the messages so far left values to compute.
     private due = false;
@@ -48,9 +64,19 @@ export class BookWorker {
     public constructor(private readonly post: (message: FromWorker, transfer: Transferable[]) => void) {}
 
     public take(message: ToWorker): void {
-        if (message.t === 'load') this.load(message.snapshot, message.batches);
-        else if (message.t === 'batch') this.land(message.batch);
-        else this.answer(message);
+        if (message.t === 'load') this.load(message.snapshot, message.entries);
+        else if (message.t === 'ask') this.answer(message);
+        else {
+            this.taken += 1;
+            const outcome =
+                message.t === 'log'
+                    ? this.log?.take(message.at, message.entries, message.own)
+                    : this.log?.press(message.redo, message.now, message.seed);
+            if (outcome === null) {
+                this.log = undefined;
+                this.post({ t: 'reload' }, []);
+            } else this.tell(outcome ?? { wrote: [] });
+        }
     }
 
     // Computes what the messages so far left to compute, whole, and posts the values it changed.
@@ -64,45 +90,36 @@ export class BookWorker {
         for (let at = 0; at < changed.length; at += 4) {
             this.give(runs, ids[changed[at]], changed[at + 1], changed[at + 2], changed[at + 3]);
         }
-        this.send({ t: 'book', fresh: false, values: { runs, news: this.telling.take() }, settled: true });
+        this.send({ ...this.state(), fresh: false, values: { runs, news: this.telling.take() } });
     }
 
-    private load(snapshot: string | undefined, batches: readonly (Batch | null)[]): void {
-        const loaded = loadBook(snapshot, batches);
+    private load(snapshot: string | undefined, entries: readonly (string | null)[]): void {
+        const loaded = loadBook(snapshot, entries.map(readEntry));
         this.book = typeof loaded === 'string' ? blankBook() : loaded;
+        this.log = typeof loaded === 'string' ? undefined : new Log(loaded, entries.length);
+        this.taken = 0;
         this.telling = new Telling();
-        this.due = !this.book.engine.settled();
         this.send({
-            t: 'book',
+            ...this.state(),
             fresh: true,
             refusal: typeof loaded === 'string' ? loaded : undefined,
             dress: this.dress(new Map()),
             values: this.everything(),
-            settled: !this.due,
         });
     }
 
-    // A batch of another generation is skipped whole, as a load skips it, and a refused one leaves the book as it was.
-    private land({ g, now, seed, ops }: Batch): void {
-        const { book } = this;
-        let inverse: Op[] = [];
-        let refusal: RefusalKey | undefined;
-        if (g === book.g) {
-            try {
-                inverse = applyOps(book, ops);
-                book.setClock(now, seed);
-            } catch (error) {
-                if (!(error instanceof Refusal)) throw error;
-                refusal = error.key;
-            }
-        }
-        // A refused batch too can leave a formula to compute: the one it wrote over and put back.
-        this.due = !book.engine.settled();
-        // A refused batch landed and was taken back, which can give a text or a formula another id: its values are
-        // given like those of one that stays.
-        const landed = g === book.g ? [...ops, ...inverse] : [];
+    // What every post says of the book as it is now.
+    private state(): Pick<BookPost, 't' | 'taken' | 'g' | 'steps' | 'settled'> {
+        this.due = !this.book.engine.settled();
+        return { t: 'book', taken: this.taken, g: this.book.g, steps: this.log?.steps() ?? [0, 0], settled: !this.due };
+    }
+
+    // The post after entries of the log or a press. A refused batch too can leave a formula to compute, the one it
+    // wrote over and put back, and can give a text or a formula another id: its values are given like those of one
+    // that stays.
+    private tell({ wrote, refusal, notice, made }: Outcome): void {
         // Lines, a move, a sheet and a sheet's fields can change any formula and any part: the copy takes all anew.
-        const whole = landed.some((op) => isStructural(op) || (op.kind === 'record' && op.type === 'sheet'));
+        const whole = !wrote || wrote.some((op) => isStructural(op) || (op.kind === 'record' && op.type === 'sheet'));
         const parts = new Map<string, Set<DressPart>>();
         // The rows of each column the inputs wrote, as one span: an inverse names most cells its op wrote, and a paste
         // lists its cells one by one.
@@ -113,7 +130,7 @@ export class BookWorker {
             const span = columns.get(column);
             columns.set(column, span ? [Math.min(span[0], top), Math.max(span[1], bottom)] : [top, bottom]);
         };
-        for (const op of whole ? [] : landed) {
+        for (const op of whole ? [] : wrote) {
             if (op.kind === 'sheet') continue;
             const changed = parts.get(op.sheet) ?? new Set();
             if (op.kind === 'record') changed.add('records');
@@ -140,12 +157,13 @@ export class BookWorker {
             for (const [column, [top, bottom]] of columns) this.give(runs, sheet, column, top, bottom);
         }
         this.send({
-            t: 'book',
+            ...this.state(),
             fresh: false,
             refusal,
-            dress: (whole || parts.size > 0) && refusal === undefined ? this.dress(parts, whole) : undefined,
+            notice,
+            made,
+            dress: whole || parts.size > 0 ? this.dress(parts, whole) : undefined,
             values: whole ? this.everything() : { runs, news: this.telling.take() },
-            settled: !this.due,
         });
     }
 
@@ -197,7 +215,7 @@ export class BookWorker {
     }
 
     // Every typed array of a post is handed over, never copied.
-    private send(message: FromWorker): void {
+    private send(message: Exclude<FromWorker, { t: 'reload' }>): void {
         if (message.t === 'answers') {
             this.post(message, [message.bytes.buffer]);
             return;
