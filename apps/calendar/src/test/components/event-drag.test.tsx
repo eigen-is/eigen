@@ -1,9 +1,9 @@
 // Dragging an event in the time grid and the month, through the real hooks against a server stub that judges etags as
 // the API does. A mouse or pen moves a block across days and minutes, resizes its end and moves a bar or chip by days;
 // a press that never travels opens the detail, Escape snaps back, and a finger or an event the viewer may not change
-// never drags. A drop of one event saves at once with the list's etag, a series asks which events first, by the
-// owner's rule for another day, and an event with guests asks before it mails them. A refused drop reloads and toasts,
-// and inside the recurring choice the next OK sends the reloaded etag. A saved drop hands back where the event is now.
+// never drags. A drop of one event saves at once with the list's etag, a series asks which events first, on its day or
+// another, and an event with guests asks before it mails them. A refused drop reloads and toasts, and inside the
+// recurring choice the next OK sends the reloaded etag. A saved drop hands back where the event is now.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type {
     CalendarEvent,
@@ -62,6 +62,7 @@ const event = (p: Partial<CalendarEventOccurrence> & { title: string; startTime:
 });
 const review = event({ title: 'Review', startTime: at(13, 10) });
 const standup = event({ title: 'Standup', startTime: at(13, 9), rrule: 'FREQ=DAILY' });
+const weekly = event({ title: 'Weekly', startTime: at(12, 9), rrule: 'FREQ=WEEKLY;BYDAY=MO' });
 const withGuests = event({
     title: 'Planning',
     startTime: at(13, 10),
@@ -98,7 +99,13 @@ const freeBusy = event({ title: 'Busy', id: '', calendarId: 'their', etag: '', s
 const server = {
     events: [] as CalendarEventOccurrence[],
     revision: 1,
-    writes: [] as { write: string; etag: string | undefined; startTime?: Date; endTime?: Date }[],
+    writes: [] as {
+        write: string;
+        etag: string | undefined;
+        startTime?: Date;
+        endTime?: Date;
+        rrule?: string | null;
+    }[],
     // A write waits for this before it answers, so a test can look while it runs.
     held: Promise.resolve(),
 };
@@ -119,6 +126,13 @@ const writeEvent = async (write: string, id: string, etag: string | undefined, f
     server.events = server.events.map((e) => (e.id === id ? saved : e));
     return answered(saved);
 };
+// A new series, such as the second half of a split, is stored apart and keeps the rule it carried.
+const createSeries = async (fields: Partial<CalendarEvent>) => {
+    server.writes.push({ write: 'create', etag: undefined, ...fields });
+    await server.held;
+    server.revision += 1;
+    return answered({ ...fields, id: `new-${server.revision}`, etag: `v${server.revision}` });
+};
 const calendarApi = () => ({
     'event-range': () => () => ({ get: async () => answered(server.events.map((e) => ({ ...e }))) }),
     calendars: () => ({
@@ -129,8 +143,10 @@ const calendarApi = () => ({
             }),
             {
                 // An override is judged against its series and lands in it; its times stay the stub's own.
-                post: ({ etag, parentEventId, startTime, endTime }: Partial<CalendarEvent>) =>
-                    writeEvent('override', parentEventId ?? '', etag, { startTime, endTime }),
+                post: ({ etag, parentEventId, startTime, endTime, rrule }: Partial<CalendarEvent>) =>
+                    parentEventId
+                        ? writeEvent('override', parentEventId, etag, { startTime, endTime })
+                        : createSeries({ startTime, endTime, rrule }),
             },
         ),
     }),
@@ -365,12 +381,20 @@ test('an all-day bar in the grid moves by days', async () => {
     ]);
 });
 
-test('a series occurrence moved to another day offers only this event', async () => {
-    await open([standup]);
-    await drag(block('Standup'), tuesday(9.2), [250, 9.2 * HOUR]);
+// Monday 12 October is the week's first column and Wednesday 14 its third.
+test('a weekly series moved from Monday to Wednesday offers every scope, and the following ones repeat on Wednesday', async () => {
+    await open([weekly]);
+    await drag(block('Weekly'), [50, 9.2 * HOUR], [250, 9.2 * HOUR]);
     expect(dialogTitles()).toEqual(['Edit recurring event']);
-    expect(scopeOptions()).toEqual(['This event']);
+    expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
     expect(server.writes).toEqual([]);
+    await act(async () => document.querySelector<HTMLButtonElement>('#recurring-this-and-following')?.click());
+    await click('OK');
+    expect(server.writes).toEqual([
+        { write: 'create', etag: undefined, startTime: at(14, 9), endTime: at(14, 10), rrule: 'FREQ=WEEKLY;BYDAY=WE' },
+        { write: 'update', etag: 'v1' },
+    ]);
+    expect(dialogTitles()).toEqual([]);
 });
 
 test('a series occurrence moved within its day offers what its occurrence allows, and Cancel snaps back', async () => {

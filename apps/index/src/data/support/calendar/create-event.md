@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, attendees]
 related: [calendar/get-started, calendar/invite-people, calendar/recurring-events]
 order: 30
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 You can create an event from the sidebar, by clicking a day in the month view, or by clicking or dragging over a time in the day, 3-day or week view, then fill in the date, time, guests, and other details. This article covers creating an event, editing it, and deleting it.
@@ -62,7 +62,7 @@ With a mouse or a pen you can change an event's time without opening it.
 
 Press Escape while dragging to put the event back. A click without dragging still opens the detail panel. On a touch screen, dragging scrolls the calendar instead.
 
-If the event repeats, Calendar asks which occurrences to move, as it does for other edits. When you drag an occurrence to another day, it offers only **This event**. If the event has guests, a **Send update emails to guests?** dialog asks first: click **Send** to move it and tell them, or **Cancel** to leave it where it was. You can't drag an event someone else invited you to, or one on a calendar you can only view.
+If the event repeats, Calendar asks which occurrences to move, as it does for other edits, also when you drag an occurrence to another day. If the event has guests, a **Send update emails to guests?** dialog asks first: click **Send** to move it and tell them, or **Cancel** to leave it where it was. You can't drag an event someone else invited you to, or one on a calendar you can only view.
 
 ## Delete an event
 

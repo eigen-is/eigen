@@ -8,7 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { CalendarEvent, SaveOccurrenceInput } from '@workspace/lib/types/calendar';
 import { onMutationError } from '../../api-error';
 import type { HeldEtag } from '../../use-held-etag';
-import { isSeriesOccurrence, seriesEditFromOccurrence, truncateRRule } from '../calendar-utils';
+import { isSeriesOccurrence, seriesEditFromOccurrence, shiftRRuleDays, truncateRRule } from '../calendar-utils';
 import { eventQueryConfig, useCreateEvent, useUpdateEvent } from './use-calendar';
 
 export function useSaveOccurrence(
@@ -24,6 +24,9 @@ export function useSaveOccurrence(
         const id = occurrence.parentEventId || occurrence.id;
         const { title, description, location, allDay, startTime, endTime, rrule, timezone, data } = edited;
         const fields = { title, description, location, allDay, startTime, endTime, timezone, data };
+        // A rule the user picked anew names the new day already; the one they kept moves with the start.
+        const inStep = (rule: string | null) =>
+            rule && rrule === occurrence.rrule ? shiftRRuleDays(rule, occurrence, edited) : rule;
 
         if (scope === 'this') {
             return createEvent.mutateAsync({
@@ -37,7 +40,7 @@ export function useSaveOccurrence(
         }
         if (scope === 'this-and-following') {
             // The new series comes first, so a refused one loses no date; a failed truncation only shows dates twice.
-            const created = await createEvent.mutateAsync({ calendarId, ...fields, rrule });
+            const created = await createEvent.mutateAsync({ calendarId, ...fields, rrule: inStep(rrule) });
             if (occurrence.rrule) {
                 await updateEvent.mutateAsync({
                     id,
@@ -63,7 +66,7 @@ export function useSaveOccurrence(
             id,
             calendarId,
             etag: heldEtag,
-            rrule: occurrence.parentEventId ? undefined : rrule,
+            rrule: inStep(occurrence.parentEventId ? master.rrule : rrule),
             timezone,
             ...(seriesData && { data: seriesData }),
             ...seriesEditFromOccurrence(occurrence, master, edited),

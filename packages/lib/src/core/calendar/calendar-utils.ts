@@ -1,8 +1,8 @@
 // Pure calendar helpers the Calendar app, its cards and the API share: local days, time zones and an instant's wall
 // time in one, how an event's time and recurrence read, and invitations. It also turns an edit of one occurrence into
-// the change saved on the whole series, and cuts a series at a date.
+// the change saved on the whole series, moves a series' rule with its start, and cuts a series at a date.
 
-import { RRule } from 'rrule';
+import { RRule, Weekday } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
 import type {
     Attendee,
@@ -276,4 +276,53 @@ export function truncateRRule(
     delete options.count;
     const text = new RRule(options).toString().replace(/^RRULE:/, '');
     return series.allDay ? text.replace(/(UNTIL=\d{8})T\d{6}Z/, '$1') : text;
+}
+
+type SeriesStart = { startTime: Date; allDay: boolean; timezone: string | null };
+
+// A rule names its days in the wall clock it expands in, and RRule skips a start the rule does not name. So a part
+// naming one day of the start moves with it; a set of weekdays, such as Monday to Friday, stands on its own.
+export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart): string {
+    const fromDay = seriesDay(from);
+    const toDay = seriesDay(to);
+    const offset = Math.round((toDay.getTime() - fromDay.getTime()) / 86400_000);
+    if (offset === 0) return rrule;
+
+    const options = RRule.parseString(rrule);
+    const weekdays = [options.byweekday ?? []].flat();
+    if (weekdays.length === 1) {
+        const day = weekdays[0];
+        const { weekday, n } =
+            day instanceof Weekday ? day : typeof day === 'number' ? new Weekday(day) : Weekday.fromStr(day);
+        options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, n ? nthInMonth(n, toDay) : undefined);
+    }
+    const monthDays = [options.bymonthday ?? []].flat();
+    if (monthDays.length === 1 && monthDays[0] === fromDay.getUTCDate()) {
+        options.bymonthday = toDay.getUTCDate();
+        const months = [options.bymonth ?? []].flat();
+        if (months.length === 1 && months[0] === fromDay.getUTCMonth() + 1) options.bymonth = toDay.getUTCMonth() + 1;
+    }
+    return new RRule(options).toString().replace(/^RRULE:/, '');
+}
+
+// The day the expander reads the rule in, as a UTC midnight so two of them subtract to whole days.
+function seriesDay({ startTime, allDay, timezone }: SeriesStart): Date {
+    const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
+    return new Date(Date.UTC(year, month - 1, day));
+}
+
+// Counts from the end of the month the old prefix counted from.
+function nthInMonth(n: number, day: Date): number {
+    if (n < 0) {
+        const daysInMonth = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
+        return -Math.ceil((daysInMonth - day.getUTCDate() + 1) / 7);
+    }
+    return nthWeekdayOfMonth(day.getUTCDate());
+}
+
+// Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since
+// not every month has one.
+export function nthWeekdayOfMonth(dayOfMonth: number): number {
+    const week = Math.ceil(dayOfMonth / 7);
+    return week === 5 ? -1 : week;
 }

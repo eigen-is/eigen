@@ -8,7 +8,6 @@ import {
     MIN_BLOCK_MINUTES,
     monthWeekLayout,
     movedTimes,
-    rescheduleScopes,
     resizedTimes,
     SNAP_MINUTES,
     slotAt,
@@ -393,61 +392,5 @@ describe('resizedTimes', () => {
 
     test('an event crossing midnight resizes on its last day', () => {
         expect(resizedTimes(timed('Late', tue, 22, 26), 180).endTime).toEqual(new Date(2026, 10, 25, 3, 0));
-    });
-});
-
-describe('rescheduleScopes', () => {
-    const series = (fields: Fields) => event({ rrule: 'FREQ=WEEKLY', ...fields });
-    const all = ['this', 'this-and-following', 'all'] as const;
-
-    test('a single event saves without a choice', () => {
-        const a = timed('A', tue, 9, 10);
-        expect(rescheduleScopes(a, movedTimes(a, 1, 0))).toEqual([]);
-    });
-
-    test('a series occurrence at another time on its day offers every scope', () => {
-        const a = series({ startTime: new Date(2026, 10, 24, 9), endTime: new Date(2026, 10, 24, 10) });
-        expect(rescheduleScopes(a, movedTimes(a, 0, 120))).toEqual(all);
-    });
-
-    test('a series occurrence on another day offers only this event', () => {
-        const a = series({ startTime: new Date(2026, 10, 24, 9), endTime: new Date(2026, 10, 24, 10) });
-        expect(rescheduleScopes(a, movedTimes(a, 1, 0))).toEqual(['this']);
-    });
-
-    test('a moved override of a series is a series occurrence too', () => {
-        const a = event({
-            parentEventId: 'master',
-            startTime: new Date(2026, 10, 24, 9),
-            endTime: new Date(2026, 10, 24, 10),
-        });
-        expect(rescheduleScopes(a, movedTimes(a, 1, 0))).toEqual(['this']);
-    });
-
-    test('an override moved within its day has no rule to cut, so it offers this event and all', () => {
-        const a = event({
-            parentEventId: 'master',
-            startTime: new Date(2026, 10, 24, 9),
-            endTime: new Date(2026, 10, 24, 10),
-        });
-        expect(rescheduleScopes(a, movedTimes(a, 0, 120))).toEqual(['this', 'all']);
-    });
-
-    test("the day is judged in the series' zone, not the viewer's", () => {
-        // 17:00 in New York is 23:00 in Amsterdam: two hours later is the next day here, the same day there.
-        const ny = series({
-            timezone: 'America/New_York',
-            startTime: new Date('2026-11-24T22:00:00Z'),
-            endTime: new Date('2026-11-24T23:00:00Z'),
-        });
-        expect(rescheduleScopes(ny, movedTimes(ny, 0, 120))).toEqual(all);
-        // Nine hours later is 08:00 here and 02:00 the next day in New York.
-        expect(rescheduleScopes(ny, movedTimes(ny, 0, 9 * 60))).toEqual(['this']);
-    });
-
-    test('an all-day series is judged by its UTC date', () => {
-        const a = event({ ...allDay('A', '2026-11-24', 1), rrule: 'FREQ=WEEKLY' });
-        expect(rescheduleScopes(a, movedTimes(a, 1, 0))).toEqual(['this']);
-        expect(rescheduleScopes(a, movedTimes(a, 0, 0))).toEqual(all);
     });
 });

@@ -7,7 +7,7 @@
 import { rethrowUntoasted } from '@workspace/lib/api-error';
 import { useMyCalendarPerson } from '@workspace/lib/auth';
 import type { EventTimes } from '@workspace/lib/calendar';
-import { isAttendee, rescheduleScopes, useSaveOccurrence } from '@workspace/lib/calendar';
+import { isAttendee, occurrenceScopes, useSaveOccurrence } from '@workspace/lib/calendar';
 import type { CalendarEventOccurrence, RecurrenceScope } from '@workspace/lib/types/calendar';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -33,7 +33,7 @@ export function EventDropHost({ event, moved, ownerId, onSaved, onDone }: EventD
     const [asks] = useState(() => {
         const selves = [me, event.data?.organizer ?? {}];
         return {
-            scopes: rescheduleScopes(event, moved),
+            scopes: occurrenceScopes(event),
             guests: (event.data?.attendees ?? []).some((guest) => !selves.some((self) => isAttendee(guest, self))),
         };
     });

@@ -25,6 +25,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing a calendar** — only with someone who has an account on your server, or a team. A share with an outside address is refused, and a deleted person's share gives a new account with their address nothing. It shows as their name with "(deleted)" until you remove it, and the calendar can still be renamed meanwhile
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
 
+### Fixed
+
+- **Moving a repeating event in Calendar** — moving a date of a weekly series to another day with **This and following events** or **All events in series** moves the series to that weekday, as in Google Calendar, instead of leaving out the moved date and staying on the old day. Dragging a date to another day now offers those choices too, not only **This event**
+
 ## [0.4.5] - 2026-11-27
 
 A file, a folder or a document can be shared with anyone who has its address, without an account. Calendar gains Day, 3-day and Schedule views with keyboard shortcuts, and an event opens in a panel beside the grid. Comments in Docs, Sheets, Slides and Vector open in a column beside the page, and forms across the apps save, cancel and ask about unsaved changes the same way. Public links are on after the update, and Admin › Guest access turns them off.
