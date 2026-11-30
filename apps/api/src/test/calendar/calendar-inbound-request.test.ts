@@ -167,7 +167,7 @@ describe('inbound iMIP REQUEST', () => {
             (
                 await harness.instance.putResource(id, 'imported.ics', stored(null), {
                     ...NO_PRECONDITIONS,
-                    import: { organizer: ORG },
+                    import: { organizer: { address: ORG } },
                 })
             ).ok,
         ).toBe(true);

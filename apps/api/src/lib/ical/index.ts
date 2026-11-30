@@ -18,7 +18,7 @@ export {
     serializeEventForImip,
     serializeResource,
     stampInvitationLink,
-    storedOrganizerAddress,
+    storedOrganizer,
     storedRecurrenceIds,
     storedRevisions,
 } from './ical-component';
