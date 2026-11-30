@@ -2,7 +2,7 @@
 // the 2007 schema's form, which the reader reads as the rule it was. What Excel can't hold is dropped and counted.
 
 import { parseA1 } from '@workspace/formula/text';
-import type { DataValidationRule, DefaultConditionalFormatRule, SingleRange } from '@workspace/lib/sheets';
+import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
     MAX_RULE_RANGES,
@@ -10,7 +10,7 @@ import {
     REFERENCE_ROW_COUNT,
     rangesOverlap,
 } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import { iscelldata, rangeToA1, rangeWithout, toA1 } from '@workspace/sheet/engine';
@@ -49,7 +49,7 @@ export function rulesXml(sheet: Sheet, context: GridContext): string {
 
 type CfRule = {
     type: string;
-    look?: DefaultConditionalFormatRule['format'];
+    look?: DefaultRuleRecord['format'];
     attributes?: string;
     formulas?: string[];
     body?: string;

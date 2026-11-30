@@ -105,25 +105,25 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
 
     function* rows(): Generator<string> {
         let batch = '';
-        let ci = 0;
-        let li = 0;
+        let nextCell = 0;
+        let nextLine = 0;
         // The first row of the current run of lines not yet written.
         let lineRow = lines.length > 0 ? lines[0][0][0] : Number.POSITIVE_INFINITY;
         for (;;) {
-            const r = Math.min(ci < cells.length ? rowOf(cells[ci]) : lineRow, lineRow);
+            const r = Math.min(nextCell < cells.length ? rowOf(cells[nextCell]) : lineRow, lineRow);
             if (r === Number.POSITIVE_INFINITY) break;
             let line = NO_LINE;
             if (r === lineRow) {
-                const [[, last], attrs] = lines[li];
+                const [[, last], attrs] = lines[nextLine];
                 line = attrs;
                 if (r < last) lineRow = r + 1;
-                else lineRow = ++li < lines.length ? lines[li][0][0] : Number.POSITIVE_INFINITY;
+                else lineRow = ++nextLine < lines.length ? lines[nextLine][0][0] : Number.POSITIVE_INFINITY;
             }
             const end = (r + 1) * REFERENCE_COLUMN_COUNT;
             let content = '';
             let refits = false;
-            for (; ci < cells.length && cells[ci] < end; ci += 1) {
-                const c = cells[ci] - r * REFERENCE_COLUMN_COUNT;
+            for (; nextCell < cells.length && cells[nextCell] < end; nextCell += 1) {
+                const c = cells[nextCell] - r * REFERENCE_COLUMN_COUNT;
                 const look = sheet.look(r, c);
                 const held = sheet.content(r, c);
                 const value = sheet.value(r, c);
