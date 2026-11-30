@@ -12,7 +12,7 @@ import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { adoptAlarms, parseResource, restampResource, userStampsOf } from '../ical';
 import type { StoredOrganizer } from '../ical/ical-component';
 import { EIGEN, readStamp, uidOf } from '../ical/ical-parse';
-import { acceptStamp, personForAddress } from '../user/references';
+import { acceptStamp, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import {
     EVENT_MAX_BYTES,
@@ -203,7 +203,7 @@ export async function putResource(
         const found = new Map<string, Reference>();
         for (const [address, stamp] of linked ? [] : userStampsOf(incoming)) {
             if (held.has(address)) continue;
-            const person = (stamp ? await acceptStamp(stamp, address) : null) ?? (await personForAddress(address));
+            const person = (stamp ? await acceptStamp(stamp, address) : null) ?? (await stampForAddress(address));
             if (person) found.set(address, person);
         }
         // Keying the body's RECURRENCE-ID or EXDATE throws on a date no key can name, refused as an unreadable body is.

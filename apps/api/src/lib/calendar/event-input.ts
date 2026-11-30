@@ -10,7 +10,7 @@ import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
 import { clampStamp } from '../ical/ical-component';
 import { isOutOfRangeRecurrenceStart, isSubDailyRrule } from '../ical/recurrence-limits';
-import { checkStamp, personForAddress } from '../user/references';
+import { checkStamp, stampForAddress } from '../user/references';
 import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 
 // What a create refuses before it writes anything, so a refused event leaves the collection untouched.
@@ -83,7 +83,7 @@ export async function stampPeople(
         const stored = held.get(address);
         if (ref) return { ...row, ref: ref === stored ? stored : await checkStamp(ref, address) };
         if (held.has(address)) return { ...row, ref: stored };
-        return { ...row, ref: (await personForAddress(address)) ?? undefined };
+        return { ...row, ref: (await stampForAddress(address)) ?? undefined };
     };
     return { ...data, attendees: data.attendees && (await Promise.all(data.attendees.map(stamp))) };
 }

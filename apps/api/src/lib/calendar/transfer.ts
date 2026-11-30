@@ -19,7 +19,7 @@ import {
 } from '../core';
 import { keepProperties, newVCalendar, PRODID, parseCalendarStream, serializeResource, spliceBlocks } from '../ical';
 import { bareName, calAddress, uidOf } from '../ical/ical-parse';
-import { personForAddress } from '../user/references';
+import { stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import * as schema from './schema';
@@ -106,7 +106,7 @@ export async function importEvents(
             const organizer = dropScheduling(group.master);
             for (const override of group.overrides) dropScheduling(override);
             // Looked up once, at the import, as an address a write adds is.
-            const ref = organizer ? ((await personForAddress(organizer)) ?? undefined) : undefined;
+            const ref = organizer ? ((await stampForAddress(organizer)) ?? undefined) : undefined;
 
             const resource = newVCalendar();
             for (const vtimezone of group.zones.values()) resource.addSubcomponent(vtimezone);

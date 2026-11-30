@@ -1,7 +1,8 @@
 // The User type and the lookups in the server-wide users database, such as a user by email or id, their org and
 // team memberships and their org role. Routes, homes and the auth hooks read users through here.
 
-import { parseOwnerId } from '@workspace/lib/types/owner';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
 import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
@@ -35,7 +36,7 @@ export async function getFormerMemberName(id: string): Promise<string | null> {
 }
 
 // The member who held an address last before their account was deleted, null when no deleted member held it.
-export async function getFormerMemberIdByEmail(email: string): Promise<string | null> {
+export async function getFormerMemberIdByEmail(email: string): Promise<Reference | null> {
     const db = getAuthDrizzleDb();
     const row = await db
         .select({ id: formerMember.id })
@@ -43,7 +44,7 @@ export async function getFormerMemberIdByEmail(email: string): Promise<string | 
         .where(eq(formerMember.email, email.toLowerCase()))
         .orderBy(desc(formerMember.deletedAt))
         .get();
-    return row?.id ?? null;
+    return row ? referenceOf({ id: row.id, email, isGuest: false }) : null;
 }
 
 // Whether a deleted member held this address when their account was deleted.

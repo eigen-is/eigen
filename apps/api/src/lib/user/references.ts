@@ -91,13 +91,12 @@ export function referenceOfUser(user: User): Reference {
     return referenceOf({ id: user.id, email: user.email, isGuest: isGuest(user) });
 }
 
-// The person an address added to an event names: the member who holds it now, else the member who held it last before
+// The stamp an address added to an event takes: the member who holds it now, else the member who held it last before
 // their account was deleted, so its next holder is never stamped. Null for an address no member held.
-export async function personForAddress(address: string): Promise<Reference | null> {
+export async function stampForAddress(address: string): Promise<Reference | null> {
     const holder = await getUserByEmail(address);
     if (holder) return isGuest(holder) ? null : referenceOfUser(holder);
-    const former = await getFormerMemberIdByEmail(address);
-    return former === null ? null : (parseReference(former)?.ref ?? null);
+    return getFormerMemberIdByEmail(address);
 }
 
 // A person stamp an event line may carry: the member who holds its address today, or a deleted member who held it, so
