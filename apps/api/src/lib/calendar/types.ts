@@ -1,7 +1,7 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { Attendee, CreateEventInput, EventData, Organizer } from '@workspace/lib/types/calendar';
+import type { Attendee, CreateEventInput, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
@@ -39,11 +39,9 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     uid?: string | null;
 };
 
-// An event's people as a request sends them: a picked member's `ref` is only a claim until the write checks it.
-export type EventDataInput = Omit<EventData, 'attendees' | 'organizer'> & {
-    attendees?: (Omit<Attendee, 'ref'> & { ref?: string })[];
-    organizer?: Omit<Organizer, 'ref'> & { ref?: string };
-};
+// A guest as a request sends them: a picked member's `ref` is only a claim until the write checks it.
+export type AttendeeInput = Omit<Attendee, 'ref'> & { ref?: string };
+export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: AttendeeInput[] };
 
 // A create and a patch as they reach the store, before their people are stamped.
 export type CreateEventRequest = Omit<CreateEventArgs, 'data'> & { data?: EventDataInput | null };

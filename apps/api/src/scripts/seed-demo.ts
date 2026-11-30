@@ -842,7 +842,7 @@ async function main(): Promise<void> {
         });
         const data: EventData = {
             attendees,
-            organizer: { email: organizer.email, name: organizer.name },
+            organizer: { email: organizer.email, name: organizer.name, ref: referenceOfUser(organizer) },
         };
         await teamHome.calendar.createEvent(defaultCalendar.id, {
             ...eventSlot(event),

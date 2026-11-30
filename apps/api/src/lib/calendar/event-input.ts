@@ -3,7 +3,7 @@
 // the invitation receiver shapes a filed copy the same way, so each new VEVENT starts from one row shape.
 
 import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
-import type { EventData } from '@workspace/lib/types/calendar';
+import type { Attendee, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { RRule } from 'rrule';
 import { ApiError } from '../core';
@@ -11,7 +11,7 @@ import type { EventToBuild } from '../ical/ical-component';
 import { clampStamp } from '../ical/ical-component';
 import { isOutOfRangeRecurrenceStart, isSubDailyRrule } from '../ical/recurrence-limits';
 import { checkStamp, personForAddress } from '../user/references';
-import type { CreateEventArgs, EventDataInput } from './types';
+import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 
 // What a create refuses before it writes anything, so a refused event leaves the collection untouched.
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
@@ -69,25 +69,21 @@ export function eventForResource(args: {
     };
 }
 
-// The people of a save, each line with the person behind its address. `held` is every address the event lists now,
-// with its stamp. A reference that is not the one held for its address is a person picked for the line, so it must be
-// the member at that address today. An address the event does not list yet names whoever a lookup finds now, and one
-// it lists keeps the stamp read here, so a write that lands between this read and the lock cannot drop it.
+// The guests of a save, each line with the person behind its address. `held` is every address the event lists now,
+// with its stamp. A reference that is not the one held for its address is a person picked for the line, which must be
+// one the line may carry. An address the event does not list yet names whoever a lookup finds now, and one it lists
+// keeps the stamp read here, so a write that lands between this read and the lock cannot drop it.
 export async function stampPeople(
     data: EventDataInput | null | undefined,
     held: ReadonlyMap<string, Reference | undefined>,
 ): Promise<EventData | null | undefined> {
     if (!data) return data;
-    const stamp = async <Row extends { email: string; ref?: string }>({ ref, ...row }: Row) => {
+    const stamp = async ({ ref, ...row }: AttendeeInput): Promise<Attendee> => {
         const address = row.email.trim().toLowerCase();
         const stored = held.get(address);
         if (ref) return { ...row, ref: ref === stored ? stored : await checkStamp(ref, address) };
         if (held.has(address)) return { ...row, ref: stored };
         return { ...row, ref: (await personForAddress(address)) ?? undefined };
     };
-    const [organizer, attendees] = await Promise.all([
-        data.organizer && stamp(data.organizer),
-        data.attendees && Promise.all(data.attendees.map(stamp)),
-    ]);
-    return { ...data, organizer, attendees };
+    return { ...data, attendees: data.attendees && (await Promise.all(data.attendees.map(stamp))) };
 }
