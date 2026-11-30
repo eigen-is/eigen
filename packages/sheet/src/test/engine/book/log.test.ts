@@ -253,6 +253,24 @@ describe('the ring', () => {
         tab.end(false, fill(fit + 1));
         expect(tab.log.take(1, [textOf(typed([51, 0], 1))], false)).toBeNull();
     });
+
+    test('weighs an entry anew each time a replay lands it again', () => {
+        const tab = tabOf(spec);
+        const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
+        const fill: Op = {
+            kind: 'input',
+            sheet: 'S',
+            cells: Array.from({ length: 40 }, (_, column) => [1, column, { v: `${column}${long}` }]),
+        };
+        // Two batches of 5 MB, the second with an inverse of 5 MB too: three late batches replay both, and the ring
+        // still holds all.
+        tab.end(false, fill);
+        tab.end(false, fill);
+        for (let late = 0; late < 3; late += 1)
+            expect(tab.take(0, false, textOf(typed([1, 0], late)))?.wrote).toBeNull();
+        expect(tab.take(1, false, textOf(typed([52, 0], 1)))).not.toBeNull();
+        tab.same();
+    }, 60_000);
 });
 
 describe('undo and redo', () => {
@@ -592,6 +610,43 @@ describe('the weights', () => {
         // Each edit weighs 12.5 MB as written: the stacks hold as many as fit, and one more pushes the first out.
         const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
         for (let row = 0; row <= fit; row += 1) tab.end(true, fill(row));
+        expect(tab.log.steps()).toEqual([fit, 0]);
+    }, 60_000);
+
+    test('a step a press took and the redo steps an edit ended weigh nothing more', () => {
+        const tab = tabOf({ id: 'S' });
+        const fill = (row: number): Op => ({
+            kind: 'input',
+            sheet: 'S',
+            cells: Array.from({ length: 100 }, (_, column) => [row, column, { v: `${column}${long}` }]),
+        });
+        const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
+        for (let row = 0; row < fit; row += 1) tab.end(true, fill(row));
+        for (let row = 0; row < fit; row += 1) tab.press();
+        expect(tab.log.steps()).toEqual([0, fit]);
+        tab.end(true, typed([500, 0], 'small'));
+        for (let row = 0; row < fit; row += 1) tab.end(true, fill(row));
+        expect(tab.log.steps()).toEqual([fit + 1, 0]);
+    }, 60_000);
+
+    test("the steps a peer's lines or a replay took off weigh nothing more", () => {
+        const tab = tabOf({ id: 'S' });
+        const fill = (row: number): Op => ({
+            kind: 'input',
+            sheet: 'S',
+            cells: Array.from({ length: 100 }, (_, column) => [row, column, { v: `${column}${long}` }]),
+        });
+        const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
+        for (let row = 0; row < fit; row += 1) tab.end(true, fill(row));
+        tab.end(false, linesOp(true, false, 0, fit));
+        expect(tab.log.steps()).toEqual([0, 0]);
+        for (let row = 0; row < fit; row += 1) tab.end(true, fill(row));
+        expect(tab.log.steps()).toEqual([fit, 0]);
+        // A late batch in the newest edit's cell.
+        tab.take(tab.entries.length - 1, false, textOf(typed([fit - 1, 0], 'late')));
+        expect(tab.log.steps()).toEqual([0, 0]);
+        // Into empty rows, so each step weighs what it did before.
+        for (let row = fit; row < 2 * fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit, 0]);
     }, 60_000);
 });

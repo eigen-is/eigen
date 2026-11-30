@@ -45,6 +45,9 @@ export class Log {
     // The undo steps, then the redo steps, each the newest last, and whether a peer's batch took a step off each.
     private readonly stacks: [Step[], Step[]] = [[], []];
     private readonly cut: [boolean, boolean] = [false, false];
+    // The weights of the ring's entries and of both stacks' steps, kept as they change rather than summed each batch.
+    private ringWeight = 0;
+    private stackWeight = 0;
 
     // `book` holds the first `length` entries of the log.
     public constructor(
@@ -75,7 +78,10 @@ export class Log {
             };
         });
         const overtaken = this.ring.splice(from);
-        for (const held of late) this.ring.push(held);
+        for (const held of late) {
+            this.ring.push(held);
+            this.ringWeight += held.size;
+        }
         for (const held of overtaken) this.ring.push(held);
         const landed = overtaken.filter(({ inverse }) => inverse !== null);
         const ops = (list: readonly Held[]) => list.flatMap(({ batch }) => batch?.ops ?? []);
@@ -113,6 +119,7 @@ export class Log {
                 this.cut[side] ||= this.stacks[side].length > 0;
                 this.stacks[side].length = 0;
             }
+            this.stackWeight = 0;
         }
         if (overtaken.length > 0) {
             // The clock is that of the log's last batch that landed, whichever batch landed last here.
@@ -130,6 +137,7 @@ export class Log {
         const lost = redo ? 'redo-lost' : 'undo-lost';
         const step = this.stacks[side].pop();
         if (!step) return { wrote: [], notice: this.cut[side] ? lost : undefined };
+        this.stackWeight -= step.weight;
         const ops = stillHolding(this.book, step.apply, step.written);
         if (ops.length === 0) return { wrote: [], notice: lost };
         const batch: Batch = { g: this.book.g, now, seed, ops };
@@ -140,13 +148,16 @@ export class Log {
         const refusal = this.land(held);
         if (!held.inverse) return { wrote: ops, refusal };
         this.ring.push(held);
+        this.ringWeight += held.size;
         this.trimRing();
         const notice = this.push(redo ? 0 : 1, held);
         return { wrote: [...ops, ...held.inverse], notice, made };
     }
 
-    // Applies an entry's batch, with its clock, and keeps the inverse. A refused batch leaves the book as it was.
+    // Applies an entry's batch, with its clock, and keeps the inverse, weighed for the ring. A refused batch leaves
+    // the book as it was.
     private land(held: Held): RefusalKey | undefined {
+        this.ringWeight -= held.back;
         held.inverse = null;
         held.back = 0;
         if (!held.batch) return undefined;
@@ -157,6 +168,7 @@ export class Log {
             return error.key;
         }
         held.back = JSON.stringify(held.inverse).length;
+        this.ringWeight += held.back;
         this.book.setClock(held.batch.now, held.batch.seed);
         return undefined;
     }
@@ -166,6 +178,7 @@ export class Log {
     // edits shifts the steps left, or drops one it leaves nothing of.
     private landedOnTop(held: Held): Notice | undefined {
         if (held.own) {
+            this.stackWeight -= weigh(this.stacks[1]);
             this.stacks[1].length = 0;
             this.cut.fill(false);
             const notice = this.push(0, held);
@@ -185,7 +198,9 @@ export class Log {
                 });
             }
             this.cut[side] ||= kept.length < stack.length;
-            if (kept !== stack) stack.splice(0, stack.length, ...kept);
+            if (kept === stack) continue;
+            this.stackWeight += weigh(kept) - weigh(stack);
+            stack.splice(0, stack.length, ...kept);
         }
         return held.own ? 'no-undo' : undefined;
     }
@@ -197,27 +212,30 @@ export class Log {
         if (back > MAX_BATCH_JSON) return 'no-undo';
         const structural = batch.ops.some(isStructural) || inverse.some(isStructural);
         this.stacks[side].push({ apply: inverse, written: batch.ops, weight: size + back, structural });
+        this.stackWeight += size + back;
         const [undo, redo] = this.stacks;
-        let weight = 0;
-        for (const stack of this.stacks) for (const step of stack) weight += step.weight;
-        while (undo.length + redo.length > STACK_STEPS || weight > STACK_WEIGHT) {
-            weight -= (undo.shift() ?? redo.shift())?.weight ?? 0;
+        while (undo.length + redo.length > STACK_STEPS || this.stackWeight > STACK_WEIGHT) {
+            this.stackWeight -= (undo.shift() ?? redo.shift())?.weight ?? 0;
         }
         return undefined;
     }
 
     // The oldest entries leave the ring past its bounds, and the clock of the last one that landed stays as the base.
     private trimRing(): void {
-        let weight = 0;
-        for (const { size, back } of this.ring) weight += size + back;
         let over = 0;
-        while (this.ring.length - over > RING_BATCHES || weight > RING_WEIGHT) {
+        while (this.ring.length - over > RING_BATCHES || this.ringWeight > RING_WEIGHT) {
             const { batch, inverse, size, back } = this.ring[over];
             if (batch && inverse) this.base = { now: batch.now, seed: batch.seed };
-            weight -= size + back;
+            this.ringWeight -= size + back;
             over += 1;
         }
         this.ring.splice(0, over);
         this.start += over;
     }
+}
+
+function weigh(steps: readonly Step[]): number {
+    let weight = 0;
+    for (const step of steps) weight += step.weight;
+    return weight;
 }
