@@ -3,13 +3,14 @@
 // without a home folder, so asking never creates a home. This file imports types only, which `bun run check` gates.
 
 import type { CalendarItem, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
+import type { Caller } from '@workspace/lib/types/drive-access';
 import type { Answerers } from '../home/home-relay';
 
 export type CalendarQueries = {
     // Null when the home has no calendar, such as a guest's, or a team's while it is off.
     'calendar:calendars': { ask: null; answer: CalendarItem[] | null };
     'calendar:shared-with': {
-        ask: { email: string; teamIds: readonly string[] };
+        ask: Caller;
         answer: SharedWithMeCalendar[];
     };
 };
@@ -18,6 +19,5 @@ export type CalendarQueries = {
 // of the home, and its callers ask only the user's own teams.
 export const answerCalendar: Answerers<CalendarQueries> = {
     'calendar:calendars': async (home) => (home.hasCalendar ? home.calendar.getCalendars() : null),
-    'calendar:shared-with': async (home, ask) =>
-        home.hasCalendar ? home.calendar.getSharedWith(ask.email, ask.teamIds) : [],
+    'calendar:shared-with': async (home, ask) => (home.hasCalendar ? home.calendar.getSharedWith(ask) : []),
 };

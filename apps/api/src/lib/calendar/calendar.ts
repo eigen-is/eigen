@@ -10,10 +10,12 @@ import type {
     CalendarEventOccurrence,
     CalendarItem,
     CalendarShare,
+    CalendarShareInput,
     RecurrenceScope,
     SharedCalendar,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
+import type { Caller } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
@@ -258,12 +260,13 @@ export class Calendar {
             name?: string;
             color?: string;
             visible?: boolean;
-            shares?: CalendarShare[] | null;
+            shares?: CalendarShareInput[] | null;
         },
     ): Promise<CalendarItem> {
         validateCalendarProps(input);
         const existing = this.calendarById(id);
         if (!existing) throw new ApiError(404, 'Calendar not found');
+        const sent = input.shares && (await shares.acceptShares(input.shares, existing.shares ?? []));
 
         const updated = dbCalendarToCalendarItem(
             this.db
@@ -272,7 +275,7 @@ export class Calendar {
                     name: input.name?.trim() ?? existing.name,
                     color: input.color ?? existing.color,
                     visible: input.visible ?? existing.visible,
-                    shares: input.shares !== undefined ? input.shares : existing.shares,
+                    shares: sent !== undefined ? sent : existing.shares,
                     updatedAt: sql`unixepoch()`,
                 })
                 .where(eq(schema.calendars.id, id))
@@ -511,16 +514,12 @@ export class Calendar {
         shares.removeSharedEntriesForOwner(this, ownerUserId);
     }
 
-    public async getSharedWith(userEmail: string, teamIds: readonly string[]): Promise<SharedWithMeCalendar[]> {
-        return shares.getSharedWith(this, userEmail, teamIds);
+    public async getSharedWith(caller: Caller): Promise<SharedWithMeCalendar[]> {
+        return shares.getSharedWith(this, caller);
     }
 
-    public async checkPermission(
-        calendarId: string,
-        userEmail: string,
-        teamIds: readonly string[],
-    ): Promise<CalendarShare['permission'] | null> {
-        return shares.checkPermission(this, calendarId, userEmail, teamIds);
+    public async checkPermission(calendarId: string, caller: Caller): Promise<CalendarShare['permission'] | null> {
+        return shares.checkPermission(this, calendarId, caller);
     }
 
     // --- Invitations ---

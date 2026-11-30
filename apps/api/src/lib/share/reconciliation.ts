@@ -5,6 +5,7 @@
 
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import { homeFolderExists } from '../config/paths';
+import { callerOf } from '../drive/acl';
 import { getFromHomes, pushToHomes } from '../home/home-relay';
 import { getTeam } from '../team';
 import type { User } from '../user';
@@ -18,7 +19,7 @@ export async function reconcileShares(user: User, teamId?: string): Promise<void
     const fromUserIds = await getEntriesForTarget(target);
     if (fromUserIds.length === 0) return;
 
-    const { teamIds } = await getMemberships(user.id);
+    const caller = callerOf(user, await getMemberships(user.id));
 
     for (const fromUserId of fromUserIds) {
         try {
@@ -39,7 +40,7 @@ export async function reconcileShares(user: User, teamId?: string): Promise<void
             // A guest's home has no calendar, so a read would scan the owner's calendar for nothing.
             if (!owner || isGuest(user)) continue;
             const source = [fromUserId].filter(homeFolderExists);
-            const shares = await getFromHomes(source, 'calendar:shared-with', { email: user.email, teamIds });
+            const shares = await getFromHomes(source, 'calendar:shared-with', caller);
             for (const result of shares.get(fromUserId) ?? []) {
                 await pushToHomes([user.id], {
                     type: 'calendar:share',

@@ -6,7 +6,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { useCreateCalendar, useDeleteCalendar, useUpdateCalendar } from '@workspace/lib/calendar';
 import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
-import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
+import type { CalendarItem, CalendarShareInput } from '@workspace/lib/types/calendar';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -85,7 +85,7 @@ function CalendarConfigForm({
     }));
     const [name, setName] = useState(opened.name);
     const [color, setColor] = useState(opened.color);
-    const [shares, setShares] = useState<CalendarShare[] | null>(opened.shares);
+    const [shares, setShares] = useState<CalendarShareInput[] | null>(opened.shares);
     const shareInput = useShareInput({ shares, onChange: setShares });
 
     const createCalendar = useCreateCalendar(ownerId);

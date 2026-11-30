@@ -30,6 +30,7 @@ import { EVENT_MAX_BYTES } from '../lib/calendar/resource-store';
 import { ApiError, ICS_IMPORT_MAX_EVENTS, NOT_A_CALENDAR_FILE } from '../lib/core';
 import { contentDisposition, readBoundedBodyBytes } from '../lib/core/http';
 import { readImportSourceBytes } from '../lib/drive';
+import { callerOf } from '../lib/drive/acl';
 import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
 import { betterAuth } from './auth';
@@ -320,7 +321,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const memberships = await getMemberships(user.id);
             const calendar = await routedCalendar(params.ownerId);
-            return (await calendar?.getSharedWith(user.email, memberships.teamIds)) ?? [];
+            return (await calendar?.getSharedWith(callerOf(user, memberships))) ?? [];
         },
         { auth: true },
     )
