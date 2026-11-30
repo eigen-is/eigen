@@ -1,8 +1,9 @@
 // What a structural edit does to the formulas of a workbook, worked out before a cell moves: per block of cells of
-// one shape, or per run of such blocks a line edit treats alike, the classes of hosts the transform gives one outcome. A class whose text changes gets its new shape,
-// a class undo cannot derive back is reported with the text it loses, and a class whose value can change is a seed
-// of the recompute. Everything is in the places before the edit, but the blocks reported to the host. A rewrite
-// too long for a cell to store refuses the whole edit, by a throw from here, before a cell moved.
+// one shape, or per run of such blocks a line edit treats alike, the classes of hosts the transform gives one
+// outcome. A class whose text changes gets its new shape, a class undo cannot derive back is reported with the text
+// it loses, and a class whose value can change is a seed of the recompute. Everything is in the places before the
+// edit, but the blocks reported to the host. A rewrite too long for a cell to store refuses the whole edit, by a
+// throw from here, before a cell moved.
 
 import { sheetOf } from '../edit/leaves';
 import { keptSpans } from '../edit/map';
@@ -96,7 +97,7 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
                 const edited = workbook.known(edit.sheet);
                 const firstSpan = axis.at[0];
                 const first = rows ? left : top;
-                const last = rows ? right : top;
+                const last = rows ? right : bottom;
                 const shaped = (next: FormulaNode) => shapeAfter(shapes, held, next);
                 // Its host lines: this block's, and those of the blocks it chained.
                 const hosts = [rows ? top : left, rows ? bottom : right];
