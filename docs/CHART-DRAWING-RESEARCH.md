@@ -142,7 +142,7 @@ Eigen: `chart.blanks` is `gap`, `zero` or `span` for the whole chart, as Excel's
 
 History: Chart.js added its palette in v4 (`1c2f66a0`, 2022, #10764) to stop every new chart drawing in one grey, a request open since 2015 (#815). ECharts made colours follow the data, not the drawn order, so toggling a series doesn't recolour the rest. Highcharts tweaked a v4 colour that was nearly a duplicate (#3222).
 
-Eigen: `chartColor(i)` (`defaults.ts`) cycles the 17 accent colours from pink, so twelve series never repeat. An automatic colour is fixed by the series' place in the spec, not its drawn index (`layoutChart` in `layout.ts`), which is the stability ECharts' `colorBy` buys. Seventeen is about twice anyone else's palette. What the libraries add on top is a second, non-colour channel: ECharts' `aria.decal` patterns. Eigen already has hatches, but the hatch style is the whole chart's (`ChartPaint.fillStyle`), not per series.
+Eigen: `chartColor(i)` (`defaults.ts`) cycles the 17 accent colours from pink, so twelve series never repeat. An automatic colour is fixed by the series' place in the spec, not its drawn index (`layoutChart` in `layout.ts`), which is the stability ECharts' `colorBy` buys. Seventeen is about twice anyone else's palette. What the libraries add on top is a second, non-colour channel: ECharts' `aria.decal` patterns. Eigen already has hatches, but the series fill style is the whole chart's (`seriesFillStyle`), not per series.
 
 ## 9. Hit testing
 
