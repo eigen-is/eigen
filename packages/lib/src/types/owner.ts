@@ -50,6 +50,12 @@ export function parseReference(value: string): ParsedReference | null {
     return isParsedReference(parsed) ? parsed : null;
 }
 
+// A written address, such as a mail header's or a card's, as the reference of that address: never anyone's id.
+export function emailReference(address: string): Reference | undefined {
+    const parsed = parseReference(address.trim().toLowerCase());
+    return parsed?.kind === 'email' ? parsed.ref : undefined;
+}
+
 // A member is their id and a guest their address: a guest's account id goes with the account, the address stays.
 export function referenceOf(user: { id: string; email: string; isGuest: boolean }): Reference {
     return ownReference(user.isGuest ? user.email : user.id);

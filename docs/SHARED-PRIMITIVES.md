@@ -726,7 +726,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (495)
+## Types (494)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -949,7 +949,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ParsedOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `PathWatchStatus` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `Person` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
-| `PlainPerson` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `PublicConfig` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `PublicUser` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `RecentPath` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -1226,7 +1225,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1342)
+## Utilities & constants (1343)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1922,7 +1921,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `serverBackupWarningsTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `shareTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `shownPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
-| `shownPlainPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
@@ -2009,6 +2007,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CHAT_MEMBER_KINDS` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
 | `CHATS_FOLDER_NAME` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
 | `CODE_EXTENSIONS` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
+| `contactAddress` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `contactFullName` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `CONVERT_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `DEFAULT_MOUNT_ID` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
@@ -2033,6 +2032,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DRIVE_TYPE_VECTOR` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `EIGEN_DOC_TYPE_INFO` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `EIGEN_DOC_TYPES` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
+| `emailReference` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `EML_MIME` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `EMPTY_S3` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `EXPORT_FORMAT_LABELS` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |

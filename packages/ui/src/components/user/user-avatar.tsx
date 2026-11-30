@@ -1,10 +1,9 @@
-// The round picture of a person or a team, with their name as its tooltip or a popover of who they are. Given a
-// reference it shows what usePerson says, such as a Drive item's owner. Given plain values, such as a contact card or
-// a typed address, it draws them as they are and asks no one.
+// The round picture of a person or a team, with their name as its tooltip or a popover of who they are, such as a
+// Drive item's owner or a mail's sender. It shows what usePerson says of the reference, with the name and photo the
+// caller holds, such as a mail header's name or a photo being edited, which is drawn with no reference.
 
-import { shownPlainPerson, usePerson } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
-import type { PlainPerson } from '@workspace/lib/types/public';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes } from 'react';
 import { Avatar, AvatarImage } from '../avatar';
@@ -19,7 +18,8 @@ const SIZE_CLASSES = {
 
 export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
     reference?: Reference;
-    plain?: PlainPerson;
+    name?: string;
+    avatar?: string;
     className?: string;
     size?: 'sm' | 'md' | 'lg';
     tooltip?: boolean;
@@ -28,17 +28,17 @@ export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & 
 
 export function UserAvatar({
     reference,
-    plain,
+    name,
+    avatar,
     className,
     size = 'md',
     tooltip = false,
     popover = false,
     ...props
 }: UserAvatarProps) {
-    const person = usePerson(reference);
-    const { displayName, avatarSrc } = plain ? shownPlainPerson(plain) : person;
+    const { displayName, avatarSrc } = usePerson(reference, { name, avatar });
 
-    const avatar = (
+    const picture = (
         <Avatar className={cn(SIZE_CLASSES[size], className, 'print-exact select-none')} {...props}>
             <AvatarImage src={avatarSrc} alt={displayName} />
         </Avatar>
@@ -48,11 +48,12 @@ export function UserAvatar({
         return (
             <OwnerInfoPopover
                 reference={reference}
-                plain={plain}
+                name={name}
+                avatar={avatar}
                 tooltipText={tooltip ? displayName : undefined}
                 triggerClassName="rounded-full"
             >
-                {avatar}
+                {picture}
             </OwnerInfoPopover>
         );
     }
@@ -60,11 +61,11 @@ export function UserAvatar({
     if (tooltip) {
         return (
             <Tooltip delayDuration={300}>
-                <TooltipTrigger asChild>{avatar}</TooltipTrigger>
+                <TooltipTrigger asChild>{picture}</TooltipTrigger>
                 <TooltipContent>{displayName}</TooltipContent>
             </Tooltip>
         );
     }
 
-    return avatar;
+    return picture;
 }

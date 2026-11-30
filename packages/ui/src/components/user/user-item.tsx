@@ -1,10 +1,9 @@
 // One row for a person or a team: the picture, the name and the address or label under it, optionally a mail link
-// and a popover of who they are. Lists such as a team's members and a share dialog draw it. Given a reference it
-// shows what usePerson says; given plain values, such as a contact card, it draws them as they are.
+// and a popover of who they are. Lists such as a team's members, a share dialog and the contacts list draw it. It shows
+// what usePerson says of the reference, with the name and photo the caller holds, such as a contact card's.
 
-import { shownPlainPerson, usePerson } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
-import type { PlainPerson } from '@workspace/lib/types/public';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { Avatar, AvatarImage } from '../avatar';
@@ -17,7 +16,8 @@ export const USER_ITEM_AVATAR_SIZE = 'size-8';
 
 export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
     reference?: Reference;
-    plain?: PlainPerson;
+    name?: string;
+    avatar?: string;
     label?: ReactNode;
     className?: string;
     mailLink?: boolean;
@@ -26,17 +26,17 @@ export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
 
 export function UserItem({
     reference,
-    plain,
+    name,
+    avatar,
     label,
     className,
     mailLink = false,
     popover = false,
     ...props
 }: UserItemProps) {
-    const person = usePerson(reference);
-    const { displayName, resolvedEmail, avatarSrc } = plain ? shownPlainPerson(plain) : person;
+    const { displayName, resolvedEmail, avatarSrc, isLoading } = usePerson(reference, { name, avatar });
 
-    if (!plain && person.isLoading) return <EigenLoader />;
+    if (isLoading) return <EigenLoader />;
 
     const row = (
         <div className={cn('flex min-w-0 items-center', className)} {...props}>
@@ -60,7 +60,12 @@ export function UserItem({
 
     if (popover) {
         return (
-            <OwnerInfoPopover reference={reference} plain={plain} triggerClassName="w-full text-left rounded">
+            <OwnerInfoPopover
+                reference={reference}
+                name={name}
+                avatar={avatar}
+                triggerClassName="w-full text-left rounded"
+            >
                 {row}
             </OwnerInfoPopover>
         );

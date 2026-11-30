@@ -1,8 +1,10 @@
 // A person in the command palette's results, at palette density: a small picture that matches the icons of the other
-// rows, the name and the address. A team member shows as usePerson says; a personal contact shows its own card.
+// rows, the name and the address. A team member shows as usePerson says; a personal contact by its address, with its
+// card's name and photo.
 
-import { shownPlainPerson, usePerson } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
 import type { PaletteResult } from '@workspace/lib/types/command-palette';
+import { emailReference } from '@workspace/lib/types/owner';
 import { Avatar, AvatarImage } from '@workspace/ui/components/avatar';
 import { CommandItem } from '@workspace/ui/components/command';
 
@@ -13,10 +15,10 @@ type Props = {
 
 export function CommandRowContact({ result, onSelect }: Props) {
     const { payload } = result;
-    const person = usePerson(payload.ref);
-    const { displayName, resolvedEmail, avatarSrc } = payload.ref
-        ? person
-        : shownPlainPerson({ name: payload.displayName, email: payload.email, imageUrl: payload.avatar });
+    const { displayName, resolvedEmail, avatarSrc } = usePerson(payload.ref ?? emailReference(payload.email), {
+        name: payload.displayName,
+        avatar: payload.avatar,
+    });
     return (
         <CommandItem onSelect={onSelect} value={result.id}>
             <Avatar className="h-5 w-5 print-exact select-none shrink-0">

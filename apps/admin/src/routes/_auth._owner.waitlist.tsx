@@ -11,6 +11,7 @@ import {
     useWaitlistEntries,
 } from '@workspace/lib/admin';
 import { formatDateTime, formatTimeAgo } from '@workspace/lib/date';
+import { emailReference } from '@workspace/lib/types/owner';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { Badge } from '@workspace/ui/components/badge';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -139,7 +140,7 @@ function WaitlistRoute() {
                                 )}
                                 onClick={() => detail.open(entry.id)}
                             >
-                                <UserItem plain={{ name: '', email: entry.email }} />
+                                <UserItem reference={emailReference(entry.email)} />
                                 {entry.notes && (
                                     <span className="text-xs text-muted-foreground truncate">{entry.notes}</span>
                                 )}

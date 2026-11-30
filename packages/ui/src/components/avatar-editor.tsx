@@ -2,7 +2,6 @@
 // such as on a contact card, the user's profile or a team's settings. It draws the photo the form holds, never one
 // looked up.
 
-import type { PlainPerson } from '@workspace/lib/types/public';
 import { cn } from '@workspace/ui/lib/utils';
 import { Camera } from 'lucide-react';
 import { useRef } from 'react';
@@ -17,18 +16,19 @@ import {
 import { UserAvatar } from './user/user-avatar';
 
 export type AvatarEditorProps = {
-    plain: PlainPerson;
+    name: string;
+    avatar: string;
     onUpload: (file: File) => void | Promise<void>;
     onRemove?: () => void | Promise<void>;
     className?: string;
 };
 
-export function AvatarEditor({ plain, onUpload, onRemove, className }: AvatarEditorProps) {
+export function AvatarEditor({ name, avatar, onUpload, onRemove, className }: AvatarEditorProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     return (
         <div className={cn('group relative h-32 w-32', className)}>
-            <UserAvatar plain={plain} className="h-full w-full" />
+            <UserAvatar name={name} avatar={avatar} className="h-full w-full" />
 
             <input
                 ref={fileInputRef}

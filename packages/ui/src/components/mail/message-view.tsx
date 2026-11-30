@@ -1,13 +1,15 @@
 // One mail message, drawn the same way wherever its fields came from, such as the mail reader's stored message or the
 // `.eml` quick look's served payload: the subject, the sender line with a popover of every address, the chips the host
-// passes in and the body, whose remote images wait until the viewer loads them. It takes data in, and asks only for
-// the picture of a sender the server named as a member.
+// passes in and the body, whose remote images wait until the viewer loads them. A sender the server named as a member
+// shows as that member; any other shows as usePerson shows an address, with the name the header gives.
 
 import { getMailComposeUrl } from '@workspace/lib/api';
 import { formatDateTime } from '@workspace/lib/date';
 import { flattenAddresses, NO_SUBJECT, stripRemoteContent } from '@workspace/lib/mail';
+import { usePerson } from '@workspace/lib/public';
 import type { AddressObject } from '@workspace/lib/types/mail';
 import type { Reference } from '@workspace/lib/types/owner';
+import { emailReference } from '@workspace/lib/types/owner';
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
@@ -209,18 +211,15 @@ function MailHeader({
     const summaryLabel = toAndCc.length ? 'To' : 'Bcc';
     const recipients = toAndCc.length ? toAndCc : collectAddresses(header.bcc);
     const primary = isSent ? recipients[0] : addressObjects(header.from)[0]?.value[0];
-    const primaryName = primary?.name || primary?.address || 'Unknown';
     const primaryEmail = primary?.address || '';
+    const primaryRef = senderRef ?? emailReference(primaryEmail);
+    const primaryName = usePerson(primaryRef, { name: primary?.name }).displayName || primaryEmail || 'Unknown';
 
     const summaryNames = recipients.map((a) => a.name || a.address);
 
     return (
         <div className="flex items-center">
-            {senderRef ? (
-                <UserAvatar reference={senderRef} />
-            ) : (
-                <UserAvatar plain={{ name: primaryName, email: primaryEmail }} />
-            )}
+            <UserAvatar reference={primaryRef} name={primary?.name} />
             <div className="ml-3 flex-1 min-w-0">
                 <div className="flex items-baseline gap-2 min-w-0">
                     <span className="text-sm font-medium text-foreground truncate">{primaryName}</span>

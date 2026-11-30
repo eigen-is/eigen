@@ -6,7 +6,6 @@ import { usePerson } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference, referenceOf, teamOwnerId } from '@workspace/lib/types/owner';
-import type { PlainPerson } from '@workspace/lib/types/public';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { cn } from '@workspace/ui/lib/utils';
@@ -16,14 +15,22 @@ import { UserItem } from './user-item';
 
 export type OwnerInfoPopoverProps = {
     reference?: Reference;
-    plain?: PlainPerson;
+    name?: string;
+    avatar?: string;
     tooltipText?: string;
     triggerClassName?: string;
     children: ReactNode;
 };
 
-export function OwnerInfoPopover({ reference, plain, tooltipText, triggerClassName, children }: OwnerInfoPopoverProps) {
-    const team = !plain && reference && parseReference(reference)?.kind === 'team' ? parseOwnerId(reference).id : null;
+export function OwnerInfoPopover({
+    reference,
+    name,
+    avatar,
+    tooltipText,
+    triggerClassName,
+    children,
+}: OwnerInfoPopoverProps) {
+    const team = reference && parseReference(reference)?.kind === 'team' ? parseOwnerId(reference).id : null;
 
     const triggerButton = (
         <PopoverTrigger asChild>
@@ -54,7 +61,7 @@ export function OwnerInfoPopover({ reference, plain, tooltipText, triggerClassNa
                 {team ? (
                     <TeamMembersContent teamId={team} />
                 ) : (
-                    <UserItem reference={reference} plain={plain} mailLink className="px-2 py-1.5" />
+                    <UserItem reference={reference} name={name} avatar={avatar} mailLink className="px-2 py-1.5" />
                 )}
             </PopoverContent>
         </Popover>
@@ -72,8 +79,11 @@ function TeamMembersContent({ teamId }: { teamId: string }) {
             collapseThreshold={Number.POSITIVE_INFINITY}
             summaryLines={[`${members.length} ${members.length === 1 ? 'member' : 'members'}`]}
         >
-            {members.map((m) => (
-                <UserItem key={m.userId} reference={referenceOf({ id: m.userId, email: m.email, isGuest: false })} />
+            {members.map((member) => (
+                <UserItem
+                    key={member.userId}
+                    reference={referenceOf({ id: member.userId, email: member.email, isGuest: false })}
+                />
             ))}
         </CollapsibleUserList>
     );

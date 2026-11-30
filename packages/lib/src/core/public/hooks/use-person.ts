@@ -1,8 +1,8 @@
 // How a stored reference is shown, such as a Drive item's owner or a team row, by reference for every kind: usePerson
 // for one, usePeople for many, such as the names in a history row or the members of a chat. Someone signed in asks the
 // lookup, which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a
-// former member reads as "Deleted account" there. An outside address may take the name on a card in the viewer's
-// address book, and an own-domain address never takes a name. A card or a typed address is drawn as it is.
+// former member reads as "Deleted account" there. A caller may give the name and photo it holds itself, such as a mail
+// header's name or a contact card's photo: they count only for an address or no reference, after the viewer's card.
 
 import { skipToken, useQueries, useQuery } from '@tanstack/react-query';
 import { API_HOST, getPublicAvatarUrl } from '@workspace/lib/api';
@@ -12,7 +12,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
-import type { Person, PlainPerson } from '@workspace/lib/types/public';
+import type { Person } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { useCallback } from 'react';
 import { fetchPerson, fetchPublicUser } from '../user-batcher';
@@ -26,7 +26,14 @@ type ShownPerson = {
 
 type ShownKind = { kind: Person['kind'] | undefined };
 
-export function usePerson(ref: Reference | undefined): ShownPerson & ShownKind & { isLoading: boolean } {
+// What the caller holds of a person itself. A photo is a path the API serves, or already the image, such as the inline
+// photo a vCard preview builds from a card.
+type GivenPerson = { name?: string; avatar?: string };
+
+export function usePerson(
+    ref: Reference | undefined,
+    given: GivenPerson = {},
+): ShownPerson & ShownKind & { isLoading: boolean } {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
     const isEmail = parseReference(ref ?? '')?.kind === 'email';
@@ -42,7 +49,7 @@ export function usePerson(ref: Reference | undefined): ShownPerson & ShownKind &
 
     return {
         kind: person?.kind,
-        ...shownPerson(ref ?? '', person ?? null, contacts ?? []),
+        ...shownPerson(ref ?? '', person ?? null, contacts ?? [], given),
         isLoading: isLoadingAuth || isLoading || (isEmail && isLoadingContacts),
     };
 }
@@ -78,9 +85,15 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownPerso
     });
 }
 
-// How a person the lookup answered is shown, also outside a hook, such as in a toast. An address gets the plain
-// fallback picture: asking for its photo would show whoever holds the address now.
-export function shownPerson(ref: string, person: Person | null, contacts: readonly Contact[]): ShownPerson {
+// How a person the lookup answered is shown, also outside a hook, such as in a toast. An address is named by the
+// viewer's card, else by the caller's name, and gets the caller's photo or the generic picture: asking for its photo
+// would show whoever holds the address now. An own-domain address never takes a card's name.
+export function shownPerson(
+    ref: string,
+    person: Person | null,
+    contacts: readonly Contact[],
+    given: GivenPerson = {},
+): ShownPerson {
     switch (person?.kind) {
         case 'member':
             return { displayName: person.name, resolvedEmail: person.email, avatarSrc: `${API_HOST}/${person.avatar}` };
@@ -90,30 +103,26 @@ export function shownPerson(ref: string, person: Person | null, contacts: readon
         case 'nobody':
             return { displayName: personLabel(person), resolvedEmail: '', avatarSrc: getPublicAvatarUrl(ref) };
         case 'email': {
-            if (person.memberDomain)
-                return { displayName: person.email, resolvedEmail: '', avatarSrc: getPublicAvatarUrl('') };
-            const card = findContactByEmail(contacts, person.email);
-            const displayName = (card && contactFullName(card)) || person.email;
-            return { displayName, resolvedEmail: person.email, avatarSrc: getPublicAvatarUrl('') };
-        }
-        default:
+            const card = person.memberDomain ? undefined : findContactByEmail(contacts, person.email);
             return {
-                displayName: parseReference(ref)?.kind === 'email' ? ref : '',
-                resolvedEmail: '',
-                avatarSrc: getPublicAvatarUrl(''),
+                displayName: (card && contactFullName(card)) || given.name || person.email,
+                resolvedEmail: person.email,
+                avatarSrc: givenAvatar(given),
             };
+        }
+        default: {
+            // No answer yet, and none for a visitor's address: a member's or a team's name waits for it.
+            const kind = parseReference(ref)?.kind;
+            if (ref && kind !== 'email')
+                return { displayName: '', resolvedEmail: '', avatarSrc: getPublicAvatarUrl('') };
+            return { displayName: given.name || ref, resolvedEmail: '', avatarSrc: givenAvatar(given) };
+        }
     }
 }
 
-// A person the caller holds as plain values, as usePerson shows one. A card's photo is a path the API serves, or
-// already the image, such as the inline photo a vCard preview builds from a card.
-export function shownPlainPerson({ name, email, imageUrl }: PlainPerson): ShownPerson {
-    const avatarSrc = !imageUrl
-        ? getPublicAvatarUrl('')
-        : /^(https?|data):/i.test(imageUrl)
-          ? imageUrl
-          : `${API_HOST}/${imageUrl}`;
-    return { displayName: name || email, resolvedEmail: email, avatarSrc };
+function givenAvatar({ avatar }: GivenPerson): string {
+    if (!avatar) return getPublicAvatarUrl('');
+    return /^(https?|data):/i.test(avatar) ? avatar : `${API_HOST}/${avatar}`;
 }
 
 // The public route answers a current member or a team by id, and leaves out everyone else. It gives no address, so a

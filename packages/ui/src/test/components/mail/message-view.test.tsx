@@ -1,15 +1,24 @@
 // The reader shows a message without what it would fetch from elsewhere until Load images is clicked. The
 // shadow root is closed, so the test borrows `attachShadow` to read the body MessageView hands ShadowContent. The
-// header's details name each field in sentence case.
-import { afterEach, expect, mock, test } from 'bun:test';
+// header's details name each field in sentence case. A sender who is no member is named by the user's card for the
+// address, else by the From line.
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import type { Contact } from '@workspace/lib/types/contact';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-// The header's avatar reads the session.
+// The header's sender reads the session, the lookup and the user's cards.
+const session: { user: { id: string } | null } = { user: null };
 const realAuth = await import('@workspace/lib/auth');
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
+let cards: Contact[] = [];
+const realContacts = { ...(await import('@workspace/lib/contacts')) };
+mock.module('@workspace/lib/contacts', () => ({
+    ...realContacts,
+    useContacts: () => ({ data: cards, isLoading: false }),
+}));
 
 const { act, createElement, useState } = await import('react');
 const { MessageView } = await import('../../../components/mail/message-view');
@@ -37,6 +46,9 @@ HTMLElement.prototype.attachShadow = function attachShadowSpy(init: ShadowRootIn
 afterEach(async () => {
     await unmount();
     shadowRoot = null;
+    session.user = null;
+    cards = [];
+    mock.restore();
 });
 
 const shownBody = () => shadowRoot?.querySelector('.shadow-content-container')?.innerHTML ?? '';
@@ -155,4 +167,30 @@ test('a message sent only to Bcc names them as Bcc, and its details stay reachab
     if (!trigger) throw new Error('the header has no Bcc: line');
     expect(trigger.textContent).toBe('Bcc: Edsger');
     expect(document.body.textContent).not.toContain('Unknown');
+});
+
+test("a sender who is no member is named by the user's card for the address, else by the From line", async () => {
+    session.user = { id: 'viewer'.padEnd(32, '0') };
+    cards = [{ id: 'c1', firstName: 'Jan', lastName: 'Card', email: ['jan@other.org'], phone: [], etag: 'e1' }];
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (_input: URL | RequestInfo, init?: RequestInit) => {
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
+                return Response.json(
+                    Object.fromEntries(ids.map((id) => [id, { kind: 'email', email: id, memberDomain: false }])),
+                );
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+    const senderLine = async (from: ReturnType<typeof address>) => {
+        ({ unmount } = await renderInDocument(createElement(MessageView, { subject: 'Hi', from, text: 'Hello' })));
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+        const name = document.querySelector('.font-medium.truncate')?.textContent;
+        await unmount();
+        return name;
+    };
+
+    expect(await senderLine(address('Jan from the header', 'Jan@Other.org'))).toBe('Jan Card');
+    expect(await senderLine(address('Piet from the header', 'piet@other.org'))).toBe('Piet from the header');
 });

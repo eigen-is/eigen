@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ReferenceKind } from '../../types/owner';
-import { orgOwnerId, parseOwnerId, parseReference, referenceOf, teamOwnerId } from '../../types/owner';
+import { emailReference, orgOwnerId, parseOwnerId, parseReference, referenceOf, teamOwnerId } from '../../types/owner';
 
 const ALNUM_32 = 'abcdef0123456789ABCDEFghijklmnop';
 
@@ -71,6 +71,18 @@ describe('parseReference', () => {
             expect(parsed).toEqual(kind ? { kind, ref: value } : null);
         });
     }
+});
+
+describe('emailReference', () => {
+    test('a written address is its reference in lower case, without the space around it', () => {
+        expect(emailReference(' Jan@Other.org ')).toBe(parseReference('jan@other.org')?.ref);
+    });
+
+    test("what is no address is no reference, an id's shape included", () => {
+        expect(emailReference('')).toBeUndefined();
+        expect(emailReference('a'.repeat(32))).toBeUndefined();
+        expect(emailReference('team_lead')).toBeUndefined();
+    });
 });
 
 describe('referenceOf', () => {

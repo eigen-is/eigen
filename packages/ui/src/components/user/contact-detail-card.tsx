@@ -30,7 +30,7 @@ export function ContactDetailCard({ contact, labels, className }: ContactDetailC
             <UserDetailHero
                 layout="profile"
                 name={contactFullName(contact)}
-                plain={{ name: contactFullName(contact), email: contact.email[0] ?? '', imageUrl: contact.avatar }}
+                avatar={contact.avatar}
                 subtitle={
                     contact.company && contact.jobTitle ? `${contact.jobTitle} at ${contact.company}` : contact.jobTitle
                 }
