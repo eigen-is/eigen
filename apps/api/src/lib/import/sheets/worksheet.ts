@@ -3,11 +3,12 @@
 // whether the grid holds one there or not, so the links are read before the grid, which takes each into its cell.
 // Only what the file holds is walked: a merge's cells after its area is charged.
 
+import { parseA1Range } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
-import { parseA1Range, unquoteSheetName } from '@workspace/sheet/engine';
+import { unquoteSheetName } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
 import { isOn, R_NS, SML_NS } from '../../ooxml/ooxml';
@@ -17,7 +18,7 @@ import { cellKey } from './cells';
 import type { Look, ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
-export type WorksheetContext = {
+type WorksheetContext = {
     // The default font's widest digit, which a column width counts.
     digitWidth: number;
     // The sheet part's own.
@@ -73,17 +74,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     // the editor's own new filter holds.
     const autoFilter = xmlChild(rest, SML_NS, 'autoFilter');
     const filter = autoFilter && parseA1Range(xmlAttr(autoFilter, '', 'ref') ?? '');
-    if (filter) {
-        const bottom = Math.max(filter.start.row, filter.end.row);
-        const right = Math.max(filter.start.col, filter.end.col);
-        if (bottom < REFERENCE_ROW_COUNT && right < REFERENCE_COLUMN_COUNT)
-            worksheet.filter = [
-                Math.min(filter.start.row, filter.end.row),
-                Math.min(filter.start.col, filter.end.col),
-                bottom,
-                right,
-            ];
-    }
+    if (filter) worksheet.filter = [filter.start.row, filter.start.column, filter.end.row, filter.end.column];
     return worksheet;
 }
 
@@ -140,11 +131,8 @@ function readMerges(rest: XmlElement, context: WorksheetContext): Rect[] {
     for (const mergeCell of mergeCells ? xmlChildren(mergeCells, SML_NS, 'mergeCell') : []) {
         const range = parseA1Range(xmlAttr(mergeCell, '', 'ref') ?? '');
         if (!range || range.sheet !== undefined) continue;
-        const top = Math.min(range.start.row, range.end.row);
-        const left = Math.min(range.start.col, range.end.col);
-        const bottom = Math.max(range.start.row, range.end.row);
-        const right = Math.max(range.start.col, range.end.col);
-        if (bottom >= REFERENCE_ROW_COUNT || right >= REFERENCE_COLUMN_COUNT) continue;
+        const { row: top, column: left } = range.start;
+        const { row: bottom, column: right } = range.end;
         context.charge((bottom - top + 1) * (right - left + 1), 0);
         const keys: number[] = [];
         for (let row = top; row <= bottom; row++)
@@ -175,9 +163,7 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
                   : target,
         );
         if (!range || range.sheet !== undefined || !link) continue;
-        const { row: r, col: c } = range.start;
-        if (r >= REFERENCE_ROW_COUNT || c >= REFERENCE_COLUMN_COUNT) continue;
-        const key = cellKey(r, c);
+        const key = cellKey(range.start.row, range.start.column);
         context.charge(links.has(key) ? 0 : 1, link.address.length);
         links.set(key, link);
     }

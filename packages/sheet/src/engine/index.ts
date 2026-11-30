@@ -16,7 +16,5 @@ export type {
     DataBar,
 } from './conditional-format';
 export { evaluateConditionalFormat, rangeWithout } from './conditional-format';
-export { horizontalAlign, is_date, isValidNumberFormat, wrapsText } from './format';
-export { functionCopy, inlineNames } from './formula-shift';
+export { horizontalAlign, wrapsText } from './format';
 export { iscelldata } from './formula-utils';
-export { legalSheetNames } from './sheet-name';

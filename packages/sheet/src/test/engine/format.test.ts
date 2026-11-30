@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
-import { is_date, numberText, parseCellInput, wrapsText } from '../../engine/format';
+import { numberText, parseCellInput, wrapsText } from '../../engine/format';
 
 describe('engine/format — date serials', () => {
     test('converts a date string to an Excel serial number', () => {
@@ -162,27 +162,6 @@ describe('engine/format — numberText', () => {
         expect(numberText(1234567890123456)).toBe('1.23456789012346E+15');
         expect(numberText(2 ** 60)).toBe('1.15292150460685E+18');
         expect(numberText(1e-7)).toBe('1E-07');
-    });
-});
-
-describe('engine/format — is_date', () => {
-    test('detects date format strings', () => {
-        expect(is_date('yyyy-MM-dd')).toBe(true);
-        expect(is_date('m/d/yy')).toBe(true);
-        expect(is_date('hh:mm:ss')).toBe(true);
-    });
-
-    test('returns false for non-date format strings', () => {
-        expect(is_date('General')).toBe(false);
-        expect(is_date('0.00')).toBe(false);
-        expect(is_date('#,##0')).toBe(false);
-    });
-
-    // Numeric input is Excel's built-in format code id (e.g. 14 = m/d/yyyy).
-    // Callers resolve numeric codes via explicit id checks (see state/modules/toolbar.ts).
-    test('returns false for numeric format codes', () => {
-        expect(is_date(14)).toBe(false);
-        expect(is_date(0)).toBe(false);
     });
 });
 

@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTIONS } from '@workspace/formula';
-import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
-import { columnWidthToPx, maxDigitWidth, pxToColumnWidth, withoutFuturePrefixes } from '../../lib/ooxml/spreadsheetml';
+import { isSheetName, SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
+import {
+    columnWidthToPx,
+    legalSheetNames,
+    maxDigitWidth,
+    pxToColumnWidth,
+    withoutFuturePrefixes,
+} from '../../lib/ooxml/spreadsheetml';
 import { openZip } from '../../lib/ooxml/zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf } from '../fixtures/sheets-book';
@@ -110,5 +116,29 @@ describe('column widths', () => {
     test('every pixel width survives the round trip at any digit', () => {
         for (let digit = 5; digit <= 16; digit++)
             for (let px = 0; px <= 2000; px++) expect(columnWidthToPx(pxToColumnWidth(px, digit), digit)).toBe(px);
+    });
+});
+
+describe('legalSheetNames', () => {
+    test('every name it gives follows the rule, a cut through a surrogate pair too', () => {
+        const emoji = String.fromCodePoint(0x1f600);
+        const names = legalSheetNames([
+            'a:b',
+            "'x'",
+            '',
+            ' ',
+            "''",
+            'x'.repeat(40),
+            `${'y'.repeat(30)}${emoji}`,
+            'a[b]/c',
+        ]);
+        expect(names.every(isSheetName)).toBe(true);
+        expect(names[2]).toBe('Sheet3');
+        expect(names[3]).toBe('Sheet4');
+        expect(names[6]).toBe('y'.repeat(30));
+    });
+
+    test('a reserved name is numbered, and the first holding any other keeps it', () => {
+        expect(legalSheetNames(['history', 'Data', 'DATA'], ['History'])).toEqual(['history (2)', 'Data', 'DATA (2)']);
     });
 });

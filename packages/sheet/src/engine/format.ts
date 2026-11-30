@@ -1,8 +1,8 @@
 // A cell's value as text: what the grid shows, how General aligns it, and the type and format that typed input infers,
-// such as "25%" read as 0.25 in a percent format. Its callers include the grid, the clipboard and the xlsx import. The
+// such as "25%" read as 0.25 in a percent format. Its callers include the grid, the clipboard and the xlsx export. The
 // number format itself is the formula package's numberDisplay, which a chart's ticks share.
 
-import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
+import { isError, numberDisplay } from '@workspace/formula/format';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';
@@ -309,11 +309,4 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
     }
 
     return [m, ct, v];
-}
-
-export { isValidFormat as isValidNumberFormat } from 'numfmt';
-
-export function is_date(fmt: number | string): boolean {
-    if (typeof fmt !== 'string') return false;
-    return isDateFormat(fmt);
 }
