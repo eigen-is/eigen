@@ -8,8 +8,17 @@ import type { BorderSide, CellLink, ConditionalFormatConditionName, DataValidati
 
 export type Scalar = number | string | boolean;
 // What an op says a cell holds: `v` with `e: 1` is an error literal, `f` the stored key with its `=`, `s` with neither.
-// `v` beside `f` counts only for a formula this build cannot evaluate, whose value an import or a paste gives.
-export type CellContent = { v?: Scalar; e?: 1; f?: string; s?: Run[]; link?: CellLink; qp?: 1 };
+// `v` beside `f` counts only for a formula this build cannot evaluate, whose value an import or a paste gives. An input
+// op names a formula by the index of its text in the op's `texts`.
+export type CellContent<F extends string | number = string> = {
+    v?: Scalar;
+    e?: 1;
+    f?: F;
+    s?: Run[];
+    link?: CellLink;
+    qp?: 1;
+};
+export type InputContent = CellContent<number>;
 export type RunStyle = { bl?: 1; it?: 1; ff?: number | string; fs?: number; fc?: string; cl?: 1; un?: 1 };
 export type Run = RunStyle & { v: string };
 export type CellAttrs = RunStyle & {
@@ -124,11 +133,13 @@ export type SheetContent = {
     records: { [T in Exclude<RecordType, 'sheet'>]?: { [id: string]: Records[T] } };
 };
 
+// A fill of one formula over many rows, or the undo of a delete that cut it into many runs, lists its text once.
 export type InputOp = {
     kind: 'input';
     sheet: string;
-    runs?: (readonly [rect: Rect, content: CellContent | null])[];
-    cells?: Placed<CellContent | null>[];
+    texts?: string[];
+    runs?: (readonly [rect: Rect, content: InputContent | null])[];
+    cells?: Placed<InputContent | null>[];
 };
 export type FormatOp =
     | {
@@ -182,6 +193,17 @@ export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | SheetOp;
 // `seed` a 32-bit integer the author drew: every reader recomputes the clock and random cells with them.
 export type Batch = { g: number; now: number; seed: number; ops: Op[] };
 type OpReferences = { media: string[]; comments: string[] };
+
+// The index of a formula text among an input op's texts, listing it when it is new. A map keeps its keys in the order
+// they were set, so its keys are the op's `texts`.
+export function textIndex(texts: Map<string, number>, text: string): number {
+    let index = texts.get(text);
+    if (index === undefined) {
+        index = texts.size;
+        texts.set(text, index);
+    }
+    return index;
+}
 
 // The media files and comment cards an op brings in, so a sweep keeps them: media an image record is set to, a card
 // when it is made. A field edit of a card that is already there, or an op that takes one away, names nothing.

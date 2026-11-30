@@ -8,7 +8,8 @@ import type { EditResult, Literal } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
 import type { SheetEdit } from '@workspace/formula/text';
 import { keptSpans, sheetEdit } from '@workspace/formula/text';
-import type { CellContent, InputOp, LinesOp, Placed, Rect } from '@workspace/lib/sheets/ops';
+import type { CellContent, InputContent, InputOp, LinesOp, Placed, Rect } from '@workspace/lib/sheets/ops';
+import { textIndex } from '@workspace/lib/sheets/ops';
 import { covers } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { Extra, Extras } from './extras';
@@ -21,8 +22,12 @@ import { reachesEngine } from './workbook';
 type Held = { value: Literal | null; formula: string | null; given: boolean; extra: Extra | undefined };
 // A rectangle of cells that hold equal content, or none, as it grows down a column and then across.
 type Group = { top: number; left: number; bottom: number; right: number; held: Held };
-// The runs and cells of an input op, as an applier gathers them.
-export type Gathered = Required<Omit<InputOp, 'kind' | 'sheet'>>;
+// The runs and cells of an input op as an applier gathers them, and the index of each formula text they name.
+export type Gathered = {
+    texts: Map<string, number>;
+    runs: (readonly [rect: Rect, content: InputContent | null])[];
+    cells: Placed<InputContent | null>[];
+};
 
 const EMPTY: Held = { value: null, formula: null, given: false, extra: undefined };
 
@@ -33,7 +38,7 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
     // A peer may have deleted the sheet after the op was written: every reader skips the op alone.
     if (!part) return [];
     const { engine } = book;
-    const { sheet } = op;
+    const { sheet, texts = [] } = op;
     const { extras } = part;
     if (checked) {
         let slots = 0;
@@ -43,13 +48,13 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
         const over = book.over({ slots, extras: units, text });
         if (over) throw new Refusal(over);
     }
-    const gathered: Gathered = { runs: [], cells: [] };
+    const gathered: Gathered = { texts: new Map(), runs: [], cells: [] };
     const runs = op.runs ?? [];
     // A run that does not reach the engine empties the cells its read finds there.
     const emptied: Group[] = [];
     const sweep = new ColumnSweep(runs.map(([rect]) => rect));
     readBlocks(book, sheet, extras, sweep, (group, at) => {
-        gather(gathered, group, contentOfGroup(group));
+        gather(gathered, group, written(group.held, gathered.texts));
         const content = runs[at][1];
         const empties = content === null || !reachesEngine(content);
         if (empties && (group.held.value !== null || group.held.formula !== null)) emptied.push(group);
@@ -68,13 +73,14 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
         });
     }
     for (const [at, [row, column]] of listed.entries()) {
-        if (!inRun.has(at)) gathered.cells.push([row, column, cellAt(book, sheet, extras, row, column)]);
+        if (!inRun.has(at))
+            gathered.cells.push([row, column, written(heldAt(book, sheet, extras, row, column), gathered.texts)]);
     }
 
     for (const [rect, content] of runs) {
         const [top, left, bottom, right] = rect;
         const value = content === null ? null : literalOf(content);
-        if (content?.f !== undefined) engine.fillFormula(sheet, top, left, bottom, right, content.f, value);
+        if (content?.f !== undefined) engine.fillFormula(sheet, top, left, bottom, right, texts[content.f], value);
         else if (value !== null) {
             for (let column = left; column <= right; column += 1) {
                 for (let row = top; row <= bottom; row += 1) engine.setValue(sheet, row, column, value);
@@ -93,7 +99,7 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
         );
     for (const [row, column, content] of op.cells ?? []) {
         const value = content === null ? null : literalOf(content);
-        if (content?.f !== undefined) engine.setFormula(sheet, row, column, content.f, value);
+        if (content?.f !== undefined) engine.setFormula(sheet, row, column, texts[content.f], value);
         else if (value === null) engine.clear(sheet, row, column);
         else engine.setValue(sheet, row, column, value);
         extras.write(row, column, content ?? {});
@@ -148,28 +154,49 @@ export function filled(
 }
 
 // The characters of the text a cell is written, none for another value.
-function textLength(content: CellContent): number {
+function textLength(content: Pick<CellContent, 'v' | 'e' | 's'>): number {
     const value = literalOf(content);
     return typeof value === 'string' ? value.length : 0;
 }
 
 // The input that writes these runs and cells, the cells sorted in column order, or none when there are neither.
-export function inputOf(sheet: string, { runs, cells }: Gathered): InputOp | undefined {
+export function inputOf(sheet: string, { texts, runs, cells }: Gathered): InputOp | undefined {
     if (runs.length + cells.length === 0) return undefined;
     cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-    return { kind: 'input', sheet, ...(runs.length > 0 && { runs }), ...(cells.length > 0 && { cells }) };
+    return {
+        kind: 'input',
+        sheet,
+        ...(texts.size > 0 && { texts: [...texts.keys()] }),
+        ...(runs.length > 0 && { runs }),
+        ...(cells.length > 0 && { cells }),
+    };
+}
+
+// An input's content as another op lists it, the formula's text among `texts`: the same content where its index is.
+export function named(
+    texts: Map<string, number>,
+    { texts: listed = [] }: InputOp,
+    content: InputContent | null,
+): InputContent | null {
+    if (content?.f === undefined) return content;
+    const index = textIndex(texts, listed[content.f]);
+    return index === content.f ? content : { ...content, f: index };
+}
+
+// What an input's content writes into a cell, its formula as its text.
+export function textContent({ texts = [] }: InputOp, content: InputContent): CellContent {
+    const { f, ...rest } = content;
+    return f === undefined ? rest : { ...rest, f: texts[f] };
 }
 
 // What a cell holds now, as an op would say it, null for an empty cell.
 export function cellAt(book: Workbook, sheet: string, extras: Extras, row: number, column: number): CellContent | null {
-    const { engine } = book;
-    const formula = engine.formulaOf(sheet, row, column);
-    const given = formula !== null && engine.isGiven(sheet, row, column);
-    return contentOf(engine.valueOf(sheet, row, column), formula, given, extras.at(row, column));
+    const { value, formula, given, extra } = heldAt(book, sheet, extras, row, column);
+    return contentOf(value, formula, given, extra);
 }
 
-// What an input writes into a cell: content, null for a cell it empties, or undefined when it does not write the
-// cell. A listed cell is written after the rectangles, so its entry is the one that stays.
+// What an input writes into a cell: content with its formula as text, null for a cell it empties, or undefined when it
+// does not write the cell. A listed cell is written after the rectangles, so its entry is the one that stays.
 export function entryAt(op: InputOp, row: number, column: number): CellContent | null | undefined {
     const cells = op.cells ?? [];
     let low = 0;
@@ -180,8 +207,11 @@ export function entryAt(op: InputOp, row: number, column: number): CellContent |
         if (c < column || (c === column && r < row)) low = middle + 1;
         else high = middle;
     }
-    if (low < cells.length && cells[low][0] === row && cells[low][1] === column) return cells[low][2];
-    return op.runs?.find(([rect]) => covers(rect, row, column))?.[1];
+    const entry =
+        low < cells.length && cells[low][0] === row && cells[low][1] === column
+            ? cells[low][2]
+            : op.runs?.find(([rect]) => covers(rect, row, column))?.[1];
+    return entry ? textContent(op, entry) : entry;
 }
 
 // One op per sheet that puts back, with all else the cell holds, the text of each formula an edit could not keep.
@@ -195,16 +225,17 @@ export function lostInputs(book: Workbook, { rewrites }: EditResult, after?: Lin
         const blocks = bySheet.get(sheet);
         if (!blocks) continue;
         const moves = after?.sheet === sheet ? axis : undefined;
-        const gathered: Gathered = { runs: [], cells: [] };
+        const gathered: Gathered = { texts: new Map(), runs: [], cells: [] };
         const rects: Rect[] = [];
-        const texts: string[] = [];
+        const losts: string[] = [];
         for (const { top, left, bottom, right, lost } of blocks) {
             if (lost === null) continue;
             rects.push([top, left, bottom, right]);
-            texts.push(lost);
+            losts.push(lost);
         }
         readBlocks(book, sheet, extras, new ColumnSweep(rects), (group, at) => {
-            const content = { ...contentOfGroup(group), f: texts[at] };
+            const { value, given, extra } = group.held;
+            const content = contentOf(value, textIndex(gathered.texts, losts[at]), given, extra);
             for (const placed of moves ? afterLines(moves, group) : [group]) gather(gathered, placed, content);
         });
         const back = inputOf(sheet, gathered);
@@ -221,9 +252,9 @@ export function inputOfBlocks(
     extras: Extras,
     rects: readonly Rect[],
 ): InputOp | undefined {
-    const gathered: Gathered = { runs: [], cells: [] };
+    const gathered: Gathered = { texts: new Map(), runs: [], cells: [] };
     readBlocks(book, sheet, extras, new ColumnSweep(rects), (group) => {
-        if (group.held !== EMPTY) gather(gathered, group, contentOfGroup(group));
+        if (group.held !== EMPTY) gather(gathered, group, written(group.held, gathered.texts));
     });
     return inputOf(sheet, gathered);
 }
@@ -333,12 +364,20 @@ function sameExtra(a: Extra | undefined, b: Extra | undefined): boolean {
     return a.qp === b.qp && sameJson(a.s, b.s) && sameJson(a.link, b.link);
 }
 
-function contentOfGroup({ held }: Group): CellContent | null {
-    return contentOf(held.value, held.formula, held.given, held.extra);
+function heldAt(book: Workbook, sheet: string, extras: Extras, row: number, column: number): Held {
+    const { engine } = book;
+    const formula = engine.formulaOf(sheet, row, column);
+    const given = formula !== null && engine.isGiven(sheet, row, column);
+    return { value: engine.valueOf(sheet, row, column), formula, given, extra: extras.at(row, column) };
+}
+
+// What a cell read holds, as an input op that lists its formula's text among `texts` says it.
+function written({ value, formula, given, extra }: Held, texts: Map<string, number>): InputContent | null {
+    return contentOf(value, formula === null ? null : textIndex(texts, formula), given, extra);
 }
 
 // A rectangle of one cell goes into the list of cells, which says it in fewer bytes.
-function gather({ runs, cells }: Gathered, { top, left, bottom, right }: Group, content: CellContent | null): void {
+function gather({ runs, cells }: Gathered, { top, left, bottom, right }: Group, content: InputContent | null): void {
     if (top === bottom && left === right) cells.push([top, left, content]);
     else runs.push([[top, left, bottom, right], content]);
 }

@@ -1,5 +1,5 @@
 // What a structural edit does to the formulas of a workbook, worked out before a cell moves: per block of cells of
-// one shape, the classes of hosts the transform gives one outcome. A class whose text changes gets its new shape,
+// one shape, or per run of such blocks a line edit treats alike, the classes of hosts the transform gives one outcome. A class whose text changes gets its new shape,
 // a class undo cannot derive back is reported with the text it loses, and a class whose value can change is a seed
 // of the recompute. Everything is in the places before the edit, but the blocks reported to the host. A rewrite
 // too long for a cell to store refuses the whole edit, by a throw from here, before a cell moved.
@@ -45,6 +45,11 @@ export class EditRefusal extends Error {
 
 type Block = readonly [top: number, left: number, bottom: number, right: number];
 
+// Per block, the next block of its chain or NONE, and whether a block before it chains it.
+type Chains = { readonly next: Int32Array; readonly joined: Uint8Array };
+
+const NONE = -1;
+
 // The cells of one shape a plan is at: the sheet's place, the shape, and whether it reads its own place.
 type Held = {
     readonly place: number;
@@ -66,6 +71,7 @@ type EditPlan = {
 export function planEdit(workbook: Workbook, rectangles: readonly number[], change: Change): EditPlan {
     const { sheets, shapes } = workbook;
     const plan: EditPlan = { fills: [], seeds: [], rewrites: [] };
+    const chains = chainsOf(rectangles, change, shapes.size);
     for (let r = 0; r < rectangles.length; r += 6) {
         const place = rectangles[r];
         const left = rectangles[r + 1];
@@ -73,6 +79,8 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
         const top = rectangles[r + 3];
         const bottom = rectangles[r + 4];
         const id = rectangles[r + 5];
+        // A block a block before it chains is planned with that one.
+        if (chains.joined[r / 6] === 1) continue;
         const shape = shapes.shape(id);
         const { tree, refs } = shape;
         // Text that did not parse is kept as it is.
@@ -90,17 +98,14 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
                 const first = rows ? left : top;
                 const last = rows ? right : top;
                 const shaped = (next: FormulaNode) => shapeAfter(shapes, held, next);
-                const classes = hostClasses(
-                    tree,
-                    refs,
-                    edit,
-                    host.id,
-                    rows ? top : left,
-                    rows ? bottom : right,
-                    shaped,
-                );
-                for (const found of classes) {
-                    const { start, end, shape: next } = found;
+                // Its host lines: this block's, and those of the blocks it chained.
+                const hosts = [rows ? top : left, rows ? bottom : right];
+                for (let b = chains.next[r / 6]; b !== NONE; b = chains.next[b]) {
+                    hosts.push(rectangles[b * 6 + (rows ? 3 : 1)], rectangles[b * 6 + (rows ? 4 : 2)]);
+                }
+                let h = 0;
+                for (const found of hostClasses(tree, refs, edit, host.id, hosts, shaped)) {
+                    const { shape: next } = found;
                     // The cells an insert moves keep their order and lose none, so a formula that only passes
                     // over the empty ones answers as before.
                     const slides =
@@ -108,23 +113,29 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
                         (!axis.insert || sized) &&
                         holds(edited, refs, host.id, rows, firstSpan, first, last);
                     const seeded = found.recompute || (found.resized && sized) || slides;
-                    // Only the hosts from the first span on change place.
-                    const moves = positional && host === edited && end >= firstSpan;
-                    if (next === id && !found.lossy && !seeded && !moves) continue;
-                    const block: Block = rows ? [start, left, end, right] : [top, start, bottom, end];
-                    reshape(plan, held, next, seeded, block, false);
-                    if (host !== edited) {
-                        report(plan, shapes, held, next, found.lossy, host.id, block);
-                        continue;
-                    }
-                    if (moves) {
-                        const from = Math.max(start, firstSpan);
-                        seed(plan, place, rows ? [from, left, end, right] : [top, from, bottom, end]);
-                    }
-                    if (next === id && !found.lossy) continue;
-                    for (const [from, to] of keptSpans(axis, start, end)) {
-                        const kept: Block = rows ? [from, left, to, right] : [top, from, bottom, to];
-                        report(plan, shapes, held, next, found.lossy, host.id, kept);
+                    // A class reaches over the lines between the stretches: it holds the hosts of each it meets.
+                    while (hosts[h + 1] < found.start) h += 2;
+                    for (let at = h; at < hosts.length && hosts[at] <= found.end; at += 2) {
+                        const start = Math.max(found.start, hosts[at]);
+                        const end = Math.min(found.end, hosts[at + 1]);
+                        // Only the hosts from the first span on change place.
+                        const moves = positional && host === edited && end >= firstSpan;
+                        if (next === id && !found.lossy && !seeded && !moves) continue;
+                        const block: Block = rows ? [start, left, end, right] : [top, start, bottom, end];
+                        reshape(plan, held, next, seeded, block, false);
+                        if (host !== edited) {
+                            report(plan, shapes, held, next, found.lossy, host.id, block);
+                            continue;
+                        }
+                        if (moves) {
+                            const from = Math.max(start, firstSpan);
+                            seed(plan, place, rows ? [from, left, end, right] : [top, from, bottom, end]);
+                        }
+                        if (next === id && !found.lossy) continue;
+                        for (const [from, to] of keptSpans(axis, start, end)) {
+                            const kept: Block = rows ? [from, left, to, right] : [top, from, bottom, to];
+                            report(plan, shapes, held, next, found.lossy, host.id, kept);
+                        }
                     }
                 }
                 break;
@@ -171,6 +182,39 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
         }
     }
     return plan;
+}
+
+// Under a line edit a shape is planned once with all its blocks of one sheet that span the same lines across the edit,
+// such as the blocks an inserted row cut a filled column into. The blocks come sheet by sheet, so the last block of a
+// shape met says whether the next one of it goes on from it. Any other change plans each block alone.
+function chainsOf(rectangles: readonly number[], change: Change, shapeCount: number): Chains {
+    const blocks = rectangles.length / 6;
+    const chains: Chains = { next: new Int32Array(blocks).fill(NONE), joined: new Uint8Array(blocks) };
+    if (change.kind !== ChangeKind.Lines) return chains;
+    const { rows } = change.edit;
+    // Per shape id, the last block of it met.
+    const last = new Int32Array(shapeCount + 1).fill(NONE);
+    // Where a block's lines across the edit stand, and its first and last host line along it.
+    const across = rows ? 1 : 3;
+    const along = rows ? 3 : 1;
+    for (let b = 0; b < blocks; b += 1) {
+        const r = b * 6;
+        const id = rectangles[r + 5];
+        const before = last[id];
+        last[id] = b;
+        if (before === NONE) continue;
+        const p = before * 6;
+        if (
+            rectangles[p] === rectangles[r] &&
+            rectangles[p + across] === rectangles[r + across] &&
+            rectangles[p + across + 1] === rectangles[r + across + 1] &&
+            rectangles[p + along + 1] < rectangles[r + along]
+        ) {
+            chains.next[before] = b;
+            chains.joined[b] = 1;
+        }
+    }
+    return chains;
 }
 
 function seed(plan: EditPlan, place: number, block: Block): void {

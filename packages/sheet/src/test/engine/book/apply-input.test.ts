@@ -5,6 +5,8 @@ import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { entryAt, inputOfBlocks } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -35,8 +37,8 @@ function bookOf(...sheets: SheetContent[]): Book {
     return { g: 1, now: 45_000.5, seed: 7, computed: false, sheets };
 }
 
-function input(part: Omit<InputOp, 'kind' | 'sheet'>, sheet = 'a'): InputOp {
-    return { kind: 'input', sheet, ...part };
+function input(part: InputParts, sheet = 'a'): InputOp {
+    return inputOp(sheet, part);
 }
 
 function rename(sheet: string, name: string): RecordOp {
@@ -352,7 +354,7 @@ describe('engine/book/apply-input — a value given beside a formula', () => {
 });
 
 describe('engine/book/apply-input — the inverse groups the old content into runs', () => {
-    const grouped = (cells: SheetContent['cells'], runs: InputOp['runs'], list?: InputOp['cells']) => {
+    const grouped = (cells: SheetContent['cells'], runs: InputParts['runs'], list?: InputParts['cells']) => {
         const content = bookOf(sheetOf('a', { cells }));
         return expectLaw2(content, [input({ runs, cells: list })]);
     };
@@ -422,12 +424,23 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
             [9, 0, { f: '=R1C2' }],
         ];
         const [inverse] = grouped(cells, [[[0, 0, 9, 0], null]]);
-        expect(inverse).toEqual(
-            input({
-                runs: [[[8, 0, 9, 0], { f: '=R1C2' }]],
-                cells: cells.slice(0, 8),
-            }),
-        );
+        // The texts are listed in the order the read meets them, each once.
+        expect(inverse).toEqual({
+            kind: 'input',
+            sheet: 'a',
+            texts: [KEPT, '=R1C2'],
+            runs: [[[8, 0, 9, 0], { f: 1 }]],
+            cells: [
+                [0, 0, { v: 'x' }],
+                [1, 0, { v: 'x', link: LINK }],
+                [2, 0, { v: 'x', link: other }],
+                [3, 0, { v: 'x', link: other, qp: 1 }],
+                [4, 0, { s: [{ v: 'x' }] }],
+                [5, 0, { s: [{ v: 'x', bl: 1 }] }],
+                [6, 0, { f: 0, v: 1 }],
+                [7, 0, { f: 0, v: 2 }],
+            ],
+        });
     });
 
     test('the cells of the op outside its runs are listed in column order with the cells of the runs', () => {

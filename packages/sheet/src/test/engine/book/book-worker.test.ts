@@ -9,7 +9,7 @@ import type { BookPost, FromWorker, RuleAsk } from '../../../engine/book/book-wo
 import { BookWorker } from '../../../engine/book/book-worker';
 import { ValueView } from '../../../engine/book/value-view';
 import type { SheetSpec } from '../../book';
-import { workbookOf } from '../../book';
+import { inputOp, workbookOf } from '../../book';
 
 // A body with the posts it made, each as it crosses to another thread, and the arrays it handed over.
 function bodyOf(...specs: SheetSpec[]) {
@@ -80,7 +80,7 @@ describe('a load', () => {
             g: 0,
             now: 1,
             seed: 1,
-            ops: [{ kind: 'input', sheet: 's', cells: [[0, 1, { f: '=RC[-1]*3' }]] }],
+            ops: [inputOp('s', { cells: [[0, 1, { f: '=RC[-1]*3' }]] })],
         };
         body.take({ t: 'load', snapshot: encodeBook(content), batches: [formula] });
         expect(books()[1].settled).toBe(false);
@@ -107,9 +107,7 @@ describe('a load', () => {
         body.take({
             t: 'load',
             snapshot: encodeBook(workbookOf({ id: 'z', cells: { A1: 'new' } }).content()),
-            batches: [
-                { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'input', sheet: 'z', cells: [[1, 0, { v: 'old' }]] }] },
-            ],
+            batches: [{ g: 0, now: 45_000, seed: 1, ops: [inputOp('z', { cells: [[1, 0, { v: 'old' }]] })] }],
         });
         const [, post] = books();
         expect([post.fresh, post.dress?.order, post.values.all]).toEqual([true, ['z'], ['z']]);
@@ -138,7 +136,7 @@ describe('a batch', () => {
 
     test('of typed values posts the rows it wrote and no dress, then the recalc the values it changed', () => {
         const { body, batch, books } = bodyOf(spec);
-        const landed = batch({ kind: 'input', sheet: 's', cells: [[0, 0, { v: 10 }]] });
+        const landed = batch(inputOp('s', { cells: [[0, 0, { v: 10 }]] }));
         expect([landed.fresh, landed.settled, landed.refusal]).toEqual([false, false, undefined]);
         expect(landed.dress).toBeUndefined();
         expect(runs(landed)).toEqual([['s', 0, 0, 1]]);
@@ -151,7 +149,7 @@ describe('a batch', () => {
 
     test('of a rectangle gives each of its columns, cut at the column end', () => {
         const { batch } = bodyOf(spec);
-        const landed = batch({ kind: 'input', sheet: 's', runs: [[[1, 0, 5, 3], null]] });
+        const landed = batch(inputOp('s', { runs: [[[1, 0, 5, 3], null]] }));
         // Then the cells the inverse puts back.
         expect(runs(landed).slice(0, 4)).toEqual([
             ['s', 0, 1, 0],
@@ -165,9 +163,7 @@ describe('a batch', () => {
     test('names the parts each kind of op changed, and no other', () => {
         const { batch } = bodyOf(spec, { id: 't' });
         const link = { type: 'webpage' as const, address: 'https://eigen.is' };
-        expect(parts(batch({ kind: 'input', sheet: 's', cells: [[4, 0, { v: 'a', link }]] }))).toEqual([
-            ['s', ['extras']],
-        ]);
+        expect(parts(batch(inputOp('s', { cells: [[4, 0, { v: 'a', link }]] })))).toEqual([['s', ['extras']]]);
         expect(parts(batch({ kind: 'format', sheet: 's', ranges: [[0, 0, 3, 3]], set: { bl: 1 } }))).toEqual([
             ['s', ['bands', 'extras']],
         ]);
@@ -187,7 +183,7 @@ describe('a batch', () => {
     test('that clears a cell with a link posts the extras, as its inverse names the link', () => {
         const link = { type: 'webpage' as const, address: 'https://eigen.is' };
         const { batch } = bodyOf({ id: 's', cells: { A1: { v: 'a', link } } });
-        expect(parts(batch({ kind: 'input', sheet: 's', cells: [[0, 0, null]] }))).toEqual([['s', ['extras']]]);
+        expect(parts(batch(inputOp('s', { cells: [[0, 0, null]] })))).toEqual([['s', ['extras']]]);
     });
 
     test('with lines, a move, a sheet or a sheet name posts every part and every column anew', () => {
@@ -226,7 +222,7 @@ describe('a batch', () => {
         expect(refused.values.all).toEqual(['s', 't']);
         expect(runs(refused).length).toBeGreaterThan(0);
         const cells = batch(
-            { kind: 'input', sheet: 's', cells: [[9, 9, { v: 1 }]] },
+            inputOp('s', { cells: [[9, 9, { v: 1 }]] }),
             { kind: 'record', sheet: 's', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 },
             { kind: 'record', sheet: 's', type: 'merge', id: 'n', set: { rect: [1, 1, 2, 2] }, whole: 1 },
         );
@@ -238,7 +234,7 @@ describe('a batch', () => {
         const { body, books } = bodyOf(spec);
         body.take({
             t: 'batch',
-            batch: { g: 3, now: 1, seed: 1, ops: [{ kind: 'input', sheet: 's', cells: [[0, 0, { v: 99 }]] }] },
+            batch: { g: 3, now: 1, seed: 1, ops: [inputOp('s', { cells: [[0, 0, { v: 99 }]] })] },
         });
         const [, answer] = books();
         expect([answer.refusal, answer.dress, answer.values.runs, answer.settled]).toEqual([
@@ -251,15 +247,15 @@ describe('a batch', () => {
 
     test('that writes a sheet that is gone is answered, with nothing given', () => {
         const { batch } = bodyOf(spec);
-        const landed = batch({ kind: 'input', sheet: 'gone', cells: [[0, 0, { v: 1 }]] });
+        const landed = batch(inputOp('gone', { cells: [[0, 0, { v: 1 }]] }));
         expect(runs(landed)).toEqual([]);
         expect(parts(landed)).toEqual([]);
     });
 
     test('several before one recalc are computed together, in one post', () => {
         const { batch, body, books } = bodyOf(spec);
-        batch({ kind: 'input', sheet: 's', cells: [[0, 0, { v: 10 }]] });
-        batch({ kind: 'input', sheet: 's', cells: [[1, 0, { v: 20 }]] });
+        batch(inputOp('s', { cells: [[0, 0, { v: 10 }]] }));
+        batch(inputOp('s', { cells: [[1, 0, { v: 20 }]] }));
         const count = books().length;
         body.recalc();
         expect(books()).toHaveLength(count + 1);
@@ -269,7 +265,7 @@ describe('a batch', () => {
     test('hands every typed array over: the body keeps none it posted', () => {
         const { batch, sent } = bodyOf(spec);
         batch({ kind: 'format', sheet: 's', ranges: [[0, 0, 3, 3]], set: { bl: 1 } });
-        batch({ kind: 'input', sheet: 's', cells: [[7, 2, { v: 'new text' }]] });
+        batch(inputOp('s', { cells: [[7, 2, { v: 'new text' }]] }));
         const arrays: ArrayBufferView[] = [];
         for (const post of sent) {
             if (post.t !== 'book') continue;
@@ -336,7 +332,7 @@ describe('a formula rule asked over a rectangle', () => {
 
     test('reads settled values: what a batch left to compute is computed, and posted, before the answer', () => {
         const body = bodyOf({ id: 's', cells: { A1: 1, B1: '=A1*10' } });
-        body.batch({ kind: 'input', sheet: 's', cells: [[0, 0, { v: 5 }]] });
+        body.batch(inputOp('s', { cells: [[0, 0, { v: 5 }]] }));
         const count = body.books().length;
         expect(answers(body, ask({ formula: '=B1>20', rect: [0, 0, 0, 0] })).bytes).toEqual([1]);
         expect(body.books()).toHaveLength(count + 1);
@@ -356,7 +352,7 @@ describe('the copy a view keeps from the posts', () => {
         };
         land();
         expect([view.valueOf('s', 0, 0), view.valueOf('s', 0, 1), view.valueOf('s', 0, 2)]).toEqual([1, 2, 'x']);
-        batch({ kind: 'input', sheet: 's', cells: [[0, 0, { v: 41 }]] });
+        batch(inputOp('s', { cells: [[0, 0, { v: 41 }]] }));
         body.recalc();
         land();
         expect([view.valueOf('s', 0, 0), view.valueOf('s', 0, 1)]).toEqual([41, 42]);

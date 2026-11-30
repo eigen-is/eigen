@@ -21,6 +21,7 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent, randomRowReaderOp, randomRowsOutOp } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -114,16 +115,14 @@ const LANDING: readonly Op[] = [
         set: { filter: 'f2', column: 0, rows: [] },
         whole: 1,
     },
-    {
-        kind: 'input',
-        sheet: 'a',
+    inputOp('a', {
         runs: [[[0, 1, 9, 2], { f: "='Renamed'!R1C1+1" }]],
         cells: [
             [0, 0, { v: 'x', link: { type: 'webpage', address: 'https://eigen.is' } }],
             [3, 0, null],
         ],
-    },
-    { kind: 'input', sheet: 'a', runs: [[[2, 2, 3, 3], null]], cells: [[1, 0, { s: [{ v: 'rich', bl: 1 }] }]] },
+    }),
+    inputOp('a', { runs: [[[2, 2, 3, 3], null]], cells: [[1, 0, { s: [{ v: 'rich', bl: 1 }] }]] }),
     // It restyles the rich cell the op before wrote, and links cells that hold a link, a formula and nothing.
     { kind: 'format', sheet: 'a', ranges: [[0, 0, 3, 1]], set: { it: 1, link: LINK }, clear: ['bl'] },
     { kind: 'format', sheet: 'a', lines: 'columns', spans: [[0, 1]], set: { size: 80 } },
@@ -251,8 +250,8 @@ describe('engine/book/apply-ops — LAW 1: a refused batch leaves the bytes as t
         }
     });
 
-    const PAST_LIMIT: InputOp = { kind: 'input', sheet: 'a', cells: [...PAST_SLOTS] };
-    const BACK: InputOp = { kind: 'input', sheet: 'a', runs: [[[LAST_ROW, 1, LAST_ROW, 4], null]] };
+    const PAST_LIMIT: InputOp = inputOp('a', { cells: [...PAST_SLOTS] });
+    const BACK: InputOp = inputOp('a', { runs: [[[LAST_ROW, 1, LAST_ROW, 4], null]] });
 
     for (let k = 0; k <= LANDING.length; k += 1) {
         test(`too-many-cells at the weigh, after ${k} ops landed`, () => {
@@ -561,7 +560,7 @@ function lawRun(seeds: number, make: (random: () => number, model: Model) => Op,
             const past = held.length > 0 && random() < 0.03;
             const sheet = held[Math.floor(random() * held.length)];
             const ops: Batch = past
-                ? { ...drawn, ops: [...drawn.ops, { kind: 'input', sheet, cells: [...PAST_SLOTS] }] }
+                ? { ...drawn, ops: [...drawn.ops, inputOp(sheet, { cells: [...PAST_SLOTS] })] }
                 : drawn;
             const expected = past ? 'too-many-cells' : next;
             if (typeof expected === 'string') {

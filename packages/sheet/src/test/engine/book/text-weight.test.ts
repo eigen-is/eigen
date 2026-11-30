@@ -6,6 +6,7 @@ import type { Batch, CellContent, CellRecord, InputOp, Placed } from '@workspace
 import { applyOps } from '../../../engine/book/apply-ops';
 import { commutes } from '../../../engine/book/commutes';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import { bytes, decoded, fold } from './bytes';
 import { bookOf, refusalOf, sheetOf } from './room-fixtures';
 
@@ -19,14 +20,10 @@ const COPIES = 30_000;
 const seeded = () => ({ ...bookOf(sheetOf('S', { cells: [[0, 0, { f: '=REPT("x",32767)' }]] })), computed: false });
 
 // The review's text bomb typed as one fill: A2 down, each cell a copy of A1.
-const fill: InputOp = { kind: 'input', sheet: 'S', runs: [[[1, 0, COPIES, 0], { f: '=R1C1' }]] };
+const fill: InputOp = inputOp('S', { runs: [[[1, 0, COPIES, 0], { f: '=R1C1' }]] });
 
 // One input that writes `content` down column A from row 0 for `rows` rows.
-const down = (rows: number, content: CellContent): InputOp => ({
-    kind: 'input',
-    sheet: 'S',
-    runs: [[[0, 0, rows - 1, 0], content]],
-});
+const down = (rows: number, content: CellContent): InputOp => inputOp('S', { runs: [[[0, 0, rows - 1, 0], content]] });
 
 // A book of one empty sheet, named so a 3-D reference can name it.
 const blank = () => bookOf(sheetOf('S', { fields: { name: 'Sheet1', order: 'a0' } }));
