@@ -1,14 +1,22 @@
 // The worker a Session starts, for the tests, which have none: the worker's body on the test's own thread behind the
 // Worker's face, in place of the real one for every test of the package. A message is taken at once and its posts are
 // delivered at once, each crossing as a real post does, its typed arrays transferred. A test can hold the recalc
-// back, to stand between a load and its values, keep the posts back, and make a worker fail, as a throw in one does.
+// back, to stand between a load and its values, keep the posts back, make a worker fail, as a throw in one does, and
+// land a late post.
 
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
 import { BookWorker } from '../engine/book/book-worker';
 
 type Workers = {
     // Every worker started so far, the newest last, with the messages it was posted.
-    started: { taken: ToWorker[]; terminated: boolean; fail: () => void; recalc: () => void }[];
+    // `post` lands a message as one the browser held when the worker failed or ended: it ignores `terminated`.
+    started: {
+        taken: ToWorker[];
+        terminated: boolean;
+        fail: () => void;
+        recalc: () => void;
+        post: (data: FromWorker) => void;
+    }[];
     // While held, a worker computes only when the test calls its `recalc`.
     hold: (held: boolean) => void;
     // While kept, a worker's posts wait until the test calls `deliver`, as a real post lands in a later task.
@@ -40,6 +48,7 @@ class TestWorker {
         terminated: false,
         fail: () => this.onerror?.(),
         recalc: () => this.body.recalc(),
+        post: (data: FromWorker) => this.onmessage?.({ data }),
     };
 
     public constructor() {

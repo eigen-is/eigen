@@ -16,15 +16,26 @@ import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
 
-// A worker started ahead of its Session, by an editor whose document still syncs: its boot is over at the load.
+// A worker started ahead of its Session, by an editor whose document still syncs: its boot is over at the load. One
+// that fails before a Session takes it is dropped.
 let spare: Worker | undefined;
 
 function startWorker(): Worker {
     return new Worker(new URL('../engine/book/worker-entry.ts', import.meta.url), { type: 'module' });
 }
 
-export function warmBookWorker(): void {
-    spare ??= startWorker();
+// Starts the spare, and returns the function that ends it if no Session took it, for the editor's unmount.
+export function warmBookWorker(): () => void {
+    const warm = spare ?? startWorker();
+    spare = warm;
+    warm.onerror = () => {
+        if (spare === warm) spare = undefined;
+    };
+    return () => {
+        if (spare !== warm) return;
+        spare = undefined;
+        warm.terminate();
+    };
 }
 
 export class Session {
@@ -38,7 +49,7 @@ export class Session {
     private ctx: Context;
     private refusal: RefusalKey | undefined;
     private settled = false;
-    // Whether a worker failed and none has settled since: a second failure then ends the retries.
+    // Whether a worker failed: a Session replaces one, and a second failure ends the retries.
     private failed = false;
     private frame = 0;
     // What the posts since the last version changed, or null when none landed.
@@ -86,17 +97,21 @@ export class Session {
     private start(): void {
         const worker = spare ?? startWorker();
         spare = undefined;
-        worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.take(data);
-        worker.onerror = this.restart;
-        worker.onmessageerror = this.restart;
+        // A worker replaced or stopped may still have an error or a post on its way: the Session takes neither.
+        worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+            if (worker === this.worker) this.take(data);
+        };
+        worker.onerror = () => this.restart(worker);
+        worker.onmessageerror = () => this.restart(worker);
         this.worker = worker;
         this.send({ t: 'load', snapshot: this.snapshot, batches: this.batches });
     }
 
     // A throw in the worker left its book in no known state. A new worker loads the document again, once: a
     // document that fails a second worker too is shown as one that cannot be read.
-    private readonly restart = (): void => {
-        this.worker?.terminate();
+    private restart(worker: Worker): void {
+        if (worker !== this.worker) return;
+        worker.terminate();
         if (!this.failed) {
             this.failed = true;
             this.start();
@@ -108,7 +123,7 @@ export class Session {
         this.refusal = 'unreadable';
         this.settled = true;
         this.note('all');
-    };
+    }
 
     private send(message: ToWorker): void {
         this.worker?.postMessage(message);
@@ -130,7 +145,6 @@ export class Session {
         if (dress) this.dress.wear(dress);
         this.view.land(values);
         this.settled = message.settled;
-        if (message.settled) this.failed = false;
         const cells: [string, Rect][] = [];
         for (const { sheet, column, top, kind } of values.runs) {
             if (kind.length > 0) cells.push([sheet, [top, column, top + kind.length - 1, column]]);

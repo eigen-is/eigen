@@ -15,7 +15,7 @@ import { loadBook } from '../../../engine/book/load-book';
 import type { Context } from '../../../state/context';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
-import { Session } from '../../../state/session';
+import { Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
 import { workbookOf } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
@@ -26,6 +26,7 @@ import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
 
 const frames = installFrames();
+const none = { texts: [], shapes: [], kept: [], errors: [] };
 const SEEDS = Number(process.env['SESSION_LAW_SEEDS'] ?? 60);
 // The folder of real workbooks as eigensheets/3 texts, which only a machine with the program's scratch holds.
 const FIXTURES = process.env['V3_FIXTURES'];
@@ -228,6 +229,19 @@ describe('Session.load', () => {
         expect(session.context().book.sheet('S')?.value(0, 1)).toBeNull();
     });
 
+    test('a session stopped while a frame is asked for cancels it', () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1, B1: '=A1+1' } }).content());
+        workers.hold(true);
+        const session = Session.load(blankView(), text.replace('"computed":true', '"computed":false'), []);
+        const stop = session.run();
+        workers.hold(false);
+        workers.started.at(-1)?.recalc();
+        const loaded = session.context();
+        stop();
+        expect(frames.run()).toBe(0);
+        expect(session.context()).toBe(loaded);
+    });
+
     test('a session run again, as a remount does, loads the document in a new worker', () => {
         const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 7 } }).content());
         const session = Session.load(blankView(), text, []);
@@ -343,17 +357,96 @@ describe('a worker that fails', () => {
         }
     });
 
-    test('a worker that settled and fails later gets its one new worker again', () => {
+    test('a session replaces one failed worker, even when its new one settled first', () => {
         const session = Session.load(blankView(), text, []);
         const stop = session.run();
         frames.run();
         workers.started.at(-1)?.fail();
         frames.run();
+        expect(session.context().book.sheet('S')?.value(0, 1)).toBe(4);
+        const count = workers.started.length;
         workers.started.at(-1)?.fail();
         frames.run();
         stop();
+        expect(workers.started).toHaveLength(count);
+        expect(session.context().refusal).toBe('unreadable');
+    });
+
+    test('a worker it replaced or stopped no longer reaches the session', () => {
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        const first = workers.started.at(-1);
+        first?.fail();
+        const second = workers.started.at(-1);
+        frames.run();
+        // The failed worker's late error and late post leave the new one running and its book shown.
+        first?.fail();
+        first?.post({ t: 'book', fresh: true, refusal: 'unreadable', values: { runs: [], news: none }, settled: true });
+        frames.run();
+        expect(second?.terminated).toBe(false);
         expect(session.context().refusal).toBeUndefined();
         expect(session.context().book.sheet('S')?.value(0, 1)).toBe(4);
+        const count = workers.started.length;
+        stop();
+        second?.fail();
+        expect(workers.started).toHaveLength(count);
+    });
+});
+
+describe('the worker started ahead', () => {
+    const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 5 } }).content());
+
+    test('is the one the next session loads in, and only that one', () => {
+        warmBookWorker();
+        const count = workers.started.length;
+        const spare = workers.started.at(-1);
+        const one = Session.load(blankView(), text, []);
+        const stopOne = one.run();
+        expect(workers.started).toHaveLength(count);
+        expect(spare?.taken.map(({ t }) => t)).toEqual(['load']);
+        const two = Session.load(blankView(), text, []);
+        const stopTwo = two.run();
+        expect(workers.started).toHaveLength(count + 1);
+        frames.run();
+        stopOne();
+        stopTwo();
+        expect(two.context().book.sheet('S')?.value(0, 0)).toBe(5);
+    });
+
+    test('is dropped when it fails before a session takes it', () => {
+        warmBookWorker();
+        const spare = workers.started.at(-1);
+        spare?.fail();
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        stop();
+        expect(workers.started.at(-1)).not.toBe(spare);
+        expect(spare?.taken).toEqual([]);
+        expect(session.context().book.sheet('S')?.value(0, 0)).toBe(5);
+    });
+
+    test('is ended when no session takes it, and a later session starts its own', () => {
+        const end = warmBookWorker();
+        const spare = workers.started.at(-1);
+        end();
+        expect(spare?.terminated).toBe(true);
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        stop();
+        expect(workers.started.at(-1)).not.toBe(spare);
+        expect(spare?.taken).toEqual([]);
+    });
+
+    test('is left running by its starter once a session took it', () => {
+        const end = warmBookWorker();
+        const spare = workers.started.at(-1);
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        end();
+        expect(spare?.terminated).toBe(false);
+        stop();
     });
 });
 
