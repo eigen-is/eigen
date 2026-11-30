@@ -265,7 +265,7 @@ export class Column {
     // Takes the text of a row's formula out of the weight, with -1, or into it, with 1.
     private weigh(row: number, by: number): void {
         if (this.shape[row] === 0 || (this.kind[row] & KIND_MASK) !== CellKind.Text) return;
-        const characters = by * this.sheet.strings.text(this.ref[row]).length;
+        const characters = by * this.sheet.strings.length(this.ref[row]);
         this.text += characters;
         this.sheet.text += characters;
     }

@@ -14,6 +14,9 @@ export class StringTable {
     private readonly texts: string[] = [];
     // Per id, the id of the text's comparison key, or -1 for a forgotten text.
     private readonly uppers: number[] = [];
+    // Per id, the length of its text: a column counts it at every write, and the text itself is seldom in the
+    // processor's cache by then.
+    private readonly lengths: number[] = [];
     // Per id, once asked: the number the text reads as, or null for a text that is none.
     private readonly numbers: (number | null | undefined)[] = [];
     // The ids of the forgotten texts, each for the next new text.
@@ -32,6 +35,7 @@ export class StringTable {
         const id = this.free.pop() ?? this.texts.length;
         this.ids.set(text, id);
         this.texts[id] = text;
+        this.lengths[id] = text.length;
         this.uppers[id] = id;
         this.weight += text.length + SLOT;
         const key = textKey(text);
@@ -64,6 +68,10 @@ export class StringTable {
 
     public text(id: number): string {
         return this.texts[id];
+    }
+
+    public length(id: number): number {
+        return this.lengths[id];
     }
 
     public upper(id: number): number {
