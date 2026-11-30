@@ -19,10 +19,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Editing a message in Chat** — a message is edited in the same box, with the `@` and command lists. A whisper or emote no longer offers Edit, which opened nothing
 - **Mentions in Chat and comments** — only a person picked after `@` is mentioned and notified. A typed email address stays plain text and notifies nobody. A mention reads @ and the name, in the message box and once sent, and a copy of it pastes so
 - **Whispers and emotes in Chat** — the person is always picked from the room: a typed address of someone in the room becomes their name, and one that matches nobody is refused, with the text kept in the message box
-- **Guests in Calendar** — an invitation follows the person it was sent to. Once their account is deleted, nobody gets that event's copies or mail, not even a new account with their address
+- **Guests in Calendar** — an invitation follows the person it was sent to. Once their account is deleted, nobody gets that event's copies or mail, not even a new account with their address. The guest list shows them as their name with "(deleted)", with a button to remove them
 - **Calendar invitations before an account exists** — an address on your own domain without an account gets the invitation by mail only. Creating the account later brings no earlier invitation into its calendar
 - **Your own events in Calendar** — stay yours after your address changes, and an invitation from someone else stays read-only
-- **Sharing a calendar** — only with someone who has an account on your server, or a team. A share with an outside address is refused, and a deleted person's share gives a new account with their address nothing
+- **Sharing a calendar** — only with someone who has an account on your server, or a team. A share with an outside address is refused, and a deleted person's share gives a new account with their address nothing. It shows as their name with "(deleted)" until you remove it, and the calendar can still be renamed meanwhile
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
 
 ## [0.4.5] - 2026-11-27

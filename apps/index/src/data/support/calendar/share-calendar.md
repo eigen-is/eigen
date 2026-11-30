@@ -30,7 +30,7 @@ The **Sharing** section is below the calendar name and color.
 
 The person you added will see the calendar under **Shared with me** in their own Calendar sidebar.
 
-You can share a calendar only with people who have an account on your Eigen server. An address outside it, or one without an account yet, is refused when you save, with a message that says why. Ask an admin to create the account, or share with a team. If someone's account is deleted, their access ends, and a new account that later gets the same address does not inherit it.
+You can share a calendar only with people who have an account on your Eigen server. An address outside it, or one without an account yet, is refused when you save, with a message that says why. Ask an admin to create the account, or share with a team. If someone's account is deleted, their access ends, and a new account that later gets the same address does not inherit it. They stay in **People with access** as their name followed by **(deleted)** until you remove them, and you can still rename the calendar or change other people meanwhile.
 
 ## Remove someone's access
 
