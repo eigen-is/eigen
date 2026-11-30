@@ -292,10 +292,12 @@ export const FilterMenu: React.FC = () => {
         setConditionExpanded(savedCondition != null);
     }, [filterContextMenu]);
 
+    const { book, answered } = context;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the colors are read again as a cell or a rule's answers change, so the menu offers them once they land
     useEffect(() => {
         if (col == null) return;
         setFilterColors(getFilterColumnColors(contextRef.current, col, startRow, endRow));
-    }, [col, endRow, startRow]);
+    }, [col, endRow, startRow, book, answered]);
 
     if (!filterContextMenu) return null;
 

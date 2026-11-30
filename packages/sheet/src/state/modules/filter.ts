@@ -450,7 +450,7 @@ export type FilterColor = {
     rows: number[];
 };
 
-export const SLOW_RULE_FILTER = 'The colors of this column cannot be worked out fast enough to filter by.';
+export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out.';
 
 // The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none. A
 // formula rule whose answers are still on their way makes the column `late`, offering no color at all, since a row

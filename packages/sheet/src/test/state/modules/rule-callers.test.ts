@@ -1,6 +1,7 @@
 // A copy and a filter by color read every cell's rule colors at once, and take what the worker has answered so far. A
 // copy over cells whose answers are still on their way goes ahead without their colors, with a notice; a filter by
-// color offers no colors, so it hides nothing. Once the answers are there both are whole and say nothing.
+// color offers no colors, so it hides nothing. Once the answers are there, as they land a moment later from the
+// worker, both are whole and say nothing.
 
 import { describe, expect, test } from 'bun:test';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
@@ -12,7 +13,7 @@ import { getFilterColumnColors } from '../../../state/modules/filter';
 import { RuleAnswers } from '../../../state/rule-answers';
 import type { Selection } from '../../../state/types';
 import { workbookOf } from '../../book';
-import { bookContext } from '../factories/book-context';
+import { answeredLater, bookContext } from '../factories/book-context';
 
 const RED = '#ff0000';
 const ROWS = 400;
@@ -112,6 +113,32 @@ describe('a copy while a rule still answers', () => {
     });
 });
 
+// A task later, when the worker's answers have landed.
+const later = () => new Promise((resolve) => setTimeout(resolve));
+
+describe('a copy as the worker answers', () => {
+    test('leaves the colors out before the answers land, and carries them all once they did', async () => {
+        const workbook = grid();
+        const ctx = bookContext(workbook, {
+            rules: answeredLater(workbook),
+            selections: [selection([0, 0, ROWS - 1, COLUMNS - 1])],
+        });
+        handleCopy(ctx);
+        consumePendingCopy();
+        expect(ctx.warning).toBe(SLOW_RULE_COPY);
+        await later();
+        const again = { ...ctx, warning: undefined };
+        handleCopy(again);
+        const copy = consumePendingCopy();
+        if (!copy) throw new Error('nothing copied');
+        for (const [key, filled] of copiedFills(copy.html)) {
+            const [r, c] = key.split('_').map(Number);
+            expect(filled).toBe(alternate(r, c) > 5);
+        }
+        expect(again.warning).toBeUndefined();
+    });
+});
+
 describe('a copy once the rule has answered', () => {
     test('carries every color and says nothing', () => {
         const ctx = bookContext(grid(), { selections: [selection([0, 0, ROWS - 1, COLUMNS - 1])] });
@@ -138,6 +165,16 @@ describe('a filter by color', () => {
         const { rules } = unanswered();
         const colors = getFilterColumnColors(bookContext(grid(), { rules }), 0, 0, ROWS - 1);
         expect(colors).toEqual({ bgColors: [], fcColors: [], late: true });
+    });
+
+    test('as the worker answers offers no colors before the answers land, and every color once they did', async () => {
+        const workbook = grid();
+        const ctx = bookContext(workbook, { rules: answeredLater(workbook) });
+        expect(getFilterColumnColors(ctx, 1, 0, ROWS - 1).late).toBe(true);
+        await later();
+        const { bgColors, late } = getFilterColumnColors(ctx, 1, 0, ROWS - 1);
+        expect(late).toBe(false);
+        expect(bgColors.map(({ color }) => color)).toEqual(['#ffffff', RED]);
     });
 
     test('once the rule has answered lists each row under the color its rule gives it', () => {

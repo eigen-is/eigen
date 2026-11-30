@@ -27,7 +27,8 @@ import { hexColor } from './inline-string';
 // Marks clipboard HTML as copied from a sheet.
 export const COPY_ACTION_TABLE_MARKER = 'sheet-copy-action-table';
 
-export const SLOW_RULE_COPY = 'Some conditional format colors were left out of the copy, because a rule is too slow.';
+export const SLOW_RULE_COPY =
+    'The copy left out some conditional format colors that were still being worked out. Copy again in a moment to include them.';
 
 type PendingCopy = { html: string; plainText: string; cellText: string };
 
