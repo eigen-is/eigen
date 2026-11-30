@@ -188,7 +188,10 @@ export class BookWorker {
         const runs: Run[] = [];
         for (const id of all) {
             const last = book.engine.lastColumn(id);
-            for (let column = 0; column <= last; column += 1) this.give(runs, id, column, 0, GRID_ROWS - 1);
+            // A column that holds no cell is left out: the view reads it as empty.
+            for (let column = 0; column <= last; column += 1) {
+                if (book.engine.columnLength(id, column) > 0) this.give(runs, id, column, 0, GRID_ROWS - 1);
+            }
         }
         return { all, runs, news: this.telling.take() };
     }

@@ -38,7 +38,7 @@ const runs = (post: BookPost) =>
     post.values.runs.map(({ sheet, column, top, kind }) => [sheet, column, top, kind.length]);
 
 describe('a load', () => {
-    test('posts every part of every sheet in tab order and every column whole, as a fresh start', () => {
+    test('posts every part of every sheet in tab order and every column that holds a cell whole, as a fresh start', () => {
         const { books } = bodyOf({ id: 'a', cells: { A1: 1, C2: 'x' } }, { id: 'b', cells: { B3: '=1+1' } });
         const [post] = books();
         expect(post.fresh).toBe(true);
@@ -51,10 +51,18 @@ describe('a load', () => {
         expect(post.values.all).toEqual(['a', 'b']);
         expect(runs(post)).toEqual([
             ['a', 0, 0, 1],
-            ['a', 1, 0, 0],
             ['a', 2, 0, 2],
-            ['b', 0, 0, 0],
             ['b', 1, 0, 3],
+        ]);
+    });
+
+    test('of sheets that each hold one cell in the last column posts one column a sheet', () => {
+        const far = (id: string): SheetSpec => ({ id, cells: { XFD1: 1 } });
+        const { books } = bodyOf(far('a'), far('b'), far('c'));
+        expect(runs(books()[0])).toEqual([
+            ['a', GRID_COLUMNS - 1, 0, 1],
+            ['b', GRID_COLUMNS - 1, 0, 1],
+            ['c', GRID_COLUMNS - 1, 0, 1],
         ]);
     });
 
