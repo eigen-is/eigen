@@ -44,6 +44,7 @@ import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
 import type { ChartPanelState, Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
 import {
     COPY_ACTION_TABLE_MARKER,
+    createFilterOptions,
     defaultContext,
     handleGlobalKeyDown,
     notYet,
@@ -51,6 +52,7 @@ import {
     sheetChartClipboardItem,
 } from '../../state';
 import { consumePendingCopy } from '../../state/modules/clipboard';
+import type { Recipe } from '../../state/session';
 import { Session } from '../../state/session';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
@@ -87,9 +89,6 @@ const REFUSAL_NOTICE: Record<RefusalKey, string> = {
     'id-in-use': 'This spreadsheet has two items with the same name inside the file.',
     'last-sheet': 'This spreadsheet has no sheet to show.',
 };
-
-// Nothing is edited yet, so there is nothing to take back.
-function noHistory() {}
 
 // The copied cells as a text item, its box in pixels from the row and column edges. The first cell's font size goes
 // along, so an app that keeps the box, such as slides, draws the text at that size and doesn't clip it.
@@ -163,9 +162,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
         // worker, that a Session hands over in its place.
-        const [session, setSession] = useState(() =>
-            Session.load({ ...defaultContext(refs), allowEdit, commentCards }, stored),
-        );
+        const [session, setSession] = useState(() => Session.load({ ...defaultContext(refs), commentCards }, stored));
         useEffect(() => session.run(setSession), [session]);
         // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
         // call and React renders it a moment later, so a read outside render sees a change made just before.
@@ -173,25 +170,30 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const getContext = session.context;
 
         const setContext = useCallback(
-            (recipe: (ctx: Context) => void) => {
+            (recipe: Recipe) => {
                 // The scroll position lives in globalCache, so a scroll tick doesn't render every reader of the
                 // context. A recipe that reads it, such as a click on a cell, gets it copied in here.
-                session.step((ctx) => {
+                session.step((ctx, apply) => {
                     ctx.scrollLeft = globalCache.current.scrollLeft;
                     ctx.scrollTop = globalCache.current.scrollTop;
-                    recipe(ctx);
+                    recipe(ctx, apply);
                 });
             },
             [session],
         );
+        const handleUndo = useCallback(() => session.undo(false), [session]);
+        const handleRedo = useCallback(() => session.undo(true), [session]);
 
         // A changed right or a card's new color takes a new context, which every reader and the painter follow, so
-        // the grid's controls open or close and the corner mark repaints.
-        const editable = allowEdit && context.refusal === undefined;
+        // the grid's controls open or close and the corner mark repaints. No grid edits a document that has yet to
+        // load, and a filter shows its buttons only on a grid that may edit.
+        const editable = allowEdit && context.refusal === undefined && !context.loading;
         useEffect(() => {
             setContext((ctx) => {
-                ctx.allowEdit = editable;
                 ctx.commentCards = commentCards;
+                if (ctx.allowEdit === editable) return;
+                ctx.allowEdit = editable;
+                createFilterOptions(ctx);
             });
         }, [editable, commentCards, setContext]);
 
@@ -298,12 +300,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 getContext,
                 setContext: setContext,
                 aspectLocked,
-                handleUndo: noHistory,
-                handleRedo: noHistory,
+                handleUndo,
+                handleRedo,
                 pasteClipboard,
                 refs,
             }),
-            [context, getContext, aspectLocked, pasteClipboard, refs, setContext],
+            [context, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
 
         useEffect(() => {
@@ -331,10 +333,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 // The bar sits inside this div, and its other keys are its own: the Enter or Space that opens one of
                 // its menus would open the cell editor too.
                 if (menuBar.current?.contains(e.target)) return;
-                setContext((draftCtx) => {
+                setContext((draftCtx, apply) => {
                     const input = cellInput.current;
                     if (!input) return;
-                    handleGlobalKeyDown(draftCtx, input, nativeEvent);
+                    handleGlobalKeyDown(draftCtx, apply, input, nativeEvent);
                 });
             },
             [getContext, setContext],
@@ -435,9 +437,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             };
         }, [onCopy, onPaste]);
 
-        useImperativeHandle(ref, () => generateAPIs(getContext, setContext, noHistory, noHistory), [
+        useImperativeHandle(ref, () => generateAPIs(getContext, setContext, handleUndo, handleRedo), [
             getContext,
             setContext,
+            handleUndo,
+            handleRedo,
         ]);
 
         return (

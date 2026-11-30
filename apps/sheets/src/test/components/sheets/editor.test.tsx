@@ -534,11 +534,12 @@ test("the grid's comment lookup reads the open tab's cell in the book", async ()
     expect(seen.grid?.hooks.getCommentInfo(0, 0)).toBeNull();
 });
 
-// Until the edit door lands every grid is read-only, so a writer's drop, paste or delete would upload a file or strip a
-// card that never reaches the sheet. None of those hooks is handed over, and the panels show their read-only face.
-test("a writer's grid opens read-only, and nothing that uploads or writes is armed", async () => {
+// The grid has no writer of images, charts or comments yet, so a writer's drop, paste or delete would upload a file or
+// strip a card that never reaches the sheet. None of those hooks is handed over, and the panels show their read-only
+// face.
+test("a writer's grid edits, and nothing that uploads or writes for it is armed", async () => {
     const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-    expect(grid.allowEdit).toBe(false);
+    expect(grid.allowEdit).toBe(true);
     for (const hook of ['onInsertImage', 'onPasteEigenImage', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
         expect(grid.hooks).not.toHaveProperty(hook);
     }

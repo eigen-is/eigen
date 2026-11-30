@@ -31,7 +31,7 @@ function grid(allowEdit: boolean) {
 function press(ctx: Context, input: HTMLDivElement, key: string, init: KeyboardEventInit = {}) {
     const e = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...init });
     Object.defineProperty(e, 'target', { value: input });
-    handleGlobalKeyDown(ctx, input, e);
+    handleGlobalKeyDown(ctx, () => {}, input, e);
     return e.defaultPrevented;
 }
 

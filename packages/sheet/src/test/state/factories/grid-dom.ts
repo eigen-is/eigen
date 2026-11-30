@@ -53,7 +53,7 @@ export function mouseUpAt(clientX: number, clientY: number) {
     return (ctx: Context) => {
         const { container, scrollEl } = gridElements();
         const event = { button: 0, clientX, clientY } as unknown as MouseEvent;
-        handleOverlayMouseUp(ctx, {} as GlobalCache, event, scrollEl, container, null, null);
+        handleOverlayMouseUp(ctx, () => {}, {} as GlobalCache, event, scrollEl, container, null, null);
     };
 }
 
@@ -91,5 +91,5 @@ export function dragFill(
         clientX: SHEET_ROW_HEADER_WIDTH + column * 100 + 50,
         clientY: SHEET_COLUMN_HEADER_HEIGHT + row * 20 + 10,
     } as unknown as MouseEvent;
-    onDropCellSelectEnd(ctx, event, scrollEl, container);
+    onDropCellSelectEnd(ctx, () => {}, event, scrollEl, container);
 }

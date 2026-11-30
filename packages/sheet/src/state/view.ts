@@ -88,7 +88,7 @@ function layOut(ctx: Context): void {
     ctx.rh_height = ctx.visibledatarow[rows - 1] + 80;
     ctx.ch_width = ctx.visibledatacolumn[columns - 1] + 120;
 
-    normalizeSelection(ctx, ctx.selections);
+    ctx.selections = normalizeSelection(ctx, ctx.selections);
     if (!ctx.selections?.length) ctx.selections = normalizeSelection(ctx, [{ row: [0, 0], column: [0, 0] }]);
     createFilterOptions(ctx);
 }

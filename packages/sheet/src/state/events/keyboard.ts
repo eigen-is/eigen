@@ -1,5 +1,5 @@
-// The grid's keyboard. The Workbook hands each keydown to handleGlobalKeyDown, which moves the selection, commits an
-// open edit on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only grid opens
+// The grid's keyboard. The Workbook hands each keydown to handleGlobalKeyDown, which moves the selection, types an
+// open edit into its cell on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only grid opens
 // none, and its Enter moves on. While a cell is open, the in-cell editor handles every other key, and a key during an
 // IME composition is the IME's. SHEET_HOTKEYS defines every shortcut once: the key handlers match against it through
 // TanStack's hotkey matcher, as the other apps' shortcuts do, and the menus show it.
@@ -18,22 +18,19 @@ import {
 import dayjs from 'dayjs';
 import { isNil } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
-import { moveCountPastHiddenRowCol } from '..';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { cellFocus, getCellDataValidation, holdsTickBox } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { rowLocation } from '../modules/location';
-import {
-    extendFocusTo,
-    focusCell,
-    moveHighlightCell,
-    moveHighlightRange,
-    normalizeSelection,
-    selectAll,
-} from '../modules/selection';
+import { moveCountPastHiddenRowCol } from '../modules/rowcol';
+import { normalizeSelection, selectAll } from '../modules/selection';
+import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
 import { notYet } from '../not-yet';
+import type { Apply } from '../session';
+import { fill } from '../writers/blocks';
+import { commitEdit } from '../writers/typing';
 import { handleCopy, handleCut } from './copy';
 
 // Mod is ⌘ on a Mac and Ctrl elsewhere. A menu row shows its shortcut with formatForDisplay. The undo, redo and
@@ -55,12 +52,10 @@ export const SHEET_HOTKEYS = {
     focusLock: 'Control+Shift+F',
 } as const satisfies Record<string, Hotkey>;
 
-// Enter and Tab end the open edit and select the edited cell, then each moves on from it. No writer of typing is
-// built yet, so the edit says so and closes.
-function commitEdit(ctx: Context) {
+// Enter and Tab type the open edit into its cell and select that cell, then each moves on from it.
+function commitAndSelect(ctx: Context, apply: Apply) {
     const [r, c] = ctx.editingCellPosition;
-    notYet(ctx, 'Typing');
-    cancelNormalSelected(ctx);
+    commitEdit(ctx, apply);
     ctx.selections = normalizeSelection(ctx, [{ row: [r, r], column: [c, c], row_focus: r, column_focus: c }]);
 }
 
@@ -79,11 +74,11 @@ export function imeOwnsKey(e: KeyboardEvent, editing: boolean) {
     return e.isComposing || (editing && e.keyCode === 229);
 }
 
-export function handleGlobalEnter(ctx: Context, e: KeyboardEvent) {
+export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) {
     if ((e.altKey || e.metaKey) && ctx.editingCellPosition.length > 0) {
         e.preventDefault();
     } else if (ctx.editingCellPosition.length > 0) {
-        commitEdit(ctx);
+        commitAndSelect(ctx, apply);
         moveHighlightCell(ctx, 'down', 1, 'rangeOfSelect');
         e.preventDefault();
     } else if ((ctx.selections?.length ?? 0) > 0) {
@@ -232,7 +227,7 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
 
 const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;
 
-function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent) {
+function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
     if (e.shiftKey) {
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
             handleControlPlusArrowKey(ctx, e, true);
@@ -272,11 +267,21 @@ function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent) {
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.selectAll)) {
         selectAll(ctx);
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.fillDown) || matchesKeyboardEvent(e, SHEET_HOTKEYS.fillRight)) {
-        if (!ctx.selections?.[0]) return;
+        const last = ctx.selections?.at(-1);
+        if (!last) return;
 
         e.preventDefault();
         e.stopPropagation();
-        notYet(ctx, 'Filling');
+        // One line selected takes the line before it, as in Excel; more take their own first line.
+        const [top, bottom] = last.row;
+        const [left, right] = last.column;
+        if (matchesKeyboardEvent(e, SHEET_HOTKEYS.fillDown)) {
+            const from = top === bottom ? top - 1 : top;
+            if (from >= 0) fill(ctx, apply, [from, left, from, right], [from, left, bottom, right]);
+        } else {
+            const from = left === right ? left - 1 : left;
+            if (from >= 0) fill(ctx, apply, [top, from, bottom, from], [top, from, bottom, right]);
+        }
     }
 
     e.preventDefault();
@@ -331,8 +336,8 @@ export function handleArrowKey(ctx: Context, e: KeyboardEvent) {
 
 // Space and Enter toggle the focused tick box, as in Google Sheets. Returns false for every other cell, so Enter and
 // typing work as usual.
-function toggleFocusedCheckbox(ctx: Context, kstr: string) {
-    if (kstr !== ' ' && kstr !== 'Enter') return false;
+function toggleFocusedCheckbox(ctx: Context, key: string) {
+    if (key !== ' ' && key !== 'Enter') return false;
     if (ctx.editingCellPosition.length > 0) return false;
     const selection = ctx.selections?.at(-1);
     if (selection?.row_focus == null || selection.column_focus == null) return false;
@@ -355,27 +360,27 @@ function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
     return true;
 }
 
-export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: KeyboardEvent) {
+export function handleGlobalKeyDown(ctx: Context, apply: Apply, cellInput: HTMLDivElement, e: KeyboardEvent) {
     if (imeOwnsKey(e, ctx.editingCellPosition.length > 0)) return;
 
     ctx.selectionActive = false;
-    const kstr = e.key;
+    const { key } = e;
     if (ctx.filterContextMenu) {
         return;
     }
 
-    if (kstr === 'Escape' && ctx.formulaRangeSelections) {
+    if (key === 'Escape' && ctx.formulaRangeSelections) {
         ctx.formulaRangeSelections = [];
     }
 
     if (
         ctx.editingCellPosition.length > 0 &&
-        kstr !== 'Enter' &&
-        kstr !== 'Tab' &&
-        kstr !== 'ArrowUp' &&
-        kstr !== 'ArrowDown' &&
-        kstr !== 'ArrowLeft' &&
-        kstr !== 'ArrowRight'
+        key !== 'Enter' &&
+        key !== 'Tab' &&
+        key !== 'ArrowUp' &&
+        key !== 'ArrowDown' &&
+        key !== 'ArrowLeft' &&
+        key !== 'ArrowRight'
     ) {
         return;
     }
@@ -396,21 +401,21 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
     if (!ctx.sheetFocused) {
         return;
     }
-    if (toggleFocusedCheckbox(ctx, kstr)) {
+    if (toggleFocusedCheckbox(ctx, key)) {
         e.preventDefault();
     } else if (openFocusedDropdown(ctx, e)) {
         e.preventDefault();
-    } else if (kstr === 'Enter' && !ctx.allowEdit) {
+    } else if (key === 'Enter' && !ctx.allowEdit) {
         // A read-only grid opens no editor, so Enter and Shift+Enter move on as Tab does.
         moveHighlightCell(ctx, 'down', e.shiftKey ? -1 : 1, 'rangeOfSelect');
         e.preventDefault();
-    } else if (kstr === 'Enter') {
-        handleGlobalEnter(ctx, e);
-    } else if (kstr === 'Tab') {
-        if (ctx.editingCellPosition.length > 0) commitEdit(ctx);
+    } else if (key === 'Enter') {
+        handleGlobalEnter(ctx, apply, e);
+    } else if (key === 'Tab') {
+        if (ctx.editingCellPosition.length > 0) commitAndSelect(ctx, apply);
         moveHighlightCell(ctx, 'right', e.shiftKey ? -1 : 1, 'rangeOfSelect');
         e.preventDefault();
-    } else if (kstr === 'F2') {
+    } else if (key === 'F2') {
         if (ctx.editingCellPosition.length > 0) {
             return;
         }
@@ -420,31 +425,31 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
 
         openCellEditor(ctx, last.row_focus, last.column_focus, { caret: 'end' });
         e.preventDefault();
-    } else if (kstr === 'Escape' && ctx.editingCellPosition.length > 0) {
+    } else if (key === 'Escape' && ctx.editingCellPosition.length > 0) {
         cancelNormalSelected(ctx);
         moveHighlightCell(ctx, 'down', 0, 'rangeOfSelect');
         e.preventDefault();
-    } else if (kstr === 'Escape') {
+    } else if (key === 'Escape') {
         // Not editing: the key bubbles to the document, where the find bar's Escape hotkey dismisses it.
         return;
-    } else if (kstr === 'Home' || kstr === 'End') {
+    } else if (key === 'Home' || key === 'End') {
         handleHomeEnd(ctx, e);
         e.preventDefault();
-    } else if (kstr === 'PageDown' || kstr === 'PageUp') {
+    } else if (key === 'PageDown' || key === 'PageUp') {
         handlePage(ctx, e);
         e.preventDefault();
     } else if (e.ctrlKey || e.metaKey) {
-        handleWithCtrlOrMetaKey(ctx, e);
+        handleWithCtrlOrMetaKey(ctx, apply, e);
         return;
     } else if (
         e.shiftKey &&
-        (kstr === 'ArrowUp' || kstr === 'ArrowDown' || kstr === 'ArrowLeft' || kstr === 'ArrowRight')
+        (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight')
     ) {
         handleShiftWithArrowKey(ctx, e);
-    } else if (kstr === 'Delete' || kstr === 'Backspace') {
+    } else if (key === 'Delete' || key === 'Backspace') {
         notYet(ctx, 'Clearing cells');
         e.preventDefault();
-    } else if (kstr === 'ArrowUp' || kstr === 'ArrowDown' || kstr === 'ArrowLeft' || kstr === 'ArrowRight') {
+    } else if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight') {
         handleArrowKey(ctx, e);
     } else if (typesIntoEditor(e) || e.keyCode === 0) {
         const last = ctx.selections?.at(-1);

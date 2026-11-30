@@ -7,6 +7,7 @@
 // happy-dom at module scope the way events/mouse-cell.test.ts does.
 
 import { describe, expect, spyOn, test } from 'bun:test';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { Window } from 'happy-dom';
 import type { Context } from '../../../state/context';
 import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyboard';
@@ -47,12 +48,13 @@ type KeyOptions = {
     code?: string;
     cellInput?: HTMLDivElement;
     target?: EventTarget;
+    apply?: (ops: Op[]) => void;
 };
 
 function keyDown(
     ctx: Context,
     key: string,
-    { altKey, ctrlKey, mod, shiftKey, code, cellInput, target }: KeyOptions = {},
+    { altKey, ctrlKey, mod, shiftKey, code, cellInput, target, apply = () => {} }: KeyOptions = {},
 ) {
     let prevented = false;
     const input = cellInput ?? (win.document.createElement('div') as unknown as HTMLDivElement);
@@ -70,7 +72,7 @@ function keyDown(
         },
         stopPropagation() {},
     } as unknown as KeyboardEvent;
-    handleGlobalKeyDown(ctx, input, e);
+    handleGlobalKeyDown(ctx, apply, input, e);
     return prevented;
 }
 
@@ -232,26 +234,35 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
     function editing(text: string) {
         const ctx = listContext(null);
         ctx.editingCellPosition = [1, 1];
-        const cellInput = win.document.createElement('div');
-        cellInput.textContent = text;
-        return { ctx, cellInput: cellInput as unknown as HTMLDivElement };
+        const cellInput = win.document.createElement('div') as unknown as HTMLDivElement;
+        cellInput.innerText = text;
+        ctx.getRefs().cellInput.current = cellInput;
+        const applied: Op[][] = [];
+        return { ctx, cellInput, applied, apply: (ops: Op[]) => applied.push(ops) };
     }
 
-    // No writer of typing is built yet: the edit says so, closes and leaves the cell as it was.
-    test('Tab ends the edit, says typing is not available yet and moves right', () => {
-        const { ctx, cellInput } = editing('42');
-        expect(keyDown(ctx, 'Tab', { cellInput })).toBe(true);
-        expect(ctx.warning).toBe('Typing is not available yet.');
-        expect(ctx.sheets[0].data?.[1][1]?.v).toBeUndefined();
+    test('Tab types the edit into its cell, ends it and moves right', () => {
+        const { ctx, cellInput, applied, apply } = editing('42');
+        expect(keyDown(ctx, 'Tab', { cellInput, apply })).toBe(true);
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[1, 1, { v: 42 }]] }]]);
+        expect(ctx.warning).toBeUndefined();
         expect(ctx.editingCellPosition).toEqual([]);
         expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 2 });
     });
 
-    test('Shift+Tab ends the edit the same way and moves left', () => {
-        const { ctx, cellInput } = editing('north');
-        keyDown(ctx, 'Tab', { cellInput, shiftKey: true });
-        expect(ctx.warning).toBe('Typing is not available yet.');
+    test('Shift+Tab types the edit the same way and moves left', () => {
+        const { ctx, cellInput, applied, apply } = editing('north');
+        keyDown(ctx, 'Tab', { cellInput, shiftKey: true, apply });
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[1, 1, { v: 'north' }]] }]]);
         expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 0 });
+    });
+
+    test('a read-only grid that still holds an open edit types nothing', () => {
+        const { ctx, cellInput, applied, apply } = editing('42');
+        ctx.allowEdit = false;
+        keyDown(ctx, 'Tab', { cellInput, apply });
+        expect(applied).toEqual([]);
+        expect(ctx.editingCellPosition).toEqual([]);
     });
 });
 
@@ -325,7 +336,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
             },
             stopPropagation() {},
         } as unknown as KeyboardEvent;
-        handleGlobalKeyDown(ctx, cellInput, e);
+        handleGlobalKeyDown(ctx, () => {}, cellInput, e);
         return prevented;
     }
 
@@ -379,10 +390,10 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
         imeKey(ctx, cellInput, 'Process', false);
         cellInput.textContent = '日本語';
         imeKey(ctx, cellInput, 'Enter', true);
-        expect(ctx.warning).toBeUndefined();
-        keyDown(ctx, 'Enter', { cellInput });
+        const applied: Op[][] = [];
+        keyDown(ctx, 'Enter', { cellInput, apply: (ops) => applied.push(ops) });
         expect(ctx.editingCellPosition).toEqual([]);
-        expect(ctx.warning).toBe('Typing is not available yet.');
+        expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[1, 1, { v: '日本語' }]] }]]);
         expect(ctx.selections?.[0].row_focus).toBe(2);
     });
 });
@@ -430,8 +441,8 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         return ctx;
     }
 
-    test('⌘B, ⌘I, ⌘U, ⌘\\, ⌘D and ⌘R each say their format or fill is not available yet', () => {
-        const said = ['b', 'i', 'u', '\\', 'd', 'r'].map((letter) => {
+    test('⌘B, ⌘I, ⌘U and ⌘\\ each say their format is not available yet', () => {
+        const said = ['b', 'i', 'u', '\\'].map((letter) => {
             const ctx = lettersContext();
             keyDown(ctx, letter, { mod: true });
             return ctx.warning;
@@ -441,9 +452,27 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
             'Italic is not available yet.',
             'Underline is not available yet.',
             'Clearing formatting is not available yet.',
-            'Filling is not available yet.',
-            'Filling is not available yet.',
         ]);
+    });
+
+    // The first selected line fills the rest; one line alone takes the line before it, as in Excel.
+    test('⌘D fills the selection down from its first row, and ⌘R right from its first column', () => {
+        const filled = (letter: string, row: number[], column: number[]) => {
+            const ctx = lettersContext();
+            ctx.selections = [{ row, column, row_focus: row[0], column_focus: column[0] }];
+            const applied: Op[][] = [];
+            keyDown(ctx, letter, { mod: true, apply: (ops) => applied.push(ops) });
+            const input = applied[0]?.find((op) => op.kind === 'input');
+            if (!input) return undefined;
+            const cells = input.cells?.map(([r, c, content]) => [[r, c, r, c], content]) ?? [];
+            return [...(input.runs ?? []), ...cells];
+        };
+        expect(filled('d', [0, 2], [0, 0])).toEqual([[[1, 0, 2, 0], { v: 'a' }]]);
+        expect(filled('d', [1, 1], [0, 0])).toEqual([[[1, 0, 1, 0], { v: 'a' }]]);
+        expect(filled('r', [0, 0], [0, 2])).toEqual([[[0, 1, 0, 2], { v: 'a' }]]);
+        expect(filled('r', [0, 0], [1, 1])).toEqual([[[0, 1, 0, 1], { v: 'a' }]]);
+        expect(filled('d', [0, 0], [0, 0])).toBeUndefined();
+        expect(filled('r', [0, 0], [0, 0])).toBeUndefined();
     });
 
     test('a read-only grid says nothing for the same keys and writes nothing', () => {

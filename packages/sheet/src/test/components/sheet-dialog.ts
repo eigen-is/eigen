@@ -4,6 +4,7 @@
 // and its buttons in the document. sheetDialogForm hands expectFormContract the same mount as an element.
 
 import { mock } from 'bun:test';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { field as namedField, type } from '@workspace/ui/test/form-contract';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
@@ -34,7 +35,7 @@ function workbookRefs(): RefValues {
 }
 
 type Dialogs = ReturnType<typeof useDialog>;
-type Recipe = (ctx: SheetsContext) => void;
+type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => void) => void;
 
 // What the test reads back: the workbook as the last write left it, and the opener the host handed out. `grid` draws
 // what the workbook draws under the host from its context. A mount for the contract opens its dialog as it mounts, and
@@ -61,7 +62,7 @@ function Workbook({ harness }: { harness: Harness }) {
     const [rendered, setRendered] = useState(harness.context);
     harness.setContext = (recipe: Recipe) => {
         const next = { ...harness.context };
-        recipe(next);
+        recipe(next, () => {});
         // A test that describes its cells as old sheets reads them through the book again after it writes them. One
         // built on a book holds no old sheets, and keeps its book.
         if (next.sheets.length > 0) next.book = bookOf(next.sheets);

@@ -5,16 +5,18 @@
 
 import type { Context } from '../context';
 import { deselectFloatingObject } from '../modules';
-import { cancelNormalSelected, mergeMoveMain } from '../modules/cell';
+import { mergeMoveMain } from '../modules/cell';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
-import { notYet } from '../not-yet';
-import type { GlobalCache } from '../types';
+import type { Apply } from '../session';
+import type { GlobalCache, Selection } from '../types';
+import { commitEdit } from '../writers/typing';
 import { swallowMenuPress } from './mouse-cell';
 
 export function handleHeaderMouseDown(
     ctx: Context,
+    apply: Apply,
     globalCache: GlobalCache,
     e: MouseEvent,
     cellArea: HTMLDivElement,
@@ -69,8 +71,7 @@ export function handleHeaderMouseDown(
             );
             return;
         }
-        notYet(ctx, 'Typing');
-        cancelNormalSelected(ctx);
+        commitEdit(ctx, apply);
     }
 
     if (axis === 'row') ctx.rowsSelected = true;
@@ -79,12 +80,11 @@ export function handleHeaderMouseDown(
     if (e.shiftKey) {
         const last = ctx.selections?.at(-1);
         if (!last) return;
+        let moved: Selection;
         if (axis === 'row') {
             if (last.top == null || last.height == null || last.row_focus == null) return;
             const to = extendSelectionGeometry(last.top, last.height, last.row, last.row_focus, start, end, index);
-            last.row = to.selected;
-            last.top_move = to.start;
-            last.height_move = to.span;
+            moved = { ...last, row: to.selected, top_move: to.start, height_move: to.span };
         } else {
             if (last.left == null || last.width == null || last.column_focus == null) return;
             const to = extendSelectionGeometry(
@@ -96,17 +96,16 @@ export function handleHeaderMouseDown(
                 end,
                 index,
             );
-            last.column = to.selected;
-            last.left_move = to.start;
-            last.width_move = to.span;
+            moved = { ...last, column: to.selected, left_move: to.start, width_move: to.span };
         }
+        ctx.selections = [...(ctx.selections ?? []).slice(0, -1), moved];
         return;
     }
 
     const whole = wholeLineRange(ctx, axis, [index, index], start, end - start - 1, index);
     const selection = axis === 'row' ? { ...whole, row_select: true } : { ...whole, column_select: true };
     if (e.ctrlKey || e.metaKey) {
-        ctx.selections?.push(selection);
+        if (ctx.selections) ctx.selections = [...ctx.selections, selection];
     } else {
         ctx.selections = [selection];
         ctx.selectionActive = true;

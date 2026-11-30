@@ -40,7 +40,7 @@ function press(
     event.preventDefault = () => {
         prevented = true;
     };
-    handleHeaderMouseDown(ctx, globalCache, event, container, cellInput, null, axis);
+    handleHeaderMouseDown(ctx, () => {}, globalCache, event, container, cellInput, null, axis);
     return prevented;
 }
 

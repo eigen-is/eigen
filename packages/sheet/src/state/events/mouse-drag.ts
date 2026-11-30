@@ -4,7 +4,7 @@
 // mouse listeners.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { cloneDeep, isNil } from 'es-toolkit/compat';
+import { cloneDeep, isEqual, isNil } from 'es-toolkit/compat';
 import type { Context } from '../context';
 import { mergeMoveMain } from '../modules/cell';
 import { cellGlyphAt } from '../modules/cell-glyph';
@@ -18,6 +18,7 @@ import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
 import { extendSelectionGeometry } from '../modules/selection-geometry';
 import { cancelPaintModel } from '../modules/toolbar';
 import { notYet } from '../not-yet';
+import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 
 // A resize or freeze line stops this far before the cell area's right edge.
@@ -56,6 +57,7 @@ export function handleOverlayMouseMove(
 
 export function handleOverlayMouseUp(
     ctx: Context,
+    apply: Apply,
     globalCache: GlobalCache,
     e: MouseEvent,
     cellArea: HTMLDivElement,
@@ -118,7 +120,7 @@ export function handleOverlayMouseUp(
     }
 
     if (ctx.cellSelectExtending) {
-        onDropCellSelectEnd(ctx, e, cellArea, container);
+        onDropCellSelectEnd(ctx, apply, e, cellArea, container);
     }
 }
 
@@ -240,7 +242,8 @@ function renderCellSelection(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
         last.height_move = ctx.visibledatarow[rowMax] - 1;
     }
 
-    selections[selections.length - 1] = last;
+    // A move inside the cell the pointer was on changes nothing, and is then no new version.
+    if (!isEqual(last, anchor)) ctx.selections = [...selections.slice(0, -1), last];
 
     scrollToFrozenRowCol(ctx);
 }

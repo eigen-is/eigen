@@ -91,27 +91,17 @@ export function wholeLineRange(
 }
 
 // Extends a selection along one axis from the anchor's start and span to the hit cell's edges and index, returning the
-// new start, span and [start, end] indexes. It also clamps the anchor's index `range` toward its `focus`, in place.
+// new start, span and [start, end] indexes, the anchor's index `range` clamped toward its `focus`.
 export function extendSelectionGeometry(
     pos: number,
     span: number,
-    range: number[],
+    range: readonly number[],
     focus: number,
     pre: number,
     end: number,
     index: number,
 ): { start: number; span: number; selected: number[] } {
-    if (pos > pre) {
-        if (range[1] > focus) {
-            range[1] = focus;
-        }
-        return { start: pre, span: pos + span - pre, selected: [index, range[1]] };
-    }
-    if (pos === pre) {
-        return { start: pre, span: pos + span - pre, selected: [index, range[0]] };
-    }
-    if (range[0] < focus) {
-        range[0] = focus;
-    }
-    return { start: pos, span: end - pos - 1, selected: [range[0], index] };
+    if (pos > pre) return { start: pre, span: pos + span - pre, selected: [index, Math.min(range[1], focus)] };
+    if (pos === pre) return { start: pre, span: pos + span - pre, selected: [index, range[0]] };
+    return { start: pos, span: end - pos - 1, selected: [Math.max(range[0], focus), index] };
 }

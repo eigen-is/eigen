@@ -43,6 +43,7 @@ import {
     ONE_AREA_ONLY,
     pasteFromClipboard,
 } from '../../state';
+import { deleteLines, insertLines } from '../../state/writers/lines';
 import { ResizeDialog } from '../ResizeDialog';
 
 export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
@@ -109,8 +110,8 @@ function CellMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" label="Insert 1 row above" />
-                    <InsertItem type="column" label="Insert 1 column to the left" />
+                    <InsertItem type="row" before label="Insert 1 row above" />
+                    <InsertItem type="column" before label="Insert 1 column to the left" />
                     <DropdownMenuSeparator />
                     <LinkItem />
                     <ImageItem />
@@ -143,8 +144,8 @@ function RowMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" label="Insert 1 row above" />
-                    <InsertItem type="row" label="Insert 1 row below" />
+                    <InsertItem type="row" before label="Insert 1 row above" />
+                    <InsertItem type="row" before={false} label="Insert 1 row below" />
                 </>
             }
             organize={
@@ -168,8 +169,8 @@ function ColumnMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="column" label="Insert 1 column to the left" />
-                    <InsertItem type="column" label="Insert 1 column to the right" />
+                    <InsertItem type="column" before label="Insert 1 column to the left" />
+                    <InsertItem type="column" before={false} label="Insert 1 column to the right" />
                 </>
             }
             organize={
@@ -226,12 +227,10 @@ function ClipboardItems() {
     );
 }
 
-function InsertItem({ type, label }: { type: RowColType; label: string }) {
+function InsertItem({ type, before, label }: { type: RowColType; before: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Inserting rows' : 'Inserting columns'))}
-        >
+        <DropdownMenuItem onClick={() => setContext((d, apply) => insertLines(d, apply, type === 'row', before))}>
             <Plus className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -243,7 +242,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
     return (
         <DropdownMenuItem
             variant="destructive"
-            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Deleting rows' : 'Deleting columns'))}
+            onClick={() => setContext((d, apply) => deleteLines(d, apply, type === 'row'))}
         >
             <Trash2 className="size-4" />
             {label}

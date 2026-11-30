@@ -10,19 +10,22 @@ import { join } from 'node:path';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed } from '@workspace/lib/sheets/ops';
+import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
 import type { Context } from '../../../state/context';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
+import { createFilterOptions } from '../../../state/modules/filter';
 import { Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
+import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
 import { documentOf } from '../../document';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { randomOf } from '../../engine/book/book-fixtures';
-import { modelOf } from '../../engine/book/model';
+import { modelAfter, modelOf } from '../../engine/book/model';
 import { bookOf, sheetOf } from '../../engine/book/room-fixtures';
 import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
@@ -35,10 +38,25 @@ const SEEDS = Number(process.env['SESSION_LAW_SEEDS'] ?? 60);
 // The folder of real workbooks as eigensheets/3 texts, which only a machine with the program's scratch holds.
 const FIXTURES = process.env['V3_FIXTURES'];
 
+// The host's word that the grid may edit, as the Workbook's effect gives it once the document has loaded.
+function allow(session: Session): void {
+    session.step((ctx) => {
+        ctx.allowEdit = ctx.refusal === undefined && !ctx.loading;
+        createFilterOptions(ctx);
+    });
+}
+
+// The tab's own edit through the door, on a grid that may edit.
+function edit(session: Session, ops: Op[]): void {
+    allow(session);
+    session.step((_, apply) => apply(ops));
+}
+
 function settled(snapshot: string | undefined, batches: readonly (Batch | null)[] = []): Context {
     const session = Session.load(blankView(), documentOf(snapshot, batches).stored);
     const stop = session.run(kept);
     frames.run();
+    allow(session);
     stop();
     return session.context();
 }
@@ -363,6 +381,7 @@ describe('Session.load', () => {
             const session = Session.load(blankView(), document.stored);
             const stop = session.run(kept);
             frames.run();
+            allow(session);
             document.peers(0, { g: 0, now: 45_000, seed: 1, ops });
             frames.run();
             stop();
@@ -676,7 +695,7 @@ describe('the log', () => {
     test('an own edit enters the log at its end, stamped with the generation and the clock, and reaches the worker', () => {
         const { document, session, stop, worker, value } = open([batch(5, 'first')]);
         const before = Date.now();
-        session.apply([typed(0, 'mine')]);
+        edit(session, [typed(0, 'mine')]);
         frames.run();
         stop();
         expect(document.log).toHaveLength(2);
@@ -706,7 +725,7 @@ describe('the log', () => {
         const early = documentOf(text);
         const session = Session.load(blankView(), early.stored);
         const stop = session.run(kept);
-        session.apply([typed(0, 'early')]);
+        edit(session, [typed(0, 'early')]);
         session.undo(false);
         workers.keep(false);
         workers.deliver();
@@ -717,7 +736,7 @@ describe('the log', () => {
         const blank = Session.load(blankView(), refused.stored);
         const stopBlank = blank.run(kept);
         frames.run();
-        blank.apply([inputOp('sheet-1', { cells: [[0, 0, { v: 1 }]] })]);
+        edit(blank, [inputOp('sheet-1', { cells: [[0, 0, { v: 1 }]] })]);
         stopBlank();
         expect(refused.log).toEqual([]);
     });
@@ -725,7 +744,7 @@ describe('the log', () => {
     test('a stopped session writes nothing more into the log', () => {
         const { document, session, stop } = open();
         stop();
-        session.apply([typed(0, 'late')]);
+        edit(session, [typed(0, 'late')]);
         session.undo(false);
         expect(document.log).toEqual([]);
     });
@@ -734,7 +753,7 @@ describe('the log', () => {
         const { document, session, stop } = open();
         const long = 'x'.repeat(131_000);
         const cells = Array.from({ length: 130 }, (_, row): [number, number, { v: string }] => [row, 0, { v: long }]);
-        session.apply([{ kind: 'input', sheet: 'S', cells }]);
+        edit(session, [{ kind: 'input', sheet: 'S', cells }]);
         frames.run();
         stop();
         expect(document.log).toEqual([]);
@@ -743,7 +762,7 @@ describe('the log', () => {
 
     test('a press of undo appends the batch the worker made, and redo the edit again', () => {
         const { session, stop, value, logged } = open();
-        session.apply([typed(0, 'typo')]);
+        edit(session, [typed(0, 'typo')]);
         session.undo(false);
         frames.run();
         expect(value(0)).toBe('old');
@@ -757,12 +776,12 @@ describe('the log', () => {
 
     test('typo, undo, retype while the worker is busy: the retype is held behind the press and stays', () => {
         const { session, stop, value, logged, worker } = open();
-        session.apply([typed(0, 'typo')]);
+        edit(session, [typed(0, 'typo')]);
         workers.keep(true);
         try {
             session.undo(false);
-            session.apply([typed(0, 'right')]);
-            session.apply([typed(1, 'more')]);
+            edit(session, [typed(0, 'right')]);
+            edit(session, [typed(1, 'more')]);
             // Nothing of the retype is in the log, or with the worker, while the press waits for its post.
             expect(logged()).toEqual([[typed(0, 'typo')]]);
             expect(worker.taken.map(({ t }) => t)).toEqual(['load', 'log', 'undo']);
@@ -786,16 +805,16 @@ describe('the log', () => {
 
     test('a second press with an own edit still unanswered before it holds the retype until its own post', () => {
         const { session, stop, value, logged } = open();
-        session.apply([typed(0, 'a')]);
+        edit(session, [typed(0, 'a')]);
         session.undo(false);
         frames.run();
         expect(value(0)).toBe('old');
         workers.keep(true);
         try {
             // The edit's post and the press's wait together: the retype waits for the press's.
-            session.apply([typed(0, 'typo')]);
+            edit(session, [typed(0, 'typo')]);
             session.undo(false);
-            session.apply([typed(0, 'right')]);
+            edit(session, [typed(0, 'right')]);
             workers.keep(false);
             workers.deliver();
             frames.run();
@@ -809,8 +828,8 @@ describe('the log', () => {
 
     test('a press while one waits for its post is ignored', () => {
         const { session, stop, value, worker } = open();
-        session.apply([typed(0, 'a')]);
-        session.apply([typed(0, 'b')]);
+        edit(session, [typed(0, 'a')]);
+        edit(session, [typed(0, 'b')]);
         workers.keep(true);
         try {
             session.undo(false);
@@ -834,7 +853,7 @@ describe('the log', () => {
     test('a press on an empty stack is answered, so the next edit is not held', () => {
         const { session, stop, logged } = open();
         session.undo(false);
-        session.apply([typed(0, 'after')]);
+        edit(session, [typed(0, 'after')]);
         frames.run();
         stop();
         expect(logged()).toEqual([[typed(0, 'after')]]);
@@ -843,10 +862,10 @@ describe('the log', () => {
 
     test('the edits held behind a press enter the log when the session ends before its post', () => {
         const { session, stop, logged } = open();
-        session.apply([typed(0, 'typo')]);
+        edit(session, [typed(0, 'typo')]);
         workers.keep(true);
         session.undo(false);
-        session.apply([typed(0, 'right')]);
+        edit(session, [typed(0, 'right')]);
         stop();
         workers.keep(false);
         workers.deliver();
@@ -864,7 +883,7 @@ describe('the log', () => {
         const logged = () => document.log.map((entry) => (entry === null ? null : JSON.parse(entry).ops));
         workers.keep(true);
         session.undo(false);
-        session.apply([typed(0, 'held')]);
+        edit(session, [typed(0, 'held')]);
         workers.keep(false);
         workers.deliver();
         // An entry before the ones the worker can take back.
@@ -872,14 +891,14 @@ describe('the log', () => {
         expect(next).toHaveLength(1);
         expect(worker.terminated).toBe(true);
         session.undo(false);
-        session.apply([typed(0, 'held')]);
+        edit(session, [typed(0, 'held')]);
         stop();
         expect(logged()).toEqual([[typed(0, 'held')]]);
     });
 
     test('a notice of the worker shows as the warning, in the next version', () => {
         const { session, stop, document } = open();
-        session.apply([{ kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] }]);
+        edit(session, [{ kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] }]);
         document.peers(1, batch(9, 'peer'));
         session.undo(false);
         frames.run();
@@ -1202,4 +1221,491 @@ describe('the load law', () => {
         },
         600_000,
     );
+});
+
+// A grid that may edit over a document of these sheets, loaded and settled, with the posts of its worker kept until
+// the test delivers them, as a real post lands in a later task.
+function door(specs: SheetSpec[], entries: Batch[] = []) {
+    const text = encodeBook(workbookOf(...specs).content());
+    const document = documentOf(text, entries);
+    const session = Session.load(blankView(), document.stored);
+    const stop = session.run(kept);
+    frames.run();
+    allow(session);
+    workers.keep(true);
+    const sheet = (id = 'S') => {
+        const found = session.context().book.sheet(id);
+        if (!found) throw new Error(`no sheet ${id}`);
+        return found;
+    };
+    return {
+        text,
+        document,
+        session,
+        sheet,
+        apply: (...ops: Op[]) => session.step((_, apply) => apply(ops)),
+        // The posts kept so far land, all or the oldest `count`, and the frame they asked for runs.
+        land: (count?: number) => {
+            workers.deliver(count);
+            frames.run();
+        },
+        // Every post lands, those of the edits a landing post let into the log too, and the document as the log now
+        // says it is computed whole, for the two to be compared.
+        settle: () => {
+            workers.deliver();
+            workers.keep(false);
+            workers.deliver();
+            frames.run();
+            const batches = document.log.map(readEntry);
+            return { shown: read(session.context().book), whole: read(computed(text, batches)) };
+        },
+        end: () => {
+            workers.deliver();
+            workers.keep(false);
+            stop();
+        },
+    };
+}
+
+const cell = (row: number, column: number, content: CellRecord | null, sheet = 'S') =>
+    inputOp(sheet, { cells: [[row, column, content]] });
+
+describe('the door: a step', () => {
+    test('writes its own copy of the Context: the version before stays as it was, and the readers are told once', () => {
+        const { session, end } = door([{ id: 'S' }]);
+        const before = session.context();
+        let told = 0;
+        const quiet = session.subscribe(() => {
+            told += 1;
+        });
+        session.step((ctx) => {
+            ctx.scrollTop = 40;
+            ctx.selections = [{ row: [2, 2], column: [1, 1] }];
+        });
+        quiet();
+        expect(told).toBe(1);
+        expect(before.scrollTop).toBe(0);
+        expect(session.context()).not.toBe(before);
+        expect(session.context().scrollTop).toBe(40);
+        expect(session.context().book).toBe(before.book);
+        end();
+    });
+
+    test('that assigns no field a new value is no version, and tells no reader', () => {
+        const { session, end } = door([{ id: 'S' }]);
+        const before = session.context();
+        let told = 0;
+        const quiet = session.subscribe(() => {
+            told += 1;
+        });
+        session.step((ctx) => {
+            ctx.scrollTop = before.scrollTop;
+            ctx.selections = before.selections;
+        });
+        quiet();
+        expect(told).toBe(0);
+        expect(session.context()).toBe(before);
+        end();
+    });
+
+    test('applies once: a second apply throws, and the first is in the log', () => {
+        const { session, document, end } = door([{ id: 'S' }]);
+        expect(() =>
+            session.step((_, apply) => {
+                apply([cell(0, 0, { v: 1 })]);
+                apply([cell(1, 0, { v: 2 })]);
+            }),
+        ).toThrow('A step applies once');
+        expect(document.log).toHaveLength(1);
+        end();
+    });
+
+    test("a viewer's apply returns: no log entry, no message, nothing shown", () => {
+        const { session, document, sheet, end } = door([{ id: 'S' }]);
+        const sent = workers.started.at(-1)?.taken.length;
+        session.step((ctx, apply) => {
+            ctx.allowEdit = false;
+            apply([cell(0, 0, { v: 1 })]);
+        });
+        session.undo(false);
+        expect(document.log).toEqual([]);
+        expect(workers.started.at(-1)?.taken.length).toBe(sent);
+        expect(sheet().value(0, 0)).toBeNull();
+        expect(session.context().computing).toBe(false);
+        end();
+    });
+
+    test('an apply of no ops is no edit', () => {
+        const { apply, document, session, end } = door([{ id: 'S' }]);
+        apply();
+        expect(document.log).toEqual([]);
+        expect(session.context().computing).toBe(false);
+        end();
+    });
+
+    test('an edit past the batch bound enters no log and says so in the step', () => {
+        const { apply, document, session, sheet, end } = door([{ id: 'S' }]);
+        const long = 'x'.repeat(131_000);
+        const cells = Array.from({ length: 130 }, (_, row): [number, number, { v: string }] => [row, 0, { v: long }]);
+        apply({ kind: 'input', sheet: 'S', cells });
+        expect(document.log).toEqual([]);
+        expect(session.context().warning).toBe('This edit is too large.');
+        expect(sheet().value(0, 0)).toBeNull();
+        end();
+    });
+});
+
+describe('the door: the document that has yet to load', () => {
+    test('is read-only and loading until the load lands, and an edit then enters no log', () => {
+        const document = documentOf(encodeBook(workbookOf({ id: 'S' }).content()));
+        workers.keep(true);
+        const session = Session.load({ ...blankView(), allowEdit: true }, document.stored);
+        const stop = session.run(kept);
+        expect(session.context()).toMatchObject({ loading: true, allowEdit: false });
+        session.step((_, apply) => apply([cell(0, 0, { v: 1 }, 'sheet-1')]));
+        expect(document.log).toEqual([]);
+        workers.deliver();
+        workers.keep(false);
+        expect(session.context()).toMatchObject({ loading: false, allowEdit: false });
+        stop();
+    });
+
+    test('a Session that loads the document again is read-only and loading until its own load lands', () => {
+        const { session, document, end } = door([{ id: 'S', cells: { A1: 'kept' } }]);
+        let next: Session | undefined;
+        const stop = session.run((made) => {
+            next = made;
+        });
+        document.again();
+        if (!next) throw new Error('no next session');
+        expect(next.context()).toMatchObject({ loading: true, allowEdit: false });
+        // It shows what the last one showed.
+        expect(next.context().book.sheet('S')?.value(0, 0)).toBe('kept');
+        const stopNext = next.run(kept);
+        next.step((_, apply) => apply([cell(0, 0, { v: 'lost' })]));
+        expect(document.log).toEqual([]);
+        workers.deliver();
+        expect(next.context().loading).toBe(false);
+        stopNext();
+        stop();
+        end();
+    });
+
+    test('a refused document is not loading', () => {
+        expect(settled('no book')).toMatchObject({ loading: false, allowEdit: false, refusal: 'unreadable' });
+    });
+});
+
+describe('the door: an edit shows at once', () => {
+    test('a typed value of each kind reads back before the worker has posted', () => {
+        const { apply, sheet, session, end } = door([{ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' } }]);
+        const before = session.context().book;
+        apply(
+            inputOp('S', {
+                cells: [
+                    [0, 0, { v: 12.5 }],
+                    [1, 0, { v: 'text' }],
+                    [2, 0, { v: true }],
+                    [3, 0, { v: '#N/A', e: 1 }],
+                    [0, 2, { v: 'later' }],
+                ],
+            }),
+        );
+        expect(session.context().book).not.toBe(before);
+        expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual([12.5, 'text', true]);
+        expect(sheet().value(3, 0)).toMatchObject({ text: '#N/A' });
+        expect(sheet().content(3, 0)).toEqual({ v: '#N/A', e: 1 });
+        expect(sheet().display(1, 0)).toBe('text');
+        expect(sheet().value(0, 2)).toBe('later');
+        // The formula beside it still shows what the worker last computed.
+        expect(sheet().value(0, 1)).toBe('old!');
+        expect(session.context().computing).toBe(true);
+        end();
+    });
+
+    test("a typed formula's text reads back at once, its value blank until the worker has computed it", () => {
+        const { apply, sheet, land, session, end } = door([{ id: 'S', cells: { A1: 2, A2: 'was' } }]);
+        apply(inputOp('S', { cells: [[1, 0, { f: '=R[-1]C*3' }]] }));
+        expect(sheet().formula(1, 0)).toBe('=A1*3');
+        expect(sheet().hasFormula(1, 0)).toBe(true);
+        expect(sheet().value(1, 0)).toBeNull();
+        expect(sheet().content(1, 0)).toEqual({ f: '=R[-1]C*3' });
+        land();
+        expect(sheet().value(1, 0)).toBe(6);
+        expect(sheet().formula(1, 0)).toBe('=A1*3');
+        expect(session.context().computing).toBe(false);
+        end();
+    });
+
+    test('a cleared cell reads empty at once, and a clear below the column is nothing', () => {
+        const { apply, sheet, end } = door([{ id: 'S', cells: { A1: 1, A2: '=A1' } }]);
+        apply(inputOp('S', { runs: [[[0, 0, 900, 0], null]] }));
+        expect([sheet().content(0, 0), sheet().content(1, 0)]).toEqual([null, null]);
+        expect(sheet().extent().lastRow).toBeLessThan(900);
+        end();
+    });
+
+    test('a run fills its rectangle, and rich text, a link and the quote mark read back', () => {
+        const { apply, sheet, end } = door([{ id: 'S' }]);
+        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+        apply(
+            inputOp('S', {
+                runs: [[[0, 0, 2, 1], { v: 7 }]],
+                cells: [
+                    [0, 3, { s: [{ v: 'rich', bl: 1 }, { v: ' text' }] }],
+                    [1, 3, { v: 'go', link }],
+                    [2, 3, { v: '007', qp: 1 }],
+                ],
+            }),
+        );
+        expect([sheet().value(0, 0), sheet().value(2, 1), sheet().value(3, 0)]).toEqual([7, 7, null]);
+        expect(sheet().value(0, 3)).toBe('rich text');
+        expect(sheet().content(0, 3)).toEqual({ s: [{ v: 'rich', bl: 1 }, { v: ' text' }] });
+        expect(sheet().links([1, 3, 1, 3])).toEqual([{ row: 1, column: 3, link }]);
+        expect(sheet().content(2, 3)).toEqual({ v: '007', qp: 1 });
+        end();
+    });
+
+    test('a format shows at once, and a row height lays the view out in the same step', () => {
+        const { apply, sheet, session, end } = door([{ id: 'S', cells: { A1: 1 } }]);
+        const before = session.context().visibledatarow[0];
+        session.step((ctx, apply) => {
+            apply([
+                { kind: 'format', sheet: 'S', lines: 'rows', spans: [[0, 0]], set: { size: 77 } },
+                { kind: 'format', sheet: 'S', ranges: [[0, 0, 0, 0]], set: { bl: 1 } },
+            ]);
+            // The step that applied reads its own edit.
+            expect(ctx.book.sheet('S')?.look(0, 0).bl).toBe(1);
+            expect(ctx.visibledatarow[0]).toBe(77);
+        });
+        expect(sheet().look(0, 0).bl).toBe(1);
+        expect(session.context().visibledatarow[0]).not.toBe(before);
+        apply();
+        end();
+    });
+
+    test('a batch that renumbers places waits whole for the worker, with the chip', () => {
+        const { apply, sheet, land, session, end } = door([{ id: 'S', cells: { A1: 1, A2: 2 } }]);
+        apply({ kind: 'lines', sheet: 'S', rows: true, insert: true, spans: [[0, 0]] }, cell(5, 0, { v: 'with it' }));
+        expect([sheet().value(0, 0), sheet().value(5, 0)]).toEqual([1, null]);
+        expect(session.context().computing).toBe(true);
+        land();
+        expect([sheet().value(0, 0), sheet().value(1, 0), sheet().value(5, 0)]).toEqual([null, 1, 'with it']);
+        expect(session.context().computing).toBe(false);
+        end();
+    });
+
+    test('a record waits whole for the worker', () => {
+        const { apply, sheet, land, end } = door([{ id: 'S' }]);
+        apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 });
+        expect(sheet().merge(0, 0)).toBeUndefined();
+        land();
+        expect(sheet().merge(0, 0)).toEqual([0, 0, 1, 1]);
+        end();
+    });
+});
+
+describe('the door: what the worker has not taken is written again after each post', () => {
+    test("a post that takes every value anew, of a peer's edit before the tab's own, keeps the own edit on screen", () => {
+        const { apply, sheet, land, document, settle, end } = door([{ id: 'S', cells: { A1: 'old' } }]);
+        document.peers(0, {
+            g: 0,
+            now: 45_000,
+            seed: 1,
+            ops: [{ kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { name: 'Renamed' } }],
+        });
+        apply(cell(0, 0, { v: 'mine' }), { kind: 'format', sheet: 'S', ranges: [[0, 0, 0, 0]], set: { it: 1 } });
+        apply(cell(1, 0, { f: '=R[-1]C&"!"' }));
+        // The peer's post alone: whole, and the worker has taken neither edit.
+        land(1);
+        expect(sheet().fields.name).toBe('Renamed');
+        expect(sheet().value(0, 0)).toBe('mine');
+        expect(sheet().look(0, 0).it).toBe(1);
+        expect(sheet().formula(1, 0)).toBe('=A1&"!"');
+        // The first edit's post: the second is still written ahead.
+        land(1);
+        expect(sheet().formula(1, 0)).toBe('=A1&"!"');
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        expect(sheet().value(1, 0)).toBe('mine!');
+        end();
+    });
+
+    test('is the chip: computing from the edit until the worker has answered every message and settled', () => {
+        const { apply, land, session, end } = door([{ id: 'S', cells: { A1: 1, B1: '=A1+1' } }]);
+        expect(session.context().computing).toBe(false);
+        apply(cell(0, 0, { v: 5 }));
+        apply(cell(1, 0, { v: 6 }));
+        expect(session.context().computing).toBe(true);
+        // The first edit's post and its recalc: settled, but the second edit is still on its way.
+        land(2);
+        expect(session.context().computing).toBe(true);
+        land();
+        expect(session.context().computing).toBe(false);
+        end();
+    });
+
+    test('L2 row: a peer deleted the sheet under an edit the worker has not taken: the edit is skipped, never thrown', () => {
+        const { apply, sheet, land, document, session, settle, end } = door([
+            { id: 'S', cells: { A1: 1 } },
+            { id: 'T', cells: { A1: 'gone' } },
+        ]);
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'sheet', delete: ['T'] }] });
+        apply(
+            cell(0, 0, { v: 'on T' }, 'T'),
+            { kind: 'format', sheet: 'T', ranges: [[0, 0, 0, 0]], set: { bl: 1 } },
+            { kind: 'format', sheet: 'T', lines: 'rows', spans: [[0, 0]], set: { size: 40 } },
+        );
+        apply(cell(0, 1, { v: 'on S' }));
+        expect(sheet('T').value(0, 0)).toBe('on T');
+        land(1);
+        expect(session.context().book.sheet('T')).toBeUndefined();
+        expect(sheet().value(0, 1)).toBe('on S');
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        end();
+    });
+
+    test('L2 row: an own batch the worker reads as no batch posts the book whole, and no text written ahead stays', () => {
+        const { apply, sheet, document, settle, end } = door([{ id: 'S', cells: { A1: 'held' } }]);
+        // Cells out of column order: no reader takes the batch.
+        apply(
+            inputOp('S', {
+                cells: [
+                    [0, 1, { v: 'ahead' }],
+                    [0, 0, { v: 'ahead too' }],
+                    [1, 0, { f: '=R[-1]C' }],
+                ],
+            }),
+        );
+        expect(readEntry(document.log[0])).toBeNull();
+        expect([sheet().value(0, 0), sheet().value(0, 1), sheet().formula(1, 0)]).toEqual([
+            'ahead too',
+            'ahead',
+            '=A1',
+        ]);
+        apply(cell(2, 2, { v: 'after' }));
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        expect([sheet().value(0, 0), sheet().value(0, 1), sheet().formula(1, 0)]).toEqual(['held', null, null]);
+        expect(sheet().value(2, 2)).toBe('after');
+        end();
+    });
+
+    test('an own batch the book refuses says why, shows the book whole, and the edit after it stays', () => {
+        const { apply, sheet, land, session, settle, end } = door([{ id: 'S', merges: ['A1:B2'] }]);
+        apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'over', set: { rect: [1, 1, 3, 3] }, whole: 1 });
+        apply(cell(5, 0, { v: 'after' }));
+        land(1);
+        expect(session.context().warning).toBe('This edit would make merged cells overlap.');
+        expect(sheet().value(5, 0)).toBe('after');
+        expect(sheet().merge(3, 3)).toBeUndefined();
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+        end();
+    });
+
+    test('a press the book refuses shows no notice, and drops no edit of the tab', () => {
+        const { apply, sheet, land, document, session, end } = door([{ id: 'S', merges: ['A1:B2'] }]);
+        apply({ kind: 'record', sheet: 'S', type: 'merge', id: 'S/A1:B2' });
+        land();
+        document.peers(1, {
+            g: 0,
+            now: 45_000,
+            seed: 1,
+            ops: [{ kind: 'record', sheet: 'S', type: 'merge', id: 'p', set: { rect: [0, 0, 2, 2] }, whole: 1 }],
+        });
+        land();
+        // The step puts the merge back where the peer's now stands.
+        session.undo(false);
+        apply(cell(5, 0, { v: 'held behind the press' }));
+        expect(sheet().value(5, 0)).toBe('held behind the press');
+        land();
+        expect(session.context().warning).toBeUndefined();
+        expect(sheet().merge(0, 0)).toEqual([0, 0, 2, 2]);
+        expect(sheet().value(5, 0)).toBe('held behind the press');
+        expect(document.log).toHaveLength(3);
+        end();
+    });
+
+    test('an edit held behind a press shows at once, and through the post of the press', () => {
+        const { apply, sheet, land, session, document, end } = door([{ id: 'S', cells: { A1: 'old' } }]);
+        apply(cell(0, 0, { v: 'typo' }));
+        session.undo(false);
+        apply(cell(1, 0, { v: 'held' }));
+        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['typo', 'held']);
+        expect(document.log).toHaveLength(1);
+        // The edit's post, in which the held edit is not.
+        land(1);
+        expect(sheet().value(1, 0)).toBe('held');
+        land();
+        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['old', 'held']);
+        expect(document.log).toHaveLength(3);
+        // The held edit entered the log with the post of the press, and its own post is still to land.
+        expect(session.context().computing).toBe(true);
+        land();
+        expect(session.context().computing).toBe(false);
+        end();
+    });
+
+    test('the steps left to undo and redo follow the posts', () => {
+        const { apply, land, session, end } = door([{ id: 'S' }]);
+        expect(session.context().steps).toEqual([0, 0]);
+        apply(cell(0, 0, { v: 1 }));
+        apply(cell(1, 0, { v: 2 }));
+        land();
+        expect(session.context().steps).toEqual([2, 0]);
+        session.undo(false);
+        expect(session.context().computing).toBe(false);
+        frames.run();
+        expect(session.context().computing).toBe(true);
+        land();
+        expect(session.context().steps).toEqual([1, 1]);
+        end();
+    });
+});
+
+describe('the pending law (L2)', () => {
+    test(`a tab that edits ahead of delayed posts, beside a peer, shows the book of its log once all landed (${SEEDS} seeds)`, () => {
+        for (let seed = 1; seed <= SEEDS; seed += 1) {
+            const random = randomOf(seed);
+            const content = randomBookContent(random);
+            let model = modelOf(content);
+            const text = encodeBook(content);
+            const document = documentOf(text);
+            const session = Session.load(blankView(), document.stored);
+            const stop = session.run(kept);
+            frames.run();
+            allow(session);
+            workers.keep(true);
+            const whole = () => read(computed(text, document.log.map(readEntry)));
+            for (let turn = 0; turn < 12; turn += 1) {
+                const batch = { ...batchOf(random, model, randomAnyOp), g: content.g };
+                if (random() < 0.7) session.step((_, apply) => apply(batch.ops));
+                else document.peers(document.log.length, batch);
+                const after = modelAfter(model, batch);
+                if (typeof after !== 'string') model = after;
+                if (random() < 0.3) session.undo(random() < 0.3);
+                // Some posts land, late, after later batches; now and then all of them, and the tab is compared.
+                const lands = random();
+                if (lands < 0.2) {
+                    workers.deliver();
+                    frames.run();
+                    workers.deliver();
+                    frames.run();
+                    expect(read(session.context().book)).toEqual(whole());
+                } else if (lands < 0.6) {
+                    workers.deliver(1 + Math.floor(random() * 3));
+                    frames.run();
+                }
+            }
+            workers.deliver();
+            workers.keep(false);
+            workers.deliver();
+            frames.run();
+            expect(session.context().refusal).toBeUndefined();
+            expect(read(session.context().book)).toEqual(whole());
+            stop();
+        }
+    }, 300_000);
 });

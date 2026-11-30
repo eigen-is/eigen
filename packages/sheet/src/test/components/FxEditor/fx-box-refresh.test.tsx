@@ -10,11 +10,14 @@ stubMeasuringCanvas(installHappyDom());
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { WorkbookContext } = await import('../../../context');
+
+import type { Recipe } from '../../../state/session';
+
 const { FxEditor } = await import('../../../components/FxEditor');
 const { defaultContext } = await import('../../../state');
 const { RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
-type SetContext = (recipe: (ctx: Context) => void) => void;
+type SetContext = (recipe: Recipe) => void;
 
 const refs = {
     globalCache: {
@@ -91,7 +94,7 @@ test('Alt+Enter leaves the edit open', async () => {
     const root = createRoot(container);
     const context = contextShowing(true);
 
-    await render(root, context, (recipe) => recipe(context));
+    await render(root, context, (recipe) => recipe(context, () => {}));
     const box = container.querySelector('#sheet-functionbox-cell');
     if (!box) throw new Error('fx box did not render');
     await act(async () => {

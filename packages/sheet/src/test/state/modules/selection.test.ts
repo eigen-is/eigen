@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test';
 import { getRangetxt } from '../../../state/modules/cell';
 import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
-import { moveHighlightRange, normalizeSelection } from '../../../state/modules/selection';
+import { normalizeSelection } from '../../../state/modules/selection';
+import { moveHighlightRange } from '../../../state/modules/selection-move';
 import { copied } from '../factories/clipboard';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';

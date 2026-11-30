@@ -87,11 +87,11 @@ export function FxEditor() {
                 return;
             }
 
-            setContext((draftCtx) => {
+            setContext((draftCtx, apply) => {
                 if (draftCtx.editingCellPosition.length > 0) {
                     switch (key) {
                         case 'Enter': {
-                            handleGlobalEnter(draftCtx, e.nativeEvent);
+                            handleGlobalEnter(draftCtx, apply, e.nativeEvent);
                             e.stopPropagation();
                             break;
                         }

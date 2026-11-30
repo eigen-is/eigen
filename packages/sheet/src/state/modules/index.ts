@@ -30,6 +30,7 @@ export * from './rowcol';
 export * from './search-replace';
 export * from './selection';
 export * from './selection-geometry';
+export * from './selection-move';
 export * from './sheet';
 export * from './split-column';
 export * from './text';

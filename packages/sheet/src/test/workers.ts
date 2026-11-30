@@ -21,9 +21,10 @@ type Workers = {
     }[];
     // While held, a worker computes only when the test calls its `recalc`.
     hold: (held: boolean) => void;
-    // While kept, a worker's posts wait until the test calls `deliver`, as a real post lands in a later task.
+    // While kept, a worker's posts wait until the test calls `deliver`, as a real post lands in a later task: all of
+    // them, or the oldest `count`.
     keep: (kept: boolean) => void;
-    deliver: () => void;
+    deliver: (count?: number) => void;
     // The next message that `breaks` says yes to throws in the worker.
     breakAt: (breaks: ((message: ToWorker) => boolean) | null) => void;
 };
@@ -82,8 +83,8 @@ export const workers: Workers = {
     keep: (keep) => {
         kept = keep;
     },
-    deliver: () => {
-        for (const land of waiting.splice(0)) land();
+    deliver: (count = waiting.length) => {
+        for (const land of waiting.splice(0, count)) land();
     },
     breakAt: (next) => {
         breaks = next;

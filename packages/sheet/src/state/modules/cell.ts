@@ -105,8 +105,8 @@ function mergeMove(
 // Grows a selection over every merge it meets, and over the merges those reach in turn.
 export function mergeMoveMain(
     ctx: Context,
-    columnSelected: number[],
-    rowSelected: number[],
+    columns: readonly number[],
+    rows: readonly number[],
     top: number,
     height: number,
     left: number,
@@ -115,8 +115,9 @@ export function mergeMoveMain(
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return null;
 
-    rowSelected[1] = Math.max(rowSelected[0], rowSelected[1]);
-    columnSelected[1] = Math.max(columnSelected[0], columnSelected[1]);
+    // The lines given are a selection's own, which the version before still reads: the grown ones are new lists.
+    let rowSelected = [rows[0], Math.max(rows[0], rows[1])];
+    let columnSelected = [columns[0], Math.max(columns[0], columns[1])];
 
     // The book hands out the rects it holds, so a merge is the same object on every pass.
     const moved = new Set<Rect>();

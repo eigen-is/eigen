@@ -68,7 +68,7 @@ function mouseDownAt(ctx: SheetsContext, x: number, y: number, cacheState: Parti
         prevented = true;
     };
     const event = { button: 0, clientX: x, clientY: y, shiftKey: false, preventDefault } as unknown as MouseEvent;
-    handleCellAreaMouseDown(ctx, globalCache, event, cellInput, container);
+    handleCellAreaMouseDown(ctx, () => {}, globalCache, event, cellInput, container);
     return prevented;
 }
 
@@ -129,7 +129,7 @@ describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', (
             ctrlKey: true,
             preventDefault: () => {},
         } as unknown as MouseEvent;
-        handleCellAreaMouseDown(ctx, quietCache(), event, cellInput, container);
+        handleCellAreaMouseDown(ctx, () => {}, quietCache(), event, cellInput, container);
         return cellInput.innerText;
     }
 

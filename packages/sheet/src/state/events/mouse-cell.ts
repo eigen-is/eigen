@@ -7,7 +7,7 @@
 import { isNil } from 'es-toolkit/compat';
 import type { Context } from '../context';
 import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation, holdsTickBox } from '../modules';
-import { cancelNormalSelected, mergeBorder, mergeMoveMain } from '../modules/cell';
+import { mergeBorder, mergeMoveMain } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import type { CellGlyph } from '../modules/cell-glyph';
 import { cellGlyphAt } from '../modules/cell-glyph';
@@ -18,7 +18,9 @@ import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { normalizeSelection, selectAll } from '../modules/selection';
 import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
 import { notYet } from '../not-yet';
+import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
+import { commitEdit } from '../writers/typing';
 
 // A glyph outranks the selection's drag handles, so a handle asks this before its mousedown starts a drag, outside a
 // recipe. The press then bubbles to the cell area, whose handleCellAreaMouseDown does the glyph's job.
@@ -39,6 +41,7 @@ export function swallowMenuPress(ctx: Context, globalCache: GlobalCache, e: Mous
 // skip the cell-input focus, whose auto-scroll would close the just-opened menu).
 export function handleCellAreaMouseDown(
     ctx: Context,
+    apply: Apply,
     globalCache: GlobalCache,
     e: MouseEvent,
     cellInput: HTMLDivElement,
@@ -128,8 +131,7 @@ export function handleCellAreaMouseDown(
             });
             return;
         }
-        notYet(ctx, 'Typing');
-        cancelNormalSelected(ctx);
+        commitEdit(ctx, apply);
     }
     ctx.selectionActive = true;
 
@@ -166,8 +168,7 @@ export function handleCellAreaMouseDown(
             ).selected;
             const grown = mergeMoveMain(ctx, toColumns, toRows, 0, 0, 0, 0);
             if (grown) [toColumns, toRows] = grown;
-            from.row = toRows;
-            from.column = toColumns;
+            ctx.selections = [...(ctx.selections ?? []).slice(0, -1), { ...from, row: toRows, column: toColumns }];
         }
     } else if (e.ctrlKey || e.metaKey) {
         // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key
@@ -182,10 +183,8 @@ export function handleCellAreaMouseDown(
         );
         if (selections && overlapIndex != null && overlapIndex > -1) {
             // Keep at least one active selection; clicking inside the only one is a no-op
-            if (selections.length > 1) selections.splice(overlapIndex, 1);
-        } else {
-            selections?.push(pressed);
-        }
+            if (selections.length > 1) ctx.selections = selections.filter((_, at) => at !== overlapIndex);
+        } else if (selections) ctx.selections = [...selections, pressed];
     } else {
         ctx.selections = [pressed];
     }
@@ -285,8 +284,8 @@ export function handleContextMenu(
                 column_focus: columns[0],
             };
         }
-        if (point.metaKey || point.ctrlKey) ctx.selections?.push(range);
-        else ctx.selections = [range];
+        if ((point.metaKey || point.ctrlKey) && ctx.selections) ctx.selections = [...ctx.selections, range];
+        else if (!(point.metaKey || point.ctrlKey)) ctx.selections = [range];
     } else if (area === 'rowHeader') {
         const [start, end, row] = rowLocation(y, ctx.visibledatarow);
         if (inSelection(ctx, row, null)) return;

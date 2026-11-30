@@ -1,6 +1,6 @@
 // The Workbook's imperative API, what a host app calls through the Workbook's ref: the book it reads, the presences
-// and search highlights it shows, and the edits of images, charts, comments and replace, each of which says it is not
-// available yet until its writer is built. A change of the view applies at its call.
+// and search highlights it shows, undo and redo, and the edits of images, charts, comments and replace, each of which
+// says it is not available yet until its writer is built. A change of the view applies at its call.
 
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
@@ -10,6 +10,7 @@ import type { ChartRangeRefusal } from '../../engine/chart-range';
 import { setUpChartRange } from '../../engine/chart-range';
 import type { Context, FloatingRef, Presence, SearchHighlight, SearchResult } from '../../state';
 import { collectMatches, notYet, revealSearchMatch, setSearchHighlights } from '../../state';
+import type { Recipe } from '../../state/session';
 
 // The edits a host asks of the grid, as the host calls them. No writer of them is built yet.
 type HostEdits = {
@@ -44,7 +45,7 @@ type HostEdits = {
 
 export function generateAPIs(
     getContext: () => Context,
-    setContext: (recipe: (ctx: Context) => void) => void,
+    setContext: (recipe: Recipe) => void,
     handleUndo: () => void,
     handleRedo: () => void,
 ) {

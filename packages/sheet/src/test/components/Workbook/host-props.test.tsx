@@ -67,6 +67,8 @@ async function mountHost(props: Partial<Settings> = {}) {
             await nextFrame();
         });
     await render();
+    // The load opens the grid for edits after the mount, and one small update of that follows in the next render.
+    await render();
     cleanup = async () => {
         draws.mockRestore();
         overlayRenders.mockRestore();
