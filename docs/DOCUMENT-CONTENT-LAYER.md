@@ -15,7 +15,7 @@ Two details surprise people: every sheets read computes what nobody computed, fo
 | Type | Reader | Returns | Writer |
 |---|---|---|---|
 | `.eigendoc` | `readEigendocFromDoc`, `readEigendocPage`, `readEigendocStyle` (`doc.ts`) | ProseMirror `JSONContent`, the `PageSetup`, the `NormalStyle` | `commitEigendocImport` |
-| `.eigensheets` | `readBook` (`sheets.ts`) | the `Workbook`, or the `RefusalKey` of why none loads | `writeBookSnapshot`, an insert's `addSheetsBatch` |
+| `.eigensheets` | `readBook` (`sheets.ts`) | the `Workbook`, or the `RefusalKey` of why none loads | `writeBookSnapshot`, an insert's `insertXlsxBatch` |
 | `.eigenslides` | `readVectorFromDoc` (`packages/lib/src/vector/read-vector.ts`) | `VectorScene` | `replaceSlidesInYjs`, `insertSlidesIntoYjs` (`slides.ts`), for the pptx import |
 | `.eigenvector` | `readVectorFromDoc` | `VectorScene` | none |
 | `.eigenstickies` | `readStickiesContent` (`stickies.ts`, main thread) | card and column text | none |
@@ -66,7 +66,7 @@ Each type has a replacing writer. `writeSheetsSnapshot` sets `state.snapshot` an
 
 They write into the live `CollabDocument`, so the change persists and reaches connected editors like any edit, and a sheet editor loads the new snapshot into its grid. But nothing merges. The sheet ops a peer made since the last compaction are cleared with the rest, and a peer's unsynced typing inside a deleted paragraph has nowhere to land. So an Import… that replaces saves a version first ([EXPORT.md](EXPORT.md#a-replace-saves-a-version-first)), and `Drive` still has no check for an open session ([ROADMAP.md](ROADMAP.md)). `convertToDocument` writes into a document it has just created, so no one can be editing it.
 
-The inserting writers add records and rewrite none, so a live editor keeps what it holds, its undo stack and its comments. `insertSlidesIntoYjs` writes every slide and element under a fresh id after the current slide ([SLIDES.md](SLIDES.md#the-deck-writer-inserts-under-fresh-ids-and-only-a-replace-clears-the-deck)). An xlsx insert pushes the file's sheets as `addSheet` ops onto `ops`, which an open tab applies like a peer's new tab ([SHEETS.md](SHEETS.md#an-imported-tab-arrives-as-an-addsheet-op-renamed-as-duplicate-names-a-copy)). `addSheetsBatch` builds them in the transform process, renaming and re-iding the file's sheets against the workbook it replays there, and the ops hold the sheets whole until the next compaction folds them into the snapshot.
+The inserting writers add records and rewrite none, so a live editor keeps what it holds, its undo stack and its comments. `insertSlidesIntoYjs` writes every slide and element under a fresh id after the current slide ([SLIDES.md](SLIDES.md#the-deck-writer-inserts-under-fresh-ids-and-only-a-replace-clears-the-deck)). An xlsx insert pushes one batch onto the workbook's batch log, a `sheet` op that adds the file's sheets, which an open tab applies like a peer's new tab ([SHEETS.md](SHEETS.md#an-imported-tab-arrives-as-an-addsheet-op-renamed-as-duplicate-names-a-copy)). `insertXlsxBatch` builds it in the transform process: it loads the workbook, gives the file's sheets fresh ids, names no tab has and places after the last tab, and lands the batch on that load, so a batch the book refuses is refused before it is pushed. The batch holds the sheets whole until the next fold writes them into the snapshot.
 
 ## See also
 
