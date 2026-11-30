@@ -8,6 +8,7 @@ import { utcStampString } from '../../lib/ical/ical-parse';
 import { makeSyntheticUser } from '../../lib/user';
 import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 
 // RFC 5546 § 2.1.5 orders scheduling messages by SEQUENCE and then DTSTAMP, so a message that arrives out
 // of order — a greylisted mail landing after the one that followed it, an unordered relay fan-out — never
@@ -15,7 +16,7 @@ import { vcal } from '../ics-test-helpers';
 
 const ORG = 'organizer@external.com';
 const UID = 'replay-guard@external.com';
-const ORG_USER = `external_${ORG}`;
+const ORG_USER = ORG;
 const GUEST = 'guest@test.local';
 
 const request = (summary: string, sequence: number, dtstamp: string, extra: string[] = [], attendee = GUEST): string =>
@@ -86,8 +87,8 @@ const exceptionOf = async (calendar: Calendar): Promise<CalendarEvent | undefine
 const RELAY_LINK = {
     organizerEmail: ORG,
     organizerEventId: 'organizer-event',
-    organizerUserId: 'organizer-home',
-    createByUserId: 'organizer-home',
+    organizerUserId: testRef('OrganizerHome0123456789abcdefghi'),
+    createByUserId: testRef('OrganizerHome0123456789abcdefghi'),
 };
 const relayed = (title: string, sequence: number, dtstamp: string): ParsedEvent => ({
     uid: UID,
@@ -105,7 +106,7 @@ const relayed = (title: string, sequence: number, dtstamp: string): ParsedEvent 
     recurrenceDate: null,
     recurrenceId: null,
     data: {
-        organizer: { userId: 'organizer-home', email: ORG, name: 'Ext Org' },
+        organizer: { userId: 'OrganizerHome0123456789abcdefghi', email: ORG, name: 'Ext Org' },
         attendees: [{ email: GUEST, status: 'pending', role: 'required' }],
     },
 });
@@ -545,7 +546,7 @@ describe('an answer that names a date', () => {
             data: { attendees: GUESTS },
         });
         const answer = (date: string) =>
-            calendar.receiveRsvpForOccurrence(event.id, GUEST, 'accepted', {
+            calendar.receiveRsvpForOccurrence(event.id, { email: GUEST }, 'accepted', {
                 recurrenceDate: date,
                 recurrenceId: null,
             });
@@ -572,11 +573,11 @@ describe('an answer that names a date', () => {
 
     test('repeated, for the series or for one date, announces nothing the second time', async () => {
         const { calendar, event, answer, broadcasts } = await stored(MONDAYS);
-        await calendar.receiveAttendeeStatus(event.id, GUEST, 'accepted');
+        await calendar.receiveAttendeeStatus(event.id, { email: GUEST }, 'accepted');
         await answer('2027-02-08');
         const announced = broadcasts.length;
 
-        await calendar.receiveAttendeeStatus(event.id, GUEST, 'accepted');
+        await calendar.receiveAttendeeStatus(event.id, { email: GUEST }, 'accepted');
         await answer('2027-02-08');
 
         expect(broadcasts).toHaveLength(announced);

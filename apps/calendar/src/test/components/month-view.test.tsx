@@ -41,6 +41,7 @@ const occurrence = (
     etag: '1',
     data: null,
     createByUserId: 'u1',
+    invitation: false,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: p.startTime.toISOString().slice(0, 10),

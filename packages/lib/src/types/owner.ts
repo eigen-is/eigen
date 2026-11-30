@@ -72,14 +72,6 @@ export function orgOwnerId(orgId: string): string {
     return `org_${orgId}`;
 }
 
-export function externalOwnerId(email: string): string {
-    return `external_${email}`;
-}
-
-export function isExternalOwnerId(ownerId: string): boolean {
-    return ownerId.startsWith('external_');
-}
-
 // A reference whose name is not known yet, such as before the lookup answers: an address names itself.
 export function unresolvedLabel(ref: Reference): string {
     const kind = parseReference(ref)?.kind;
@@ -88,7 +80,7 @@ export function unresolvedLabel(ref: Reference): string {
 }
 
 function referenceKind(value: string): ReferenceKind | null {
-    if (isExternalOwnerId(value)) return null;
+    if (value.startsWith('external_')) return null;
     if (validateEmailAddress(value)) return value === value.trim().toLowerCase() ? 'email' : null;
     const owner = parseOwnerId(value);
     if (owner.type === 'user') return 'person';

@@ -53,6 +53,7 @@ const event = (p: Partial<CalendarEventOccurrence> & { title: string; startTime:
     etag: 'v1',
     data: null,
     createByUserId: USER,
+    invitation: false,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: p.startTime.toISOString().slice(0, 10),

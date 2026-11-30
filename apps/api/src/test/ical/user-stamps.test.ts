@@ -129,6 +129,7 @@ const SERIES: CalendarEvent = {
         attendees: [row('anna@eigen.example', { ref: ANNA }), row('olga@outside.org')],
     },
     createByUserId: ALICE,
+    invitation: false,
     createdAt: new Date('2026-01-02T03:04:05Z'),
     updatedAt: new Date('2026-02-03T04:05:06Z'),
 };

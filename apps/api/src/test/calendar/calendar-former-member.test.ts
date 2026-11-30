@@ -1,0 +1,341 @@
+// New Anna gets nothing. A member who was on an event is deleted and someone new gets the address: the organizer's
+// edits, cancellations and answers follow the stamp on the line, so none of them reaches the new holder, by copy or by
+// mail. An own-domain address that never had a stamp gets the invitation by mail and nothing else, and no invitation
+// waits for an account. A member still on the event answers by mail for their own line.
+import type { Mock } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import { processInboundImip } from '../../lib/calendar/imip';
+import { getHome } from '../../lib/home';
+import { pushToHomes } from '../../lib/home/home-relay';
+import * as mailer from '../../lib/mailer/mailer';
+import { getEntriesForTarget } from '../../lib/share';
+import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
+import type { TestUser } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+
+const PASSWORD = 'testpassword123';
+
+let olivia: TestUser;
+let calendarId: string;
+let sent: Mock<typeof mailer.sendMail>;
+
+beforeAll(async () => {
+    await ensureServer();
+    olivia = await createTestUser(`former-olivia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Olivia Former');
+    const calendars = await assertJson<CalendarItem[]>(
+        await authedRequest(olivia.sessionToken, `/calendar/${olivia.id}/calendars`),
+    );
+    calendarId = findOrFail(calendars, (c) => c.isDefault).id;
+});
+
+beforeEach(() => {
+    sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+});
+
+afterEach(() => {
+    sent.mockRestore();
+});
+
+const eventsUrl = () => `/calendar/${olivia.id}/calendars/${calendarId}/events`;
+const guest = (email: string) => ({ email, status: 'pending', role: 'required' });
+const mailsTo = (address: string) =>
+    sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address.toLowerCase() === address)).length;
+
+// A guest outside the server, listed last: once its mail went out, the fan-out has decided for every guest before it.
+const control = () => `control-${crypto.randomUUID()}@other.org`;
+async function controlMailed(address: string): Promise<void> {
+    await eventually(async () => mailsTo(address) || undefined, 'the mail to the control guest');
+}
+
+async function createEvent(title: string, emails: readonly string[]): Promise<CalendarEvent> {
+    return assertJson<CalendarEvent>(
+        await authedRequest(olivia.sessionToken, eventsUrl(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title,
+                startTime: new Date('2027-06-01T09:00:00Z'),
+                endTime: new Date('2027-06-01T10:00:00Z'),
+                allDay: false,
+                data: { attendees: emails.map(guest) },
+            }),
+        }),
+    );
+}
+
+async function saveEvent(event: CalendarEvent, body: object): Promise<Response> {
+    return authedRequest(olivia.sessionToken, `${eventsUrl()}/${event.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+}
+
+async function eventsOf(user: TestUser): Promise<CalendarEventOccurrence[]> {
+    const from = Date.parse('2027-01-01T00:00:00Z') / 1000;
+    const to = Date.parse('2028-01-01T00:00:00Z') / 1000;
+    return assertJson(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`));
+}
+
+// Anna is deleted, and an admin gives her address to a new account.
+async function replaceAnna(anna: TestUser): Promise<TestUser> {
+    await deleteUserCompletely(anna.id, null);
+    return createTestUser(anna.email, PASSWORD, 'New Anna');
+}
+
+// `from` accepts Olivia's event by a mailed iMIP REPLY, as a mail client sends it, the sender verified.
+async function mailReply(event: CalendarEvent, from: TestUser): Promise<void> {
+    const reply = vcal([
+        'METHOD:REPLY',
+        'BEGIN:VEVENT',
+        `UID:${event.uid}`,
+        'DTSTART:20270601T090000Z',
+        'DTEND:20270601T100000Z',
+        `SUMMARY:${event.title}`,
+        `ORGANIZER:mailto:${olivia.email}`,
+        `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${from.email}`,
+        'END:VEVENT',
+    ]);
+    const content = new TextEncoder().encode(reply);
+    await processInboundImip(
+        await getHome(olivia.id),
+        {
+            attachments: [{ contentType: 'text/calendar; method=REPLY', content, index: 0, size: content.length }],
+            from: { text: from.email, value: [{ name: from.name, address: from.email }] },
+        },
+        { verified: true, reason: 'test' },
+    );
+}
+
+describe('a guest whose account was deleted', () => {
+    let anna: TestUser;
+    let newAnna: TestUser;
+    let event: CalendarEvent;
+
+    beforeAll(async () => {
+        anna = await createTestUser(`former-anna-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna Former');
+        event = await createEvent('Planning with Anna', [anna.email]);
+        expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(anna.id);
+        newAnna = await replaceAnna(anna);
+    });
+
+    test("stays on the organizer's edit, which hands the new holder of her address nothing", async () => {
+        const watcher = control();
+        const res = await saveEvent(event, {
+            title: 'Planning, moved',
+            startTime: new Date('2027-06-02T09:00:00Z'),
+            endTime: new Date('2027-06-02T10:00:00Z'),
+            data: { ...event.data, attendees: [...(event.data?.attendees ?? []), guest(watcher)] },
+        });
+        const saved = await assertJson<CalendarEvent>(res);
+        expect(saved.data?.attendees?.map((a) => [a.email, a.ref])).toEqual([
+            [anna.email, anna.id],
+            [watcher, undefined],
+        ]);
+        await controlMailed(watcher);
+
+        expect(mailsTo(anna.email)).toBe(0);
+        expect((await eventsOf(newAnna)).filter((e) => e.uid === event.uid)).toEqual([]);
+    });
+
+    test('an answer the new holder sends over the relay changes nothing', async () => {
+        await pushToHomes([olivia.id], {
+            type: 'calendar:rsvp',
+            eventId: event.id,
+            attendee: testRef(newAnna.id),
+            status: 'accepted',
+        });
+        const { calendar } = await getHome(olivia.id);
+        const stored = await calendar.getEventById(calendarId, event.id);
+        expect(stored?.data?.attendees?.[0].status).toBe('pending');
+    });
+
+    test('an answer the new holder mails changes nothing', async () => {
+        await mailReply(event, newAnna);
+        const { calendar } = await getHome(olivia.id);
+        const stored = await calendar.getEventById(calendarId, event.id);
+        expect(stored?.data?.attendees?.[0].status).toBe('pending');
+    });
+
+    test("the organizer's cancellation tells nobody at the address of a guest who is gone", async () => {
+        const bea = await createTestUser(`former-bea-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bea Former');
+        const watcher = control();
+        const watched = await createEvent('Cancelled with Bea', [bea.email, watcher]);
+        await controlMailed(watcher);
+        await deleteUserCompletely(bea.id, null);
+        sent.mockClear();
+
+        const res = await authedRequest(olivia.sessionToken, `${eventsUrl()}/${watched.id}`, { method: 'DELETE' });
+        expect(res.status).toBe(200);
+        await controlMailed(watcher);
+        expect(mailsTo(bea.email)).toBe(0);
+    });
+});
+
+describe('an own-domain address', () => {
+    test('that never had a stamp gets the invitation by mail and nothing else, and nothing waits for an account', async () => {
+        const address = `former-nobody-${crypto.randomUUID()}@test.eigen.is`;
+        const watcher = control();
+        const event = await createEvent('Before her account', [address, watcher]);
+        expect(event.data?.attendees?.[0].ref).toBeUndefined();
+        await controlMailed(watcher);
+        expect(mailsTo(address)).toBe(1);
+        expect(await getEntriesForTarget(address)).toEqual([]);
+
+        const late = await createTestUser(address, PASSWORD, 'Late Lena');
+        const res = await saveEvent(event, { title: 'After her account' });
+        expect(res.status).toBe(200);
+        expect((await eventsOf(late)).filter((e) => e.uid === event.uid)).toEqual([]);
+    });
+
+    test('that a phone adds after its member was deleted names the former member, and reaches nobody', async () => {
+        const anna = await createTestUser(`former-phoned-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
+        await deleteUserCompletely(anna.id, null);
+        const watcher = control();
+        const uid = `former-phoned-${crypto.randomUUID()}`;
+        const { calendar } = await getHome(olivia.id);
+        const body = vcal([
+            'BEGIN:VEVENT',
+            `UID:${uid}`,
+            'DTSTART:20270701T090000Z',
+            'DTEND:20270701T100000Z',
+            'SUMMARY:Phoned with Anna',
+            `ORGANIZER:mailto:${olivia.email}`,
+            `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${anna.email}`,
+            'END:VEVENT',
+        ]);
+        expect(
+            (await calendar.putResource(calendarId, `${uid}.ics`, body, { ifMatch: null, ifNoneMatch: null })).ok,
+        ).toBe(true);
+        const [phoned] = await calendar.getEventsByUid(uid);
+        expect<string | undefined>(phoned.data?.attendees?.[0].ref).toBe(anna.id);
+
+        const newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');
+        const res = await saveEvent(phoned, {
+            title: 'Phoned, renamed',
+            data: { attendees: [...(phoned.data?.attendees ?? []), guest(watcher)] },
+        });
+        expect(res.status).toBe(200);
+        await controlMailed(watcher);
+        expect(mailsTo(anna.email)).toBe(0);
+        expect((await eventsOf(newAnna)).filter((e) => e.uid === uid)).toEqual([]);
+    });
+
+    test('that a rehired member holds again is stamped with the live account', async () => {
+        const address = `former-rehired-${crypto.randomUUID()}@test.eigen.is`;
+        const first = await createTestUser(address, PASSWORD, 'Rita');
+        await deleteUserCompletely(first.id, null);
+        const rehired = await createTestUser(address, PASSWORD, 'Rita');
+
+        const event = await createEvent('Rita is back', [address]);
+        expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(rehired.id);
+    });
+});
+
+describe('a write that copies the people of an event with a deleted guest', () => {
+    let anna: TestUser;
+    let newAnna: TestUser;
+    let event: CalendarEvent;
+
+    beforeAll(async () => {
+        anna = await createTestUser(`former-copied-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna Copied');
+        event = await createEvent('Weekly with Anna', [anna.email]);
+        newAnna = await replaceAnna(anna);
+    });
+
+    // The rows as the browser holds them, her stamp included, with an outside guest last.
+    const copiedPeople = (watcher: string) => ({
+        attendees: [...(event.data?.attendees ?? []), guest(watcher)],
+    });
+
+    async function expectNothingForNewAnna(saved: CalendarEvent, watcher: string): Promise<void> {
+        expect<string | undefined>(saved.data?.attendees?.[0].ref).toBe(anna.id);
+        await controlMailed(watcher);
+        expect(mailsTo(anna.email)).toBe(0);
+        expect((await eventsOf(newAnna)).filter((e) => e.uid === saved.uid)).toEqual([]);
+    }
+
+    test('keeps her on the second half of a split, and the new holder gets nothing', async () => {
+        const watcher = control();
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: 'Weekly with Anna, from June',
+                startTime: new Date('2027-06-08T09:00:00Z'),
+                endTime: new Date('2027-06-08T10:00:00Z'),
+                allDay: false,
+                rrule: 'FREQ=WEEKLY;COUNT=4',
+                data: copiedPeople(watcher),
+            }),
+        });
+        await expectNothingForNewAnna(await assertJson<CalendarEvent>(res), watcher);
+    });
+
+    test("keeps her on a move to another owner's calendar, and the new holder gets nothing", async () => {
+        const bob = await createTestUser(`former-bob-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bob');
+        const calendars = await assertJson<CalendarItem[]>(
+            await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars`),
+        );
+        const bobsCalendar = findOrFail(calendars, (c) => c.isDefault).id;
+        const watcher = control();
+        const res = await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars/${bobsCalendar}/events`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: event.title,
+                startTime: event.startTime,
+                endTime: event.endTime,
+                allDay: false,
+                data: copiedPeople(watcher),
+            }),
+        });
+        await expectNothingForNewAnna(await assertJson<CalendarEvent>(res), watcher);
+    });
+
+    test('keeps her stamp on a phone that moves the event and keeps the parameter', async () => {
+        const { calendar } = await getHome(olivia.id);
+        const other = await calendar.createCalendar({ name: `Other ${crypto.randomUUID()}` });
+        const resource = await calendar.getResource(calendarId, event.uri);
+        if (!resource) throw new Error('no stored event');
+        const body = new TextDecoder().decode(resource.bytes);
+        const uri = `${crypto.randomUUID()}.ics`;
+        expect((await calendar.putResource(other.id, uri, body, { ifMatch: null, ifNoneMatch: '*' })).ok).toBe(true);
+
+        const moved = findOrFail(await calendar.getEventsByUid(event.uid), (e) => e.calendarId === other.id);
+        expect<string | undefined>(moved.data?.attendees?.[0].ref).toBe(anna.id);
+    });
+
+    test('refuses a former member a browser picks for an address that was never theirs', async () => {
+        const leaver = await createTestUser(`former-leaver-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Leo');
+        await deleteUserCompletely(leaver.id, null);
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: 'Picked a leaver',
+                startTime: new Date('2027-06-01T09:00:00Z'),
+                endTime: new Date('2027-06-01T10:00:00Z'),
+                allDay: false,
+                data: { attendees: [{ ...guest(anna.email), ref: leaver.id }] },
+            }),
+        });
+        expect(res.status).toBe(400);
+    });
+});
+
+describe('a member on the event', () => {
+    test('who answers by mail sets the status on their own stamped line', async () => {
+        const bea = await createTestUser(`former-bea-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bea Member');
+        const event = await createEvent('Planning with Bea', [bea.email]);
+        expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(bea.id);
+
+        await mailReply(event, bea);
+        const { calendar } = await getHome(olivia.id);
+        const stored = await calendar.getEventById(calendarId, event.id);
+        expect(stored?.data?.attendees?.[0].status).toBe('accepted');
+    });
+});

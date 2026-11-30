@@ -12,6 +12,7 @@ import { makeSyntheticUser } from '../../lib/user';
 import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const SERIES_START = '2028-03-06T09:00:00Z';
@@ -604,13 +605,13 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
         ]);
         await receiveMailed(calendar, parseIcs(vcal(moved)).events[0], IMIP_ORG);
         const [held] = await calendar.getEventsByUid(IMIP_UID);
-        await calendar.receiveAttendeeStatus(held.id, harness.user.email, 'accepted');
+        await calendar.receiveAttendeeStatus(held.id, { email: harness.user.email }, 'accepted');
 
         await calendar.receiveRequest(parseIcs(vcal(series, moved)).events, {
             organizerEmail: IMIP_ORG,
             organizerEventId: IMIP_UID,
-            organizerUserId: `external_${IMIP_ORG}`,
-            createByUserId: `external_${IMIP_ORG}`,
+            organizerUserId: testRef(IMIP_ORG),
+            createByUserId: testRef(IMIP_ORG),
         });
 
         const rows = await calendar.getEventsByUid(IMIP_UID);
@@ -627,8 +628,8 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
         const link = {
             organizerEmail: IMIP_ORG,
             organizerEventId: 'organizer-event',
-            organizerUserId: 'organizer-home',
-            createByUserId: 'organizer-home',
+            organizerUserId: testRef('OrganizerHome0123456789abcdefghi'),
+            createByUserId: testRef('OrganizerHome0123456789abcdefghi'),
         };
         const requested = (title: string, sequence: number, dtstamp: string, recurrenceDate: string | null) => ({
             uid: IMIP_UID,
@@ -646,7 +647,7 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
             sequence,
             dtstamp: new Date(dtstamp),
             data: {
-                organizer: { userId: 'organizer-home', email: IMIP_ORG, name: 'Ext Org' },
+                organizer: { userId: 'OrganizerHome0123456789abcdefghi', email: IMIP_ORG, name: 'Ext Org' },
                 attendees: [{ email: 'guest@test.local', status: 'pending' as const, role: 'required' as const }],
             },
         });
@@ -669,8 +670,8 @@ describe('An invitation to several single dates of one series', () => {
     const LINK = {
         organizerEmail: ORG,
         organizerEventId: UID,
-        organizerUserId: `external_${ORG}`,
-        createByUserId: `external_${ORG}`,
+        organizerUserId: testRef(ORG),
+        createByUserId: testRef(ORG),
     };
 
     const vevent = (guest: string, lines: string[], sequence = 0) => [

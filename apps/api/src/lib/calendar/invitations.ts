@@ -4,11 +4,11 @@
 // answer back, and the organizer's Home records it through receiveAttendeeStatus and receiveRsvpForOccurrence.
 // Callers, such as the home relay and inbound mail, use Calendar.
 
-import { isInvitationFromOthers, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
+import { truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
 import type { Attendee, CalendarEvent, Organizer, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { isExternalOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
@@ -21,27 +21,25 @@ import {
     isNewerRevision,
     patchEvent,
     stampInvitationLink,
-    storedOrganizerAddress,
+    storedOrganizer,
     storedRecurrenceIds,
     storedRevisions,
 } from '../ical';
 import type { EventPatch, Revision, VEventEdit } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn } from '../ical/wall-clock';
-import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import { actorDisplayName } from '../user';
+import { referenceOfUser } from '../user/references';
 import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
-import { composeRsvpReply } from './imip';
-import { answeredOccurrence, propagateRsvp } from './invite-propagation';
-import { toEvent } from './mappers';
+import { answerOrganizer, isAttendee } from './invite-propagation';
 import { constrainRRule, expandRecurrence } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
 import { buildCalendarEvent } from './sse-events';
-import type { InvitationLink, OccurrenceRef } from './types';
+import type { Answerer, InvitationLink, OccurrenceRef } from './types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -141,27 +139,27 @@ export async function removeInvitation(
 export function receiveAttendeeStatus(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
 ): Promise<void> {
-    return unlessRefused(eventId, () => updateAttendeeStatus(calendar, eventId, email, status), undefined);
+    return unlessRefused(eventId, () => updateAttendeeStatus(calendar, eventId, who, status), undefined);
 }
 
 export function receiveRsvpForOccurrence(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
     occurrence: OccurrenceRef,
 ): Promise<void> {
     return unlessRefused(
         eventId,
-        () => rsvpForOccurrence(calendar, eventId, email, status, occurrence, false),
+        () => rsvpForOccurrence(calendar, eventId, who, status, occurrence, false),
         undefined,
     );
 }
 
-// The guest answers an invitation. The organizer hears it by mail, or through their Home when they are on this server.
+// The guest answers an invitation, and the organizer hears it as the copy's link says.
 export async function rsvp(
     calendar: Calendar,
     eventId: string,
@@ -175,62 +173,45 @@ export async function rsvp(
 ): Promise<void> {
     const event = events.eventById(calendar, eventId);
     if (!event) throw new ApiError(404, 'Event not found');
-    if (!event.data?.organizer || !isInvitationFromOthers(event, calendar.home.user.email)) {
+    if (!event.data?.organizer || !event.invitation) {
         throw new ApiError(400, 'Not a linked event');
     }
 
-    const isAttendee = event.data.attendees?.some((a) => a.email.toLowerCase() === user.email.toLowerCase());
-    if (!isAttendee) throw new ApiError(403, 'Not an attendee');
+    const who = { ref: referenceOfUser(user), email: user.email };
+    if (!event.data.attendees?.some((a) => isAttendee(a, who))) throw new ApiError(403, 'Not an attendee');
 
     // A copy without a rule has one occurrence, so an answer for this one is an answer for all of it.
     const scope = input.scope === 'this' && !event.rrule ? 'all' : (input.scope ?? 'all');
-    const organizerUserId = event.data.organizer.userId;
-    const organizerEventId = event.data.organizerEventId;
-    const isExternalOrganizer = !!organizerUserId && isExternalOwnerId(organizerUserId);
-    // A copy of one occurrence answers for that occurrence. The organizer keeps its guest list on their override.
-    const ownOccurrence = answeredOccurrence(event);
-
-    const sendRsvpReply = (status: Attendee['status'], recurrenceDate?: string) => {
-        // Only the stored file names the occurrence as the organizer did: a copy of one date has no series to ask.
+    // Only the stored file names the occurrence as the organizer did: a copy of one date has no series to ask.
+    const tell = (status: Attendee['status'], recurrenceDate?: string) => {
         const key = recurrenceDate ?? event.recurrenceDate;
         const resource = events.resourceOf(calendar, eventId);
         const stored =
             key && resource ? storedRecurrenceIds(events.storedComponent(calendar, resource)).get(key) : null;
-        const answered = { ...event, recurrenceId: stored };
-        const mail = composeRsvpReply(answered, user.email, user.name ?? user.email, status, recurrenceDate);
-        sendMail(mail).catch(console.error);
-    };
-    // An event a CalDAV client stored can name an organizer but link to no Home or event of theirs. Nobody hears it then.
-    const relayRsvp = (status: Attendee['status'], recurrenceDate?: string) => {
-        if (!organizerUserId || !organizerEventId) return;
-        propagateRsvp(organizerUserId, organizerEventId, user.email, status, recurrenceDate);
+        answerOrganizer({ ...event, recurrenceId: stored }, user, status, recurrenceDate);
     };
 
     if (scope === 'this' && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
-        const status = input.remove ? 'declined' : input.status;
         if (input.remove) {
             await calendar.writeLock.run(() => removeOccurrence(calendar, eventId, recurrenceDate));
             calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, event.calendarId);
         } else {
             const occurrence = { recurrenceDate, recurrenceId: null };
-            await rsvpForOccurrence(calendar, eventId, user.email, input.status, occurrence, true);
+            await rsvpForOccurrence(calendar, eventId, who, input.status, occurrence, true);
         }
-        if (isExternalOrganizer) sendRsvpReply(status, recurrenceDate);
-        else relayRsvp(status, recurrenceDate);
+        tell(input.remove ? 'declined' : input.status, recurrenceDate);
     } else if (scope === 'this-and-following' && input.remove && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
         await removeThisAndFuture(calendar, eventId, recurrenceDate);
-        if (isExternalOrganizer) sendRsvpReply('declined');
-        else relayRsvp('declined');
+        tell('declined');
     } else if (input.remove) {
         await events.deleteEvent(calendar, event.calendarId, eventId, user);
     } else {
-        await updateAttendeeStatus(calendar, eventId, user.email, input.status);
-        if (isExternalOrganizer) sendRsvpReply(input.status);
-        else relayRsvp(input.status, ownOccurrence);
+        await updateAttendeeStatus(calendar, eventId, who, input.status);
+        tell(input.status);
     }
 }
 
@@ -266,7 +247,11 @@ async function decideInboundRequest(
     link: InvitationLink,
 ): Promise<InboundRequestOutcome> {
     const master = requested.find((e) => !e.recurrenceDate);
-    const stored = calendar.joinedEvents().where(eq(schema.events.uid, requested[0].uid)).all().map(toEvent);
+    const stored = calendar
+        .joinedEvents()
+        .where(eq(schema.events.uid, requested[0].uid))
+        .all()
+        .map((row) => calendar.toEvent(row));
     // An exception inherits the link and would answer for the series, so only own VEVENTs count.
     const series =
         stored.find((e) => !e.parentEventId && e.data?.organizerEventId) ?? stored.find((e) => !e.parentEventId);
@@ -276,12 +261,21 @@ async function decideInboundRequest(
 
     let claim: Organizer | undefined;
     if (!series.data?.organizerEventId) {
-        // The organizer may claim an event nobody linked, but only when it names the verified sender.
-        if (storedOrganizerAddress(component) !== link.organizerEmail) {
+        // The organizer may claim an event nobody linked, but only the one it names: the person its stamp names, whom
+        // only the relay can vouch for as the sending Home or the member who saved, else the verified sender's address.
+        // A team event's link names the team and the saver, a delegate's names the calendar's owner and the delegate.
+        const named = storedOrganizer(component);
+        const vouched = [link.organizerUserId, link.createByUserId];
+        if (!named || (named.ref ? !vouched.includes(named.ref) : named.address !== link.organizerEmail)) {
             return { kind: 'dropped', reason: 'the stored event names another organizer' };
         }
         if (!master) return { kind: 'dropped', reason: 'an occurrence of a series nobody organizes here yet' };
-        claim = { userId: link.organizerUserId, email: link.organizerEmail, name: master.data?.organizer?.name };
+        claim = {
+            userId: link.organizerUserId,
+            email: link.organizerEmail,
+            name: master.data?.organizer?.name,
+            ref: named.ref,
+        };
     } else if (
         // Only the organizer the copy is linked to may update it, so another guest cannot take over the invitation.
         series.data.organizer?.userId !== link.organizerUserId ||
@@ -454,13 +448,13 @@ function keepOwnAnswer(
     cut: string | null,
 ): Attendee[] | undefined {
     const incoming = parsed.data?.attendees;
-    const email = calendar.home.user.email.toLowerCase();
-    const own = held.find((a) => a.email.toLowerCase() === email)?.status;
-    const theirs = incoming?.find((a) => a.email.toLowerCase() === email)?.status;
+    const me = { ref: referenceOfUser(calendar.home.user), email: calendar.home.user.email };
+    const own = held.find((a) => isAttendee(a, me))?.status;
+    const theirs = incoming?.find((a) => isAttendee(a, me))?.status;
     const asked = theirs === 'pending' && stored && parsed.sequence > stored.sequence;
     const echoedCut = cut && theirs === 'declined';
     if (!incoming || !own || asked || (own === 'pending' && !echoedCut)) return incoming;
-    return withAttendeeStatus(incoming, email, own);
+    return withAttendeeStatus(incoming, me, own);
 }
 
 // An organizer's client repeats the times in every message. Only a time that differs from the stored row is patched.
@@ -533,7 +527,7 @@ function findLinkedEvents(calendar: Calendar, organizerEventId: string, organize
             ),
         )
         .all()
-        .map(toEvent);
+        .map((row) => calendar.toEvent(row));
 }
 
 // The caller holds the write lock. A CANCEL's revision is stored, so a stale redelivery can be ordered against it; the
@@ -573,7 +567,7 @@ function notifyInvitationCancelled(
 async function updateAttendeeStatus(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
 ): Promise<void> {
     // The guest list is read inside the write lock, so one answer never overwrites another. An answer for the series is
@@ -588,7 +582,7 @@ async function updateAttendeeStatus(
         const edits = new Map<string | null, VEventEdit>();
         for (const held of [event, ...dates]) {
             if (!held.data?.attendees?.length) continue;
-            const data = { ...held.data, attendees: withAttendeeStatus(held.data.attendees, email, status) };
+            const data = { ...held.data, attendees: withAttendeeStatus(held.data.attendees, who, status) };
             edits.set(held.recurrenceDate, { kind: 'patch', patch: { data }, ctx: events.writeContext(false) });
         }
         const changed = await events.editResource(calendar, resource, (component) => applyEdits(component, edits));
@@ -597,8 +591,8 @@ async function updateAttendeeStatus(
     if (calendarId) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
 }
 
-function withAttendeeStatus(attendees: readonly Attendee[], email: string, status: Attendee['status']): Attendee[] {
-    return attendees.map((a) => (a.email.toLowerCase() === email.toLowerCase() ? { ...a, status } : a));
+function withAttendeeStatus(attendees: readonly Attendee[], who: Answerer, status: Attendee['status']): Attendee[] {
+    return attendees.map((a) => (isAttendee(a, who) ? { ...a, status } : a));
 }
 
 // A guest may restore an occurrence they removed themselves. On the organizer's Home an answer only moves the
@@ -606,7 +600,7 @@ function withAttendeeStatus(attendees: readonly Attendee[], email: string, statu
 async function rsvpForOccurrence(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
     occurrence: OccurrenceRef,
     restoreCancelled: boolean,
@@ -625,8 +619,8 @@ async function rsvpForOccurrence(
         // Only a recorded guest may answer. The occurrence's own list counts, because someone can be invited to
         // one occurrence only.
         const invitees = data?.attendees ?? [];
-        if (!invitees.some((a) => a.email.toLowerCase() === email.toLowerCase())) return null;
-        const attendees = withAttendeeStatus(invitees, email, status);
+        if (!invitees.some((a) => isAttendee(a, who))) return null;
+        const attendees = withAttendeeStatus(invitees, who, status);
 
         // The answer is the guest's, so it raises no SEQUENCE on either side.
         const ctx = events.writeContext(false);

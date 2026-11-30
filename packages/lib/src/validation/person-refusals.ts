@@ -13,6 +13,8 @@ export const PERSON_REFUSALS = {
     noTeam: 'No team with this id',
     memberByAddress: 'Someone on this server is added by their account, not their address',
     alreadyHasAccess: 'This person already has access',
+    notTheirAddress: 'This person no longer has this address',
+    calendarOutside: "A calendar can't be shared outside this server. Share it with a colleague or a team.",
 } as const;
 
 const REFUSALS = new Set<string>(Object.values(PERSON_REFUSALS));

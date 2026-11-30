@@ -10,15 +10,18 @@ import type {
     CalendarEventOccurrence,
     CalendarItem,
     CalendarShare,
+    CalendarShareInput,
     RecurrenceScope,
     SharedCalendar,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
+import type { Caller } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
@@ -26,7 +29,7 @@ import type { DeleteResourceResult, ManagedDatabase, PutResourceResult, Resource
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
-import type { EventPatch, Revision } from '../ical/ical-component';
+import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { User } from '../user';
 import type { PutResourceOptions, ResourceRow } from './dav-store';
@@ -34,6 +37,7 @@ import * as davStore from './dav-store';
 import { CALENDAR_DB_CONFIG } from './db-config';
 import * as events from './events';
 import * as invitations from './invitations';
+import type { JoinedEvent } from './mappers';
 import { dbCalendarToCalendarItem, toEvent } from './mappers';
 import * as occurrences from './occurrences';
 import type { CalendarCollection, PreparedResource, PurgedResource, Tx } from './resource-store';
@@ -43,7 +47,7 @@ import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propa
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
-import type { CreateEventArgs, InvitationLink, OccurrenceRef } from './types';
+import type { Answerer, CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef } from './types';
 
 export class Calendar {
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -256,12 +260,13 @@ export class Calendar {
             name?: string;
             color?: string;
             visible?: boolean;
-            shares?: CalendarShare[] | null;
+            shares?: CalendarShareInput[] | null;
         },
     ): Promise<CalendarItem> {
         validateCalendarProps(input);
         const existing = this.calendarById(id);
         if (!existing) throw new ApiError(404, 'Calendar not found');
+        const sent = input.shares && (await shares.acceptShares(input.shares, existing.shares ?? []));
 
         const updated = dbCalendarToCalendarItem(
             this.db
@@ -270,7 +275,7 @@ export class Calendar {
                     name: input.name?.trim() ?? existing.name,
                     color: input.color ?? existing.color,
                     visible: input.visible ?? existing.visible,
-                    shares: input.shares !== undefined ? input.shares : existing.shares,
+                    shares: sent !== undefined ? sent : existing.shares,
                     updatedAt: sql`unixepoch()`,
                 })
                 .where(eq(schema.calendars.id, id))
@@ -374,25 +379,36 @@ export class Calendar {
 
     // --- Events (reads) ---
 
+    // An override's series rides along, because the series decides whose event the override is.
     public joinedEvents() {
+        const series = alias(schema.events, 'series');
         return this.db
             .select({
                 events: getTableColumns(schema.events),
                 resources: { uri: schema.resources.uri, etag: schema.resources.etag },
+                series: { id: series.id, data: series.data },
             })
             .from(schema.events)
-            .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id));
+            .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id))
+            .leftJoin(series, eq(series.id, schema.events.parentEventId));
+    }
+
+    public toEvent(row: JoinedEvent): CalendarEvent {
+        return toEvent(row, this.home.user.id);
     }
 
     public async getEventById(calendarId: string, id: string): Promise<CalendarEvent | null> {
         const row = this.joinedEvents()
             .where(and(eq(schema.events.calendarId, calendarId), eq(schema.events.id, id)))
             .get();
-        return row ? toEvent(row) : null;
+        return row ? this.toEvent(row) : null;
     }
 
     public async getEventsByUid(uid: string): Promise<CalendarEvent[]> {
-        return this.joinedEvents().where(eq(schema.events.uid, uid)).all().map(toEvent);
+        return this.joinedEvents()
+            .where(eq(schema.events.uid, uid))
+            .all()
+            .map((row) => this.toEvent(row));
     }
 
     public async getEventsInRange(from: Date, to: Date, calendarId?: string): Promise<CalendarEventOccurrence[]> {
@@ -411,14 +427,14 @@ export class Calendar {
 
     // --- Events (writes) ---
 
-    public async createEvent(calendarId: string, input: CreateEventArgs, user?: User): Promise<CalendarEvent> {
+    public async createEvent(calendarId: string, input: CreateEventRequest, user?: User): Promise<CalendarEvent> {
         return events.createEvent(this, calendarId, input, user);
     }
 
     public async updateEvent(
         calendarId: string,
         id: string,
-        input: EventPatch,
+        input: EventPatchRequest,
         user?: User,
         expectedEtag?: string,
     ): Promise<CalendarEvent> {
@@ -498,16 +514,12 @@ export class Calendar {
         shares.removeSharedEntriesForOwner(this, ownerUserId);
     }
 
-    public async getSharedWith(userEmail: string, teamIds: readonly string[]): Promise<SharedWithMeCalendar[]> {
-        return shares.getSharedWith(this, userEmail, teamIds);
+    public async getSharedWith(caller: Caller): Promise<SharedWithMeCalendar[]> {
+        return shares.getSharedWith(this, caller);
     }
 
-    public async checkPermission(
-        calendarId: string,
-        userEmail: string,
-        teamIds: readonly string[],
-    ): Promise<CalendarShare['permission'] | null> {
-        return shares.checkPermission(this, calendarId, userEmail, teamIds);
+    public async checkPermission(calendarId: string, caller: Caller): Promise<CalendarShare['permission'] | null> {
+        return shares.checkPermission(this, calendarId, caller);
     }
 
     // --- Invitations ---
@@ -528,17 +540,17 @@ export class Calendar {
         return invitations.removeInvitation(this, orgEventId, orgUserId);
     }
 
-    public async receiveAttendeeStatus(eventId: string, email: string, status: Attendee['status']): Promise<void> {
-        return invitations.receiveAttendeeStatus(this, eventId, email, status);
+    public async receiveAttendeeStatus(eventId: string, who: Answerer, status: Attendee['status']): Promise<void> {
+        return invitations.receiveAttendeeStatus(this, eventId, who, status);
     }
 
     public async receiveRsvpForOccurrence(
         eventId: string,
-        email: string,
+        who: Answerer,
         status: Attendee['status'],
         occurrence: OccurrenceRef,
     ): Promise<void> {
-        return invitations.receiveRsvpForOccurrence(this, eventId, email, status, occurrence);
+        return invitations.receiveRsvpForOccurrence(this, eventId, who, status, occurrence);
     }
 
     public async rsvp(

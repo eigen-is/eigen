@@ -1,17 +1,25 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { CreateEventInput } from '@workspace/lib/types/calendar';
+import type { Attendee, CreateEventInput, EventData } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
+import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 
 // What the transport vouches for about an inbound REQUEST: the relay envelope, or a verified mail sender. None of it
 // comes from the message body.
+// `organizerUserId` is where the answer goes: the organizer's Home, a person's or a team's, or the sender's mailbox as an
+// email reference. `createByUserId` is who wrote the event, as its creator stamp names them.
 export type InvitationLink = {
     organizerEmail: string;
     organizerEventId: string;
-    organizerUserId: string;
-    createByUserId: string;
+    organizerUserId: Reference;
+    createByUserId: Reference;
 };
+
+// Who answers an invitation: the person, matched against a stamped line, and the address, matched against a line with
+// none. A sender by mail is the person their address names today.
+export type Answerer = { ref?: Reference; email?: string };
 
 // A REQUEST from one Home to another: one series' events, or one occurrence's, and the link its envelope vouches for.
 export type InvitationRequest = { events: readonly ParsedEvent[]; link: InvitationLink };
@@ -30,3 +38,11 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     createByUserId?: string | null;
     uid?: string | null;
 };
+
+// A guest as a request sends them: a picked member's `ref` is only a claim until the write checks it.
+export type AttendeeInput = Omit<Attendee, 'ref'> & { ref?: string };
+export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: AttendeeInput[] };
+
+// A create and a patch as they reach the store, before their people are stamped.
+export type CreateEventRequest = Omit<CreateEventArgs, 'data'> & { data?: EventDataInput | null };
+export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null };

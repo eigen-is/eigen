@@ -17,6 +17,7 @@ import {
 import { cpuClock } from '../cpu-time';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { findOrFail } from '../setup';
 
 // The one decision an inbound iMIP REQUEST takes (L36): update the copy it is linked to, adopt an event
@@ -84,7 +85,7 @@ describe('inbound iMIP REQUEST', () => {
         expect(rows[0].id).toBe(before.id);
         expect(rows[0].uri).toBe('mine.ics');
         expect(rows[0].data?.organizerEventId).toBe(UID);
-        expect(rows[0].data?.organizer?.userId).toBe(`external_${ORG}`);
+        expect(rows[0].data?.organizer?.userId).toBe(ORG);
         expect(rows[0].data?.attendees?.[0].email).toBe('owner@test.local');
         expect(rows[0].title).toBe('Quarterly review');
         expect(rows[0].sequence).toBe(2);
@@ -113,8 +114,8 @@ describe('inbound iMIP REQUEST', () => {
             {
                 organizerEmail: ORG,
                 organizerEventId: UID,
-                organizerUserId: `external_${ORG}`,
-                createByUserId: `external_${ORG}`,
+                organizerUserId: testRef(ORG),
+                createByUserId: testRef(ORG),
             },
         );
 
@@ -122,7 +123,7 @@ describe('inbound iMIP REQUEST', () => {
         expect(rows).toHaveLength(2);
         for (const row of rows) {
             expect(row.data?.organizerEventId).toBe(UID);
-            expect(row.data?.organizer?.userId).toBe(`external_${ORG}`);
+            expect(row.data?.organizer?.userId).toBe(ORG);
         }
     });
 
@@ -142,8 +143,8 @@ describe('inbound iMIP REQUEST', () => {
         await calendar.receiveRequest(parseIcs(update('Adopted', '20260102T000000Z')).events, {
             organizerEmail: ORG,
             organizerEventId: UID,
-            organizerUserId: `external_${ORG}`,
-            createByUserId: `external_${ORG}`,
+            organizerUserId: testRef(ORG),
+            createByUserId: testRef(ORG),
         });
         const text = (await resourceTextOf(calendar, id, 'mine.ics')).replace(/\r\n[ \t]/g, '');
         expect(text).toContain('\r\nSEQUENCE:3\r\n');
@@ -152,8 +153,8 @@ describe('inbound iMIP REQUEST', () => {
         await calendar.receiveRequest(parseIcs(update('Renamed at 3', '20260103T000000Z')).events, {
             organizerEmail: ORG,
             organizerEventId: UID,
-            organizerUserId: `external_${ORG}`,
-            createByUserId: `external_${ORG}`,
+            organizerUserId: testRef(ORG),
+            createByUserId: testRef(ORG),
         });
         expect(findOrFail(await calendar.getEventsByUid(UID), (e) => !e.parentEventId).title).toBe('Renamed at 3');
     });
@@ -166,7 +167,7 @@ describe('inbound iMIP REQUEST', () => {
             (
                 await harness.instance.putResource(id, 'imported.ics', stored(null), {
                     ...NO_PRECONDITIONS,
-                    import: { organizer: ORG },
+                    import: { organizer: { address: ORG } },
                 })
             ).ok,
         ).toBe(true);
@@ -276,14 +277,14 @@ describe('inbound iMIP REQUEST', () => {
 // The relay carries the same REQUEST from one Eigen Home to another, so it takes the same decision: the
 // link it vouches for is the organizer's Home rather than an address, and nothing else differs.
 describe('relayed invitation', () => {
-    const ORG_HOME = 'organizer-home-id';
+    const ORG_HOME = 'OrganizerHome0123456789abcdefghi';
     const ORG_EVENT = 'organizer-event-id';
 
     const LINK = {
         organizerEmail: ORG,
         organizerEventId: ORG_EVENT,
-        organizerUserId: ORG_HOME,
-        createByUserId: ORG_HOME,
+        organizerUserId: testRef(ORG_HOME),
+        createByUserId: testRef(ORG_HOME),
     };
     const requested = (title = 'Quarterly review', sequence = 2, email = ORG): ParsedEvent => ({
         uid: UID,
@@ -330,7 +331,7 @@ describe('relayed invitation', () => {
         });
         await calendar.receiveRequest([requested('Renamed by a stranger', 4)], {
             ...LINK,
-            organizerUserId: 'stranger',
+            organizerUserId: testRef('StrangerHome0123456789abcdefghij'),
         });
 
         expect((await calendar.getEventsByUid(UID)).map((row) => row.title)).toEqual(['Renamed by the organizer']);
@@ -350,8 +351,8 @@ describe('relayed invitation', () => {
         await calendar.receiveRequest([requested('Quarterly review', 2, harness.user.email)], {
             ...LINK,
             organizerEmail: harness.user.email,
-            organizerUserId: harness.user.id,
-            createByUserId: harness.user.id,
+            organizerUserId: testRef(harness.user.id),
+            createByUserId: testRef(harness.user.id),
         });
 
         const rows = await calendar.getEventsByUid(UID);
@@ -449,8 +450,8 @@ describe('one REQUEST, one write', () => {
     const LINK = {
         organizerEmail: ORG,
         organizerEventId: 'series-org-event',
-        organizerUserId: 'series-org-home',
-        createByUserId: 'series-org-home',
+        organizerUserId: testRef('SeriesOrgHome0123456789abcdefghi'),
+        createByUserId: testRef('SeriesOrgHome0123456789abcdefghi'),
     };
     const START = Date.parse('2026-05-01T09:00:00Z');
     const DAY = 86_400_000;
@@ -572,7 +573,7 @@ describe('one REQUEST, one write', () => {
         const [master] = seriesRequest(harness.user.email, 0);
         await calendar.receiveRequest([master], LINK);
         const [copy] = await calendar.getEventsByUid(master.uid);
-        await calendar.receiveAttendeeStatus(copy.id, harness.user.email, 'accepted');
+        await calendar.receiveAttendeeStatus(copy.id, { email: harness.user.email }, 'accepted');
 
         await calendar.receiveRequest([{ ...master, status: 'cancelled' }], LINK);
         await calendar.receiveRequest([master], LINK);
@@ -605,7 +606,7 @@ describe('one REQUEST, one write', () => {
         const [master] = seriesRequest(email, 0);
         await calendar.receiveRequest([master], LINK);
         const [copy] = await calendar.getEventsByUid(master.uid);
-        await calendar.receiveAttendeeStatus(copy.id, email, 'accepted');
+        await calendar.receiveAttendeeStatus(copy.id, { email: email }, 'accepted');
 
         const [accepted] = seriesRequest(email, 0, 'Standup', 'accepted');
         const [, moved] = seriesRequest(email, 1);
@@ -639,7 +640,7 @@ describe('one REQUEST, one write', () => {
         const [master] = seriesRequest(email, 0);
         await calendar.receiveRequest([master], LINK);
         const [copy] = await calendar.getEventsByUid(master.uid);
-        await calendar.receiveAttendeeStatus(copy.id, email, 'declined');
+        await calendar.receiveAttendeeStatus(copy.id, { email: email }, 'declined');
         const [, moved] = seriesRequest(email, 1, 'Standup', 'accepted');
         const removal = { status: 'declined' as const, scope: 'this' as const, remove: true };
         const me = makeSyntheticUser(harness.user.id, harness.user.name, email);
@@ -692,8 +693,8 @@ describe('one REQUEST, one write', () => {
         await calendar.receiveRequest([parsedOf(request().replace('owner@test.local', harness.user.email))], {
             organizerEmail: ORG,
             organizerEventId: UID,
-            organizerUserId: `external_${ORG}`,
-            createByUserId: `external_${ORG}`,
+            organizerUserId: testRef(ORG),
+            createByUserId: testRef(ORG),
         });
 
         const [adopted] = await calendar.getEventsByUid(UID);
@@ -708,8 +709,8 @@ describe('a guest who removes this and following', () => {
     const link = {
         organizerEmail: ORG,
         organizerEventId: SERIES,
-        organizerUserId: `external_${ORG}`,
-        createByUserId: `external_${ORG}`,
+        organizerUserId: testRef(ORG),
+        createByUserId: testRef(ORG),
     };
     const series = (guest: string, title: string, rrule = 'FREQ=DAILY;COUNT=10', start = '20260504'): ParsedEvent[] =>
         parseIcs(
@@ -877,8 +878,8 @@ describe('a lone occurrence named in another zone', () => {
     const link = {
         organizerEmail: ORG,
         organizerEventId: SERIES,
-        organizerUserId: `external_${ORG}`,
-        createByUserId: `external_${ORG}`,
+        organizerUserId: testRef(ORG),
+        createByUserId: testRef(ORG),
     };
     const vevent = (guest: string, lines: string[]): string[] => [
         'BEGIN:VEVENT',
@@ -1009,8 +1010,8 @@ describe('a copy of one date named in another zone than its start', () => {
     const link = {
         organizerEmail: ORG,
         organizerEventId: DATE,
-        organizerUserId: `external_${ORG}`,
-        createByUserId: `external_${ORG}`,
+        organizerUserId: testRef(ORG),
+        createByUserId: testRef(ORG),
     };
 
     async function stored(calendar: Calendar) {
@@ -1062,8 +1063,8 @@ describe('a copy of one date named in UTC', () => {
     const link = {
         organizerEmail: ORG,
         organizerEventId: DATE,
-        organizerUserId: `external_${ORG}`,
-        createByUserId: `external_${ORG}`,
+        organizerUserId: testRef(ORG),
+        createByUserId: testRef(ORG),
     };
     const occurrence = (guest: string, title: string, sequence: number, times: string[]): ParsedEvent[] =>
         parseIcs(
@@ -1191,8 +1192,8 @@ describe('a series moved in the same message as a new occurrence', () => {
     const link = {
         organizerEmail: ORG,
         organizerEventId: SERIES,
-        organizerUserId: `external_${ORG}`,
-        createByUserId: `external_${ORG}`,
+        organizerUserId: testRef(ORG),
+        createByUserId: testRef(ORG),
     };
     const master = (guest: string, hour: string, sequence: number): string[] => [
         'BEGIN:VEVENT',

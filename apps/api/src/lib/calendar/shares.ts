@@ -5,12 +5,21 @@
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import { calendarShareTag } from '@workspace/lib/notification/tags';
-import type { CalendarShare, SharedCalendar, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
+import type {
+    CalendarShare,
+    CalendarShareInput,
+    SharedCalendar,
+    SharedWithMeCalendar,
+} from '@workspace/lib/types/calendar';
+import type { Caller } from '@workspace/lib/types/drive-access';
+import { isReference } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { and, eq, sql } from 'drizzle-orm';
+import { isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
+import { acceptReference } from '../user/references';
 import type { Calendar } from './calendar';
 import { dbRowToSharedCalendar } from './mappers';
 import * as schema from './schema';
@@ -19,6 +28,25 @@ import { buildCalendarEvent } from './sse-events';
 // These functions only write share rows, so no sharing write takes the calendar's write lock.
 
 const PERMISSION_RANK = { 'free-busy': 0, read: 1, write: 2 };
+
+// A save sends the whole list back, so a share already on it is kept as stored, a former member's included, and only
+// an added one must name a member or a team that exists now. A guest has no calendar, so no address outside the
+// server is ever shared with.
+export async function acceptShares(
+    sent: readonly CalendarShareInput[],
+    stored: readonly CalendarShare[],
+): Promise<CalendarShare[]> {
+    return Promise.all(
+        sent.map(async ({ targetId, permission }) => {
+            const kept = stored.find((share) => share.targetId === targetId);
+            if (kept) return { targetId: kept.targetId, permission };
+            if (targetId.includes('@') && !isMemberDomainAddress(targetId.trim().toLowerCase())) {
+                throw new ApiError(400, PERSON_REFUSALS.calendarOutside);
+            }
+            return { targetId: await acceptReference(targetId, ['person', 'team']), permission };
+        }),
+    );
+}
 
 export function getSharedCalendars(calendar: Calendar): SharedCalendar[] {
     return calendar.db.select().from(schema.sharedCalendars).all().map(dbRowToSharedCalendar);
@@ -133,35 +161,26 @@ export function removeSharedEntriesForOwner(calendar: Calendar, ownerUserId: str
 export function checkPermission(
     calendar: Calendar,
     calendarId: string,
-    userEmail: string,
-    teamIds: readonly string[],
+    caller: Caller,
 ): CalendarShare['permission'] | null {
     const shares = calendar.calendarRow(calendarId)?.shares;
     if (!shares) return null;
 
     let best: CalendarShare['permission'] | null = null;
     for (const share of shares) {
-        let matches = share.targetId.toLowerCase() === userEmail.toLowerCase();
-        if (!matches) {
-            const target = parseOwnerId(share.targetId);
-            matches = target.type === 'team' && teamIds.includes(target.id);
-        }
-        if (matches && (!best || PERMISSION_RANK[share.permission] > PERMISSION_RANK[best])) best = share.permission;
+        if (!isReference(share.targetId, caller)) continue;
+        if (!best || PERMISSION_RANK[share.permission] > PERMISSION_RANK[best]) best = share.permission;
     }
     return best;
 }
 
-export function getSharedWith(
-    calendar: Calendar,
-    userEmail: string,
-    teamIds: readonly string[],
-): SharedWithMeCalendar[] {
+export function getSharedWith(calendar: Calendar, caller: Caller): SharedWithMeCalendar[] {
     return calendar.db
         .select()
         .from(schema.calendars)
         .all()
         .flatMap((row) => {
-            const permission = row.shares && checkPermission(calendar, row.id, userEmail, teamIds);
+            const permission = row.shares && checkPermission(calendar, row.id, caller);
             return permission ? [{ calendarId: row.id, name: row.name, color: row.color, permission }] : [];
         });
 }

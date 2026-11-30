@@ -2,7 +2,7 @@
 // team memberships and their org role. Routes, homes and the auth hooks read users through here.
 
 import { parseOwnerId } from '@workspace/lib/types/owner';
-import { and, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
 import { getAuthDrizzleDb } from '../auth/auth';
@@ -32,6 +32,29 @@ export async function getFormerMemberName(id: string): Promise<string | null> {
     const db = getAuthDrizzleDb();
     const row = await db.select({ name: formerMember.name }).from(formerMember).where(eq(formerMember.id, id)).get();
     return row?.name ?? null;
+}
+
+// The member who held an address last before their account was deleted, null when no deleted member held it.
+export async function getFormerMemberIdByEmail(email: string): Promise<string | null> {
+    const db = getAuthDrizzleDb();
+    const row = await db
+        .select({ id: formerMember.id })
+        .from(formerMember)
+        .where(eq(formerMember.email, email.toLowerCase()))
+        .orderBy(desc(formerMember.deletedAt))
+        .get();
+    return row?.id ?? null;
+}
+
+// Whether a deleted member held this address when their account was deleted.
+export async function isFormerHolder(id: string, email: string): Promise<boolean> {
+    const db = getAuthDrizzleDb();
+    const row = await db
+        .select({ id: formerMember.id })
+        .from(formerMember)
+        .where(and(eq(formerMember.id, id), eq(formerMember.email, email.toLowerCase())))
+        .get();
+    return row !== undefined;
 }
 
 // A session's user as the row is now, or null once the session is gone or past its expiry.

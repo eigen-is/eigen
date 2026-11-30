@@ -51,7 +51,7 @@ type HomeMessage =
     | {
           type: 'calendar:rsvp';
           eventId: string;
-          attendeeEmail: string;
+          attendee: Reference;
           status: Attendee['status'];
           recurrenceDate?: string;
       }
@@ -114,16 +114,18 @@ async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
                 await home.calendar.removeInvitation(message.orgEventId, message.orgUserId);
             }
             break;
-        case 'calendar:rsvp':
+        case 'calendar:rsvp': {
+            const who = { ref: message.attendee };
             if (message.recurrenceDate) {
-                await home.calendar.receiveRsvpForOccurrence(message.eventId, message.attendeeEmail, message.status, {
+                await home.calendar.receiveRsvpForOccurrence(message.eventId, who, message.status, {
                     recurrenceDate: message.recurrenceDate,
                     recurrenceId: null,
                 });
             } else {
-                await home.calendar.receiveAttendeeStatus(message.eventId, message.attendeeEmail, message.status);
+                await home.calendar.receiveAttendeeStatus(message.eventId, who, message.status);
             }
             break;
+        }
         case 'notification':
             home.notify(message.notification);
             break;

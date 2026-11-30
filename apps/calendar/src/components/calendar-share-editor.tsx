@@ -6,7 +6,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
 import { useMyTeams } from '@workspace/lib/home';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { CalendarShare } from '@workspace/lib/types/calendar';
+import type { CalendarShareInput } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
 import {
@@ -28,20 +28,23 @@ import { UserItem } from '@workspace/ui/components/user';
 import { Users } from 'lucide-react';
 
 type CalendarShareEditorProps = {
-    shares: CalendarShare[] | null;
-    onChange: (shares: CalendarShare[] | null) => void;
+    shares: CalendarShareInput[] | null;
+    onChange: (shares: CalendarShareInput[] | null) => void;
 };
 
 type ShareInput = ReturnType<typeof useContactInput> & {
     // The shares with the typed person added, nothing when nothing was typed, or false when the field refuses it and
     // says why.
-    commitShares: () => CalendarShare[] | undefined | false;
+    commitShares: () => CalendarShareInput[] | undefined | false;
 };
 
 export function useShareInput({ shares, onChange }: CalendarShareEditorProps): ShareInput {
     const { user } = useAuth();
     const currentShares = shares ?? [];
-    const withShare = (email: string): CalendarShare[] => [...currentShares, { targetId: email, permission: 'read' }];
+    const withShare = (email: string): CalendarShareInput[] => [
+        ...currentShares,
+        { targetId: email, permission: 'read' },
+    ];
     const input = useContactInput({
         listed: currentShares.map((s) => s.targetId),
         onAdd: ({ email }) => {

@@ -30,6 +30,7 @@ import { EVENT_MAX_BYTES } from '../lib/calendar/resource-store';
 import { ApiError, ICS_IMPORT_MAX_EVENTS, NOT_A_CALENDAR_FILE } from '../lib/core';
 import { contentDisposition, readBoundedBodyBytes } from '../lib/core/http';
 import { readImportSourceBytes } from '../lib/drive';
+import { callerOf } from '../lib/drive/acl';
 import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
 import { betterAuth } from './auth';
@@ -67,10 +68,12 @@ const ReminderSchema = t.Object({
     minutes: t.Number(),
 });
 
-// A CAL-ADDRESS is a URI and a CN is free text, so both are the file's to spell however long.
+// A CAL-ADDRESS is a URI and a CN is free text, so both are the file's to spell however long. A `ref` is the member
+// picked for the address, which the write checks.
 const AttendeeSchema = t.Object({
     email: t.String(FREE_TEXT),
     name: t.Optional(t.String(FREE_TEXT)),
+    ref: t.Optional(t.String(TEXT)),
     status: t.Union([t.Literal('pending'), t.Literal('accepted'), t.Literal('declined'), t.Literal('tentative')]),
     role: t.Union([t.Literal('required'), t.Literal('optional')]),
 });
@@ -318,7 +321,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const memberships = await getMemberships(user.id);
             const calendar = await routedCalendar(params.ownerId);
-            return (await calendar?.getSharedWith(user.email, memberships.teamIds)) ?? [];
+            return (await calendar?.getSharedWith(callerOf(user, memberships))) ?? [];
         },
         { auth: true },
     )

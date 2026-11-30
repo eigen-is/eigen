@@ -1,14 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ReferenceKind } from '../../types/owner';
-import {
-    externalOwnerId,
-    isExternalOwnerId,
-    orgOwnerId,
-    parseOwnerId,
-    parseReference,
-    referenceOf,
-    teamOwnerId,
-} from '../../types/owner';
+import { orgOwnerId, parseOwnerId, parseReference, referenceOf, teamOwnerId } from '../../types/owner';
 
 const ALNUM_32 = 'abcdef0123456789ABCDEFghijklmnop';
 
@@ -54,13 +46,7 @@ describe('parseOwnerId', () => {
         expect(parseOwnerId(userId)).toEqual({ type: 'user', id: userId });
         expect(parseOwnerId(teamOwnerId(userId))).toEqual({ type: 'team', id: userId });
         expect(parseOwnerId(orgOwnerId(userId))).toEqual({ type: 'org', id: userId });
-        expect(parseOwnerId(externalOwnerId('a@b.com'))).toEqual({ type: 'external', id: 'a@b.com' });
-    });
-
-    test('isExternalOwnerId only true for external_ prefix', () => {
-        expect(isExternalOwnerId(externalOwnerId('a@b.com'))).toBe(true);
-        expect(isExternalOwnerId(ALNUM_32)).toBe(false);
-        expect(isExternalOwnerId(`team_${ALNUM_32}`)).toBe(false);
+        expect(parseOwnerId('external_a@b.com')).toEqual({ type: 'external', id: 'a@b.com' });
     });
 });
 

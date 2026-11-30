@@ -43,7 +43,15 @@ export type EventData = {
 export const CALENDAR_SHARE_PERMISSIONS = ['free-busy', 'read', 'write'] as const;
 type CalendarSharePermission = (typeof CALENDAR_SHARE_PERMISSIONS)[number];
 
+// `targetId` names a member or a team; a calendar is never shared outside the server.
 export type CalendarShare = {
+    targetId: Reference;
+    permission: CalendarSharePermission;
+};
+
+// A share as a save sends it: one read from the stored list goes back as it is, and an added one names a person the
+// server checks, picked or typed.
+export type CalendarShareInput = {
     targetId: string;
     permission: CalendarSharePermission;
 };
@@ -97,6 +105,9 @@ export type CalendarEvent = {
     etag: string;
     data: EventData | null;
     createByUserId: string | null;
+    // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
+    // the series for an override.
+    invitation: boolean;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -168,7 +179,7 @@ export type UpdateCalendarInput = {
     name?: string;
     color?: string;
     visible?: boolean;
-    shares?: CalendarShare[] | null;
+    shares?: CalendarShareInput[] | null;
 };
 
 export type UpdateSharedCalendarInput = {

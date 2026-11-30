@@ -1744,7 +1744,10 @@ describe('CalDAV', () => {
 
             // The address is the client's to change, and the change has to stick.
             expect((await putIcs(uri, withOrganizer(uid, 'Mine now', ctx.alice.user.email))).status).toBe(204);
-            expect(await getIcs(uri)).toContain(`ORGANIZER:mailto:${ctx.alice.user.email}`);
+            // The address the event gains names its holder, as any address a PUT adds does.
+            expect((await getIcs(uri)).replace(/\r\n /g, '')).toContain(
+                `ORGANIZER;X-EIGEN-USER=${ctx.alice.user.id}:mailto:${ctx.alice.user.email}`,
+            );
             expect(await getIcs(uri)).toContain('SUMMARY:Mine now');
 
             expect((await putIcs(uri, withOrganizer(uid, 'Edited again', ctx.alice.user.email))).status).toBe(204);

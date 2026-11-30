@@ -19,6 +19,7 @@ import {
 } from '../core';
 import { keepProperties, newVCalendar, PRODID, parseCalendarStream, serializeResource, spliceBlocks } from '../ical';
 import { bareName, calAddress, uidOf } from '../ical/ical-parse';
+import { personForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import * as schema from './schema';
@@ -102,8 +103,10 @@ export async function importEvents(
                 result.skipped++;
                 continue;
             }
-            const importedOrganizer = dropScheduling(group.master);
+            const organizer = dropScheduling(group.master);
             for (const override of group.overrides) dropScheduling(override);
+            // Looked up once, at the import, as an address a write adds is.
+            const ref = organizer ? ((await personForAddress(organizer)) ?? undefined) : undefined;
 
             const resource = newVCalendar();
             for (const vtimezone of group.zones.values()) resource.addSubcomponent(vtimezone);
@@ -119,7 +122,7 @@ export async function importEvents(
                 ifMatch: null,
                 ifNoneMatch: '*',
                 actor,
-                import: { organizer: importedOrganizer },
+                import: { organizer: organizer ? { address: organizer, ref } : null },
             });
             if (put.ok) {
                 result.imported++;
@@ -137,7 +140,7 @@ export async function importEvents(
     return result;
 }
 
-// The organizer stays behind as one inert address for the inbound-REQUEST rule; a VALARM's own ATTENDEE is its recipient, not a guest.
+// The organizer stays behind as one inert line for the inbound-REQUEST rule; a VALARM's own ATTENDEE is its recipient, not a guest.
 function dropScheduling(vevent: ICAL.Component): string | null {
     takeProperties(vevent, 'attendee');
     const organizer = takeProperties(vevent, 'organizer')[0];

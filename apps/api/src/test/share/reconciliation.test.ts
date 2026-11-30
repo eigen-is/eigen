@@ -66,16 +66,18 @@ describe('share reconciliation', () => {
         return findOrFail(entries, (entry) => entry.calendarId === calendarId).permission;
     }
 
-    test('a new account stores the strongest permission, its teams included', async () => {
+    test('a member stores the strongest permission, their teams included', async () => {
         const defaultTeamId = getServerConfig()?.defaultTeamId;
         if (!defaultTeamId) throw new Error('the test server has no default team');
-        const email = `recon-perm-${crypto.randomUUID()}@test.eigen.is`;
-        const calendar = await aliceCalendar('Read by address, written by team', [
-            { targetId: email, permission: 'read' },
+        const created = await createTestUser(
+            `recon-perm-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Newcomer',
+        );
+        const calendar = await aliceCalendar('Read by name, written by team', [
+            { targetId: created.id, permission: 'read' },
             { targetId: teamOwnerId(defaultTeamId), permission: 'write' },
         ]);
-
-        const created = await createTestUser(email, 'testpassword123', 'Newcomer');
 
         expect(await storedPermission(created.id, calendar.id)).toBe('write');
     });
@@ -135,7 +137,6 @@ describe('share reconciliation', () => {
     // A guest's home has no calendar, so a calendar pull would scan the owner's calendar for nothing.
     test('a guest sign-in delivers shared paths and pulls no calendars', async () => {
         const email = `recon-guest-${crypto.randomUUID()}@external.com`;
-        await aliceCalendar('Shared with a guest', [{ targetId: email, permission: 'read' }]);
         const root = await assertJson<DrivePath>(
             await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/default/root`),
         );

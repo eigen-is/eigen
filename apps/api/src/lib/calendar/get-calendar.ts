@@ -10,6 +10,7 @@ import { validateEmailAddress } from '@workspace/lib/validation';
 import { requireSelf, requireTeamAdmin } from '../auth/access';
 import { homeFolderExists } from '../config/paths';
 import { ApiError } from '../core';
+import { callerOf } from '../drive/acl';
 import { getHome } from '../home';
 import { getFromHomes } from '../home/home-relay';
 import type { User } from '../user';
@@ -43,7 +44,7 @@ export async function checkCalendarAccess(
             throw new ApiError(403, 'Not a member of this team');
         }
         const { calendar } = await getHome(ownerId);
-        const permission = await calendar.checkPermission(calendarId, user.email, memberships.teamIds);
+        const permission = await calendar.checkPermission(calendarId, callerOf(user, memberships));
         // A calendar made inside a team home carries no share row, so membership alone is read; a share upgrades it.
         return { calendar, permission: permission || 'read' };
     }
@@ -52,7 +53,7 @@ export async function checkCalendarAccess(
 
     const memberships = await getMemberships(user.id);
     const calendar = await routedCalendar(ownerId);
-    const permission = await calendar?.checkPermission(calendarId, user.email, memberships.teamIds);
+    const permission = await calendar?.checkPermission(calendarId, callerOf(user, memberships));
     if (!calendar || !permission) throw new ApiError(403, 'No access to this calendar');
     return { calendar, permission };
 }
@@ -103,7 +104,8 @@ export async function routedCalendar(ownerId: string): Promise<Calendar | null> 
 
 export async function syncTeamCalendars(user: User): Promise<SharedCalendar[]> {
     const { calendar } = await getHome(user.id);
-    const { teamIds } = await getMemberships(user.id);
+    const memberships = await getMemberships(user.id);
+    const { teamIds } = memberships;
     const ownTeams: readonly string[] = teamIds.map(teamOwnerId);
     const teamOwners = ownTeams.filter(homeFolderExists);
     // Joining or leaving a team runs no share propagation, and a push can be lost, so every entry of an owner outside
@@ -114,10 +116,11 @@ export async function syncTeamCalendars(user: User): Promise<SharedCalendar[]> {
     );
     const [calendarsOf, sharesOf] = await Promise.all([
         getFromHomes(teamOwners, 'calendar:calendars', null),
-        getFromHomes([...teamOwners, ...otherOwners.filter(homeFolderExists)], 'calendar:shared-with', {
-            email: user.email,
-            teamIds,
-        }),
+        getFromHomes(
+            [...teamOwners, ...otherOwners.filter(homeFolderExists)],
+            'calendar:shared-with',
+            callerOf(user, memberships),
+        ),
     ]);
     const permissionOf = (ownerId: string, calendarId: string) =>
         sharesOf.get(ownerId)?.find((share) => share.calendarId === calendarId)?.permission;

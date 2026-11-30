@@ -10,6 +10,7 @@ import type { CalendarItem } from '@workspace/lib/types/calendar';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
@@ -17,6 +18,8 @@ const CREW = 'crew'.padEnd(32, '0');
 
 installHappyDom();
 
+// A stored share names a member by id.
+const ADA = testRef('Ada'.padEnd(32, '0'));
 const created = new Date('2026-10-01T00:00:00Z');
 const calendar = (p: Partial<CalendarItem>): CalendarItem => ({
     id: 'work',
@@ -25,7 +28,7 @@ const calendar = (p: Partial<CalendarItem>): CalendarItem => ({
     isDefault: false,
     visible: true,
     ctag: 1,
-    shares: [{ targetId: 'ada@example.org', permission: 'read' }],
+    shares: [{ targetId: ADA, permission: 'read' }],
     createdAt: created,
     updatedAt: created,
     ...p,
@@ -188,7 +191,7 @@ test('a person typed but not added is shared with on Save', async () => {
     await settle();
     expect(updateCalendar.mutateAsync.mock.calls.at(-1)?.[0]).toMatchObject({
         shares: [
-            { targetId: 'ada@example.org', permission: 'read' },
+            { targetId: ADA, permission: 'read' },
             { targetId: 'bea@example.org', permission: 'read' },
         ],
     });
@@ -222,7 +225,7 @@ test('Edit calendar starts from the calendar and saves its name, color and share
                 id: 'work',
                 name: 'Office',
                 color: '#3b82f6',
-                shares: [{ targetId: 'ada@example.org', permission: 'read' }],
+                shares: [{ targetId: ADA, permission: 'read' }],
             },
         ],
     ]);

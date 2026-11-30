@@ -17,8 +17,9 @@ export {
     serializeEventForImip,
     serializeResource,
     stampInvitationLink,
-    storedOrganizerAddress,
+    storedOrganizer,
     storedRecurrenceIds,
     storedRevisions,
+    userStampsOf,
 } from './ical-component';
 export { parseCalendarStream, parseIcs, parseResource, projectResource } from './ical-parse';

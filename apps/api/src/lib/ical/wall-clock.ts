@@ -5,9 +5,9 @@
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
 import { localToUtc, occurrenceDateToString, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
-import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
+import type { EventToBuild } from './ical-component';
 import { MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
 
 // rrule's own tzid handling is broken, so expansion runs in this wall-clock space instead.
@@ -71,7 +71,7 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
 }
 
 export function computeOccurrenceTimes(
-    parent: CalendarEvent,
+    parent: EventToBuild,
     recurrenceDate: string,
 ): { startTime: Date; endTime: Date } {
     const durationMs = parent.endTime.getTime() - parent.startTime.getTime();
