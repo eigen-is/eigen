@@ -34,9 +34,12 @@ export const Fact = {
     // A function that takes every value reads a range whose top row stays put, as each formula of a running total
     // does: the calls below it go on from what it found (`Carries`).
     Anchored: 128,
+    // A call of a function this build lacks: a load that is not computed keeps the value the cell came with, as the
+    // file cached it, until the formula is computed for another reason.
+    Lacking: 256,
 } as const;
 
-export const FACT_BITS = 8;
+export const FACT_BITS = 9;
 const FLAGS = (1 << FACT_BITS) - 1;
 
 // What one level of nesting takes of the stack, in units of the calls a pair of brackets takes. A call counts as
@@ -82,6 +85,7 @@ export function shapeFacts(node: FormulaNode, functions: Registry): number {
         depth = Math.max(depth, facts >> FACT_BITS);
         flags |= facts & FLAGS;
     }
+    if (node.kind === NodeKind.Call && entry === undefined) flags |= Fact.Lacking;
     if (entry?.slots.some((slot) => slot.read === Read.Here)) flags |= Fact.Positional;
     if (node.kind === NodeKind.Prefix && node.op === Token.At) flags |= Fact.Positional;
     if (entry !== undefined && entry.chosen !== null) flags |= Fact.Chosen;

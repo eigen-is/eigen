@@ -201,6 +201,42 @@ describe('the open', () => {
         expect(shown(engine, 2)).toEqual([4, 8]);
     });
 
+    // As Excel's cached result of a function the engine lacks, such as GETPIVOTDATA, until the formula is computed.
+    test('of one that is not computed keeps the value a call of a function this build lacks came with', () => {
+        const cells: TestCell[] = [
+            [0, 0, 3],
+            [0, 1, 42, '=GETPIVOTDATA("x",RC[-1])'],
+            [0, 2, 0, '=RC[-1]+1'],
+            [0, 3, 'kept', '=IFERROR(NOSUCH(),"")'],
+            [0, 4, null, '=NOSUCH(RC[-4])'],
+            [0, 5, 7, '=IFERROR(NOSUCH(),5)+RC[-5]'],
+        ];
+        const engine = opened(cells, false);
+        engine.recalc(NO_CAP);
+        expect([shown(engine, 6), engine.settled()]).toEqual([[3, 42, 43, 'kept', '#NAME?', 7], true]);
+        const added = opened([[0, 0, 1]], true);
+        added.addSheet(source('t', cells), 1);
+        added.recalc(NO_CAP);
+        expect([1, 2, 3].map((column) => added.valueOf('t', 0, column))).toEqual([42, 43, 'kept']);
+    });
+
+    test('of one that is not computed computes such a call once what it reads changes, or it is typed', () => {
+        const engine = opened(
+            [
+                [0, 0, 3],
+                [0, 1, 42, '=GETPIVOTDATA("x",RC[-1])'],
+                [0, 2, 0, '=RC[-1]+1'],
+                [0, 3, 'kept', '=IFERROR(NOSUCH(),"")'],
+            ],
+            false,
+        );
+        engine.recalc(NO_CAP);
+        engine.setValue('s', 0, 0, 4);
+        engine.setFormula('s', 0, 4, '=NOSUCH()', 9);
+        engine.recalc(NO_CAP);
+        expect(shown(engine, 5)).toEqual([4, '#NAME?', '#NAME?', 'kept', '#NAME?']);
+    });
+
     test('of a computed snapshot computes no formula this build cannot evaluate that holds #REF!', () => {
         const { count, recalc } = counted(
             [

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { REF } from '@workspace/formula';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
-import { loadBook } from '@workspace/sheet/engine';
+import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_INLINED_TEXT, MAX_TEXT } from '../../../lib/import/sheets/limits';
@@ -16,7 +17,7 @@ import {
     ruleList,
     rulesByCell,
 } from '../../fixtures/imported-sheets';
-import { OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
+import { exportXlsx, OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../../fixtures/zip-bomb';
 
 // The reader end to end, on workbooks that each hold one family of what it reads: values, types, dates, formulas,
@@ -1010,6 +1011,18 @@ describe("the reader's errors", () => {
             false,
         ]);
         expect(shown(book, 'sheet-1', 0, 0)).toBe(true);
+    });
+
+    test('a call of a function the engine lacks shows the value Excel cached and writes it back', () => {
+        const data = [
+            '<row r="1"><c r="A1"><v>3</v></c><c r="B1"><f>GETPIVOTDATA("URN",$A$1)</f><v>42</v></c>',
+            '<c r="C1"><f>B1+1</f><v>43</v></c><c r="D1" t="e"><f>D6(21)</f><v>#REF!</v></c></row>',
+        ].join('');
+        const workbook = computed(importedSheets(xlsxFixture({ sheets: [{ data }] })));
+        expect([1, 2, 3].map((column) => workbook.engine.valueOf('sheet-0', 0, column))).toEqual([42, 43, REF]);
+        const [again] = importedSheets(exportXlsx(engineBook(workbook)));
+        expect(cellsOf(again)['0_1']?.v).toBe(42);
+        expect(cellsOf(again)['0_3']).toMatchObject({ v: '#REF!', e: 1 });
     });
 
     test('a formula whose cached result is empty text keeps it, and one with no result has none', () => {

@@ -462,25 +462,27 @@ export class Recalc {
     }
 
     // Holds the formulas of a loaded or added sheet this build cannot evaluate, a seed where that changed a computed
-    // load.
+    // load, and settles a call of a function it lacks that came with a value: no pass computes it until a marking
+    // flags it.
     private hold(sheet: Sheet, computed: boolean): void {
         for (let c = 0; c < sheet.columns.length; c += 1) {
             const column = sheet.columns[c];
             const { shape, length } = column;
-            // Whether the shape of the row before is one this build cannot evaluate: most rows share it.
+            // The facts of the shape of the row before: most rows share it.
             let last = 0;
-            let kept = false;
+            let facts = 0;
             for (let row = 0; row < length; row += 1) {
                 const id = shape[row];
                 if (id === 0) continue;
                 if (id !== last) {
                     last = id;
-                    kept = (this.factsOf(id) & Fact.Kept) !== 0;
+                    facts = this.factsOf(id);
                 }
-                if (kept) {
+                if ((facts & Fact.Kept) !== 0) {
                     const changed = this.keep(column, row, this.workbook.value(column, row));
                     if (changed && computed) extend(this.seeds, sheet.place, c, row);
-                }
+                } else if ((facts & Fact.Lacking) !== 0 && this.workbook.value(column, row) !== null)
+                    column.settle(row);
             }
         }
     }
