@@ -788,7 +788,7 @@ describe('doc export — charts', () => {
         const chart = read('word/charts/chart1.xml');
         const size = Math.round(((chartFontSize(1600, 800) * emuPerPx) / EMU_PER_POINT) * 100);
         expect(chart).toContain(`<a:defRPr sz="${size}">`);
-        expect(chart).toContain(`<a:ln w="${Math.round(FLAT_CHART_LOOK.strokeWidth * emuPerPx)}">`);
+        expect(chart).toContain(`<a:ln w="${Math.round(FLAT_CHART_LOOK.axisWidth * emuPerPx)}">`);
     });
 
     test("every label draws in the spec's font", () => {

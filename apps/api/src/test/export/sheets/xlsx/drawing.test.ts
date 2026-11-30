@@ -170,18 +170,28 @@ describe('drawingOf', () => {
         expect(read && seriesIdsByPlace(read)).toEqual(labelled);
     });
 
-    test("a chart's background, label color and stroke read back as they were; one without a look reads flat", () => {
-        const look = { fill: solidFill('#fafaf0'), color: '#112233', strokeColor: '#44556680', strokeWidth: 3 };
+    test("a chart's look reads back as it was, but for its seed; one without a look reads flat", () => {
+        const look = {
+            fill: solidFill('#fafaf0'),
+            strokeColor: '#99887780',
+            strokeWidth: 4,
+            corners: 'curved' as const,
+            color: '#112233',
+            axisColor: '#44556680',
+            axisWidth: 3,
+            seriesFillStyle: 'none' as const,
+            seriesStrokeWidth: 1.5,
+        };
         const styled: Sheet = { ...SUMMARY, charts: byId(INLINE, { ...RANGED, ...look }) };
         const { sheets } = roundTrip([styled, MY_DATA]);
         const [inline, ranged] = Object.values(sheets[0].charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         expect(ranged).toMatchObject(look);
-        const { fill, color, strokeColor, strokeWidth } = FLAT_CHART_LOOK;
-        expect(inline).toMatchObject({ fill, color, strokeColor, strokeWidth });
+        const { seed: _, ...flat } = FLAT_CHART_LOOK;
+        expect(inline).toMatchObject(flat);
     });
 
     test("a line series' own width reads back as it was, the axes keeping theirs", () => {
-        const look = { strokeWidth: 1, seriesStrokeWidth: 3 };
+        const look = { axisWidth: 1, seriesStrokeWidth: 3 };
         const { sheets } = roundTrip([{ ...SUMMARY, charts: byId({ ...INLINE, ...look }) }, MY_DATA]);
         expect(Object.values(sheets[0].charts ?? {})).toEqual([expect.objectContaining(look)]);
     });
@@ -243,14 +253,16 @@ describe('drawingOf', () => {
             { roughness: 1 },
             { fill: hatched },
             { fill: gradient },
-            { strokeStyle: 'dashed' as const },
+            { strokeStyle: 'dashed' as const, strokeColor: '#000000' },
+            { axisStyle: 'dotted' as const },
+            { seriesFillStyle: 'zigzag' as const },
             { angle: 30 },
         ]) {
             expect(lostFor(look)).toEqual(['charts-simplified']);
         }
-        expect(lostFor({ roughness: 2, strokeStyle: 'dotted', fill: hatched, angle: 90 })).toEqual([
-            'charts-simplified',
-        ]);
+        // An unfilled series is written as it draws, and a dashed border that is off draws nothing.
+        expect(lostFor({ seriesFillStyle: 'none', strokeStyle: 'dashed' })).toEqual([]);
+        expect(lostFor({ roughness: 2, axisStyle: 'dotted', fill: hatched, angle: 90 })).toEqual(['charts-simplified']);
     });
 
     // B2:B4 resolves to three slices; a whole column, an area and one point too many resolve to none.

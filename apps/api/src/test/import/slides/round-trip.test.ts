@@ -404,17 +404,22 @@ describe('charts exported and read back', () => {
         sampleChartParts('line'),
         sampleChartParts('pie', 'Source Serif 4'),
     ].map((parts, i) => ({ type: 'chart', x: 40 + i * 300, y: 100, width: 280, height: 200, angle: 0, ...parts }));
-    // A look of its own, every field off the Slides default.
+    // A look of its own, every field a chart part paints off the Slides default.
     CHARTS.push({
         ...CHARTS[0],
         y: 400,
         fill: solidFill('#fafaf0'),
+        strokeColor: '#99887780',
+        strokeWidth: 4,
+        corners: 'straight',
         color: '#112233',
-        strokeColor: '#44556680',
-        strokeWidth: 3,
+        axisColor: '#44556680',
+        axisWidth: 3,
+        seriesFillStyle: 'none',
+        seriesStrokeWidth: 1.5,
     });
     // A line series of its own width, over thinner axes.
-    CHARTS.push({ ...CHARTS[3], y: 400, x: 400, strokeWidth: 1, seriesStrokeWidth: 3 });
+    CHARTS.push({ ...CHARTS[3], y: 400, x: 400, axisWidth: 1, seriesStrokeWidth: 3 });
     const { sent, deck } = roundTrip(CHARTS);
     const found = deck.slides[0].elements;
     // A series id is identity, not content, and the writer writes none.
@@ -432,15 +437,13 @@ describe('charts exported and read back', () => {
             expect(specOf(back)).toEqual(spec && axesOf(spec));
             for (const field of ['x', 'y', 'width', 'height'] as const) expectPx(back[field], element[field]);
             if (element.type !== 'chart') continue;
-            expect(back).toMatchObject({ color: element.color, fill: element.fill });
-            // A pie has no axis line to carry the stroke, so it comes back flat.
-            const stroke = spec?.chart.type === 'pie' ? FLAT_CHART_LOOK : element;
-            expect(back).toMatchObject({ strokeColor: stroke.strokeColor, strokeWidth: stroke.strokeWidth });
-            // Unset, a line series is written at the stroke's width and comes back unset, so the Stroke row still drives it.
-            if (spec?.chart.type === 'line') {
-                const own = element.seriesStrokeWidth ?? element.strokeWidth;
-                expect(back.seriesStrokeWidth).toBe(own === element.strokeWidth ? undefined : own);
-            }
+            const { color, fill, strokeColor, corners, seriesFillStyle } = element;
+            expect(back).toMatchObject({ color, fill, strokeColor, corners, seriesFillStyle });
+            for (const field of ['strokeWidth', 'seriesStrokeWidth'] as const) expectPx(back[field], element[field]);
+            // A pie has no axis line to carry the axis look, so it comes back flat.
+            const axes = spec?.chart.type === 'pie' ? FLAT_CHART_LOOK : element;
+            expect(back.axisColor).toBe(axes.axisColor);
+            expectPx(back.axisWidth, axes.axisWidth);
         }
     });
 });
