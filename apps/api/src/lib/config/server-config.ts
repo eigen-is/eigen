@@ -9,7 +9,7 @@ import { ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { JsonStore } from '../core/json-store';
 import { LocalFilesystem } from '../core/local-filesystem';
-import { getBuildCommit, isProduction } from './env';
+import { getBuildCommit, isMailAppEnabled, isProduction } from './env';
 import { getServerDataPath, SERVER_FILES } from './paths';
 
 const VERSION: string = pkg.version;
@@ -96,9 +96,16 @@ export function assertMailDomainUnchanged(): void {
     console.warn(mismatch);
 }
 
-// Whether this server delivers mail to the address itself, on the `@domain` boundary and in any case.
+// Whether the address is on this server's mail domain, on the `@domain` boundary and in any case. A server that sends
+// through a relay may hold no mailbox for it.
 export function isInternalAddress(address: string): boolean {
     return address.toLowerCase().endsWith(`@${getMailDomain().toLowerCase()}`);
+}
+
+// Whether this server keeps the address's mailbox itself. With hosted mail on, Postfix keeps the mail domain local even
+// when it sends through a relay.
+export function isHostedAddress(address: string): boolean {
+    return isMailAppEnabled() && isInternalAddress(address);
 }
 
 // Whether the address can only be a member's, never a guest's. Every question of who someone is asks this one, and
