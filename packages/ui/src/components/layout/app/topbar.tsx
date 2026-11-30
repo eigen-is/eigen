@@ -162,7 +162,7 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56" align="end" forceMount>
                     <DropdownMenuLabel className="font-normal">
-                        <UserItem reference={myReference} className="p-0" />
+                        <UserItem reference={myReference} name={auth.user?.name} className="p-0" />
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {!isGuest && (
