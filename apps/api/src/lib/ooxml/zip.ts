@@ -359,6 +359,8 @@ function entryBody(file: ZipWriteEntry): { body: Uint8Array[]; size: number; crc
     for (const chunk of file.data()) {
         const data = typeof chunk === 'string' ? utf8Encoder.encode(chunk) : chunk;
         size += data.length;
+        // Checked as the part grows, so a part past what a zip without ZIP64 holds stops before it fills memory.
+        if (size >= MAX32) throw new Error('The zip needs ZIP64');
         crc32 = Bun.hash.crc32(data, crc32);
         // A sync flush ends each chunk on a byte boundary, so the next chunk's blocks continue the same stream.
         body.push(file.store ? data : deflateRawSync(data, { finishFlush: constants.Z_SYNC_FLUSH }));

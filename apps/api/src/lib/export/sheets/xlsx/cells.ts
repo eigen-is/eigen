@@ -1,6 +1,7 @@
 // A worksheet's grid as <sheetData>'s rows, handed over a batch at a time so a sheet of millions of cells is never one
-// string: each cell's value, type, formula and look, and each row's height and hidden flag. The cells that hold a value
-// or wear a look are listed once in row order and walked beside the rows' lines, never the rows or columns between.
+// string: each cell's value, type, formula and look, and each row's height, hidden flag and style. The cells that hold
+// a value are listed once in row order and walked beside the rows' lines and the rows lookLayout writes, never the rows
+// or columns between.
 
 import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
@@ -14,6 +15,8 @@ import type { Literal, Sheet } from '@workspace/sheet/engine';
 import { rangeToA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
+import type { LookColumns, LookRows } from './looks';
+import { lookLayout } from './looks';
 import type { SharedStringTable } from './strings';
 import { BATCH_CHARS, cutText } from './strings';
 import type { StyleRegistry } from './styles';
@@ -31,6 +34,8 @@ export type GridContext = {
 export type Grid = {
     // The area the cells span.
     dimension: string;
+    // The columns' styles, which the sheet's <cols> carry.
+    columns: readonly LookColumns[];
     rows(): Generator<string>;
 };
 
@@ -43,74 +48,71 @@ export function rectToA1([top, left, bottom, right]: Rect, absolute = false): st
     return rangeToA1({ row: [top, bottom], column: [left, right] }, absolute);
 }
 
-// The cells that hold a value or a formula or wear a look, each once as row * REFERENCE_COLUMN_COUNT + column,
-// ascending.
-function cellKeys(sheet: Sheet): Float64Array {
-    const { lastRow, lastColumn } = sheet.extent();
+// The cells that hold a value or a formula, each once as row * REFERENCE_COLUMN_COUNT + column, ascending.
+function valueKeys(sheet: Sheet): Float64Array {
     const keys: number[] = [];
     for (const { r, c } of sheet.values()) keys.push(r * REFERENCE_COLUMN_COUNT + c);
-    if (lastRow >= 0) {
-        for (const { r0, r1, c0, c1, look } of sheet.lookSpans([0, 0, lastRow, lastColumn])) {
-            if (Object.keys(look).length === 0) continue;
-            for (let r = r0; r <= r1; r += 1) {
-                for (let c = c0; c <= c1; c += 1) keys.push(r * REFERENCE_COLUMN_COUNT + c);
-            }
-        }
-    }
-    const sorted = Float64Array.from(keys).sort();
-    let length = 0;
-    for (const key of sorted) if (length === 0 || sorted[length - 1] !== key) sorted[length++] = key;
-    return sorted.subarray(0, length);
+    return Float64Array.from(keys).sort();
 }
 
+const NO_LOOKS: LookRows = { first: Number.POSITIVE_INFINITY, last: Number.POSITIVE_INFINITY, cells: [] };
+
 export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
-    const cells = cellKeys(sheet);
+    const values = valueKeys(sheet);
+    const layout = lookLayout(sheet);
     const rowOf = (key: number) => Math.floor(key / REFERENCE_COLUMN_COUNT);
-    let left = Number.POSITIVE_INFINITY;
-    let right = -1;
-    for (const key of cells) {
+    let [top, left, bottom, right] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, -1, -1];
+    for (const key of values) {
         left = Math.min(left, key % REFERENCE_COLUMN_COUNT);
         right = Math.max(right, key % REFERENCE_COLUMN_COUNT);
     }
-    const dimension =
-        cells.length === 0 ? 'A1' : rectToA1([rowOf(cells[0]), left, rowOf(cells[cells.length - 1]), right]);
+    if (values.length > 0) [top, bottom] = [rowOf(values[0]), rowOf(values[values.length - 1])];
+    for (const { first, last, cells } of layout.rows()) {
+        if (cells.length === 0) continue;
+        [top, bottom] = [Math.min(top, first), Math.max(bottom, last)];
+        [left, right] = [Math.min(left, cells[0].first), Math.max(right, cells[cells.length - 1].last)];
+    }
+    const dimension = bottom < 0 ? 'A1' : rectToA1([top, left, bottom, right]);
 
     const labels: string[] = [];
-    // A merge's other cells keep their values, as Excel keeps them for the formulas that read them.
+    const reference = (r: number, c: number) => `${(labels[c] ??= columnIndexToLabel(c))}${r + 1}`;
+    // A merge's other cells keep their values, as Excel keeps them for the formulas that read them. A cell with no
+    // value is written for its look alone, plain included, since its row or column would give it theirs.
     const cellXml = (r: number, c: number, look: Look, content: CellContent | null, value: Literal | null): string => {
         const s = context.styles.xf(look);
         const written = valueXml(content, value, r, c, context);
-        if (!written && s === 0) return '';
-        labels[c] ??= columnIndexToLabel(c);
         const attributes = `${s ? ` s="${s}"` : ''}${written?.t ? ` t="${written.t}"` : ''}`;
         return written?.xml
-            ? `<c r="${labels[c]}${r + 1}"${attributes}>${written.xml}</c>`
-            : `<c r="${labels[c]}${r + 1}"${attributes}/>`;
+            ? `<c r="${reference(r, c)}"${attributes}>${written.xml}</c>`
+            : `<c r="${reference(r, c)}"${attributes}/>`;
     };
     // Whether Excel and LibreOffice would fit a row that isn't custom to this cell on open: it wraps text it shows, as
     // the editor's own auto-grow asks, or its font or one of its runs' is larger than Excel's default.
     const refitsOnOpen = (r: number, c: number, look: Look, content: CellContent | null, value: Literal | null) => {
         if (wrapsText(look.tb, value) && sheet.display(r, c) !== '') return true;
-        if (cellFontSize(look.fs) > DEFAULT_FONT_SIZE_PT) return true;
-        return content?.s?.some((run) => cellFontSize(run.fs) > DEFAULT_FONT_SIZE_PT) ?? false;
+        return largeFont(look) || (content?.s?.some((run) => cellFontSize(run.fs) > DEFAULT_FONT_SIZE_PT) ?? false);
     };
     // The editor draws a row without a height of its own at the default. Excel and LibreOffice fit a row that isn't
     // custom to its content on open, so a row whose content they would grow is written custom at the default.
     const defaultHeight = sheetDefaultRowHeight(sheet.fields);
-    const rowAttributes = ({ size, hidden }: Readonly<LineAttrs>, refits: boolean): string => {
+    const rowAttributes = ({ size, hidden }: Readonly<LineAttrs>, style: number | undefined, refits: boolean) => {
         const px = size ?? (refits ? defaultHeight : 0);
-        return `${px ? ` ht="${pxToPt(px)}" customHeight="1"` : ''}${hidden ? ' hidden="1"' : ''}`;
+        const s = style === undefined ? '' : ` s="${style}" customFormat="1"`;
+        return `${s}${px ? ` ht="${pxToPt(px)}" customHeight="1"` : ''}${hidden ? ' hidden="1"' : ''}`;
     };
     const lines = sheet.lines('rows');
 
     function* rows(): Generator<string> {
+        const looks = layout.rows();
         let batch = '';
         let nextCell = 0;
         let nextLine = 0;
+        let pending = looks.next().value ?? NO_LOOKS;
         // The first row of the current run of lines not yet written.
         let lineRow = lines.length > 0 ? lines[0][0][0] : Number.POSITIVE_INFINITY;
         for (;;) {
-            const r = Math.min(nextCell < cells.length ? rowOf(cells[nextCell]) : lineRow, lineRow);
+            const valueRow = nextCell < values.length ? rowOf(values[nextCell]) : Number.POSITIVE_INFINITY;
+            const r = Math.min(valueRow, lineRow, pending.first);
             if (r === Number.POSITIVE_INFINITY) break;
             let line = NO_LINE;
             if (r === lineRow) {
@@ -119,18 +121,43 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
                 if (r < last) lineRow = r + 1;
                 else lineRow = ++nextLine < lines.length ? lines[nextLine][0][0] : Number.POSITIVE_INFINITY;
             }
-            const end = (r + 1) * REFERENCE_COLUMN_COUNT;
+            const inLooks = r === pending.first;
+            const { style, cells } = inLooks ? pending : NO_LOOKS;
+            const s = style && context.styles.xf(style);
             let content = '';
-            let refits = false;
-            for (; nextCell < cells.length && cells[nextCell] < end; nextCell += 1) {
-                const c = cells[nextCell] - r * REFERENCE_COLUMN_COUNT;
+            let refits = style !== undefined && largeFont(style);
+            // The cells written for their look alone, in the columns from `at` up to `end`, which a value holds.
+            let at = 0;
+            let span = 0;
+            const looksBefore = (end: number) => {
+                for (; span < cells.length && cells[span].first < end; span += 1) {
+                    const { first, last, look } = cells[span];
+                    if (largeFont(look)) refits = true;
+                    for (let c = Math.max(first, at); c <= Math.min(last, end - 1); c += 1) {
+                        content += cellXml(r, c, look, null, null);
+                    }
+                    if (last >= end) break;
+                }
+                at = end + 1;
+            };
+            const end = (r + 1) * REFERENCE_COLUMN_COUNT;
+            for (; nextCell < values.length && values[nextCell] < end; nextCell += 1) {
+                const c = values[nextCell] - r * REFERENCE_COLUMN_COUNT;
+                looksBefore(c);
                 const look = sheet.look(r, c);
                 const held = sheet.content(r, c);
                 const value = sheet.value(r, c);
                 if (!refits) refits = refitsOnOpen(r, c, look, held, value);
                 content += cellXml(r, c, look, held, value);
             }
-            const attributes = rowAttributes(line, refits);
+            looksBefore(REFERENCE_COLUMN_COUNT);
+            if (inLooks) {
+                pending =
+                    pending.first < pending.last
+                        ? { ...pending, first: pending.first + 1 }
+                        : (looks.next().value ?? NO_LOOKS);
+            }
+            const attributes = rowAttributes(line, s, refits);
             if (content || attributes) batch += `<row r="${r + 1}"${attributes}>${content}</row>`;
             if (batch.length >= BATCH_CHARS) {
                 yield batch;
@@ -140,7 +167,11 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         if (batch) yield batch;
     }
 
-    return { dimension, rows };
+    return { dimension, columns: layout.columns, rows };
+}
+
+function largeFont(look: Look): boolean {
+    return cellFontSize(look.fs) > DEFAULT_FONT_SIZE_PT;
 }
 
 // A formula's tree as Excel reads it at a cell, in the file's spellings, such as its future functions marked.

@@ -9,7 +9,7 @@ import { sheetNames } from '../../lib/export/sheets/xlsx/package';
 import { sharedStringTable } from '../../lib/export/sheets/xlsx/strings';
 import { styleRegistry } from '../../lib/export/sheets/xlsx/styles';
 import { writeXlsx } from '../../lib/export/sheets/xlsx/to-xlsx';
-import { writeZip } from '../../lib/ooxml/zip';
+import { openZip, writeZip } from '../../lib/ooxml/zip';
 
 // An xlsx built from raw SpreadsheetML on writeZip, so a test states exactly the XML a reader meets.
 
@@ -251,5 +251,43 @@ export function gridContext(book: Book, lost: Lost): GridContext {
         lost,
         sheetName: (id) => written.get(id),
         findSheet: sheetFinder(tabs.map(({ id, fields }) => ({ id, name: fields.name }))),
+    };
+}
+
+// A sheet part of a written workbook, the first by default.
+export function writtenSheet(bytes: Uint8Array, sheet = 1): string {
+    const data = openZip(bytes).read(`xl/worksheets/sheet${sheet}.xml`);
+    if (!data) throw new Error(`sheet${sheet}.xml missing`);
+    return new TextDecoder().decode(data);
+}
+
+// The cell format index a cell wears as Excel reads the part: its own <c>'s, else its row's when the row is custom
+// formatted, else its column's, else the default.
+export function excelLooks(xml: string) {
+    const columns = [...xml.matchAll(/<col min="(\d+)" max="(\d+)"([^>]*)\/>/g)].map(([, min, max, attributes]) => ({
+        min: Number(min) - 1,
+        max: Number(max) - 1,
+        style: Number(attributes.match(/ style="(\d+)"/)?.[1] ?? 0),
+    }));
+    const rows = new Map<number, { style?: number; cells: Map<number, number> }>();
+    for (const [, r, attributes, content] of xml.matchAll(/<row r="(\d+)"([^>]*)>(.*?)<\/row>/g)) {
+        const style = attributes.includes('customFormat="1"') ? Number(attributes.match(/ s="(\d+)"/)?.[1]) : undefined;
+        const cells = new Map<number, number>();
+        for (const [, label, s] of content.matchAll(/<c r="([A-Z]+)\d+"(?: s="(\d+)")?/g)) {
+            cells.set([...label].reduce((at, letter) => at * 26 + letter.charCodeAt(0) - 64, 0) - 1, Number(s ?? 0));
+        }
+        rows.set(Number(r) - 1, { style, cells });
+    }
+    const cellCount = [...rows.values()].reduce((count, { cells }) => count + cells.size, 0);
+    return {
+        rows: rows.size,
+        cells: cellCount,
+        xfAt(r: number, c: number): number {
+            const row = rows.get(r);
+            const own = row?.cells.get(c);
+            if (own !== undefined) return own;
+            if (row?.style !== undefined) return row.style;
+            return columns.find(({ min, max }) => min <= c && c <= max)?.style ?? 0;
+        },
     };
 }
