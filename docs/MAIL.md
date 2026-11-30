@@ -61,6 +61,10 @@ At 50k messages a mailbox, the whole list is 34 MB and one 200-row page is 130 K
 
 A notification goes out only for mail that arrives, coalesced on the `mail:new` tag. What counts as an arrival: [IMAP.md § Only a delivered message is new mail](IMAP.md#only-a-delivered-message-is-new-mail). The row goes read once the inbox holds no unread mail, whether the app or an IMAP client read the last message.
 
+## A sender is a member only when the server says so
+
+The browser never asks who holds an address, so the reader shows a sender's photo only for the member the server names. `messageGet` adds `senderRef` when the From address is a member's today and the message arrived, by its `receivedAt`, once that member's account existed (`senderReference` in `lib/mail/mail.ts`, the one place an address becomes a person for display). A delivery stamps `receivedAt` itself and a sender can't set it, so old mail from a deleted member never shows the next holder of the address. Every other sender, and the `.eml` quick look, which has no server-set arrival, gets the plain picture and the name its header gives. Accepted: a forged From on our own domain shows the member, as the From line itself does, and a message the user imports or appends over IMAP brings its own arrival time.
+
 ## The list sorts by when a message arrived, not by its Date header
 
 A message's `date` is the sender's `Date:` header, which their clock or a day in a queue can push far back, and a list sorted by it hides that mail below what came after. So the list, its paging and the search results sort by `receivedAt`, then id. That is when the file reached the Maildir, the same value an IMAP client sees, so the web app and Apple Mail or Thunderbird agree on the order ([IMAP.md § A message's received time is its file's mtime](IMAP.md#a-messages-received-time-is-its-files-mtime)). The list row and the command palette's mail row show `receivedAt`. The message view and the reply quote keep `date`, because that is what the sender wrote.
