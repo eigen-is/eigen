@@ -83,12 +83,31 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
 
     const labels: string[] = [];
     const reference = (r: number, c: number) => `${(labels[c] ??= columnIndexToLabel(c))}${r + 1}`;
-    // A merge's other cells keep their values, as Excel keeps them for the formulas that read them. A cell with no
-    // value is written for its look alone, plain included, since its row or column would give it theirs.
-    const cellXml = (r: number, c: number, look: Look, content: CellContent | null, value: Literal | null): string => {
+    const columnStyle = (c: number) => {
+        const { columns } = layout;
+        let low = 0;
+        let high = columns.length;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (columns[middle].last < c) low = middle + 1;
+            else high = middle;
+        }
+        return low < columns.length && columns[low].first <= c ? context.styles.xf(columns[low].look) : 0;
+    };
+    // A merge's other cells keep their values, as Excel keeps them for the formulas that read them. ECMA reads a cell
+    // without `s` as style 0, LibreOffice and our import as its row's or column's, so s="0" goes only where both are 0.
+    const cellXml = (
+        r: number,
+        c: number,
+        look: Look,
+        content: CellContent | null,
+        value: Literal | null,
+        rowStyle: number | undefined,
+    ): string => {
         const s = context.styles.xf(look);
         const written = valueXml(content, value, r, c, context);
-        const attributes = `${s ? ` s="${s}"` : ''}${written?.t ? ` t="${written.t}"` : ''}`;
+        const styled = s !== 0 || (rowStyle ?? columnStyle(c)) !== 0;
+        const attributes = `${styled ? ` s="${s}"` : ''}${written?.t ? ` t="${written.t}"` : ''}`;
         return written?.xml
             ? `<c r="${reference(r, c)}"${attributes}>${written.xml}</c>`
             : `<c r="${reference(r, c)}"${attributes}/>`;
@@ -141,7 +160,7 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
                     const { first, last, look } = cells[span];
                     if (largeFont(look)) refits = true;
                     for (let c = Math.max(first, at); c <= Math.min(last, end - 1); c += 1) {
-                        content += cellXml(r, c, look, null, null);
+                        content += cellXml(r, c, look, null, null, s);
                     }
                     if (last >= end) break;
                 }
@@ -155,7 +174,7 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
                 const held = sheet.content(r, c);
                 const value = sheet.value(r, c);
                 if (!refits) refits = refitsOnOpen(r, c, look, held, value);
-                content += cellXml(r, c, look, held, value);
+                content += cellXml(r, c, look, held, value, s);
             }
             looksBefore(REFERENCE_COLUMN_COUNT);
             if (inLooks) {
@@ -209,8 +228,8 @@ function formulaText(stored: string, row: number, column: number, sheetName: Gri
     return 'reason' in tree ? stored.slice(2) : xlsxText(tree, row, column, sheetName);
 }
 
-// A formula with its cached result, else the value: a number, a boolean, an error or text. Text a cell shows is a shared
-// string, a formula's result inline, as Excel writes them.
+// A formula with its cached result, else the value: a number, a boolean, an error or text. Text a cell shows is a
+// shared string, a formula's result inline, as Excel writes them.
 function valueXml(
     content: CellContent | null,
     value: Literal | null,

@@ -4,6 +4,7 @@ import { cellsOf } from '@workspace/sheet/engine';
 import { readBook } from '../../../../lib/document/sheets';
 import { renderEigensheetsExport } from '../../../../lib/export/sheets/transform';
 import { lookLayout } from '../../../../lib/export/sheets/xlsx/looks';
+import { cellAt, importedSheets, lookAt } from '../../../fixtures/imported-sheets';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../../../fixtures/sheets-book';
 import { excelLooks, exportXlsx, writtenSheet } from '../../../fixtures/xlsx';
@@ -154,6 +155,39 @@ describe('a look over whole rows or columns', () => {
             }
         }
         expect(new Set(xfs.values()).size).toBe(xfs.size);
+    });
+
+    // ECMA reads a cell without `s` as style 0 and LibreOffice and our import as its row's or column's style, so a
+    // plain cell under a styled row or column carries s="0" and every reader agrees.
+    test('a plain cell in a styled row or column reads back plain, a value and an empty one alike', () => {
+        const blue = { bg: '#0000FF' };
+        const book = bookOf({
+            cells: { B3: 'x', C7: 7 },
+            looks: [
+                ['A3', blue],
+                ['C3:E3', blue],
+                ['G3:XFD3', blue],
+                ['C1:D2', red],
+                ['C4:D6', red],
+                ['D7', red],
+                ['C8:D8', red],
+                ['C9', red],
+                ['C10:D1048576', red],
+            ],
+        });
+        const xml = writtenSheet(exportXlsx(book));
+        expect(xml).toContain(
+            '<row r="3" s="2" customFormat="1"><c r="B3" s="0" t="s"><v>0</v></c><c r="F3" s="0"/></row>',
+        );
+        expect(xml).toContain('<row r="7"><c r="C7" s="0"><v>7</v></c></row><row r="9"><c r="D9" s="0"/></row>');
+        const [sheet] = importedSheets(exportXlsx(book));
+        for (const ref of ['B3', 'F3', 'C7', 'D9'])
+            expect({ ref, look: lookAt(sheet, ref) }).toEqual({ ref, look: {} });
+        expect(lookAt(sheet, 'A3')).toMatchObject(blue);
+        expect(lookAt(sheet, 'D3')).toMatchObject(blue);
+        expect(lookAt(sheet, 'C8')).toMatchObject(red);
+        expect(lookAt(sheet, 'D7')).toMatchObject(red);
+        expect([cellAt(sheet, 'B3')?.v, cellAt(sheet, 'C7')?.v]).toEqual(['x', 7]);
     });
 
     // One format op over all the grid but its last row and column, a doc of a few hundred bytes, once filled memory.
