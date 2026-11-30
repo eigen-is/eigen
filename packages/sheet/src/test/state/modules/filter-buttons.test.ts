@@ -143,6 +143,13 @@ describe('getFilterButtonAtPosition', () => {
     test('a range belonging to a non-current sheet never hits', () => {
         expect(getFilterButtonAtPosition(ctxWithFilter(RANGE, 1), 130, 22)).toBeUndefined();
     });
+
+    test('the second sheet, once it is current, hits its own range', () => {
+        const ctx = contextFactory() as Context;
+        ctx.currentSheetId = 'id_2';
+        buildOptions(ctx, RANGE, 1);
+        expect(getFilterButtonAtPosition(ctx, 130, 22)?.col).toBe(1);
+    });
 });
 
 describe('createFilterOptions range clamp', () => {
