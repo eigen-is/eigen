@@ -12,7 +12,6 @@
     "packages/lib/src/core/chat/hooks/use-chat.ts": 1,
     "packages/lib/src/core/deep-merge.ts": 1,
     "packages/lib/src/core/search/pagefind.ts": 1,
-    "packages/lib/src/sheets/snapshot-codec.ts": 4,
     "packages/ui/src/components/collab/use-awareness-peers.ts": 1,
     "packages/ui/src/components/search/prosemirror-search-highlight.ts": 1
   },
@@ -28,7 +27,7 @@
     "packages/ui/src/lib/eigenAppRouter.tsx": 1
   },
   "interface-decls": 1,
-  "biome-ignore": 22,
+  "biome-ignore": 21,
   "jsdoc-blocks": 0,
   "raw-colors": 0,
   "unused-primitive-types": 0,

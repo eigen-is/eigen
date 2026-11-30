@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2512 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2492 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -727,7 +727,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (489)
+## Types (486)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -808,7 +808,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CellMatrix` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellStyle` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `CellWithRowAndCol` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatConditionName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `DataValidationRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -816,9 +815,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FloatingRecordItem` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `InlineStringSegment` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `MergeCell` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `Op` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Range` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `RangeRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Sheet` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetChart` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetConfig` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -1221,7 +1218,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1327)
+## Utilities & constants (1310)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1931,22 +1928,16 @@ rather than inlining `queryClient.invalidateQueries`.
 | `borderSidesToCss` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `cellFontName` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
 | `cellFontSize` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
-| `cloneSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `coalescedRanges` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `columnIndexToLabel` | `@workspace/lib/sheets` | packages/lib/src/sheets/labels.ts |
 | `columnLabelToIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/labels.ts |
 | `compareRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `decodeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
-| `encodeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
 | `floatingItems` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `floatingOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
-| `forEachInRect` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `isOpBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `isPatchOp` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `MAX_CONDITIONAL_FORMATS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
@@ -1954,7 +1945,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_SHEET_NAME_LENGTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `MAX_VALIDATIONS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `mergeEdgeSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
-| `mergesOnGrid` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `nextFloatingIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `nextRuleOrder` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `orderedRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
@@ -1962,7 +1952,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `rangesOverlap` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `readBatches` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `readEntry` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `readSheetsLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `readSheetsSnapshotJson` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `REFERENCE_COLUMN_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `REFERENCE_ROW_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
@@ -1972,22 +1961,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SHEET_DEFAULT_FONT` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
 | `SHEET_DEFAULT_FONT_SIZE` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `SHEET_DEFAULT_ROW_HEIGHT` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `SHEET_KEYED_MAPS` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SHEET_NAME_END_QUOTES` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `SHEET_NAME_FORBIDDEN` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `SHEET_ROW_HEADER_WIDTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `sheetColumnsWidth` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetDefaultColWidth` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetDefaultRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `sheetFitsGrid` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
-| `sheetRowsHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
-| `sheetsOpLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `wellFormedConditionalFormats` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `wellFormedValidations` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
-| `writeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
 | `countCalls` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
 | `waitUntil` | `@workspace/lib/test/wait-until` | packages/lib/src/test/wait-until.ts |
