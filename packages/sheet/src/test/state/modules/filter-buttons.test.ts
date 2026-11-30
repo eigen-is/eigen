@@ -9,6 +9,7 @@ import type { Context } from '../../../state/context';
 import { createFilterOptions, getFilterButtonAtPosition } from '../../../state/modules/filter';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 type Range = { row: [number, number]; column: [number, number] };
@@ -30,7 +31,7 @@ function buildOptions(ctx: Context, range?: Range, sheetIndex = 0, columns: [Spa
 }
 
 function ctxWithFilter(range?: Range, sheetIndex = 0): Context {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     buildOptions(ctx, range, sheetIndex);
     return ctx;
 }
@@ -52,7 +53,7 @@ describe('createFilterOptions button rects', () => {
     });
 
     test('two 10px columns side by side each keep their button inside their own column', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         // Columns 1 and 2 at the 10px resize floor, half the button's width.
         ctx.visibledatacolumn = [74, 84, 94, 296, 370];
         buildOptions(ctx, RANGE);
@@ -69,7 +70,7 @@ describe('createFilterOptions button rects', () => {
     });
 
     test('a first column narrower than the button starts its button at the sheet edge', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.visibledatacolumn = [10, 84, 158, 232, 306];
         buildOptions(ctx, { row: [1, 3], column: [0, 1] });
         expect(ctx.filterOptions?.items[0]).toEqual({ col: 0, left: 0, top: 20, width: 10, height: 15 });
@@ -113,7 +114,7 @@ describe('getFilterButtonAtPosition', () => {
     });
 
     test('resized columns shift the rects with visibledatacolumn', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.visibledatacolumn = [74, 100, 174, 296, 370];
         buildOptions(ctx, RANGE);
         expect(getFilterButtonAtPosition(ctx, 100 - BUTTON_WIDTH, 22)?.col).toBe(1);
@@ -124,7 +125,7 @@ describe('getFilterButtonAtPosition', () => {
     });
 
     test('a column narrower than the button keeps the click off its neighbor', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         // Column 2 is 10px wide, the resize floor, so its button shrinks to the column
         // instead of reaching over column 1's.
         ctx.visibledatacolumn = [74, 148, 158, 296, 370];
@@ -144,7 +145,7 @@ describe('getFilterButtonAtPosition', () => {
     });
 
     test('the second sheet, once it is current, hits its own range', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.currentSheetId = 'id_2';
         buildOptions(ctx, RANGE, 1);
         expect(getFilterButtonAtPosition(ctx, 130, 22)?.col).toBe(1);
@@ -154,21 +155,21 @@ describe('getFilterButtonAtPosition', () => {
 describe('createFilterOptions range clamp', () => {
     // An imported autofilter range may reach past the shown grid, and is kept as it is for the export.
     test('endRow beyond the shown grid clamps to its last row', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         buildOptions(ctx, { row: [1, 5000], column: [1, 2] });
         expect(ctx.filterOptions?.endRow).toBe(4);
         expect(ctx.filterOptions?.startRow).toBe(1);
     });
 
     test('endCol beyond the grid clamps to the last column', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         buildOptions(ctx, { row: [1, 3], column: [1, 5000] });
         expect(ctx.filterOptions?.endCol).toBe(4);
         expect(ctx.filterOptions?.items.at(-1)?.col).toBe(4);
     });
 
     test('a range entirely past the grid yields no filterOptions', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         buildOptions(ctx, { row: [5000, 6000], column: [1, 2] });
         expect(ctx.filterOptions).toBeUndefined();
         expect(getFilterButtonAtPosition(ctx, 130, 22)).toBeUndefined();
@@ -178,7 +179,7 @@ describe('createFilterOptions range clamp', () => {
 describe('createFilterOptions hidden columns', () => {
     // A hidden column has zero width, so it gets no button to paint or to click.
     function ctxWithHiddenColumn2(): Context {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         // column 2 hidden: its right edge is the same as column 1's
         ctx.visibledatacolumn = [74, 148, 148, 222, 296];
         return ctx;

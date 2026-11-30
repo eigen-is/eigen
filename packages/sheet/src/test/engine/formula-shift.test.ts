@@ -1,15 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { sheetFinder } from '../../engine/a1-notation';
 import {
     detectAbsolute,
     functionCopy,
     functionStrChange,
     inlineNames,
-    mayShiftOffSheet,
-    moveFormulaRefs,
-    renameSheetRefs,
     walkFormulaRefs,
 } from '../../engine/formula-shift';
-import { sheetFinder } from '../../engine/parser/helper/cell';
 
 // The sheets a row or column op's workbook holds, which functionStrChange reads each ref's sheet name against.
 const workbook = sheetFinder([{ name: 'Sheet1' }, { name: 'Sheet2' }, { name: 'Sheet 1' }, { name: 'My Sheet' }]);
@@ -306,17 +303,6 @@ describe('functionStrChange — text no ref of which moves', () => {
         }
         expect(insert("=Sheet1!A2:'Sheet1'!B3", 'Sheet1', false)).toBe('=Sheet1!A3:Sheet1!B4');
     });
-
-    test('the prefilter skips only text the walk keeps', () => {
-        const formulas = [...unmoved, "='It''s'!A2", "=SUM('my sheet'!A2)", '=sheet2!A1', '="Sheet2!A1"'];
-        for (const target of ['Sheet1', 'Sheet2', "It's", 'My Sheet']) {
-            const mayShift = mayShiftOffSheet(target);
-            for (const formula of formulas) {
-                if (!mayShift(formula)) expect(insert(formula, target, false)).toBe(formula);
-                if (insert(formula, target, false) !== formula) expect(mayShift(formula)).toBe(true);
-            }
-        }
-    });
 });
 
 describe('engine/formula-shift — detectAbsolute', () => {
@@ -592,46 +578,6 @@ describe('engine/formula-shift — functionCopy functions in a range and structu
     });
 });
 
-describe('engine/formula-shift — renameSheetRefs', () => {
-    const sheets = sheetFinder([{ name: 'Data' }, { name: 'My data' }, { name: 'Other' }]);
-    const renames = new Map([
-        ['Data', 'Data(Copy)'],
-        ['My data', 'Totals'],
-    ]);
-
-    test('a ref naming a renamed sheet names its new name, quoted when it must be', () => {
-        expect(renameSheetRefs('=Data!A1*2', sheets, renames)).toBe("='Data(Copy)'!A1*2");
-        expect(renameSheetRefs("=SUM('My data'!A1:B2)+1", sheets, renames)).toBe('=SUM(Totals!A1:B2)+1');
-    });
-
-    test('a ref to any other sheet, an own-sheet ref and a string stay as written', () => {
-        expect(renameSheetRefs('=Other!A1+A1&"Data!A1"', sheets, renames)).toBe('=Other!A1+A1&"Data!A1"');
-        expect(renameSheetRefs('=A1+B2', sheets, renames)).toBe('=A1+B2');
-    });
-
-    test('a ref without its `=` comes back without one', () => {
-        expect(renameSheetRefs('Data!$A$1:$A$5', sheets, renames)).toBe("'Data(Copy)'!$A$1:$A$5");
-    });
-
-    test('a chained range keeps every leg whatever the new name is long', () => {
-        const two = sheetFinder([{ name: 'Two' }]);
-        const renamedTo = (name: string) => renameSheetRefs('=SUM(Two!A1:A2:A3)', two, new Map([['Two', name]]));
-        expect(renamedTo('Z')).toBe('=SUM(Z!A1:A2:A3)');
-        expect(renamedTo('Zebra')).toBe('=SUM(Zebra!A1:A2:A3)');
-        expect(renamedTo('My sheet')).toBe("=SUM('My sheet'!A1:A2:A3)");
-    });
-
-    test('a ref spelling the name in another case is renamed too, as Excel reads it', () => {
-        expect(renameSheetRefs("=data!A1+'MY DATA'!B2", sheets, renames)).toBe("='Data(Copy)'!A1+Totals!B2");
-    });
-
-    test('in a workbook holding Data and data, each name renames only its own sheet', () => {
-        const twins = sheetFinder([{ name: 'Data' }, { name: 'data' }]);
-        const renamed = renameSheetRefs('=Data!A1+data!A1+DATA!A1', twins, new Map([['data', 'data(Copy)']]));
-        expect(renamed).toBe("=Data!A1+'data(Copy)'!A1+DATA!A1");
-    });
-});
-
 describe('engine/formula-shift — inlineNames', () => {
     const names: Record<string, string> = {
         rate: 'Inputs!$B$2',
@@ -684,51 +630,5 @@ describe('engine/formula-shift — inlineNames', () => {
         const formula = '= SUM( A1 : B2 ) ';
         expect(inlineNames(formula, resolve)).toBe(formula);
         expect(inlineNames('Rate', resolve)).toBe('Inputs!$B$2');
-    });
-});
-
-// Excel's rule for a formula a cut or a drag moved: a ref wholly inside the block follows its cells, `$` or not, and any
-// other ref still means the cell it meant.
-describe('engine/formula-shift — moveFormulaRefs', () => {
-    // The block D5:E6 moved 2 rows up and 3 columns right.
-    const block = { row: [4, 5], column: [3, 4] };
-    const move = (formula: string, to = 'Sheet1') => moveFormulaRefs(formula, block, -2, 3, 'Sheet1', to, workbook);
-
-    test.each([
-        ['=D5*2', 'G3*2'],
-        ['=$D$5+E$6+$E6', '$G$3+H$4+$H4'],
-        ['=SUM(D5:E6)', 'SUM(G3:H4)'],
-        ['=Sheet1!D5', 'Sheet1!G3'],
-    ])('a ref wholly inside the block follows it: %s', (formula, moved) => {
-        expect(move(formula)).toBe(moved);
-    });
-
-    test.each([
-        ['=A1+F5', 'A1+F5'],
-        ['=SUM(D5:F6)', 'SUM(D5:F6)'],
-        ['=SUM(D:D)', 'SUM(D:D)'],
-        ['=Sheet2!D5', 'Sheet2!D5'],
-        ['="D5"&LOG10(2)', '"D5"&LOG10(2)'],
-    ])('any other ref stays: %s', (formula, moved) => {
-        expect(move(formula)).toBe(moved);
-    });
-
-    test.each([
-        ['=D5*2', 'G3*2'],
-        ['=A1', 'Sheet1!A1'],
-        ['=SUM(D5:F6)', 'SUM(Sheet1!D5:F6)'],
-        ['=SUM(D:D)', 'SUM(Sheet1!D:D)'],
-        ['=A1+D5', 'Sheet1!A1+G3'],
-        ['=Sheet1!D5', 'Sheet2!G3'],
-        ['=Sheet1!A1', 'Sheet1!A1'],
-        ['=Sheet2!A1', 'Sheet2!A1'],
-        ['="A1"&LOG10(2)', '"A1"&LOG10(2)'],
-    ])('onto another sheet, a ref keeps its meaning: %s', (formula, moved) => {
-        expect(move(formula, 'Sheet2')).toBe(moved);
-    });
-
-    test('a sheet name that needs quotes gets them', () => {
-        expect(moveFormulaRefs('=A1', block, 0, 0, 'My Sheet', 'Sheet1', workbook)).toBe("'My Sheet'!A1");
-        expect(moveFormulaRefs('=Sheet1!D5', block, 0, 0, 'Sheet1', 'My Sheet', workbook)).toBe("'My Sheet'!D5");
     });
 });

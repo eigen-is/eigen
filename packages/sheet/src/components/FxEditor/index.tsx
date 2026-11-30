@@ -91,7 +91,7 @@ export function FxEditor() {
                 if (draftCtx.editingCellPosition.length > 0) {
                     switch (key) {
                         case 'Enter': {
-                            handleGlobalEnter(draftCtx, fxInput, e.nativeEvent);
+                            handleGlobalEnter(draftCtx, e.nativeEvent);
                             e.stopPropagation();
                             break;
                         }

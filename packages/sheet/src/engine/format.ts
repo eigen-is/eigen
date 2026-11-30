@@ -7,9 +7,29 @@ import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format'
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';
-import { dateToSerial } from './parser/helper/number';
-import type { Cell, CellMatrix, CellType, FormulaArg } from './types';
+import type { Cell, CellType, FormulaArg } from './types';
 import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum, valueIsError } from './validation';
+
+const DAY_MS = 86_400_000;
+// Excel serial 1 is 1900-01-01, and serial 60 is the 1900-02-29 that never existed
+// (the Lotus leap-year bug), so every date from 1900-03-01 on sits one day later.
+const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 31);
+const LOTUS_LEAP_MS = Date.UTC(1900, 2, 1);
+
+// A Date's Excel serial, from its local calendar fields: a Date a person typed or picked means that local day, which
+// west of Greenwich is the day before in UTC.
+export function dateToSerial(value: Date): number {
+    const local = Date.UTC(
+        value.getFullYear(),
+        value.getMonth(),
+        value.getDate(),
+        value.getHours(),
+        value.getMinutes(),
+        value.getSeconds(),
+        value.getMilliseconds(),
+    );
+    return (local - EXCEL_EPOCH_MS + (local >= LOTUS_LEAP_MS ? DAY_MS : 0)) / DAY_MS;
+}
 
 // Excel's uppercase TRUE/FALSE, for a typed or imported boolean and a formula's alike.
 export function booleanDisplay(value: boolean): string {
@@ -48,47 +68,9 @@ export function valueText(value: FormulaArg | Date): string {
     return value?.toString() ?? '';
 }
 
-// The value type a formula's result gives its cell, in the format a person chose. A number in a date format is a date,
-// and a text format holds every result but an error as text.
-function formulaResultType(fa: CellType['fa'], value: Cell['v']): CellType['t'] {
-    if (typeof value === 'string' && valueIsError(value)) return 'e';
-    if (fa === '@') return 's';
-    if (typeof value === 'number') return fa != null && is_date(fa) ? 'd' : 'n';
-    return typeof value === 'boolean' ? 'b' : 'g';
-}
-
-// A formula's result takes the value's type and shows in the cell's format, which outlives it. Text stays text however
-// it reads (=TEXT(5,"000") is "005"), and a blank result leaves no value for JSON to turn into another shape.
-export function writeFormulaResult(cell: Cell, value: Cell['v']) {
-    const ct = (cell.ct ??= { fa: 'General' });
-    ct.t = formulaResultType(ct.fa, value);
-    if (value == null) {
-        delete cell.v;
-        delete cell.m;
-        return;
-    }
-    cell.v = value;
-    if (typeof value === 'number') cell.m = numberDisplay(value, ct.fa);
-    else if (typeof value === 'boolean') cell.m = booleanDisplay(value);
-    else cell.m = String(value);
-}
-
-// The cell already holds what writeFormulaResult writes for the value: its value, type and display, so a recompute
-// that lands on it writes nothing.
-export function holdsFormulaResult(cell: Cell, value: Cell['v']): boolean {
-    const written: Cell = { ...cell, ct: cell.ct && { ...cell.ct } };
-    writeFormulaResult(written, value);
-    return written.v === cell.v && written.m === cell.m && written.ct?.t === cell.ct?.t;
-}
-
 // Wrap breaks any value but a number, which stays on one line and clips, as in Excel and Google Sheets.
 export function wrapsText(tb: string | undefined, value: unknown): boolean {
     return tb === '2' && typeof value !== 'number';
-}
-
-// An old cell may hold a number as a string under a number or date type; a formula typed into a text cell keeps its.
-export function cellWrapsText(cell: Cell): boolean {
-    return wrapsText(cell.tb, cell.v) && cell.ct?.t !== 'n' && cell.ct?.t !== 'd';
 }
 
 // A rich-text cell keeps its text in its runs; neither `v` nor `m` holds it.
@@ -104,18 +86,6 @@ export function richText(cell: Cell | null | undefined): string | undefined {
 // The value a reader compares, sorts or counts: a rich cell's text, any other cell's `v`.
 export function cellValue(cell: Cell | null | undefined): Cell['v'] {
     return cell ? (richText(cell) ?? cell.v) : undefined;
-}
-
-// The text the grid shows: a rich cell's runs, else `m`, else `v`.
-export function cellDisplay(cell: Cell | null | undefined): Cell['v'] {
-    return cell ? (richText(cell) ?? cell.m ?? cell.v) : undefined;
-}
-
-// A plain write over a rich cell drops its runs, which would otherwise outrank the value written.
-export function dropRuns(cell: Cell) {
-    if (cell.ct?.t !== 'inlineStr') return;
-    delete cell.ct.s;
-    cell.ct.t = 'g';
 }
 
 export function parseCellInput(value: string | number | boolean): [string, CellType, string | number | boolean] {
@@ -356,61 +326,4 @@ export { isValidFormat as isValidNumberFormat } from 'numfmt';
 export function is_date(fmt: number | string): boolean {
     if (typeof fmt !== 'string') return false;
     return isDateFormat(fmt);
-}
-
-function fuzzynum(s: string | number | boolean) {
-    let v = Number(s);
-    if (typeof s === 'number') {
-        return s;
-    }
-    if (typeof s === 'boolean') {
-        return s ? 1 : 0;
-    }
-    if (!Number.isNaN(v)) return v;
-    let wt = 1;
-    let ss = s
-        .replace(/([\d]),([\d])/g, '$1$2')
-        .replace(/[$]/g, '')
-        .replace(/[%]/g, () => {
-            wt *= 100;
-            return '';
-        });
-    v = Number(ss);
-    if (!Number.isNaN(v)) return v / wt;
-    ss = ss.replace(/[(](.*)[)]/, (_match, inner: string) => {
-        wt = -wt;
-        return inner;
-    });
-    v = Number(ss);
-    if (!Number.isNaN(v)) return v / wt;
-    return v;
-}
-
-function cellAttr(d: CellMatrix, r: number, c: number, attr: 'm' | 'v'): string | number | boolean | null {
-    const cell = d[r]?.[c];
-    if (cell == null || typeof cell !== 'object') return null;
-    // Date cells always return the display string (m)
-    if (cell.ct?.t === 'd') return cell.m ?? null;
-    return cell[attr] ?? null;
-}
-
-export function valueShowEs(r: number, c: number, d: CellMatrix) {
-    const m = cellAttr(d, r, c, 'm');
-    if (m == null) {
-        return cellAttr(d, r, c, 'v');
-    }
-
-    if (!Number.isNaN(fuzzynum(m))) {
-        // Numeric-looking display string: keep the display only for percent strings,
-        // otherwise prefer the raw value.
-        const isPercentString = typeof m === 'string' && m.indexOf('%') > -1;
-        return isPercentString ? m : cellAttr(d, r, c, 'v');
-    }
-
-    // Non-numeric display string: keep it for date/boolean cells, else fall back to raw value.
-    const cellType = d[r]?.[c]?.ct?.t;
-    if (cellType === 'd' || cellType === 'b') {
-        return m;
-    }
-    return cellAttr(d, r, c, 'v');
 }

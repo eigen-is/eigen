@@ -12,9 +12,9 @@
 
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { Context } from '../../../state/context';
-import { resetFunctionHTMLIndex } from '../../../state/modules/formula-cache';
 import { rangeSetValue } from '../../../state/modules/formula-range';
+import { resetFunctionHTMLIndex } from '../../../state/modules/range-picker';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
@@ -38,11 +38,11 @@ const MARKUP_NAME = 'a<img src=q onerror=alert(1)>b';
 const MARKUP_REF = `'${MARKUP_NAME}'!B2`;
 
 function editorContext(name: string) {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].name = name;
     // The formula is being composed on another sheet, so the reference carries the
     // clicked sheet's name — getRangetxt only emits it when the two differ.
-    ctx.formulaCache.rangetosheet = 'id_2';
+    ctx.picker.rangetosheet = 'id_2';
     return loaded(ctx);
 }
 
@@ -83,8 +83,8 @@ describe('rangeSetValue — inserting a new reference', () => {
 describe('rangeSetValue — rewriting the span being dragged', () => {
     function dragContext(name: string) {
         const ctx = editorContext(name);
-        ctx.formulaCache.rangestart = true;
-        ctx.formulaCache.rangechangeindex = 0;
+        ctx.picker.rangestart = true;
+        ctx.picker.rangechangeindex = 0;
         return ctx;
     }
 

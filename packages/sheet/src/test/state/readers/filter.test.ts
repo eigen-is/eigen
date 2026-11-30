@@ -1,15 +1,10 @@
-// The filter menu reads the book: a column's values and dates, its colors, the rows a condition hides, the rows the
-// other columns' filters hide, and the merge that refuses a sort.
+// The filter menu reads the book: a column's values and dates, its colors, and the rows the other columns' filters
+// hide.
 
 import { describe, expect, test } from 'bun:test';
-import {
-    getFilterColumnColors,
-    getFilterColumnValues,
-    getFilterConditionHiddenRows,
-    sortFilterRange,
-} from '../../../state/modules/filter';
+import { getFilterColumnColors, getFilterColumnValues } from '../../../state/modules/filter';
 import { workbookOf } from '../../book';
-import { bookContext, oldBookContext } from '../factories/book-context';
+import { bookContext } from '../factories/book-context';
 
 // A filter over A1:B6, its header on row 0. Column B's filter hides row 3.
 function filtered() {
@@ -55,14 +50,6 @@ describe('the filter menu reads the book', () => {
         ]);
     });
 
-    test("a condition hides the rows that fail it, past the rows the other columns' filters hide", () => {
-        const hidden = getFilterConditionHiddenRows(filtered(), 0, 0, 5, {
-            conditionName: 'textContains',
-            values: ['%'],
-        });
-        expect(hidden).toEqual({ 1: 0, 2: 0, 5: 0 });
-    });
-
     test('the colors list each fill and text color, unchecked where a row is hidden by hand or by a filter', () => {
         const { bgColors, fcColors } = getFilterColumnColors(filtered(), 0, 0, 5);
         expect(bgColors.map(({ color, checked, rows }) => [color, checked, rows])).toEqual([
@@ -73,12 +60,5 @@ describe('the filter menu reads the book', () => {
             ['#000000', false],
             ['#00ff00', false],
         ]);
-    });
-
-    test('a merge under the header refuses the sort', () => {
-        const merged = oldBookContext(workbookOf({ merges: ['B3:B4'] }));
-        expect(sortFilterRange(merged, 0, 0, 5, 1, 0, true)).toContain('merged cells');
-        const above = oldBookContext(workbookOf({ merges: ['A1:B1'] }));
-        expect(sortFilterRange(above, 0, 0, 5, 1, 0, true)).toBeNull();
     });
 });

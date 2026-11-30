@@ -1,5 +1,5 @@
-// While a cell is open for editing, ⌘B, ⌘I and ⌘U format the selected characters, not the cell, and the
-// browser never gets to insert its own <b>, <i> or <u>. In a formula they format the cell, as before.
+// The open cell editor's own text: what is typed or pasted over a styled word takes that word's style, a paste is its
+// plain text, and an IME keeps the Escape of its composition.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -11,13 +11,11 @@ const { createRoot } = await import('react-dom/client');
 const { produce } = await import('immer');
 const { WorkbookContext } = await import('../../../context');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
-const { defaultContext, committedRuns, FormulaCache } = await import('../../../state');
+const { defaultContext, committedRuns, RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
 
 const refs = {
     globalCache: {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set<() => void>(),
@@ -40,12 +38,11 @@ afterEach(async () => {
 async function openEditor(text: string) {
     let context: Context = {
         ...defaultContext(refs),
-        sheets: [{ id: 'id_1', name: 'sheet', order: 0, config: {}, data: [[null, null]] }],
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
         editingCellPosition: [0, 0],
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
     };
     const container = document.createElement('div');
     document.body.append(container);
@@ -85,7 +82,7 @@ async function openEditor(text: string) {
             context = produce(context, recipe);
             render();
         });
-    return { input, update, cell: () => context.sheets[0].data?.[0][0] };
+    return { input, update };
 }
 
 function select(input: HTMLElement, start: number, end = start) {
@@ -107,64 +104,6 @@ function selectWord(word: Node | null | undefined) {
     document.getSelection()?.addRange(range);
 }
 
-// The shortcut modifier: ⌘ on a Mac, Ctrl elsewhere, as the hotkey matcher reads the platform.
-const MOD = /mac/i.test(`${navigator.platform} ${navigator.userAgent}`) ? { metaKey: true } : { ctrlKey: true };
-
-function press(input: HTMLElement, code: string, letter = code.at(-1)?.toLowerCase()) {
-    const key = new KeyboardEvent('keydown', {
-        code,
-        key: letter,
-        ...MOD,
-        bubbles: true,
-        cancelable: true,
-    });
-    act(() => {
-        input.dispatchEvent(key);
-    });
-    return key;
-}
-
-test('⌘B, ⌘I and ⌘U format the selected word, not the browser', async () => {
-    const { input } = await openEditor('hello big world');
-    select(input, 6, 9);
-    for (const code of ['KeyB', 'KeyI', 'KeyU']) expect(press(input, code).defaultPrevented).toBe(true);
-    expect(committedRuns(input, null).map(({ v, bl, it, un }) => [v, bl, it, un])).toEqual([
-        ['hello ', 0, 0, 0],
-        ['big', 1, 1, 1],
-        [' world', 0, 0, 0],
-    ]);
-});
-
-// On a Dvorak layout the physical N key types b.
-test('the shortcuts follow the letter the layout types, not the physical key', async () => {
-    const { input } = await openEditor('hello big world');
-    select(input, 6, 9);
-    expect(press(input, 'KeyN', 'b').defaultPrevented).toBe(true);
-    // Caps Lock types the capital letter.
-    expect(press(input, 'KeyF', 'U').defaultPrevented).toBe(true);
-    expect(committedRuns(input, null).map(({ v, bl, it, un }) => [v, bl, it, un])).toEqual([
-        ['hello ', 0, 0, 0],
-        ['big', 1, 0, 1],
-        [' world', 0, 0, 0],
-    ]);
-});
-
-test('⌘B on a caret bolds what is typed next', async () => {
-    const { input } = await openEditor('hello world');
-    select(input, 6);
-    press(input, 'KeyB');
-    const typing = new InputEvent('beforeinput', { inputType: 'insertText', data: 'big ', cancelable: true });
-    act(() => {
-        input.dispatchEvent(typing);
-    });
-    expect(typing.defaultPrevented).toBe(true);
-    expect(committedRuns(input, null).map(({ v, bl }) => [v, bl])).toEqual([
-        ['hello ', 0],
-        ['big ', 1],
-        ['world', 0],
-    ]);
-});
-
 test('text typed over a selected bold word is bold', async () => {
     const { input } = await openEditor('hello <span style="font-weight: bold">big</span> world');
     selectWord(input.querySelector('span')?.firstChild);
@@ -178,14 +117,6 @@ test('text typed over a selected bold word is bold', async () => {
         ['Z', 1],
         [' world', 0],
     ]);
-});
-
-test('⌘B in a formula bolds the cell and leaves the formula text alone', async () => {
-    const { input, cell } = await openEditor('=SUM(');
-    select(input, 5);
-    expect(press(input, 'KeyB').defaultPrevented).toBe(true);
-    expect(input.innerHTML).toBe('=SUM(');
-    expect(cell()?.bl).toBe(1);
 });
 
 test("Escape during a composition is the IME's, and the next one closes the cell", async () => {
@@ -249,19 +180,6 @@ describe('paste while a cell is open', () => {
             ['hello ', 0],
             ['Z', 1],
             [' world', 0],
-        ]);
-    });
-
-    test('types in a caret format waiting at the caret', async () => {
-        const { input } = await openEditor('hello world');
-        select(input, 6);
-        press(input, 'KeyB');
-        paste(input, '<i>big </i>', 'big ');
-        expect(inserted).toEqual([]);
-        expect(committedRuns(input, null).map(({ v, bl }) => [v, bl])).toEqual([
-            ['hello ', 0],
-            ['big ', 1],
-            ['world', 0],
         ]);
     });
 });

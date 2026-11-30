@@ -33,22 +33,15 @@ import { WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import {
-    clearSelectedContents,
-    createFilter,
     flushPendingCopy,
     handleContextMenu,
     handleCopy,
     handleCut,
     handleLink,
     hasComment,
-    hideSelectedRowCol,
-    insertCheckbox,
+    notYet,
     ONE_AREA_ONLY,
     pasteFromClipboard,
-    showSelectedRowCol,
-    sortSelection,
-    tryDeleteRowCol,
-    tryInsertRowCol,
 } from '../../state';
 import { ResizeDialog } from '../ResizeDialog';
 
@@ -116,8 +109,8 @@ function CellMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" direction="lefttop" label="Insert 1 row above" />
-                    <InsertItem type="column" direction="lefttop" label="Insert 1 column to the left" />
+                    <InsertItem type="row" label="Insert 1 row above" />
+                    <InsertItem type="column" label="Insert 1 column to the left" />
                     <DropdownMenuSeparator />
                     <LinkItem />
                     <ImageItem />
@@ -150,8 +143,8 @@ function RowMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="row" direction="lefttop" label="Insert 1 row above" />
-                    <InsertItem type="row" direction="rightbottom" label="Insert 1 row below" />
+                    <InsertItem type="row" label="Insert 1 row above" />
+                    <InsertItem type="row" label="Insert 1 row below" />
                 </>
             }
             organize={
@@ -175,8 +168,8 @@ function ColumnMenu() {
             clipboard={<ClipboardItems />}
             create={
                 <>
-                    <InsertItem type="column" direction="lefttop" label="Insert 1 column to the left" />
-                    <InsertItem type="column" direction="rightbottom" label="Insert 1 column to the right" />
+                    <InsertItem type="column" label="Insert 1 column to the left" />
+                    <InsertItem type="column" label="Insert 1 column to the right" />
                 </>
             }
             organize={
@@ -233,26 +226,12 @@ function ClipboardItems() {
     );
 }
 
-function InsertItem({
-    type,
-    direction,
-    label,
-}: {
-    type: RowColType;
-    direction: 'lefttop' | 'rightbottom';
-    label: string;
-}) {
-    const { getContext, setContext } = useContext(WorkbookContext);
-    const insert = () => {
-        const context = getContext();
-        const sel = context.selections?.[0];
-        if (!sel) return;
-        const axis = type === 'row' ? sel.row : sel.column;
-        const index = direction === 'lefttop' ? axis[0] : axis[1];
-        setContext((d) => tryInsertRowCol(d, { type, index, count: 1, direction, id: context.currentSheetId }));
-    };
+function InsertItem({ type, label }: { type: RowColType; label: string }) {
+    const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={insert}>
+        <DropdownMenuItem
+            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Inserting rows' : 'Inserting columns'))}
+        >
             <Plus className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -260,19 +239,12 @@ function InsertItem({
 }
 
 function DeleteItem({ type, label }: { type: RowColType; label: string }) {
-    const { getContext, setContext } = useContext(WorkbookContext);
-    const remove = () => {
-        const context = getContext();
-        const sel = context.selections?.[0];
-        if (!sel) return;
-        const [start, end] = type === 'row' ? sel.row : sel.column;
-        setContext((d) => {
-            if ((d.selections?.length ?? 0) > 1) d.warning = ONE_AREA_ONLY;
-            else tryDeleteRowCol(d, { type, start, end, id: context.currentSheetId });
-        });
-    };
+    const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem variant="destructive" onClick={remove}>
+        <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Deleting rows' : 'Deleting columns'))}
+        >
             <Trash2 className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -282,7 +254,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
 function ClearItem({ label }: { label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext(clearSelectedContents)}>
+        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Clearing cells'))}>
             <X className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -292,7 +264,9 @@ function ClearItem({ label }: { label: string }) {
 function HideItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => hideSelectedRowCol(d, type))}>
+        <DropdownMenuItem
+            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Hiding rows' : 'Hiding columns'))}
+        >
             <EyeOff className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -302,7 +276,9 @@ function HideItem({ type, label }: { type: RowColType; label: string }) {
 function ShowHiddenItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => showSelectedRowCol(d, type))}>
+        <DropdownMenuItem
+            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Showing rows' : 'Showing columns'))}
+        >
             <Eye className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -323,13 +299,7 @@ function ResizeItem({ type, label }: { type: RowColType; label: string }) {
 function CreateFilterItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() =>
-                setContext((d) => {
-                    createFilter(d);
-                })
-            }
-        >
+        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Creating a filter'))}>
             <Filter className="size-4" />
             Create a filter
         </DropdownMenuItem>
@@ -340,13 +310,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     const Icon = ascending ? ArrowDownAZ : ArrowDownZA;
     return (
-        <DropdownMenuItem
-            onClick={() =>
-                setContext((d) => {
-                    sortSelection(d, ascending);
-                })
-            }
-        >
+        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Sorting'))}>
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -356,13 +320,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
 function LinkItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() =>
-                setContext((d) => {
-                    handleLink(d);
-                })
-            }
-        >
+        <DropdownMenuItem onClick={() => setContext(handleLink)}>
             <Link className="size-4" />
             Insert link
         </DropdownMenuItem>
@@ -388,11 +346,7 @@ function TickBoxItem() {
     return (
         <DropdownMenuItem
             disabled={context.selections?.[0] == null}
-            onClick={() =>
-                setContext((d) => {
-                    insertCheckbox(d);
-                })
-            }
+            onClick={() => setContext((d) => notYet(d, 'Inserting a tick box'))}
         >
             <SquareCheck className="size-4" />
             Tick box

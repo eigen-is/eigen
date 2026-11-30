@@ -4,23 +4,20 @@
 // character walker finds the refs and the names for all of them and writes back only those that change. It reads only
 // plain sheets, so the editor and the server share it, for example in the op replay and the recalc.
 
-import type { Cell, Sheet } from '@workspace/lib/sheets';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets';
 import {
     a1RangeRef,
     extractLabel,
+    offsetCoordinate,
+    offsetRange,
     parseA1Range,
     sheetNameKey,
-    sheetRefName,
+    sortLegs,
     toLabel,
     unquoteSheetName,
 } from './a1-notation';
-import { formulaOperators, iscelldata, isFormula } from './formula-utils';
-import { errorValues } from './parser/error';
-import { offsetCoordinate, offsetRange, sortLegs } from './parser/helper/cell';
-import { error } from './validation';
-
-type RefLeg = NonNullable<ReturnType<typeof extractLabel>>;
+import { formulaOperators, iscelldata } from './formula-utils';
+import { ERROR_TEXTS, error } from './validation';
 
 // A sheet's name with every quote doubled, its two delimiters and its `!`.
 const LONGEST_SHEET_PREFIX = 2 * MAX_SHEET_NAME_LENGTH + 3;
@@ -29,32 +26,6 @@ const LONGEST_SHEET_PREFIX = 2 * MAX_SHEET_NAME_LENGTH + 3;
 // without its leading `=`.
 export function functionCopy(txt: string, rowOffset: number, colOffset: number): string {
     return walkFormulaRefs(txt, (ref) => shiftRef(ref, rowOffset, colOffset));
-}
-
-// Points every ref naming a renamed sheet at its new name, `Sheet1!A1` → `'Sheet1(Copy)'!A1`.
-// `renames` maps the name of each renamed sheet to its new name. A leading `=` is kept.
-export function renameSheetRefs(
-    txt: string,
-    findSheet: (name: string) => { name: string } | undefined,
-    renames: ReadonlyMap<string, string>,
-): string {
-    if (renames.size === 0) return txt;
-    return rewriteSheetRefs(txt, (ref, sheetEnd) => {
-        const sheet = findSheet(unquoteSheetName(ref.slice(0, sheetEnd)));
-        const name = sheet && renames.get(sheet.name);
-        return name === undefined ? ref : `${sheetRefName(name)}${ref.slice(sheetEnd)}`;
-    });
-}
-
-// Every ref naming a deleted sheet becomes #REF!, the text a row delete leaves. A leading `=` is kept.
-export function breakSheetRefs(
-    txt: string,
-    findSheet: (name: string) => { name: string } | undefined,
-    deleted: string,
-): string {
-    return rewriteSheetRefs(txt, (ref, sheetEnd) =>
-        findSheet(unquoteSheetName(ref.slice(0, sheetEnd)))?.name === deleted ? error.r : ref,
-    );
 }
 
 // True when a ref in the formula names `key`, a sheetNameKey, whether a sheet holds that name or not.
@@ -74,60 +45,6 @@ function rewriteSheetRefs(txt: string, rewrite: (ref: string, sheetEnd: number) 
         return sheetEnd > 0 ? rewrite(ref, sheetEnd) : ref;
     });
     return txt.startsWith('=') ? `=${rewritten}` : rewritten;
-}
-
-// The sheet with `rewrite` run over the formula text in its cells and formula rules.
-// A sheet whose text stays comes back as the same object, and an untouched row keeps its object.
-export function rewriteSheetFormulas<S extends Sheet>(sheet: S, rewrite: (txt: string) => string): S {
-    const next = mapSheetCells(sheet, (cell) => {
-        if (!isFormula(cell.f)) return cell;
-        const f = rewrite(cell.f);
-        return f === cell.f ? cell : { ...cell, f };
-    });
-
-    let formats: Sheet['conditionalFormats'] | null = null;
-    for (const [id, rule] of Object.entries(sheet.conditionalFormats ?? {})) {
-        if (rule.type !== 'default' || rule.conditionName !== 'formula') continue;
-        const txt = String(rule.conditionValue[0]);
-        const rewritten = rewrite(txt);
-        if (rewritten === txt) continue;
-        formats ??= { ...sheet.conditionalFormats };
-        formats[id] = { ...rule, conditionValue: [rewritten] };
-    }
-    return formats ? { ...next, conditionalFormats: formats } : next;
-}
-
-// The sheet with `rewrite` run over its cells, in the matrix or, on a sheet stored without one, the list. A cell that
-// comes back as the same object costs no copy, and a sheet with no changed cell comes back as itself.
-export function mapSheetCells<S extends Sheet>(sheet: S, rewrite: (cell: Cell) => Cell): S {
-    if (sheet.data) {
-        let data: typeof sheet.data | null = null;
-        for (let r = 0; r < sheet.data.length; r += 1) {
-            const row = sheet.data[r];
-            if (!row) continue;
-            for (let c = 0; c < row.length; c += 1) {
-                const cell = row[c];
-                if (!cell) continue;
-                const next = rewrite(cell);
-                if (next === cell) continue;
-                data ??= [...sheet.data];
-                if (data[r] === row) data[r] = [...row];
-                data[r][c] = next;
-            }
-        }
-        return data ? { ...sheet, data } : sheet;
-    }
-    if (!sheet.celldata) return sheet;
-    let celldata: typeof sheet.celldata | null = null;
-    for (let i = 0; i < sheet.celldata.length; i += 1) {
-        const entry = sheet.celldata[i];
-        if (!entry.v) continue;
-        const v = rewrite(entry.v);
-        if (v === entry.v) continue;
-        celldata ??= [...sheet.celldata];
-        celldata[i] = { ...entry, v };
-    }
-    return celldata ? { ...sheet, celldata } : sheet;
 }
 
 // Replaces each defined name in a formula with the text `resolve` gives for it, since the engine has no names.
@@ -152,38 +69,6 @@ export function inlineNames(
     return txt.startsWith('=') ? `=${walked}` : walked;
 }
 
-// A ref wholly inside the block a cut or a drag moved follows its cells, `$` or not, as in Excel, and any other names
-// the cell it meant, from another sheet by the sheet it came from. The text comes back without its `=`.
-export function moveFormulaRefs(
-    txt: string,
-    block: { row: readonly number[]; column: readonly number[] },
-    rowOffset: number,
-    colOffset: number,
-    from: string,
-    to: string,
-    findSheet: (name: string) => { name: string } | undefined,
-): string {
-    const inBlock = ([row, column]: RefLeg) =>
-        row.index >= block.row[0] &&
-        row.index <= block.row[1] &&
-        column.index >= block.column[0] &&
-        column.index <= block.column[1];
-    const moved = ([row, column]: RefLeg) =>
-        toLabel({ ...row, index: row.index + rowOffset }, { ...column, index: column.index + colOffset });
-    return walkFormulaRefs(txt, (ref) => {
-        const sheetEnd = ref.lastIndexOf('!') + 1;
-        if (sheetEnd > 0 && findSheet(unquoteSheetName(ref.slice(0, sheetEnd - 1)))?.name !== from) return ref;
-        const [startTxt, endTxt] = ref.slice(sheetEnd).split(':');
-        const start = extractLabel(startTxt);
-        const end = endTxt == null ? start : extractLabel(endTxt);
-        if (!start || !end || !inBlock(start) || !inBlock(end)) {
-            return sheetEnd === 0 && from !== to ? `${sheetRefName(from)}!${ref}` : ref;
-        }
-        const prefix = sheetEnd > 0 ? `${sheetRefName(to)}!` : '';
-        return endTxt == null ? prefix + moved(start) : `${prefix}${moved(start)}:${moved(end)}`;
-    });
-}
-
 // Moves a formula's refs for a row or column insert ('add') or delete ('del'). Only refs to `targetSheet` move, and
 // `findSheet` reads names by case, so in a workbook holding Data and data an op on one moves only its own refs.
 export function functionStrChange(
@@ -205,20 +90,6 @@ export function functionStrChange(
                 : onTargetSheet;
         return onSheet ? shiftRefForRowCol(ref, sheetEnd, type, rc, orient, stindex, step) : ref;
     });
-}
-
-// Whether functionStrChange may change a formula off the op's sheet, `name`, asked without the walk: there only a ref
-// naming the sheet moves, so text holding no spelling of the name stays.
-export function mayShiftOffSheet(name: string): (txt: string) => boolean {
-    // A ref may spell each quote of the name single or doubled, so each run between quotes is looked for on its own.
-    const runs = sheetNameKey(name)
-        .split("'")
-        .filter((run) => run !== '');
-    return (txt) => {
-        if (!txt.includes('!')) return false;
-        const key = sheetNameKey(txt);
-        return runs.every((run) => key.includes(run));
-    };
 }
 
 // Returns [rowAbsolute, colAbsolute] for a single ref like "$A$1" → [true, true].
@@ -311,7 +182,7 @@ export function walkFormulaRefs(
             i += operator.length - 1;
         } else {
             // An error literal is one token: `#N/A` and `#DIV/0!` hold an operator, which reads their tail as a name.
-            const literal = s === '#' && str === '' ? errorValues.find((text) => txt.startsWith(text, i)) : undefined;
+            const literal = s === '#' && str === '' ? ERROR_TEXTS.find((text) => txt.startsWith(text, i)) : undefined;
             if (!literal) add(s, i);
             i += (literal?.length ?? 1) - 1;
         }

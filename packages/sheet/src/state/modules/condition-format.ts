@@ -1,19 +1,15 @@
 // Conditional formats in the editor: the styles the rules give the cells of a rectangle, which a paint asks for over
-// what it paints, the check and the write of the rule the dialog builds for the selection, and the color-scale and
-// data-bar presets. A formula rule is computed in the book's worker, so a paint styles by the answers held so far. A
-// sheet keeps its rules by id, so every write here adds or deletes one rule under its own id. The evaluation of the
+// what it paints, the check of the rule the dialog builds for the selection, and the color-scale and data-bar presets.
+// A formula rule is computed in the book's worker, so a paint styles by the answers held so far. The evaluation of the
 // other rules lives in the engine, which the server export shares.
 
 import { eigenColor } from '@workspace/lib/constants/colors';
-import type { ConditionalFormatConditionName, ConditionalFormatRule } from '@workspace/lib/sheets';
-import { MAX_CONDITIONAL_FORMATS, nextRuleOrder } from '@workspace/lib/sheets';
+import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
-import { toA1 } from '../../engine/a1-notation';
 import type { RuleAsk } from '../../engine/book/book-worker';
 import type { CellFormatStyle, ComputeMap, RangeStyler } from '../../engine/conditional-format';
 import { rangeStylers, styleRange } from '../../engine/conditional-format';
-import { getSheet } from '../api/common';
 import type { Context } from '../context';
 import type { ConditionRulesProps } from '../types';
 import type { Changed } from '../view';
@@ -61,46 +57,11 @@ export const CF_PRESETS: Record<string, string[]> = {
     solidColorDataBar_6: [eigenColor('violet', 400)],
 };
 
-// The formulas Excel writes for a rule whose value reads a cell, with the rule's top-left cell and its typed values.
-// Like the xlsx import, the editor stores such a rule as a formula rule, so it reads the cell each time it paints.
-const REFERENCE_FORMULAS: Partial<Record<ConditionRuleType, (cell: string, values: string[]) => string>> = {
-    greaterThan: (cell, [value]) => `${cell}>${value}`,
-    lessThan: (cell, [value]) => `${cell}<${value}`,
-    equal: (cell, [value]) => `${cell}=${value}`,
-    textContains: (cell, [value]) => `NOT(ISERROR(SEARCH(${value},${cell})))`,
-    between: (cell, [lower, upper]) => `AND(${cell}>=${lower},${cell}<=${upper})`,
-};
-
 // Why the dialog's rule can't be saved, or undefined when it can. The dialog shows the reason under its fields and
-// stays open, so the check runs before addConditionRule.
+// stays open, so the check runs before the rule is written.
 export function conditionRuleError(ctx: Context, rules: ConditionRulesProps): string | undefined {
     const values = readRuleValues(ctx, rules);
     return typeof values === 'string' ? values : undefined;
-}
-
-// Adds the dialog's rule over the selection, unless conditionRuleError refuses it.
-export function addConditionRule(ctx: Context, rules: ConditionRulesProps) {
-    const values = readRuleValues(ctx, rules);
-    const ranges = ctx.selections ?? [];
-    const [anchor] = ranges;
-    if (typeof values === 'string' || !anchor) return;
-
-    const formula = REFERENCE_FORMULAS[rules.rulesType];
-    const readsCell = formula && values.some(isCellReference);
-    const topLeft = toA1(anchor.row[0], anchor.column[0]);
-    const operands = values.map((value) => value.replace(/^=/, ''));
-    addRule(ctx, {
-        type: 'default',
-        ranges,
-        order: lastOrder(ctx),
-        format: {
-            textColor: rules.textColor.check ? rules.textColor.color : null,
-            cellColor: rules.cellColor.check ? rules.cellColor.color : null,
-        },
-        conditionName: readsCell ? 'formula' : rules.rulesType,
-        conditionRange: [],
-        conditionValue: readsCell ? [`=${formula(topLeft, operands)}`] : values,
-    });
 }
 
 // The rule's values as the dialog typed them, or the message that refuses them.
@@ -232,39 +193,4 @@ export function forgetRules(ctx: Context, changed: Changed): void {
 
 export function checkCF(r: number, c: number, computeMap: ComputeMap | null): CellFormatStyle | null {
     return computeMap?.[`${r}_${c}`] ?? null;
-}
-
-// Each rule goes under its own id, so a rule a peer added at the same time stays.
-export function clearSheetRules(ctx: Context) {
-    const rules = getSheet(ctx).conditionalFormats ?? {};
-    for (const id of Object.keys(rules)) delete rules[id];
-}
-
-// The id the book lists the rule under, its sheet's id and a slash before the id the old state keeps.
-export function deleteSheetRule(ctx: Context, id: string) {
-    delete getSheet(ctx).conditionalFormats?.[id.slice(id.indexOf('/') + 1)];
-}
-
-export function applyColorScalePreset(ctx: Context, presetKey: string) {
-    const format = CF_PRESETS[presetKey];
-    if (!format) return;
-    addRule(ctx, { type: 'colorGradation', ranges: ctx.selections ?? [], order: lastOrder(ctx), format });
-}
-
-export function applyDataBarPreset(ctx: Context, presetKey: string) {
-    const format = CF_PRESETS[presetKey];
-    if (!format) return;
-    addRule(ctx, { type: 'dataBar', ranges: ctx.selections ?? [], order: lastOrder(ctx), format });
-}
-
-// A new rule goes last, so it wins the cells it shares with the rules before it.
-function lastOrder(ctx: Context): string {
-    return nextRuleOrder(getSheet(ctx).conditionalFormats);
-}
-
-// Every peer, the server and a reload drop a rule past the cap or over no range, so none is written.
-function addRule(ctx: Context, rule: ConditionalFormatRule) {
-    const rules = (getSheet(ctx).conditionalFormats ??= {});
-    if (rule.ranges.length === 0 || Object.keys(rules).length >= MAX_CONDITIONAL_FORMATS) return;
-    rules[crypto.randomUUID()] = rule;
 }

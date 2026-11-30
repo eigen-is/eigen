@@ -8,9 +8,7 @@ import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './book/handle';
 import { parseCellInput } from './format';
-import type { FormulaEngine } from './formula-engine';
-import { functionCopy } from './formula-shift';
-import type { CellResolver, CompiledFormula, ConditionalFormatRule, SingleRange } from './types';
+import type { SingleRange } from './types';
 import { isRealNull } from './validation';
 
 export type DataBar =
@@ -36,25 +34,6 @@ export type ConditionalFormatFormulaEvaluator = (
 // A formula rule runs at every cell of its ranges `within` the part of the grid its reader reads, since Excel writes a
 // whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
 type CfFormulaRules = { evaluate: ConditionalFormatFormulaEvaluator; within: Rect };
-
-// A rule runs at every cell of its ranges, so each formula parses once and resolves its relative refs at the cell's
-// offset from the anchor.
-export function createCfFormulaEvaluator(
-    engine: FormulaEngine,
-    resolver: CellResolver,
-    sheetId: string,
-): ConditionalFormatFormulaEvaluator {
-    const compiled = new Map<string, CompiledFormula>();
-    return (formula, anchorRow, anchorCol, targetRow, targetCol) => {
-        let expression = compiled.get(formula);
-        if (!expression) {
-            expression = engine.compile(formula);
-            compiled.set(formula, expression);
-        }
-        return engine.evaluateCompiled(expression, sheetId, resolver, targetRow - anchorRow, targetCol - anchorCol)
-            .value;
-    };
-}
 
 // Excel resolves each style property by rule precedence, so a later rule that sets only a fill keeps the text color an
 // earlier rule gave the cell.
@@ -333,27 +312,6 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             };
         }
     }
-}
-
-// A formula rule reads relative to its first range's top-left, as in Excel, so moving that corner re-expresses the
-// formula and every cell keeps its meaning. The shift is how far a row or column delete moved the new first range.
-export function withCfRanges(
-    rule: ConditionalFormatRule,
-    ranges: SingleRange[],
-    rowShift = 0,
-    columnShift = 0,
-): ConditionalFormatRule {
-    if (rule.type !== 'default' || rule.conditionName !== 'formula' || ranges.length === 0) {
-        return { ...rule, ranges };
-    }
-    const rowOffset = ranges[0].row[0] - rowShift - rule.ranges[0].row[0];
-    const columnOffset = ranges[0].column[0] - columnShift - rule.ranges[0].column[0];
-    if (rowOffset === 0 && columnOffset === 0) return { ...rule, ranges };
-    return {
-        ...rule,
-        ranges,
-        conditionValue: [`=${functionCopy(String(rule.conditionValue[0]), rowOffset, columnOffset)}`],
-    };
 }
 
 // What is left of a range once an area is taken out of it: the strips above, left, right and below the overlap.

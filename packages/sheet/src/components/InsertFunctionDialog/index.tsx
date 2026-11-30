@@ -57,11 +57,6 @@ export function InsertFunctionDialog() {
             openCellEditor(ctx, r, c, { html: functionCallHtml(name), caret: name.length + 2 });
             ctx.functionHint = name;
             ctx.functionCandidates = [];
-            if (Object.keys(ctx.formulaCache.functionlistMap).length === 0) {
-                for (const fn of FUNCTION_LIST) {
-                    ctx.formulaCache.functionlistMap[fn.n] = fn;
-                }
-            }
         });
     };
 

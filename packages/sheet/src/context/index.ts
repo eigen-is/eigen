@@ -8,8 +8,6 @@ import type { Context, GlobalCache, RefValues } from '../state';
 import { defaultContext } from '../state';
 
 const defaultGlobalCache: GlobalCache = {
-    undoList: [],
-    redoList: [],
     scrollLeft: 0,
     scrollTop: 0,
     scrollListeners: new Set(),

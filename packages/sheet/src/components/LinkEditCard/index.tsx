@@ -12,7 +12,7 @@ import { useContext, useEffect } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { LinkCardProps } from '../../state';
-import { getCellHyperlink, goToLink, removeHyperlink } from '../../state';
+import { getCellHyperlink, goToLink, notYet } from '../../state';
 import { CellAnchor } from '../SheetOverlay/cell-anchor';
 import { LinkEditDialog } from './LinkEditDialog';
 
@@ -127,9 +127,7 @@ export function LinkEditCard(link: LinkCardProps) {
                         )}
                         <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
                         {toolbarButton(Unlink, 'Remove link', () =>
-                            setContext((draftCtx) => {
-                                removeHyperlink(draftCtx, r, c);
-                            }),
+                            setContext((draftCtx) => notYet(draftCtx, 'Removing a link')),
                         )}
                     </>
                 )}

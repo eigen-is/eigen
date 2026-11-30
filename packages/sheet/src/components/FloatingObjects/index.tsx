@@ -4,22 +4,13 @@
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { floatingOf } from '@workspace/lib/sheets';
-import type { ZOp } from '@workspace/lib/vector';
 import { downloadChartImage } from '@workspace/ui/components/charts';
 import { ObjectContextMenu, useContextMenu } from '@workspace/ui/components/context-menu';
 import { useZOrderHotkeys } from '@workspace/ui/components/properties-panel';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import {
-    copyActiveObject,
-    deleteFloatingObject,
-    deselectFloatingObject,
-    duplicateFloatingObject,
-    reorderFloatingObject,
-    selectFloatingObject,
-    sheetChartClipboardItem,
-} from '../../state';
+import { copyActiveObject, notYet, selectFloatingObject, sheetChartClipboardItem } from '../../state';
 import { ChartContent } from './ChartContent';
 import { FloatingObjectFrame } from './FloatingObjectFrame';
 import { ImageContent } from './ImageContent';
@@ -42,12 +33,11 @@ export function FloatingObjects() {
         contextMenu.openAt(item, x, y);
     });
 
-    useZOrderHotkeys(context.allowEdit && activeObject != null, (op: ZOp) => {
-        if (activeObject) setContext((ctx) => reorderFloatingObject(ctx, activeObject, op));
-    });
+    useZOrderHotkeys(context.allowEdit && activeObject != null, () =>
+        setContext((ctx) => notYet(ctx, 'Arranging an object')),
+    );
 
     const menuItem = contextMenu.item;
-    const menuRef = menuItem && refOf(menuItem);
     // A chart that draws #REF! or too much data has no item, and no Download image.
     const menuChart = menuItem?.kind === 'chart' ? sheetChartClipboardItem(context, menuItem.object) : null;
 
@@ -80,17 +70,11 @@ export function FloatingObjects() {
                 canEdit={context.allowEdit}
                 imagePath={menuItem?.kind === 'image' ? resolveMediaPath(menuItem.object.mediaName) : undefined}
                 onDownloadImage={menuChart ? () => downloadChartImage(menuChart) : undefined}
-                onArrange={(op) => menuRef && setContext((ctx) => reorderFloatingObject(ctx, menuRef, op))}
+                onArrange={() => setContext((ctx) => notYet(ctx, 'Arranging an object'))}
                 onCut={() => copyActiveObject(true)}
                 onCopy={() => copyActiveObject(false)}
-                onDuplicate={() => menuRef && setContext((ctx) => duplicateFloatingObject(ctx, menuRef))}
-                onDelete={() =>
-                    menuRef &&
-                    setContext((ctx) => {
-                        deleteFloatingObject(ctx, menuRef);
-                        deselectFloatingObject(ctx);
-                    })
-                }
+                onDuplicate={() => setContext((ctx) => notYet(ctx, 'Duplicating an object'))}
+                onDelete={() => setContext((ctx) => notYet(ctx, 'Deleting an object'))}
             />
         </div>
     );

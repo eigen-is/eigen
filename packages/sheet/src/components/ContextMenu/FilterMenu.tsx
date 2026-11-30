@@ -18,16 +18,13 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { WorkbookContext } from '../../context';
 import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
 import {
-    clearFilter,
     FILTER_CONDITION_ITEMS,
     filterConditionArity,
     getFilterColumnColors,
     getFilterColumnValues,
-    getFilterConditionHiddenRows,
     getFilterHiddenRows,
+    notYet,
     SLOW_RULE_FILTER,
-    saveFilter,
-    sortFilterRange,
 } from '../../state';
 
 type ColorKind = 'bgColors' | 'fcColors';
@@ -137,8 +134,6 @@ const DateSelectTree: React.FC<{
     </>
 );
 
-const rowMap = (rows: number[]) => Object.fromEntries(rows.map((r) => [r, 0]));
-
 // The condition the menu offers under a name, or none: a peer can store any name.
 const conditionNamed = (name: string | undefined) =>
     FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.name ?? 'none';
@@ -147,13 +142,7 @@ export const FilterMenu: React.FC = () => {
     const { context, setContext } = useContext(WorkbookContext);
     const contextRef = useRef<Context>(context);
     const { filterContextMenu } = context;
-    const { startRow, startCol, endRow, endCol, col } = filterContextMenu || {
-        startRow: null,
-        startCol: null,
-        endRow: null,
-        endCol: null,
-        col: null,
-    };
+    const { startRow, endRow, col } = filterContextMenu || { startRow: null, endRow: null, col: null };
     const [data, setData] = useState<{
         dates: FilterDate[];
         dateRowMap: Record<string, number[]>;
@@ -260,16 +249,7 @@ export const FilterMenu: React.FC = () => {
         }));
     }, []);
 
-    const sortData = useCallback(
-        (asc: boolean) => {
-            if (col == null) return;
-            setContext((draftCtx) => {
-                const errMsg = sortFilterRange(draftCtx, startRow, startCol, endRow, endCol, col, asc);
-                if (errMsg != null) draftCtx.warning = errMsg;
-            });
-        },
-        [col, setContext, startRow, startCol, endRow, endCol],
-    );
+    const sortData = useCallback(() => setContext((draftCtx) => notYet(draftCtx, 'Sorting')), [setContext]);
 
     useEffect(() => {
         if (!filterContextMenu) return;
@@ -329,24 +309,14 @@ export const FilterMenu: React.FC = () => {
                     }
                     if (name === 'sort-by-asc') {
                         return (
-                            <button
-                                type="button"
-                                key={name}
-                                className={cn(menuItemClass, 'w-full')}
-                                onClick={() => sortData(true)}
-                            >
+                            <button type="button" key={name} className={cn(menuItemClass, 'w-full')} onClick={sortData}>
                                 Ascending sort
                             </button>
                         );
                     }
                     if (name === 'sort-by-desc') {
                         return (
-                            <button
-                                type="button"
-                                key={name}
-                                className={cn(menuItemClass, 'w-full')}
-                                onClick={() => sortData(false)}
-                            >
+                            <button type="button" key={name} className={cn(menuItemClass, 'w-full')} onClick={sortData}>
                                 Descending sort
                             </button>
                         );
@@ -430,22 +400,7 @@ export const FilterMenu: React.FC = () => {
                                                 onClick={() => {
                                                     if (col == null) return;
                                                     setContext((draftCtx) => {
-                                                        const uncheckedRows = [
-                                                            ...filterColors.bgColors,
-                                                            ...filterColors.fcColors,
-                                                        ].flatMap((v) => (v.checked ? [] : v.rows));
-                                                        const rowHidden = rowMap(uncheckedRows);
-                                                        saveFilter(
-                                                            draftCtx,
-                                                            Object.keys(rowHidden).length > 0,
-                                                            rowHidden,
-                                                            undefined,
-                                                            startRow,
-                                                            endRow,
-                                                            col,
-                                                            startCol,
-                                                            endCol,
-                                                        );
+                                                        notYet(draftCtx, 'Filtering');
                                                         hiddenRows.current = [];
                                                         draftCtx.filterContextMenu = undefined;
                                                     });
@@ -618,9 +573,7 @@ export const FilterMenu: React.FC = () => {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                            setContext((draftCtx) => {
-                                clearFilter(draftCtx);
-                            });
+                            setContext((draftCtx) => notYet(draftCtx, 'Clearing a filter'));
                         }}
                     >
                         Clear filter
@@ -634,29 +587,7 @@ export const FilterMenu: React.FC = () => {
                             onClick={() => {
                                 if (col == null) return;
                                 setContext((draftCtx) => {
-                                    // A selected condition takes precedence over the by-values
-                                    // checkboxes — one filter mode per column, like Google Sheets.
-                                    const byCondition =
-                                        conditionName === 'none'
-                                            ? undefined
-                                            : {
-                                                  conditionName,
-                                                  values: conditionValues.slice(0, filterConditionArity(conditionName)),
-                                              };
-                                    const rowHidden = byCondition
-                                        ? getFilterConditionHiddenRows(draftCtx, col, startRow, endRow, byCondition)
-                                        : rowMap(hiddenRows.current);
-                                    saveFilter(
-                                        draftCtx,
-                                        byCondition != null || hiddenRows.current.length > 0,
-                                        rowHidden,
-                                        byCondition,
-                                        startRow,
-                                        endRow,
-                                        col,
-                                        startCol,
-                                        endCol,
-                                    );
+                                    notYet(draftCtx, 'Filtering');
                                     hiddenRows.current = [];
                                     draftCtx.filterContextMenu = undefined;
                                 });

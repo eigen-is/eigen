@@ -13,14 +13,10 @@ import { rgbToHex } from '../utils';
 
 const RUN_STYLE_KEYS = ['bl', 'it', 'un', 'cl', 'fc', 'fs', 'ff'] as const;
 
-export type RunStyleKey = (typeof RUN_STYLE_KEYS)[number];
-
 // A run's whole look. A key a stored run leaves out is the default, as the canvas draws it.
 export type RunStyle = { bl: number; it: number; un: number; cl: number; fc: string; fs: number; ff: string };
 
 type TextRun = RunStyle & { v: string };
-
-type InlineStringCell = Cell & { ct: { t: 'inlineStr'; s: InlineStringSegment[] } };
 
 // A format on a bare caret, waiting for the text typed there next, as in Google Sheets and Excel.
 type PendingStyle = { at: number; style: Partial<RunStyle> };
@@ -45,14 +41,6 @@ const BLOCK_TAGS = new Set(['DIV', 'P']);
 const savedSelections = new WeakMap<HTMLElement, [number, number]>();
 const pendingStyles = new WeakMap<HTMLElement, PendingStyle>();
 
-export function isInlineStringCell(cell: Cell | null | undefined): cell is InlineStringCell {
-    return cell?.ct?.t === 'inlineStr' && (cell?.ct?.s?.length ?? 0) > 0;
-}
-
-export function isRunStyleKey(key: string): key is RunStyleKey {
-    return RUN_STYLE_KEYS.some((runKey) => runKey === key);
-}
-
 // A run's style with every key filled in. The style comes from a stored cell, which a collaborator or an
 // xlsx wrote, and runsHtml writes it into a style attribute. So a flag or a legacy string size reads as
 // its number, and a color, size or font that is not a plain value falls back to the default.
@@ -66,11 +54,6 @@ export function runStyleOf(style: CellStyle | null | undefined): RunStyle {
         fs: cellFontSize(style?.fs),
         ff: cellFontName(style?.ff) ?? SHEET_DEFAULT_FONT.name,
     };
-}
-
-// A format applied to a whole cell outside the editor reaches each of its runs too.
-export function updateInlineStringFormatOutside(cell: Cell, key: RunStyleKey, value: string | number) {
-    for (const run of cell.ct?.s ?? []) Object.assign(run, styleValue(key, value));
 }
 
 // The runs in the editor, as updateCell stores them. Text outside any styled element has the cell's own
@@ -128,28 +111,6 @@ export function placeEditorCaret(input: HTMLElement, at: number | 'end') {
 export function forgetEditorSelection(input: HTMLElement) {
     savedSelections.delete(input);
     pendingStyles.delete(input);
-}
-
-// Applies one format to the selected characters, or to the text typed next when only a caret is there.
-export function formatEditorSelection(
-    input: HTMLElement,
-    cell: Cell | null | undefined,
-    key: RunStyleKey,
-    value: string | number,
-) {
-    const offsets = selectionOffsets(input) ?? savedSelections.get(input);
-    if (!offsets) return;
-    const [start, end] = offsets;
-    const style = styleValue(key, value);
-    if (start === end) {
-        const pending = pendingStyles.get(input);
-        const earlier = pending?.at === start ? pending.style : {};
-        pendingStyles.set(input, { at: start, style: { ...earlier, ...style } });
-    } else {
-        const base = runStyleOf(cell);
-        input.innerHTML = runsHtml(applyRunStyle(readRuns(input, base), start, end, style), base);
-    }
-    setSelectionOffsets(input, start, end);
 }
 
 // The style the toolbar shows while the cell is open: at a caret, the run left of it and any pending
@@ -253,12 +214,6 @@ export function hexColor(color: unknown): string | undefined {
     return isHexColor(hex, [3, 4, 6, 8]) ? hex : undefined;
 }
 
-function styleValue(key: RunStyleKey, value: string | number): Partial<RunStyle> {
-    if (key === 'fc') return { fc: hexColor(value) ?? DEFAULT_TEXT_COLOR };
-    if (key === 'ff') return { ff: cellFontName(value) ?? SHEET_DEFAULT_FONT.name };
-    return { [key]: Number(value) };
-}
-
 function runCss(style: RunStyle, base: RunStyle): string {
     const css: string[] = [];
     if (style.bl !== base.bl) css.push(`font-weight:${style.bl ? 'bold' : 'normal'}`);
@@ -284,12 +239,6 @@ function mergeRuns(runs: readonly TextRun[]): TextRun[] {
     const merged: TextRun[] = [];
     for (const run of runs) appendRun(merged, run);
     return merged;
-}
-
-function applyRunStyle(runs: TextRun[], start: number, end: number, style: Partial<RunStyle>): TextRun[] {
-    const from = splitAt(runs, start);
-    const to = splitAt(runs, end);
-    return mergeRuns(runs.map((run, index) => (index >= from && index < to ? { ...run, ...style } : run)));
 }
 
 // Splits the run that `at` falls inside, so that a run starts there, and returns that run's index.

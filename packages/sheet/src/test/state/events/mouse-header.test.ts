@@ -6,9 +6,8 @@ import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleColumnHeaderMouseDown, handleRowHeaderMouseDown } from '../../../state/events/mouse-header';
-import { autoFitColumnWidth } from '../../../state/events/mouse-resize';
 import type { GlobalCache } from '../../../state/types';
-import { loaded, workbookContextFactory } from '../factories/context';
+import { workbookContextFactory } from '../factories/context';
 import { stubMeasuringCanvas } from '../factories/measuring-canvas';
 
 stubMeasuringCanvas(installHappyDom());
@@ -16,7 +15,7 @@ stubMeasuringCanvas(installHappyDom());
 function composingFormula(): Context {
     const ctx = workbookContextFactory();
     ctx.editingCellPosition = [0, 0];
-    ctx.formulaCache.rangestart = true;
+    ctx.picker.rangestart = true;
     ctx.formulaRangeHighlight = [];
     return ctx;
 }
@@ -28,8 +27,6 @@ function press(
     cellInput = document.createElement('div'),
 ) {
     const globalCache: GlobalCache = {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set(),
@@ -46,14 +43,6 @@ function press(
     return prevented;
 }
 
-test('a double-click on a column edge fits the column to its widest text', () => {
-    const ctx = workbookContextFactory();
-    ctx.sheets[0].data = [[{ v: 'abc', m: 'abc' }], [{ v: 'abcdefgh', m: 'abcdefgh' }]];
-    autoFitColumnWidth(loaded(ctx), 0);
-    // The stub draws a glyph 7 px wide, and the fit pads the text by 14.
-    expect(ctx.sheets[0].config?.columnlen?.[0]).toBe(8 * 7 + 14);
-});
-
 describe.each([
     ['column', handleColumnHeaderMouseDown],
     ['row', handleRowHeaderMouseDown],
@@ -61,21 +50,12 @@ describe.each([
     test('that closes a menu puts no reference into the formula being composed, and keeps the focus', () => {
         const ctx = composingFormula();
         expect(press(handler, ctx, true)).toBe(true);
-        expect(ctx.formulaCache.func_selectedrange).toBeUndefined();
+        expect(ctx.picker.func_selectedrange).toBeUndefined();
     });
 
     test('with no menu open still takes the reference', () => {
         const ctx = composingFormula();
         press(handler, ctx, false);
-        expect(ctx.formulaCache.func_selectedrange).toBeDefined();
-    });
-
-    test('commits the open edit and grows its row to the text', () => {
-        const ctx = workbookContextFactory();
-        ctx.editingCellPosition = [0, 0];
-        const input = document.createElement('div');
-        input.innerHTML = 'line one\nline two\nline three';
-        press(handler, ctx, false, input);
-        expect(ctx.sheets[0].config?.rowlen?.[0]).toBeGreaterThan(ctx.defaultrowlen);
+        expect(ctx.picker.func_selectedrange).toBeDefined();
     });
 });

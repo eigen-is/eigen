@@ -1,6 +1,6 @@
 // The editor's state: one Context object holding the book every reader reads the workbook through, the selection, the
 // open edit and the view. The Session gives it a new book for every version of the workbook. defaultContext builds a
-// fresh one. The old writers still compile against `sheets`, which the editor leaves empty, until they are deleted.
+// fresh one.
 
 import {
     SHEET_COLUMN_HEADER_HEIGHT,
@@ -11,9 +11,9 @@ import {
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { Book } from '../engine/book/handle';
-import { FormulaCache } from './modules';
 import type { CellGlyph } from './modules/cell-glyph';
 import type { FloatingRef } from './modules/floating';
+import { RangePicker } from './modules/range-picker';
 import { RuleAnswers } from './rule-answers';
 import type { Hooks } from './settings';
 import type {
@@ -24,10 +24,8 @@ import type {
     Presence,
     SearchHighlight,
     Selection,
-    Sheet,
     SingleRange,
 } from './types';
-import { getSheetIndex } from './utils';
 
 type MutableRefObject<T> = {
     current: T;
@@ -49,8 +47,6 @@ export type RefValues = {
 };
 
 export type Context = {
-    // The old state, empty in the editor.
-    sheets: Sheet[];
     // The workbook as it is now. A new object for every version of it, so a reader that kept one reads again.
     book: Book;
     // Why the document could not be loaded. The book is then the blank one, shown read-only.
@@ -64,7 +60,7 @@ export type Context = {
     devicePixelRatio: number;
     activeObject?: FloatingRef;
     presences?: Presence[];
-    // The find highlights. They live only here, because an op carries only what is under sheets.
+    // The find highlights, which are this tab's own and never stored.
     searchHighlights?: SearchHighlight[];
     searchActive?: SearchHighlight | null;
     linkCard?: LinkCardProps;
@@ -162,7 +158,8 @@ export type Context = {
     showGridLines: boolean;
     allowEdit: boolean;
 
-    formulaCache: FormulaCache;
+    // The formula editor's reference picker.
+    picker: RangePicker;
     commentCards?: Record<string, CommentCard>;
 
     sheetFocused: boolean;
@@ -172,7 +169,6 @@ export type Context = {
 
 export function defaultContext(refs: RefValues): Context {
     return {
-        sheets: [],
         book: { sheets: () => [], sheet: () => undefined },
         computing: false,
         rules: new RuleAnswers(() => {}),
@@ -232,21 +228,10 @@ export function defaultContext(refs: RefValues): Context {
 
         sheetFocused: true,
 
-        // Immer doesn't freeze a class, so this stays mutable inside and outside a recipe.
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
 
         getRefs: () => refs,
     };
-}
-
-export function getFlowdata(ctx: Context, id?: string | null) {
-    const i = getSheetIndex(ctx, id || ctx.currentSheetId);
-    return i === null ? null : ctx.sheets[i].data;
-}
-
-export function getSheetConfig(ctx: Context, id?: string | null) {
-    const i = getSheetIndex(ctx, id || ctx.currentSheetId);
-    return i === null ? undefined : ctx.sheets[i].config;
 }
 
 export function updateContextWithCanvas(ctx: Context, canvas: HTMLCanvasElement, placeholder: HTMLDivElement) {

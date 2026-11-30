@@ -7,13 +7,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { Context, Selection } from '../../../state/index';
 import { clipToUsedExtent } from '../../../state/utils';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 
 const SIDE = { style: 1, color: '#000' };
 
 // 500 rows x 4 columns, data only in rows 0-`usedThrough` of column `dataCol`.
 function sheet(usedThrough: number, dataCol: number, borderInfo: Record<string, typeof SIDE | object>): Context {
-    const ctx = contextFactory({ config: { borderInfo: borderInfo as never } }) as Context;
+    const ctx = contextFactory({ config: { borderInfo: borderInfo as never } }) as SheetsContext;
     ctx.sheets[0].data = Array.from({ length: 500 }, (_, r) =>
         Array.from({ length: 4 }, (_, c) => (r <= usedThrough && c === dataCol ? { v: 'x', m: 'x' } : null)),
     );

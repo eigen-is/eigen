@@ -10,7 +10,8 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { Context } from '../../../state/context';
 import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyboard';
-import type { Cell, DataValidationRule, SingleRange } from '../../../state/types';
+import type { Cell, DataValidationRule } from '../../../state/types';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, selectionFactory } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
@@ -27,7 +28,7 @@ win.document.body.appendChild(anchor);
 const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
 
 function listContext(rule: DataValidationRule | null = LIST) {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheetFocused = true;
     ctx.editingCellPosition = [];
     ctx.selections = [{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }];
@@ -147,80 +148,6 @@ describe('handleGlobalKeyDown — Ctrl+Shift+F focus toggle', () => {
     });
 });
 
-// Ctrl+D / Ctrl+R copy the edge cell whole: a formula shifts with the engine's reference
-// rules, a value keeps its type and format.
-describe('handleGlobalKeyDown — Ctrl+D / Ctrl+R fill', () => {
-    const formulas = ['=$B1', '=Z1', '=AA1', '=LOG10(B1)', '=ATAN2(B1,C1)', '=B$1', '=IF(B1="A1",1,2)'];
-    const values: Cell[] = [
-        { v: 45306, m: '2024-01-15', ct: { fa: 'yyyy-MM-dd', t: 'd' } },
-        { v: 0.5, m: '50%', ct: { fa: '0%', t: 'n' } },
-        { v: '007', m: '007', ct: { fa: '@', t: 's' }, qp: 1 },
-    ];
-    const sources: Cell[] = [
-        ...formulas.map((f): Cell => ({ f, v: 0, m: '0', ct: { fa: 'General', t: 'n' } })),
-        ...values,
-    ];
-    const FIRST = 30;
-
-    function fillContext(seed: (data: (Cell | null)[][]) => void, selection: SingleRange) {
-        const data = Array.from({ length: 12 }, (_, r) =>
-            Array.from({ length: 40 }, (_, c): Cell | null => ({
-                v: r * 100 + c,
-                m: `${r * 100 + c}`,
-                ct: { fa: 'General', t: 'n' },
-            })),
-        );
-        seed(data);
-        const ctx = contextFactory({
-            sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data }],
-            selections: [{ ...selection, row_focus: selection.row[0], column_focus: selection.column[0] }],
-        }) as Context;
-        ctx.sheetFocused = true;
-        ctx.editingCellPosition = [];
-        return ctx;
-    }
-
-    test('Ctrl+D shifts formulas down and copies values whole', () => {
-        const ctx = fillContext((data) => data[0].splice(FIRST, sources.length, ...sources), {
-            row: [0, 2],
-            column: [FIRST, FIRST + sources.length - 1],
-        });
-        keyDown(ctx, 'd', { mod: true });
-        const row = ctx.sheets[0].data![2];
-        expect(formulas.map((_, i) => row[FIRST + i]?.f)).toEqual([
-            '=$B3',
-            '=Z3',
-            '=AA3',
-            '=LOG10(B3)',
-            '=ATAN2(B3,C3)',
-            '=B$1',
-            '=IF(B3="A1",1,2)',
-        ]);
-        expect(values.map((_, i) => row[FIRST + formulas.length + i])).toEqual(values);
-    });
-
-    test('Ctrl+R shifts formulas right and copies values whole', () => {
-        const ctx = fillContext(
-            (data) => {
-                for (const [i, cell] of sources.entries()) data[i][FIRST] = cell;
-            },
-            { row: [0, sources.length - 1], column: [FIRST, FIRST + 2] },
-        );
-        keyDown(ctx, 'r', { mod: true });
-        const column = ctx.sheets[0].data!.map((row) => row[FIRST + 2]);
-        expect(formulas.map((_, i) => column[i]?.f)).toEqual([
-            '=$B1',
-            '=AB1',
-            '=AC1',
-            '=LOG10(D1)',
-            '=ATAN2(D1,E1)',
-            '=D$1',
-            '=IF(D1="A1",1,2)',
-        ]);
-        expect(values.map((_, i) => column[formulas.length + i])).toEqual(values);
-    });
-});
-
 // Ctrl+Arrow stops on a rich-text cell, which keeps its text in its runs with no `v`.
 describe('handleGlobalKeyDown — Ctrl+Arrow over rich text', () => {
     test('Ctrl+Down stops on a rich cell below a gap', () => {
@@ -230,7 +157,7 @@ describe('handleGlobalKeyDown — Ctrl+Arrow over rich text', () => {
             // No `row` or `column`: a loaded sheet has neither until a row or column is inserted.
             sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data }],
             selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         keyDown(ctx, 'ArrowDown', { mod: true });
@@ -252,7 +179,7 @@ describe('handleGlobalKeyDown — Ctrl+Arrow in each direction', () => {
         const ctx = contextFactory({
             sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data }],
             selections: [{ row: [2, 2], column: [2, 2], row_focus: 2, column_focus: 2 }],
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         return ctx;
@@ -310,18 +237,20 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
         return { ctx, cellInput: cellInput as unknown as HTMLDivElement };
     }
 
-    test('Tab commits the edit and moves right', () => {
+    // No writer of typing is built yet: the edit says so, closes and leaves the cell as it was.
+    test('Tab ends the edit, says typing is not available yet and moves right', () => {
         const { ctx, cellInput } = editing('42');
         expect(keyDown(ctx, 'Tab', { cellInput })).toBe(true);
-        expect(ctx.sheets[0].data?.[1][1]?.v).toBe(42);
+        expect(ctx.warning).toBe('Typing is not available yet.');
+        expect(ctx.sheets[0].data?.[1][1]?.v).toBeUndefined();
         expect(ctx.editingCellPosition).toEqual([]);
         expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 2 });
     });
 
-    test('Shift+Tab commits the edit and moves left', () => {
+    test('Shift+Tab ends the edit the same way and moves left', () => {
         const { ctx, cellInput } = editing('north');
         keyDown(ctx, 'Tab', { cellInput, shiftKey: true });
-        expect(ctx.sheets[0].data?.[1][1]?.v).toBe('north');
+        expect(ctx.warning).toBe('Typing is not available yet.');
         expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 0 });
     });
 });
@@ -368,7 +297,7 @@ describe('handleGlobalKeyDown — the date shortcut', () => {
 // confirms a composition after compositionend, so with isComposing false.
 describe('handleGlobalKeyDown — a key during a composition', () => {
     function closedOn(cell: Cell | null) {
-        const ctx = contextFactory({ selections: selectionFactory([1, 1], [1, 1], 1, 1) }) as Context;
+        const ctx = contextFactory({ selections: selectionFactory([1, 1], [1, 1], 1, 1) }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         const data = ctx.sheets[0].data;
@@ -445,14 +374,15 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
         expect(ctx.selections?.[0].row_focus).toBe(1);
     });
 
-    test('the real Enter after the composition commits and moves down', () => {
-        const { ctx, cellInput, cell } = closedOn(null);
+    test('the real Enter after the composition ends the edit and moves down', () => {
+        const { ctx, cellInput } = closedOn(null);
         imeKey(ctx, cellInput, 'Process', false);
         cellInput.textContent = '日本語';
         imeKey(ctx, cellInput, 'Enter', true);
+        expect(ctx.warning).toBeUndefined();
         keyDown(ctx, 'Enter', { cellInput });
         expect(ctx.editingCellPosition).toEqual([]);
-        expect(cell()?.v).toBe('日本語');
+        expect(ctx.warning).toBe('Typing is not available yet.');
         expect(ctx.selections?.[0].row_focus).toBe(2);
     });
 });
@@ -494,17 +424,42 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         const ctx = contextFactory({
             sheets: [{ name: 'Sheet1', id: 'id_1', order: 0, data: [[{ v: 'a', m: 'a' }]] }],
             selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheetFocused = true;
         ctx.editingCellPosition = [];
         return ctx;
     }
 
-    test('⌘B, ⌘I and ⌘U bold, italicize and underline the selected cell', () => {
+    test('⌘B, ⌘I, ⌘U, ⌘\\, ⌘D and ⌘R each say their format or fill is not available yet', () => {
+        const said = ['b', 'i', 'u', '\\', 'd', 'r'].map((letter) => {
+            const ctx = lettersContext();
+            keyDown(ctx, letter, { mod: true });
+            return ctx.warning;
+        });
+        expect(said).toEqual([
+            'Bold is not available yet.',
+            'Italic is not available yet.',
+            'Underline is not available yet.',
+            'Clearing formatting is not available yet.',
+            'Filling is not available yet.',
+            'Filling is not available yet.',
+        ]);
+    });
+
+    test('a read-only grid says nothing for the same keys and writes nothing', () => {
+        for (const letter of ['b', 'i', 'u', 'd', 'r']) {
+            const ctx = lettersContext();
+            ctx.allowEdit = false;
+            keyDown(ctx, letter, { mod: true });
+            expect(ctx.warning).toBeUndefined();
+        }
+    });
+
+    test('Delete says clearing is not available yet and leaves the cell', () => {
         const ctx = lettersContext();
-        for (const letter of ['b', 'i', 'u']) expect(keyDown(ctx, letter, { mod: true })).toBe(true);
-        const cell = ctx.sheets[0].data?.[0][0];
-        expect([cell?.bl, cell?.it, cell?.un]).toEqual([1, 1, 1]);
+        keyDown(ctx, 'Delete');
+        expect(ctx.warning).toBe('Clearing cells is not available yet.');
+        expect(ctx.sheets[0].data?.[0][0]?.v).toBe('a');
     });
 
     test('⌘V lets the browser fire its paste', () => {

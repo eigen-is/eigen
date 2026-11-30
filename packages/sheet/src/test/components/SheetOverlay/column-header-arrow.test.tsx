@@ -13,11 +13,8 @@ const { ColumnHeader } = await import('../../../components/SheetOverlay/ColumnHe
 const { defaultContext } = await import('../../../state');
 type GlobalCache = import('../../../state').GlobalCache;
 type Context = import('../../../state').Context;
-type SheetConfig = import('../../../state').SheetConfig;
 
 const globalCache: GlobalCache = {
-    undoList: [],
-    redoList: [],
     scrollLeft: 0,
     scrollTop: 0,
     scrollListeners: new Set<() => void>(),
@@ -39,10 +36,9 @@ afterEach(async () => {
     document.body.innerHTML = '';
 });
 
-function contextWith(config: SheetConfig): Context {
+function contextWith(): Context {
     return {
         ...defaultContext(refs),
-        sheets: [{ id: 'id_1', name: 'sheet', order: 0, config, data: [[null, null]] }],
         currentSheetId: 'id_1',
         visibledatacolumn: [100, 200],
         visibledatarow: [20],
@@ -80,7 +76,7 @@ test('losing edit rights while the same column stays hovered hides its menu arro
     };
 
     refs.cellArea.current = document.createElement('div');
-    await render(contextWith({}));
+    await render(contextWith());
     const header = container.querySelector('.sheet-col-header');
     if (!(header instanceof HTMLElement)) throw new Error('no column header');
     await act(async () => {
@@ -88,7 +84,7 @@ test('losing edit rights while the same column stays hovered hides its menu arro
     });
     expect(container.querySelector('.header-arrow')).not.toBeNull();
 
-    await render({ ...contextWith({}), allowEdit: false });
+    await render({ ...contextWith(), allowEdit: false });
     expect(container.querySelector('.sheet-col-header-hover')).not.toBeNull();
     expect(container.querySelector('.header-arrow')).toBeNull();
 });

@@ -2,15 +2,10 @@
 // stops at, whether a string is a cell reference, and the cells a reference covers. The dependency walk, the formula
 // editor and the reference shifts build on them, for example. Nothing here reads the workbook context.
 
-import type { CellMatrix, Sheet } from '@workspace/lib/sheets';
+import type { Sheet } from '@workspace/lib/sheets';
 import { columnLabelToIndex, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import { SHEET_NAME_PREFIX, unquoteSheetName } from './parser/helper/cell';
+import { SHEET_NAME_PREFIX, unquoteSheetName } from './a1-notation';
 import type { FormulaDependency } from './types';
-
-// The one test of a formula, since a peer's op or a file can leave anything in a cell's `f`.
-export function isFormula(value: unknown): value is string {
-    return typeof value === 'string' && value.length > 1 && value[0] === '=';
-}
 
 // Where a whole column or row ends: Excel's last row and column, whatever a sheet holds today, so growing a grid moves
 // no reference. A reader of cells stops at its sheet's own end.
@@ -54,24 +49,14 @@ export function iscelldata(txt: string): boolean {
     return RANGE_END.test(start) && RANGE_END.test(end);
 }
 
-// What resolving a reference reads: the sheet each name reads, and the references resolved so far.
-// A walk over many formulas builds one, so the name lookup and the cache serve every formula.
-export type WalkContext = {
-    findSheet: (name: string) => Pick<Sheet, 'id'> | undefined;
-    cellTextToIndexList: Record<string, FormulaDependency>;
-};
-
 // The cells a reference covers, or null when it is none or names a sheet that isn't there. An end with no row or
-// column spans them all. Kept in `cellTextToIndexList` by its text, or `${reference}_${formulaSheetId}` with no sheet.
+// column spans them all.
 export function resolveCellRange(
-    { findSheet, cellTextToIndexList }: WalkContext,
+    findSheet: (name: string) => Pick<Sheet, 'id'> | undefined,
     reference: string,
     formulaSheetId: string,
 ): FormulaDependency | null {
     const namesSheet = reference.includes('!');
-    const key = namesSheet ? reference : `${reference}_${formulaSheetId}`;
-    if (key in cellTextToIndexList) return cellTextToIndexList[key];
-
     let cells = reference;
     let sheetId: string | undefined = formulaSheetId;
     if (namesSheet) {
@@ -92,9 +77,7 @@ export function resolveCellRange(
         const row = rowIndexOf(cells);
         const col = columnIndexOf(cells);
         if (Number.isNaN(row) || Number.isNaN(col)) return null;
-        const item: FormulaDependency = { row: [row, row], column: [col, col], sheetId };
-        cellTextToIndexList[key] = item;
-        return item;
+        return { row: [row, row], column: [col, col], sheetId };
     }
 
     const [start, end] = cells.split(':');
@@ -104,34 +87,11 @@ export function resolveCellRange(
     const everyColumn = col.some(Number.isNaN);
     if (everyRow && everyColumn) return null;
     // A reversed range (B3:A1) reads as its sorted twin.
-    const item: FormulaDependency = {
+    return {
         row: everyRow ? [0, LAST_ROW] : sorted(row),
         column: everyColumn ? [0, LAST_COLUMN] : sorted(col),
         sheetId,
     };
-    cellTextToIndexList[key] = item;
-    return item;
-}
-
-// The number of columns a sheet's matrix holds: its widest row's, as a stored sheet's matrix may lack rows, even its
-// first.
-export function matrixWidth(matrix: CellMatrix): number {
-    let width = 0;
-    for (const row of matrix) width = Math.max(width, row?.length ?? 0);
-    return width;
-}
-
-// Checks parentheses are balanced, ignoring brackets inside quoted strings.
-export function checkBracketNum(fp: string): boolean {
-    let left = fp.match(/\(/g)?.length ?? 0;
-    let right = fp.match(/\)/g)?.length ?? 0;
-
-    for (const quoted of fp.match(/(['"])(?:(?!\1).)*?\1/g) ?? []) {
-        left -= quoted.match(/\(/g)?.length ?? 0;
-        right -= quoted.match(/\)/g)?.length ?? 0;
-    }
-
-    return left === right;
 }
 
 // The row of one end of a reference, from 0, or NaN for a whole column (A in A:C).

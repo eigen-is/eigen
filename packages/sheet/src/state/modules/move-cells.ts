@@ -1,17 +1,12 @@
 // Dragging a selection by its border to move the cells: onCellsMoveStart grabs it, onCellsMove draws where it
-// would land, and onCellsMoveEnd moves the cells there, hidden ones too, with their borders, validation, links,
-// merges and conditional-format ranges, or refuses as a cut does. A pointer past the view lands at the view's edge. The
-// overlay's mouse handlers call all three.
+// would land, and onCellsMoveEnd ends the drag; no writer moves cells yet, so a drop elsewhere says so. A pointer past
+// the view lands at the view's edge. The overlay's mouse handlers call all three.
 
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
+import { notYet } from '../not-yet';
 import type { GlobalCache, Selection } from '../types';
-import { moveCells, movedLines } from './carry';
 import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from './location';
-import { jfrefreshgrid } from './refresh';
-import { normalizeSelection } from './selection';
-import { hasPartMC, PART_MERGE_REFUSAL } from './validation';
 
 const dragCellThreshold = 8;
 
@@ -106,46 +101,10 @@ export function onCellsMoveEnd(
         return;
     }
 
-    if (!ctx.allowEdit) return;
-
-    if (getFlowdata(ctx) == null) return;
     const last = ctx.selections?.at(-1);
     if (last == null) return;
-
     const { row, column } = moveLanding(ctx, e, cellArea, last);
-    if (row[0] === last.row[0] && column[0] === last.column[0]) return;
-
-    if (hasPartMC(ctx, last.row[0], last.row[1], last.column[0], last.column[1])) {
-        ctx.warning = PART_MERGE_REFUSAL;
-        return;
-    }
-    const lines = movedLines(ctx, ctx.currentSheetId, last);
-    if (!lines) return;
-
-    if (hasPartMC(ctx, row[0], row[1], column[0], column[1])) {
-        ctx.warning = PART_MERGE_REFUSAL;
-        return;
-    }
-
-    moveCells(ctx, lines, last, {
-        row: row[0],
-        column: column[0],
-        height: row[1] - row[0] + 1,
-        width: column[1] - column[0] + 1,
-    });
-
-    const refreshed = [
-        { row: last.row, column: last.column },
-        { row, column },
-    ];
-
-    last.row_focus = last.row_focus === last.row[0] ? row[0] : row[1];
-    last.column_focus = last.column_focus === last.column[0] ? column[0] : column[1];
-    last.row = row;
-    last.column = column;
-    ctx.selections = normalizeSelection(ctx, [last]);
-
-    jfrefreshgrid(ctx, refreshed);
+    if (row[0] !== last.row[0] || column[0] !== last.column[0]) notYet(ctx, 'Moving cells');
 }
 
 // Where a dragged range lands: the cell under the pointer, the pointer held inside the view and the range on the sheet.

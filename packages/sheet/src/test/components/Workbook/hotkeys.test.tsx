@@ -4,7 +4,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { openSubmenu } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../state/factories/stored';
+import { stored } from '../../book';
 
 installHappyDom();
 
@@ -12,7 +12,6 @@ const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { DocSearchProvider } = await import('@workspace/ui/components/search/doc-search-provider');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -24,14 +23,13 @@ async function mount() {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata: [], config: {} }];
     const controller = { search: () => [], highlightAll: () => {}, reveal: () => {}, canReplace: true };
     await act(async () => {
         root.render(
             createElement(DocSearchProvider, {
                 controller,
                 children: createElement(Workbook, {
-                    ...stored(data),
+                    ...stored({ id: 's1', name: 'One' }),
                     hooks: {},
                 }),
             }),

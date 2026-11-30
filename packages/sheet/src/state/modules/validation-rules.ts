@@ -4,15 +4,7 @@
 // as after two peers' edits at once, the last in order has the cell. Every reader drops a rule past the caps, so a
 // writer makes none: a rule forgets cells, and the edit stands.
 
-import {
-    coalescedRanges,
-    compareRules,
-    MAX_RULE_RANGES,
-    MAX_VALIDATIONS,
-    nextRuleOrder,
-    rangesOverlap,
-} from '@workspace/lib/sheets';
-import { rangeWithout } from '../../engine/conditional-format';
+import { compareRules } from '@workspace/lib/sheets';
 import type { DataValidationRule, Sheet, SheetValidation, SingleRange } from '../types';
 
 export function validationAt(
@@ -26,33 +18,6 @@ export function validationAt(
         if (entry.ranges.some((range) => covers(range, r, c))) last = [id, entry];
     }
     return last?.[1].rule;
-}
-
-// Takes an area out of every rule on the sheet, and drops a rule left with no cell or split past the range cap. A
-// changed rule is written whole under its id: a write into its ranges alone fails if a peer deleted the rule.
-export function clearValidations(sheet: Sheet, area: SingleRange) {
-    const validations = (sheet.dataValidations ??= {});
-    for (const [id, entry] of Object.entries(validations)) {
-        if (!entry.ranges.some((range) => rangesOverlap(range, area))) continue;
-        const ranges = entry.ranges.flatMap((range) => rangeWithout(range, area));
-        if (ranges.length > 0 && ranges.length <= MAX_RULE_RANGES) validations[id] = { ...entry, ranges };
-        else delete validations[id];
-    }
-}
-
-// Puts a rule on ranges of the sheet under an id, first taking them out of every other rule; they join the id's
-// ranges, coalesced. A new id's rule goes last. Past a cap the cells keep no rule, and the id's rule stays as it was.
-export function addValidation(sheet: Sheet, id: string, rule: DataValidationRule, ranges: readonly SingleRange[]) {
-    const landed = coalescedRanges(ranges);
-    for (const range of landed) clearValidations(sheet, range);
-    const validations = (sheet.dataValidations ??= {});
-    const entry = validations[id];
-    const joined = coalescedRanges([...(entry?.ranges ?? []), ...landed]);
-    if (joined.length > MAX_RULE_RANGES) return;
-    if (entry) validations[id] = { ...entry, ranges: joined };
-    else if (Object.keys(validations).length < MAX_VALIDATIONS) {
-        validations[id] = { ranges: joined, order: nextRuleOrder(validations), rule };
-    }
 }
 
 function covers(range: SingleRange, r: number, c: number) {

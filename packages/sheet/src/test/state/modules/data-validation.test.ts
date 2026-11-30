@@ -4,21 +4,16 @@
 // resolving it by sheet NAME. Date rules carry YYYY-MM-DD operand strings.
 
 import { describe, expect, test } from 'bun:test';
-import { MAX_RULE_RANGES, MAX_VALIDATIONS, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
-import { dateToSerial } from '../../../engine/parser/helper/number';
-import type { Context } from '../../../state/context';
+import { dateToSerial } from '../../../engine/format';
 import {
-    applyDataValidation,
     cellTextBox,
-    checkboxChange,
     checkboxRect,
     dropdownChevronRect,
     getCellDataValidation,
     getDropdownList,
     getValidationHint,
-    inputPassesRule,
-    insertCheckbox,
     isCheckboxChecked,
     isCheckboxClick,
     isDropdownChevronClick,
@@ -26,15 +21,16 @@ import {
     validationRange,
     validationValueProblem,
 } from '../../../state/modules/data-validation';
-import { addValidation, clearValidations, validationAt } from '../../../state/modules/validation-rules';
-import type { Cell, DataValidationDraft, DataValidationRule, Sheet } from '../../../state/types';
+import { validationAt } from '../../../state/modules/validation-rules';
+import type { Cell, DataValidationDraft, DataValidationRule } from '../../../state/types';
 import { reader, workbookOf } from '../../book';
-import { contextFactory, editInPlace, loaded, workbookContextFactory } from '../factories/context';
-import { cellsWithRules, validationsByCell } from '../factories/validations';
+import type { SheetsContext } from '../factories/context';
+import { contextFactory, loaded, workbookContextFactory } from '../factories/context';
+import { validationsByCell } from '../factories/validations';
 
 describe('getDropdownList', () => {
     test('resolves a quoted cross-sheet $-anchored range ref by sheet name', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.sheets[1].name = 'MASTER DATA';
         ctx.sheets[1].data = [
             [null, null, null, null],
@@ -46,13 +42,13 @@ describe('getDropdownList', () => {
     });
 
     test('splits a comma literal into options', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         expect(getDropdownList(ctx, 'Red,Green,Blue')).toEqual(['Red', 'Green', 'Blue']);
     });
 });
 
 // A cell that holds `value` against its rule, as the painter checks a cell of the book.
-function passes(ctx: Context, rule: DataValidationRule, value: Scalar | null, look: CellAttrs = {}) {
+function passes(ctx: SheetsContext, rule: DataValidationRule, value: Scalar | null, look: CellAttrs = {}) {
     const sheet = reader(workbookOf({ cells: value === null ? {} : { A1: value }, looks: [['A1', look]] })).sheet('s1');
     if (!sheet) throw new Error('no sheet');
     return sheetCellPassesRule(ctx, rule, sheet, 0, 0, sheet.display(0, 0));
@@ -62,7 +58,7 @@ describe('a value against its rule', () => {
     const serial = (date: string) => dateToSerial(new Date(date.replace(/-/g, '/')));
 
     test('a date rule compares serials, and its operands are YYYY-MM-DD', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         const rule: DataValidationRule = {
             type: 'date',
             type2: 'between',
@@ -75,7 +71,7 @@ describe('a value against its rule', () => {
     });
 
     test('a list rule reads what the cell shows, a number rule its value', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         const list: DataValidationRule = { type: 'dropdown', type2: '', value1: '50%,75%', value2: '' };
         const number: DataValidationRule = { type: 'number', type2: 'lessThan', value1: '1', value2: '' };
         expect(passes(ctx, list, 0.5, { fa: '0%' })).toBe(true);
@@ -97,8 +93,8 @@ describe('a value against its rule', () => {
 // toggled, and a formula cell was silently replaced with a literal.
 const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
 
-function tickBoxContext(data: Context['sheets'][number]['data']) {
-    const ctx = contextFactory() as Context;
+function tickBoxContext(data: SheetsContext['sheets'][number]['data']) {
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].data = data;
     ctx.sheets[0].dataValidations = validationsByCell({ '0_0': TICK_BOX, '1_0': TICK_BOX, '2_0': TICK_BOX });
     return loaded(ctx);
@@ -125,7 +121,8 @@ describe('isCheckboxChecked', () => {
 
 describe('a tick box rule and the value its cell holds', () => {
     const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
-    const check = (rule: DataValidationRule, value: Scalar | null) => passes(contextFactory() as Context, rule, value);
+    const check = (rule: DataValidationRule, value: Scalar | null) =>
+        passes(contextFactory() as SheetsContext, rule, value);
 
     test('either value the rule names passes, whatever its case', () => {
         expect([true, false, 'TRUE', 'false'].map((value) => check(TICK_BOX, value))).toEqual([true, true, true, true]);
@@ -142,148 +139,9 @@ describe('a tick box rule and the value its cell holds', () => {
     });
 });
 
-describe('inputPassesRule', () => {
-    test('a number rule reads the value typed, not the text its format shows', () => {
-        const ctx = contextFactory() as Context;
-        const over1000: DataValidationRule = { type: 'number', type2: 'moreThanThe', value1: '1000', value2: '' };
-        const under1: DataValidationRule = { type: 'number', type2: 'lessThan', value1: '1', value2: '' };
-        expect(inputPassesRule(ctx, over1000, { ct: { fa: '#,##0.00', t: 'n' } }, '1234.5')).toBe(true);
-        expect(inputPassesRule(ctx, under1, { ct: { fa: '0%', t: 'n' } }, '0.5')).toBe(true);
-    });
-});
-
-describe('checkboxChange', () => {
-    test('toggles the cell value and writes a real boolean cell', () => {
-        const ctx = tickBoxContext([
-            [{ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-        ]);
-        // Each click is its own commit.
-        const click = () => {
-            let toggled = false;
-            editInPlace(ctx, (draft) => {
-                toggled = checkboxChange(draft, 0, 0);
-            });
-            return toggled;
-        };
-        expect(click()).toBe(true);
-        expect(ctx.sheets[0].data![0][0]).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
-        expect(click()).toBe(true);
-        expect(ctx.sheets[0].data![0][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
-    });
-
-    test('leaves a formula cell alone', () => {
-        const cell = { v: true, m: 'TRUE', f: '=B1=C1', ct: { fa: 'General', t: 'b' } };
-        const ctx = tickBoxContext([
-            [cell, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-        ]);
-        expect(checkboxChange(ctx, 0, 0)).toBe(false);
-        expect(ctx.sheets[0].data![0][0]).toEqual(cell);
-    });
-
-    test('leaves a cell holding a value its rule does not name alone, as it shows no box', () => {
-        const ctx = tickBoxContext([[{ v: 'Maybe', m: 'Maybe' }, null, null, null]]);
-        expect(checkboxChange(ctx, 0, 0)).toBe(false);
-        expect(ctx.sheets[0].data![0][0]).toEqual({ v: 'Maybe', m: 'Maybe' });
-    });
-
-    test('reports no toggle for a cell without a tick box', () => {
-        const ctx = tickBoxContext([
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-        ]);
-        expect(checkboxChange(ctx, 3, 3)).toBe(false);
-        expect(ctx.sheets[0].data![3][3]).toBeNull();
-    });
-
-    test('leaves the rest of the range untouched', () => {
-        const ctx = tickBoxContext([
-            [{ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [{ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [{ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [null, null, null, null],
-        ]);
-        checkboxChange(ctx, 1, 0);
-        expect(ctx.sheets[0].data![0][0]).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
-        expect(ctx.sheets[0].data![1][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
-        expect(ctx.sheets[0].data![2][0]).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
-    });
-});
-
-describe('applyDataValidation', () => {
-    test('seeds only empty cells, keeping existing TRUE/FALSE values', () => {
-        const ctx = contextFactory() as Context;
-        ctx.sheets[0].data = [
-            [{ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [{ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-        ];
-        applyDataValidation(ctx, { row: [0, 2], column: [0, 0] }, TICK_BOX);
-
-        expect(ctx.sheets[0].data[0][0]).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
-        expect(ctx.sheets[0].data[1][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
-        expect(ctx.sheets[0].data[2][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
-        expect(cellsWithRules(ctx.sheets[0].dataValidations)).toEqual(['0_0', '1_0', '2_0']);
-    });
-
-    test('never seeds cells for a non-checkbox rule', () => {
-        const ctx = contextFactory() as Context;
-        const rule: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' };
-        applyDataValidation(ctx, { row: [0, 1], column: [0, 0] }, rule);
-        expect(ctx.sheets[0].data![0][0]).toBeNull();
-        expect(Object.values(ctx.sheets[0].dataValidations ?? {})).toEqual([
-            { ranges: [{ row: [0, 1], column: [0, 0] }], order: 'a0', rule },
-        ]);
-    });
-
-    test('stores the rule once over its range, whatever its size', () => {
-        const ctx = contextFactory() as Context;
-        applyDataValidation(ctx, { row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }, LIST_RULE);
-        expect(Object.values(ctx.sheets[0].dataValidations ?? {})).toEqual([
-            { ranges: [{ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }], order: 'a0', rule: LIST_RULE },
-        ]);
-    });
-
-    test('takes its cells out of the rules they had, and drops a rule left with none', () => {
-        const ctx = contextFactory() as Context;
-        ctx.sheets[0].dataValidations = {
-            wide: { ranges: [{ row: [0, 3], column: [0, 1] }], order: 'a0', rule: TICK_BOX },
-            inside: { ranges: [{ row: [1, 1], column: [0, 0] }], order: 'a0', rule: TICK_BOX },
-        };
-        editInPlace(loaded(ctx), (draft) => applyDataValidation(draft, { row: [1, 2], column: [0, 0] }, LIST_RULE));
-        const { wide, inside, ...added } = ctx.sheets[0].dataValidations;
-        expect(inside).toBeUndefined();
-        expect(wide.ranges).toEqual([
-            { row: [0, 0], column: [0, 1] },
-            { row: [1, 2], column: [1, 1] },
-            { row: [3, 3], column: [0, 1] },
-        ]);
-        expect(Object.values(added)).toEqual([
-            { ranges: [{ row: [1, 2], column: [0, 0] }], order: 'a1', rule: LIST_RULE },
-        ]);
-        expect(getCellDataValidation(ctx, 2, 0)).toEqual(LIST_RULE);
-        expect(getCellDataValidation(ctx, 2, 1)).toEqual(TICK_BOX);
-    });
-
-    test('a whole-column tick box seeds only the rows the sheet has', () => {
-        const ctx = contextFactory() as Context;
-        ctx.sheets[0].data = [[null], [{ v: 'x', m: 'x' }], [null]];
-        applyDataValidation(ctx, { row: [0, REFERENCE_ROW_COUNT - 1], column: [0, 0] }, TICK_BOX);
-        expect(ctx.sheets[0].data.map((row) => row[0]?.v ?? null)).toEqual([false, 'x', false]);
-    });
-});
-
 describe('the rule over a cell', () => {
     test('a whole-column rule applies at row 5000 of a sheet that grew past its first thousand rows', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.sheets[0].data = Array.from({ length: 6000 }, () => [null, null]);
         ctx.sheets[0].dataValidations = {
             v: { ranges: [{ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }], order: 'a0', rule: LIST_RULE },
@@ -308,93 +166,13 @@ describe('the rule over a cell', () => {
     });
 });
 
-// The dialog's range box names a column header's selection as B:B, and a whole column runs to the grid's last row.
-// Every peer, the server and a reload drop a rule past the caps, so a writer never makes one: the edit goes through
-// and the rule forgets the cells.
-describe('a write past the caps', () => {
-    const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
-    const capSheet = (): Sheet => ({ name: 'sheet', id: 'id_1', order: 0 });
-
-    test('a clear that would split a rule past the ranges a rule may hold drops the rule', () => {
-        const sheet = capSheet();
-        const rows = Array.from({ length: MAX_RULE_RANGES }, (_, i) => ({ row: [2 * i, 2 * i], column: [0, 2] }));
-        sheet.dataValidations = {
-            v: { ranges: rows, order: 'a0', rule },
-            other: { ranges: [{ row: [0, 0], column: [5, 5] }], order: 'a0', rule },
-        };
-        clearValidations(sheet, { row: [0, 0], column: [0, 0] });
-        expect(sheet.dataValidations.v.ranges).toHaveLength(MAX_RULE_RANGES);
-        clearValidations(sheet, { row: [2, 2], column: [1, 1] });
-        expect(Object.keys(sheet.dataValidations)).toEqual(['other']);
-    });
-
-    test('a rule at the ranges a rule may hold keeps them and stops extending', () => {
-        const sheet = capSheet();
-        const rows = Array.from({ length: MAX_RULE_RANGES }, (_, i) => ({ row: [2 * i, 2 * i], column: [0, 0] }));
-        sheet.dataValidations = { v: { ranges: rows, order: 'a0', rule } };
-        addValidation(sheet, 'v', rule, [{ row: [0, 0], column: [5, 5] }]);
-        expect(sheet.dataValidations.v.ranges).toEqual(rows);
-    });
-
-    test('a new rule on a sheet that holds as many rules as a sheet may is left out, and a grown one is not', () => {
-        const sheet = capSheet();
-        sheet.dataValidations = Object.fromEntries(
-            Array.from({ length: MAX_VALIDATIONS }, (_, i) => [
-                `v${i}`,
-                { ranges: [{ row: [i, i], column: [0, 0] }], order: 'a0', rule },
-            ]),
-        );
-        const range = { row: [0, 0], column: [5, 5] };
-        addValidation(sheet, 'new', rule, [range]);
-        expect(sheet.dataValidations.new).toBeUndefined();
-        addValidation(sheet, 'v0', rule, [range]);
-        expect(sheet.dataValidations.v0.ranges).toContainEqual(range);
-    });
-});
-
 describe('validationRange', () => {
     test('a whole column runs to the last row of the grid, and a whole row to its last column', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         expect(validationRange(ctx, 'B:B')).toEqual({ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] });
         expect(validationRange(ctx, '2:3')).toEqual({ row: [1, 2], column: [0, REFERENCE_COLUMN_COUNT - 1] });
         expect(validationRange(ctx, 'B2:C4')).toEqual({ row: [1, 3], column: [1, 2] });
         expect(validationRange(ctx, '')).toBeUndefined();
-    });
-});
-
-// Insert -> Tick box has no dialog to reconsider the selection in, and a click on
-// the column header hands it every row the sheet has (events/mouse-header.ts).
-// One rule per cell in the snapshot, so a whole column is bounded to the rows
-// that hold something; a range the user dragged out is applied as selected.
-describe('insertCheckbox', () => {
-    function sheetWithRows(rows: number, usedThrough: number) {
-        const ctx = contextFactory() as Context;
-        ctx.sheets[0].data = Array.from({ length: rows }, (_, r) =>
-            Array.from({ length: 4 }, (_, c) => (r <= usedThrough && c === 0 ? { v: 'x', m: 'x' } : null)),
-        ) as Context['sheets'][number]['data'];
-        ctx.visibledatarow = Array.from({ length: rows }, (_, r) => (r + 1) * 20);
-        return loaded(ctx);
-    }
-
-    test('bounds a whole-column selection to the last row that holds data', () => {
-        const ctx = sheetWithRows(500, 2);
-        ctx.selections = [{ row: [0, 499], column: [0, 0], row_focus: 0, column_focus: 0, column_select: true }];
-        insertCheckbox(ctx);
-        expect(cellsWithRules(ctx.sheets[0].dataValidations)).toEqual(['0_0', '1_0', '2_0']);
-    });
-
-    test('a whole column of an empty sheet still ticks its first cell', () => {
-        const ctx = sheetWithRows(500, -1);
-        ctx.selections = [{ row: [0, 499], column: [0, 0], row_focus: 0, column_focus: 0, column_select: true }];
-        insertCheckbox(ctx);
-        expect(cellsWithRules(ctx.sheets[0].dataValidations)).toEqual(['0_0']);
-    });
-
-    test('a dragged range is applied as selected, past the used extent', () => {
-        const ctx = sheetWithRows(500, 0);
-        ctx.selections = [{ row: [0, 3], column: [0, 0], row_focus: 0, column_focus: 0 }];
-        insertCheckbox(ctx);
-        expect(cellsWithRules(ctx.sheets[0].dataValidations)).toEqual(['0_0', '1_0', '2_0', '3_0']);
     });
 });
 
@@ -498,7 +276,7 @@ describe('isCheckboxClick', () => {
 const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
 
 function listContext() {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].dataValidations = validationsByCell({
         '0_0': LIST_RULE,
         '1_0': TICK_BOX,
@@ -604,7 +382,7 @@ describe('validationValueProblem', () => {
 // render instead, so it cannot strand over the wrong cell, an arrow-key user
 // gets it, and rule text is content rather than markup.
 function hintContext(rule: DataValidationRule, value?: Cell) {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].data = [
         [null, null, null, null],
         [null, value ?? null, null, null],

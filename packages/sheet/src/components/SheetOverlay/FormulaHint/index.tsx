@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { WorkbookContext } from '../../../context';
-import type { FormulaFunctionEntry } from '../../../state';
+import { FUNCTIONS_BY_NAME } from '../../../state';
 import { FormulaPopup } from '../FormulaPopup';
 
 type FormulaHintProps = {
@@ -10,9 +10,7 @@ type FormulaHintProps = {
 
 export function FormulaHint({ anchorRef, open }: FormulaHintProps) {
     const { context } = useContext(WorkbookContext);
-    const fn = context.functionHint
-        ? (context.formulaCache.functionlistMap[context.functionHint] as FormulaFunctionEntry | undefined)
-        : undefined;
+    const fn = context.functionHint ? FUNCTIONS_BY_NAME.get(context.functionHint) : undefined;
 
     return (
         <FormulaPopup anchorRef={anchorRef} open={open && !!fn}>
