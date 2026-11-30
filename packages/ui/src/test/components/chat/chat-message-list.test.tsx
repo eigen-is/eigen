@@ -194,7 +194,7 @@ test('an edit opens on the stored text, a token as a pill and an address as text
     const { box, cleanup } = await mountEditing({ ...MINE, content: STORED });
     expect(document.activeElement).toBe(box.view.dom);
     expect(box.state.selection.from).toBe(box.state.doc.content.size - 1);
-    const shown = 'anna@acme.com, can you check <b>this</b> &amp;that? Thanks Ada Lovelace';
+    const shown = 'anna@acme.com, can you check <b>this</b> &amp;that? Thanks @Ada Lovelace';
     await waitUntil(() => shownText(box) === shown, 'the pill named');
     expect(box.view.dom.querySelector('b')).toBeNull();
     await cleanup();

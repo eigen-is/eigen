@@ -238,7 +238,7 @@ test('a failed send puts back the person it mentions as a pill, not as bare text
     await send('see you');
     expect(sentTexts(sends)).toEqual([`hi ${ada} see you`]);
     await act(async () => sends[0].reject());
-    expect(shownText(box)).toBe('hi Ada Lovelace see you');
+    expect(shownText(box)).toBe('hi @Ada Lovelace see you');
     await cleanup();
 });
 
@@ -354,7 +354,7 @@ test('the box says it takes several lines, and a pill is read by the name it sho
     expect(box.view.dom.getAttribute('aria-multiline')).toBe('true');
     await typeInBox(box, '@ad');
     await pressInBox(box, 'Tab');
-    expect(shownText(box)).toBe('Ada Lovelace ');
+    expect(shownText(box)).toBe('@Ada Lovelace ');
     expect(box.view.dom.querySelectorAll('[aria-label]')).toHaveLength(0);
     await cleanup();
 });
@@ -471,7 +471,7 @@ test('a picked person shows as their name and is sent as the token of their refe
     const { sends, box, cleanup } = await mountSending();
     await typeInBox(box, 'thanks @ad');
     await pressInBox(box, 'Tab');
-    expect(shownText(box)).toBe('thanks Ada Lovelace ');
+    expect(shownText(box)).toBe('thanks @Ada Lovelace ');
     await typeInBox(box, '!');
     await pressInBox(box, 'Enter');
     expect(sentTexts(sends)).toEqual([`thanks ${ada} !`]);
@@ -500,7 +500,7 @@ test('a mouse pick keeps the focus in the box (26)', async () => {
     const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
     await act(async () => listRows()[0]?.dispatchEvent(press));
     expect(press.defaultPrevented).toBe(true);
-    expect(shownText(box)).toBe('Grace Hopper ');
+    expect(shownText(box)).toBe('@Grace Hopper ');
     expect(document.activeElement).toBe(box.view.dom);
     await cleanup();
 });
@@ -581,7 +581,7 @@ test('after /whisper the members but the user complete the target as a pill, and
     expect(rowTexts().some((row) => row.includes('Me Myself'))).toBe(false);
     await typeInBox(box, 'gr');
     await pressInBox(box, 'Enter');
-    expect(shownText(box)).toBe('/whisper Grace Hopper ');
+    expect(shownText(box)).toBe('/whisper @Grace Hopper ');
     await typeInBox(box, 'psst');
     await pressInBox(box, 'Enter');
     expect(sentTexts(sends)).toEqual([`/whisper ${grace} psst`]);
@@ -592,7 +592,7 @@ test('an emote takes its target from the members, as a pill with no space after 
     const { sends, box, cleanup } = await mountSending();
     await typeInBox(box, '/wave ad');
     await pressInBox(box, 'Tab');
-    expect(shownText(box)).toBe('/wave Ada Lovelace');
+    expect(shownText(box)).toBe('/wave @Ada Lovelace');
     await pressInBox(box, 'Enter');
     expect(sentTexts(sends)).toEqual([`/wave ${ada}`]);
     await cleanup();
@@ -632,14 +632,14 @@ test('in `/whisper @ad` Tab picks the target, not an @-mention (31)', async () =
     const { box, cleanup } = await mountSending();
     await typeInBox(box, '/whisper @ad');
     await pressInBox(box, 'Tab');
-    expect(shownText(box)).toBe('/whisper Ada Lovelace ');
+    expect(shownText(box)).toBe('/whisper @Ada Lovelace ');
     await cleanup();
 });
 
 test('a typed whisper target of a member becomes a pill on the space after it', async () => {
     const { sends, box, cleanup } = await mountSending();
     await typeInBox(box, '/whisper GRACE@example.com ');
-    expect(shownText(box)).toBe('/whisper Grace Hopper ');
+    expect(shownText(box)).toBe('/whisper @Grace Hopper ');
     await typeInBox(box, 'hi');
     await pressInBox(box, 'Enter');
     expect(sentTexts(sends)).toEqual([`/whisper ${grace} hi`]);
@@ -649,9 +649,9 @@ test('a typed whisper target of a member becomes a pill on the space after it', 
 test('a typed target made a pill keeps the space after it, before what is typed next', async () => {
     const { sends, box, cleanup } = await mountSending();
     for (const [typed, shown] of [
-        ['/whisper ada@example.com ?ok', '/whisper Ada Lovelace ?ok'],
-        ['/whisper ada@example.com hi', '/whisper Ada Lovelace hi'],
-        ['/wave ada@example.com !', '/wave Ada Lovelace !'],
+        ['/whisper ada@example.com ?ok', '/whisper @Ada Lovelace ?ok'],
+        ['/whisper ada@example.com hi', '/whisper @Ada Lovelace hi'],
+        ['/wave ada@example.com !', '/wave @Ada Lovelace !'],
     ]) {
         await typeInBox(box, typed);
         expect(shownText(box)).toBe(shown);
@@ -670,7 +670,7 @@ test('a typed emote target of a member becomes a pill on Enter at the latest', a
     await send('');
     expect(sentTexts(sends)).toEqual([`/wave ${ada}`]);
     await act(async () => sends[0].reject());
-    expect(shownText(box)).toBe('/wave Ada Lovelace');
+    expect(shownText(box)).toBe('/wave @Ada Lovelace');
     await cleanup();
 });
 

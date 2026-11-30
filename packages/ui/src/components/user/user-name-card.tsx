@@ -1,9 +1,10 @@
 // A person's name in a line of text, with a hover card of who they are. Given a reference it shows what usePerson
-// says, such as the actor of a history row; given an address or an id it still resolves through the older lookup and
-// shows the part of the address before the @ until the name arrives.
+// says, such as the actor of a history row, and "someone" until the answer comes; given an address or an id it still
+// resolves through the older lookup and shows the part of the address before the @ until the name arrives.
 
 import { usePerson, useResolvedUser } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
+import { unresolvedLabel } from '@workspace/lib/types/owner';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../hover-card';
 import { UserItem } from './user-item';
 
@@ -22,7 +23,7 @@ export function UserNameCard({ reference, name, email, userId, className, mailLi
 
     const localPart = (email || resolvedEmail || '').split('@')[0];
     const label = reference
-        ? person.displayName
+        ? person.displayName || unresolvedLabel(reference)
         : displayName && displayName !== resolvedEmail
           ? displayName
           : localPart || displayName;
