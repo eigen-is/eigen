@@ -6,6 +6,7 @@ import { fn, NUMBERS, TEXTS } from '../../functions/registry';
 import type { Literal, SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
+import { columnLabel } from '../../text';
 import { DIV0, NA, REF } from '../../values/errors';
 import type { Reference, Scalar } from '../../values/value';
 import { ValueType } from '../../values/value';
@@ -394,5 +395,28 @@ describe('a formula computed after a range took its carry and before the body re
             F1: `=SUM(${letter}$1:${letter}2)`,
         };
         expect(valuesWith([SPELT], cells, ['D1', 'E1', 'F1'])).toEqual([2, 10, 30]);
+    });
+
+    test('that takes the slot for another range while the rows below are computed leaves that range its own', () => {
+        const range = (left: number): Reference => {
+            return { type: ValueType.Reference, sheet: 0, top: 0, left, bottom: 0, right: left, next: null };
+        };
+        const carries = new Carries();
+        const ofF = carries.of(range(5), Families.Numbers, 0, 1);
+        let column = 6;
+        while (column < 60 && carries.of(range(column), Families.Numbers, 0, 1) !== ofF) column += 1;
+        expect(column).toBeLessThan(60);
+        const letter = columnLabel(column);
+        // D1 reads F2, which takes the slot for the other column's top row. E1 then reads that column down to a row
+        // still to be computed, which nothing D1 found may stand for.
+        const cells = {
+            F1: 1,
+            F2: `=SUM(${letter}$1:${letter}1)`,
+            [`${letter}1`]: 10,
+            [`${letter}2`]: '=1/0',
+            D1: '=SUM($F$1:F2)',
+            E1: `=SUM(${letter}$1:${letter}2)`,
+        };
+        expect(valuesWith([], cells, ['D1', 'E1'])).toEqual([11, DIV0]);
     });
 });

@@ -103,14 +103,14 @@ function lookPastCarry(
     const { recalc } = ctx;
     const carry = ctx.carries.of(one, family, frame.skips, recalc.era);
     // Read before the rows below are computed, which may take the carry for another range.
-    const { settled, mark, error } = carry;
+    const { settled, error } = carry;
     const below = settled > one.bottom ? null : settled === one.top ? one : { ...one, top: settled };
     if (below !== null) recalc.settleArea(below);
     const checks = family.errors === OnError.Result;
     const found = checks && below !== null ? (error ?? firstError(ctx, below, frame.skips)) : error;
     // Nothing is carried on when a formula computed meanwhile took the carry for another range, or carried it
     // past this one's last row, as a loop through this range can.
-    const live = carry.mark === mark && carry.settled <= one.bottom + 1;
+    const live = carry.isOf(one, family, frame.skips, recalc.era) && carry.settled <= one.bottom + 1;
     if (live) {
         carry.settled = one.bottom + 1;
         carry.error = found;

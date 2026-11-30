@@ -107,8 +107,6 @@ export class Numbers {
     // carried: its value, the cells counted and, of a sum, the sum before its last addition.
     private range: Reference | null = null;
     private carry: Carry | null = null;
-    // The carry's mark when it was taken, which moves when a formula computed meanwhile takes it for another range.
-    private mark = 0;
     private prior = 0;
     private priorCount = 0;
     private priorBefore = 0;
@@ -143,7 +141,6 @@ export class Numbers {
     public static fromCarry(numbers: Numbers, range: Reference, carry: Carry): Numbers {
         numbers.range = range;
         numbers.carry = carry;
-        numbers.mark = carry.mark;
         return numbers;
     }
 
@@ -266,10 +263,14 @@ export class Numbers {
     // The walk of an answer from where the carry of the range knows it to: the whole range when it knows none, the
     // rows below when it knows some, and nothing when it knows them all.
     private resume(answer: Answer): Evaluator {
-        const { carry, range, ctx } = this;
+        const { carry, range, ctx, family } = this;
         // A formula computed between the look and the body may have taken the carry for another range or carried it
         // past this one's last row: then the walk goes from the top and carries nothing.
-        const kept = carry !== null && range !== null && carry.mark === this.mark && carry.settled === range.bottom + 1;
+        const kept =
+            carry !== null &&
+            range !== null &&
+            carry.isOf(range, family, this.frame.skips, ctx.recalc.era) &&
+            carry.settled === range.bottom + 1;
         if (!kept) this.carry = null;
         const end = kept ? carry.ends[answer] : -1;
         if (!kept || end <= range.top) {

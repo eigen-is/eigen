@@ -26,9 +26,6 @@ export class Carry {
     public walks = 0;
     public skips = 0;
     public era = -1;
-    // Moves when the carry starts over, so a call that took it can tell whether a formula it computed meanwhile
-    // took it for another range.
-    public mark = 0;
     // The row the computed and checked rows end above, and the first error among them.
     public settled = 0;
     public error: FormulaError | null = null;
@@ -38,35 +35,37 @@ export class Carry {
     public readonly values = new Float64Array(4);
     public readonly counts = new Float64Array(4);
     public before = 0;
+
+    // Whether the carry is of `area`'s range, its bottom aside, walked by `family` past `skips` in `era`: a call
+    // that took it asks again once formulas computed meanwhile could have taken it for another range.
+    public isOf(area: Reference, family: Family, skips: number, era: number): boolean {
+        const walks = family.kinds | (family.errors << 8);
+        const same = this.top === area.top && this.left === area.left && this.right === area.right;
+        return same && this.sheet === area.sheet && this.walks === walks && this.skips === skips && this.era === era;
+    }
 }
 
 export class Carries {
     // The carries of a pass, then those of an ask, whose era is below 0: neither takes a slot from the other.
     private readonly slots = Array.from({ length: 2 * SLOTS }, () => new Carry());
-    private marks = 0;
 
     // The carry of `area` walked by `family`, which reads only the kinds it counts, past `skips` in `era`: one that
     // knows rows down to its last at most, or one started over that knows none.
     public of(area: Reference, family: Family, skips: number, era: number): Carry {
         const { sheet, top, left, right } = area;
         const { kinds, errors } = family;
-        const walks = kinds | (errors << 8);
         // Ranges side by side, ranges 16 columns apart and calls that skip other rows fall in slots of their own.
         const columns = left * 17 + (left >> 4) * 9 + (right - left) * 13;
         const slot = (sheet * 7 + top * 31 + columns + kinds * 3 + errors * 5 + skips * 11) & (SLOTS - 1);
         const carry = this.slots[era < 0 ? slot + SLOTS : slot];
-        const same = carry.top === top && carry.left === left && carry.right === right && carry.sheet === sheet;
-        const walked = carry.walks === walks && carry.skips === skips && carry.settled <= area.bottom + 1;
-        if (carry.era === era && same && walked) return carry;
+        if (carry.isOf(area, family, skips, era) && carry.settled <= area.bottom + 1) return carry;
         carry.sheet = sheet;
         carry.top = top;
         carry.left = left;
         carry.right = right;
-        carry.walks = walks;
+        carry.walks = kinds | (errors << 8);
         carry.skips = skips;
         carry.era = era;
-        this.marks += 1;
-        carry.mark = this.marks;
         carry.settled = top;
         carry.error = null;
         carry.ends.fill(top);
