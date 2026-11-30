@@ -4,7 +4,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { acceptReference, checkReference, resolveReference, resolveReferences } from '../../lib/user/references';
+import { acceptReference, resolveReference, resolveReferences } from '../../lib/user/references';
 import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
 import type { TestContext, TestUser } from '../setup';
@@ -35,37 +35,6 @@ describe('references', () => {
         await deleteUserCompletely(leaver.id, null);
         lying = await lyingReferences();
         defaultTeam = `team_${getServerConfig()?.defaultTeamId}`;
-    });
-
-    describe('checkReference', () => {
-        test('refuses every lying reference where a person belongs', async () => {
-            for (const { what, value } of lying) {
-                expect({ what, status: await statusOf(checkReference(value, ['person'])) }).toEqual({
-                    what,
-                    status: 400,
-                });
-            }
-        });
-
-        test("accepts a living member's id as it is", async () => {
-            expect<string>(await checkReference(ctx.bob.user.id, ['person'])).toBe(ctx.bob.user.id);
-        });
-
-        test('accepts a team that exists and refuses one that does not', async () => {
-            expect<string>(await checkReference(defaultTeam, ['person', 'team'])).toBe(defaultTeam);
-            expect(await statusOf(checkReference('team_nobodyHasThisTeam0123456789abcd', ['team']))).toBe(400);
-        });
-
-        test('accepts an outside address where an email is allowed, and nowhere else', async () => {
-            expect<string>(await checkReference('jan@other.org', ['person', 'email'])).toBe('jan@other.org');
-            expect(await statusOf(checkReference('jan@other.org', ['person', 'team']))).toBe(400);
-        });
-
-        test('refuses what is not a reference', async () => {
-            for (const value of ['', 'Jan@other.org', 'external_jan@other.org', 'nobody']) {
-                expect(await statusOf(checkReference(value, ['person', 'team', 'email']))).toBe(400);
-            }
-        });
     });
 
     describe('acceptReference with a typed address', () => {
@@ -113,17 +82,34 @@ describe('references', () => {
         test('refuses a translated kind the field does not take', async () => {
             expect(await statusOf(acceptReference('jan@other.org', ['person', 'team']))).toBe(400);
         });
+
+        test("accepts a living member's id as it is", async () => {
+            expect<string>(await acceptReference(ctx.bob.user.id, ['person'])).toBe(ctx.bob.user.id);
+        });
+
+        test('accepts a team that exists and refuses one that does not', async () => {
+            expect<string>(await acceptReference(defaultTeam, ['person', 'team'])).toBe(defaultTeam);
+            expect(await statusOf(acceptReference('team_nobodyHasThisTeam0123456789abcd', ['team']))).toBe(400);
+        });
+
+        test('accepts an outside address where an email is allowed', async () => {
+            expect<string>(await acceptReference('jan@other.org', ['person', 'email'])).toBe('jan@other.org');
+        });
+
+        test('refuses what is not a reference', async () => {
+            for (const value of ['', 'external_jan@other.org', 'nobody']) {
+                expect(await statusOf(acceptReference(value, ['person', 'team', 'email']))).toBe(400);
+            }
+        });
     });
 
     describe('resolveReference', () => {
         test("a member's id is that member", async () => {
-            expect(ids(await resolveReference(await checkReference(ctx.bob.user.id, ['person'])))).toEqual([
-                ctx.bob.user.id,
-            ]);
+            expect(ids(await resolveReference(stored(ctx.bob.user.id)))).toEqual([ctx.bob.user.id]);
         });
 
         test("a guest's address is the guest, while the account exists", async () => {
-            expect(ids(await resolveReference(await checkReference(guest.email, ['email'])))).toEqual([guest.id]);
+            expect(ids(await resolveReference(stored(guest.email)))).toEqual([guest.id]);
         });
 
         test('a former member, an unknown id and an outside address with no account are nobody', async () => {
@@ -138,7 +124,7 @@ describe('references', () => {
         });
 
         test('a team is its members now', async () => {
-            const members = ids(await resolveReference(await checkReference(defaultTeam, ['team'])));
+            const members = ids(await resolveReference(stored(defaultTeam)));
             expect(members).toContain(ctx.bob.user.id);
             expect(members).not.toContain(guest.id);
         });

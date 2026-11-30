@@ -39,7 +39,7 @@ export async function acceptShares(
         sent.map(async ({ targetId, permission }) => {
             const kept = stored.find((share) => share.targetId === targetId);
             if (kept) return { targetId: kept.targetId, permission };
-            if (targetId.includes('@') && !isMemberDomainAddress(targetId.trim().toLowerCase())) {
+            if (targetId.includes('@') && !isMemberDomainAddress(targetId)) {
                 throw new ApiError(400, PERSON_REFUSALS.calendarOutside);
             }
             return { targetId: await acceptReference(targetId, ['person', 'team']), permission };

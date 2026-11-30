@@ -7,7 +7,6 @@ import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { emailReference, parseOwnerId, parseReference, referenceKind, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { personLabel } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
@@ -87,42 +86,29 @@ export async function lookUpReferencesForVisitor(values: readonly string[]): Pro
     return Object.fromEntries(entries);
 }
 
-// A stored reference in words, as the browser shows it.
-export async function referenceLabel(ref: Reference): Promise<string> {
-    return personLabel(await lookUpReference(ref));
-}
-
-// A reference a request adds: a person must be a member who exists now and a team must exist. A guest's account id
-// and an own-domain address are never stored.
-export async function checkReference(value: string, allowed: readonly ReferenceKind[]): Promise<Reference> {
+// One value asked, as the browser shows it.
+export async function lookUpReference(value: string): Promise<Person> {
     const parsed = parseReference(value);
-    if (!parsed || !allowed.includes(parsed.kind)) throw new ApiError(400, PERSON_REFUSALS.notAllowedHere);
-    const { kind, ref } = parsed;
-    if (kind === 'person') {
-        const member = await getUserById(ref);
-        if (!member || isGuest(member)) throw new ApiError(400, PERSON_REFUSALS.noAccount);
+    switch (parsed?.kind) {
+        case 'person': {
+            const user = await getUserById(parsed.ref);
+            if (user) {
+                return isGuest(user)
+                    ? { kind: 'nobody' }
+                    : { kind: 'member', name: user.name, email: user.email, avatar: `p/avatar/${user.id}` };
+            }
+            const name = await getFormerMemberName(parsed.ref);
+            return name !== null ? { kind: 'former', name } : { kind: 'nobody' };
+        }
+        case 'team': {
+            const team = await getTeam(parseOwnerId(parsed.ref).id);
+            return team ? { kind: 'team', name: team.name, avatar: `p/avatar/${parsed.ref}` } : { kind: 'nobody' };
+        }
+        case 'email':
+            return { kind: 'email', email: parsed.ref, memberDomain: isMemberDomainAddress(parsed.ref) };
+        default:
+            return { kind: 'nobody' };
     }
-    if (kind === 'team' && !(await getTeamExists(parseOwnerId(ref).id))) {
-        throw new ApiError(400, PERSON_REFUSALS.noTeam);
-    }
-    if (kind === 'email' && isMemberDomainAddress(ref)) {
-        throw new ApiError(400, PERSON_REFUSALS.memberByAddress);
-    }
-    return ref;
-}
-
-// The border: a member's address becomes their id, and an outside address stays an address.
-async function translateAddress(address: string): Promise<Reference> {
-    const email = emailReference(address);
-    if (!email) throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
-    if (isMemberDomainAddress(email) && isRoleAddress(email)) {
-        throw new ApiError(400, PERSON_REFUSALS.roleAddress);
-    }
-    const ref = await referenceForEmail(email);
-    if (!ref) {
-        throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
-    }
-    return ref;
 }
 
 // The border where an address can't be refused, such as a mail recipient: an own-domain address no member holds is
@@ -162,47 +148,35 @@ export async function stampForGuest(address: string): Promise<Reference | undefi
 // a write that copies an event's people, such as a split or a move, keeps them. Null for any other value.
 export async function acceptStamp(value: string, address: string): Promise<Reference | null> {
     const parsed = parseReference(value);
-    if (parsed?.kind !== 'person') return null;
-    const email = address.trim().toLowerCase();
+    const email = emailReference(address);
+    if (parsed?.kind !== 'person' || !email) return null;
     const member = await getUserById(parsed.ref);
     if (member) return !isGuest(member) && member.email === email ? parsed.ref : null;
     return (await isFormerHolder(parsed.ref, email)) ? parsed.ref : null;
 }
 
-// A person a request picks for an event line, refused unless the line may carry them.
-export async function checkStamp(value: string, address: string): Promise<Reference> {
-    const ref = await acceptStamp(value, address);
-    if (!ref) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
-    return ref;
-}
-
-// One field takes a reference or a typed address, so a request shape need not change.
+// One field takes a reference or a typed address, so a request shape need not change. A typed address crosses the
+// border: a member's becomes their id and an outside one stays an address. A guest's account id is never stored.
 export async function acceptReference(value: string, allowed: readonly ReferenceKind[]): Promise<Reference> {
-    return checkReference(value.includes('@') ? await translateAddress(value) : value, allowed);
-}
-
-async function lookUpReference(value: string): Promise<Person> {
-    const parsed = parseReference(value);
-    switch (parsed?.kind) {
-        case 'person': {
-            const user = await getUserById(parsed.ref);
-            if (user) {
-                return isGuest(user)
-                    ? { kind: 'nobody' }
-                    : { kind: 'member', name: user.name, email: user.email, avatar: `p/avatar/${user.id}` };
-            }
-            const name = await getFormerMemberName(parsed.ref);
-            return name !== null ? { kind: 'former', name } : { kind: 'nobody' };
-        }
-        case 'team': {
-            const team = await getTeam(parseOwnerId(parsed.ref).id);
-            return team ? { kind: 'team', name: team.name, avatar: `p/avatar/${parsed.ref}` } : { kind: 'nobody' };
-        }
-        case 'email':
-            return { kind: 'email', email: parsed.ref, memberDomain: isMemberDomainAddress(parsed.ref) };
-        default:
-            return { kind: 'nobody' };
+    if (value.includes('@')) {
+        const email = emailReference(value);
+        if (!email) throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
+        if (isMemberDomainAddress(email) && isRoleAddress(email)) throw new ApiError(400, PERSON_REFUSALS.roleAddress);
+        const ref = await referenceForEmail(email);
+        if (!ref) throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
+        if (!allowed.includes(referenceKind(ref))) throw new ApiError(400, PERSON_REFUSALS.notAllowedHere);
+        return ref;
     }
+    const parsed = parseReference(value);
+    if (!parsed || !allowed.includes(parsed.kind)) throw new ApiError(400, PERSON_REFUSALS.notAllowedHere);
+    if (parsed.kind === 'person') {
+        const member = await getUserById(parsed.ref);
+        if (!member || isGuest(member)) throw new ApiError(400, PERSON_REFUSALS.noAccount);
+    }
+    if (parsed.kind === 'team' && !(await getTeamExists(parseOwnerId(parsed.ref).id))) {
+        throw new ApiError(400, PERSON_REFUSALS.noTeam);
+    }
+    return parsed.ref;
 }
 
 async function referenceForEmail(address: Reference): Promise<Reference | null> {
