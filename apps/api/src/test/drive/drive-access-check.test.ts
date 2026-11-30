@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
+import type { DriveAccessCheckResult, EffectiveMember } from '@workspace/lib/types/drive-access';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -106,13 +106,13 @@ describe('Drive access check', () => {
                     await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, pathId, [reader]),
                 );
                 expect(body.recipients.find((r) => r.email === reader)?.hasReadAccess).toBe(false);
-                const members = await assertJson<{ email: string }[]>(
+                const members = await assertJson<EffectiveMember[]>(
                     await authedRequest(
                         ctx.alice.user.sessionToken,
                         `/drive/${ctx.alice.user.id}/${MOUNT}/path/${pathId}/effective-members`,
                     ),
                 );
-                expect(members.map((m) => m.email)).toEqual([ctx.alice.user.email]);
+                expect(members.map((m) => m.ref)).toEqual([testRef(ctx.alice.user.id)]);
             }
         });
     });
