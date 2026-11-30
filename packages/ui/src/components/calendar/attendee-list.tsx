@@ -103,7 +103,13 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
 }
 
 export function AttendeeItem({ person }: { person: Attendee | Organizer }) {
-    return <UserItem reference={person.ref ?? emailReference(person.email)} name={person.name} email={person.email} />;
+    return (
+        <UserItem
+            reference={person.ref ?? emailReference(person.email)}
+            name={person.name || person.email}
+            email={person.email}
+        />
+    );
 }
 
 function buildAttendeeSummary(statuses: readonly Attendee['status'][]): string {

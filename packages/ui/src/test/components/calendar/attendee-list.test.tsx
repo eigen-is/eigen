@@ -140,6 +140,17 @@ test("a line with no stamp is named by the viewer's card for its address, else b
     expect(text).toContain('Bo Smit');
 });
 
+test('a line whose value is no address and has no name shows its value', async () => {
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, { attendees: [guest('urn:uuid:room-12', 'pending')] }),
+    );
+    await settle();
+    const text = container.textContent ?? '';
+    await unmount();
+
+    expect(text).toContain('urn:uuid:room-12');
+});
+
 test('Copy emails leaves out a guest whose stamp names a deleted account, as her address may be someone else now', async () => {
     const copied = await copyEmails(
         [
