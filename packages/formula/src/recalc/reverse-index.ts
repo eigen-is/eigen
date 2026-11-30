@@ -1,8 +1,8 @@
 // The reverse index of a workbook: which formulas read a cell, which a marking follows from the written cells, and
 // which blocks of formulas read a sheet, which the plan of an edit visits. It holds every sheet's blocks of cells of
 // one shape, each filed under what it reads, and per sheet that is read a `Listing` of about one entry per reference.
-// Nothing here is patched or holds the place of a sheet: once a sheet is forgotten its blocks are found again in
-// its columns and filed again, and the listing of every sheet they read or did read is built again whole.
+// Nothing here is patched or holds the place of a sheet: once a sheet is forgotten or reshaped its blocks are found
+// again in its columns and filed again, and the listing of every sheet they read or did read is built again whole.
 
 import { sheetOf } from '../edit/leaves';
 import { Fact } from '../eval/facts';
@@ -42,8 +42,9 @@ export class ReverseIndex {
     private readonly held = new WeakMap<Sheet, Held>();
     // Per thing read, the sheets with a block that reads it.
     private readonly readers = new Map<Key, Set<Sheet>>();
-    // The sheets whose formulas changed since the last rebuild.
-    private readonly changed = new Set<Sheet>();
+    // The sheets whose formulas changed since the last rebuild, and whether they came, went or moved: else they
+    // only got another shape where they are.
+    private readonly changed = new Map<Sheet, boolean>();
     // Per shape, how many blocks hold it.
     private readonly holders: number[] = [];
 
@@ -51,9 +52,14 @@ export class ReverseIndex {
         return this.changed.size > 0;
     }
 
-    // Formulas of a sheet came, went, moved or got another shape, or the sheet did: the next rebuild reads its columns.
+    // Formulas of a sheet came, went or moved, or the sheet did: the next rebuild reads all its columns.
     public forget(sheet: Sheet): void {
-        this.changed.add(sheet);
+        this.changed.set(sheet, true);
+    }
+
+    // Formulas of a sheet got another shape where they are: the next rebuild reads the columns of its blocks.
+    public reshape(sheet: Sheet): void {
+        this.changed.set(sheet, this.changed.get(sheet) === true);
     }
 
     // Finds the blocks of the changed sheets in their columns, files them, and lists again who reads each sheet
@@ -65,7 +71,7 @@ export class ReverseIndex {
         // The table is asked which shapes no block holds when it gave out an id, or a sheet that held formulas changed.
         let unheld = shapes.added;
         const relist = new Set<string>();
-        for (const sheet of this.changed) {
+        for (const [sheet, whole] of this.changed) {
             const had = this.held.get(sheet);
             const old = had?.blocks ?? [];
             if (old.length > 0) unheld = true;
@@ -79,7 +85,7 @@ export class ReverseIndex {
                 this.held.delete(sheet);
                 continue;
             }
-            const blocks = this.found(sheet);
+            const blocks = this.found(sheet, whole ? undefined : had?.blocks);
             for (let b = 4; b < blocks.length; b += 5) holders[blocks[b]] += 1;
             const filed = this.filed(sheet, blocks, workbook, factsOf);
             this.held.set(sheet, { blocks, filed });
@@ -213,17 +219,28 @@ export class ReverseIndex {
         for (const listing of followed) listing.restore();
     }
 
-    // The blocks of a sheet as its columns hold them. A method though called once: inline, the million-row pair insert
-    // took 6.7 ms against 4.4.
-    private found(sheet: Sheet): number[] {
+    // The blocks of a sheet as its columns hold them, only in the columns of `kept` when its formulas only got another
+    // shape. A method though called once: inline, the million-row pair insert took 6.7 ms against 4.4.
+    private found(sheet: Sheet, kept: readonly number[] | undefined): number[] {
         const blocks: number[] = [];
         const { columns } = sheet;
+        // Of the blocks whose columns are read, the first one that reaches the column or lies past it.
+        let h = 0;
         // The runs of the column before, from the top down: first row, last row, shape, and where in the
         // list its block starts. The two lists swap from column to column.
         let open: number[] = [];
         let runs: number[] = [];
         let opened = 0;
         for (let c = 0; c < columns.length; c += 1) {
+            if (kept !== undefined) {
+                while (h < kept.length && kept[h + 1] < c) h += 5;
+                if (h === kept.length) break;
+                // The columns up to that block hold no formula, so no run of them goes on.
+                if (kept[h] > c) {
+                    c = kept[h];
+                    opened = 0;
+                }
+            }
             const { shape, length } = columns[c];
             let ran = 0;
             let o = 0;
