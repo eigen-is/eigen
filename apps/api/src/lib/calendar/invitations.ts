@@ -262,11 +262,10 @@ async function decideInboundRequest(
     let claim: Organizer | undefined;
     if (!series.data?.organizerEventId) {
         // The organizer may claim an event nobody linked, but only the one it names: the person its stamp names, who
-        // only a message over the relay can be, else the verified sender's address. A team event's link names the team,
-        // while its organizer line names the member who wrote it.
+        // only the relay can vouch for as the sender, else the verified sender's address. A team event's link names the
+        // team, while the stamp names the member who wrote the line.
         const named = storedOrganizer(component);
-        const sender = master?.data?.organizer?.ref;
-        if (!named || (named.ref ? named.ref !== sender : named.address !== link.organizerEmail)) {
+        if (!named || (named.ref ? named.ref !== link.createByUserId : named.address !== link.organizerEmail)) {
             return { kind: 'dropped', reason: 'the stored event names another organizer' };
         }
         if (!master) return { kind: 'dropped', reason: 'an occurrence of a series nobody organizes here yet' };
@@ -274,7 +273,7 @@ async function decideInboundRequest(
             userId: link.organizerUserId,
             email: link.organizerEmail,
             name: master.data?.organizer?.name,
-            ref: sender,
+            ref: named.ref,
         };
     } else if (
         // Only the organizer the copy is linked to may update it, so another guest cannot take over the invitation.

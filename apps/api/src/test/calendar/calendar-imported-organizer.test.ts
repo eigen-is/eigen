@@ -59,8 +59,14 @@ async function storedText(uid: string): Promise<string> {
     return new TextDecoder().decode(resource?.bytes).replace(/\r\n[ \t]/g, '');
 }
 
-// A REQUEST over the relay, as a Home on this server sends it: its organizer line names the person who wrote it.
-async function relayed(uid: string, organizer: { email: string; ref: Reference }, home: string): Promise<void> {
+// A REQUEST over the relay, as a Home on this server sends it: its organizer line names the person who wrote it, and
+// its envelope the person who sends it, who is the same member unless a body lies.
+async function relayed(
+    uid: string,
+    organizer: { email: string; ref: Reference },
+    home: string,
+    sender: Reference = organizer.ref,
+): Promise<void> {
     const [parsed] = parseIcs(event(uid, organizer.email).replace('SEQUENCE:1', 'SEQUENCE:2')).events;
     const { calendar } = await getHome(mira.id);
     await calendar.receiveRequest(
@@ -69,7 +75,7 @@ async function relayed(uid: string, organizer: { email: string; ref: Reference }
             organizerEmail: organizer.email,
             organizerEventId: `org-${uid}`,
             organizerUserId: testRef(home),
-            createByUserId: organizer.ref,
+            createByUserId: sender,
         },
     );
 }
@@ -100,6 +106,27 @@ describe('an imported organizer', () => {
             `team_${getServerConfig()?.defaultTeamId}`,
         );
         expect(await claimed(uid)).toBe(true);
+    });
+
+    test('is not claimed by a sender whose message names the stamped member', async () => {
+        const pia = await createTestUser(`imported-pia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Pia');
+        const uid = await imported(olivia.email);
+        await relayed(uid, { email: olivia.email, ref: testRef(olivia.id) }, pia.id, testRef(pia.id));
+        expect(await claimed(uid)).toBe(false);
+    });
+
+    test('is not claimed by the next holder of the address by mail, whatever stamp the mail carries', async () => {
+        const anna = await createTestUser(`imported-mailer-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
+        const uid = await imported(anna.email);
+        await deleteUserCompletely(anna.id, null);
+        await createTestUser(anna.email, PASSWORD, 'New Anna');
+
+        const forged = event(uid, anna.email)
+            .replace('SEQUENCE:1', 'SEQUENCE:2')
+            .replace(`ORGANIZER:mailto:${anna.email}`, `ORGANIZER;X-EIGEN-USER=${anna.id}:mailto:${anna.email}`);
+        const [parsed] = parseIcs(forged).events;
+        await receiveMailed((await getHome(mira.id)).calendar, parsed, anna.email);
+        expect(await claimed(uid)).toBe(false);
     });
 
     test('is not claimed by the next holder of the address', async () => {
