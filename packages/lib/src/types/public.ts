@@ -6,7 +6,6 @@ import type { LandingLink } from './settings';
 
 export type PublicUser = {
     name: string;
-    email: string;
     avatar: string;
 };
 

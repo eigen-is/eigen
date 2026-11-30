@@ -122,7 +122,7 @@ describe('Public Routes', () => {
     });
 
     describe('/p/users', () => {
-        test('resolves a user by email and by id, and omits an id without an account', async () => {
+        test('answers a member by id with a name and a photo and no address, and nothing for an address', async () => {
             const ids = [ctx.alice.user.email, ctx.alice.user.id, 'nobody@test.eigen.is'];
             const response = await ctx.app.handle(
                 new Request('http://localhost/p/users', {
@@ -132,14 +132,15 @@ describe('Public Routes', () => {
                 }),
             );
             const users = await assertJson<Record<string, PublicUser>>(response);
-            const alice = { name: 'Alice Test', email: 'alice@test.eigen.is', avatar: `p/avatar/${ctx.alice.user.id}` };
-            expect(users).toEqual({ [ctx.alice.user.email]: alice, [ctx.alice.user.id]: alice });
+            expect(users).toEqual({
+                [ctx.alice.user.id]: { name: 'Alice Test', avatar: `p/avatar/${ctx.alice.user.id}` },
+            });
         });
     });
 
-    describe('/p/avatar/:emailOrId', () => {
+    describe('/p/avatar/:id', () => {
         test('returns fallback SVG avatar for user without image', async () => {
-            const response = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.email}`));
+            const response = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.id}`));
             expect(response.status).toBe(200);
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
 
@@ -167,7 +168,7 @@ describe('Public Routes', () => {
         });
 
         // A contact without an email renders src="/p/avatar/" — the empty id must serve the fallback, not 404.
-        test('returns fallback SVG for empty emailOrId', async () => {
+        test('returns fallback SVG for an empty id', async () => {
             const response = await ctx.app.handle(new Request('http://localhost/p/avatar/'));
             expect(response.status).toBe(200);
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
@@ -212,6 +213,12 @@ describe('Public Routes', () => {
             const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.id}`));
             expect(avatarRes.status).toBe(200);
             expect(avatarRes.headers.get('Content-Type')).toBe('image/webp');
+
+            // Asked by address, the route gives the generic picture: never the photo of who holds the address now.
+            const generic = await (await ctx.app.handle(new Request('http://localhost/p/avatar/'))).text();
+            const byAddress = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.email}`));
+            expect(byAddress.headers.get('Content-Type')).toBe('image/svg+xml');
+            expect(await byAddress.text()).toBe(generic);
         });
 
         test('returns fallback SVG after avatar removal', async () => {

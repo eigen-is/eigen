@@ -183,7 +183,7 @@ export function safeRedirect(target: string): string {
     return appOrigins.has(new URL(target, base).origin) ? target : '/';
 }
 
-export const getPublicAvatarUrl = (emailOrId: string) => `${API_HOST}/p/avatar/${encodeURIComponent(emailOrId)}`;
+export const getPublicAvatarUrl = (id: string) => `${API_HOST}/p/avatar/${encodeURIComponent(id)}`;
 // Demo-instance entry: mints a random seeded persona session and 302s into the app.
 export const getDemoEnterUrl = () => `${API_HOST}/p/demo/enter`;
 export const getSSEEventsUrl = (ownerId: string) => `${API_HOST}/sse/${ownerId}/events`;

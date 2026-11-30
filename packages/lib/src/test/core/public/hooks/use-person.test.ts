@@ -5,7 +5,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { API_HOST } from '@workspace/lib/api';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
-import type { Person } from '@workspace/lib/types/public';
+import type { Person, PublicUser } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../../happy-dom';
 import { waitUntil } from '../../../wait-until';
 
@@ -49,9 +49,9 @@ const LOOKUP: Record<string, Person> = {
     [BOSS]: { kind: 'email', email: BOSS, memberDomain: false },
 };
 // The public route knows only current members and teams, by id.
-const PUBLIC: Record<string, { name: string; email: string; avatar: string }> = {
-    [ANNA]: { name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
-    [TEAM]: { name: 'Design', email: '', avatar: `p/avatar/${TEAM}` },
+const PUBLIC: Record<string, PublicUser> = {
+    [ANNA]: { name: 'Anna Jansen', avatar: `p/avatar/${ANNA}` },
+    [TEAM]: { name: 'Design', avatar: `p/avatar/${TEAM}` },
 };
 const CARDS = [
     { id: 'c1', firstName: 'Jan', lastName: 'Card', email: [OUTSIDER], etag: 'e1' },
@@ -165,7 +165,7 @@ describe('usePerson, signed in', () => {
 describe('usePerson, a visitor on a public link', () => {
     test('asks the public route by id: a member by name, a former member as Deleted account', async () => {
         auth.user = null;
-        expect(await shown(ANNA)).toMatchObject({ displayName: 'Anna Jansen' });
+        expect(await shown(ANNA)).toMatchObject({ displayName: 'Anna Jansen', resolvedEmail: '' });
         expect(await shown(LEAVER)).toMatchObject({ displayName: 'Deleted account', resolvedEmail: '' });
         expect(await shown(TEAM)).toMatchObject({ displayName: 'Design' });
         expect(asked).not.toContain('/users/lookup');

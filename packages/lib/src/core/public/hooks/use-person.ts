@@ -116,11 +116,12 @@ export function shownPlainPerson({ name, email, imageUrl }: PlainPerson): ShownP
     return { displayName: name || email, resolvedEmail: email, avatarSrc };
 }
 
-// The public route answers a current member or a team by id, and leaves out everyone else.
+// The public route answers a current member or a team by id, and leaves out everyone else. It gives no address, so a
+// visitor sees a member's name and photo only.
 async function askPublicRoute(ref: Reference): Promise<Person> {
     const found = await fetchPublicUser(ref);
     if (!found) return { kind: 'nobody' };
     return parseReference(ref)?.kind === 'team'
         ? { kind: 'team', name: found.name, avatar: found.avatar }
-        : { kind: 'member', name: found.name, email: found.email, avatar: found.avatar };
+        : { kind: 'member', name: found.name, email: '', avatar: found.avatar };
 }
