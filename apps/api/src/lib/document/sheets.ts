@@ -23,8 +23,8 @@ import type { SheetsWeight } from '../import/sheets/limits';
 import { assertInsertFits } from '../import/sheets/limits';
 import type { SheetsWorkbookJson, TransformWarning } from './transform/protocol';
 
-// What the server's recalc lets an untrusted workbook's formulas cost. Past any bound the recalc fails like any other,
-// and the sheets keep the values they hold.
+// What the old engine's recalc lets an untrusted workbook's formulas cost, in the import and in Import… as new tabs.
+// Past any bound the recalc fails like any other, and the sheets keep the values they hold.
 export const SERVER_RECALC_BUDGET = {
     // The slots the dependency index lists each range in, the range cut to its sheet. A range lies in the 64 × 16
     // blocks it meets, but a long range from the top or left takes one slot per column or row instead.
