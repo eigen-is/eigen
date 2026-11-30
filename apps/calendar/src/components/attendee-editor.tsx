@@ -1,16 +1,17 @@
 // The guest list of the event dialogs: a field that adds a guest by address or from the contacts it suggests, and the
-// guests below it with their reply and a button that removes one. A typed address takes the name of the user's contact
-// for it, if there is one. Inviting yourself or a guest already listed is refused under the field. The dialog owns the
-// list and, through useGuestInput, the field's text, so its Save counts typed text as a change and adds it first.
+// guests below it with their reply and a button that removes one. A picked member keeps their reference, which the
+// server stamps, and a typed address takes the name of the user's contact for it, if there is one. Inviting yourself
+// or a guest already listed is refused under the field. The dialog owns the list and, through useGuestInput, the
+// field's text, so its Save counts typed text as a change and adds it first.
 
 import { useAuth } from '@workspace/lib/auth';
 import type { Attendee } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Badge } from '@workspace/ui/components/badge';
-import { ATTENDEE_STATUS_ICON, ATTENDEE_STATUS_LABEL } from '@workspace/ui/components/calendar';
+import { ATTENDEE_STATUS_ICON, ATTENDEE_STATUS_LABEL, AttendeeItem } from '@workspace/ui/components/calendar';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
 import { Label } from '@workspace/ui/components/label';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { UserItem } from '@workspace/ui/components/user';
 import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import { X as XIcon } from 'lucide-react';
 
@@ -27,9 +28,9 @@ type GuestInput = ReturnType<typeof useContactInput> & {
 
 export function useGuestInput({ attendees, onChange }: GuestList): GuestInput {
     const { user } = useAuth();
-    const withGuest = ({ email, displayName }: { email: string; displayName?: string }): Attendee[] => [
+    const withGuest = (guest: { email: string; displayName?: string; ref?: Reference }): Attendee[] => [
         ...attendees,
-        { email, name: displayName, status: 'pending', role: 'required' },
+        { email: guest.email, name: guest.displayName, status: 'pending', role: 'required', ref: guest.ref },
     ];
     const input = useContactInput({
         listed: attendees.map((a) => a.email),
@@ -59,6 +60,7 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                 value={input.value}
                 onChange={input.handleChange}
                 onSubmit={input.submit}
+                onPick={input.pick}
                 error={input.error}
                 placeholder="Add guests"
             />
@@ -69,7 +71,7 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                         const StatusIcon = ATTENDEE_STATUS_ICON[attendee.status];
                         return (
                             <div key={attendee.email} className="flex items-center justify-between group">
-                                <UserItem email={attendee.email} name={attendee.name} />
+                                <AttendeeItem person={attendee} />
                                 <div className="flex items-center gap-1">
                                     <Badge variant="outline" className="text-xs gap-1">
                                         <StatusIcon className="h-3 w-3" />

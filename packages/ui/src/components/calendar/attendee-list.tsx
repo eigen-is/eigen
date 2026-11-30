@@ -1,10 +1,13 @@
 // An event's guests, read-only: the organizer first, then everyone else with their reply, under a tally of the replies,
-// or their count when the tally is unknown, with a button that copies the addresses. It also owns how a reply reads,
-// its icon and its label, for other views of the guests such as the editor that collects them. It shows wherever
-// someone reads an event's guests, such as its detail card.
+// or their count when the tally is unknown, with a button that copies the addresses. It also owns how a guest and a
+// reply read, for other views of the guests such as the editor that collects them: a stamped line is the person its
+// stamp names, a former member included, and a bare one only what the line says. It shows wherever someone reads an
+// event's guests, such as its detail card.
 
+import { isAttendee } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import type { Attendee } from '@workspace/lib/types/calendar';
+import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
+import { parseReference } from '@workspace/lib/types/owner';
 import { Check, CircleDashed, ClipboardCopy, HelpCircle, X as XIcon } from 'lucide-react';
 import { Badge } from '../badge';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
@@ -27,16 +30,16 @@ export const ATTENDEE_STATUS_LABEL: Record<Attendee['status'], string> = {
 
 type AttendeeListProps = {
     attendees: readonly Attendee[];
-    organizer?: { userId?: string; email: string; name?: string } | null;
+    organizer?: Organizer | null;
     // Guests a capped payload did not carry: they count in the header, but there is no reply to show.
     remaining?: number;
 };
 
 export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeListProps) {
-    const organizerEmail = organizer?.email.toLowerCase();
-    const filteredAttendees = attendees.filter((a) => a.email.toLowerCase() !== organizerEmail);
+    const isOrganizer = (attendee: Attendee) => !!organizer && isAttendee(attendee, organizer);
+    const filteredAttendees = attendees.filter((a) => !isOrganizer(a));
     // An organizer the file lists only as organizer has no reply of their own, and organizing is accepting.
-    const organizerReply = attendees.find((a) => a.email.toLowerCase() === organizerEmail)?.status ?? 'accepted';
+    const organizerReply = attendees.find(isOrganizer)?.status ?? 'accepted';
 
     const count = filteredAttendees.length + (organizer ? 1 : 0) + remaining;
     // The host names the list, with a caption or an icon, so the header is the tally, whose parts add up to the count.
@@ -67,7 +70,7 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
         >
             {organizer && (
                 <div className="flex items-center justify-between">
-                    <UserItem email={organizer.email} name={organizer.name} />
+                    <AttendeeItem person={organizer} />
                     <Badge variant="outline" className="text-xs">
                         Organizer
                     </Badge>
@@ -78,7 +81,7 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
                 // Index beside the address: a file may list the same one twice.
                 return (
                     <div key={`${index}-${attendee.email}`} className="flex items-center justify-between">
-                        <UserItem email={attendee.email} name={attendee.name} />
+                        <AttendeeItem person={attendee} />
                         <Badge variant="outline" className="text-xs gap-1">
                             <StatusIcon className="h-3 w-3" />
                             {ATTENDEE_STATUS_LABEL[attendee.status]}
@@ -88,6 +91,12 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
             })}
         </CollapsibleUserList>
     );
+}
+
+// A bare line asks no lookup, which would show whoever holds its address now.
+export function AttendeeItem({ person }: { person: Attendee | Organizer }) {
+    if (person.ref) return <UserItem reference={person.ref} />;
+    return <UserItem reference={parseReference(person.email.toLowerCase())?.ref} name={person.name || person.email} />;
 }
 
 function buildAttendeeSummary(statuses: readonly Attendee['status'][]): string {

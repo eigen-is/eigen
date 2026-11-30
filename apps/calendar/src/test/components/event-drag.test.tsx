@@ -12,6 +12,7 @@ import type {
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { EventSave } from '../../components/hooks/use-event-detail-state';
 import { dialogTitles } from '../dialog-titles';
@@ -20,7 +21,7 @@ import { dialogTitles } from '../dialog-titles';
 const resizeCallbacks: (() => void)[] = [];
 installHappyDom({ onResizeObserver: (callback) => resizeCallbacks.push(callback) });
 
-const USER = 'u1';
+const USER = 'me'.padEnd(32, '0');
 const created = new Date('2026-10-01T00:00:00Z');
 const work: CalendarItem = {
     id: 'work',
@@ -72,6 +73,7 @@ const withGuests = event({
 const invitation = event({
     title: 'Offsite',
     startTime: at(13, 10),
+    invitation: true,
     data: {
         organizer: { email: 'boss@else.test' },
         attendees: [{ email: 'me@test.eigen.is', status: 'accepted', role: 'required' }],
@@ -134,6 +136,7 @@ const calendarApi = () => ({
     }),
 });
 
+const ME = testRef(USER);
 const session = { user: { id: USER, email: 'me@test.eigen.is', name: 'Me' } };
 const toasts: string[] = [];
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -141,7 +144,12 @@ const realApi = { ...(await import('@workspace/lib/api')) };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realSonner = { ...(await import('sonner')) };
 mock.module('@workspace/lib/api', () => ({ ...realApi, calendarApi }));
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => session,
+    useIsGuest: () => false,
+    useMyReference: () => ME,
+}));
 mock.module('sonner', () => ({
     ...realSonner,
     toast: { ...realSonner.toast, error: (message: string) => toasts.push(message) },
@@ -415,6 +423,21 @@ test('an event whose only guest is the one moving it saves at once, as nobody el
     expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
 });
 
+test('my own line is the one my stamp names, so a guest list of only me under an old address saves at once', async () => {
+    await open([
+        {
+            ...withGuests,
+            data: {
+                ...withGuests.data,
+                attendees: [{ email: 'old@test.eigen.is', status: 'accepted', role: 'required', ref: ME }],
+            },
+        },
+    ]);
+    await drag(block('Planning'), tuesday(10.2), tuesday(11.2));
+    expect(dialogTitles()).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
+});
+
 test('a series with guests asks which events first, then whether to tell the guests', async () => {
     await open([{ ...standup, data: withGuests.data }]);
     await drag(block('Standup'), tuesday(9.2), tuesday(10.2));
@@ -473,6 +496,17 @@ test("a free/busy block and someone else's invitation don't drag, and the invita
     expect(server.writes).toEqual([]);
     // The route opens nothing for the free/busy block's click.
     expect(openedTitles()).toEqual(['Busy', 'Offsite']);
+});
+
+test('the server says what is an invitation, whatever address the organizer line holds', async () => {
+    await open([
+        { ...invitation, data: { ...invitation.data, organizer: { email: 'me@test.eigen.is' } } },
+        { ...review, data: { organizer: { email: 'boss@else.test' } } },
+    ]);
+    await drag(block('Offsite'), tuesday(10.2), tuesday(12.2));
+    expect(server.writes).toEqual([]);
+    await drag(block('Review'), tuesday(10.2), tuesday(11.2));
+    expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
 });
 
 test("a finger doesn't drag: its tap opens the detail", async () => {

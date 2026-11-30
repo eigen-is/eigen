@@ -117,7 +117,7 @@ function SharedCalendarConfigForm({
                             {accessData?.shares?.map((share) => (
                                 <UserItem
                                     key={share.targetId}
-                                    email={share.targetId}
+                                    reference={share.targetId}
                                     label={CALENDAR_PERMISSION_LABELS[share.permission]}
                                 />
                             ))}

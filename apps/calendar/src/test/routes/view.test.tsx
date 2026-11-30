@@ -908,6 +908,7 @@ test('a declined invitation is struck through', async () => {
         event({
             title: 'Offsite',
             startTime: at(13, 11),
+            invitation: true,
             data: {
                 organizer: { email: 'boss@test.eigen.is' },
                 attendees: [{ email: 'me@test.eigen.is', status: 'declined', role: 'required' }],

@@ -58,14 +58,13 @@ const titles = ['Standup', 'Dentist', 'Lunch', 'Review', 'Drinks'];
 const busyDay = titles.map((title, i) =>
     occurrence({ title, startTime: new Date(2026, 9, 9, 9 + i, 0), endTime: new Date(2026, 9, 9, 9 + i, 30) }),
 );
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 // Stable across renders, as React Query's results are, or the dialogs' effects would rerun on every render.
 const calendars = { data: [work] };
 const sharedCalendars = { data: [] };
 const noMaster = { data: undefined };
 const idle = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
 const notExporting = { exportCalendar: async () => {}, isExporting: false };
-const notFromOthers = () => false;
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
@@ -82,7 +81,6 @@ mock.module('@workspace/lib/calendar', () => ({
     useRsvp: () => idle,
     useExportCalendar: () => notExporting,
     useEvent: () => noMaster,
-    useIsInvitationFromOthers: () => notFromOthers,
 }));
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,

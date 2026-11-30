@@ -19,7 +19,7 @@ import { dialogTitles } from '../dialog-titles';
 
 installHappyDom();
 
-const USER = 'u1';
+const USER = 'u1'.padEnd(32, '0');
 const created = new Date('2026-10-01T00:00:00Z');
 const work: CalendarItem = {
     id: 'work',

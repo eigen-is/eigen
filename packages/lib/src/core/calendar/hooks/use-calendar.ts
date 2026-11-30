@@ -7,7 +7,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { parseOwnerId } from '@workspace/lib/types';
 import type {
@@ -16,7 +15,6 @@ import type {
     CalendarItem,
     CalendarOption,
     CreateEventInput,
-    EventData,
     RecurrenceScope,
     RsvpStatus,
     SharedCalendar,
@@ -27,14 +25,8 @@ import type {
 import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
-import { usePublicUser, usePublicUsers } from '../../public';
-import {
-    formatFreeBusyTitle,
-    isInvitationOnCalendar,
-    occurrenceDateToString,
-    ownerAddressToLookUp,
-    writableShares,
-} from '../calendar-utils';
+import { usePublicUsers } from '../../public';
+import { formatFreeBusyTitle, occurrenceDateToString, writableShares } from '../calendar-utils';
 import {
     calendarKeys,
     invalidateCalendarDeleted,
@@ -221,16 +213,6 @@ export function useRefuseStaleEvent(ownerId: string): () => void {
         invalidateEventList(queryClient, ownerId);
         toast.error(STALE_WRITE_TOAST);
     };
-}
-
-// The owner's address tells their own organized events from invitations, by isInvitationOnCalendar's rule.
-export function useIsInvitationFromOthers(eventOwnerId: string): (event: { data?: EventData | null }) => boolean {
-    const { user } = useAuth();
-    const ownerEmail = usePublicUser(ownerAddressToLookUp(eventOwnerId, user?.id)).data?.email;
-    return useCallback(
-        (event: { data?: EventData | null }) => isInvitationOnCalendar(event, eventOwnerId, user, ownerEmail),
-        [eventOwnerId, user, ownerEmail],
-    );
 }
 
 export function useCalendarAccess(ownerId: string, calendarId: string, enabled = true) {

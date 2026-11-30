@@ -7,11 +7,14 @@
 // "This event" saves the date's whole guest list, and "All events" from a date with its own list saves the series' own
 // list with only the guests added or removed there. Copying an invitation's guests saves nothing. A save hands back
 // what the server stored and where the occurrence starts now.
-import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, UpdateEventInput } from '@workspace/lib/types/calendar';
+import type { ContactSuggestion } from '@workspace/lib/types/contact';
+import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -68,7 +71,16 @@ const invitation: CalendarEventOccurrence = {
     ...dentist,
     id: 'i1',
     calendarId: 'inbox',
+    invitation: true,
     data: { ...guests, organizer: { userId: 'u2', email: 'bob@example.org' } },
+};
+// A guest whose account was deleted, stamped on the line with the address she held, and a member the field suggests.
+const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const BEA = testRef('bea'.padEnd(32, '0'));
+const oldAnna = { email: 'anna@test.eigen.is', status: 'accepted' as const, role: 'required' as const, ref: OLD_ANNA };
+const LOOKUP: Record<string, Person> = {
+    [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
+    [BEA]: { kind: 'member', name: 'Bea de Wit', email: 'bea@test.eigen.is', avatar: `p/avatar/${BEA}` },
 };
 const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
 // Stable across renders, as React Query's results are, or the dialog's effects would rerun on every render.
@@ -83,9 +95,6 @@ const idle = {
     mutateAsync: mock(async (_input: unknown): Promise<CalendarEventOccurrence | undefined> => undefined),
     isPending: false,
 };
-const notFromOthers = () => false;
-const fromOthers = () => true;
-let isFromOthers = notFromOthers;
 const updateEvent = { mutateAsync: mock(async (_input: UpdateEventInput) => ({ etag: '2' })), isPending: false };
 const deleteEvent = { mutateAsync: mock(async (_input: unknown) => {}), isPending: false };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -107,11 +116,12 @@ mock.module('@workspace/lib/calendar', () => ({
         ...realCalendar.eventQueryConfig(ownerId, calendarId, id),
         queryFn: async () => master.data,
     }),
-    useIsInvitationFromOthers: () => isFromOthers,
 }));
+let suggestions: ContactSuggestion[] = [];
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
-    useContactSuggestions: () => ({ suggestions: [], isLoading: false }),
+    useContacts: () => ({ data: [], isLoading: false }),
+    useContactSuggestions: () => ({ suggestions, isLoading: false }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -146,9 +156,22 @@ beforeEach(() => {
     onSaved.mockClear();
     calendars = oneCalendar;
     master = noMaster;
-    isFromOthers = notFromOthers;
+    suggestions = [];
     unhandled.length = 0;
+    // Who the signed-in lookup says each stamped guest is.
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
+                return String(input).endsWith('/users/lookup')
+                    ? Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])))
+                    : Response.json({});
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
 });
+afterEach(() => mock.restore());
 
 // The dialog under a parent that owns `open`, as the event's detail does.
 function Harness() {
@@ -456,11 +479,74 @@ test('a move retried into another calendar, after the original failed to delete,
 });
 
 test("copying an invitation's guests saves nothing", async () => {
-    isFromOthers = fromOthers;
     await open(invitation);
     await click('Copy emails');
     await settle();
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
     expect(idle.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test('a save sends a deleted guest back with the stamp stored for her, beside a guest added there', async () => {
+    await open({ ...dentist, data: { attendees: [oldAnna, ada] } });
+    await type(titleField(), 'Dentist at nine');
+    await type(guestField(), 'dee@example.org');
+    await save();
+    await settle();
+    expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
+        oldAnna,
+        ada,
+        { email: 'dee@example.org', name: undefined, status: 'pending', role: 'required' },
+    ]);
+});
+
+test('a member picked in the guest field is sent with their reference, and a typed outside address without one', async () => {
+    suggestions = [
+        { kind: 'team', id: 'bea@test.eigen.is', displayName: 'Bea de Wit', email: 'bea@test.eigen.is', ref: BEA },
+    ];
+    await open();
+    await type(guestField(), 'bea');
+    await act(async () => {
+        document
+            .querySelector('[role="dialog"] li')
+            ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    suggestions = [];
+    await type(guestField(), 'ada@example.org');
+    await save();
+    await settle();
+    expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
+        { email: 'bea@test.eigen.is', name: 'Bea de Wit', status: 'pending', role: 'required', ref: BEA },
+        { email: 'ada@example.org', name: undefined, status: 'pending', role: 'required' },
+    ]);
+    expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees?.[1]?.ref).toBeUndefined();
+});
+
+test('a guest whose stamp names a deleted account shows as deleted, and Remove saves the list without her', async () => {
+    await open({ ...dentist, data: { attendees: [oldAnna, ada] } });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(dialogText().join('')).toContain('Anna Jansen (deleted)');
+    await click(`Remove ${oldAnna.email}`);
+    await save();
+    await settle();
+    expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([ada]);
+});
+
+test("a member picked for a deleted guest's address, once she is removed, is sent as the member picked", async () => {
+    const NEW_ANNA = testRef('newanna'.padEnd(32, '0'));
+    const email = oldAnna.email;
+    suggestions = [{ kind: 'team', id: email, displayName: 'Anna de Boer', email, ref: NEW_ANNA }];
+    await open({ ...dentist, data: { attendees: [oldAnna] } });
+    await click(`Remove ${email}`);
+    await type(guestField(), 'anna');
+    await act(async () => {
+        document
+            .querySelector('[role="dialog"] li')
+            ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    await save();
+    await settle();
+    expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
+        { email, name: 'Anna de Boer', status: 'pending', role: 'required', ref: NEW_ANNA },
+    ]);
 });

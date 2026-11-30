@@ -36,7 +36,6 @@ const noSuggestions = { suggestions: [], isLoading: false };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
@@ -45,21 +44,10 @@ mock.module('@workspace/lib/calendar', () => ({
     useCreateEvent: () => createEvent,
 }));
 mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContactSuggestions: () => noSuggestions }));
-// A guest row names the guest by address, without looking up who it is.
-mock.module('@workspace/lib/public', () => ({
-    ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
-}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
     mock.module('@workspace/lib/contacts', () => realContacts);
-    mock.module('@workspace/lib/public', () => realPublic);
 });
 
 // A rejected save the dialog leaves unhandled would surface here, after the toast the hook already showed.

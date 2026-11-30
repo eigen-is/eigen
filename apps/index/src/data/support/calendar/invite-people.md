@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, attendees, invite, guests, rsvp]
 related: [calendar/create-event, calendar/respond-to-invitation, calendar/external-invitations]
 order: 40
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 You can invite other people to any event you create in Calendar. Guests receive the invitation immediately, and you can see who has accepted, declined, or not replied yet.
@@ -35,6 +35,8 @@ You cannot add yourself as a guest. If you try, Calendar will tell you. You are 
 ## Remove a guest
 
 In the **Edit event** dialog, hover over the person you want to remove. An **×** button appears to the right of their name. Click it, then click **Save**.
+
+A guest whose Eigen account was deleted shows as their name followed by **(deleted)**, such as "Anna Jansen (deleted)". They get no updates about the event. Remove them the same way. If someone new now has that address, remove the deleted guest first, then add the new person.
 
 ## See the full guest list
 
