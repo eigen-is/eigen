@@ -12,7 +12,7 @@ import type {
     InviteResult,
 } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { emailReference, parseReference } from '@workspace/lib/types/owner';
 import { isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
@@ -80,19 +80,19 @@ export async function checkAccessForEmails(
     for (const rawEmail of emails) {
         // Sending accepts some addresses that sharing refuses, such as a domain without a dot.
         // Sharing with those would only fail.
-        const address = parseReference(rawEmail.trim().toLowerCase());
-        if (address?.kind !== 'email' || seen.has(address.ref)) continue;
-        seen.add(address.ref);
-        const ref = await referenceForAddress(address.ref);
+        const address = emailReference(rawEmail);
+        if (!address || seen.has(address)) continue;
+        seen.add(address);
+        const ref = await referenceForAddress(address);
         // An address that names nobody reads only what a visitor without a login may. An entry may grant write
         // without read, so only the read flag counts.
         const hasReadAccess = ref === null ? readByLink : ancestorPublic || (memberByRef.get(ref)?.read ?? false);
         // Only an outside address without an account can need an admin, and only when signup is closed.
         let needsGuestAdmission = false;
-        if (ref === address.ref && !openSignup && !(await getUserByEmail(ref))) {
+        if (ref === address && !openSignup && !(await getUserByEmail(ref))) {
             needsGuestAdmission = (await getEntriesForTarget(ref)).length === 0;
         }
-        recipients.push({ email: address.ref, ref, hasReadAccess, needsGuestAdmission });
+        recipients.push({ email: address, ref, hasReadAccess, needsGuestAdmission });
     }
 
     return { canShare: true, recipients };
