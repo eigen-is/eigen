@@ -36,7 +36,7 @@ You cannot add yourself as a guest. If you try, Calendar will tell you. You are 
 
 In the **Edit event** dialog, hover over the person you want to remove. An **×** button appears to the right of their name. Click it, then click **Save**.
 
-A guest whose Eigen account was deleted shows as their name followed by **(deleted)**, such as "Anna Jansen (deleted)". They get no updates about the event. Remove them the same way. If someone new now has that address, remove the deleted guest first, then add the new person.
+A guest whose Eigen account was deleted shows as their name followed by **(deleted)**, such as "Anna Jansen (deleted)". They get no updates about the event. Remove them the same way. If someone new now has that address, pick them from the suggestions under **Add guests**. They take the deleted guest's place, and get the invitation when you click **Save**.
 
 ## See the full guest list
 
