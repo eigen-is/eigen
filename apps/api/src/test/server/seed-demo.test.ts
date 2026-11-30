@@ -327,18 +327,33 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             expect(ruudAvatar).toStartWith(avatarPrefix);
             expect(readdirSync(join(saarContacts, 'avatars'))).toContain(ruudAvatar.slice(avatarPrefix.length));
 
-            // Each persona's inbox holds one unread message, the newest; the seed marked the rest read.
+            // Each persona's inbox holds one unread message, the newest; the seed marked the rest read. Mail from a
+            // member arrived once the sender's account existed, so the reader shows the sender's photo (senderRef).
+            const memberCreatedAt = new Map(
+                query<{ email: string; createdAt: number }>(
+                    usersDb,
+                    'SELECT u.email AS email, u.created_at AS createdAt FROM member m JOIN user u ON u.id = m.user_id',
+                ).map((row) => [row.email, row.createdAt]),
+            );
+            let memberMail = 0;
             for (const persona of PERSONAS) {
                 const user = query<{ id: string }>(
                     usersDb,
                     `SELECT id FROM user WHERE email = '${persona.key}@${MAIL_DOMAIN}'`,
                 );
-                const inbox = query<{ id: string; isRead: number }>(
+                const inbox = query<{ id: string; isRead: number; fromAddress: string; receivedAt: number }>(
                     join(root, 'home', user[0].id, 'eigen.mail', 'mail.db'),
-                    "SELECT id, isRead FROM emails WHERE mailbox = 'INBOX' ORDER BY date DESC, id DESC",
+                    "SELECT id, isRead, fromAddress, receivedAt FROM emails WHERE mailbox = 'INBOX' ORDER BY date DESC, id DESC",
                 );
                 expect(inbox.filter((email) => !email.isRead).map((email) => email.id)).toEqual([inbox[0].id]);
+                for (const email of inbox) {
+                    const senderCreatedAt = memberCreatedAt.get(email.fromAddress);
+                    if (senderCreatedAt === undefined) continue;
+                    memberMail++;
+                    expect(email.receivedAt).toBeGreaterThanOrEqual(senderCreatedAt);
+                }
             }
+            expect(memberMail).toBeGreaterThan(0);
 
             // A reply quotes the message it answers below its own text, in the HTML and the text part alike, as
             // Eigen's composer quotes on reply.

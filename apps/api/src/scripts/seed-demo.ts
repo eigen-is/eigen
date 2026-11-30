@@ -306,6 +306,14 @@ async function main(): Promise<void> {
             },
         });
     }
+    // The crew had accounts before their oldest mail, as Mail shows a member sender's photo only on mail that arrived
+    // once the sender's account existed.
+    const oldestMailDay = Math.max(...MAILS.flatMap((flow) => flow.messages.map((message) => message.daysAgo)));
+    const accountsCreatedAt = demoTime(now, { daysAgo: oldestMailDay + 1, hour: 9, minute: 0 });
+    const { internalAdapter } = await auth.$context;
+    for (const email of [ADMIN_EMAIL, ...PERSONAS.map((persona) => emailFor(persona.key, MAIL_DOMAIN))]) {
+        await internalAdapter.updateUserByEmail(email, { createdAt: accountsCreatedAt });
+    }
     const userByKey = new Map<string, User>();
     for (const persona of PERSONAS) {
         const user = await getUserByEmail(emailFor(persona.key, MAIL_DOMAIN));
