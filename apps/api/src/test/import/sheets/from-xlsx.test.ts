@@ -965,6 +965,63 @@ describe("the reader's tables", () => {
         expect(formulaAt(sheets[1], 'A8', sheets)).toBe('=SUM(Gone[Qty])+SUM(Sales[Missing])');
         expect(formulaAt(sheets[0], 'D7', sheets)).toBe('=Sales[[#This Row],[Unit price]]*2');
     });
+
+    // The tables of the second sheet, read from the first: a headerless one named apart from its display name, a
+    // later one with that display name and two equal column names, one an external relationship points at and one
+    // wider than its rectangle.
+    const table = (name: string, display: string, ref: string, columns: string[], extra = '') =>
+        `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="${name}" displayName="${display}" ref="${ref}"${extra}><tableColumns count="${columns.length}">${columns.map((column, index) => `<tableColumn id="${index + 1}" name="${column}"/>`).join('')}</tableColumns></table>`;
+    const rel = (id: number, target: string, mode = '') =>
+        `<Relationship Id="rId${id}" Type="${R}/table" Target="${target}"${mode}/>`;
+    const columns = (count: number) => Array.from({ length: count }, (_, index) => `c${index}`);
+    const forged = () =>
+        readXlsx(
+            xlsxFixture({
+                sheets: [
+                    {
+                        name: 'Report',
+                        data: rowsXml([
+                            ['A1', { formula: 'SUM(Sales[c1])', result: 0 }],
+                            ['A2', { formula: 'SUM(Table1[C0])', result: 0 }],
+                            ['A3', { formula: 'SUM(Ext[c0])', result: 0 }],
+                            ['A4', { formula: 'Edge[c1]+Edge[c6]', result: 0 }],
+                            ['A5', { formula: 'SUM(Sales[c2])', result: 0 }],
+                            ['A6', { formula: 'SUM(Later[C1])', result: 0 }],
+                        ]),
+                    },
+                    { name: 'Facts', data: '' },
+                ],
+                parts: [
+                    {
+                        name: 'xl/worksheets/_rels/sheet2.xml.rels',
+                        data: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rel(1, '../tables/table1.xml')}${rel(2, '../tables/table2.xml')}${rel(3, 'xl/tables/table3.xml', ' TargetMode="External"')}${rel(4, '../tables/table4.xml')}</Relationships>`,
+                    },
+                    {
+                        name: 'xl/tables/table1.xml',
+                        data: table('Table1', 'Sales', 'A1:B3', columns(3), ' headerRowCount="0"'),
+                    },
+                    { name: 'xl/tables/table2.xml', data: table('Later', 'sales', 'D1:F4', ['c0', 'c1', 'C1']) },
+                    { name: 'xl/tables/table3.xml', data: table('Ext', 'Ext', 'H1:H4', columns(1)) },
+                    { name: 'xl/tables/table4.xml', data: table('Edge', 'Edge', 'XFC1:XFD5', columns(8)) },
+                ],
+            }),
+            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
+        ).sheets;
+
+    test('a headerless table reads from its top row, by its name or its display name, the first of equal names', () => {
+        const sheets = forged();
+        expect(formulaAt(sheets[0], 'A1', sheets)).toBe('=SUM(Facts!$B$1:$B$3)');
+        expect(formulaAt(sheets[0], 'A2', sheets)).toBe('=SUM(Facts!$A$1:$A$3)');
+        expect(formulaAt(sheets[0], 'A6', sheets)).toBe('=SUM(Facts!$E$2:$E$4)');
+        // Sales is two columns wide: its third column is none, though the later table named sales has one.
+        expect(formulaAt(sheets[0], 'A5', sheets)).toBe('=SUM(Sales[c2])');
+    });
+
+    test('an external relationship is no table, and a column past the rectangle is no column', () => {
+        const sheets = forged();
+        expect(formulaAt(sheets[0], 'A3', sheets)).toBe('=SUM(Ext[c0])');
+        expect(formulaAt(sheets[0], 'A4', sheets)).toBe('=Facts!$XFD$2:$XFD$5+Edge[c6]');
+    });
 });
 
 // Excel saves each formula's result, an error too, and a formula reading an error cell sees an error, as in Excel.

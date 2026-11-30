@@ -87,7 +87,6 @@ export function readBook(path: string): Book {
         names.set(key, entry);
     }
     const parts = listed.map((sheet) => (sheet.part.includes('/worksheets/') ? (zip(sheet.part) ?? '') : ''));
-    const tables: Table[] = [];
     const tableNames = new Map<string, Table>();
     for (const [place, sheet] of listed.entries()) {
         if (parts[place] === '') continue;
@@ -96,6 +95,13 @@ export function readBook(path: string): Book {
             const head = xml && /<(?:\w+:)?table\b([^>]*)>/.exec(xml);
             const range = head ? parseA1Range(attribute(head[1], 'ref') ?? '') : null;
             if (!xml || !head || !range) continue;
+            const columns = new Map<string, number>();
+            const tableColumns = [...xml.matchAll(/<(?:\w+:)?tableColumn\b([^>]*?)\/?>/g)];
+            const width = Math.min(tableColumns.length, range.end.column - range.start.column + 1);
+            for (let i = 0; i < width; i += 1) {
+                const name = unescapeText(decodeXml(attribute(tableColumns[i][1], 'name') ?? '')).toLowerCase();
+                if (!columns.has(name)) columns.set(name, i);
+            }
             const table: Table = {
                 sheet: sheet.id,
                 top: range.start.row,
@@ -104,11 +110,8 @@ export function readBook(path: string): Book {
                 right: range.end.column,
                 headerRows: Number(attribute(head[1], 'headerRowCount') ?? 1),
                 totalsRows: Number(attribute(head[1], 'totalsRowCount') ?? 0),
-                columns: [...xml.matchAll(/<(?:\w+:)?tableColumn\b([^>]*?)\/?>/g)].map((column) =>
-                    unescapeText(decodeXml(attribute(column[1], 'name') ?? '')),
-                ),
+                columns,
             };
-            tables.push(table);
             for (const key of ['name', 'displayName']) {
                 const name = attribute(head[1], key);
                 if (name !== undefined) tableNames.set(decodeXml(name).toLowerCase(), table);
@@ -116,17 +119,7 @@ export function readBook(path: string): Book {
         }
     }
     const findSheet = sheetFinder(listed);
-    const findTable = (name: string, sheet: string, row: number, column: number) =>
-        name === ''
-            ? tables.find(
-                  (table) =>
-                      table.sheet === sheet &&
-                      row >= table.top &&
-                      row <= table.bottom &&
-                      column >= table.left &&
-                      column <= table.right,
-              )
-            : tableNames.get(name.toLowerCase());
+    const findTable = (name: string) => tableNames.get(name.toLowerCase());
     const sheets = listed.map((sheet, place) => {
         const cells: BookCell[] = [];
         const masters = new Map<string, BookFormula>();
@@ -155,7 +148,7 @@ export function readBook(path: string): Book {
                     const text = decodeXml(f[2]);
                     const named = withNames(text, place, names, listed, 0);
                     const read = parseXlsx(named, row, column, findSheet);
-                    const resolved = 'reason' in read ? read : resolveTables(read, sheet.id, row, column, findTable);
+                    const resolved = 'reason' in read ? read : resolveTables(read, sheet.id, row, findTable);
                     const tree = plain && !('reason' in resolved) ? intersect(resolved, FUNCTIONS) : resolved;
                     const stored = 'reason' in tree ? tree : storedKey(tree);
                     formula =

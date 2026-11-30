@@ -134,7 +134,7 @@ export function readXlsx(
                     const key =
                         'reason' in tree
                             ? storedText(typed, row, column, findWritten)
-                            : storedKey(resolveTables(tree, id, row, column, findTable));
+                            : storedKey(resolveTables(tree, id, row, findTable));
                     if (typeof key === 'string') return key;
                     losses.lost('formulas-dropped');
                     return undefined;

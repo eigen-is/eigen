@@ -26,6 +26,13 @@ export function tableFinder(
             const range = root && parseA1Range(xmlAttr(root, '', 'ref') ?? '');
             if (!root || !range) continue;
             const list = xmlChild(root, SML_NS, 'tableColumns');
+            const listed = list ? xmlChildren(list, SML_NS, 'tableColumn') : [];
+            const columns = new Map<string, number>();
+            const width = Math.min(listed.length, range.end.column - range.start.column + 1);
+            for (let i = 0; i < width; i += 1) {
+                const name = decodeEscapes(xmlAttr(listed[i], '', 'name') ?? '').toLowerCase();
+                if (!columns.has(name)) columns.set(name, i);
+            }
             const table: Table = {
                 sheet: id,
                 top: range.start.row,
@@ -35,9 +42,7 @@ export function tableFinder(
                 // A table has one header row unless it says none, and at most one totals row.
                 headerRows: xmlAttr(root, '', 'headerRowCount') === '0' ? 0 : 1,
                 totalsRows: Number(xmlAttr(root, '', 'totalsRowCount')) > 0 ? 1 : 0,
-                columns: (list ? xmlChildren(list, SML_NS, 'tableColumn') : []).map((column) =>
-                    decodeEscapes(xmlAttr(column, '', 'name') ?? ''),
-                ),
+                columns,
             };
             for (const key of ['displayName', 'name']) {
                 const name = xmlAttr(root, '', key)?.toLowerCase();
