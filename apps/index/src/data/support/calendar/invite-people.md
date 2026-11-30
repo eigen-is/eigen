@@ -40,7 +40,7 @@ A guest whose Eigen account was deleted shows as their name followed by **(delet
 
 ## See the full guest list
 
-Open the event. If the event has guests, its details panel shows them under **Guests**, each with their current response status. The list opens with a summary of the replies so far, such as "2 accepted, 3 pending". Above three people it starts collapsed. Click the header to open it. Use the **Copy emails** button at the top of the list to copy all addresses to your clipboard at once.
+Open the event. If the event has guests, its details panel shows them under **Guests**, each with their current response status. The list opens with a summary of the replies so far, such as "2 accepted, 3 pending". Above three people it starts collapsed. Click the header to open it. Use the **Copy emails** button at the top of the list to copy all addresses to your clipboard at once. A guest whose account was deleted is left out, because their old address may belong to someone else now.
 
 ::: grid columns="1"
 ![An event opened on its guests, each with their answer](/data/about/media/calendar-still-build.webp)

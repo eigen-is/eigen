@@ -7,6 +7,7 @@
 import { getPublicAvatarUrl } from '@workspace/lib/api';
 import { isAttendee } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
+import { usePeople } from '@workspace/lib/public';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
 import { cn } from '@workspace/ui/lib/utils';
 import { Check, CircleDashed, ClipboardCopy, HelpCircle, X as XIcon } from 'lucide-react';
@@ -50,9 +51,11 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     if (organizer) statuses.push(organizerReply);
     const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count} guests`;
 
+    // A stamp with no address today names a deleted account, and the address on its line may be someone else's now.
+    const listed = organizer ? [organizer, ...filteredAttendees] : filteredAttendees;
+    const people = usePeople(listed.flatMap((line) => (line.ref ? [line.ref] : [])));
     const handleCopyEmails = () => {
-        const emails = filteredAttendees.map((a) => a.email);
-        if (organizer) emails.unshift(organizer.email);
+        const emails = listed.filter((line) => !line.ref || people[line.ref]?.resolvedEmail).map((line) => line.email);
         copyToClipboard(emails.join(', '), 'Emails copied to clipboard');
     };
 
