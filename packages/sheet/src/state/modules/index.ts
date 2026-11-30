@@ -12,6 +12,7 @@ export * from './cursor';
 export * from './data-validation';
 export * from './drop-cell';
 export * from './filter';
+export * from './filter-menu';
 export * from './floating';
 export * from './fonts';
 export * from './format-presets';

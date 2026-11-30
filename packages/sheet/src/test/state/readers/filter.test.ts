@@ -2,7 +2,7 @@
 // hide.
 
 import { describe, expect, test } from 'bun:test';
-import { getFilterColumnColors, getFilterColumnValues } from '../../../state/modules/filter';
+import { getFilterColumnColors, getFilterColumnValues } from '../../../state/modules/filter-menu';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
@@ -36,6 +36,22 @@ function filtered() {
 }
 
 describe('the filter menu reads the book', () => {
+    test('one value shown two ways lists once for each way, with its rows', () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'n', A2: 0.5, A3: 0.5, A4: 0.5 },
+                looks: [['A3', { fa: '0%' }]],
+                records: { filter: { f: { rect: [0, 0, 3, 0] } } },
+            }),
+        );
+        const { values, flattenValues } = getFilterColumnValues(ctx, 0, 0, 3);
+        expect(values.map(({ text, rows }) => [text, rows])).toEqual([
+            ['0.5', [1, 3]],
+            ['50%', [2]],
+        ]);
+        expect(flattenValues).toEqual(['0.5', '50%']);
+    });
+
     test("a column's values list what shows, dates by year, month and day, and the rows its own filter hides", () => {
         const { values, valuesUncheck, dates, visibleRows } = getFilterColumnValues(filtered(), 0, 0, 5);
         expect(visibleRows).toEqual([1, 2, 4, 5]);
