@@ -256,12 +256,18 @@ describe('buildSelectionData', () => {
             height: 400,
             look: {
                 fill: el.fill,
-                color: el.color,
                 strokeColor: el.strokeColor,
                 strokeWidth: el.strokeWidth,
                 strokeStyle: el.strokeStyle,
+                corners: el.corners,
                 roughness: el.roughness,
                 seed: el.seed,
+                color: el.color,
+                axisColor: el.axisColor,
+                axisWidth: el.axisWidth,
+                axisStyle: el.axisStyle,
+                seriesFillStyle: el.seriesFillStyle,
+                seriesStrokeWidth: el.seriesStrokeWidth,
             },
         });
         const item = data.items[1];

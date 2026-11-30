@@ -29,6 +29,7 @@ const { renderInDocument } = await import('../../../render-in-document');
 const { dropOutsideTextSelection, useCanvasClipboard } = await import(
     '../../../../components/vector/hooks/use-canvas-clipboard'
 );
+type ChartLook = import('@workspace/lib/types/chart').ChartLook;
 type EigenClipboardItem = import('@workspace/lib/types/clipboard').EigenClipboardItem;
 type NewVectorElement = import('@workspace/lib/vector').NewVectorElement;
 type VectorElement = import('@workspace/lib/vector').VectorElement;
@@ -142,15 +143,21 @@ describe("⌘V of another app's items", () => {
 
     const parts = newChartSpecParts(sampleChartSpec('bar'));
 
-    const look = {
+    const look: ChartLook = {
         fill: solidFill('#ffeeaa', 'zigzag'),
-        color: '#ffffff',
         strokeColor: '#336699',
         strokeWidth: 4,
         strokeStyle: 'dotted',
+        corners: 'curved',
         roughness: 2,
         seed: 77,
-    } as const;
+        color: '#ffffff',
+        axisColor: '#445566',
+        axisWidth: 3,
+        axisStyle: 'dashed',
+        seriesFillStyle: 'none',
+        seriesStrokeWidth: 5,
+    };
 
     test("another app's chart lands as a chart element at its size, centered, its spec and look as they came", async () => {
         const added = await pasteOnCanvas([{ type: 'chart', parts, width: 600.5, height: 371, look }]);
