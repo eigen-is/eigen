@@ -111,7 +111,6 @@ export function isPatchOp(op: Op): op is Op & { op: 'add' | 'remove' | 'replace'
 
 // One rectangle of cells, each span its first and last index. A rule's ranges and the engine's ranges are these.
 export type SingleRange = { row: number[]; column: number[] };
-export type Range = SingleRange[];
 
 export type BorderSide = { style: number; color: string };
 // A border belongs to the cell it was drawn on and is never mirrored onto the neighbor across the edge. `s` is the

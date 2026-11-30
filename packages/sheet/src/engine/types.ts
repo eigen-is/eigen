@@ -11,7 +11,6 @@ export type {
     ConditionalFormatRule,
     DefaultConditionalFormatRule,
     InlineStringSegment,
-    Range,
     SingleRange,
 } from '@workspace/lib/sheets';
 
