@@ -1,11 +1,12 @@
 // The sheet's stored document over a real Y.Doc: the hook reads the snapshot's text and the log once, at the first
-// sync, for the Workbook to load, and a mounted Workbook shows that document read-only.
+// sync, for the Workbook to load, and a mounted Workbook shows that document read-only. The workbook's worker starts
+// before that sync, and the Workbook loads in it.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 // The workbook's worker, on this thread.
-await import('../../../../../../../packages/sheet/src/test/workers');
+const { workers } = await import('../../../../../../../packages/sheet/src/test/workers');
 
 const Y = await import('yjs');
 const { WebsocketProvider } = await import('y-websocket');
@@ -100,6 +101,24 @@ async function open(write: (doc: import('yjs').Doc) => void) {
     const value = (row: number) => workbook.current?.book().sheet('s1')?.value(row, 0);
     return { seen, workbook, value, container };
 }
+
+test("the workbook's worker starts before the first sync, and the grid loads in that one", async () => {
+    const count = workers.started.length;
+    const { value } = await open((written) => writeBookSnapshot(written, SNAPSHOT, undefined, null));
+    expect(workers.started).toHaveLength(count + 1);
+    expect(workers.started[count].taken).toEqual([]);
+    await act(async () => sync(true));
+    expect(workers.started).toHaveLength(count + 1);
+    expect(workers.started[count].taken.map(({ t }) => t)).toEqual(['load']);
+    expect(value(0)).toBe(1);
+});
+
+test('a page closed before the first sync ends the worker it started', async () => {
+    const count = workers.started.length;
+    await open((written) => writeBookSnapshot(written, SNAPSHOT, undefined, null));
+    for (const cleanup of cleanups.splice(0)) await cleanup();
+    expect(workers.started[count].terminated).toBe(true);
+});
 
 test('nothing is read before the first sync, and an unsynced event reads nothing', async () => {
     const { seen, workbook } = await open((written) => writeBookSnapshot(written, SNAPSHOT, undefined, null));

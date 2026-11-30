@@ -1,7 +1,7 @@
 // A workbook's collab document in the editor: the stored snapshot plus a log of edit batches, both in one Yjs document.
 // It reads both once, at the first sync, for the Workbook to load as it mounts, and starts the workbook's worker
-// while the document still syncs. The grid is read-only for now, so the tab sends nothing, and it does not follow
-// what arrives after that read.
+// while the document still syncs, ending it if the page closes before the Workbook took it. The grid is read-only for
+// now, so the tab sends nothing, and it does not follow what arrives after that read.
 
 import type { CollabDoc } from '@workspace/lib/collab';
 import { useCollabDoc } from '@workspace/lib/collab';
