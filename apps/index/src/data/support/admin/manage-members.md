@@ -59,4 +59,4 @@ Deleting a user permanently removes their account, files, emails, contacts, and 
 
 The account and all associated data are deleted. Owners cannot be removed this way.
 
-Where the person still appears, such as in a share list, a chat, or an event's guest list, they show as their name followed by **(deleted)**. If you later create an account with the same address, it is a new person: it gets none of the old account's shares, chats, or invitations.
+Where the person still appears, such as in a share list, a chat, or an event's guest list, they show as their name followed by **(deleted)**. A member deleted before Eigen 0.5.0 shows as **Deleted account** in a file's history, and as their email address in older chats and comments. If you later create an account with the same address, it is a new person: it gets none of the old account's shares, chats, or invitations.

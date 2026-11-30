@@ -103,7 +103,7 @@ The "Access requested" state on the button is client-side only and resets on a r
 
 ## A granted request refreshes the requester's view
 
-Clicking the notification opens Drive with the share dialog pre-filled: `resolveAccessRequestLink()` (`packages/lib/src/core/notification/resolve-link.ts`) turns the tag into a Drive URL with `sharePathId` and `shareRef`. When the owner grants access, propagation sends `DRIVE_ACL_SHARED` to the requester. The SSE handler invalidates the drive permission keys and the `['collab', 'info', ...]` keys on `DRIVE_ACL_SHARED` and `DRIVE_ACL_UNSHARED`, so the waiting app shows the resource without a reload.
+Clicking the notification opens Drive with the share dialog pre-filled: `resolveNotificationLink()` (`packages/lib/src/core/notification/resolve-link.ts`) turns the tag into a Drive URL with `sharePathId` and `shareRef`. When the owner grants access, propagation sends `DRIVE_ACL_SHARED` to the requester. The SSE handler invalidates the drive permission keys and the `['collab', 'info', ...]` keys on `DRIVE_ACL_SHARED` and `DRIVE_ACL_UNSHARED`, so the waiting app shows the resource without a reload.
 
 ## The guest frontend is a narrower shell
 
