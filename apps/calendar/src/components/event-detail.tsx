@@ -288,7 +288,8 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                 onOpenChange={setShowRecurringDeleteDialog}
                 title="Delete recurring event"
                 onConfirm={handleRecurringDelete}
-                // An invitation's this and following goes to the series on the server, so even a changed date offers it.
+                // An invitation's this and following goes to the series on the server, so even a changed date offers
+                // it.
                 options={event.invitation ? RECURRENCE_SCOPES : occurrenceScopes(event)}
             />
 

@@ -41,8 +41,8 @@ export function viewerTimeZone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-// Intl knows no Windows zone name, and dropping one would expand an Outlook series in UTC, off by an hour after the next
-// DST change. One spelling per zone leaves here, so a server's formatter cache stops at the zone count.
+// Intl knows no Windows zone name, and dropping one would expand an Outlook series in UTC, off by an hour after the
+// next DST change. One spelling per zone leaves here, so a server's formatter cache stops at the zone count.
 export function normalizeTimezone(timezone: string | null | undefined): string | null {
     if (!timezone) return null;
     try {
@@ -208,8 +208,8 @@ function ordinalSuffix(n: number): string {
     return 'th';
 }
 
-// A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed. rrule prints
-// UNTIL as its UTC date, but a timed one is an instant whose last day is the wall date in the event's zone.
+// A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed. rrule
+// prints UNTIL as its UTC date, but a timed one is an instant whose last day is the wall date in the event's zone.
 export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null {
     if (!rrule) return null;
     try {

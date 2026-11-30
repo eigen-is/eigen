@@ -24,9 +24,7 @@ export function useContactSuggestions(
     const myRef = useMyReference();
     const { data: contacts, isLoading: contactsLoading } = useContacts();
     const { data: myTeams } = useMyTeams();
-    const { data: config } = usePublicConfig();
-    // An internal address is one on the server's own mail domain.
-    const domain = config?.mailDomain;
+    const domain = usePublicConfig().data?.mailDomain;
 
     // A member of several teams keeps the first team they are found in, since the palette needs only one team page
     // to open them on.
@@ -46,7 +44,7 @@ export function useContactSuggestions(
     const excluded = useMemo(() => new Set(excludeIds.map((id) => emailReference(id) ?? id)), [excludeIds]);
 
     const suggestions = useMemo(() => {
-        if (!lowerQuery || lowerQuery.length < 2) return [];
+        if (lowerQuery.length < 2) return [];
 
         const results: ContactSuggestion[] = [];
         const seenEmails = new Set<string>();
@@ -103,8 +101,5 @@ export function useContactSuggestions(
         return results;
     }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, myEmail, myRef]);
 
-    return {
-        suggestions,
-        isLoading: contactsLoading,
-    };
+    return { suggestions, isLoading: contactsLoading };
 }

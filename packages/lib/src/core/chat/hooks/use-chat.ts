@@ -167,7 +167,8 @@ export function useCreateChatRoom(ownerId: string, mountId: string) {
                     );
                     return parentId ? chats.filter((chat) => chat.parentId === parentId) : chats;
                 },
-                // With dedupeName the server may suffix a colliding name, such as `Name (2)`, so there is no name to find.
+                // With dedupeName the server may suffix a colliding name, such as `Name (2)`, so there is no name to
+                // find.
                 expectedName: dedupeName ? undefined : withEigenExtension(fileName, 'chat'),
             }),
         onSuccess: (data) => {

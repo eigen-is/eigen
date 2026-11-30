@@ -27,8 +27,8 @@ export function EventDropHost({ event, moved, ownerId, onSaved, onDone }: EventD
     const me = useMyCalendarPerson();
     const held = useHeldEtag(event.etag, false);
     const save = useSaveOccurrence(ownerId, held);
-    // Asked of the event as it was dropped, so a reload under an open question doesn't change it. The server tells every
-    // guest but the saver and the organizer, who on a team calendar is the member who created the event.
+    // Asked of the event as it was dropped, so a reload under an open question doesn't change it. The server tells
+    // every guest but the saver and the organizer, who on a team calendar is the member who created the event.
     const [asks] = useState(() => {
         const selves = [me, event.data?.organizer ?? {}];
         return {

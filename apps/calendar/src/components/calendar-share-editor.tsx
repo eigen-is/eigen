@@ -59,7 +59,7 @@ export function useShareInput({ shares, onChange }: CalendarShareEditorProps): S
             ...listedRefs.flatMap((ref) => (people[ref]?.kind === 'member' ? [people[ref].resolvedEmail] : [])),
         ],
         onAdd: (person) => {
-            if (person.email === user?.email?.toLowerCase()) return 'You cannot share a calendar with yourself';
+            if (person.email === user?.email.toLowerCase()) return 'You cannot share a calendar with yourself';
             const targetId = targetOf(person);
             if (!targetId) return FIELD_MESSAGES.invalidEmail;
             onChange(withShare(targetId));

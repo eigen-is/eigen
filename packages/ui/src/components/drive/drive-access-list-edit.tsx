@@ -184,7 +184,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     };
 
     const handleSave = async () => {
-        // A person still typed in the field is saved with the rest, built here since the state update hasn't rendered yet.
+        // A person still typed in the field is saved with the rest, built here since the state update hasn't rendered
+        // yet.
         const typed = contactInput.commitTyped();
         if ('refused' in typed) return false;
         const added = typed.added && rowId(typed.added);

@@ -161,7 +161,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         );
     }, []);
 
-    // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps them.
+    // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps
+    // them.
     const handleSendMessage = useCallback(
         async (rawContent: string, files?: readonly File[]): Promise<boolean> => {
             if (!rawContent.trim() && (!files || files.length === 0) && pendingDriveAttachments.length === 0) {
