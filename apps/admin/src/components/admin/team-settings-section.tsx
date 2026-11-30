@@ -47,7 +47,8 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const [editing, setEditing] = useState(false);
     // A fresh ?v= on each mount and after each change, so the editor never shows the browser's cached copy of the
     // avatar, which other pages accept for up to a day.
-    const [avatarUrl, setAvatarUrl] = useState(() => `p/avatar/${ownerId}?v=${Date.now()}`);
+    const freshAvatarUrl = () => `p/avatar/${ownerId}?v=${Date.now()}`;
+    const [avatarUrl, setAvatarUrl] = useState(freshAvatarUrl);
 
     const { data: settings } = useTeamSettings(team.id);
     const calendarEnabled = settings?.calendar?.enabled !== false;
@@ -95,7 +96,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                     }}
                     defaultCalendar={defaultCal}
                     avatarUrl={avatarUrl}
-                    onAvatarChange={() => setAvatarUrl(`p/avatar/${ownerId}?v=${Date.now()}`)}
+                    onAvatarChange={() => setAvatarUrl(freshAvatarUrl())}
                     onDone={() => setEditing(false)}
                 />
             ) : (

@@ -119,7 +119,7 @@ export function ProfileEditor() {
                             <h3 className="font-medium">Important</h3>
                             <p className="text-sm">
                                 Your profile picture and name are public information visible to other users. These
-                                details may appear in shared workspaces, messages, and documents throughout eigen.
+                                details may appear in shared workspaces, messages, and documents throughout Eigen.
                             </p>
                         </div>
                     </div>
