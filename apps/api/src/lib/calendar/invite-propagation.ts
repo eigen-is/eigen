@@ -1,13 +1,14 @@
 // The sending side of an invitation. When the organizer of an event invites, changes or cancels, this tells each
 // guest as the stamp on their line says: a member gets the change in their own Home, a REQUEST taking the decision a
-// mailed one takes, a line with no stamp gets an email, and a stamp whose account is gone reaches nobody. Every message
-// about a repeating event carries its moved and removed occurrences. The event writes call it once they commit, such
+// mailed one takes, and a line with no stamp gets an email, unless this server hosts its mailbox. A stamp whose account
+// is gone reaches nobody. Every message about a repeating event carries its moved and removed occurrences. The event writes call it once they commit, such
 // as a save or a delete, and a guest's answer goes back to the organizer as their copy's link says.
 
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
+import { isHostedAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
@@ -150,9 +151,10 @@ async function withTodaysAddress<Named extends Organizer>(organizer: Named): Pro
 }
 
 // Where a guest line reaches: a stamped member's Home, or for a line with no stamp the address's mailbox, as an
-// outsider's. A stamp whose account is gone reaches nobody, as the new holder of its address is someone else.
+// outsider's. A stamp whose account is gone reaches nobody, as the new holder of its address is someone else. So does
+// a line with no stamp whose mailbox this server hosts: a person here gets a copy in their calendar, never a mail.
 async function reachOf(attendee: Attendee): Promise<{ by: 'home'; member: User } | { by: 'mail' } | null> {
-    if (!attendee.ref) return { by: 'mail' };
+    if (!attendee.ref) return isHostedAddress(attendee.email) ? null : { by: 'mail' };
     const [member] = await resolveReference(attendee.ref);
     return member ? { by: 'home', member } : null;
 }
