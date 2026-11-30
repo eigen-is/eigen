@@ -290,7 +290,7 @@ describe('A writer stores who acted by reference', () => {
         });
     });
 
-    test("a guest's resolve and reply store the guest's address, never the account id", async () => {
+    test("a guest's resolve, reply and history row store the guest's address, never the account id", async () => {
         const guest = await createTestGuest('Writing Guest');
         const card = await docWithCard(guest.email);
         const thread = findOrFail(
@@ -311,6 +311,10 @@ describe('A writer stores who acted by reference', () => {
             resolvedBy: guest.email,
             lastAuthor: guest.email,
         });
+        const history = await assertJson<FileEvent[]>(
+            await call(alice(), 'GET', `/drive/${alice().id}/${mountId}/path/${card.docId}/history`),
+        );
+        expect(history.find((event) => event.eventType === 'resolved')?.actor).toBe(testRef(guest.email));
     });
 });
 
