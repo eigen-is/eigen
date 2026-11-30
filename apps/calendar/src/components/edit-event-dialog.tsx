@@ -198,9 +198,10 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         onSaved({ occurrence: event, saved, startTime: start });
     };
 
-    // A cross-home copy made by a form already behind the event would only stand beside the original.
+    // A cross-home copy or a split's new series, made by a form already behind the event, would only stand beside the
+    // original.
     const save = async (scope: RecurrenceScope, typedGuests = typed.attendees): Promise<false | undefined> => {
-        if (crossHomeMove && heldEtag !== event.etag) {
+        if ((crossHomeMove || scope === 'this-and-following') && heldEtag !== event.etag) {
             refuseStaleEvent();
             refuse();
             return false;

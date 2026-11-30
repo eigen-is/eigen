@@ -1,7 +1,7 @@
-// An occurrence saved at a scope: "this" writes an override into the master, "this and following" truncates the series
-// and starts a new one, and "all" saves the change on the master as a delta. Every write answers to the held etag, a
-// split that fails at its second write retries on the etag its first one answered, and a 412 reloads and says so. An
-// "all" on a series loads the master it saves on, every time, so a second save starts from the first one's result.
+// An occurrence saved at a scope: "this" writes an override into the master, "this and following" starts a new series
+// and then truncates the old one, and "all" saves the change on the master as a delta. Every write answers to the held
+// etag, a split whose new series is refused leaves the old one whole, and a 412 reloads and says so. An "all" on a
+// series loads the master it saves on, every time, so a second save starts from the first one's result.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, SaveOccurrenceInput } from '../../../../types/calendar';
 import { hasKey, installTransferHarness, OWNER, toasts, trackingClient } from '../../../transfer-harness';
@@ -163,18 +163,18 @@ describe('a save at each scope', () => {
         expect(Object.keys(sent[0].body)).not.toContain('uid');
     });
 
-    test('this and following truncates the series on the held etag, then starts a new one with the rule', async () => {
+    test('this and following starts a new series with the rule, then truncates the old one on the held etag', async () => {
         const { save } = await mount();
         await save({ occurrence, scope: 'this-and-following', edited: anHourLater(occurrence) });
 
         expect(sent.map(({ write, id, body }) => [write, id, body.etag])).toEqual([
-            ['put', 's1', 'v1'],
             ['post', undefined, undefined],
+            ['put', 's1', 'v1'],
         ]);
-        expect(sent[0].body.rrule).toContain('UNTIL=');
-        expect(sent[1].body.rrule).toBe('FREQ=WEEKLY');
-        expect(sent[1].body.startTime).toEqual(new Date('2026-10-15T10:00:00Z'));
-        expect(sent[1].body.parentEventId).toBeUndefined();
+        expect(sent[0].body.rrule).toBe('FREQ=WEEKLY');
+        expect(sent[0].body.startTime).toEqual(new Date('2026-10-15T10:00:00Z'));
+        expect(sent[0].body.parentEventId).toBeUndefined();
+        expect(sent[1].body.rrule).toContain('UNTIL=');
     });
 
     test('all saves the change on the master as a delta, so the series keeps its own start', async () => {
@@ -270,36 +270,42 @@ describe('a save at each scope', () => {
 });
 
 describe('a save that fails', () => {
-    test('this and following failing at its new series retries from what the truncation answered', async () => {
-        answers = [ok('v2'), refused(500)];
+    test('this and following refused at its new series leaves the old series whole', async () => {
+        answers = [refused(400)];
+        const { save } = await mount();
+        expect(await save({ occurrence, scope: 'this-and-following', edited: anHourLater(occurrence) })).not.toBeNull();
+
+        expect(sent.map(({ write }) => write)).toEqual(['post']);
+    });
+
+    test('this and following failing at its truncation retries on the held etag', async () => {
+        answers = [ok('n1'), refused(500)];
         const { save } = await mount();
         const edited = anHourLater(occurrence);
-        // The truncation took the occurrence out of the list: the live etag stays the one it opened with.
         expect(await save({ occurrence, scope: 'this-and-following', edited })).not.toBeNull();
 
-        answers = [ok('v3'), ok('v4')];
         expect(await save({ occurrence, scope: 'this-and-following', edited })).toBeNull();
         expect(sent.map(({ write, body }) => [write, body.etag])).toEqual([
+            ['post', undefined],
             ['put', 'v1'],
             ['post', undefined],
-            ['put', 'v2'],
-            ['post', undefined],
+            ['put', 'v1'],
         ]);
         expect(toasts).not.toContain(STALE_TOAST);
     });
 
-    test('a 412 reloads the events and says so, writes nothing more, and the retry answers to the reload', async () => {
-        answers = [refused(412)];
+    test('a 412 reloads the events and says so, and the retry answers to the reload', async () => {
+        answers = [ok('n1'), refused(412)];
         const { save, render, invalidated } = await mount();
         const failure = await save({ occurrence, scope: 'this-and-following', edited: anHourLater(occurrence) });
 
         expect(wasToasted(failure)).toBe(true);
         expect(toasts).toEqual([STALE_TOAST]);
         expect(hasKey(invalidated, calendarKeys.events(OWNER))).toBe(true);
-        expect(sent.map(({ write }) => write)).toEqual(['put']);
+        expect(sent.map(({ write }) => write)).toEqual(['post', 'put']);
 
         await render('v2');
         await save({ occurrence, scope: 'all', edited: anHourLater(occurrence) });
-        expect(sent.map(({ body }) => body.etag)).toEqual(['v1', 'v2']);
+        expect(sent.map(({ body }) => body.etag)).toEqual([undefined, 'v1', 'v2']);
     });
 });

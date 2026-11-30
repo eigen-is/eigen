@@ -742,9 +742,9 @@ test('a move over a change elsewhere is refused at its update, and nothing moves
     expect(toasts).toEqual([STALE_TOAST]);
 });
 
-test('this and following truncates on the loaded etag, and its retry goes on from what the truncation answered', async () => {
+test('this and following starts the new series, truncates on the loaded etag, and a failed truncation retries on it', async () => {
     server.event = { ...dentist, rrule: 'FREQ=WEEKLY' };
-    server.failNext = { write: 'create', status: 500 };
+    server.failNext = { write: 'update', status: 500 };
     await openEdit();
     await click('Save');
     await pickRecurringAction('this-and-following');
@@ -754,14 +754,13 @@ test('this and following truncates on the loaded etag, and its retry goes on fro
     await pickRecurringAction('this-and-following');
     await click('OK');
     expect(server.writes.map(({ write, etag }) => [write, etag])).toEqual([
+        ['create', 'v1'],
         ['update', 'v1'],
-        ['create', 'v2'],
-        ['update', 'v2'],
-        ['create', 'v3'],
+        ['create', 'v1'],
+        ['update', 'v1'],
     ]);
     expect(toasts.filter((toast) => toast === STALE_TOAST)).toEqual([]);
     expect(dialogTitles()).toEqual([]);
-    // The truncation took this occurrence out of the list, and the dialog kept the rule it opened with.
     expect(server.created?.rrule).toBe('FREQ=WEEKLY');
 });
 
@@ -774,7 +773,8 @@ test('this and following with typed edits over a change elsewhere is refused bef
     await refetch();
     await pickRecurringAction('this-and-following');
     await click('OK');
-    expect(server.writes).toEqual([{ write: 'update', etag: 'v1' }]);
+    expect(server.writes).toEqual([]);
+    expect(server.created).toBeNull();
     expect(server.event.title).toBe('Standup, renamed');
     expect(toasts).toEqual([STALE_TOAST]);
 });
