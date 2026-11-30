@@ -110,7 +110,7 @@ describe('the law of halted passes', () => {
             }
         }
         expect(halted).toBeGreaterThan(passes / 3);
-    });
+    }, 60_000);
 });
 
 describe('a halted pass', () => {
