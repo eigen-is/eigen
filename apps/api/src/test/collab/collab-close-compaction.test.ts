@@ -1,11 +1,5 @@
 import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
-import {
-    batchLog,
-    readBatches,
-    readSheetsSnapshotJson,
-    sheetsStateMap,
-    writeBookSnapshot,
-} from '@workspace/lib/sheets';
+import { batchLog, readBatches, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Op } from '@workspace/lib/sheets/ops';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -197,7 +191,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         const { path } = await home.drive.resolveFile(mountId, created.id);
         const doc = await CollabDocument.open(home.drive, path);
         doc.doc.transact(() => {
-            sheetsStateMap(doc.doc).set('snapshot', SNAPSHOT);
+            doc.doc.getMap('state').set('snapshot', SNAPSHOT);
             batchLog(doc.doc).push(entries);
         });
 
@@ -242,7 +236,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         const open = () => home.drive.getCollabDocument(mountId, created.id);
         const seeded = await open();
         seeded.doc.transact(() => {
-            sheetsStateMap(seeded.doc).set('snapshot', SNAPSHOT);
+            seeded.doc.getMap('state').set('snapshot', SNAPSHOT);
             batchLog(seeded.doc).push([edit(0, 0, 1)]);
         });
         let onClose = () => {};
@@ -722,7 +716,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         let saved = () => {};
         const versionSaved = new Promise<void>((resolve) => (saved = resolve));
         home.drive.saveVersion = async (...args: Parameters<typeof originalSave>) => {
-            sheetsStateMap(sheet.doc.doc).set('snapshot', imported);
+            sheet.doc.doc.getMap('state').set('snapshot', imported);
             const version = await originalSave(...args);
             saved();
             return version;
@@ -758,7 +752,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         };
         try {
             lingerOut(sheet.doc);
-            sheetsStateMap(sheet.doc.doc).set('snapshot', imported);
+            sheet.doc.doc.getMap('state').set('snapshot', imported);
             succeed(stub.runs[0]);
             await versionSaved;
             await tick();
@@ -991,7 +985,7 @@ describe('CollabDocument compacts a workbook at close', () => {
         const sheet = await openLingeringSheet('compaction-no-book', [edit(0, 0, 1)]);
         try {
             const older = JSON.stringify({ version: 2, computed: true, sheets: [] });
-            sheetsStateMap(sheet.doc.doc).set('snapshot', older);
+            sheet.doc.doc.getMap('state').set('snapshot', older);
             const closed = sheet.nextClose();
             lingerOut(sheet.doc);
             jest.useRealTimers();
@@ -1053,7 +1047,7 @@ describe('CollabDocument compacts a workbook at close', () => {
                 ownerHome.user,
             );
             const collab = await ownerHome.drive.getCollabDocument(mountId, created.id);
-            sheetsStateMap(collab.doc).set('snapshot', SNAPSHOT);
+            collab.doc.getMap('state').set('snapshot', SNAPSHOT);
             // The log at each close, read before the destruct.
             const opsAtClose: number[] = [];
             const originalClose = ownerHome.drive.closeCollabDocument.bind(ownerHome.drive);

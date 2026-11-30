@@ -8,8 +8,8 @@
 import { describe, expect, test } from 'bun:test';
 import { parseCellInput } from '../../../engine/format';
 import type { Context } from '../../../state/context';
-import type { FilterDate } from '../../../state/modules/filter';
-import { getFilterColumnValues } from '../../../state/modules/filter';
+import type { FilterDate } from '../../../state/modules/filter-menu';
+import { getFilterColumnValues } from '../../../state/modules/filter-menu';
 import type { Cell } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';

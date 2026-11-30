@@ -4,15 +4,10 @@
 
 import { CELL_INDICATOR_SIZE, commentIndicatorColor, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import type { CellGlyphRect } from '../modules/cell-glyph';
+import { cellTextBox, checkboxRect, dropdownChevronRect } from '../modules/cell-glyph';
 import { checkCF } from '../modules/condition-format';
-import type { CellGlyphRect } from '../modules/data-validation';
-import {
-    cellTextBox,
-    checkboxRect,
-    dropdownChevronRect,
-    isCheckboxChecked,
-    sheetCellPassesRule,
-} from '../modules/data-validation';
+import { cellPassesRule, isCheckboxChecked } from '../modules/data-validation';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
@@ -101,7 +96,7 @@ export function cellRender(
     const checksCF = checkCF(r, c, cfCompute);
     fillCell(pass, look, checksCF?.cellColor, startY, startX, endY, endX, isMerge);
 
-    const invalid = rule != null && !sheetCellPassesRule(sheetCtx, rule, pass.sheet, r, c, display);
+    const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet, r, c, display);
     if (invalid) {
         drawCellIndicator(
             renderCtx,
@@ -161,7 +156,7 @@ export function cellRender(
         renderCtx.rect(pos_x, pos_y, cellWidth, cellHeight);
         renderCtx.clip();
 
-        const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight, space_width, space_height });
+        const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight });
 
         renderCtx.fillStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
 

@@ -1,6 +1,6 @@
-// Plain helpers for reading formula text, shared by the editor and the server's recalc: the operators a text walker
-// stops at, whether a string is a cell reference, and the cells a reference covers. The dependency walk, the formula
-// editor and the reference shifts build on them, for example. Nothing here reads the workbook context.
+// Plain helpers for reading formula text: the operators a text walker stops at, whether a string is a cell
+// reference, and the cells a reference covers. Callers such as the formula editor, the reference shifts and the xlsx
+// import and export build on them. Nothing here reads a workbook.
 
 import type { Sheet } from '@workspace/lib/sheets';
 import { columnLabelToIndex, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';

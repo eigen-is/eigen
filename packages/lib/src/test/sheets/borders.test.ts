@@ -3,8 +3,6 @@ import {
     BORDER_LOOK_KEYS,
     BORDER_STYLES,
     borderSidesToCss,
-    cloneSides,
-    forEachInRect,
     lookBorderSides,
     mergeEdgeSides,
     parseCellKey,
@@ -14,41 +12,10 @@ import type { Rect } from '../../sheets/ops';
 const SIDE = { style: 1, color: '#000' };
 const RED = { style: 8, color: '#f00' };
 
-// The canvas asks for the borders of the cells it paints on every frame, so a rect of its size is walked cell by
-// cell, in one order, row by row, however the map is built. Only a larger rect walks a smaller map instead.
-describe('forEachInRect', () => {
-    const SIDES = { l: SIDE };
-    const visited = (map: Record<string, typeof SIDES>, rect: [number, number, number, number]) => {
-        const keys: string[] = [];
-        forEachInRect(map, ...rect, (key) => keys.push(key));
-        return keys;
-    };
-
-    test('a canvas-sized rect visits row by row, whatever order the map holds', () => {
-        const map = { '3_0': SIDES, '0_2': SIDES, '1_1': SIDES, '9_9': SIDES };
-        expect(visited(map, [0, 3, 0, 3])).toEqual(['0_2', '1_1', '3_0']);
-    });
-
-    test('a rect larger than the walk limit visits only the map entries inside it', () => {
-        const map = { '5_1': SIDES, '2_0': SIDES, '2_500': SIDES };
-        expect(visited(map, [0, 999_999, 0, 2]).sort()).toEqual(['2_0', '5_1']);
-    });
-});
-
 describe('parseCellKey', () => {
     test('splits "r_c" into numbers', () => {
         expect(parseCellKey('12_3')).toEqual([12, 3]);
         expect(parseCellKey('0_0')).toEqual([0, 0]);
-    });
-});
-
-describe('cloneSides', () => {
-    test('copies each present side into a fresh object', () => {
-        const sides = { l: SIDE, s: RED };
-        const copy = cloneSides(sides);
-        expect(copy).toEqual(sides);
-        expect(copy.l).not.toBe(sides.l);
-        expect('t' in copy).toBe(false);
     });
 });
 

@@ -1,5 +1,5 @@
 // A sheet's cell borders as every reader and writer sees them: what each stored style number draws, the CSS of a
-// cell's sides, the walk over the `r_c`-keyed border map, a look's sides and a merge's outer sides. Readers and writers
+// cell's sides, the `r_c` key of a cell-keyed map, a look's sides and a merge's outer sides. Readers and writers
 // such as the editor's canvas, the exports and the xlsx reader and writer share it, so none of them disagrees about a
 // border.
 
@@ -41,51 +41,6 @@ export function borderSidesToCss(sides: CellBorderSides, mapColor: (color: strin
         if (side) decls.push(`border-${name}:${BORDER_STYLES[side.style]?.css ?? '1px solid'} ${mapColor(side.color)}`);
     }
     return decls;
-}
-
-// A rectangle up to this many cells is walked cell by cell, row by row: the canvas asks for its cells every frame, and
-// counting a large map costs the whole map, since `for...in` collects every key before the first step.
-const RECT_WALK_CELLS = 100_000;
-
-// Visits the map's entries inside a rectangle. A larger rectangle walks the map instead when the map is smaller, as
-// select-all on a tall sheet is a million-cell rectangle over a near-empty map.
-export function forEachInRect(
-    map: Record<string, CellBorderSides>,
-    rowSt: number,
-    rowEd: number,
-    colSt: number,
-    colEd: number,
-    visit: (key: string, r: number, c: number) => void,
-) {
-    const area = (rowEd - rowSt + 1) * (colEd - colSt + 1);
-    if (area > RECT_WALK_CELLS) {
-        let size = 0;
-        for (const _ in map) if ((size += 1) >= area) break;
-        if (size < area) {
-            for (const key in map) {
-                const [r, c] = parseCellKey(key);
-                if (r >= rowSt && r <= rowEd && c >= colSt && c <= colEd) visit(key, r, c);
-            }
-            return;
-        }
-    }
-    for (let r = rowSt; r <= rowEd; r += 1) {
-        for (let c = colSt; c <= colEd; c += 1) {
-            const key = `${r}_${c}`;
-            if (map[key]) visit(key, r, c);
-        }
-    }
-}
-
-// Cells sharing a source must not share side-object identity: immer and Yjs track each side.
-export function cloneSides({ l, r, t, b, s }: CellBorderSides): CellBorderSides {
-    return {
-        ...(l && { l: { ...l } }),
-        ...(r && { r: { ...r } }),
-        ...(t && { t: { ...t } }),
-        ...(b && { b: { ...b } }),
-        ...(s && { s: { ...s } }),
-    };
 }
 
 // The "r_c" key every cell-keyed map shares, such as the merges and the borders.

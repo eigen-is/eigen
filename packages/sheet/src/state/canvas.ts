@@ -6,7 +6,7 @@ import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import type { Context } from './context';
 import { conditionalStyles } from './modules/condition-format';
-import { clearMeasureTextCache, defaultFont } from './modules/text';
+import { clearMeasureTextCache, defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
 import { canvasColors } from './render/colors';
 import { drawFilterUI } from './render/filter-ui';

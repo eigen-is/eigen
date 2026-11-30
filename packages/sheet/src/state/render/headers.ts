@@ -3,7 +3,7 @@
 
 import { columnIndexToLabel, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Context } from '../context';
-import { defaultFont, getMeasureText } from '../modules/text';
+import { defaultFont, getMeasureText } from '../modules/fonts';
 import { canvasColors } from './colors';
 import { colEndX, colStartX, HALF_PIXEL, headerVisibleRange, rowEndY, rowStartY } from './geometry';
 

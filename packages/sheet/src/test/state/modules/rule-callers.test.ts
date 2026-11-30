@@ -9,7 +9,7 @@ import type { RuleAsk } from '../../../engine/book/book-worker';
 import type { Workbook } from '../../../engine/book/workbook';
 import { handleCopy } from '../../../state/events/copy';
 import { consumePendingCopy, SLOW_RULE_COPY } from '../../../state/modules/clipboard';
-import { getFilterColumnColors } from '../../../state/modules/filter';
+import { getFilterColumnColors } from '../../../state/modules/filter-menu';
 import { RuleAnswers } from '../../../state/rule-answers';
 import type { Selection } from '../../../state/types';
 import { workbookOf } from '../../book';

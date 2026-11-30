@@ -1,14 +1,11 @@
 // The layout of a workbook's Yjs doc: a `batches` log of edits, each entry one batch as JSON text, and a `state` map
 // whose `snapshot` holds the stored snapshot's text. Its readers and writers, such as the editor's load, the server's
 // fold and a restore, reach the doc through these helpers, so they agree on that layout and on which of a peer's
-// entries is a batch at all. The old state's `ops` log and its helpers stand last, beside the same snapshot key, for
-// the readers of the old state that remain.
+// entries is a batch at all.
 
 import type * as Y from 'yjs';
 import type { Batch } from './ops';
 import { readBatch } from './ops-validate';
-import type { Op } from './types';
-import { isOpBatch } from './types';
 
 // A peer can store anything as an entry, so a reader takes its batches from readEntry or readBatches.
 export function batchLog(doc: Y.Doc): Y.Array<unknown> {
@@ -47,35 +44,12 @@ export function writeBookSnapshot(
     });
 }
 
-export function sheetsStateMap(doc: Y.Doc): Y.Map<unknown> {
-    return doc.getMap('state');
-}
-
-// The snapshot's text, of either state; undefined before the first snapshot is written.
+// The snapshot's text; undefined before the first snapshot is written.
 export function readSheetsSnapshotJson(doc: Y.Doc): string | undefined {
     const snapshot = sheetsStateMap(doc).get('snapshot');
     return typeof snapshot === 'string' ? snapshot : undefined;
 }
 
-// Each entry is one batch of ops, which every reader replays over the snapshot in order. A peer can store anything as
-// an entry, so a reader takes its batches from readSheetsLog.
-export function sheetsOpLog(doc: Y.Doc): Y.Array<unknown> {
-    return doc.getArray('ops');
-}
-
-// The log's batches from index `from` on, each at its entry's place. An entry that is no batch of well-formed ops
-// reads as an empty batch, so it changes nothing and the batches after it keep their places.
-export function readSheetsLog(doc: Y.Doc, from = 0): Op[][] {
-    return sheetsOpLog(doc)
-        .slice(from)
-        .map((entry) => (isOpBatch(entry) ? entry : []));
-}
-
-// The snapshot replaces the old state's whole log, in one transaction.
-export function writeSheetsSnapshot(doc: Y.Doc, snapshotJson: string): void {
-    doc.transact(() => {
-        sheetsStateMap(doc).set('snapshot', snapshotJson);
-        const ops = sheetsOpLog(doc);
-        ops.delete(0, ops.length);
-    });
+function sheetsStateMap(doc: Y.Doc): Y.Map<unknown> {
+    return doc.getMap('state');
 }

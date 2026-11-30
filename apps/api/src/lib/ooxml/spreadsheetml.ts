@@ -1,17 +1,22 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
-// types, the date systems, column widths in pixels, Excel's limits, number formats, the _xHHHH_ escapes, the
-// names of conditional formats and data validations, and the prefixes the reader takes off the functions Excel added
-// after 2007. The OOXML every format shares sits in its own module.
+// types, the date systems, column widths in pixels, Excel's limits, sheet names repaired to its rule, number formats,
+// the _xHHHH_ escapes, the names of conditional formats and data validations, and the prefixes the reader takes off
+// the functions Excel added after 2007. The OOXML every format shares sits in its own module.
 
+import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import {
     columnLabelToIndex,
+    MAX_SHEET_NAME_LENGTH,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_DIGIT_WIDTH,
     SHEET_DEFAULT_FONT,
+    SHEET_NAME_END_QUOTES,
+    SHEET_NAME_FORBIDDEN,
 } from '@workspace/lib/sheets';
+import { stripNonXmlChars } from '@workspace/lib/xml';
 
 // The prefix of SpreadsheetML's content types, and the content type of a sheet's drawing part, which is DrawingML's.
 export const SPREADSHEETML = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
@@ -119,6 +124,39 @@ export function inExcelGrid(ref: string): boolean {
                 (!row || Number(row) <= REFERENCE_ROW_COUNT)
             );
         });
+}
+
+// What a file's sheets are called, each unique in any case: the first holding a name keeps it, any other is repaired
+// and numbered as Excel numbers a copy. `reserved` holds names none may take, such as the workbook's own on an add.
+export function legalSheetNames(names: readonly string[], reserved: readonly string[] = []): string[] {
+    const taken = new Set(reserved.map(sheetNameKey));
+    const kept = names.map((name) => {
+        if (!name || name !== legalSheetName(name) || taken.has(sheetNameKey(name))) return undefined;
+        taken.add(sheetNameKey(name));
+        return name;
+    });
+    return kept.map((name, index) => {
+        if (name !== undefined) return name;
+        const base = legalSheetName(names[index]) || `Sheet${index + 1}`;
+        let candidate = base;
+        for (let copy = 2; taken.has(sheetNameKey(candidate)); copy += 1) {
+            const suffix = ` (${copy})`;
+            candidate = `${fit(base, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+        }
+        taken.add(sheetNameKey(candidate));
+        return candidate;
+    });
+}
+
+function legalSheetName(name: string): string {
+    const replaced = stripNonXmlChars(name).replace(SHEET_NAME_FORBIDDEN, '_');
+    const legal = fit(replaced, MAX_SHEET_NAME_LENGTH).replace(SHEET_NAME_END_QUOTES, '');
+    return legal.trim() ? legal : '';
+}
+
+// A cut between a surrogate pair's halves leaves a character XML can't hold, which the strip takes off.
+function fit(name: string, length: number): string {
+    return name.length > length ? stripNonXmlChars(name.slice(0, length)) : name;
 }
 
 // ECMA-376 § 18.8.30's built-in formats that name one code whatever the locale.

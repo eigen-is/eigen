@@ -1,6 +1,7 @@
 // The Custom date and time formats dialog: the format is a row of segments, such as a day, a month or a
 // literal, each with its variant, previewed on a fixed sample date and applied to the selection.
 
+import { isDateFormat } from '@workspace/formula/format';
 import {
     ChoiceMenuItems,
     DropdownMenu,
@@ -12,7 +13,6 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
-import { is_date } from '../../engine/format';
 import { DATE_FORMAT_PRESETS } from '../../state';
 import { FormatDialog, PatternPreview, PresetList, PresetRow } from './format-dialog';
 import type { FormatSegment } from './format-pattern';
@@ -73,7 +73,7 @@ function TokenChip({
 
 export function CustomDateTimeFormats() {
     const anchorFa = useAnchorCell()?.look.fa;
-    const [opened] = useState(anchorFa && is_date(anchorFa) ? anchorFa : 'dd/MM/yyyy');
+    const [opened] = useState(anchorFa && isDateFormat(anchorFa) ? anchorFa : 'dd/MM/yyyy');
     const [segments, setSegments] = useState<FormatSegment[]>(() => tokenizePattern(opened));
     const problemId = useId();
 

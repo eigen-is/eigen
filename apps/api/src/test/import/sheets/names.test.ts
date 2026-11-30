@@ -78,7 +78,7 @@ describe('a defined name', () => {
     // JavaScript lower-cases a dotted capital I to an i and a combining dot, two characters.
     test('is found in the lower case Excel compares it in, a dotted capital I too', () => {
         const { inline } = inliner([{ name: 'İndex', text: '0.2' }]);
-        expect(inline('=i\u0307ndex*2', 'Data')).toBe('=0.2*2');
+        expect(inline('=İNDEX*2', 'Data')).toBe('=0.2*2');
     });
 
     test('nobody defined stays as written, uncounted', () => {
@@ -90,6 +90,47 @@ describe('a defined name', () => {
     test("keeps Excel's prefixes off the functions in its own text, as off a cell's", () => {
         const { inline } = inliner([{ name: 'Distinct', text: '_xlfn.UNIQUE(Data!$A$1:$A$9)' }]);
         expect(inline('=SUM(Distinct)', 'Data')).toBe('=SUM((UNIQUE(Data!$A$1:$A$9)))');
+    });
+});
+
+describe('a name in a formula', () => {
+    const { inline } = inliner([
+        { name: 'Rate', text: 'Inputs!$B$2' },
+        { name: 'Sum', text: 'Data!$C$1:$C$3' },
+        { name: 'RhoCO2', text: 'Data!$L$5' },
+        { name: 'Prices', text: '0.5' },
+        { name: 'Rate', sheet: 'Prices', text: '0.9' },
+        { name: 'Double', text: 'Data!$A$1*2' },
+    ]);
+
+    test('beside an operator, after a unary minus or in any argument becomes its text', () => {
+        expect(inline('=IF(A1>Rate,-Rate,MAX(1,Rate))', 'Data')).toBe(
+            '=IF(A1>Inputs!$B$2,-Inputs!$B$2,MAX(1,Inputs!$B$2))',
+        );
+    });
+
+    // Excel tells a function from a name by the parenthesis after it.
+    test('named as a function is called, and the name it shadows is still inlined', () => {
+        expect(inline('=SUM(Sum)+SUM (Sum)', 'Data')).toBe('=SUM(Data!$C$1:$C$3)+SUM (Data!$C$1:$C$3)');
+    });
+
+    test('in a string, a structured reference, a sheet prefix or another workbook stays as written', () => {
+        const formula = '="Rate"&Table1[Rate]&Rate!A1&Prices!Rate2&[1]Prices!Rate&[1]!Rate&Rate[x]';
+        expect(inline(formula, 'Data')).toBe(formula);
+        expect(inline('=Prices!Rate', 'Data')).toBe('=0.9');
+    });
+
+    test('naming a formula that starts with a reference is put in parentheses', () => {
+        expect(inline('=Double+1', 'Data')).toBe('=(Data!$A$1*2)+1');
+    });
+
+    // RHOCO is past Excel's last column, so Excel reads a name.
+    test('shaped like a cell past the grid is a name', () => {
+        expect(inline('=RhoCO2*2', 'Data')).toBe('=Data!$L$5*2');
+    });
+
+    test('is replaced alone, every space around it kept', () => {
+        expect(inline('= SUM( A1 : B2 ) + Rate ', 'Data')).toBe('= SUM( A1 : B2 ) + Inputs!$B$2 ');
     });
 });
 

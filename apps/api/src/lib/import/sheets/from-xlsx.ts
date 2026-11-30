@@ -15,14 +15,13 @@ import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
-import { legalSheetNames } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
 import type { TransformWarning } from '../../document/transform/protocol';
 import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import { DEFAULT_FONT_SIZE_PT } from '../../ooxml/spreadsheetml';
+import { DEFAULT_FONT_SIZE_PT, legalSheetNames } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
@@ -41,7 +40,7 @@ import { tableFinder } from './tables';
 import type { Worksheet } from './worksheet';
 import { readWorksheet } from './worksheet';
 
-export type XlsxOptions = {
+type XlsxOptions = {
     maxMediaBytes: number;
     // The names of the workbook the sheets join, which none of them may take.
     reserved: readonly string[];

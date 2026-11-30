@@ -1,12 +1,12 @@
 // A cell's value as text: what the grid shows, how General aligns it, and the type and format that typed input infers,
-// such as "25%" read as 0.25 in a percent format. Its callers include the grid, the clipboard and the xlsx import. The
+// such as "25%" read as 0.25 in a percent format. Its callers include the grid, the clipboard and the xlsx export. The
 // number format itself is the formula package's numberDisplay, which a chart's ticks share.
 
-import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
+import { isError, numberDisplay } from '@workspace/formula/format';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';
-import type { Cell, CellType, FormulaArg } from './types';
+import type { Cell, CellType } from './types';
 import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum, valueIsError } from './validation';
 
 const DAY_MS = 86_400_000;
@@ -56,15 +56,6 @@ export function numberText(value: number): string {
     const text = Math.abs(rounded) >= 1e15 ? rounded.toExponential() : String(rounded);
     const [mantissa, exponent] = text.split('e');
     return exponent === undefined ? mantissa : `${mantissa}E${exponent[0]}${exponent.slice(1).padStart(2, '0')}`;
-}
-
-// A value as text joins it (`&`, TEXTJOIN, CONCAT): a boolean upper-case, a formulajs Date as the serial the grid
-// stores, not as Date.toString().
-export function valueText(value: FormulaArg | Date): string {
-    if (typeof value === 'boolean') return booleanDisplay(value);
-    if (value instanceof Date) return numberText(dateToSerial(value));
-    if (typeof value === 'number') return numberText(value);
-    return value?.toString() ?? '';
 }
 
 // Wrap breaks any value but a number, which stays on one line and clips, as in Excel and Google Sheets.
@@ -318,11 +309,4 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
     }
 
     return [m, ct, v];
-}
-
-export { isValidFormat as isValidNumberFormat } from 'numfmt';
-
-export function is_date(fmt: number | string): boolean {
-    if (typeof fmt !== 'string') return false;
-    return isDateFormat(fmt);
 }

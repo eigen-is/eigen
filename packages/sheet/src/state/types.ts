@@ -1,5 +1,5 @@
 // The editor's own types: the context's parts, such as a selection, a presence and the caches beside the context.
-// The sheet's stored shapes are lib's and the engine's, re-exported here so state code imports from one place.
+// Some of the sheet's stored shapes, which are lib's and the engine's, are re-exported here.
 
 import type {
     CellLinkType,
@@ -8,18 +8,15 @@ import type {
     Sheet as LibSheet,
     SheetConfig as LibSheetConfig,
     MergeCell,
-    Op,
     SheetValidation,
 } from '@workspace/lib/sheets';
 import type {
     Cell,
     CellMatrix,
-    CellWithRowAndCol,
     EditorSheetConfigExtras,
     FilterCondition,
     FilterConditionName,
     FilterEntry,
-    Range,
     SingleRange,
 } from '../engine/types';
 import type { ConditionRuleType } from './modules/condition-format';
@@ -27,15 +24,12 @@ import type { ConditionRuleType } from './modules/condition-format';
 export type {
     Cell,
     CellMatrix,
-    CellWithRowAndCol,
     ConditionalFormatRule,
     DataValidationRule,
     FilterCondition,
     FilterConditionName,
     FilterEntry,
     MergeCell,
-    Op,
-    Range,
     SheetValidation,
     SingleRange,
 };
@@ -65,7 +59,11 @@ export type Selection = {
     column_select?: boolean;
 };
 
-// A range being picked into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
+// The range a press or a key is picking into a formula, with its pixel boxes and its focus, which every writer sets.
+export type PickedRange = Required<Omit<Selection, 'moveXY' | 'row_select' | 'column_select'>> &
+    Pick<Selection, 'moveXY'>;
+
+// The reference a pick writes into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
 // whole-column reference, and `column: [null, null]` a whole-row one.
 export type RangeOrWholeAxis =
     | SingleRange

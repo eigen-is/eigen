@@ -2,6 +2,7 @@
 // the 2007 schema can't hold, a rule or a list over another sheet, into the extension list, read here too. What a rule
 // emits is charged before it is built: the ranges a format or a validation holds, and their text.
 
+import { toA1 } from '@workspace/formula/text';
 import type { ConditionalFormatConditionName, DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
@@ -13,7 +14,7 @@ import {
     REFERENCE_ROW_COUNT,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { iscelldata, parseA1Range, toA1 } from '@workspace/sheet/engine';
+import { parseA1Range } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
@@ -27,16 +28,16 @@ import {
     DV_OPERATOR,
     DV_TYPE,
     EXCEL_EPOCH_MS,
-    inExcelGrid,
     NUMERIC,
     TOP10_CONDITION,
     withoutFuturePrefixes,
 } from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
+import { isReference } from './names';
 import type { DxfLook, ThemePalette } from './styles';
 import { dxfLook, resolveColor } from './styles';
 
-export type RulesContext = {
+type RulesContext = {
     // The sheet's id, which scopes its rules' ids in the book.
     id: string;
     dxfs: DxfLook[];
@@ -210,7 +211,7 @@ function rectOf({ row, column }: SingleRange): Rect {
 }
 
 // A sqref's ranges, corners in order and cut to the grid; a piece that is no reference, or starts past the grid, is
-// skipped.
+// skipped. The editor's parser reads a corner past the grid, which the engine's refuses.
 function* rangesOf(sqref: string, context: RulesContext): Generator<SingleRange> {
     for (const [reference] of sqref.matchAll(/\S+/g)) {
         context.chargeElements(1);
@@ -417,5 +418,5 @@ function listSource(raw: string | undefined): string | null {
     const inner = unquoteXlsxLiteral(raw);
     if (inner !== null) return inner.length > 0 ? inner : null;
     const ref = raw.startsWith('=') ? raw.slice(1) : raw;
-    return iscelldata(ref) && inExcelGrid(ref) ? ref : null;
+    return isReference(ref) ? ref : null;
 }

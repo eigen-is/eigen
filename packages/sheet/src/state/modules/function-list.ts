@@ -1,5 +1,8 @@
-// The spreadsheet functions a user is offered, each with its name, category, description and parameters. The formula
-// editor reads it for its suggestions and the hint under a typed function, and Insert function lists it by category.
+// The functions a user is offered: every function the engine computes and nothing else, so a name offered never
+// evaluates to #NAME?. The formula editor reads them for its suggestions and the hint under a typed function, and
+// Insert function lists them by category. A function with no help text below is offered by its name under Other.
+
+import { COMPUTED_FUNCTIONS } from '@workspace/formula/names';
 
 type FormulaFunctionParam = {
     name: string;
@@ -7,16 +10,14 @@ type FormulaFunctionParam = {
     example: string;
     require: string;
     repeat: string;
-    type: string;
 };
 
 export type FormulaFunctionEntry = {
     n: string;
-    // Category id, one of FUNCTION_CATEGORIES' ids, or one that has no category of its own.
+    // Category id, one of FUNCTION_CATEGORIES' ids.
     t: number;
     d: string;
     a: string;
-    m: number[];
     p: FormulaFunctionParam[];
 };
 
@@ -25,27 +26,21 @@ export const FUNCTION_CATEGORIES: readonly { id: number; name: string }[] = [
     { id: 0, name: 'Math' },
     { id: 1, name: 'Statistical' },
     { id: 2, name: 'Lookup' },
-    { id: 4, name: 'Data mining' },
-    { id: 5, name: 'Database' },
     { id: 6, name: 'Date' },
-    { id: 7, name: 'Filter' },
-    { id: 8, name: 'Financial' },
-    { id: 9, name: 'Engineering' },
     { id: 10, name: 'Logical' },
     { id: 11, name: 'Operator' },
     { id: 12, name: 'Text' },
-    { id: 13, name: 'Parser' },
     { id: 14, name: 'Array' },
+    { id: 15, name: 'Information' },
     { id: -1, name: 'Other' },
 ];
 
-export const FUNCTION_LIST: FormulaFunctionEntry[] = [
+const HELP: FormulaFunctionEntry[] = [
     {
         n: 'SUMIF',
         t: 0,
         d: 'Returns a conditional sum across a range.',
         a: 'A conditional sum across a range.',
-        m: [2, 3],
         p: [
             {
                 name: 'range',
@@ -53,7 +48,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criterion',
@@ -61,7 +55,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'sum_range',
@@ -69,7 +62,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B1:B10',
                 require: 'o',
                 repeat: 'n',
-                type: 'range',
             },
         ],
     },
@@ -78,7 +70,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the tangent of an angle provided in radians.',
         a: 'Tangent of an angle provided in radians.',
-        m: [1, 1],
         p: [
             {
                 name: 'angle',
@@ -86,7 +77,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '45*PI()/180',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -95,7 +85,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the hyperbolic tangent of any real number.',
         a: 'Hyperbolic tangent of any real number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -103,7 +92,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -112,7 +100,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number up to the nearest integer multiple of specified significance `factor`.',
         a: 'Rounds number up to nearest multiple of a factor.',
-        m: [2, 2],
         p: [
             {
                 name: 'value',
@@ -120,7 +107,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '23.25',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'factor',
@@ -128,7 +114,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0.1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -137,7 +122,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the inverse tangent of a value, in radians.',
         a: 'Inverse tangent of a value, in radians.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -145,7 +129,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -154,7 +137,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the inverse hyperbolic sine of a number.',
         a: 'Inverse hyperbolic sine of a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -162,7 +144,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0.9',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -171,7 +152,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the absolute value of a number.',
         a: 'Absolute value of a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -179,7 +159,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '-2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -188,7 +167,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the inverse cosine of a value, in radians.',
         a: 'Inverse cosine of a value, in radians.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -196,7 +174,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -205,7 +182,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the inverse hyperbolic cosine of a number.',
         a: 'Inverse hyperbolic cosine of a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -213,7 +189,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -222,7 +197,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: "Returns the factorial of the sum of values divided by the product of the values' factorials.",
         a: 'Multinomial distribution function.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -230,7 +204,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -238,7 +211,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -247,7 +219,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the inverse hyperbolic tangent of a number.',
         a: 'Inverse hyperbolic tangent of a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -255,7 +226,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0.9',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -264,7 +234,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the angle between the x-axis and a line segment from the origin (0,0) to specified coordinate pair (`x`,`y`), in radians.',
         a: 'Arctangent of a value.',
-        m: [2, 2],
         p: [
             {
                 name: 'x',
@@ -272,7 +241,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'y',
@@ -280,7 +248,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -289,7 +256,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the number of empty values in a list of values and ranges.',
         a: 'Number of empty values.',
-        m: [1, 1],
         p: [
             {
                 name: 'value1',
@@ -297,7 +263,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:C100',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
         ],
     },
@@ -306,7 +271,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the hyperbolic cosine of any real number.',
         a: 'Hyperbolic cosine of any real number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -314,7 +278,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -323,7 +286,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number down to the nearest integer that is less than or equal to it.',
         a: 'Rounds number down to nearest integer.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -331,7 +293,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '99.44',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -340,7 +301,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Checks whether the provided value is even.',
         a: 'Whether the provided value is even.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -348,7 +308,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -357,7 +316,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Checks whether the provided value is odd.',
         a: 'Whether the provided value is odd.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -365,7 +323,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -374,7 +331,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the least common multiple of one or more integers.',
         a: 'Least common multiple of one or more integers.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -382,7 +338,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A5',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -390,7 +345,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -399,7 +353,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: "Returns the logarithm of a number, base e (Euler's number).",
         a: "The logarithm of a number, base e (euler's number).",
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -407,7 +360,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -416,7 +368,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the logarithm of a number with respect to a base.',
         a: 'The logarithm of a number with respect to a base.',
-        m: [1, 2],
         p: [
             {
                 name: 'value',
@@ -424,7 +375,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '128',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'base',
@@ -432,7 +382,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -441,7 +390,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the logarithm of a number, base 10.',
         a: 'The logarithm of a number, base 10.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -449,7 +397,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -458,7 +405,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the result of the modulo operator, the remainder after a division operation.',
         a: 'Modulo (remainder) operator.',
-        m: [2, 2],
         p: [
             {
                 name: 'dividend',
@@ -466,7 +412,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'divisor',
@@ -474,7 +419,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -483,7 +427,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds one number to the nearest integer multiple of another.',
         a: 'Rounds a number to the nearest integer multiple.',
-        m: [2, 2],
         p: [
             {
                 name: 'value',
@@ -491,7 +434,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '21',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'factor',
@@ -499,7 +441,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '14',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -508,7 +449,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number up to the nearest odd integer.',
         a: 'Rounds a number up to the nearest odd integer.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -516,7 +456,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -525,7 +464,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the sum of the squares of a series of numbers and/or cells.',
         a: 'Sum of squares.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -533,7 +471,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -541,7 +478,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -550,7 +486,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the number of ways to choose some number of objects from a pool of a given size of objects.',
         a: 'Number of combinations from a set of objects.',
-        m: [2, 2],
         p: [
             {
                 name: 'n',
@@ -558,7 +493,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'k',
@@ -566,7 +500,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -575,7 +508,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the sum of a series of numbers and/or cells.',
         a: 'Sum of a series of numbers and/or cells.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -583,7 +515,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -591,7 +522,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -600,7 +530,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns a subtotal for a vertical range of cells using a specified aggregation function.',
         a: 'Subtotal for a range using a specific function.',
-        m: [2, 256],
         p: [
             {
                 name: 'function_code',
@@ -608,7 +537,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'range1',
@@ -616,7 +544,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A5',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'range2',
@@ -624,7 +551,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B8',
                 require: 'o',
                 repeat: 'y',
-                type: 'range',
             },
         ],
     },
@@ -633,7 +559,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the inverse sine of a value, in radians.',
         a: 'Inverse sine of a value, in radians.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -641,7 +566,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -650,7 +574,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns a conditional count across a range.',
         a: 'A conditional count across a range.',
-        m: [2, 2],
         p: [
             {
                 name: 'range',
@@ -658,7 +581,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criterion',
@@ -666,7 +588,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -675,7 +596,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Converts an angle value in degrees to radians.',
         a: 'Converts an angle value in degrees to radians.',
-        m: [1, 1],
         p: [
             {
                 name: 'angle',
@@ -683,7 +603,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '180',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -692,40 +611,13 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns a random number between 0 inclusive and 1 exclusive.',
         a: 'A random number between 0 inclusive and 1 exclusive.',
-        m: [0, 0],
         p: [],
-    },
-    {
-        n: 'COUNTUNIQUE',
-        t: 0,
-        d: 'Counts the number of unique values in a list of specified values and ranges.',
-        a: 'Counts number of unique values in a range.',
-        m: [1, 255],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first value or range to consider for uniqueness.',
-                example: 'A1:C100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'Additional values or ranges to consider for uniqueness.',
-                example: '1',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
     },
     {
         n: 'DEGREES',
         t: 0,
         d: 'Converts an angle value in radians to degrees.',
         a: 'Converts an angle value in radians to degrees.',
-        m: [1, 1],
         p: [
             {
                 name: 'angle',
@@ -733,58 +625,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'PI()',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'ERFC',
-        t: 9,
-        d: 'Returns the complementary Gauss error function of a value.',
-        a: 'Complementary gauss error function of a value.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'z',
-                detail: 'The number for which to calculate the complementary Gauss error function.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'ERF.PRECISE',
-        t: 9,
-        d: 'Returns the Gauss error function, integrated from 0 to a value.',
-        a: 'Error function.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'x',
-                detail: 'The upper limit of the integral.',
-                example: '0.745',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'ERFC.PRECISE',
-        t: 9,
-        d: 'Returns the complementary Gauss error function, integrated from a value to infinity.',
-        a: 'Complementary error function.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'x',
-                detail: 'The lower limit of the integral.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -793,7 +633,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number up to the nearest even integer.',
         a: 'Rounds a number up to the nearest even integer.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -801,7 +640,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -810,7 +648,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: "Returns Euler's number, e (~2.718) raised to a power.",
         a: "Euler's number, e (~2.718) raised to a power.",
-        m: [1, 1],
         p: [
             {
                 name: 'exponent',
@@ -818,7 +655,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -827,7 +663,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the factorial of a number.',
         a: 'Factorial of a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -835,24 +670,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'FACTDOUBLE',
-        t: 0,
-        d: 'Returns the "double factorial" of a number.',
-        a: '"double factorial" of a number.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'value',
-                detail: 'The number or reference to a number whose double factorial will be calculated and returned.',
-                example: '6',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -861,7 +678,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the value of Pi to 14 decimal places.',
         a: 'The number pi.',
-        m: [0, 0],
         p: [],
     },
     {
@@ -869,7 +685,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number down to the nearest integer multiple of specified significance `factor`.',
         a: 'Rounds number down to nearest multiple of a factor.',
-        m: [2, 2],
         p: [
             {
                 name: 'value',
@@ -877,7 +692,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '23.25',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'factor',
@@ -885,7 +699,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0.1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -894,7 +707,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number up to the nearest integer or multiple of `significance`.',
         a: 'Round up to a multiple.',
-        m: [1, 3],
         p: [
             {
                 name: 'number',
@@ -902,7 +714,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '24.3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'significance',
@@ -910,7 +721,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '5',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'mode',
@@ -918,7 +728,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -927,7 +736,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number up to the nearest integer or multiple of `significance`, whatever its sign.',
         a: 'Round up to a multiple.',
-        m: [1, 2],
         p: [
             {
                 name: 'number',
@@ -935,7 +743,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4.3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'significance',
@@ -943,7 +750,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -952,7 +758,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number up to the nearest integer or multiple of `significance`, whatever its sign.',
         a: 'Round up to a multiple.',
-        m: [1, 2],
         p: [
             {
                 name: 'number',
@@ -960,7 +765,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4.3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'significance',
@@ -968,7 +772,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -977,7 +780,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number down to the nearest integer or multiple of `significance`.',
         a: 'Round down to a multiple.',
-        m: [1, 3],
         p: [
             {
                 name: 'number',
@@ -985,7 +787,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '24.3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'significance',
@@ -993,7 +794,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '5',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'mode',
@@ -1001,7 +801,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1010,7 +809,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number down to the nearest integer or multiple of `significance`, whatever its sign.',
         a: 'Round down to a multiple.',
-        m: [1, 2],
         p: [
             {
                 name: 'number',
@@ -1018,7 +816,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4.3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'significance',
@@ -1026,7 +823,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1035,7 +831,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the greatest common divisor of one or more integers.',
         a: 'Greatest common divisor of one or more integers.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -1043,7 +838,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A5',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -1051,7 +845,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '96',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -1060,7 +853,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns a uniformly random integer between two values, inclusive.',
         a: 'Random integer between two values, inclusive.',
-        m: [2, 2],
         p: [
             {
                 name: 'low',
@@ -1068,7 +860,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'high',
@@ -1076,7 +867,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1085,7 +875,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number to a certain number of decimal places according to standard rules.',
         a: 'Rounds a number according to standard rules.',
-        m: [2, 2],
         p: [
             {
                 name: 'value',
@@ -1093,7 +882,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '99.44',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'places',
@@ -1101,7 +889,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1110,7 +897,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number to a certain number of decimal places, always rounding down to the next valid increment.',
         a: 'Rounds down a number.',
-        m: [2, 2],
         p: [
             {
                 name: 'value',
@@ -1118,7 +904,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '99.44',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'places',
@@ -1126,7 +911,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1135,7 +919,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Rounds a number to a certain number of decimal places, always rounding up to the next valid increment.',
         a: 'Rounds up a number.',
-        m: [2, 2],
         p: [
             {
                 name: 'value',
@@ -1143,7 +926,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '99.44',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'places',
@@ -1151,48 +933,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'SERIESSUM',
-        t: 0,
-        d: 'Given parameters `x`, `n`, `m`, and `a`, returns the power series sum a',
-        a: 'Sum of a power series.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the power series. Varies depending on the type of approximation, may be angle, exponent, or some other value.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'n',
-                detail: 'The initial power to which to raise `x` in the power series.',
-                example: '0',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'm',
-                detail: 'The additive increment by which to increase `x`.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'a',
-                detail: 'The array or range containing the coefficients of the power series.',
-                example: '{FACT(0)',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1201,7 +941,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Given an input number, returns `-1` if it is negative, `1` if positive, and `0` if it is zero.',
         a: 'Sign of a provided number (+/-/0).',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -1209,7 +948,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '-42',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1218,7 +956,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the sine of an angle provided in radians.',
         a: 'Sine of an angle provided in radians.',
-        m: [1, 1],
         p: [
             {
                 name: 'angle',
@@ -1226,7 +963,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'PI()',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1235,7 +971,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the hyperbolic sine of any real number.',
         a: 'Hyperbolic sine of any real number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -1243,7 +978,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1252,7 +986,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the positive square root of a positive number.',
         a: 'Positive square root of a positive number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -1260,41 +993,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '9',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'SQRTPI',
-        t: 0,
-        d: 'Returns the positive square root of the product of Pi and the given positive number.',
-        a: 'Square root of the product of pi and number.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'value',
-                detail: "The number which will be multiplied by Pi and have the product's square root returned",
-                example: '9',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'GAMMALN',
-        t: 1,
-        d: "Returns the logarithm of a specified Gamma function, base e (Euler's number).",
-        a: 'Logarithm of gamma function.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'value',
-                detail: 'The input to the Gamma function. The natural logarithm of Gamma(`value`) will be returned.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1303,7 +1001,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the cosine of an angle provided in radians.',
         a: 'Cosine of an angle provided in radians.',
-        m: [1, 1],
         p: [
             {
                 name: 'angle',
@@ -1311,7 +1008,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'PI()',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1320,7 +1016,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Truncates a number to a certain number of significant digits by omitting less significant digits.',
         a: 'Truncates a number.',
-        m: [1, 2],
         p: [
             {
                 name: 'value',
@@ -1328,7 +1023,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3.141592654',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'places',
@@ -1336,7 +1030,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1345,7 +1038,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns one number divided by another.',
         a: 'One number divided by another.',
-        m: [2, 2],
         p: [
             {
                 name: 'dividend',
@@ -1353,7 +1045,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'divisor',
@@ -1361,7 +1052,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1370,7 +1060,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns a number raised to a power.',
         a: 'A number raised to a power.',
-        m: [2, 2],
         p: [
             {
                 name: 'base',
@@ -1378,7 +1067,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'exponent',
@@ -1386,7 +1074,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0.5',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1395,7 +1082,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the sum of a range depending on multiple criteria.',
         a: 'Sums a range depending on multiple criteria.',
-        m: [3, 257],
         p: [
             {
                 name: 'sum_range',
@@ -1403,7 +1089,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criteria_range1',
@@ -1411,7 +1096,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' B1:B10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criterion1',
@@ -1419,7 +1103,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' ">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criteria_range2',
@@ -1427,7 +1110,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' C1:C10',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -1436,7 +1118,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the count of a range depending on multiple criteria.',
         a: 'Count values depending on multiple criteria.',
-        m: [2, 256],
         p: [
             {
                 name: 'criteria_range1',
@@ -1444,7 +1125,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criterion1',
@@ -1452,7 +1132,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' ">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criteria_range2',
@@ -1460,7 +1139,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' B1:B10',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -1469,7 +1147,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 0,
         d: 'Returns the result of multiplying a series of numbers together.',
         a: 'Result of multiplying a series of numbers together.',
-        m: [1, 255],
         p: [
             {
                 name: 'factor1',
@@ -1477,7 +1154,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'factor2',
@@ -1485,7 +1161,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1494,7 +1169,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the harmonic mean of a dataset.',
         a: 'The harmonic mean of a dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -1502,7 +1176,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -1510,56 +1183,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'HYPGEOMDIST',
-        t: 1,
-        d: 'Calculates the probability of drawing a certain number of successes in a certain number of tries given a population of a certain size containing a certain number of successes, without replacement of draws.',
-        a: 'Hypergeometric distribution probability.',
-        m: [5, 5],
-        p: [
-            {
-                name: 'num_successes',
-                detail: 'The desired number of successes.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'num_draws',
-                detail: 'The number of permitted draws.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'successes_in_pop',
-                detail: 'The total number of successes in the population.',
-                example: '20',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'pop_size',
-                detail: 'The total size of the population',
-                example: '40',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Determine the logical value of the function form. \n\nIf cumulative is TRUE(), HYPGEOM.DIST returns the cumulative distribution function;\n\nif FALSE(), it returns the probability density function.',
-                example: 'TRUE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -1568,7 +1191,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the y-value at which the line resulting from linear regression of a dataset will intersect the y-axis (x=0).',
         a: 'Y-intercept of line derived via linear regression.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -1576,7 +1198,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -1584,32 +1205,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'KURT',
-        t: 1,
-        d: 'Calculates the kurtosis of a dataset, which describes the shape, and in particular the "peakedness" of that dataset.',
-        a: 'Kurtosis of a dataset.',
-        m: [1, 255],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first value or range of the dataset.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'value2',
-                detail: 'Additional values or ranges to include in the dataset.',
-                example: '2',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1618,7 +1213,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the nth largest element from a data set, where n is user-defined.',
         a: 'Nth largest element from a data set.',
-        m: [2, 2],
         p: [
             {
                 name: 'data',
@@ -1626,7 +1220,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'n',
@@ -1634,7 +1227,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1643,7 +1235,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the standard deviation based on a sample, setting text to the value `0`.',
         a: 'Standard deviation of sample (text as 0).',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -1651,7 +1242,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -1659,7 +1249,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1668,7 +1257,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the standard deviation based on an entire population.',
         a: 'Standard deviation of an entire population.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -1676,7 +1264,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -1684,7 +1271,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1693,7 +1279,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the geometric mean of a dataset.',
         a: 'The geometric mean of a dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -1701,7 +1286,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -1709,7 +1293,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -1718,7 +1301,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the rank of a specified value in a dataset. If there is more than one entry of the same value in the dataset, the top rank of the entries will be returned.',
         a: 'Top rank of a specified value in a dataset.',
-        m: [2, 3],
         p: [
             {
                 name: 'value',
@@ -1726,7 +1308,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data',
@@ -1734,7 +1315,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'is_ascending',
@@ -1742,7 +1322,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'TRUE()',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -1751,7 +1330,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the rank of a specified value in a dataset. If there is more than one entry of the same value in the dataset, the average rank of the entries will be returned.',
         a: 'Average rank of a specified value in a dataset.',
-        m: [2, 3],
         p: [
             {
                 name: 'value',
@@ -1759,7 +1337,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data',
@@ -1767,7 +1344,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'is_ascending',
@@ -1775,73 +1351,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'TRUE()',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'PERCENTRANK.EXC',
-        t: 1,
-        d: 'Returns the percentage rank (percentile) from 0 to 1 exclusive of a specified value in a dataset.',
-        a: 'Percentage rank (percentile) from 0 to 1 exclusive.',
-        m: [2, 3],
-        p: [
-            {
-                name: 'data',
-                detail: 'The array or range containing the dataset to consider.',
-                example: 'A1:A100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'value',
-                detail: 'The value whose percentage rank will be determined.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant figures to use in the calculation. Default is 3.',
-                example: '4',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'PERCENTRANK.INC',
-        t: 1,
-        d: 'Returns the percentage rank (percentile) from 0 to 1 inclusive of a specified value in a dataset.',
-        a: 'Percentage rank (percentile) from 0 to 1 inclusive.',
-        m: [2, 3],
-        p: [
-            {
-                name: 'data',
-                detail: 'The array or range containing the dataset to consider.',
-                example: 'A1:A100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'value',
-                detail: 'The value whose percentage rank will be determined.',
-                example: ' A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant figures to use in the calculation. Default is 3.',
-                example: '4',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1850,7 +1359,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the expected y-value for a specified x based on a linear regression of a dataset.',
         a: 'Expected y-value based of linear regression.',
-        m: [3, 3],
         p: [
             {
                 name: 'x',
@@ -1858,7 +1366,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_y',
@@ -1866,7 +1373,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -1874,41 +1380,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'FISHERINV',
-        t: 1,
-        d: 'Returns the inverse Fisher transformation of a specified value.',
-        a: 'Inverse fisher transformation of a specified value.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'value',
-                detail: 'The value for which to calculate the inverse Fisher transformation.',
-                example: '0.962',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'FISHER',
-        t: 1,
-        d: 'Returns the Fisher transformation of a specified value.',
-        a: 'Fisher transformation of a specified value.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'value',
-                detail: 'The value for which to calculate the Fisher transformation.',
-                example: '0.962',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -1917,7 +1388,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the most commonly occurring value in a dataset.',
         a: 'Most commonly occurring value in a dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -1925,7 +1395,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -1933,48 +1402,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'WEIBULL.DIST',
-        t: 1,
-        d: 'Returns the value of the Weibull distribution function (or Weibull cumulative distribution function) for a specified shape and scale.',
-        a: 'Weibull distribution function.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the Weibull distribution function.',
-                example: '2.4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'shape',
-                detail: 'The shape parameter of the Weibull distribution function.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'scale',
-                detail: 'The scale parameter of the Weibull distribution function.',
-                example: '3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Whether to use the cumulative distribution function.',
-                example: 'TRUE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -1983,7 +1410,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the number of numeric values in a dataset.',
         a: 'The number of numeric values in dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -1991,7 +1417,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -1999,7 +1424,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -2008,7 +1432,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the number of values in a dataset.',
         a: 'The number of values in a dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2016,7 +1439,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -2024,7 +1446,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -2033,7 +1454,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: "Calculates the average of the magnitudes of deviations of data from a dataset's mean.",
         a: 'Average magnitude of deviations from mean.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2041,7 +1461,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -2049,7 +1468,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2058,7 +1476,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the numerical average value in a dataset, ignoring text.',
         a: 'Numerical average value in a dataset, ignoring text.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2066,7 +1483,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -2074,7 +1490,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -2083,7 +1498,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the numerical average value in a dataset.',
         a: 'Numerical average value in a dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2091,7 +1505,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -2099,81 +1512,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'BINOM.DIST',
-        t: 1,
-        d: 'Calculates the probability of drawing a certain number of successes (or a maximum number of successes) in a certain number of tries given a population of a certain size containing a certain number of successes, with replacement of draws.',
-        a: 'Binomial distribution probability.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'num_successes',
-                detail: 'The number of successes for which to calculate the probability in `num_trials` trials.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'num_trials',
-                detail: 'The number of independent trials.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'prob_success',
-                detail: 'The probability of success in any given trial.',
-                example: '0.005',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Whether to use the binomial cumulative distribution.',
-                example: 'FALSE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'BINOM.INV',
-        t: 1,
-        d: 'Calculates the smallest value for which the cumulative binomial distribution is greater than or equal to a specified criteria.',
-        a: 'Inverse cumulative binomial distribution function.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'num_trials',
-                detail: 'The number of independent trials.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'prob_success',
-                detail: 'The probability of success in any given trial.',
-                example: '0.005',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'target_prob',
-                detail: 'The desired threshold probability.',
-                example: '0.8',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2182,7 +1520,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates r, the Pearson product-moment correlation coefficient of a dataset.',
         a: 'Pearson Product-Moment Correlation Coefficient.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -2190,7 +1527,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -2198,7 +1534,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2207,7 +1542,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the covariance of a dataset.',
         a: 'The covariance of a dataset.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -2215,7 +1549,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -2223,7 +1556,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2232,7 +1564,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the sample covariance of a dataset.',
         a: 'The sample covariance of a dataset.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -2240,7 +1571,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -2248,7 +1578,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2257,7 +1586,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the sum of squares of deviations based on a sample.',
         a: 'The sum of squares of deviations based on a sample.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2265,7 +1593,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -2273,40 +1600,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'EXPON.DIST',
-        t: 1,
-        d: 'Returns the value of the exponential distribution function with a specified lambda at a specified value.',
-        a: 'Exponential distribution function.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the exponential distribution function.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'lambda',
-                detail: 'The lambda to specify the exponential distribution function.',
-                example: '0.5',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Whether to use the exponential cumulative distribution.',
-                example: 'FALSE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -2315,7 +1608,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the average of a range depending on criteria.',
         a: 'Average of values depending on criteria.',
-        m: [2, 3],
         p: [
             {
                 name: 'criteria_range',
@@ -2323,7 +1615,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criterion',
@@ -2331,7 +1622,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'average_range',
@@ -2339,7 +1629,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B1:B10',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -2348,7 +1637,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the average of a range depending on multiple criteria.',
         a: 'Average of values depending on multiple criteria.',
-        m: [2, 255],
         p: [
             {
                 name: 'average_range',
@@ -2356,7 +1644,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criteria_range1',
@@ -2364,7 +1651,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' B1:B10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criterion1',
@@ -2372,7 +1658,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' ">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criteria_range2',
@@ -2380,57 +1665,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' C1:C10',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'PERMUT',
-        t: 1,
-        d: 'Returns the number of ways to choose some number of objects from a pool of a given size of objects, considering order.',
-        a: 'Number of permutations from a number of objects.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'n',
-                detail: 'The size of the pool of objects to choose from.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'k',
-                detail: 'The number of objects to choose.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'TRIMMEAN',
-        t: 1,
-        d: 'Calculates the mean of a dataset excluding some proportion of data from the high and low ends of the dataset.',
-        a: 'Mean of a dataset excluding high/low ends.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'data',
-                detail: 'Array or range containing the dataset to consider.',
-                example: 'A2:A100',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'exclude_proportion',
-                detail: 'The proportion of the dataset to exclude, from the extremities of the set.',
-                example: '0.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2439,7 +1673,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the value at a given percentile of a dataset exclusive of 0 and 1.',
         a: 'Value at a given percentile of a dataset exclusive of 0 and 1.',
-        m: [2, 2],
         p: [
             {
                 name: 'data',
@@ -2447,7 +1680,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'percentile',
@@ -2455,7 +1687,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0.25',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2464,7 +1695,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the value at a given percentile of a dataset.',
         a: 'Value at a given percentile of a dataset.',
-        m: [2, 2],
         p: [
             {
                 name: 'data',
@@ -2472,7 +1702,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'percentile',
@@ -2480,7 +1709,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0.25',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2489,7 +1717,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates r, the Pearson product-moment correlation coefficient of a dataset.',
         a: 'Pearson Product-Moment Correlation Coefficient.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -2497,7 +1724,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -2505,164 +1731,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'NORM.S.INV',
-        t: 1,
-        d: 'Returns the value of the inverse standard normal distribution function for a specified value.',
-        a: 'Inverse standard normal distribution function.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the inverse standard normal distribution function.',
-                example: '0.75',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'NORM.S.DIST',
-        t: 1,
-        d: 'Returns the value of the standard normal cumulative distribution function for a specified value.',
-        a: 'Standard normal cumulative distribution function.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the standard normal cumulative distribution function.',
-                example: '2.4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Determine the logical value of the function form. \n\nIf TRUE(), it returns the cumulative distribution function;\n\nIf it is FALSE(), it returns the probability density function.',
-                example: 'FALSE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'NORM.INV',
-        t: 1,
-        d: 'Returns the value of the inverse normal distribution function for a specified value, mean, and standard deviation.',
-        a: 'Inverse normal distribution function.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the inverse normal distribution function.',
-                example: '0.75',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'mean',
-                detail: 'The mean (mu) of the normal distribution function.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_deviation',
-                detail: 'The standard deviation (sigma) of the normal distribution function.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'NORM.DIST',
-        t: 1,
-        d: 'Returns the value of the normal distribution function (or normal cumulative distribution function) for a specified value, mean, and standard deviation.',
-        a: 'Normal distribution function.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the normal distribution function.',
-                example: '2.4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'mean',
-                detail: 'The mean (mu) of the normal distribution function.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_deviation',
-                detail: 'The standard deviation (sigma) of the normal distribution function.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Whether to use the normal cumulative distribution function rather than the distribution function.',
-                example: 'FALSE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'NEGBINOM.DIST',
-        t: 1,
-        d: 'Calculates the probability of drawing a certain number of failures before a certain number of successes given a probability of success in independent trials.',
-        a: 'Negative binomial distribution probability.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'num_failures',
-                detail: 'The number of failures to model.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'num_successes',
-                detail: 'The number of successes to model.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'prob_success',
-                detail: 'The probability of success in any given trial.',
-                example: '0.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Determine the logical value of the function form. \n\nIf TRUE(), it returns the cumulative distribution function;\n\nIf it is FALSE(), it returns the probability density function.',
-                example: 'FALSE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -2671,7 +1739,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the minimum numeric value in a dataset.',
         a: 'Minimum numeric value in a dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2679,7 +1746,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -2687,7 +1753,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2696,7 +1761,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the minimum value in a numeric dataset.',
         a: 'Minimum value in a numeric dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2704,7 +1768,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -2712,7 +1775,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2721,7 +1783,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the smallest number of a range among the cells that meet multiple criteria.',
         a: 'Minimum of a range depending on multiple criteria.',
-        m: [3, 253],
         p: [
             {
                 name: 'min_range',
@@ -2729,7 +1790,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criteria_range1',
@@ -2737,7 +1797,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B1:B10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criterion1',
@@ -2745,7 +1804,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criteria_range2',
@@ -2753,7 +1811,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'C1:C10',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -2762,7 +1819,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the median value in a numeric dataset.',
         a: 'Median value in a numeric dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2770,7 +1826,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -2778,7 +1833,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2787,7 +1841,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the maximum numeric value in a dataset.',
         a: 'Maximum numeric value in a dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2795,7 +1848,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -2803,7 +1855,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2812,7 +1863,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the maximum value in a numeric dataset.',
         a: 'Maximum value in a numeric dataset.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -2820,7 +1870,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -2828,7 +1877,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -2837,7 +1885,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the largest number of a range among the cells that meet multiple criteria.',
         a: 'Maximum of a range depending on multiple criteria.',
-        m: [3, 253],
         p: [
             {
                 name: 'max_range',
@@ -2845,7 +1892,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criteria_range1',
@@ -2853,7 +1899,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B1:B10',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'criterion1',
@@ -2861,7 +1906,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '">20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'criteria_range2',
@@ -2869,155 +1913,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'C1:C10',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'LOGNORM.INV',
-        t: 1,
-        d: 'Returns the value of the inverse log-normal cumulative distribution with given mean and standard deviation at a specified value.',
-        a: 'Inverse log-normal cumulative distribution function.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the inverse log-normal cumulative distribution function.',
-                example: '0.4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'mean',
-                detail: 'The mean (mu) of the inverse log-normal cumulative distribution function.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_deviation',
-                detail: 'The standard deviation (sigma) of the inverse log-normal cumulative distribution function.',
-                example: '6',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'LOGNORM.DIST',
-        t: 1,
-        d: 'Returns the value of the log-normal cumulative distribution with given mean and standard deviation at a specified value.',
-        a: 'Log-normal cumulative distribution probability.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the log-normal cumulative distribution function.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'mean',
-                detail: 'The mean (mu) of the log-normal cumulative distribution function.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_deviation',
-                detail: 'The standard deviation (sigma) of the log-normal cumulative distribution function.',
-                example: '6',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Determine the logical value of the function form. \n\nIf TRUE(), it returns the cumulative distribution function;\n\nIf it is FALSE(), it returns the probability density function.',
-                example: 'FALSE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'Z.TEST',
-        t: 1,
-        d: 'Returns the one-tailed p-value of a Z-test with standard distribution.',
-        a: 'One-tailed p-value of a z-test.',
-        m: [2, 3],
-        p: [
-            {
-                name: 'data',
-                detail: 'The array or range containing the dataset to consider.',
-                example: 'A2:A100',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'value',
-                detail: 'The test statistic to use in the Z-test.',
-                example: 'B2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_deviation',
-                detail: 'The standard deviation to assume for the Z-test. If this is not provided, the standard deviation of the data will be used.',
-                example: '3',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'PROB',
-        t: 1,
-        d: 'Given a set of values and corresponding probabilities, calculates the probability that a value chosen at random falls between two limits.',
-        a: 'Probability values lie in a range.',
-        m: [3, 4],
-        p: [
-            {
-                name: 'data',
-                detail: 'Array or range containing the dataset to consider.',
-                example: 'A3:A6',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'probabilities',
-                detail: 'Array or range containing probabilities corresponding to `data`.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'low_limit',
-                detail: 'The lower bound on the value range for which to calculate the probability.',
-                example: '3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'high_limit',
-                detail: 'The upper bound on the value range for which to calculate the probability.',
-                example: '4',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -3026,7 +1921,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns a value nearest to a specified quartile of a dataset exclusive of 0 and 4.',
         a: 'Value nearest to a specific quartile of a dataset exclusive of 0 and 4.',
-        m: [2, 2],
         p: [
             {
                 name: 'data',
@@ -3034,7 +1928,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'quartile_number',
@@ -3042,7 +1935,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -3051,7 +1943,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns a value nearest to a specified quartile of a dataset.',
         a: 'Value nearest to a specific quartile of a dataset.',
-        m: [2, 2],
         p: [
             {
                 name: 'data',
@@ -3059,7 +1950,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'quartile_number',
@@ -3067,40 +1957,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'POISSON.DIST',
-        t: 1,
-        d: 'Returns the value of the Poisson distribution function (or Poisson cumulative distribution function) for a specified value and mean.',
-        a: 'Poisson distribution function.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the Poisson distribution function.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'mean',
-                detail: 'The mean (mu) of the Poisson distribution function.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Whether to use the Poisson cumulative distribution function rather than the distribution function.',
-                example: 'FALSE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -3109,7 +1965,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the square of r, the Pearson product-moment correlation coefficient of a dataset.',
         a: 'Square of the correlation coefficient.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -3117,7 +1972,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -3125,131 +1979,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'T.DIST.RT',
-        t: 1,
-        d: "Calculates the right tail probability for a Student's t-distribution with a given input (x).",
-        a: "The right-tailed Student's t-distribution",
-        m: [2, 2],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the t-distribution function.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom.',
-                example: '30',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'T.INV',
-        t: 1,
-        d: 'Calculates the negative inverse of the one-tailed TDIST function.',
-        a: 'T.INV',
-        m: [2, 2],
-        p: [
-            {
-                name: 'probability',
-                detail: 'The probability associated with the two-tailed t-distribution.',
-                example: '0.35',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'F.DIST',
-        t: 1,
-        d: "Calculates the left-tailed F probability distribution (degree of diversity) for two data sets with given input x. Alternately called Fisher-Snedecor distribution or Snedecor's F distribution.",
-        a: 'F probability distribution (left-tailed).',
-        m: [4, 4],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the F probability distribution function. The value at which to evaluate the function.',
-                example: '15.35',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom1',
-                detail: 'The numerator of the number of degrees of freedom.',
-                example: '7',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom2',
-                detail: 'The denominator of the number of degrees of freedom.',
-                example: '6',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: 'Logical value that determines the form of the function.',
-                example: 'TRUE()',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'F.DIST.RT',
-        t: 1,
-        d: "Calculates the right-tailed F probability distribution (degree of diversity) for two data sets with given input x. Alternately called Fisher-Snedecor distribution or Snedecor's F distribution.",
-        a: 'F probability distribution.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'x',
-                detail: 'The input to the F probability distribution function. The value at which to evaluate the function.',
-                example: '15.35',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom1',
-                detail: 'The numerator of the number of degrees of freedom.',
-                example: '7',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom2',
-                detail: 'The denominator of the number of degrees of freedom.',
-                example: '6',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -3258,7 +1987,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the variance based on an entire population.',
         a: 'Variance of entire population.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -3266,7 +1994,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -3274,7 +2001,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -3283,7 +2009,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the variance based on a sample.',
         a: 'Variance.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -3291,7 +2016,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -3299,7 +2023,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -3308,7 +2031,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the standard deviation based on a sample.',
         a: 'Standard deviation of a sample.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -3316,7 +2038,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -3324,7 +2045,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -3333,7 +2053,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the standard deviation based on an entire population.',
         a: 'Standard deviation of a population.',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -3341,7 +2060,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -3349,634 +2067,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'BETA.DIST',
-        t: 1,
-        d: 'Returns the beta distribution, a probability distribution over an interval.',
-        a: 'Beta distribution.',
-        m: [4, 6],
-        p: [
-            {
-                name: 'x',
-                detail: 'The value at which to evaluate the distribution, between `A` and `B`.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'alpha',
-                detail: 'A shape parameter of the distribution, greater than 0.',
-                example: '8',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'beta',
-                detail: 'A shape parameter of the distribution, greater than 0.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: '`TRUE` for the cumulative distribution function, `FALSE` for the probability density function.',
-                example: 'TRUE',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'A',
-                detail: 'The lower bound of the interval of `x`. `0` by default.',
-                example: '1',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'B',
-                detail: 'The upper bound of the interval of `x`. `1` by default.',
-                example: '3',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'BETA.INV',
-        t: 1,
-        d: 'Returns the inverse of the cumulative beta distribution.',
-        a: 'Inverse beta distribution.',
-        m: [3, 5],
-        p: [
-            {
-                name: 'probability',
-                detail: 'A probability of the beta distribution.',
-                example: '0.685',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'alpha',
-                detail: 'A shape parameter of the distribution, greater than 0.',
-                example: '8',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'beta',
-                detail: 'A shape parameter of the distribution, greater than 0.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'A',
-                detail: 'The lower bound of the interval of `x`. `0` by default.',
-                example: '1',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'B',
-                detail: 'The upper bound of the interval of `x`. `1` by default.',
-                example: '3',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'BINOM.DIST.RANGE',
-        t: 1,
-        d: 'Returns the probability that the number of successes in a binomial trial falls in a range.',
-        a: 'Probability of a range of binomial successes.',
-        m: [3, 4],
-        p: [
-            {
-                name: 'trials',
-                detail: 'The number of independent trials.',
-                example: '60',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'probability_s',
-                detail: 'The probability of success in each trial.',
-                example: '0.75',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_s',
-                detail: 'The number of successes, or the low end of the range when `number_s2` is given.',
-                example: '45',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_s2',
-                detail: 'The high end of the range of successes.',
-                example: '50',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'CHISQ.DIST',
-        t: 1,
-        d: 'Returns the left-tailed chi-squared distribution.',
-        a: 'Left-tailed chi-squared distribution.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'x',
-                detail: 'The value at which to evaluate the distribution, 0 or more.',
-                example: '0.5',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: '`TRUE` for the cumulative distribution function, `FALSE` for the probability density function.',
-                example: 'TRUE',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'CHISQ.DIST.RT',
-        t: 1,
-        d: 'Returns the right-tailed probability of the chi-squared distribution.',
-        a: 'Right-tailed chi-squared distribution.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'x',
-                detail: 'The value at which to evaluate the distribution, 0 or more.',
-                example: '18.307',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'CHISQ.INV',
-        t: 1,
-        d: 'Returns the inverse of the left-tailed chi-squared distribution.',
-        a: 'Inverse left-tailed chi-squared distribution.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'probability',
-                detail: 'A probability of the chi-squared distribution.',
-                example: '0.93',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'CHISQ.INV.RT',
-        t: 1,
-        d: 'Returns the inverse of the right-tailed chi-squared distribution.',
-        a: 'Inverse right-tailed chi-squared distribution.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'probability',
-                detail: 'A probability of the chi-squared distribution.',
-                example: '0.05',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'CHISQ.TEST',
-        t: 1,
-        d: 'Returns the test for independence: the chi-squared probability of the observed values against the expected ones.',
-        a: 'Chi-squared test for independence.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'actual_range',
-                detail: 'The observed values.',
-                example: 'A2:B4',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'expected_range',
-                detail: 'The expected values, the same size as `actual_range`.',
-                example: 'C2:D4',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'CONFIDENCE.NORM',
-        t: 1,
-        d: 'Returns the half-width of a confidence interval for a population mean, using a normal distribution.',
-        a: 'Confidence interval, normal distribution.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'alpha',
-                detail: 'The significance level; the confidence level is 1 minus `alpha`.',
-                example: '0.05',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_dev',
-                detail: 'The standard deviation of the population.',
-                example: '2.5',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'size',
-                detail: 'The sample size.',
-                example: '50',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'CONFIDENCE.T',
-        t: 1,
-        d: "Returns the half-width of a confidence interval for a population mean, using a Student's t-distribution.",
-        a: 'Confidence interval, t-distribution.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'alpha',
-                detail: 'The significance level; the confidence level is 1 minus `alpha`.',
-                example: '0.05',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_dev',
-                detail: 'The standard deviation of the population.',
-                example: '2.5',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'size',
-                detail: 'The sample size.',
-                example: '50',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'F.INV',
-        t: 1,
-        d: 'Returns the inverse of the left-tailed F probability distribution.',
-        a: 'Inverse left-tailed F distribution.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'probability',
-                detail: 'A probability of the F distribution.',
-                example: '0.01',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom1',
-                detail: 'The numerator degrees of freedom.',
-                example: '6',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom2',
-                detail: 'The denominator degrees of freedom.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'F.INV.RT',
-        t: 1,
-        d: 'Returns the inverse of the right-tailed F probability distribution.',
-        a: 'Inverse right-tailed F distribution.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'probability',
-                detail: 'A probability of the F distribution.',
-                example: '0.01',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom1',
-                detail: 'The numerator degrees of freedom.',
-                example: '6',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom2',
-                detail: 'The denominator degrees of freedom.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'GAMMA.DIST',
-        t: 1,
-        d: 'Returns the gamma distribution.',
-        a: 'Gamma distribution.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'x',
-                detail: 'The value at which to evaluate the distribution, 0 or more.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'alpha',
-                detail: 'The shape parameter of the distribution.',
-                example: '9',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'beta',
-                detail: 'The scale parameter of the distribution.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: '`TRUE` for the cumulative distribution function, `FALSE` for the probability density function.',
-                example: 'TRUE',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'GAMMA.INV',
-        t: 1,
-        d: 'Returns the inverse of the cumulative gamma distribution.',
-        a: 'Inverse gamma distribution.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'probability',
-                detail: 'A probability of the gamma distribution.',
-                example: '0.068',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'alpha',
-                detail: 'The shape parameter of the distribution.',
-                example: '9',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'beta',
-                detail: 'The scale parameter of the distribution.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'GAMMALN.PRECISE',
-        t: 1,
-        d: 'Returns the natural logarithm of the gamma function.',
-        a: 'Logarithm of the gamma function.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'x',
-                detail: 'The value, greater than 0.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'HYPGEOM.DIST',
-        t: 1,
-        d: 'Returns the hypergeometric distribution: the probability of a number of successes in a sample drawn without replacement.',
-        a: 'Hypergeometric distribution.',
-        m: [5, 5],
-        p: [
-            {
-                name: 'sample_s',
-                detail: 'The number of successes in the sample.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_sample',
-                detail: 'The size of the sample.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'population_s',
-                detail: 'The number of successes in the population.',
-                example: '8',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_pop',
-                detail: 'The size of the population.',
-                example: '20',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cumulative',
-                detail: '`TRUE` for the cumulative distribution function, `FALSE` for the probability density function.',
-                example: 'TRUE',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'MODE.MULT',
-        t: 1,
-        d: 'Returns the most frequently occurring values in a dataset.',
-        a: 'Most common values in a dataset.',
-        m: [1, 255],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first value or range of the dataset.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'value2',
-                detail: 'Additional values or ranges to include in the dataset.',
-                example: '2',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'T.DIST.2T',
-        t: 1,
-        d: "Returns the two-tailed Student's t-distribution.",
-        a: 'Two-tailed t-distribution.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'x',
-                detail: 'The value at which to evaluate the distribution, 0 or more.',
-                example: '1.96',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom, at least 1.',
-                example: '60',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'T.INV.2T',
-        t: 1,
-        d: "Returns the two-tailed inverse of the Student's t-distribution.",
-        a: 'Two-tailed inverse t-distribution.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'probability',
-                detail: 'A probability of the two-tailed t-distribution.',
-                example: '0.05',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'degrees_freedom',
-                detail: 'The number of degrees of freedom, at least 1.',
-                example: '60',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -3985,7 +2075,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the variance based on a sample, setting text to the value `0`.',
         a: 'Variance of sample (text as 0).',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -3993,7 +2082,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -4001,7 +2089,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4010,7 +2097,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the variance based on an entire population, setting text to the value `0`.',
         a: 'Variance of entire population (text as 0).',
-        m: [1, 255],
         p: [
             {
                 name: 'value1',
@@ -4018,7 +2104,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'value2',
@@ -4026,7 +2111,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4035,7 +2119,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the standard error of the predicted y-value for each x in the regression of a dataset.',
         a: 'Standard error of predicted y-values in regression.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -4043,7 +2126,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -4051,40 +2133,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'STANDARDIZE',
-        t: 1,
-        d: 'Calculates the normalized equivalent of a random variable given mean and standard deviation of the distribution.',
-        a: 'Normalized equivalent of a random variable.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'value',
-                detail: 'The value of the random variable to normalize.',
-                example: '96',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'mean',
-                detail: 'The mean of the distribution.',
-                example: '80',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'standard_deviation',
-                detail: 'The standard deviation of the distribution.',
-                example: '6.7',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4093,7 +2141,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Returns the nth smallest element from a data set, where n is user-defined.',
         a: 'Nth smallest element in a data set.',
-        m: [2, 2],
         p: [
             {
                 name: 'data',
@@ -4101,7 +2148,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'n',
@@ -4109,7 +2155,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4118,7 +2163,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 1,
         d: 'Calculates the slope of the line resulting from linear regression of a dataset.',
         a: 'Slope of line from linear regression of data.',
-        m: [2, 2],
         p: [
             {
                 name: 'data_y',
@@ -4126,7 +2170,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'data_x',
@@ -4134,57 +2177,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'SKEW',
-        t: 1,
-        d: 'Calculates the skewness of a dataset, which describes the symmetry of that dataset about the mean.',
-        a: 'Skewness of a dataset.',
-        m: [1, 255],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first value or range of the dataset.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'Additional values or ranges to include in the dataset.',
-                example: '2',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'SKEW.P',
-        t: 1,
-        d: 'Calculates the skewness of a dataset, which describes the symmetry of that dataset about the mean. This assumes the dataset is for the population.',
-        a: "Skewness of a population's dataset.",
-        m: [1, 255],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first value or range of the dataset.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'Additional values or ranges to include in the dataset.',
-                example: '2',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -4193,7 +2185,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Vertical lookup. Searches down the first column of a range for a key and returns the value of a specified cell in the row found.',
         a: 'Vertical lookup.',
-        m: [3, 4],
         p: [
             {
                 name: 'search_key',
@@ -4201,7 +2192,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '10003',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'range',
@@ -4209,7 +2199,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:B26',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'index',
@@ -4217,7 +2206,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'is_sorted',
@@ -4225,7 +2213,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'FALSE()',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4234,7 +2221,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Horizontal lookup. Searches across the first row of a range for a key and returns the value of a specified cell in the column found.',
         a: 'Horizontal lookup',
-        m: [3, 4],
         p: [
             {
                 name: 'search_key',
@@ -4242,7 +2228,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '10003',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'range',
@@ -4250,7 +2235,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:Z6',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'index',
@@ -4258,7 +2242,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'is_sorted',
@@ -4266,7 +2249,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'FALSE()',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4275,7 +2257,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Looks through a sorted row or column for a key and returns the value of the cell in a result range located in the same position as the search row or column.',
         a: 'Look up a value.',
-        m: [2, 3],
         p: [
             {
                 name: 'search_key',
@@ -4283,7 +2264,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '10003',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'search_range|search_result_array',
@@ -4291,7 +2271,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'result_range',
@@ -4299,7 +2278,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B1:B100',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4308,7 +2286,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Returns the number of rows in a specified array or range.',
         a: 'Number of rows in a specified array or range.',
-        m: [1, 1],
         p: [
             {
                 name: 'range',
@@ -4316,7 +2293,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A9:A62',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4325,7 +2301,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Returns the number of columns in a specified array or range.',
         a: 'Number of columns in a specified array or range.',
-        m: [1, 1],
         p: [
             {
                 name: 'range',
@@ -4333,7 +2308,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A9:W62',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4342,7 +2316,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Returns the relative position of an item in a range that matches a specified value.',
         a: 'Position of item in range that matches value.',
-        m: [2, 3],
         p: [
             {
                 name: 'search_key',
@@ -4350,7 +2323,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Sunday"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'range',
@@ -4358,7 +2330,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A9',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'search_type',
@@ -4366,7 +2337,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4375,7 +2345,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Searches a range or array for a match and returns the corresponding item from a second range or array.',
         a: 'Lookup in a range, returning from another.',
-        m: [3, 6],
         p: [
             {
                 name: 'search_key',
@@ -4383,7 +2352,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Sunday"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'lookup_range',
@@ -4391,7 +2359,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A9',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'result_range',
@@ -4399,7 +2366,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B9',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'if_not_found',
@@ -4407,7 +2373,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Not found"',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'match_mode',
@@ -4415,7 +2380,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'search_mode',
@@ -4423,7 +2387,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4432,7 +2395,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Returns the relative position of an item in a range or array.',
         a: 'Position of item in range.',
-        m: [2, 4],
         p: [
             {
                 name: 'search_key',
@@ -4440,7 +2402,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Sunday"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'lookup_range',
@@ -4448,7 +2409,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A9',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'match_mode',
@@ -4456,7 +2416,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '0',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'search_mode',
@@ -4464,7 +2423,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4473,7 +2431,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Returns the content of a cell, specified by row and column offset.',
         a: 'Content of cell specified by row and column offset.',
-        m: [2, 3],
         p: [
             {
                 name: 'reference',
@@ -4481,7 +2438,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1:C20',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
             {
                 name: 'row',
@@ -4489,7 +2445,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '5',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'column',
@@ -4497,7 +2452,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4506,7 +2460,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 2,
         d: 'Returns an element from a list of choices based on index.',
         a: 'An element from a list of choices based on index.',
-        m: [2, 255],
         p: [
             {
                 name: 'index',
@@ -4514,7 +2467,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'choice1',
@@ -4522,7 +2474,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"A"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'choice2',
@@ -4530,7 +2481,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"B"',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -4539,7 +2489,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Converts a provided hour, minute, and second into a time.',
         a: 'Converts hour/minute/second into a time.',
-        m: [3, 3],
         p: [
             {
                 name: 'hour',
@@ -4547,7 +2496,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '11',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'minute',
@@ -4555,7 +2503,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '40',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'second',
@@ -4563,7 +2510,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '59',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4572,7 +2518,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the fraction of a 24-hour day the time represents.',
         a: 'Converts a time string into its serial number representation.',
-        m: [1, 1],
         p: [
             {
                 name: 'time_string',
@@ -4580,7 +2525,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"2:15 PM"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4589,7 +2533,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns a date on the last day of a month that falls a specified number of months before or after another date.',
         a: 'Last day of a month before or after a date.',
-        m: [2, 2],
         p: [
             {
                 name: 'start_date',
@@ -4597,7 +2540,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'months',
@@ -4605,7 +2547,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4614,7 +2555,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns a date a specified number of months before or after another date.',
         a: 'Date a number of months before/after another date.',
-        m: [2, 2],
         p: [
             {
                 name: 'start_date',
@@ -4622,7 +2562,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'months',
@@ -4630,7 +2569,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4639,7 +2577,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the second component of a specific time, in numeric format.',
         a: 'Second component of a specific time.',
-        m: [1, 1],
         p: [
             {
                 name: 'time',
@@ -4647,7 +2584,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'TIME(11',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4656,7 +2592,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the minute component of a specific time, in numeric format.',
         a: 'Minute component of a specific time.',
-        m: [1, 1],
         p: [
             {
                 name: 'time',
@@ -4664,7 +2599,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'TIME(11',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4673,7 +2607,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the hour component of a specific time, in numeric format.',
         a: 'Hour component of a specific time.',
-        m: [1, 1],
         p: [
             {
                 name: 'time',
@@ -4681,7 +2614,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'TIME(11',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4690,7 +2622,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the current date and time as a date value.',
         a: 'Current date and time as a date value.',
-        m: [0, 0],
         p: [],
     },
     {
@@ -4698,7 +2629,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the number of net working days between two provided days.',
         a: 'Net working days between two provided days.',
-        m: [2, 3],
         p: [
             {
                 name: 'start_date',
@@ -4706,7 +2636,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'end_date',
@@ -4714,7 +2643,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'holidays',
@@ -4722,7 +2650,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '16)',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4731,7 +2658,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the number of net working days between two provided days excluding specified weekend days and holidays.',
         a: 'Net working days between two dates (specifying weekends).',
-        m: [2, 4],
         p: [
             {
                 name: 'start_date',
@@ -4739,7 +2665,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'end_date',
@@ -4747,7 +2672,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'weekend',
@@ -4755,7 +2679,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '16)',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'holidays',
@@ -4763,7 +2686,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4772,7 +2694,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns a number representing the ISO week of the year where the provided date falls.',
         a: 'ISO week number of the year.',
-        m: [1, 1],
         p: [
             {
                 name: 'date',
@@ -4780,7 +2701,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4789,7 +2709,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns a number representing the week of the year where the provided date falls.',
         a: 'Week number of the year.',
-        m: [1, 2],
         p: [
             {
                 name: 'date',
@@ -4797,7 +2716,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'type',
@@ -4805,7 +2723,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4814,7 +2731,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns a number representing the day of the week of the date provided.',
         a: 'Day of the week of the date provided (as number).',
-        m: [1, 2],
         p: [
             {
                 name: 'date',
@@ -4822,7 +2738,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'type',
@@ -4830,7 +2745,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4839,7 +2753,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the day of the month that a specific date falls on, in numeric format.',
         a: 'Day of the month that a specific date falls on.',
-        m: [1, 1],
         p: [
             {
                 name: 'date',
@@ -4847,7 +2760,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4856,7 +2768,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the number of days between two dates.',
         a: 'Number of days between two dates.',
-        m: [2, 2],
         p: [
             {
                 name: 'end_date',
@@ -4864,7 +2775,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2011-3-15',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'start_date',
@@ -4872,7 +2782,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2011-2-1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4881,7 +2790,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the difference between two days based on the 360 day year used in some financial interest calculations.',
         a: 'Days between two dates on a 360-day year.',
-        m: [2, 3],
         p: [
             {
                 name: 'start_date',
@@ -4889,7 +2797,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'end_date',
@@ -4897,7 +2804,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'method',
@@ -4905,7 +2811,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'FALSE()',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4914,7 +2819,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Converts a provided year, month, and day into a date.',
         a: 'Converts year/month/day into a date.',
-        m: [3, 3],
         p: [
             {
                 name: 'year',
@@ -4922,7 +2826,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'month',
@@ -4930,7 +2833,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'day',
@@ -4938,7 +2840,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '20',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -4947,7 +2848,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Converts a provided date string in a known format to a date value.',
         a: 'Converts a date string to a date value.',
-        m: [1, 1],
         p: [
             {
                 name: 'date_string',
@@ -4955,7 +2855,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"1969-7-20"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4964,7 +2863,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Calculates the number of days, months, or years between two dates.',
         a: 'Date Difference.',
-        m: [3, 3],
         p: [
             {
                 name: 'start_date',
@@ -4972,7 +2870,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'end_date',
@@ -4980,7 +2877,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'unit',
@@ -4988,7 +2884,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '16)',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -4997,7 +2892,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Calculates the date after a number of working days from a specified start date.',
         a: 'Number of working days from start date.',
-        m: [2, 3],
         p: [
             {
                 name: 'start_date',
@@ -5005,7 +2899,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'num_days',
@@ -5013,7 +2906,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'holidays',
@@ -5021,7 +2913,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '16)',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -5030,7 +2921,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Calculates the date after a specified number of workdays excluding specified weekend days and holidays.',
         a: 'Date after a number of workdays (specifying weekends).',
-        m: [2, 4],
         p: [
             {
                 name: 'start_date',
@@ -5038,7 +2928,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'num_days',
@@ -5046,7 +2935,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'weekend',
@@ -5054,7 +2942,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '16)',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'holidays',
@@ -5062,7 +2949,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -5071,7 +2957,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the year specified by a given date.',
         a: 'Year specified by a given date.',
-        m: [1, 1],
         p: [
             {
                 name: 'date',
@@ -5079,7 +2964,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -5088,7 +2972,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the number of years, including fractional years, between two dates using a specified day count convention.',
         a: 'Exact number of years between two dates.',
-        m: [2, 3],
         p: [
             {
                 name: 'start_date',
@@ -5096,7 +2979,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'end_date',
@@ -5104,7 +2986,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '7',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'day_count_convention',
@@ -5112,7 +2993,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '16)',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -5121,7 +3001,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the current date as a date value.',
         a: 'Current date as a date value.',
-        m: [0, 0],
         p: [],
     },
     {
@@ -5129,7 +3008,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 6,
         d: 'Returns the month of the year a specific date falls in, in numeric format.',
         a: 'Month of the year a specific date falls in.',
-        m: [1, 1],
         p: [
             {
                 name: 'date',
@@ -5137,1616 +3015,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'DATE(1969',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'EFFECT',
-        t: 8,
-        d: 'Calculates the annual effective interest rate given the nominal rate and number of compounding periods per year.',
-        a: 'Annual effective interest rate.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'nominal_rate',
-                detail: 'The nominal interest rate per year.',
-                example: '0.99',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'periods_per_year',
-                detail: 'The number of compounding periods per year.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DOLLARDE',
-        t: 8,
-        d: 'Converts a price quotation given as a decimal fraction into a decimal value.',
-        a: 'Converts a decimal fraction to decimal value.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'fractional_price',
-                detail: 'The price quotation given using fractional decimal conventions.',
-                example: '100.10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'unit',
-                detail: 'The units of the fraction, e.g. `8` for 1/8ths or `32` for 1/32nds.',
-                example: '32',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DOLLARFR',
-        t: 8,
-        d: 'Converts a price quotation given as a decimal value into a decimal fraction.',
-        a: 'Converts a decimal value to decimal fraction.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'decimal_price',
-                detail: 'The price quotation given as a decimal value.',
-                example: '100.125',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'unit',
-                detail: 'The units of the desired fraction, e.g. `8` for 1/8ths or `32` for 1/32nds.',
-                example: '32',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DB',
-        t: 8,
-        d: 'Calculates the depreciation of an asset for a specified period using the arithmetic declining balance method.',
-        a: 'Depreciation via declining balance method.',
-        m: [4, 5],
-        p: [
-            {
-                name: 'cost',
-                detail: 'The initial cost of the asset.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'salvage',
-                detail: 'The value of the asset at the end of depreciation.',
-                example: '50',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'life',
-                detail: 'The number of periods over which the asset is depreciated.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'period',
-                detail: 'The single period within `life` for which to calculate depreciation.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'month',
-                detail: 'The number of months in the first year of depreciation.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DDB',
-        t: 8,
-        d: 'Calculates the depreciation of an asset for a specified period using the double-declining balance method.',
-        a: 'Depreciation via double-declining balance method.',
-        m: [4, 5],
-        p: [
-            {
-                name: 'cost',
-                detail: 'The initial cost of the asset.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'salvage',
-                detail: 'The value of the asset at the end of depreciation.',
-                example: '50',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'life',
-                detail: 'The number of periods over which the asset is depreciated.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'period',
-                detail: 'The single period within `life` for which to calculate depreciation.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'factor',
-                detail: 'The factor by which depreciation decreases.',
-                example: '2.25',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'RATE',
-        t: 8,
-        d: 'Calculates the interest rate of an annuity investment based on constant-amount periodic payments and the assumption of a constant interest rate.',
-        a: 'Interest rate of an annuity investment.',
-        m: [3, 6],
-        p: [
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'payment_per_period',
-                detail: 'The amount per period to be paid.',
-                example: '-100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: '400',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'future_value',
-                detail: 'The future value remaining after the final payment has been made.',
-                example: '0',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '0',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'rate_guess',
-                detail: 'An estimate for what the interest rate will be.',
-                example: '0.1',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'CUMPRINC',
-        t: 8,
-        d: 'Calculates the cumulative principal paid over a range of payment periods for an investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Cumulative principal paid over a set of periods.',
-        m: [6, 6],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '0.12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'first_period',
-                detail: 'The number of the payment period to begin the cumulative calculation.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'last_period',
-                detail: 'The number of the payment period to end the cumulative calculation.',
-                example: '5',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '0',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'SYD',
-        t: 8,
-        d: 'Calculates the depreciation of an asset for a specified period using the sum of years digits method.',
-        a: 'Depreciation via sum of years digits method.',
-        m: [4, 4],
-        p: [
-            {
-                name: 'cost',
-                detail: 'The initial cost of the asset.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'salvage',
-                detail: 'The value of the asset at the end of depreciation.',
-                example: '50',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'life',
-                detail: 'The number of periods over which the asset is depreciated.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'period',
-                detail: 'The single period within `life` for which to calculate depreciation.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'TBILLEQ',
-        t: 8,
-        d: 'Calculates the equivalent annualized rate of return of a US Treasury Bill based on discount rate.',
-        a: 'Equivalent rate of return for a Treasury bill.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'settlement',
-                detail: 'The settlement date of the security, the date after issuance when the security is delivered to the buyer.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'maturity',
-                detail: 'The maturity or end date of the security, when it can be redeemed at face, or par value.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'discount',
-                detail: 'The discount rate of the bill at time of purchase.',
-                example: '2)',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'TBILLYIELD',
-        t: 8,
-        d: 'Calculates the yield of a US Treasury Bill based on price.',
-        a: 'The yield of a us treasury bill based on price.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'settlement',
-                detail: 'The settlement date of the security, the date after issuance when the security is delivered to the buyer.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'maturity',
-                detail: 'The maturity or end date of the security, when it can be redeemed at face, or par value.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'price',
-                detail: 'The price at which the security is bought per 100 face value.',
-                example: '95',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'TBILLPRICE',
-        t: 8,
-        d: 'Calculates the price of a US Treasury Bill based on discount rate.',
-        a: 'Price of US treasury bill.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'settlement',
-                detail: 'The settlement date of the security, the date after issuance when the security is delivered to the buyer.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'maturity',
-                detail: 'The maturity or end date of the security, when it can be redeemed at face, or par value.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'discount',
-                detail: 'The discount rate of the bill at time of purchase.',
-                example: '0.09',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'PV',
-        t: 8,
-        d: 'Calculates the present value of an annuity investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Present value of an annuity investment.',
-        m: [3, 5],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'payment_amount',
-                detail: 'The amount per period to be paid.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'future_value',
-                detail: 'The future value remaining after the final payment has been made.',
-                example: 'D2',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '1',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'ACCRINT',
-        t: 8,
-        d: 'Calculates the accrued interest of a security that has periodic payments.',
-        a: 'Accrued interest of security with periodic payments.',
-        m: [6, 8],
-        p: [
-            {
-                name: 'issue',
-                detail: 'The date the security was initially issued.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'first_payment',
-                detail: 'The first date interest will be paid.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'settlement',
-                detail: 'The settlement date of the security, the date after issuance when the security is delivered to the buyer.',
-                example: 'DATE(2010',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'rate',
-                detail: 'The annualized rate of interest.',
-                example: '0.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'redemption',
-                detail: 'The redemption amount per 100 face value, or par.',
-                example: '10000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'frequency',
-                detail: 'The number of interest or coupon payments per year (1, 2, or 4).',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'day_count_convention',
-                detail: 'An indicator of what day count method to use.',
-                example: '0',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'calc_method',
-                detail: '[Optional-defaults to TRUE()] - A logical value that specifies the method used to calculate the total accrued interest when the settlement date is later than the first interest accrual date. \n\nIf the value is TRUE, the total accrued interest from the issue date to the settlement date is returned. \n\nIf the value is FALSE, return the accrued interest from the first interest accrual date to the settlement date.',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'FV',
-        t: 8,
-        d: 'Calculates the future value of an annuity investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Future value of an annuity investment.',
-        m: [3, 5],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '0.12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'payment_amount',
-                detail: 'The amount per period to be paid.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: '400',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'FVSCHEDULE',
-        t: 8,
-        d: 'Calculates the future value of some principal based on a specified series of potentially varying interest rates.',
-        a: 'Future value of principal from series of rates.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'principal',
-                detail: 'The amount of initial capital or value to compound against.',
-                example: '10000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'rate_schedule',
-                detail: 'A series of interest rates to compound against the `principal`.',
-                example: 'A2:A100',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'NOMINAL',
-        t: 8,
-        d: 'Calculates the annual nominal interest rate given the effective rate and number of compounding periods per year.',
-        a: 'Annual nominal interest rate.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'effective_rate',
-                detail: 'The effective interest rate per year.',
-                example: '0.85',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'periods_per_year',
-                detail: 'The number of compounding periods per year.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'XIRR',
-        t: 8,
-        d: 'Calculates the internal rate of return of an investment based on a specified series of potentially irregularly spaced cash flows.',
-        a: 'Internal rate of return given non-periodic cashflows.',
-        m: [2, 3],
-        p: [
-            {
-                name: 'cashflow_amounts',
-                detail: 'An array or range containing the income or payments associated with the investment.',
-                example: 'B2:B25',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'cashflow_dates',
-                detail: 'An array or range with dates corresponding to the cash flows in `cashflow_amounts`.',
-                example: 'C2:C25',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'rate_guess',
-                detail: 'An estimate for what the internal rate of return will be.',
-                example: '250',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'MIRR',
-        t: 8,
-        d: 'Calculates the modified internal rate of return on an investment based on a series of periodic cash flows and the difference between the interest rate paid on financing versus the return received on reinvested income.',
-        a: 'Modified internal rate of return.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'cashflow_amounts',
-                detail: 'An array or range containing the income or payments associated with the investment.',
-                example: 'A2:A25',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'financing_rate',
-                detail: 'The interest rate paid on funds invested.',
-                example: '0.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'reinvestment_return_rate',
-                detail: 'The return (as a percentage) earned on reinvestment of income received from the investment.',
-                example: '0.12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'IRR',
-        t: 8,
-        d: 'Calculates the internal rate of return on an investment based on a series of periodic cash flows.',
-        a: 'Internal rate of return given periodic cashflows.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'cashflow_amounts',
-                detail: 'An array or range containing the income or payments associated with the investment.',
-                example: 'A2:A25',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'rate_guess',
-                detail: 'An estimate for what the internal rate of return will be.',
-                example: '200',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'NPV',
-        t: 8,
-        d: 'Calculates the net present value of an investment based on a series of periodic cash flows and a discount rate.',
-        a: 'The net present value of an investment based on a series of periodic cash flows and a discount rate.',
-        m: [2, 255],
-        p: [
-            {
-                name: 'discount',
-                detail: 'The discount rate of the investment over one period.',
-                example: '0.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cashflow1',
-                detail: 'The first future cash flow.',
-                example: '200',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'cashflow2',
-                detail: 'Additional future cash flows.',
-                example: '250',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'XNPV',
-        t: 8,
-        d: 'Calculates the net present value of an investment based on a specified series of potentially irregularly spaced cash flows and a discount rate.',
-        a: 'Net present value given non-periodic cashflows.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'discount',
-                detail: 'The discount rate of the investment over one period.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'cashflow_amounts',
-                detail: 'A range of cells containing the income or payments associated with the investment.',
-                example: 'B2:B25',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'cashflow_dates',
-                detail: 'A range of cells with dates corresponding to the cash flows in `cashflow_amounts`.',
-                example: 'C2:C25',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'CUMIPMT',
-        t: 8,
-        d: 'Calculates the cumulative interest over a range of payment periods for an investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Cumulative interest paid over a set of periods.',
-        m: [6, 6],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '0.12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'first_period',
-                detail: 'The number of the payment period to begin the cumulative calculation.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'last_period',
-                detail: 'The number of the payment period to end the cumulative calculation.',
-                example: '5',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '0',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'PMT',
-        t: 8,
-        d: 'Calculates the periodic payment for an annuity investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Periodic payment for an annuity investment.',
-        m: [3, 5],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '0.08',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: ' 100000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'future_value',
-                detail: 'The future value remaining after the final payment has been made.',
-                example: 'D2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'IPMT',
-        t: 8,
-        d: 'Calculates the payment on interest for an investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Payment on interest for an investment.',
-        m: [4, 6],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '0.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'period',
-                detail: 'The amortization period, in terms of number of periods.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: '80000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'future_value',
-                detail: 'The future value remaining after the final payment has been made.',
-                example: 'E2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'PPMT',
-        t: 8,
-        d: 'Calculates the payment on the principal of an investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Payment on the principal of an investment.',
-        m: [4, 6],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '0.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'period',
-                detail: 'The amortization period, in terms of number of periods.',
-                example: '1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number_of_periods',
-                detail: 'The number of payments to be made.',
-                example: '3*12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: '100000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'future_value',
-                detail: 'The future value remaining after the final payment has been made.',
-                example: '0',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '0',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'NPER',
-        t: 8,
-        d: 'Calculates the number of payment periods for an investment based on constant-amount periodic payments and a constant interest rate.',
-        a: 'Number of payment periods for an investment.',
-        m: [3, 5],
-        p: [
-            {
-                name: 'rate',
-                detail: 'The interest rate.',
-                example: '0.12',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'payment_amount',
-                detail: 'The amount of each payment made.',
-                example: '500',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'present_value',
-                detail: 'The current value of the annuity.',
-                example: '40000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'future_value',
-                detail: 'The future value remaining after the final payment has been made.',
-                example: '0',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'end_or_beginning',
-                detail: 'Whether payments are due at the end (`0`) or beginning (`1`) of each period.',
-                example: '0',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'SLN',
-        t: 8,
-        d: 'Calculates the depreciation of an asset for one period using the straight-line method.',
-        a: 'Depreciation of asset using the straight-line method.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'cost',
-                detail: 'The initial cost of the asset.',
-                example: '300000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'salvage',
-                detail: 'The value of the asset at the end of depreciation.',
-                example: '75000',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'life',
-                detail: 'The number of periods over which the asset is depreciated.',
-                example: '10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'BIN2DEC',
-        t: 9,
-        d: 'Converts a signed binary number to decimal format.',
-        a: 'Converts a signed binary number to decimal format.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'signed_binary_number',
-                detail: 'The signed 10-bit binary value to be converted to decimal, provided as a string.',
-                example: '101',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'BIN2HEX',
-        t: 9,
-        d: 'Converts a signed binary number to signed hexadecimal format.',
-        a: 'Converts a binary number to hexadecimal.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'signed_binary_number',
-                detail: 'The signed 10-bit binary value to be converted to signed hexademical, provided as a string.',
-                example: '101',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'BIN2OCT',
-        t: 9,
-        d: 'Converts a signed binary number to signed octal format.',
-        a: 'Converts a binary number to octal.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'signed_binary_number',
-                detail: 'The signed 10-bit binary value to be converted to signed octal, provided as a string.',
-                example: '101',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DEC2BIN',
-        t: 9,
-        d: 'Converts a decimal number to signed binary format.',
-        a: 'Converts a decimal number to signed binary format.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'decimal_number',
-                detail: 'The decimal value to be converted to signed binary, provided as a string.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DEC2HEX',
-        t: 9,
-        d: 'Converts a decimal number to signed hexadecimal format.',
-        a: 'Converts a decimal number to hexadecimal.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'decimal_number',
-                detail: 'The decimal value to be converted to signed hexadecimal, provided as a string.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DEC2OCT',
-        t: 9,
-        d: 'Converts a decimal number to signed octal format.',
-        a: 'Converts a decimal number to signed octal format.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'decimal_number',
-                detail: 'The decimal value to be converted to signed octal, provided as a string.',
-                example: '100',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'HEX2BIN',
-        t: 9,
-        d: 'Converts a signed hexadecimal number to signed binary format.',
-        a: 'Converts a hexadecimal number to binary.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'signed_hexadecimal_number',
-                detail: 'The signed 40-bit hexadecimal value to be converted to signed binary, provided as a string.',
-                example: '"f3"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'HEX2DEC',
-        t: 9,
-        d: 'Converts a signed hexadecimal number to decimal format.',
-        a: 'Converts a hexadecimal number to decimal.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'signed_hexadecimal_number',
-                detail: 'The signed 40-bit hexadecimal value to be converted to decimal, provided as a string.',
-                example: '"f3"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'HEX2OCT',
-        t: 9,
-        d: 'Converts a signed hexadecimal number to signed octal format.',
-        a: 'Converts a hexadecimal number to octal.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'signed_hexadecimal_number',
-                detail: 'The signed 40-bit hexadecimal value to be converted to signed octal, provided as a string.',
-                example: '"f3"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'OCT2BIN',
-        t: 9,
-        d: 'Converts a signed octal number to signed binary format.',
-        a: 'Converts an octal number to binary.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'signed_octal_number',
-                detail: 'The signed 30-bit octal value to be converted to signed binary, provided as a string.',
-                example: '37',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'OCT2DEC',
-        t: 9,
-        d: 'Converts a signed octal number to decimal format.',
-        a: 'Converts a signed octal number to decimal format.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'signed_octal_number',
-                detail: 'The signed 30-bit octal value to be converted to decimal, provided as a string.',
-                example: '37',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'OCT2HEX',
-        t: 9,
-        d: 'Converts a signed octal number to signed hexadecimal format.',
-        a: 'Converts an octal number to hexadecimal.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'signed_octal_number',
-                detail: 'The signed 30-bit octal value to be converted to signed hexadecimal, provided as a string.',
-                example: '37',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'significant_digits',
-                detail: 'The number of significant digits to ensure in the result.',
-                example: '8',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'COMPLEX',
-        t: 9,
-        d: 'Creates a complex number given real and imaginary coefficients.',
-        a: 'Creates a complex number.',
-        m: [2, 3],
-        p: [
-            {
-                name: 'real_part',
-                detail: 'The real coefficient.',
-                example: '3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'imaginary_part',
-                detail: 'The imaginary coefficient.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'suffix',
-                detail: "The suffix for the imaginary coefficient, can only be 'i' or 'j'. If omitted, 'i' will be used.",
-                example: '"j"',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangestring',
-            },
-        ],
-    },
-    {
-        n: 'IMREAL',
-        t: 9,
-        d: 'Returns the real coefficient of a complex number.',
-        a: 'The real coefficient of a complex number.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'complex_number',
-                detail: 'The complex number, in the a+bi or a+bj format.',
-                example: '"4+5i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'IMAGINARY',
-        t: 9,
-        d: 'Returns the imaginary coefficient of a complex number.',
-        a: 'The imaginary coefficient of a complex number.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'complex_number',
-                detail: 'The complex number, in the a+bi or a+bj format.',
-                example: '"4+5i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'IMCONJUGATE',
-        t: 9,
-        d: 'Returns the complex conjugate of a number.',
-        a: 'The complex conjugate of a number.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'number',
-                detail: 'The complex number to calculate the conjugate for.',
-                example: '"3+4i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'IMABS',
-        t: 9,
-        d: 'Returns absolute value (or modulus) of a complex number.',
-        a: 'The absolute value of a complex number.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'number',
-                detail: 'The complex number to calculate the absolute value of.',
-                example: '"3+4i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'DELTA',
-        t: 9,
-        d: "Compare two numeric values, returning 1 if they're equal.",
-        a: 'Compare two numeric values.',
-        m: [1, 2],
-        p: [
-            {
-                name: 'number1',
-                detail: 'The first number to compare.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'number2',
-                detail: 'The second number to compare.',
-                example: '1',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'IMSUM',
-        t: 9,
-        d: 'Returns the sum of a series of complex numbers.',
-        a: 'Sum of a series of complex numbers.',
-        m: [1, 255],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first complex number or range to add together.',
-                example: '"3+4i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'Additional complex numbers or ranges to add to `value1`.',
-                example: '"5-3i"',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'IMSUB',
-        t: 9,
-        d: 'Returns the difference between two complex numbers.',
-        a: 'The difference between two complex numbers.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'first_number',
-                detail: 'The complex number to subtract second_number from.',
-                example: '"6+5i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'second_number',
-                detail: 'The complex number to subtract from first_number.',
-                example: '"2+3i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'IMPRODUCT',
-        t: 9,
-        d: 'Returns the result of multiplying a series of complex numbers together.',
-        a: 'Result of multiplying a series of complex numbers together.',
-        m: [1, 255],
-        p: [
-            {
-                name: 'factor1',
-                detail: 'The first number or range to calculate for the product.',
-                example: '"3+4i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'factor2',
-                detail: 'Additional complex numbers or ranges to calculate for the product.',
-                example: '"5-3i"',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'IMDIV',
-        t: 9,
-        d: 'Returns one complex number divided by another.',
-        a: 'One complex number divided by another.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'dividend',
-                detail: 'The complex number to be divided.',
-                example: '"11+16i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'divisor',
-                detail: 'The complex number to divide by.',
-                example: '"3+2i"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -6755,7 +3023,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 10,
         d: 'Returns the opposite of a logical value - `NOT(TRUE)` returns `FALSE`; `NOT(FALSE)` returns `TRUE`.',
         a: 'Returns opposite of provided logical value.',
-        m: [1, 1],
         p: [
             {
                 name: 'logical_expression',
@@ -6763,7 +3030,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -6772,7 +3038,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 10,
         d: 'Returns the logical value `TRUE`.',
         a: 'Logical value `true`.',
-        m: [0, 0],
         p: [],
     },
     {
@@ -6780,7 +3045,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 10,
         d: 'Returns the logical value `FALSE`.',
         a: 'Logical value `false`.',
-        m: [0, 0],
         p: [],
     },
     {
@@ -6788,7 +3052,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 10,
         d: 'Returns true if all of the provided arguments are logically true, and false if any of the provided arguments are logically false.',
         a: 'Logical `and` operator.',
-        m: [1, 255],
         p: [
             {
                 name: 'logical_expression1',
@@ -6796,7 +3059,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2 = "foo"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'logical_expression2',
@@ -6804,7 +3066,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A3 = "bar"',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -6813,7 +3074,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 10,
         d: 'Returns the first argument if it is not an error value, otherwise returns the second argument if present, or a blank if the second argument is absent.',
         a: 'Value if it is not an error, otherwise 2nd argument.',
-        m: [2, 2],
         p: [
             {
                 name: 'value',
@@ -6821,7 +3081,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value_if_error',
@@ -6829,7 +3088,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Error in cell A1"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -6838,7 +3096,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 10,
         d: 'Returns one value if a logical expression is `TRUE` and another if it is `FALSE`.',
         a: 'Returns value depending on logical expression.',
-        m: [2, 3],
         p: [
             {
                 name: 'logical_expression',
@@ -6846,7 +3103,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2 = "foo"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value_if_true',
@@ -6854,7 +3110,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"A2 is foo"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value_if_false',
@@ -6862,7 +3117,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"A2 was false"',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -6871,7 +3125,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 10,
         d: 'Returns true if any of the provided arguments are logically true, and false if all of the provided arguments are logically false.',
         a: 'Logical `or` operator.',
-        m: [1, 255],
         p: [
             {
                 name: 'logical_expression1',
@@ -6879,7 +3132,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2 = "foo"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'logical_expression2',
@@ -6887,257 +3139,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: ' A3 = "bar"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'NE',
-        t: 11,
-        d: 'Returns `TRUE` if two specified values are not equal and `FALSE` otherwise. Equivalent to the `!=` operator.',
-        a: 'Not equal.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first value.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'The value to test against `value1` for inequality.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'EQ',
-        t: 11,
-        d: 'Returns `TRUE` if two specified values are equal and `FALSE` otherwise. Equivalent to the `==` operator.',
-        a: 'Equal.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first value.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'The value to test against `value1` for equality.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'GT',
-        t: 11,
-        d: 'Returns `TRUE` if the first argument is strictly greater than the second, and `FALSE` otherwise. Equivalent to the `>` operator.',
-        a: 'Strictly greater than.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The value to test as being greater than `value2`.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'The second value.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'GTE',
-        t: 11,
-        d: 'Returns `TRUE` if the first argument is greater than or equal to the second, and `FALSE` otherwise. Equivalent to the `>=` operator.',
-        a: 'Greater than or equal to.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The value to test as being greater than or equal to `value2`.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'The second value.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'LT',
-        t: 11,
-        d: 'Returns `TRUE` if the first argument is strictly less than the second, and `FALSE` otherwise. Equivalent to the `<` operator.',
-        a: 'Less than.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The value to test as being less than `value2`.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'The second value.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'LTE',
-        t: 11,
-        d: 'Returns `TRUE` if the first argument is less than or equal to the second, and `FALSE` otherwise. Equivalent to the `<=` operator.',
-        a: 'Less than or equal to.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The value to test as being less than or equal to `value2`.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value2',
-                detail: 'The second value.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'ADD',
-        t: 11,
-        d: 'Returns the sum of two numbers. Equivalent to the `+` operator.',
-        a: 'Sum of two numbers',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The first addend.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'value2',
-                detail: 'The second addend.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'MINUS',
-        t: 11,
-        d: 'Returns the difference of two numbers. Equivalent to the `-` operator.',
-        a: 'Difference of two numbers',
-        m: [2, 2],
-        p: [
-            {
-                name: 'value1',
-                detail: 'The minuend, or number to be subtracted from.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'value2',
-                detail: 'The subtrahend, or number to subtract from `value1`.',
-                example: 'A3',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'MULTIPLY',
-        t: 11,
-        d: 'Returns the product of two numbers. Equivalent to the `*` operator.',
-        a: 'Product of two numbers',
-        m: [2, 2],
-        p: [
-            {
-                name: 'factor1',
-                detail: 'The first multiplicand.',
-                example: 'A2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'factor2',
-                detail: 'The second multiplicand.',
-                example: 'B2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'DIVIDE',
-        t: 11,
-        d: 'Returns one number divided by another. Equivalent to the `/` operator.',
-        a: 'One number divided by another',
-        m: [2, 2],
-        p: [
-            {
-                name: 'dividend',
-                detail: 'The number to be divided.',
-                example: '4',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'divisor',
-                detail: 'The number to divide by.',
-                example: '2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7146,7 +3147,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 11,
         d: 'Returns the concatenation of two values. Equivalent to the `&` operator.',
         a: 'Concatenation of two values',
-        m: [2, 2],
         p: [
             {
                 name: 'value1',
@@ -7154,7 +3154,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"de"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'value2',
@@ -7162,7 +3161,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"mystify"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7171,7 +3169,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Appends strings to one another.',
         a: 'Appends strings to one another.',
-        m: [1, 255],
         p: [
             {
                 name: 'string1',
@@ -7179,7 +3176,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Super"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'string2',
@@ -7187,7 +3183,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"calla"',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -7196,7 +3191,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns the numeric Unicode map value of the first character in the string provided.',
         a: 'Numeric unicode map value of character.',
-        m: [1, 1],
         p: [
             {
                 name: 'string',
@@ -7204,7 +3198,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"a"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7213,7 +3206,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Convert a number into a character according to the current Unicode table.',
         a: 'Gets character associated with number.',
-        m: [1, 1],
         p: [
             {
                 name: 'table_number',
@@ -7221,124 +3213,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '97',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'ARABIC',
-        t: 12,
-        d: 'Computes the value of a Roman numeral.',
-        a: 'Computes the value of a roman numeral.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'roman_numeral',
-                detail: 'The Roman numeral to format, whose value must be between 1 and 3999, inclusive.',
-                example: '"XIV"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'ROMAN',
-        t: 12,
-        d: 'Formats a number in Roman numerals.',
-        a: 'Formats a number in Roman numerals.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'number',
-                detail: 'The number to format, between 1 and 3999, inclusive.',
-                example: '499',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'REGEXEXTRACT',
-        t: 12,
-        d: 'Extracts matching substrings according to a regular expression.',
-        a: 'Extracts matching substrings with regular expression.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'text',
-                detail: 'The input text.',
-                example: '"Needle in a haystack"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'regular_expression',
-                detail: 'The first part of `text` that matches this expression will be returned.',
-                example: '".e{2}dle"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'REGEXMATCH',
-        t: 12,
-        d: 'Whether a piece of text matches a regular expression.',
-        a: 'Whether a piece of text matches regular expression.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'text',
-                detail: 'The text to be tested against the regular expression.',
-                example: '"Spreadsheets"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'regular_expression',
-                detail: 'The regular expression to test the text against.',
-                example: '"S.r"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'REGEXREPLACE',
-        t: 12,
-        d: 'Replaces part of a text string with a different text string using regular expressions.',
-        a: 'Replaces text with regular expressions.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'text',
-                detail: 'The text, a part of which will be replaced.',
-                example: '"Spreadsheets"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'regular_expression',
-                detail: 'The regular expression.  All matching instances in `text` will be replaced.',
-                example: '"S.*d"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'replacement',
-                detail: 'The text which will be inserted into the original text.',
-                example: '"Bed"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7347,7 +3221,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns string arguments as text, or the empty string if the value is not text.',
         a: 'String arguments as text.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -7355,7 +3228,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7364,7 +3236,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns the position at which a string is first found within text where the capitalization of letters matters. Returns `#VALUE!` if the string is not found.',
         a: 'First position of string found in text, case-sensitive.',
-        m: [2, 3],
         p: [
             {
                 name: 'search_for',
@@ -7372,7 +3243,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"n"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'text_to_search',
@@ -7380,7 +3250,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'starting_at',
@@ -7388,40 +3257,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '14',
                 require: 'o',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'JOIN',
-        t: 12,
-        d: 'Concatenates the elements of one or more one-dimensional arrays using a specified delimiter.',
-        a: 'Concatenates elements of arrays with delimiter.',
-        m: [2, 255],
-        p: [
-            {
-                name: 'delimiter',
-                detail: 'The character or string to place between each concatenated value.',
-                example: '" and-a "',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value_or_array1',
-                detail: 'The value or values to be appended using `delimiter`.',
-                example: '{1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'value_or_array2',
-                detail: 'More values to be appended using `delimiter`.',
-                example: '2',
-                require: 'o',
-                repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -7430,7 +3265,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Joins the text of values and ranges, with a delimiter between each item and, if asked, without the empty ones.',
         a: 'Join text with a delimiter.',
-        m: [3, 255],
         p: [
             {
                 name: 'delimiter',
@@ -7438,7 +3272,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '", "',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'ignore_empty',
@@ -7446,7 +3279,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'TRUE',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'text1',
@@ -7454,7 +3286,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A9',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'text2',
@@ -7462,7 +3293,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B9',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangeall',
             },
         ],
     },
@@ -7471,7 +3301,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns a substring from the beginning of a specified string.',
         a: 'Substring from beginning of specified string.',
-        m: [1, 2],
         p: [
             {
                 name: 'string',
@@ -7479,7 +3308,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'number_of_characters',
@@ -7487,7 +3315,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7496,7 +3323,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns a substring from the end of a specified string.',
         a: 'A substring from the end of a specified string.',
-        m: [1, 2],
         p: [
             {
                 name: 'string',
@@ -7504,7 +3330,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'number_of_characters',
@@ -7512,7 +3337,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7521,7 +3345,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns a segment of a string.',
         a: 'A segment of a string.',
-        m: [3, 3],
         p: [
             {
                 name: 'string',
@@ -7529,7 +3352,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"get this"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'starting_at',
@@ -7537,7 +3359,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '5',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'extract_length',
@@ -7545,7 +3366,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7554,7 +3374,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns the length of a string.',
         a: 'Length of a string.',
-        m: [1, 1],
         p: [
             {
                 name: 'text',
@@ -7562,7 +3381,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7571,7 +3389,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Converts a specified string to lowercase.',
         a: 'Converts a specified string to lowercase.',
-        m: [1, 1],
         p: [
             {
                 name: 'text',
@@ -7579,7 +3396,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"LOREM IPSUM"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7588,7 +3404,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Converts a specified string to uppercase.',
         a: 'Converts a specified string to uppercase.',
-        m: [1, 1],
         p: [
             {
                 name: 'text',
@@ -7596,7 +3411,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"lorem ipsum"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7605,7 +3419,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Tests whether two strings are identical.',
         a: 'Tests whether two strings are identical.',
-        m: [2, 2],
         p: [
             {
                 name: 'string1',
@@ -7613,7 +3426,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'string2',
@@ -7621,7 +3433,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7630,7 +3441,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Replaces part of a text string with a different text string.',
         a: 'Replaces part of a text string with different text.',
-        m: [4, 4],
         p: [
             {
                 name: 'text',
@@ -7638,7 +3448,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Spreadsheets"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'position',
@@ -7646,7 +3455,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'length',
@@ -7654,7 +3462,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '6',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'new_text',
@@ -7662,7 +3469,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Bed"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7671,7 +3477,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns specified text repeated a number of times.',
         a: 'Specified text repeated a number of times.',
-        m: [2, 2],
         p: [
             {
                 name: 'text_to_repeat',
@@ -7679,7 +3484,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"ha"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'number_of_repetitions',
@@ -7687,7 +3491,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7696,7 +3499,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns the position at which a string is first found within text and ignores capitalization of letters. Returns `#VALUE!` if the string is not found.',
         a: 'First position of string found in text, ignoring case.',
-        m: [2, 3],
         p: [
             {
                 name: 'search_for',
@@ -7704,7 +3506,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"n"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'text_to_search',
@@ -7712,7 +3513,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'starting_at',
@@ -7720,7 +3520,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '14',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7729,7 +3528,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Replaces existing text with new text in a string.',
         a: 'Replaces existing text with new text in a string.',
-        m: [3, 4],
         p: [
             {
                 name: 'text_to_search',
@@ -7737,7 +3535,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"search for it"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'search_for',
@@ -7745,7 +3542,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"search for"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'replace_with',
@@ -7753,7 +3549,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"Google"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
             {
                 name: 'occurrence_number',
@@ -7761,7 +3556,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '3',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7770,7 +3564,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Returns the text with the non-printable ASCII characters removed.',
         a: 'Removes non-printable characters from a piece of text.',
-        m: [1, 1],
         p: [
             {
                 name: 'text',
@@ -7778,7 +3571,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"AF"&CHAR(31)',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7787,7 +3579,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Converts a number into text according to a specified format.',
         a: 'Formats a number into text.',
-        m: [2, 2],
         p: [
             {
                 name: 'number',
@@ -7795,7 +3586,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '1.23',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'format',
@@ -7803,7 +3593,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"$0.00"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7812,7 +3601,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Removes leading, trailing, and repeated spaces in text.',
         a: 'Removes space characters.',
-        m: [1, 1],
         p: [
             {
                 name: 'text',
@@ -7820,7 +3608,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '" lorem ipsum"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7829,7 +3616,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Converts a string in any of the date, time or number formats that Google Sheets understands into a number.',
         a: 'Converts a date/time/number string into a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'text',
@@ -7837,7 +3623,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"123"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7846,7 +3631,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 12,
         d: 'Capitalizes each word in a specified string.',
         a: 'Capitalizes each word in a specified string.',
-        m: [1, 1],
         p: [
             {
                 name: 'text_to_capitalize',
@@ -7854,40 +3638,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: '"united states"',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'CONVERT',
-        t: 13,
-        d: 'Converts a numeric value to a different unit of measure.',
-        a: 'Unit conversion for numbers.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'value',
-                detail: 'The numeric value in `start_unit` to convert to `end_unit`.',
-                example: '5.1',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'start_unit',
-                detail: 'The starting unit, the unit currently assigned to `value`.',
-                example: '"g"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'end_unit',
-                detail: 'The unit of measure into which to convert the argument, `value`.',
-                example: '"kg"',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -7896,7 +3646,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 14,
         d: 'Calculates the sum of the differences of the squares of values in two arrays.',
         a: 'Sum of the differences of squares.',
-        m: [2, 2],
         p: [
             {
                 name: 'array_x',
@@ -7904,7 +3653,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'array_y',
@@ -7912,7 +3660,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7921,7 +3668,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 14,
         d: 'Calculates the sum of the sums of the squares of values in two arrays.',
         a: 'Sum of the sums of squares.',
-        m: [2, 2],
         p: [
             {
                 name: 'array_x',
@@ -7929,7 +3675,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'array_y',
@@ -7937,7 +3682,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
         ],
     },
@@ -7946,7 +3690,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 14,
         d: 'Calculates the sum of the squares of differences of values in two arrays.',
         a: 'Sum of the squares of differences.',
-        m: [2, 2],
         p: [
             {
                 name: 'array_x',
@@ -7954,7 +3697,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:A100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'array_y',
@@ -7962,213 +3704,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'B2:B100',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'TRANSPOSE',
-        t: 14,
-        d: 'Transposes the rows and columns of an array or range of cells.',
-        a: 'Transposes the rows and columns of an array.',
-        m: [1, 1],
-        p: [
-            {
-                name: 'array_or_range',
-                detail: 'The array or range whose rows and columns will be swapped.',
-                example: '{1,2}',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'TREND',
-        t: 14,
-        d: 'Given partial data about a linear trend, fits an ideal linear trend using the least squares method and/or predicts further values.',
-        a: 'Fits points to linear trend derived via least-squares.',
-        m: [1, 4],
-        p: [
-            {
-                name: 'known_data_y',
-                detail: 'The array or range containing dependent (y) values that are already known, used to curve fit an ideal linear trend.',
-                example: 'B2:B10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'known_data_x',
-                detail: 'The values of the independent variable(s) corresponding with `known_data_y`.',
-                example: 'A2:A10',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'new_data_x',
-                detail: 'The data points to return the `y` values for on the ideal curve fit.',
-                example: 'A11:A13',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'b',
-                detail: 'Given a general linear form of `y = m*x+b` for a curve fit, calculates `b` if `TRUE` or forces `b` to be `0` and only calculates the `m` values if `FALSE`, i.e. forces the curve fit to pass through the origin.',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'FREQUENCY',
-        t: 14,
-        d: 'Calculates the frequency distribution of a one-column array into specified classes.',
-        a: 'The frequency distribution of array.',
-        m: [2, 2],
-        p: [
-            {
-                name: 'data',
-                detail: 'The array or range containing the values to be counted.',
-                example: 'A2:A40',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'classes',
-                detail: 'The array or range containing the set of classes.',
-                example: 'B2:B5',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-        ],
-    },
-    {
-        n: 'GROWTH',
-        t: 14,
-        d: 'Given partial data about an exponential growth trend, fits an ideal exponential growth trend and/or predicts further values.',
-        a: 'Fits points to exponential growth trend.',
-        m: [1, 4],
-        p: [
-            {
-                name: 'known_data_y',
-                detail: 'The array or range containing dependent (y) values that are already known, used to curve fit an ideal exponential growth curve.',
-                example: 'B2:B10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'known_data_x',
-                detail: 'The values of the independent variable(s) corresponding with `known_data_y`.',
-                example: 'A2:A10',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'new_data_x',
-                detail: 'The data points to return the `y` values for on the ideal curve fit.',
-                example: 'A11:A13',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'b',
-                detail: 'Given a general exponential form of `y = b*m^x` for a curve fit, calculates `b` if `TRUE` or forces `b` to be `1` and only calculates the `m` values if `FALSE`.',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'LINEST',
-        t: 14,
-        d: 'Given partial data about a linear trend, calculates various parameters about the ideal linear trend using the least-squares method.',
-        a: 'Best-fit linear trend via least-squares.',
-        m: [1, 4],
-        p: [
-            {
-                name: 'known_data_y',
-                detail: 'The array or range containing dependent (y) values that are already known, used to curve fit an ideal linear trend.',
-                example: 'B2:B10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'known_data_x',
-                detail: 'The values of the independent variable(s) corresponding with `known_data_y`.',
-                example: 'A2:A10',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'calculate_b',
-                detail: 'Given a linear form of `y = m*x+b`, calculates the y-intercept (`b`) if `TRUE`. Otherwise, forces `b` to be `0` and only calculates the `m` values if `FALSE`, i.e. forces the curve fit to pass through the origin.',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'verbose',
-                detail: 'A flag specifying whether to return additional regression statistics or only the linear coefficients and the y-intercept (default).',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'LOGEST',
-        t: 14,
-        d: 'Given partial data about an exponential growth curve, calculates various parameters about the best fit ideal exponential growth curve.',
-        a: 'Best-fit exponential growth curve.',
-        m: [1, 4],
-        p: [
-            {
-                name: 'known_data_y',
-                detail: 'The array or range containing dependent (y) values that are already known, used to curve fit an ideal exponential growth curve.',
-                example: 'B2:B10',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'known_data_x',
-                detail: 'The values of the independent variable(s) corresponding with `known_data_y`.',
-                example: 'A2:A10',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'b',
-                detail: 'Given a general exponential form of `y = b*m^x` for a curve fit, calculates `b` if `TRUE` or forces `b` to be `1` and only calculates the `m` values if `FALSE`.',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'verbose',
-                detail: 'A flag specifying whether to return additional regression statistics or only the calculated coefficient and exponents.',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8177,7 +3712,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 14,
         d: 'Calculates the sum of the products of corresponding entries in two equal-sized arrays or ranges.',
         a: 'Sum of products of elements in two arrays.',
-        m: [1, 255],
         p: [
             {
                 name: 'array1',
@@ -8185,7 +3719,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2:C5',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangenumber',
             },
             {
                 name: 'array2',
@@ -8193,7 +3726,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'D2:F5',
                 require: 'o',
                 repeat: 'y',
-                type: 'rangenumber',
             },
         ],
     },
@@ -8202,7 +3734,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Returns the "value not available" error, `#N/A`.',
         a: 'The `#N/A` error.',
-        m: [0, 0],
         p: [],
     },
     {
@@ -8210,7 +3741,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether the referenced cell is empty.',
         a: 'Whether the referenced cell is empty.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8218,7 +3748,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'range',
             },
         ],
     },
@@ -8227,7 +3756,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether a value is an error other than `#N/A`.',
         a: 'Whether a value is an error other than `#n/a`.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8235,7 +3763,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8244,7 +3771,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether a value is an error.',
         a: 'Whether a value is an error.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8252,7 +3778,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8261,7 +3786,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether a value is `TRUE` or `FALSE`.',
         a: 'Whether a value is `true` or `false`.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8269,7 +3793,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8278,7 +3801,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether a value is the error `#N/A`.',
         a: 'Whether a value is the error `#n/a`.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8286,7 +3808,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8295,7 +3816,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether a value is non-textual.',
         a: 'Whether a value is non-textual.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8303,7 +3823,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8312,7 +3831,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether a value is a number.',
         a: 'Whether a value is a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8320,7 +3838,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8329,7 +3846,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Checks whether a value is text.',
         a: 'Whether a value is text.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8337,7 +3853,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8346,7 +3861,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Returns a number associated with the type of data passed into the function.',
         a: 'Get the type of a value.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8354,7 +3868,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'C4',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8363,7 +3876,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Returns the number of the error a value holds: 1 for `#NULL!`, 2 `#DIV/0!`, 3 `#VALUE!`, 4 `#REF!`, 5 `#NAME?`, 6 `#NUM!`, 7 `#N/A`. A value that is no error gives `#N/A`.',
         a: 'Number of an error.',
-        m: [1, 1],
         p: [
             {
                 name: 'error_val',
@@ -8371,7 +3883,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
@@ -8380,7 +3891,6 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         t: 15,
         d: 'Returns the argument provided as a number. Text is converted to 0 and errors are returned as-is.',
         a: 'Argument provided as a number.',
-        m: [1, 1],
         p: [
             {
                 name: 'value',
@@ -8388,440 +3898,16 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
                 example: 'A2',
                 require: 'm',
                 repeat: 'n',
-                type: 'rangeall',
-            },
-        ],
-    },
-    {
-        n: 'DGET',
-        t: 17,
-        d: 'Returns a single value from a database table-like array or range using a SQL-like query.',
-        a: 'Single value from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DMAX',
-        t: 17,
-        d: 'Returns the maximum value selected from a database table-like array or range using a SQL-like query.',
-        a: 'Maximum of values from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DMIN',
-        t: 17,
-        d: 'Returns the minimum value selected from a database table-like array or range using a SQL-like query.',
-        a: 'Minimum of values from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DAVERAGE',
-        t: 17,
-        d: 'Returns the average of a set of values selected from a database table-like array or range using a SQL-like query.',
-        a: 'Average of a set of values from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DCOUNT',
-        t: 17,
-        d: 'Counts numeric values selected from a database table-like array or range using a SQL-like query.',
-        a: 'Counts values from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DCOUNTA',
-        t: 17,
-        d: 'Counts values, including text, selected from a database table-like array or range using a SQL-like query.',
-        a: 'Counts values and text from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DPRODUCT',
-        t: 17,
-        d: 'Returns the product of values selected from a database table-like array or range using a SQL-like query.',
-        a: 'Product of values from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DSTDEV',
-        t: 17,
-        d: 'Returns the standard deviation of a population sample selected from a database table-like array or range using a SQL-like query.',
-        a: 'Standard deviation of population sample from table.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DSTDEVP',
-        t: 17,
-        d: 'Returns the standard deviation of an entire population selected from a database table-like array or range using a SQL-like query.',
-        a: 'Standard deviation of entire population from table.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DSUM',
-        t: 17,
-        d: 'Returns the sum of values selected from a database table-like array or range using a SQL-like query.',
-        a: 'Sum of values from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DVAR',
-        t: 17,
-        d: 'Returns the variance of a population sample selected from a database table-like array or range using a SQL-like query.',
-        a: 'Variance of population sample from table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'DVARP',
-        t: 17,
-        d: 'Returns the variance of an entire population selected from a database table-like array or range using a SQL-like query.',
-        a: 'Variance of a population from a table-like range.',
-        m: [3, 3],
-        p: [
-            {
-                name: 'database',
-                detail: "The array or range containing the data to consider, structured in such a way that the first row contains the labels for each column's values.",
-                example: 'A2:F20',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-            {
-                name: 'field',
-                detail: 'Indicates which column in `database` contains the values to be extracted and operated on.',
-                example: 'G2',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'criteria',
-                detail: 'An array or range containing zero or more criteria to filter the `database` values by before operating.',
-                example: 'A22:D23',
-                require: 'm',
-                repeat: 'n',
-                type: 'range',
-            },
-        ],
-    },
-    {
-        n: 'UNIQUE',
-        t: 14,
-        d: 'Returns unique rows in the provided source range, discarding duplicates. Rows are returned in the order in which they first appear in the source range.',
-        a: 'Unique rows in the provided source range.',
-        m: [1, 3],
-        p: [
-            {
-                name: 'range',
-                detail: 'The data to filter by unique entries.',
-                example: 'A2:B26',
-                require: 'm',
-                repeat: 'n',
-                type: 'rangenumber',
-            },
-            {
-                name: 'by_col',
-                detail: '[Option] - Logical value, indicating how to compare; by row = FALSE() or omitted; by column = TRUE().',
-                example: 'TRUE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
-            },
-            {
-                name: 'occurs_once',
-                detail: '[Option] - Logical value, only one occurrence in the unique value is returned = TRUE(); including all unique values = FALSE() or omitted.',
-                example: 'FALSE()',
-                require: 'o',
-                repeat: 'n',
-                type: 'rangeall',
             },
         ],
     },
 ];
+
+const HELP_BY_NAME = new Map(HELP.map((fn) => [fn.n, fn]));
+
+export const FUNCTION_LIST: readonly FormulaFunctionEntry[] = COMPUTED_FUNCTIONS.map(
+    (name) => HELP_BY_NAME.get(name) ?? { n: name, t: -1, d: '', a: '', p: [] },
+);
 
 // Each function by its name, for the hint under a typed function and the check whether a typed name is one.
 export const FUNCTIONS_BY_NAME: ReadonlyMap<string, FormulaFunctionEntry> = new Map(

@@ -12,7 +12,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
-import { cellTextBox, checkboxRect } from '../../../state/modules/data-validation';
+import { cellTextBox, checkboxRect } from '../../../state/modules/cell-glyph';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';

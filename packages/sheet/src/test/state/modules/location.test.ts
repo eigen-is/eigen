@@ -11,7 +11,7 @@ import {
     handleContextMenu,
 } from '../../../state/events/mouse-cell';
 import { handleOverlayMouseMove, handleOverlayMouseUp } from '../../../state/events/mouse-drag';
-import { handleColumnHeaderMouseDown, handleRowHeaderMouseDown } from '../../../state/events/mouse-header';
+import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
 import { handleColSizeHandleMouseDown, handleRowSizeHandleMouseDown } from '../../../state/events/mouse-resize';
 import { createDropCellRange, onDropCellSelect } from '../../../state/modules/drop-cell';
 import { rangeDrag, rangeDragColumn, rangeDragRow } from '../../../state/modules/formula-range';
@@ -248,7 +248,7 @@ describe('a header press', () => {
     test('a press on a row header picks the row at the same place the cells do', () => {
         const ctx = grid();
         const cellInput = noInput();
-        handleRowHeaderMouseDown(ctx, ctx.getRefs().globalCache, at(-10, ROW - 1), cellAreaAt(), cellInput, null);
+        handleHeaderMouseDown(ctx, ctx.getRefs().globalCache, at(-10, ROW - 1), cellAreaAt(), cellInput, null, 'row');
         expect(ctx.selections?.[0]?.row).toEqual([0, 0]);
     });
 
@@ -346,7 +346,7 @@ describe('the frozen and scrolled cases of each remaining handler', () => {
 
     test('a column header press reads the frozen column', () => {
         const ctx = grid(FROZEN);
-        handleColumnHeaderMouseDown(ctx, ctx.getRefs().globalCache, at(5, -10), scrolled(), noInput(), null);
+        handleHeaderMouseDown(ctx, ctx.getRefs().globalCache, at(5, -10), scrolled(), noInput(), null, 'column');
         expect(selectedCell(ctx)?.column).toEqual([0, 0]);
     });
 

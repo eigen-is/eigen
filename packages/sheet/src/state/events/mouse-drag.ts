@@ -1,7 +1,7 @@
-// The pointer's move and release over the grid while a button is held. handleOverlayMouseMove extends the
-// selection, moves the column or row resize line, the freeze line, a cell or formula-range drag and the fill
-// handle, and updates the hover on painted glyphs. handleOverlayMouseUp ends each drag, such as writing the new
-// frozen pane. The sheet overlay calls both from its document-level mouse listeners.
+// The pointer's move and release over the grid. handleOverlayMouseMove extends the selection, moves the column
+// or row resize line, the freeze line, a cell or formula-range drag and the fill handle, and updates the hover
+// on painted glyphs. handleOverlayMouseUp ends each drag. The sheet overlay calls both from its document-level
+// mouse listeners.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { cloneDeep, isNil } from 'es-toolkit/compat';
@@ -15,6 +15,7 @@ import { onFormulaRangeDragEnd, rangeDrag, rangeDragColumn, rangeDragRow } from 
 import { freezeOf, scrollToFrozenRowCol } from '../modules/freeze';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
+import { extendSelectionGeometry } from '../modules/selection-geometry';
 import { cancelPaintModel } from '../modules/toolbar';
 import { notYet } from '../not-yet';
 import type { GlobalCache } from '../types';
@@ -242,32 +243,6 @@ function renderCellSelection(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
     selections[selections.length - 1] = last;
 
     scrollToFrozenRowCol(ctx);
-}
-
-// Extends a selection along one axis from the anchor's start and span to the hit cell's edges and index, returning the
-// new start, span and [start, end] indexes. It also clamps the anchor's index `range` toward its `focus`, in place.
-export function extendSelectionGeometry(
-    pos: number,
-    span: number,
-    range: number[],
-    focus: number,
-    pre: number,
-    end: number,
-    index: number,
-): { start: number; span: number; selected: number[] } {
-    if (pos > pre) {
-        if (range[1] > focus) {
-            range[1] = focus;
-        }
-        return { start: pre, span: pos + span - pre, selected: [index, range[1]] };
-    }
-    if (pos === pre) {
-        return { start: pre, span: pos + span - pre, selected: [index, range[0]] };
-    }
-    if (range[0] < focus) {
-        range[0] = focus;
-    }
-    return { start: pos, span: end - pos - 1, selected: [range[0], index] };
 }
 
 function renderColResize(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {

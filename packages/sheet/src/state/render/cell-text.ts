@@ -6,11 +6,12 @@
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { shown } from '../../engine/book/handle';
+import { cellTextBox } from '../modules/cell-glyph';
 import { checkCF } from '../modules/condition-format';
-import { cellTextBox } from '../modules/data-validation';
+import { getFontSet } from '../modules/fonts';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextInfo, CellTextParts } from '../modules/text';
-import { getCellTextInfo, getFontSet } from '../modules/text';
+import { getCellTextInfo } from '../modules/text';
 import { rgbToHex } from '../utils';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
