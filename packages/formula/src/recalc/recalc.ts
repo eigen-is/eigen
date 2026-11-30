@@ -231,7 +231,7 @@ export class Recalc {
         const cells = change.kind === ChangeKind.Move || change.kind === ChangeKind.Lines;
         const plan = planEdit(workbook, this.index.reading(named, cells ? ids : [...ids, TABS]), change);
         const { seeds, fills } = plan;
-        for (let f = 0; f < fills.length; f += 6) this.index.reshape(workbook.sheets[fills[f]]);
+        for (let f = 0; f < fills.length; f += 6) this.index.forget(workbook.sheets[fills[f]]);
         for (let at = 0; at < seeds.length; at += 4) {
             workbook.sheets[seeds[at]].columns[seeds[at + 1]].flagRows(seeds[at + 2], seeds[at + 3]);
         }

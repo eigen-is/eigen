@@ -155,11 +155,12 @@ function visits(wide: number): Record<string, number> {
     expect(engine.settled()).toBe(true);
     expect(engine.valueOf('e', 0, 1)).toBe(10);
     expect(engine.valueOf(`t${wide - 1}`, 1, 2)).toBe(2 * (5 + 2 * (wide - 1)));
-    // Those two visit the column of each formula they rewrite and compute, not the columns of its sheet.
-    for (const what of ['a move that rewrites a formula on every sheet', 'the pass of that move']) {
-        expect([what, counted[what] <= 3 * wide + 20]).toEqual([what, true]);
-        delete counted[what];
-    }
+    // The move visits the column of each formula it rewrites. Its pass finds the blocks of every sheet it rewrote
+    // again from all their columns, as after a typed formula: one staleness, whatever the edit did to a sheet.
+    expect(counted['a move that rewrites a formula on every sheet'] <= 3 * wide + 20).toBe(true);
+    expect(counted['the pass of that move'] <= wide * (GRID_COLUMNS + 3) + 20).toBe(true);
+    delete counted['a move that rewrites a formula on every sheet'];
+    delete counted['the pass of that move'];
     return counted;
 }
 
