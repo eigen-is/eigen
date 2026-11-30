@@ -6,7 +6,7 @@ category: Collaboration
 tags: [docs, comments, collaboration, review]
 related: [docs/share-a-document, docs/create-and-edit]
 order: 80
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 Comments let you leave a note on any piece of text or image in a document. Each comment has its own thread, so collaborators can reply, discuss, and resolve it without touching the document itself.
@@ -52,7 +52,7 @@ Click the filter button (the funnel icon) at the top of the column to narrow the
 
 Click a comment in the list, or its highlighted text in the document, to open the thread. The **Reply...** box at the bottom is ready for you to type: write your reply and press Enter to send.
 
-To @mention someone, type `@` followed by their name.
+To @mention someone, type `@` followed by their name and pick them from the list. Only a person you pick is mentioned.
 
 ::: video src="/data/about/media/docs-comment" caption="A comment opened from the comments list, with the replies in its thread."
 :::

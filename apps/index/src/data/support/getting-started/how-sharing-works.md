@@ -6,7 +6,7 @@ category: Sharing
 tags: [sharing, permissions, collaboration, getting-started, guests]
 related: [drive/share-a-file, drive/get-started, admin/guests]
 order: 4
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 Sharing in Eigen works the same way wherever you are. The same controls cover your files in Drive and the documents, spreadsheets, presentations, boards, and chats you create. This page explains the ideas behind it, so you know what you're giving away before you share. For the click-by-click steps, see [Share a file or folder](/support/drive/share-a-file).
@@ -34,7 +34,7 @@ The person who created a file is its **Owner**. The owner always has full access
 
 You can give access to specific people, to a whole team, or to anyone with the link.
 
-- **People**: type a name or email address. You can choose someone from the suggestions or enter any email address, including one that doesn't have an Eigen account yet. They appear under **People with access** with their own Viewer or Editor setting. This is the most precise way to share, and the right choice most of the time.
+- **People**: type a name or email address. You can choose someone from the suggestions or type a full email address. Someone outside your organization doesn't need an Eigen account yet. A colleague does: an address on your organization's own domain with no account is refused with "No account with this address yet. Ask an admin to create it, or share with a team." They appear under **People with access** with their own Viewer or Editor setting. This is the most precise way to share, and the right choice most of the time.
 - **A team**: if you belong to a team, you can share with the team in one step. Everyone in that team gets access, and people who join the team later get it too. It saves adding members one by one.
 - **A link**: under **General access** you can open a file up so that anyone with the link can get in. Use the **Copy link** button to copy it and send it however you like.
 
@@ -47,7 +47,7 @@ A file's general access starts as **Restricted**, which means only the people yo
 
 A shared link is a shortcut to the item inside Eigen. Unless you chose **Anyone with the link**, whoever opens it has to sign in first.
 
-They don't need an account set up for them in advance, though. Anyone you share with can sign in as a guest using a one-time code sent to their email address, then see only the things that have been shared with them. That's how you share with someone outside your organization. How guests sign in, and the control an administrator has over it, are covered in [guest access](/support/admin/guests).
+Someone outside your organization doesn't need an account set up for them in advance, though. They can sign in as a guest using a one-time code sent to their email address, then see only the things that have been shared with them. That's how you share with someone outside your organization. How guests sign in, and the control an administrator has over it, are covered in [guest access](/support/admin/guests).
 
 <div class="eigen-callout">
 

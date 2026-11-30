@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin. You need an admin or owner role to do any of this.
@@ -58,3 +58,5 @@ Deleting a user permanently removes their account, files, emails, contacts, and 
 4. Read the confirmation and click to confirm.
 
 The account and all associated data are deleted. Owners cannot be removed this way.
+
+Where the person still appears, such as in a share list, a chat, or an event's guest list, they show as their name followed by **(deleted)**. If you later create an account with the same address, it is a new person: it gets none of the old account's shares, chats, or invitations.
