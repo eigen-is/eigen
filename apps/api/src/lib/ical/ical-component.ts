@@ -350,15 +350,14 @@ export function stampInvitationLink(
     }
 }
 
-// An incoming body is untrusted, so Eigen's lines come back from the stored resource, matched by UID and recurrence
-// key: clients rewrite RECURRENCE-ID and EXDATE between TZID, UTC and comma-joined forms. A person stamp comes back by
-// address instead, and `found` stamps the addresses the stored event does not list, as the caller looked them up.
+// Eigen's lines come back from the stored resource by UID and recurrence key, as clients rewrite RECURRENCE-ID and
+// EXDATE freely. A person stamp comes back by address, and `found` stamps the addresses the stored event does not list.
 export function restampResource(
     incoming: ICAL.Component,
     stored: ICAL.Component | null,
-    trusted: TrustedStamps = {},
-    found: ReadonlyMap<string, Reference> = new Map(),
-): string[] {
+    trusted: TrustedStamps,
+    found: ReadonlyMap<string, Reference>,
+): void {
     stripEigenStamps(incoming);
 
     const storedVEvents = stored?.getAllSubcomponents('vevent') ?? [];
@@ -417,7 +416,7 @@ export function restampResource(
             );
         }
     }
-    return inheritStamps(incoming, new Map([...found, ...userStampsOf(stored)]));
+    inheritStamps(incoming, new Map([...found, ...userStampsOf(stored)]));
 }
 
 // Each address of the event with its person stamp from any block, undefined for one listed with none.
@@ -752,22 +751,18 @@ function addressOf(prop: ICAL.Property): string {
 }
 
 // A stamp belongs to its address in the whole event, so every line takes its address's stamp from `stored`, and a
-// reference this write put on a line replaces the stored one. Returns the addresses `stored` does not list.
-function inheritStamps(next: ICAL.Component, stored: ReadonlyMap<string, Reference | undefined>): string[] {
+// reference this write put on a line replaces the stored one.
+function inheritStamps(next: ICAL.Component, stored: ReadonlyMap<string, Reference | undefined>): void {
     const lines = personLines(next);
     const stamps = new Map(stored);
     for (const prop of lines) {
         const written = readUserStamp(prop);
         if (written && written !== stored.get(addressOf(prop))) stamps.set(addressOf(prop), written);
     }
-    const added = new Set<string>();
     for (const prop of lines) {
-        const address = addressOf(prop);
-        const stamp = stamps.get(address);
+        const stamp = stamps.get(addressOf(prop));
         if (stamp && readUserStamp(prop) !== stamp) prop.setParameter(EIGEN.user, stamp);
-        else if (!stamp && !stored.has(address)) added.add(address);
     }
-    return [...added];
 }
 
 function personLines(resource: ICAL.Component | null): ICAL.Property[] {
