@@ -170,7 +170,7 @@ describe('a CalDAV PUT', () => {
         );
         restampResource(incoming, parseResource(STORED));
 
-        expect(stampsOf(incoming)).toEqual([{ ...EVERY_STAMP, 'attendee mailto:new@eigen.example': undefined }]);
+        expect(stampsOf(incoming)).toStrictEqual([{ ...EVERY_STAMP, 'attendee mailto:new@eigen.example': undefined }]);
         expect(serializeResource(incoming)).not.toContain(NEW_ANNA);
     });
 
@@ -185,9 +185,9 @@ describe('a CalDAV PUT', () => {
 
         expect(added.toSorted()).toEqual(['carol@eigen.example', 'dave@outside.org']);
         const [series, occurrence] = stampsOf(incoming);
-        expect(series['attendee mailto:carol@eigen.example']).toBeUndefined();
-        expect(occurrence['attendee mailto:carol@eigen.example']).toBeUndefined();
-        expect(occurrence['attendee mailto:dave@outside.org']).toBeUndefined();
+        expect(Object.entries(series)).toContainEqual(['attendee mailto:carol@eigen.example', undefined]);
+        expect(Object.entries(occurrence)).toContainEqual(['attendee mailto:carol@eigen.example', undefined]);
+        expect(Object.entries(occurrence)).toContainEqual(['attendee mailto:dave@outside.org', undefined]);
     });
 
     test('an address the stored event lists twice in one block gives its stamp to both lines', () => {
