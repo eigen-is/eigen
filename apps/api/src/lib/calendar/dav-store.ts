@@ -3,13 +3,15 @@
 // calendar import use it. A PUT is judged whole inside the calendar's write lock, its parse included,
 // against the state it overwrites.
 
+import type { Reference } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { and, eq, gt, inArray, or } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
-import { adoptAlarms, parseResource, restampResource } from '../ical';
+import { addedAddresses, adoptAlarms, parseResource, restampResource } from '../ical';
 import { EIGEN, readStamp, uidOf } from '../ical/ical-parse';
+import { personForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import {
     EVENT_MAX_BYTES,
@@ -187,21 +189,36 @@ export async function putResource(
         // The stored resource decides the linked-copy rule and the stamps to carry over.
         const stored = existing ? parseResource(new TextDecoder().decode(existing.ics)) : null;
 
-        // Keying the body's RECURRENCE-ID or EXDATE throws on a date no key can name, so the parse and the re-stamp
-        // share one refusal.
         let incoming: ICAL.Component;
-        let resource: ICAL.Component;
         try {
             incoming = parseResource(body);
-            if (stored && isLinkedCopy(stored)) {
+        } catch {
+            return { ok: false, error: 'invalid', reason: 'data', message: 'invalid iCalendar data' };
+        }
+        const linked = !!stored && isLinkedCopy(stored);
+        // A stamp is kept, never looked up again, so only an address the stored event does not list names someone new.
+        const found = new Map<string, Reference>();
+        for (const address of linked ? [] : addedAddresses(incoming, stored)) {
+            const person = await personForAddress(address);
+            if (person) found.set(address, person);
+        }
+        // Keying the body's RECURRENCE-ID or EXDATE throws on a date no key can name, refused as an unreadable body is.
+        let resource: ICAL.Component;
+        try {
+            if (stored && linked) {
                 adoptAlarms(stored, incoming);
                 resource = stored;
             } else {
                 // Nothing the body says about an Eigen line is trusted: the stamps come back from the stored resource.
-                restampResource(incoming, stored, {
-                    createByUserId: stored ? undefined : (options.actor ?? undefined),
-                    importedOrganizer: stored ? undefined : (options.import?.organizer ?? undefined),
-                });
+                restampResource(
+                    incoming,
+                    stored,
+                    {
+                        createByUserId: stored ? undefined : (options.actor ?? undefined),
+                        importedOrganizer: stored ? undefined : (options.import?.organizer ?? undefined),
+                    },
+                    found,
+                );
                 resource = incoming;
             }
         } catch {

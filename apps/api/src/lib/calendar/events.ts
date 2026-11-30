@@ -4,6 +4,7 @@
 
 import { isInvitationFromOthers } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, EventData } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq } from 'drizzle-orm';
 import type ICAL from 'ical.js';
@@ -25,12 +26,12 @@ import { computeOccurrenceTimes, parseRecurrenceKey } from '../ical/wall-clock';
 import type { User } from '../user';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
-import { eventForResource, validateEventInput } from './event-input';
+import { eventForResource, stampPeople, validateEventInput } from './event-input';
 import { answerOrganizer, organizerOf, propagateCancellation, propagateInvitation } from './invite-propagation';
 import { toEvent } from './mappers';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
-import type { CreateEventArgs } from './types';
+import type { CreateEventArgs, CreateEventRequest, EventPatchRequest } from './types';
 
 // Where an edit writes and what it credits against the quota; the bytes are the one column no caller needs by default.
 const STORED_RESOURCE = {
@@ -51,12 +52,14 @@ export type StoredResource = Pick<
 export async function createEvent(
     calendar: Calendar,
     calendarId: string,
-    input: CreateEventArgs,
+    input: CreateEventRequest,
     user?: User,
 ): Promise<CalendarEvent> {
     const recurrenceDate = input.recurrenceDate ? parseRecurrenceKey(input.recurrenceDate) : null;
     if (input.recurrenceDate && !recurrenceDate) throw new ApiError(400, 'Invalid occurrence date');
-    const args = { ...input, recurrenceDate };
+    // Looked up before the lock, so no other write waits on the users database.
+    const data = await stampPeople(input.data, heldStamps(calendar, input.parentEventId ?? null));
+    const args = { ...input, recurrenceDate, data };
 
     // The checks that decide which resource is written run inside the lock.
     const { created, replaced } = await calendar.writeLock.run(async () => {
@@ -86,12 +89,14 @@ export async function updateEvent(
     calendar: Calendar,
     calendarId: string,
     id: string,
-    input: EventPatch,
+    input: EventPatchRequest,
     user?: User,
     expectedEtag?: string,
 ): Promise<CalendarEvent> {
+    const series = eventById(calendar, id);
+    const data = await stampPeople(input.data, heldStamps(calendar, series && (series.parentEventId ?? series.id)));
     const { updated, existing } = await calendar.writeLock.run(() =>
-        patchStoredEvent(calendar, calendarId, id, input, user, expectedEtag),
+        patchStoredEvent(calendar, calendarId, id, { ...input, data }, user, expectedEtag),
     );
     // Judged on the bytes by their hash, as a PUT is: a save that moved nothing tells nobody.
     if (updated.etag === existing.etag) return updated;
@@ -346,6 +351,20 @@ function heldGuests(event: CalendarEvent | null, dates: readonly CalendarEvent[]
     const listed = live.flatMap((e) => e.data?.attendees ?? []);
     const held = [...new Map(listed.map((a) => [a.email.toLowerCase(), a])).values()];
     return { held, stored: live.find((e) => e.data?.organizer)?.data?.organizer };
+}
+
+// Every address a series lists, on any of its dates, with the person stamp it carries there.
+function heldStamps(calendar: Calendar, seriesId: string | null): Map<string, Reference | undefined> {
+    const stamps = new Map<string, Reference | undefined>();
+    const series = seriesId ? eventById(calendar, seriesId) : null;
+    if (!series) return stamps;
+    for (const { data } of [series, ...exceptionsOf(calendar, series.id)]) {
+        for (const person of [...(data?.organizer ? [data.organizer] : []), ...(data?.attendees ?? [])]) {
+            const address = person.email.toLowerCase();
+            stamps.set(address, stamps.get(address) ?? person.ref);
+        }
+    }
+    return stamps;
 }
 
 // The file a guest would get, minus what no save changes for them: the revision, which moves with every write, and the

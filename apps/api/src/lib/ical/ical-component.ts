@@ -352,11 +352,12 @@ export function stampInvitationLink(
 
 // An incoming body is untrusted, so Eigen's lines come back from the stored resource, matched by UID and recurrence
 // key: clients rewrite RECURRENCE-ID and EXDATE between TZID, UTC and comma-joined forms. A person stamp comes back by
-// address instead, and the addresses the stored event does not list are returned, unstamped.
+// address instead, and `found` stamps the addresses the stored event does not list, as the caller looked them up.
 export function restampResource(
     incoming: ICAL.Component,
     stored: ICAL.Component | null,
     trusted: TrustedStamps = {},
+    found: ReadonlyMap<string, Reference> = new Map(),
 ): string[] {
     stripEigenStamps(incoming);
 
@@ -414,7 +415,13 @@ export function restampResource(
             );
         }
     }
-    return inheritStamps(incoming, userStampsOf(stored));
+    return inheritStamps(incoming, new Map([...found, ...userStampsOf(stored)]));
+}
+
+// The addresses `next` lists and `stored` does not, which a write looks up before it stamps them.
+export function addedAddresses(next: ICAL.Component, stored: ICAL.Component | null): string[] {
+    const held = userStampsOf(stored);
+    return [...new Set(personLines(next).map(addressOf))].filter((address) => !held.has(address));
 }
 
 // A PUT to a linked copy keeps the stored file, which is the organizer's, and takes only the client's alarms.

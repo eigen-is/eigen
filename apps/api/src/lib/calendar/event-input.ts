@@ -3,12 +3,15 @@
 // way, so each new VEVENT starts from one row shape.
 
 import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
+import type { EventData } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { RRule } from 'rrule';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
 import { clampStamp } from '../ical/ical-component';
 import { isOutOfRangeRecurrenceStart, isSubDailyRrule } from '../ical/recurrence-limits';
-import type { CreateEventArgs } from './types';
+import { checkStamp, personForAddress } from '../user/references';
+import type { CreateEventArgs, EventDataInput } from './types';
 
 // What a create refuses before it writes anything, so a refused event leaves the collection untouched.
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
@@ -64,4 +67,27 @@ export function eventForResource(args: {
         // A receiver states the organizer's stamp, so the stored DTSTAMP is the revision the next message beats.
         updatedAt: clampStamp(input.dtstamp, now) ?? now,
     };
+}
+
+// The people of a save, each line with the person behind its address. `held` is every address the event lists now,
+// with its stamp. A reference that is not the one held for its address is a person picked for the line, so it must be
+// the member at that address today. An address the event does not list yet names whoever a lookup finds now, and one
+// it lists keeps its stamp, which the write copies over from the stored lines.
+export async function stampPeople(
+    data: EventDataInput | null | undefined,
+    held: ReadonlyMap<string, Reference | undefined>,
+): Promise<EventData | null | undefined> {
+    if (!data) return data;
+    const stamp = async <Row extends { email: string; ref?: string }>({ ref, ...row }: Row) => {
+        const address = row.email.trim().toLowerCase();
+        const stored = held.get(address);
+        if (ref) return { ...row, ref: ref === stored ? stored : await checkStamp(ref, address) };
+        if (held.has(address)) return row;
+        return { ...row, ref: (await personForAddress(address)) ?? undefined };
+    };
+    const [organizer, attendees] = await Promise.all([
+        data.organizer && stamp(data.organizer),
+        data.attendees && Promise.all(data.attendees.map(stamp)),
+    ]);
+    return { ...data, organizer, attendees };
 }

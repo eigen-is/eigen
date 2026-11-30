@@ -13,7 +13,7 @@ import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMembers } from '../team/team';
 import { isGuest } from './guest';
 import type { User } from './user';
-import { getFormerMemberName, getUserByEmail, getUserById } from './user';
+import { getFormerMemberIdByEmail, getFormerMemberName, getUserByEmail, getUserById } from './user';
 
 // A former member and an unknown id have no account, and an address is only ever a guest's, never the member who
 // holds it today, so none of them is mailed. An org owns a Home and stands for nobody.
@@ -89,6 +89,23 @@ export async function referenceForAddress(address: string): Promise<Reference | 
 // An account the server holds, as it is stored: a member's id, a guest's address.
 export function referenceOfUser(user: User): Reference {
     return referenceOf({ id: user.id, email: user.email, isGuest: isGuest(user) });
+}
+
+// The person an address added to an event names: the member who holds it now, else the member who held it last before
+// their account was deleted, so its next holder is never stamped. Null for an address no member held.
+export async function personForAddress(address: string): Promise<Reference | null> {
+    const holder = await getUserByEmail(address);
+    if (holder) return isGuest(holder) ? null : referenceOfUser(holder);
+    const former = await getFormerMemberIdByEmail(address);
+    return former === null ? null : (parseReference(former)?.ref ?? null);
+}
+
+// A person a request picks for an event line: a member who exists now and holds the line's address today.
+export async function checkStamp(value: string, address: string): Promise<Reference> {
+    const ref = await checkReference(value, ['person']);
+    const member = await getUserById(ref);
+    if (member?.email !== address.trim().toLowerCase()) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
+    return ref;
 }
 
 // One field takes a reference or a typed address, so a request shape need not change.

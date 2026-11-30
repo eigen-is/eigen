@@ -26,7 +26,7 @@ import type { DeleteResourceResult, ManagedDatabase, PutResourceResult, Resource
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
-import type { EventPatch, Revision } from '../ical/ical-component';
+import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { User } from '../user';
 import type { PutResourceOptions, ResourceRow } from './dav-store';
@@ -43,7 +43,7 @@ import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propa
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
-import type { CreateEventArgs, InvitationLink, OccurrenceRef } from './types';
+import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef } from './types';
 
 export class Calendar {
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -411,14 +411,14 @@ export class Calendar {
 
     // --- Events (writes) ---
 
-    public async createEvent(calendarId: string, input: CreateEventArgs, user?: User): Promise<CalendarEvent> {
+    public async createEvent(calendarId: string, input: CreateEventRequest, user?: User): Promise<CalendarEvent> {
         return events.createEvent(this, calendarId, input, user);
     }
 
     public async updateEvent(
         calendarId: string,
         id: string,
-        input: EventPatch,
+        input: EventPatchRequest,
         user?: User,
         expectedEtag?: string,
     ): Promise<CalendarEvent> {
