@@ -17,7 +17,7 @@ import { stillHolding } from './still-holding';
 import type { Workbook } from './workbook';
 
 // Why the tab's person is told something: an own edit the log's order refused in the end, an edit too large to
-// undo, a step too large to send, and a press on a stack that peers' edits emptied.
+// undo, a step too large to send, and a press on a stack or a step that peers' edits emptied.
 export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost';
 
 // What a message did to the book. `wrote` holds the ops whose targets may now read differently, or is null when any
@@ -127,10 +127,11 @@ export class Log {
     // its own at the end of the log as this book holds it, and its inverse is the step of the other stack.
     public press(redo: boolean, now: number, seed: number): Outcome {
         const side = redo ? 1 : 0;
+        const lost = redo ? 'redo-lost' : 'undo-lost';
         const step = this.stacks[side].pop();
-        if (!step) return { wrote: [], notice: this.cut[side] ? (redo ? 'redo-lost' : 'undo-lost') : undefined };
+        if (!step) return { wrote: [], notice: this.cut[side] ? lost : undefined };
         const ops = stillHolding(this.book, step.apply, step.written);
-        if (ops.length === 0) return { wrote: [] };
+        if (ops.length === 0) return { wrote: [], notice: lost };
         const batch: Batch = { g: this.book.g, now, seed, ops };
         const made = JSON.stringify(batch);
         // A text past the bound reads as no batch on every reader, so the step is dropped before the book takes it.

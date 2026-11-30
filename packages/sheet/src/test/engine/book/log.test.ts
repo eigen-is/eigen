@@ -310,13 +310,17 @@ describe('undo and redo', () => {
         tab.press();
         expect([tab.value(0, 0), tab.value(1, 0), tab.value(2, 0)]).toEqual(['theirs', null, 'theirs too']);
         tab.same();
-        // A step a peer left nothing of uses up its press, silently.
+        // A step a peer left nothing of uses up its press, and says why, as a stack a peer cut does.
         tab.end(true, typed([4, 0], 'mine'));
         tab.end(false, typed([4, 0], 'theirs'));
         const entries = tab.entries.length;
-        expect(tab.press()).toEqual({ wrote: [] });
+        expect(tab.press()).toEqual({ wrote: [], notice: 'undo-lost' });
         expect(tab.entries).toHaveLength(entries);
         expect(tab.log.steps()).toEqual([0, 0]);
+        tab.end(true, typed([6, 0], 'mine'));
+        tab.press();
+        tab.end(false, typed([6, 0], 'theirs'));
+        expect(tab.press(true)).toEqual({ wrote: [], notice: 'redo-lost' });
     });
 
     test("a peer's rows shift a step to where its cells went, and drop one whose cells they deleted", () => {
