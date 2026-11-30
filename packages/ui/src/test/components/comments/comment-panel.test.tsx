@@ -38,7 +38,6 @@ function renderPanel(activeCardIds: ReadonlySet<string>, titlePrefixes?: Readonl
             titlePrefixes,
             isCardDeleted: () => false,
             pathId: 'doc-1',
-            currentUserEmail: 'ada@example.com',
             filter,
         }),
     );

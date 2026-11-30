@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
-import { describeFileEvent, toFileEventType } from '@workspace/lib/types/file-history';
+import { describeFileEvent, peopleNamedIn, toFileEventType } from '@workspace/lib/types/file-history';
 import type { FileEditorContent } from '@workspace/lib/types/file-kinds';
 import type { Notification } from '@workspace/lib/types/notification';
 import { UNRESOLVED_TEAM_LABEL } from '@workspace/lib/types/owner';
@@ -15,8 +15,9 @@ import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { Mount } from '../../lib/mount/mount';
 import { fileEvents } from '../../lib/mount/schema';
-import { getUserById } from '../../lib/user';
+import { getUserById, makeSyntheticUser } from '../../lib/user';
 import { createTestMountConfig } from '../mount-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -38,6 +39,10 @@ async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
         await new Promise((resolve) => setTimeout(resolve, 25));
     }
 }
+
+// A member with an id of the right shape, for the rows a mount writes on its own.
+const testActor = (name: string) => makeSyntheticUser(name.padEnd(32, '0'), name, `${name}@test`);
+const actorRef = (name: string) => testRef(name.padEnd(32, '0'));
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-file-history-${Date.now()}`);
 const OWNER_ID = 'test-owner-id';
@@ -146,16 +151,39 @@ describe('describeFileEvent', () => {
             primary: '“looks good”',
         });
     });
+    test('a commented preview names its tokens, and an emote at the viewer reads you by reference', () => {
+        const anna = testRef('Anna0123456789abcdefABCDEFghijkl');
+        const preview = (text: string) => ({ ...base, eventType: 'commented' as const, details: { preview: text } });
+        const names = { nameOf: (ref: string) => (ref === anna ? 'Anna Jansen' : undefined) };
+        expect(peopleNamedIn(preview(`thanks <@${anna}>`).details)).toEqual([anna]);
+        expect(peopleNamedIn(preview(`$wave:${anna}`).details)).toEqual([anna]);
+        expect(describeFileEvent(preview(`thanks <@${anna}>`), 'own', names).primary).toBe('“thanks @Anna Jansen”');
+        expect(describeFileEvent(preview(`$wave:${anna}`), 'own', { ...names, viewer: anna }).primary).toBe(
+            '“waves at you.”',
+        );
+        // An old emote at old Anna's address reads you to no member, whatever address they hold now.
+        expect(describeFileEvent(preview('$wave:anna@acme.com'), 'own', { ...names, viewer: anna }).primary).toBe(
+            '“waves at @anna@acme.com.”',
+        );
+    });
     test('acl-changed secondary joins the diff', () => {
         // as const only on eventType — a whole-object as const would make added/removed
         // readonly, which is not assignable to FileEventDetailsMap['acl-changed'].string[].
-        const e = { ...base, eventType: 'acl-changed' as const, details: { added: ['a@x.nl'], removed: ['b@x.nl'] } };
+        const e = {
+            ...base,
+            eventType: 'acl-changed' as const,
+            details: { added: [testRef('a@x.nl')], removed: [testRef('b@x.nl')] },
+        };
         expect(describeFileEvent(e, 'own').secondary).toBe('Added a@x.nl · removed b@x.nl');
     });
     test('acl-changed names team entries instead of leaking the owner id', () => {
         const teamId = 'fjw1r9uihrwboyveczhbuowyegp4vaeg';
-        const e = { ...base, eventType: 'acl-changed' as const, details: { added: [`team_${teamId}`], removed: [] } };
-        expect(describeFileEvent(e, 'own', { resolveName: () => 'Design' }).secondary).toBe('Added Design');
+        const e = {
+            ...base,
+            eventType: 'acl-changed' as const,
+            details: { added: [testRef(`team_${teamId}`)], removed: [] },
+        };
+        expect(describeFileEvent(e, 'own', { nameOf: () => 'Design' }).secondary).toBe('Added Design');
         // A team the viewer can't resolve stays unnamed rather than showing team_<id>.
         expect(describeFileEvent(e, 'own').secondary).toBe(`Added ${UNRESOLVED_TEAM_LABEL}`);
     });
@@ -180,7 +208,7 @@ describe('FileHistory', () => {
         mount.history.record({
             pathId: fileId,
             eventType: 'renamed',
-            actor: { id: 'u1', email: 'u1@test' },
+            actor: testActor('u1'),
             details: { oldName: 'a.txt', newName: 'b.txt' },
         });
         const events = mount.history.list(fileId);
@@ -188,8 +216,7 @@ describe('FileHistory', () => {
         expect(events[0].eventType).toBe('renamed');
         expect(events[0].details).toEqual({ oldName: 'a.txt', newName: 'b.txt' });
         expect(events[0].pathName).toBe('a.txt');
-        expect(events[0].actorEmail).toBe('u1@test');
-        expect(events[0].actorUserId).toBe('u1');
+        expect(events[0].actor).toBe(actorRef('u1'));
         expect(events[0].createdAt).toBeInstanceOf(Date);
     });
 
@@ -202,12 +229,12 @@ describe('FileHistory', () => {
         mount.history.record({
             pathId: fileId,
             eventType: 'created',
-            actor: { id: 'u2', email: 'u2@test' },
+            actor: testActor('u2'),
         });
         mount.history.record({
             pathId: fileId,
             eventType: 'edited',
-            actor: { id: 'u2', email: 'u2@test' },
+            actor: testActor('u2'),
         });
 
         const events = mount.history.list(folderId);
@@ -230,7 +257,7 @@ describe('FileHistory', () => {
     test('lists two events of one second newest first', async () => {
         const fileId = await mount.touchFile(rootId, 'same-second.txt', 'text/plain');
         setSystemTime(new Date());
-        const actor = { id: 'u1', email: 'u1@test' };
+        const actor = testActor('u1');
         mount.history.record({ pathId: fileId, eventType: 'created', actor });
         mount.history.record({ pathId: fileId, eventType: 'edited', actor });
         expect(mount.history.list(fileId).map((event) => event.eventType)).toEqual(['edited', 'created']);
@@ -241,7 +268,7 @@ describe('FileHistory', () => {
         mount.history.record({
             pathId: fileId,
             eventType: 'created',
-            actor: { id: 'u3', email: 'u3@test' },
+            actor: testActor('u3'),
         });
 
         const before = mount.history.list(fileId);
@@ -265,7 +292,7 @@ describe('FileHistory', () => {
         const input = {
             pathId: fileId,
             eventType: 'edited' as const,
-            actor: { id: 'u4', email: 'u4@test' },
+            actor: testActor('u4'),
         };
         const opts = { dedupeWindowMs: 30_000 };
 
@@ -284,7 +311,7 @@ describe('FileHistory', () => {
             {
                 pathId: fileId,
                 eventType: 'renamed',
-                actor: { id: 'u5', email: 'u5@test' },
+                actor: testActor('u5'),
                 details: { oldName: 'a.txt', newName: 'b.txt' },
             },
             opts,
@@ -293,7 +320,7 @@ describe('FileHistory', () => {
             {
                 pathId: fileId,
                 eventType: 'renamed',
-                actor: { id: 'u5', email: 'u5@test' },
+                actor: testActor('u5'),
                 details: { oldName: 'b.txt', newName: 'c.txt' },
             },
             opts,
@@ -314,8 +341,7 @@ describe('FileHistory', () => {
                     id: crypto.randomUUID(),
                     pathId: fileId,
                     eventType: 'renamed',
-                    actorUserId: 'u6',
-                    actorEmail: 'u6@test',
+                    actor: actorRef('u6'),
                     details: null,
                     createdAt: new Date(Date.now() - 60_000),
                 })
@@ -323,7 +349,7 @@ describe('FileHistory', () => {
         }
         expect(mount.history.list(fileId, { limit: 600 })).toHaveLength(502);
 
-        mount.history.record({ pathId: fileId, eventType: 'restored', actor: { id: 'u6', email: 'u6@test' } });
+        mount.history.record({ pathId: fileId, eventType: 'restored', actor: testActor('u6') });
 
         const trimmed = mount.history.list(fileId, { limit: 600 });
         expect(trimmed).toHaveLength(500);
@@ -333,10 +359,10 @@ describe('FileHistory', () => {
     test('recording alone never lets a path grow past 500 rows', async () => {
         const fileId = await mount.touchFile(rootId, 'record-only.txt', 'text/plain');
         const otherId = await mount.touchFile(rootId, 'record-other.txt', 'text/plain');
-        mount.history.record({ pathId: otherId, eventType: 'restored', actor: { id: 'u6', email: 'u6@test' } });
+        mount.history.record({ pathId: otherId, eventType: 'restored', actor: testActor('u6') });
 
         for (let i = 0; i < 510; i++) {
-            mount.history.record({ pathId: fileId, eventType: 'restored', actor: { id: 'u6', email: 'u6@test' } });
+            mount.history.record({ pathId: fileId, eventType: 'restored', actor: testActor('u6') });
         }
 
         expect(mount.history.list(fileId, { limit: 600 })).toHaveLength(500);
@@ -369,8 +395,7 @@ describe('FileHistory edited-row prune', () => {
                 id: crypto.randomUUID(),
                 pathId: fileId,
                 eventType: 'created',
-                actorUserId: 'u7',
-                actorEmail: 'u7@test',
+                actor: actorRef('u7'),
                 details: null,
                 createdAt: oldDate,
             })
@@ -382,8 +407,7 @@ describe('FileHistory edited-row prune', () => {
                     id: crypto.randomUUID(),
                     pathId: fileId,
                     eventType: 'edited',
-                    actorUserId: 'u7',
-                    actorEmail: 'u7@test',
+                    actor: actorRef('u7'),
                     details: null,
                     createdAt: new Date(),
                 })
@@ -392,7 +416,7 @@ describe('FileHistory edited-row prune', () => {
 
         expect(mount.history.list(fileId, { limit: 600 })).toHaveLength(151);
 
-        mount.history.record({ pathId: fileId, eventType: 'edited', actor: { id: 'u7', email: 'u7@test' } });
+        mount.history.record({ pathId: fileId, eventType: 'edited', actor: testActor('u7') });
 
         const trimmed = mount.history.list(fileId, { limit: 600 });
         expect(trimmed).toHaveLength(101);
@@ -430,7 +454,7 @@ describe('Drive history recording', () => {
         const events = (await res.json()) as FileEvent[];
         expect(events.some((e) => e.eventType === 'created')).toBe(true);
         const created = events.find((e) => e.eventType === 'created')!;
-        expect(created.actorEmail).toBe('alice@test.eigen.is');
+        expect(created.actor).toBe(testRef(aliceOwnerId));
     });
 
     test('rename records renamed with old/new names', async () => {
@@ -505,7 +529,7 @@ describe('Drive history recording', () => {
         expect((moved!.details as { oldParentId: string; newParentId: string }).newParentId).toBe(folder2.id);
     });
 
-    test('acl PUT records acl-changed with added emails', async () => {
+    test('acl PUT records acl-changed with the added references', async () => {
         const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
             folderName: 'ShareMe',
         });
@@ -516,7 +540,7 @@ describe('Drive history recording', () => {
         const events = (await res.json()) as FileEvent[];
         const aclChanged = events.find((e) => e.eventType === 'acl-changed');
         expect(aclChanged).toBeDefined();
-        expect((aclChanged!.details as { added: string[]; removed: string[] }).added).toContain(ctx.bob.user.email);
+        expect((aclChanged!.details as { added: string[]; removed: string[] }).added).toContain(ctx.bob.user.id);
     });
 
     test('trash records trashed; restore records restored', async () => {
@@ -667,7 +691,7 @@ describe('Drive history recording', () => {
         const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${aliceMountId}/path/${doc.id}/history`);
         const events = (await res.json()) as FileEvent[];
         const entry = events.find((e) => e.eventType === 'versions-deleted');
-        expect(entry?.actorEmail).toBe(ctx.alice.user.email);
+        expect(entry?.actor).toBe(testRef(ctx.alice.user.id));
     });
 
     test('recording a file event broadcasts drive:file-history-updated to owner + shared members', async () => {

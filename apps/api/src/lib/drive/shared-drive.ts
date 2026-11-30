@@ -26,8 +26,9 @@ import type { CheckCopy, CopyTree } from '../mount/copy';
 import type { FileBytes, StorageFile } from '../storage';
 import type { Memberships, User } from '../user';
 import { getMemberships } from '../user';
+import { referenceOfUser } from '../user/references';
 import type { ReaderAccess } from './acl';
-import { canonicalACLId, canReadFromAncestors, isRawDatabase, readerAccess } from './acl';
+import { callerOf, canReadFromAncestors, isRawDatabase, readerAccess } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
 import type { ContentWriteOptions, ContentWriteResult, CopyTarget, Drive } from './drive';
 import type { LockManager } from './lock-manager';
@@ -134,7 +135,7 @@ export class SharedDrive {
     ): Promise<DrivePath> {
         const chain = await this.drive.breadCrumb(mountId, pathId);
         const path = chain.at(-1);
-        if (!path || !holdsByName(chain, this.user, memberships.teamIds, 'write')) throw new ApiError(403, message);
+        if (!path || !holdsByName(chain, callerOf(this.user, memberships), 'write')) throw new ApiError(403, message);
         return path;
     }
 
@@ -181,7 +182,8 @@ export class SharedDrive {
     // A reader who is not live can't read a container's raw databases, so its listing leaves them out.
     public async getFolderContents(mountId: string, pathId: string): Promise<DrivePath[]> {
         const chain = await this.drive.breadCrumb(mountId, pathId);
-        const access = readerAccess(chain, this.user, await getMemberships(this.user.id), this.drive.publicLinks);
+        const caller = callerOf(this.user, await getMemberships(this.user.id));
+        const access = readerAccess(chain, caller, this.drive.publicLinks);
         if (!access.canRead) throw new ApiError(403, 'No read permission');
         const children = await this.drive.getFolderContents(mountId, pathId);
         return access.live ? children : children.filter((child) => !isRawDatabase([...chain, child]));
@@ -195,10 +197,9 @@ export class SharedDrive {
     // The caller sees the chain from the path up to the first folder they can't read.
     public async breadCrumb(mountId: string, pathId: string): Promise<DrivePath[]> {
         const crumbs = await this.drive.breadCrumb(mountId, pathId);
-        const memberships = await getMemberships(this.user.id);
+        const caller = callerOf(this.user, await getMemberships(this.user.id));
         let start = crumbs.length;
-        const publicLinks = this.drive.publicLinks;
-        while (start > 0 && canReadFromAncestors(crumbs.slice(0, start), this.user, memberships, publicLinks)) start--;
+        while (start > 0 && canReadFromAncestors(crumbs.slice(0, start), caller, this.drive.publicLinks)) start--;
         return crumbs.slice(start);
     }
 
@@ -286,9 +287,8 @@ export class SharedDrive {
         return this.drive.movePath(mountId, pathId, targetParentId, this.user);
     }
 
-    // The move trashes or writes over what holds the name. Write on the folder covers that path too, as access only
-    // widens down a chain of folders. A MOVE that keeps its folder is a rename, as Finder sends one, so it asks what
-    // renamePath asks.
+    // Write on the folder covers the path the move replaces, as access only widens down a chain of folders. A MOVE
+    // that keeps its folder is a rename, as Finder sends one, so it asks what renamePath asks.
     public async movePathOver(
         mountId: string,
         pathId: string,
@@ -381,11 +381,12 @@ export class SharedDrive {
 
     // ---- Trash ----
 
-    // A path shared directly with the caller is left: only their own ACL entry goes, whatever their permission. Any
-    // other path goes to the trash, which needs write. A path in the trash answers the 403 of a path they can't see.
+    // A path shared directly with the caller is left, whatever their permission: only their own entry goes. Any other
+    // path goes to the trash and needs write, and one in the trash answers as a path they can't see.
     public async deletePath(mountId: string, pathId: string): Promise<void> {
         const path = await this.drive.getPath(mountId, pathId);
-        const own = path?.acl?.find((entry) => canonicalACLId(entry.id) === canonicalACLId(this.user.email));
+        const self = referenceOfUser(this.user);
+        const own = path?.acl?.find((entry) => entry.id === self);
         if (
             path &&
             !path.trashedAt &&
@@ -463,7 +464,7 @@ export class SharedDrive {
         if (!path) throw new ApiError(404, 'Path not found');
 
         const canShare =
-            holdsByName(chain, this.user, memberships.teamIds, 'write') &&
+            holdsByName(chain, callerOf(this.user, memberships), 'write') &&
             !this.sharingRestrictedFor(path, memberships);
         const { recipients } = await this.drive.checkAccessForEmails(mountId, pathId, emails);
         return { canShare, recipients };
@@ -485,7 +486,7 @@ export class SharedDrive {
 
     // An invite to a chat inside a document shares the document. So it needs write on the chat, and the right to
     // share the document.
-    public async inviteToChat(mountId: string, chatId: string, email: string): Promise<InviteResult> {
+    public async inviteToChat(mountId: string, chatId: string, member: string): Promise<InviteResult> {
         const memberships = await getMemberships(this.user.id);
         await this.requireWrite(mountId, chatId, memberships);
 
@@ -494,7 +495,7 @@ export class SharedDrive {
 
         const container = await this.drive.findContainerPath(mountId, chatPath.parentId ?? '');
         const target = await this.requireShare(mountId, (container ?? chatPath).id, memberships);
-        return this.drive.inviteToChat(mountId, chatId, email, this.user, target);
+        return this.drive.inviteToChat(mountId, chatId, member, this.user, target);
     }
 
     // ---- Chats and comments ----

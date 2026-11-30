@@ -1,0 +1,155 @@
+import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+// A real API process for the promises only a process can keep, such as its boot order and its exit code. Each one is
+// `bun src/index.ts` on a data root, backups folder and port of its own, driven over HTTP.
+
+const API_DIR = join(import.meta.dir, '../..');
+export const ADMIN_EMAIL = 'alice@test.eigen.is';
+const PASSWORD = 'testpassword123';
+// Every wait is bounded and says what it was waiting for: a broken promise has to fail with a
+// message, not hang until the harness kills the run.
+export const LISTEN_TIMEOUT_MS = 60_000;
+const EXIT_TIMEOUT_MS = 120_000;
+// Slow enough that a minute of polling stays far under the API's 1000-requests-per-minute rate
+// limit, fast enough to catch a restore the moment it starts working.
+export const POLL_MS = 150;
+
+export type ApiProcess = { proc: Bun.Subprocess; base: string; log: () => string };
+export type Admin = { id: string; token: string };
+
+const spawned: ApiProcess[] = [];
+
+// Bun hands out a free port and gives it straight back; the child binds it a moment later.
+function freePort(): number {
+    const probe = Bun.serve({ port: 0, fetch: () => new Response('') });
+    const { port } = probe;
+    probe.stop(true);
+    if (!port) throw new Error('Bun.serve handed out no port');
+    return port;
+}
+
+// Starts the process and returns at once, for a start that is not expected to listen. The log goes beside the data root.
+export function spawnApi(dataRoot: string, backupsDir: string, label: string): ApiProcess {
+    mkdirSync(join(dataRoot, 'server'), { recursive: true });
+    mkdirSync(join(dataRoot, 'home'), { recursive: true });
+    const logPath = join(dirname(dataRoot), `${label}.log`);
+    const logFd = openSync(logPath, 'w');
+    const port = freePort();
+    const proc = Bun.spawn(['bun', 'src/index.ts'], {
+        cwd: API_DIR,
+        // Everything the child could share with this worker is overridden: its own data root, its
+        // own backups folder, its own port. `bun src/index.ts` loads no .env of its own — the dev
+        // script is the only thing that passes one.
+        env: {
+            ...process.env,
+            EIGEN_DATA_ROOT: dataRoot,
+            EIGEN_BACKUPS_DIR: backupsDir,
+            EIGEN_API_PORT: String(port),
+            API_URL: `http://localhost:${port}`,
+            DOMAIN: 'test.eigen.is',
+        },
+        stdin: 'ignore',
+        stdout: logFd,
+        stderr: logFd,
+    });
+    closeSync(logFd);
+    const api: ApiProcess = {
+        proc,
+        base: `http://localhost:${port}`,
+        log: () => readFileSync(logPath, 'utf8'),
+    };
+    spawned.push(api);
+    return api;
+}
+
+export async function startApi(dataRoot: string, backupsDir: string, label: string): Promise<ApiProcess> {
+    const api = spawnApi(dataRoot, backupsDir, label);
+    await waitForListen(api);
+    return api;
+}
+
+export async function waitForListen(api: ApiProcess): Promise<void> {
+    const deadline = Date.now() + LISTEN_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+        if (api.proc.exitCode !== null) {
+            throw new Error(`the API exited (${api.proc.exitCode}) before it listened:\n${api.log()}`);
+        }
+        try {
+            const res = await fetch(`${api.base}/health`);
+            if ((await res.text()) === 'OK') return;
+        } catch {
+            // Not listening yet: the port refuses the connection until Bun.serve is up.
+        }
+        await Bun.sleep(POLL_MS);
+    }
+    throw new Error(`the API did not listen within ${LISTEN_TIMEOUT_MS}ms:\n${api.log()}`);
+}
+
+export async function stopApi(api: ApiProcess, signal: NodeJS.Signals): Promise<void> {
+    api.proc.kill(signal);
+    await waitForExit(api, `of ${signal}`);
+}
+
+// The exit of a process that ends by itself, or was told to.
+export async function waitForExit(api: ApiProcess, after: string): Promise<void> {
+    const outcome = await Promise.race([api.proc.exited, Bun.sleep(EXIT_TIMEOUT_MS).then(() => 'timeout' as const)]);
+    if (outcome === 'timeout') {
+        throw new Error(`the API did not exit within ${EXIT_TIMEOUT_MS}ms ${after}:\n${api.log()}`);
+    }
+}
+
+export function apiFetch(api: ApiProcess, path: string, token: string, init?: RequestInit): Promise<Response> {
+    return fetch(`${api.base}${path}`, {
+        ...init,
+        headers: { ...init?.headers, cookie: `better-auth.session_token=${token}` },
+    });
+}
+
+// No Eden reviver on a plain fetch, so every Date in these types arrives as its ISO string and
+// nothing below reads one.
+export async function json<T>(res: Response): Promise<T> {
+    if (!res.ok) throw new Error(`${res.url} answered ${res.status}: ${await res.text()}`);
+    return (await res.json()) as T;
+}
+
+// A development boot logs the one-time setup link, as `bun run dev` does.
+export async function completeSetup(api: ApiProcess): Promise<void> {
+    const setupToken = api.log().match(/#setup=([\w-]+)/)?.[1];
+    if (!setupToken) throw new Error(`the API logged no setup link:\n${api.log()}`);
+    const res = await fetch(`${api.base}/setup/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            setupToken,
+            orgName: 'Test Organization',
+            storageType: 'local-id',
+            adminUsername: 'alice',
+            adminPassword: PASSWORD,
+            adminName: 'Alice Test',
+        }),
+    });
+    if (!res.ok) throw new Error(`setup failed (${res.status}): ${await res.text()}`);
+}
+
+// The sessions are rows in users3.db, which a restore never touches — but every process gets its own
+// sign-in here anyway, so no test depends on a token outliving the process that issued it.
+export async function signIn(api: ApiProcess): Promise<Admin> {
+    const res = await fetch(`${api.base}/auth/sign-in/email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: ADMIN_EMAIL, password: PASSWORD }),
+    });
+    const match = (res.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/);
+    if (!match) throw new Error(`no session cookie (${res.status}): ${await res.text()}`);
+    const body = await json<{ user: { id: string } }>(res);
+    return { id: body.user.id, token: match[1] };
+}
+
+// For a file's afterAll: no process outlives its test file.
+export async function killSpawnedApis(): Promise<void> {
+    for (const api of spawned) {
+        api.proc.kill('SIGKILL');
+        await api.proc.exited;
+    }
+}

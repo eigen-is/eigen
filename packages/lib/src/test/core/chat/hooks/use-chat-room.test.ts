@@ -1,12 +1,18 @@
 // A send clears the drive attachments waiting beside the composer at once. Pinned here: a post that fails puts them
 // back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A local
 // command, such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. The
-// composer can't send until the room's media folder is known, so no staged file is ever skipped.
+// composer can't send until the room's media folder is known, so no staged file is ever skipped. A whisper or an emote
+// goes out as the text the box wrote, its person a mention token, for the server to parse.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '../../../../types/drive';
 import { DRIVE_MIME_DOC } from '../../../../types/drive';
+import type { EffectiveMember } from '../../../../types/drive-access';
 import { toAttachmentReference } from '../../../../types/drive-reference';
+import type { Reference } from '../../../../types/owner';
+import { parseReference } from '../../../../types/owner';
+import type { Person } from '../../../../types/public';
+import { formatMention } from '../../../../validation';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 
@@ -14,7 +20,7 @@ installHappyDom();
 
 const realAuthContextModule = await import('../../../../core/auth/auth-context');
 mock.module('../../../../core/auth/auth-context', () => ({
-    useAuth: () => ({ user: { id: 'owner-1', email: 'ada@example.com' } }),
+    useAuth: () => ({ user: { id: 'ada00000000000000000000000000000', email: 'ada@example.com', role: 'user' } }),
 }));
 const realSonnerModule = { ...(await import('sonner')) };
 const toasts: string[] = [];
@@ -26,6 +32,7 @@ afterAll(() => {
 
 const { act } = await import('react');
 const { driveKeys } = await import('../../../../core/drive/hooks/keys');
+const { publicUserKeys } = await import('../../../../core/public/hooks/keys');
 const { useChatRoom } = await import('../../../../core/chat/hooks/use-chat-room');
 
 const realFetch = globalThis.fetch;
@@ -33,7 +40,29 @@ afterEach(() => {
     globalThis.fetch = realFetch;
     toasts.length = 0;
     posts.length = 0;
+    bodies.length = 0;
 });
+
+function ref(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is no reference`);
+    return parsed.ref;
+}
+
+// A member of the room and a guest on it, each with the address the lookup gives, and a share that only writes.
+const BOB = ref('bob00000000000000000000000000000');
+const JAN = ref('jan@other.org');
+const WREN = ref('wren0000000000000000000000000000');
+const MEMBERS: EffectiveMember[] = [
+    { ref: BOB, read: true, write: true },
+    { ref: JAN, read: true, write: true },
+    { ref: WREN, read: false, write: true },
+];
+const LOOKUP: Record<string, Person> = {
+    [BOB]: { kind: 'member', name: 'Bob Jansen', email: 'Bob@acme.com', avatar: `p/avatar/${BOB}` },
+    [JAN]: { kind: 'email', email: JAN, memberDomain: false },
+    [WREN]: { kind: 'member', name: 'Wren Writer', email: 'wren@acme.com', avatar: `p/avatar/${WREN}` },
+};
 
 function path(over: Partial<DrivePath> & Pick<DrivePath, 'id' | 'name' | 'type' | 'mimeType'>): DrivePath {
     return {
@@ -87,12 +116,16 @@ Object.assign(globalThis, { XMLHttpRequest: AnsweredUpload });
 
 // Reads fail, so the room keeps what the test seeded. Only a post answers with the status under test.
 const posts: string[] = [];
+const bodies: unknown[] = [];
 function answerPostsWith(status: number, body: unknown = { id: 'message-1' }) {
     uploadAnswer = { status, body: JSON.stringify(body) };
     globalThis.fetch = Object.assign(
         async (input: RequestInfo | URL, init?: RequestInit) => {
             const isPost = init?.method === 'POST' || (input instanceof Request && input.method === 'POST');
-            if (isPost) posts.push(input instanceof Request ? input.url : String(input));
+            if (isPost) {
+                posts.push(input instanceof Request ? input.url : String(input));
+                bodies.push(JSON.parse(input instanceof Request ? await input.clone().text() : String(init?.body)));
+            }
             return Response.json(body, { status: isPost ? status : 503 });
         },
         { preconnect: realFetch.preconnect },
@@ -102,6 +135,8 @@ function answerPostsWith(status: number, body: unknown = { id: 'message-1' }) {
 async function renderRoom() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(driveKeys.folder('owner-1', 'm1', 'chat-1'), [media]);
+    queryClient.setQueryData(driveKeys.effectiveMembers('owner-1', 'm1', 'chat-1'), MEMBERS);
+    for (const member of MEMBERS) queryClient.setQueryData(publicUserKeys.person(member.ref, true), LOOKUP[member.ref]);
     const seen: { room?: ReturnType<typeof useChatRoom> } = {};
     const { unmount } = await renderHook(() => {
         seen.room = useChatRoom('owner-1', 'm1', 'chat-1');
@@ -202,5 +237,23 @@ test('the composer is disabled until the media folder is known', async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
     });
     expect(seen.room?.disabled).toBe(false);
+    await unmount();
+});
+
+test('the room lists only people who can read it, so a share that only writes is never offered', async () => {
+    const { room, unmount } = await renderRoom();
+    expect(room().roomMembers.map((member) => member.ref)).toEqual([BOB, JAN]);
+    await unmount();
+});
+
+test('a whisper or an emote goes out as the text the box wrote, its person a token', async () => {
+    answerPostsWith(200);
+    const { room, unmount } = await renderRoom();
+    await act(async () => room().handleSendMessage(`/whisper ${formatMention(BOB)} see you at noon`));
+    await act(async () => room().handleSendMessage(`/wave ${formatMention(JAN)}`));
+    expect(bodies).toEqual([
+        { content: `/whisper ${formatMention(BOB)} see you at noon`, attachments: [toAttachmentReference(doc)] },
+        { content: `/wave ${formatMention(JAN)}` },
+    ]);
     await unmount();
 });

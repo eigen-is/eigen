@@ -19,7 +19,7 @@ import { packFolder } from '../../lib/backup/archive';
 import { withHomeSlot } from '../../lib/backup/jobs';
 import { buildHomeFolderName, freeArtifactName, getBackupsDir, isRestoreStagingName } from '../../lib/backup/paths';
 import * as recoveryModule from '../../lib/backup/recovery';
-import { recoverBackupsAfterRestart } from '../../lib/backup/recovery';
+import { recoverRestoresAfterRestart } from '../../lib/backup/recovery';
 import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { deleteSafetyCopy, listSafetyCopies } from '../../lib/backup/safety-copy';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
@@ -421,7 +421,7 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
         } finally {
             for (const spy of spies) spy.mockRestore();
         }
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(safetyCopies(userId)).toEqual([copy]);
         expect(safetyCopies(userId, FAILED_RESTORE_SUFFIX)).toEqual([]);
@@ -535,7 +535,7 @@ describe('Backup restore of a safety copy that fails mid-swap', () => {
         expect(getDataEpoch(user.id)).toBe(epoch);
         expect(await rootNames()).toContain('live.txt');
 
-        await recoverBackupsAfterRestart();
+        recoverRestoresAfterRestart();
 
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).sort()).toEqual(homes);
         expect(await rootNames()).toContain('live.txt');

@@ -1,17 +1,21 @@
-// One chat room: a .eigenchat file in Drive, which is a standalone chat or a comment thread inside a
-// document. Drive opens a room for each chat request. The room stores, edits and deletes messages, and
-// keeps a comment thread's row in the document's comment index up to date. After a post it notifies
-// the people mentioned, the earlier participants and the file's watchers.
+// One chat room: a .eigenchat file in Drive, which is a standalone chat or a comment thread inside a document.
+// Drive opens a room for each chat request, such as a post or an edit. The room stores, edits and deletes messages,
+// keeps a comment thread's row in the document's comment index up to date, and after a post notifies the people it
+// concerns, such as those mentioned and the file's watchers.
 
+import { parseCommand } from '@workspace/lib/chat/commands';
+import { builtInEmote, emoteSentence } from '@workspace/lib/chat/format-preview';
 import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tags';
 import type { ChatAttachment, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
-import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Caller, EffectiveMember } from '@workspace/lib/types/drive-access';
+import { isReference } from '@workspace/lib/types/drive-access';
 import type { NotificationPersistInput } from '@workspace/lib/types/notification';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { cutOnTokenEdge, findMentions, formatMention } from '@workspace/lib/validation';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
@@ -22,14 +26,15 @@ import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB, CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
 import type { User } from '../user';
-import { getUserByEmail } from '../user';
-import { formatEmoteForViewer, parseCommand, searchableMessageText } from './commands';
+import { referenceOfUser, resolveReference } from '../user/references';
 import type { CommentIndex } from './comment-index';
 import { RECENT_TEXT_CAP, withCommentIndex } from './comment-index';
 import { CHAT_ROOM_DB_CONFIG } from './db-config';
-import { extractMentionedEmails } from './mentions';
 import * as schema from './schema';
+import { searchableMessageText, searchNames } from './search-text';
 import { broadcastCommentIndexUpdated, buildChatEvent } from './sse-events';
+
+const NOT_IN_CHAT = 'A message names only people in this chat';
 
 export class ChatRoom {
     private constructor(
@@ -66,7 +71,7 @@ export class ChatRoom {
         replyTo?: string,
         attachments?: ChatAttachment[],
     ): Promise<ChatMessage> {
-        const { email: authorEmail } = author;
+        const actor = referenceOfUser(author);
         if (content.startsWith('/') && type === 'message') {
             const command = parseCommand(content);
             switch (command.kind) {
@@ -88,15 +93,19 @@ export class ChatRoom {
             }
         }
 
-        if (type === 'whisper' && whisperTo) {
-            if (!validateEmailAddress(whisperTo)) {
-                throw new ApiError(400, `Invalid whisper target '${whisperTo}': must be a valid email address`);
-            }
-            const targetUser = await getUserByEmail(whisperTo);
-            if (!targetUser) {
-                throw new ApiError(404, `User '${whisperTo}' not found`);
-            }
+        // Each getEffectiveMembers walks the whole chain of ACLs and teams. So the members are read once
+        // here, and the targets, the event, the comment index and the notifications below all use them.
+        const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
+        const memberRefs = peopleInChat(members);
+
+        // A typed address is never looked up, so only the reference the chat holds for a member names them. A preview
+        // reads any text in an emote's wire form as an emote, so such a target is checked whatever the type.
+        const targets = [type === 'whisper' ? whisperTo : undefined, builtInEmote(content)?.target];
+        const mentions = findMentions(content).map((mention) => mention.ref);
+        if ([...mentions, ...targets].some((ref) => ref !== undefined && !memberRefs.has(ref))) {
+            throw new ApiError(400, NOT_IN_CHAT);
         }
+        const reader = type === 'whisper' ? (members.find((member) => member.ref === whisperTo)?.ref ?? null) : null;
 
         const id = crypto.randomUUID();
         const now = new Date();
@@ -106,17 +115,17 @@ export class ChatRoom {
         const participantRows = await this.withDb(async (db) => {
             await db.insert(schema.messages).values({
                 id,
-                authorEmail,
+                author: actor,
                 type,
                 content,
                 attachments: attachmentData,
-                whisperTo: whisperTo ?? null,
+                whisperTo: reader,
                 replyTo: replyTo ?? null,
                 createdAt: now,
             });
             if (type !== 'message' && type !== 'emote') return [];
             return db
-                .selectDistinct({ authorEmail: schema.messages.authorEmail })
+                .selectDistinct({ author: schema.messages.author })
                 .from(schema.messages)
                 .where(isNull(schema.messages.deletedAt))
                 .all();
@@ -124,20 +133,16 @@ export class ChatRoom {
 
         const message: ChatMessage = {
             id,
-            authorEmail,
+            author: actor,
             type,
             content,
             attachments: attachmentData,
-            whisperTo: whisperTo ?? null,
+            whisperTo: reader,
             replyTo: replyTo ?? null,
             editedAt: null,
             deletedAt: null,
             createdAt: now,
         };
-
-        // Each getEffectiveMembers walks the whole chain of ACLs and teams. So the members are read once
-        // here, and the event, the comment index and the notifications below all use them.
-        const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
 
         // A system message notifies nobody, and its event reaches only the owner's tabs. No route can post
         // one, so no other tab misses such an event.
@@ -146,11 +151,8 @@ export class ChatRoom {
         // A comment thread inside a document keeps the document's comment index up to date.
         if (type !== 'whisper') {
             await this.updateCommentIndex(async (index) => {
-                await index.ensureComment(this.path.name, authorEmail);
-                await index.updateActivity(this.path.name, authorEmail);
-                for (const email of extractMentionedEmails(content)) {
-                    await index.addMention(this.path.name, email);
-                }
+                await index.ensureComment(this.path.name);
+                await index.updateActivity(this.path.name, actor);
             }, members);
         }
 
@@ -164,66 +166,63 @@ export class ChatRoom {
                 pathId: targetPath.id,
                 chatName: this.containerPath ? this.path.name : undefined,
             };
-            const body = content.length > 100 ? `${content.slice(0, 100)}...` : content;
-            const memberEmails = new Set(members.map((member) => member.email.toLowerCase()));
+            const cut = cutOnTokenEdge(content, 100);
+            const body = cut === content ? content : `${cut}...`;
 
             // The deliveries open each recipient's home, so they run after the post answers.
             const notify = (userIds: string[], notification: NotificationPersistInput) => {
                 pushToHomes(userIds, { type: 'notification', notification });
             };
-            // The message is stored already, so a failed lookup costs only that person's notification.
-            // It is logged, and the post still answers.
-            const findUser = (email: string) =>
-                getUserByEmail(email).catch((error: unknown) => {
-                    console.error(`Failed to look up ${email} for a chat notification:`, error);
-                    return null;
+            // The message is stored already, so a failed lookup costs only that notification: it is logged, and the
+            // post still answers.
+            const accountsOf = (ref: Reference) =>
+                resolveReference(ref).catch((error: unknown) => {
+                    console.error(`Failed to look up ${ref} for a chat notification:`, error);
+                    return [];
                 });
 
-            // A mentioned member hears about the message once, as a mention. So the activity
-            // notifications below skip everyone in this set.
-            const mentionedEmailSet = new Set<string>();
-            if (type !== 'whisper') {
+            // A mentioned person hears about the message once, as a mention. So the activity notifications below
+            // skip everyone in this set.
+            const mentioned = new Set(type === 'whisper' ? [] : mentions.filter((ref) => ref !== actor));
+            // Everyone the notifications below reach, so the watchers skip them.
+            const notified = new Set<Reference>();
+            if (mentioned.size > 0) {
                 const mentionTitle = `${author.name} mentioned you in "${displayName}"`;
-                for (const email of extractMentionedEmails(content)) {
-                    if (email === authorEmail.toLowerCase()) continue;
-                    if (!memberEmails.has(email)) continue;
-                    mentionedEmailSet.add(email);
-                }
                 await Promise.all(
-                    [...mentionedEmailSet].map(async (email) => {
-                        const mentionedUser = await findUser(email);
-                        if (!mentionedUser) return;
+                    [...mentioned].map(async (ref) => {
+                        const accounts = await accountsOf(ref);
+                        if (accounts.length === 0) return;
+                        notified.add(ref);
                         // Each mention carries its own tag, so each one is its own delivery.
                         notify(
-                            [mentionedUser.id],
+                            accounts.map((account) => account.id),
                             this.containerPath
                                 ? {
                                       type: 'mention-comment',
-                                      actorEmail: authorEmail,
+                                      actor,
                                       title: mentionTitle,
                                       body,
-                                      tag: chatMentionTag(thread, email),
+                                      tag: chatMentionTag(thread, ref),
                                       details: { pathType: this.containerPath.type },
                                   }
                                 : {
                                       type: 'mention-chat',
-                                      actorEmail: authorEmail,
+                                      actor,
                                       title: mentionTitle,
                                       body,
-                                      tag: chatMentionTag(thread, email),
+                                      tag: chatMentionTag(thread, ref),
                                   },
                         );
                     }),
                 );
             }
 
-            // A whisper notifies its recipient only. A message or an emote notifies the earlier
+            // A whisper notifies its reader only. A message or an emote notifies the earlier
             // participants and the owner.
-            const activityNotifiedEmails = new Set<string>();
             const activity: NotificationPersistInput = this.containerPath
                 ? {
                       type: 'comment-reply',
-                      actorEmail: authorEmail,
+                      actor,
                       title: `${author.name} commented on "${displayName}"`,
                       body,
                       tag: chatActivityTag(thread),
@@ -231,57 +230,47 @@ export class ChatRoom {
                   }
                 : {
                       type: 'chat-message',
-                      actorEmail: authorEmail,
+                      actor,
                       title: `New message from ${author.name} in "${displayName}"`,
                       body,
                       tag: chatActivityTag(thread),
                   };
 
-            if (type === 'whisper' && whisperTo) {
-                if (
-                    whisperTo.toLowerCase() !== authorEmail.toLowerCase() &&
-                    memberEmails.has(whisperTo.toLowerCase())
-                ) {
-                    const recipientUser = await findUser(whisperTo);
-                    if (recipientUser) notify([recipientUser.id], activity);
-                }
-            } else if (type === 'message' || type === 'emote') {
-                const participantEmails = new Set<string>(participantRows.map((row) => row.authorEmail.toLowerCase()));
-                participantEmails.add(this.home.user.email.toLowerCase());
-                participantEmails.delete(authorEmail.toLowerCase());
-
-                // A room stores emails, not user ids, so each participant is looked up by email, and an
-                // email without an account is skipped. The watcher fan-out below skips everyone found.
-                const participants = await Promise.all(
-                    [...participantEmails].map(async (email) => {
-                        if (mentionedEmailSet.has(email)) return null;
-                        if (!memberEmails.has(email)) return null;
-                        const participant = await findUser(email);
-                        if (!participant) return null;
-                        activityNotifiedEmails.add(email);
-                        return participant.id;
-                    }),
-                );
+            if (type === 'whisper' && reader && reader !== actor) {
                 notify(
-                    participants.filter((id) => id !== null),
+                    (await accountsOf(reader)).map((account) => account.id),
                     activity,
                 );
+            } else if (type === 'message' || type === 'emote') {
+                const participants = new Set<Reference>(participantRows.map((row) => row.author));
+                participants.add(referenceOfUser(this.home.user));
+                participants.delete(actor);
+
+                // Someone who wrote here once and has no access now is no participant, and nor is an address left
+                // in old data, which no member holds. The watcher fan-out below skips everyone reached.
+                const reached = await Promise.all(
+                    [...participants].map(async (ref) => {
+                        if (mentioned.has(ref) || !memberRefs.has(ref)) return [];
+                        const accounts = await accountsOf(ref);
+                        if (accounts.length > 0) notified.add(ref);
+                        return accounts.map((account) => account.id);
+                    }),
+                );
+                notify(reached.flat(), activity);
             }
 
-            // A whisper is private to its recipient, so it never reaches the history. The watchers skip everyone the
+            // A whisper is private to its reader, so it never reaches the history. The watchers skip everyone the
             // notifications above reached, so nobody hears of one message twice.
             if (type !== 'whisper') {
-                const coveredEmails = new Set<string>([
-                    authorEmail.toLowerCase(),
-                    ...mentionedEmailSet,
-                    ...activityNotifiedEmails,
-                ]);
                 await this.drive.recordFileEvent(
                     targetPath.mountId,
                     targetPath.id,
                     author,
-                    { eventType: 'commented', details: { preview: content.slice(0, 80), chatName: this.path.name } },
-                    { excludeEmails: coveredEmails },
+                    {
+                        eventType: 'commented',
+                        details: { preview: cutOnTokenEdge(content, 80), chatName: this.path.name },
+                    },
+                    { notified },
                 );
             }
         }
@@ -289,7 +278,7 @@ export class ChatRoom {
         return message;
     }
 
-    public async getMessagesForUser(userEmail: string, limit = 50, beforeId?: string): Promise<ChatMessage[]> {
+    public async getMessagesForUser(viewer: Caller, limit = 50, beforeId?: string): Promise<ChatMessage[]> {
         const rows = await this.withDb(async (db) => {
             const before = beforeId
                 ? await db
@@ -308,41 +297,47 @@ export class ChatRoom {
                 .all();
         });
 
-        const viewerEmail = userEmail.toLowerCase();
+        // The server names each person by a mention token, which the browser shows by name like any other.
+        const isViewer = (ref: Reference) => isReference(ref, viewer);
         return rows.reverse().map((row) => {
             if (row.type === 'whisper') {
-                const isAuthor = row.authorEmail.toLowerCase() === viewerEmail;
-                const isRecipient = row.whisperTo?.toLowerCase() === viewerEmail;
-                const targetName = row.whisperTo || 'someone';
-                if (isAuthor) {
-                    return { ...row, content: `whispers to ${targetName}: ${row.content}` };
+                const reader = row.whisperTo ? formatMention(row.whisperTo) : 'someone';
+                if (isViewer(row.author)) {
+                    return { ...row, content: `whispers to ${reader}: ${row.content}` };
                 }
-                if (isRecipient) {
+                if (row.whisperTo && isViewer(row.whisperTo)) {
                     return { ...row, content: `whispers to you: ${row.content}` };
                 }
                 return {
                     ...row,
-                    content: `whispers to ${targetName}: [a few hushed words]`,
+                    content: `whispers to ${reader}: [a few hushed words]`,
                     whisperTo: null,
                     attachments: null,
                 };
             }
             if (row.type === 'emote' && !row.deletedAt) {
-                return {
-                    ...row,
-                    content: formatEmoteForViewer(row.content, row.authorEmail, userEmail),
-                };
+                return { ...row, content: emoteSentence(row.content, row.author, isViewer) };
             }
             return row;
         });
     }
 
-    public async editMessage(messageId: string, content: string, userEmail: string): Promise<ChatMessage> {
+    public async editMessage(messageId: string, content: string, editor: Caller): Promise<ChatMessage> {
         const now = new Date();
+        const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
+        const memberRefs = peopleInChat(members);
         const existing = await this.withDb(async (db) => {
             const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
-            if (!existing || existing.authorEmail.toLowerCase() !== userEmail.toLowerCase()) {
+            if (!existing || !isReference(existing.author, editor)) {
                 throw new ApiError(404, 'Message not found or not owned');
+            }
+            // An emote or a whisper names its target in what is stored, so an edit could retarget it unchecked.
+            if (existing.type !== 'message') throw new ApiError(400, 'Only a plain message can be edited');
+            // A person the message names already stays as they are, a former member included, so only a new one
+            // must be in the chat now.
+            const kept = new Set(findMentions(existing.content).map((mention) => mention.ref));
+            if (findMentions(content).some(({ ref }) => !kept.has(ref) && !memberRefs.has(ref))) {
+                throw new ApiError(400, NOT_IN_CHAT);
             }
             await db.update(schema.messages).set({ content, editedAt: now }).where(eq(schema.messages.id, messageId));
             return existing;
@@ -350,25 +345,17 @@ export class ChatRoom {
 
         const updated = { ...existing, content, editedAt: now };
 
-        const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_EDITED, members);
 
-        if (existing.type !== 'whisper') {
-            await this.updateCommentIndex(async (index) => {
-                await index.updateActivity(this.path.name, existing.authorEmail, false);
-                for (const email of extractMentionedEmails(content)) {
-                    await index.addMention(this.path.name, email);
-                }
-            }, members);
-        }
+        await this.updateCommentIndex((index) => index.updateActivity(this.path.name, existing.author, false), members);
 
         return updated;
     }
 
-    public async deleteMessage(messageId: string, userEmail: string): Promise<void> {
+    public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
         const existing = await this.withDb(async (db) => {
             const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
-            if (!existing || existing.authorEmail.toLowerCase() !== userEmail.toLowerCase()) {
+            if (!existing || !isReference(existing.author, deleter)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
             await db
@@ -402,7 +389,7 @@ export class ChatRoom {
 
     // Sends the event to the tabs of the owner and of everyone with access, through the folders above, a
     // team or the document's ACL. Nobody waits for it, so a failure is logged and never breaks the change.
-    private broadcastMessageEvent(type: SSEventChat['type'], members: EffectiveMember[]): void {
+    private broadcastMessageEvent(type: SSEventChat['type'], members: readonly EffectiveMember[]): void {
         const event = buildChatEvent(type, {
             chatId: this.path.id,
             ownerId: this.path.ownerId,
@@ -425,7 +412,7 @@ export class ChatRoom {
     // text. A chat on its own has no index.
     private async updateCommentIndex(
         fn: (index: CommentIndex) => Promise<void>,
-        members: EffectiveMember[],
+        members: readonly EffectiveMember[],
     ): Promise<void> {
         if (!this.containerPath) return;
         try {
@@ -451,6 +438,12 @@ export class ChatRoom {
     }
 }
 
+// The references of the people in the chat. A share can grant write without read, and such a person can't read the
+// chat, so no message names them or tells them anything.
+function peopleInChat(members: readonly EffectiveMember[]): ReadonlySet<string> {
+    return new Set(members.filter((member) => member.read).map((member) => member.ref));
+}
+
 // The newest text of the thread, newest first, for the comment index. It is built again in full on
 // every write, so a deleted message leaves it and an edit never shows twice. Threads are short.
 async function buildRecentText(db: BunSQLiteDatabase<typeof schema>): Promise<string> {
@@ -458,7 +451,7 @@ async function buildRecentText(db: BunSQLiteDatabase<typeof schema>): Promise<st
         .select({
             type: schema.messages.type,
             content: schema.messages.content,
-            authorEmail: schema.messages.authorEmail,
+            author: schema.messages.author,
         })
         .from(schema.messages)
         .where(and(schema.SEARCHABLE_MESSAGES, ne(schema.messages.content, '')))
@@ -467,9 +460,10 @@ async function buildRecentText(db: BunSQLiteDatabase<typeof schema>): Promise<st
         // many rows always fill the cap, and the query needn't read the whole thread.
         .limit(RECENT_TEXT_CAP)
         .all();
+    const nameOf = searchNames();
     let text = '';
     for (const row of rows) {
-        const content = await searchableMessageText(row);
+        const content = await searchableMessageText(row, nameOf);
         text = text ? `${text}\n${content}` : content;
         if (text.length >= RECENT_TEXT_CAP) break;
     }

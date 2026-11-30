@@ -134,7 +134,7 @@ export const Column = memo(function Column({
                                         replyCount={entry?.messageCount}
                                         unread={unreadChatNames.has(card.chatName)}
                                         resolved={entry?.status === 'resolved'}
-                                        assigneeEmail={entry?.assignee}
+                                        assignee={entry?.assignee}
                                         canWrite={canWrite}
                                         highlighted={highlightedCardIds?.has(card.id)}
                                         peer={cardPresence?.get(card.id)}

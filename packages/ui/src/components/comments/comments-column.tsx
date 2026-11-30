@@ -37,7 +37,6 @@ type CommentsColumnProps = {
     lifecycle: CommentLifecycleBundle;
     path: DrivePath;
     canWrite: boolean;
-    currentUserEmail: string;
     filter: ReturnType<typeof useCommentFilter>;
     activeComments: ActiveComments;
     commentContextMenu: ReturnType<typeof useContextMenu<CommentContextMenuItem>>;
@@ -51,7 +50,6 @@ export function CommentsColumn({
     lifecycle,
     path,
     canWrite,
-    currentUserEmail,
     filter,
     activeComments,
     commentContextMenu,
@@ -68,7 +66,7 @@ export function CommentsColumn({
     const listActions = showComments && (
         <>
             {onAddComment && <TooltipButton icon={Plus} tooltipText="New comment" onClick={onAddComment} />}
-            <CommentFilterButton filter={filter} members={lifecycle.members} currentUserEmail={currentUserEmail} />
+            <CommentFilterButton filter={filter} members={lifecycle.members} />
         </>
     );
 
@@ -80,7 +78,6 @@ export function CommentsColumn({
             titlePrefixes={activeComments.titlePrefixes}
             isCardDeleted={lifecycle.isCardDeleted}
             pathId={path.id}
-            currentUserEmail={currentUserEmail}
             filter={filter}
             onCommentClick={column.openThread}
             onCommentContextMenu={(e, card, entry) => commentContextMenu.handleContextMenu(e, { card, entry })}
@@ -91,7 +88,7 @@ export function CommentsColumn({
 
     return (
         <CardDetail
-            {...lifecycleCardDetailProps(lifecycle, path, canWrite, currentUserEmail)}
+            {...lifecycleCardDetailProps(lifecycle, path, canWrite)}
             autoFocus={column.focusComposer}
             onReveal={column.revealOpenCard}
         >

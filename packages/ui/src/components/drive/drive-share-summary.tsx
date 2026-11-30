@@ -50,7 +50,13 @@ export function DriveShareSummary({
                 </Tooltip>
             )}
             {allEntries.slice(0, avatarCount).map((access, index) => (
-                <UserAvatar key={access.id} email={access.id} size="sm" className={cn(index > 0 && '-ml-4')} tooltip />
+                <UserAvatar
+                    key={access.id}
+                    reference={access.id}
+                    size="sm"
+                    className={cn(index > 0 && '-ml-4')}
+                    tooltip
+                />
             ))}
             {allEntries.length > avatarCount && (
                 <span className="text-xs text-muted-foreground ml-1">+{allEntries.length - avatarCount}</span>

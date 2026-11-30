@@ -128,6 +128,7 @@ export function EmailDetail({
                 <MessageView
                     subject={email.subject}
                     from={email.from}
+                    senderRef={email.senderRef}
                     replyTo={email.replyTo}
                     to={email.to}
                     cc={email.cc}

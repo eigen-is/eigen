@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import type { DriveAccessCheckResult, EffectiveMember } from '@workspace/lib/types/drive-access';
+import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
+import { testRef } from '../reference-test-helpers';
 import {
     addMember,
     assertJson,
@@ -28,13 +27,6 @@ async function accessCheck(token: string, ownerId: string, pathId: string, email
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ emails }),
     });
-}
-
-async function createGuest(email: string): Promise<void> {
-    const created = await auth.api.createUser({
-        body: { email, password: crypto.randomUUID(), name: 'AC Guest', role: 'user' },
-    });
-    getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
 }
 
 describe('Drive access check', () => {
@@ -70,8 +62,8 @@ describe('Drive access check', () => {
 
     // 1. ACL read flags: read:true grants, read:false (write:true) does not.
     describe('ACL read flags', () => {
-        const reader = 'ac-reader@test.eigen.is';
-        const writerNoRead = 'ac-writer-noread@test.eigen.is';
+        const reader = 'ac-reader@other.example';
+        const writerNoRead = 'ac-writer-noread@other.example';
         let folderId: string;
 
         beforeAll(async () => {
@@ -96,7 +88,7 @@ describe('Drive access check', () => {
     // A trashed path is its owner's alone, so the owner's sharing dialog counts nobody else as having
     // access, whatever its ACL and visibility say for the restore.
     describe('a path in the trash', () => {
-        const reader = 'ac-trashed-reader@test.eigen.is';
+        const reader = 'ac-trashed-reader@other.example';
 
         test('counts no sharee and no public link as access', async () => {
             const parentId = await createFolder('trashed-parent');
@@ -114,20 +106,20 @@ describe('Drive access check', () => {
                     await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, pathId, [reader]),
                 );
                 expect(body.recipients.find((r) => r.email === reader)?.hasReadAccess).toBe(false);
-                const members = await assertJson<{ email: string }[]>(
+                const members = await assertJson<EffectiveMember[]>(
                     await authedRequest(
                         ctx.alice.user.sessionToken,
                         `/drive/${ctx.alice.user.id}/${MOUNT}/path/${pathId}/effective-members`,
                     ),
                 );
-                expect(members.map((m) => m.email)).toEqual([ctx.alice.user.email]);
+                expect(members.map((m) => m.ref)).toEqual([testRef(ctx.alice.user.id)]);
             }
         });
     });
 
     // 2. Public visibility: an ancestor or the path itself being public grants read; private denies.
     describe('public visibility', () => {
-        const outsider = 'ac-visibility-outsider@test.eigen.is';
+        const outsider = 'ac-visibility-outsider@other.example';
 
         test('public-read on an ancestor grants child access', async () => {
             const parentId = await createFolder('public-parent');
@@ -146,6 +138,26 @@ describe('Drive access check', () => {
                 await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [outsider]),
             );
             expect(body.recipients.find((r) => r.email === outsider)?.hasReadAccess).toBe(true);
+        });
+
+        test('an own-domain address nobody holds reads a document by its public link, not by a signed-in link', async () => {
+            const nobody = `ac-nobody-${crypto.randomUUID()}@test.eigen.is`;
+            const checkDoc = async (visibility: string): Promise<DriveAccessCheckResult['recipients']> => {
+                const doc = await drivePost<DrivePath>(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    MOUNT,
+                    `folder/${aliceRootId}/create/doc`,
+                    { fileName: `link-doc-${crypto.randomUUID()}` },
+                );
+                await setAcl(doc.id, { visibility });
+                const res = await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, doc.id, [nobody]);
+                return (await assertJson<DriveAccessCheckResult>(res)).recipients;
+            };
+            expect(await checkDoc('link')).toEqual([
+                { email: nobody, ref: null, hasReadAccess: true, needsGuestAdmission: false },
+            ]);
+            expect((await checkDoc('public-read'))[0]?.hasReadAccess).toBe(false);
         });
 
         test('fully private denies read', async () => {
@@ -190,7 +202,7 @@ describe('Drive access check', () => {
         test('unknown email with a registry entry × closed → false', async () => {
             await updateServerSettings({ guests: { openSignup: false } });
             const email = `ac-registered-${crypto.randomUUID()}@example.com`;
-            await addRegistryEntry(ctx.alice.user.id, email);
+            await addRegistryEntry(ctx.alice.user.id, testRef(email));
             const body = await assertJson<DriveAccessCheckResult>(
                 await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [email]),
             );
@@ -200,7 +212,7 @@ describe('Drive access check', () => {
         test('registered guest × closed → false', async () => {
             await updateServerSettings({ guests: { openSignup: false } });
             const email = `ac-guest-${crypto.randomUUID()}@example.com`;
-            await createGuest(email);
+            await createGuestUser(email);
             const body = await assertJson<DriveAccessCheckResult>(
                 await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [email]),
             );

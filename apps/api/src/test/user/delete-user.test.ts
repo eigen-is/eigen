@@ -11,7 +11,9 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { getOwnerExists } from '../../lib/user/user';
 import { FakeS3Server } from '../fake-s3-server';
+import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,
@@ -105,6 +107,12 @@ describe('Delete user', () => {
         // Deleted user can no longer authenticate
         const authRes = await authedRequest(deleteTarget.sessionToken, `/home/${deleteTarget.id}/size`);
         expect(authRes.status).toBe(401);
+    });
+
+    test("a deleted user no longer exists as an owner, and an address never does, even a living member's", async () => {
+        expect(await getOwnerExists(deleteTarget.id)).toBe(false);
+        expect(await getOwnerExists(ctx.alice.user.id)).toBe(true);
+        expect(await getOwnerExists(ctx.alice.user.email)).toBe(false);
     });
 
     test('admin retains admin rights after deleting a user', async () => {
@@ -347,7 +355,7 @@ describe('Delete user', () => {
     test("better-auth's raw admin remove-user runs the complete Eigen teardown", async () => {
         const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
         const { member, teamMember } = await import('../../../auth-schema');
-        const { addRegistryEntry, getEntriesForTarget } = await import('../../lib/share/registry');
+        const { addRegistryEntry } = await import('../../lib/share/registry');
         const { getEigenDb } = await import('../../lib/share/db');
         const { shareRegistry } = await import('../../lib/share/schema');
         const { getServerConfig } = await import('../../lib/config/server-config');
@@ -370,11 +378,10 @@ describe('Delete user', () => {
         const homePath = join(TEST_DATA_DIR, 'home', userId);
         expect(existsSync(homePath)).toBe(true);
 
-        // Team membership + share-registry entries in both directions
+        // Team membership + a share-registry entry from the user; a member is never an entry's target
         const teamId = await createTeam(ctx, orgId, 'Raw Teardown Team');
         await addMember(ctx, teamId, userId);
-        await addRegistryEntry(ctx.alice.user.id, email);
-        await addRegistryEntry(userId, 'external-target@example.com');
+        await addRegistryEntry(userId, testRef('external-target@example.com'));
 
         const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/admin/remove-user', {
             method: 'POST',
@@ -384,9 +391,8 @@ describe('Delete user', () => {
         expect(res.status).toBe(200);
 
         // Complete teardown, same as deleteUserCompletely: home directory gone,
-        // share registry cleaned in both directions, auth reference rows gone
+        // the user's share registry entries gone, auth reference rows gone
         expect(existsSync(homePath)).toBe(false);
-        expect(await getEntriesForTarget(email)).toHaveLength(0);
         const eigenDb = await getEigenDb();
         expect(eigenDb.select().from(shareRegistry).where(eq(shareRegistry.fromUserId, userId)).all()).toHaveLength(0);
         expect(db.select().from(member).where(eq(member.userId, userId)).all()).toHaveLength(0);

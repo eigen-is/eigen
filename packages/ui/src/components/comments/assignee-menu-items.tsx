@@ -1,28 +1,28 @@
 // The Assign to submenu of a comment or a board's card: "Me", Unassigned, then the members who can read the
 // document. The comment menu draws it.
 
-import { usePublicUsers } from '@workspace/lib/public';
+import { usePeople } from '@workspace/lib/public';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { CircleSlash, UserPlus } from 'lucide-react';
 import { ChoiceMenuSub } from '../dropdown-menu';
 import { MemberAvatar } from './member-avatar';
 
 type AssigneeMenuItemsProps = {
-    members: EffectiveMember[];
-    currentUserEmail: string;
-    assignee: string | null;
-    onAssign: (email: string | null) => void;
+    members: readonly EffectiveMember[];
+    me: Reference;
+    assignee: Reference | null;
+    onAssign: (ref: Reference | null) => void;
 };
 
 // Real menu items, not a cmdk list, so arrow keys reach them and the mobile drill-in page stays navigable. Radix's
 // typeahead is the search.
-export function AssigneeMenuItems({ members, currentUserEmail, assignee, onAssign }: AssigneeMenuItemsProps) {
+export function AssigneeMenuItems({ members, me, assignee, onAssign }: AssigneeMenuItemsProps) {
     // The current user is pinned as a "Me" row, so drop their named row below.
-    const me = currentUserEmail.toLowerCase();
-    const listed = members.filter((m) => m.email !== me);
-    const users = usePublicUsers(listed.map((m) => m.email));
+    const listed = members.filter((m) => m.ref !== me);
+    const people = usePeople(listed.map((m) => m.ref));
     return (
-        <ChoiceMenuSub<string | null>
+        <ChoiceMenuSub<Reference | null>
             trigger={
                 <>
                     <UserPlus className="h-4 w-4" /> Assign to
@@ -32,10 +32,10 @@ export function AssigneeMenuItems({ members, currentUserEmail, assignee, onAssig
             value={assignee}
             options={[
                 {
-                    value: currentUserEmail,
+                    value: me,
                     label: (
                         <>
-                            <MemberAvatar email={currentUserEmail} />
+                            <MemberAvatar reference={me} />
                             <span className="truncate">Me</span>
                         </>
                     ),
@@ -50,11 +50,11 @@ export function AssigneeMenuItems({ members, currentUserEmail, assignee, onAssig
                     ),
                 },
                 ...listed.map((m) => ({
-                    value: m.email,
+                    value: m.ref,
                     label: (
                         <>
-                            <MemberAvatar email={m.email} />
-                            <span className="truncate">{users[m.email]?.name || m.email.split('@')[0]}</span>
+                            <MemberAvatar reference={m.ref} />
+                            <span className="truncate">{people[m.ref]?.displayName}</span>
                         </>
                     ),
                 })),

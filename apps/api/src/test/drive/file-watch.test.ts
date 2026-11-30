@@ -5,21 +5,20 @@ import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { SSEventNotificationCreated } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { eq } from 'drizzle-orm';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home';
 import { getUserById } from '../../lib/user';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
     chatPost,
     collectSSE,
+    createTestGuest,
     driveGet,
     drivePost,
     drivePut,
@@ -143,7 +142,7 @@ describe('File watch + fan-out', () => {
         const renamed = notifications.find((n) => n.tag === fileEventTag(aliceOwnerId, mountId, file.id));
         expect(renamed?.title).toBe('Alice Test renamed');
         expect(renamed?.body).toBe('deep.txt → deeper.txt');
-        expect(renamed?.actorEmail).toBe(ctx.alice.user.email);
+        expect(renamed?.actor).toBe(testRef(ctx.alice.user.id));
     });
 
     test('events in an unwatched sibling tree do not notify', async () => {
@@ -184,7 +183,7 @@ describe('File watch + fan-out', () => {
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'rev.txt'));
 
         // Revoke bob's access, then mutate inside the still-watched folder
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.id] });
         await drivePut(aliceToken, aliceOwnerId, mountId, `path/${file.id}/rename`, { newName: 'rev2.txt' });
 
         const notifications = await notificationsFor(ctx.bob.user.id);
@@ -452,7 +451,7 @@ describe('File watch + fan-out', () => {
         await shareWith(folder.id, ctx.bob.user.email);
         await watch(bobToken, folder.id);
 
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.id] });
 
         const watches = await assertJson<DrivePath[]>(await authedRequest(bobToken, `/drive/${aliceOwnerId}/watches`));
         expect(watches.some((w) => w.id === folder.id)).toBe(false);
@@ -466,7 +465,7 @@ describe('File watch + fan-out', () => {
         const drive = (await getHome(aliceOwnerId)).drive;
         expect((await drive.getWatches(bob)).map((path) => path.id)).toContain(folder.id);
 
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, { remove: [ctx.bob.user.id] });
 
         expect((await drive.getWatches(bob)).map((path) => path.id)).not.toContain(folder.id);
     });
@@ -486,7 +485,7 @@ describe('File watch + fan-out', () => {
         const watched = [shared, inShared, revoked, inRevoked, ownGrant];
         for (const path of watched) await watch(bobToken, path.id);
 
-        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${revoked.id}/acl`, { remove: [ctx.bob.user.email] });
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${revoked.id}/acl`, { remove: [ctx.bob.user.id] });
 
         const watches = await assertJson<DrivePath[]>(await authedRequest(bobToken, `/drive/${aliceOwnerId}/watches`));
         const listed = new Set(watches.map((w) => w.id));
@@ -520,15 +519,37 @@ describe('File watch + fan-out', () => {
         expect(await countSelects()).toBe(before);
     });
 
+    // A guest's account id goes with the account and the address stays, so a guest is stored as the address.
+    test("a guest's change names the guest by address in the history and in a watcher's notification", async () => {
+        const guest = await createTestGuest('Actor Guest');
+        const folder = await createFolder('WatchGuestActor');
+        await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, {
+            add: [
+                { id: guest.email, read: true, write: true },
+                { id: ctx.bob.user.email, read: true, write: false },
+            ],
+        });
+        await watch(bobToken, folder.id);
+        const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'by-guest.txt'));
+
+        await drivePut(guest.sessionToken, aliceOwnerId, mountId, `path/${file.id}/rename`, { newName: 'renamed.txt' });
+
+        const events = await assertJson<FileEvent[]>(
+            await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/path/${file.id}/history`),
+        );
+        expect(findOrFail(events, (event) => event.eventType === 'renamed').actor).toBe(testRef(guest.email));
+        const rows = await notificationsWhen(
+            ctx.bob.user.id,
+            (list) => list.some((n) => n.tag === fileEventTag(aliceOwnerId, mountId, file.id)),
+            "the guest's rename",
+        );
+        const renamed = findOrFail(rows, (n) => n.tag === fileEventTag(aliceOwnerId, mountId, file.id));
+        expect(renamed.actor).toBe(testRef(guest.email));
+        expect(renamed.title).toBe(`${guest.name} renamed`);
+    });
+
     test('guests cannot watch', async () => {
-        // Guest creation idiom from guest-auth.test.ts: create, flip role, sign in
-        const email = `watch-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const created = await auth.api.createUser({ body: { email, password, name: 'Watch Guest', role: 'user' } });
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        const guestToken =
-            (signIn.headers.get('set-cookie') || '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+        const { email, sessionToken: guestToken } = await createTestGuest('Watch Guest');
 
         const folder = await createFolder('WatchGuest');
         await shareWith(folder.id, email);
@@ -620,7 +641,7 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const edited = await waitForEdited(doc.id, 1);
             expect(edited).toHaveLength(1);
-            expect(edited[0].actorEmail).toBe(ctx.alice.user.email);
+            expect(edited[0].actor).toBe(testRef(ctx.alice.user.id));
         });
 
         test('edits from two users record two attributed rows', async () => {
@@ -642,7 +663,9 @@ describe('File events: collab edits, client posts, comments', () => {
             collab.handleMessage(connB, syncUpdateMessage(editB), true);
 
             const edited = await waitForEdited(doc.id, 2);
-            expect(edited.map((e) => e.actorEmail).sort()).toEqual([ctx.alice.user.email, ctx.bob.user.email].sort());
+            expect(edited.map((e) => e.actor).sort()).toEqual(
+                [testRef(ctx.alice.user.id), testRef(ctx.bob.user.id)].sort(),
+            );
         });
 
         test('repeat edits from the same user within the throttle window record one row', async () => {
@@ -697,7 +720,7 @@ describe('File events: collab edits, client posts, comments', () => {
             const moved = (await history(board.id)).find((e) => e.eventType === 'card-moved');
             expect(moved).toBeDefined();
             expect(moved!.details).toEqual(cardMoved.details);
-            expect(moved!.actorEmail).toBe(ctx.alice.user.email);
+            expect(moved!.actor).toBe(testRef(ctx.alice.user.id));
         });
 
         test('a read-only collaborator cannot post client events', async () => {
@@ -821,7 +844,7 @@ describe('File events: collab edits, client posts, comments', () => {
             // toMatchObject, not toEqual: chat.ts additively records `chatName` in commented
             // details (its deep-link field) — assert the preview here, leave chatName to chat's tests.
             expect(commented[0].details).toMatchObject({ preview: 'first comment' });
-            expect(commented[0].actorEmail).toBe(ctx.alice.user.email);
+            expect(commented[0].actor).toBe(testRef(ctx.alice.user.id));
 
             // bob (watcher, never commented) gets exactly ONE file-event row, no comment-reply
             const notifications = await notificationsWhen(
@@ -847,7 +870,7 @@ describe('File events: collab edits, client posts, comments', () => {
             const chat = await createCommentChat(doc.id, 'c2');
 
             await chatPost(aliceToken, aliceOwnerId, mountId, `${chat.id}/messages`, {
-                content: `hey ${ctx.charlie.user.email}`,
+                content: `hey <@${ctx.charlie.user.id}>`,
             });
 
             const notifications = await notificationsWhen(
@@ -869,7 +892,7 @@ describe('File events: collab edits, client posts, comments', () => {
             await chatPost(aliceToken, aliceOwnerId, mountId, `${chat.id}/messages`, {
                 content: 'psst, secret',
                 type: 'whisper',
-                whisperTo: ctx.bob.user.email,
+                whisperTo: ctx.bob.user.id,
             });
 
             const commented = (await history(doc.id)).filter((e) => e.eventType === 'commented');

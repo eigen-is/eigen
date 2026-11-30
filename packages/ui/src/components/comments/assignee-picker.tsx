@@ -1,29 +1,25 @@
+// The popover that picks who a card is assigned to, opened from the assignee in a card's meta row or its edit form:
+// Me and Unassigned pinned above the members who can read the document. It hands back the picked reference.
+
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { MemberCommandList, PinnedAssigneeRows } from './member-command-list';
 
 type AssigneePickerProps = {
-    value: string | null;
-    onChange: (email: string | null) => void;
-    members: EffectiveMember[];
-    currentUserEmail: string;
+    value: Reference | null;
+    onChange: (ref: Reference | null) => void;
+    members: readonly EffectiveMember[];
     disabled?: boolean;
     children: ReactNode;
 };
 
-export function AssigneePicker({
-    value,
-    onChange,
-    members,
-    currentUserEmail,
-    disabled,
-    children,
-}: AssigneePickerProps) {
+export function AssigneePicker({ value, onChange, members, disabled, children }: AssigneePickerProps) {
     const [open, setOpen] = useState(false);
-    const select = (email: string | null) => {
-        onChange(email);
+    const select = (ref: Reference | null) => {
+        onChange(ref);
         setOpen(false);
     };
     return (
@@ -36,17 +32,9 @@ export function AssigneePicker({
             <PopoverContent className="w-64 p-0" align="start">
                 <MemberCommandList
                     members={members}
-                    selectedEmail={value}
+                    selected={value}
                     onSelect={select}
-                    currentUserEmail={currentUserEmail}
-                    header={
-                        <PinnedAssigneeRows
-                            currentUserEmail={currentUserEmail}
-                            selected={value}
-                            onSelect={select}
-                            meLabel="Assign to me"
-                        />
-                    }
+                    header={<PinnedAssigneeRows selected={value} onSelect={select} meLabel="Assign to me" />}
                 />
             </PopoverContent>
         </Popover>

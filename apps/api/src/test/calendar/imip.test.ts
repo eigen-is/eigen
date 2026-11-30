@@ -18,6 +18,7 @@ import { receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { basicAuth } from '../dav-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { app, assertJson, authedRequest, collectSSE, findOrFail, getTestContext } from '../setup';
 
 // Inbound iMIP acts only on a message our verifying MTA authenticated. These helpers stand in for
@@ -60,9 +61,10 @@ const MOCK_EVENT: CalendarEvent = {
     etag: 'abc',
     data: {
         attendees: [{ email: 'bob@external.com', name: 'Bob', status: 'pending', role: 'required' }],
-        organizer: { userId: 'alice-id', email: 'alice@eigen.example', name: 'Alice' },
+        organizer: { userId: testRef('alice0123456789abcdefghijklmnopq'), email: 'alice@eigen.example', name: 'Alice' },
     },
-    createByUserId: 'alice-id',
+    createByUserId: testRef('alice0123456789abcdefghijklmnopq'),
+    invitation: false,
     createdAt: new Date(),
     updatedAt: new Date(),
 };
@@ -224,7 +226,11 @@ const invite = (
     );
 
 describe('iMIP Outbound Email Composition', () => {
-    const organizer = { userId: 'alice-id', email: 'alice@eigen.example', name: 'Alice' };
+    const organizer = {
+        userId: testRef('alice0123456789abcdefghijklmnopq'),
+        email: 'alice@eigen.example',
+        name: 'Alice',
+    };
     const attendee = { email: 'bob@external.com', name: 'Bob', status: 'pending' as const, role: 'required' as const };
 
     // The organizer is local here, so the mail goes out as her.
@@ -397,7 +403,7 @@ describe('iMIP Outbound Email Composition', () => {
 });
 
 describe("iMIP mail on a user's behalf", () => {
-    const external = { userId: 'alice-id', email: 'alice@gmail.com', name: 'Alice' };
+    const external = { userId: testRef('alice0123456789abcdefghijklmnopq'), email: 'alice@gmail.com', name: 'Alice' };
     const attendee = { email: 'bob@external.com', name: 'Bob', status: 'pending' as const, role: 'required' as const };
     const unfold = (mail: { icalEvent?: { content: string } }) => mail.icalEvent!.content.replace(/\r\n[ \t]/g, '');
     type Organizer = typeof external;
@@ -2388,7 +2394,7 @@ describe('iMIP inbound self-addressed messages', () => {
             allDay: false,
             uid,
             data: {
-                organizer: { userId: ctx.charlie.user.id, email: ctx.charlie.user.email, name: 'Charlie' },
+                organizer: { userId: testRef(ctx.charlie.user.id), email: ctx.charlie.user.email, name: 'Charlie' },
                 attendees: [{ email: 'guest@external.com', status: 'pending', role: 'required' }],
             },
         });
@@ -2428,7 +2434,9 @@ describe('iMIP inbound self-addressed messages', () => {
             endTime: new Date('2026-09-02T10:00:00Z'),
             allDay: false,
             uid,
-            data: { organizer: { userId: ctx.charlie.user.id, email: ctx.charlie.user.email, name: 'Charlie' } },
+            data: {
+                organizer: { userId: testRef(ctx.charlie.user.id), email: ctx.charlie.user.email, name: 'Charlie' },
+            },
         });
         // The link a CANCEL binds to, as an earlier self-addressed REQUEST would have left it.
         await receiveMailed(

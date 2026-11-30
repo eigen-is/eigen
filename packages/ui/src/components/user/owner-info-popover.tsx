@@ -1,5 +1,10 @@
-import { useResolvedUser } from '@workspace/lib/public';
+// The popover an avatar or a row opens on a click: who a person is, as a row with a mail link, or a team's name
+// over its members. UserAvatar and UserItem wrap themselves in it when asked for a popover, such as the owner of a
+// chat or a team on a share entry.
+
+import { usePerson } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
@@ -9,30 +14,32 @@ import { CollapsibleUserList } from './collapsible-user-list';
 import { UserItem } from './user-item';
 
 export type OwnerInfoPopoverProps = {
-    userId?: string;
-    email?: string;
+    reference?: Reference;
     name?: string;
+    avatar?: string;
+    email?: string;
     tooltipText?: string;
     triggerClassName?: string;
     children: ReactNode;
 };
 
 export function OwnerInfoPopover({
-    userId,
-    email,
+    reference,
     name,
+    avatar,
+    email,
     tooltipText,
     triggerClassName,
     children,
 }: OwnerInfoPopoverProps) {
-    const parsed = parseOwnerId(userId || email || '');
-    const isTeam = parsed.type === 'team';
+    const owner = parseOwnerId(reference ?? '');
+    const team = owner.type === 'team' ? owner.id : null;
 
     const triggerButton = (
         <PopoverTrigger asChild>
             <button
                 type="button"
-                aria-label={isTeam ? 'Team members' : 'User info'}
+                aria-label={team ? 'Team members' : 'User info'}
                 className={cn(
                     'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     triggerClassName,
@@ -54,10 +61,17 @@ export function OwnerInfoPopover({
                 triggerButton
             )}
             <PopoverContent align="start" collisionPadding={8} className="w-80 p-2">
-                {isTeam ? (
-                    <TeamMembersContent teamId={parsed.id} />
+                {team ? (
+                    <TeamMembersContent teamId={team} />
                 ) : (
-                    <UserItem userId={userId} email={email} name={name} mailLink className="px-2 py-1.5" />
+                    <UserItem
+                        reference={reference}
+                        name={name}
+                        avatar={avatar}
+                        email={email}
+                        mailLink
+                        className="px-2 py-1.5"
+                    />
                 )}
             </PopoverContent>
         </Popover>
@@ -65,8 +79,7 @@ export function OwnerInfoPopover({
 }
 
 function TeamMembersContent({ teamId }: { teamId: string }) {
-    // The public resolver also names a team the viewer isn't a member of.
-    const { displayName } = useResolvedUser({ userId: teamOwnerId(teamId) });
+    const { displayName } = usePerson(teamOwnerId(teamId));
     const { data: members = [] } = useTeamMembers(teamId);
 
     return (
@@ -76,8 +89,8 @@ function TeamMembersContent({ teamId }: { teamId: string }) {
             collapseThreshold={Number.POSITIVE_INFINITY}
             summaryLines={[`${members.length} ${members.length === 1 ? 'member' : 'members'}`]}
         >
-            {members.map((m) => (
-                <UserItem key={m.userId} userId={m.userId} name={m.name} email={m.email} />
+            {members.map((member) => (
+                <UserItem key={member.userId} reference={member.ref} />
             ))}
         </CollapsibleUserList>
     );

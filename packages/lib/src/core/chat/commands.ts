@@ -1,13 +1,14 @@
 // The slash commands of the chat composer: the list the suggestion popup shows, which commands need a space after
-// them, and the commands that run in the browser and never reach the server, such as /help and /whoami. The server
-// parses the commands it stores as messages itself.
+// them, and which side runs a command validateCommand has read. getLocalCommand picks those the browser runs, such as
+// /help and /whoami, and parseCommand those stored as messages, such as /whisper, which the server reads as they are
+// posted.
 
+import type { ChatCommand } from '../../types/chat';
 import { validateCommand } from '../../validation';
 import { EMOTE_COMMANDS, getEmoteCommand, resolveEmoteKey } from './emotes';
 
 export { getEmoteCommand, resolveEmoteKey };
 
-// All valid slash command strings
 export const SLASH_COMMANDS = [
     '/help',
     '/inspect',
@@ -22,7 +23,7 @@ export const SLASH_COMMANDS = [
     ...EMOTE_COMMANDS.flatMap((c) => [`/${c.key}`, ...(c.aliases ?? []).map((a) => `/${a}`)]),
 ];
 
-// Help entries for the suggestion popup — priority commands first, then emotes alphabetically
+// The suggestion popup lists the commands people use most first, then the emotes alphabetically.
 export const COMMANDS_HELP = [
     { cmd: '/help', desc: 'List of available slash commands' },
     { cmd: '/whisper, /tell [User] [Message]', desc: 'Send private message' },
@@ -39,8 +40,7 @@ export const COMMANDS_HELP = [
         })),
 ];
 
-// Set of emote commands that do NOT need a space appended after selection
-// (they can be sent immediately without arguments)
+// A command that needs no argument can be sent as soon as it is picked.
 const noSpaceCommands = new Set([
     '/help',
     '/whoami',
@@ -54,45 +54,36 @@ export function commandNeedsSpace(command: string): boolean {
     return !noSpaceCommands.has(command);
 }
 
-type LocalCommand =
-    | { kind: 'help' }
-    | { kind: 'whoami' }
-    | { kind: 'inspect'; target: string }
-    | { kind: 'invite'; target: string }
-    | { kind: 'reply'; content: string }
-    | { kind: 'error'; error: string }
-    | null;
+type LocalCommand = Extract<ChatCommand, { kind: 'help' | 'whoami' | 'inspect' | 'invite' | 'reply' | 'error' }>;
 
-export function getLocalCommand(raw: string): LocalCommand {
-    const trimmed = raw.trim();
-    if (!trimmed.startsWith('/')) return null;
-
-    const validation = validateCommand(trimmed);
-
-    if (!validation.valid) {
-        return { kind: 'error', error: validation.error };
+// A command that never reaches the server, or the error of any command; null for plain text and a stored command.
+export function getLocalCommand(raw: string): LocalCommand | null {
+    if (!raw.trim().startsWith('/')) return null;
+    const command = validateCommand(raw);
+    switch (command.kind) {
+        case 'builtin-emote':
+        case 'emote':
+        case 'whisper':
+            return null;
+        default:
+            return command;
     }
+}
 
-    if (validation.kind === 'help') return { kind: 'help' };
-    if (validation.kind === 'whoami') return { kind: 'whoami' };
+type ParsedCommand = Extract<ChatCommand, { kind: 'builtin-emote' | 'emote' | 'whisper' | 'error' }>;
 
-    for (const cmd of ['/inspect ', '/look ', '/finger ']) {
-        if (trimmed.startsWith(cmd)) {
-            const target = trimmed.slice(cmd.length).trim();
-            if (target) return { kind: 'inspect', target };
-        }
+// A command that runs in the browser never reaches the server, so here it is unknown.
+export function parseCommand(raw: string): ParsedCommand {
+    const command = validateCommand(raw);
+    switch (command.kind) {
+        case 'builtin-emote':
+        case 'emote':
+        case 'whisper':
+        case 'error':
+            return command;
+        default:
+            return { kind: 'error', error: 'Unknown command' };
     }
-
-    if (trimmed.startsWith('/invite ')) {
-        const target = trimmed.slice(8).trim();
-        if (target) return { kind: 'invite', target };
-    }
-
-    if (trimmed.startsWith('/reply ')) {
-        return { kind: 'reply', content: trimmed.slice(7) };
-    }
-
-    return null;
 }
 
 export function isUnknownCommand(raw: string): boolean {

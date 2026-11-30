@@ -4,6 +4,7 @@ import { driveActionsFor } from '../../../core/drive/drive-actions';
 import type { DrivePath } from '../../../types/drive';
 import type { DriveActionId, DriveActionSubject } from '../../../types/drive-actions';
 import type { DriveCapabilities } from '../../../types/drive-view';
+import { parseReference } from '../../../types/owner';
 
 function path(p: Partial<DrivePath> & { name: string }): DrivePath {
     return {
@@ -51,7 +52,9 @@ const pdf = path({ name: 'Report.pdf', mimeType: 'application/pdf' });
 const doc = path({ name: 'Notes.eigendoc', type: 'doc', mimeType: 'application/eigendoc' });
 const folder = path({ name: 'Photos', type: 'folder', mimeType: 'folder' });
 const root = path({ name: 'My Drive', type: 'folder', mimeType: 'folder', parentId: null });
-const sharedDoc = path({ ...doc, acl: [{ id: 'friend@example.com', read: true, write: false }] });
+const friend = parseReference('friend@example.com');
+if (!friend) throw new Error('not a reference');
+const sharedDoc = path({ ...doc, acl: [{ id: friend.ref, read: true, write: false }] });
 
 function idsFor(subject: Partial<DriveActionSubject> & { items: DrivePath[] }): DriveActionId[] {
     return driveActionsFor({

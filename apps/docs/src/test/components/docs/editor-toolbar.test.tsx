@@ -14,7 +14,7 @@ const window = installHappyDom();
 // A writer signed in, without the session check: with no user, File would hold only the editor's rows.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const writer = {
-    id: 'u1',
+    id: 'u1'.padEnd(32, '0'),
     name: 'Ada',
     email: 'ada@example.com',
     emailVerified: true,

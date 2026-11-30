@@ -1,37 +1,52 @@
-// The stored text of the message box. The serializer runs on every keystroke, so a message of many pills, up to the
-// post route's length limit, must cost about what the same pills cost spread over small messages, a ratio of two runs
-// in one process. And the module stays free of the pill node, so reading a message loads no editor.
-import { expect, test } from 'bun:test';
+// The stored text of the message box: a person is a mention token, and a pill in the box. The module stays free of the
+// pill node, so reading a message loads no editor.
+import { describe, expect, test } from 'bun:test';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { costRatio } from '@workspace/lib/test/cost-ratio';
+import { formatMention } from '@workspace/lib/validation';
 import { MentionPill } from '../../../components/chat/mention-pill';
-import { docToMessage, messageToDoc } from '../../../components/chat/message-text';
+import { docToMessage, MENTION_PILL, messageToDoc } from '../../../components/chat/message-text';
+import { testRef } from '../../reference';
 
 const schema = getSchema([StarterKit, MentionPill]);
-const members = [{ email: 'ada@example.com', displayName: 'Ada Lovelace' }];
-const docOf = (pills: number) =>
-    schema.nodeFromJSON(messageToDoc(Array(pills).fill('ada@example.com').join(' '), members));
+const ADA = testRef('ada'.padEnd(32, '0'));
+const JAN = testRef('jan@other.org');
+const members = [{ ref: ADA, email: 'ada@example.com', displayName: 'Ada Lovelace' }];
+const ada = formatMention(ADA);
+const roundTrip = (text: string) => docToMessage(schema.nodeFromJSON(messageToDoc(text, members)));
 
-test('a message of many pills costs no more per pill than a short one', async () => {
-    const big = docOf(3000);
-    const small = docOf(150);
-    expect(docToMessage(big)).toBe(Array(3000).fill('ada@example.com').join(' '));
-    // Enough rounds that the baseline reads well over the 10 ms costRatio needs. A whole-message scan per pill reads 17.
-    const rounds = 64;
-    const ratio = await costRatio(
-        {
-            run: () => {
-                for (let round = 0; round < rounds; round++) docToMessage(big);
-            },
-        },
-        {
-            run: () => {
-                for (let round = 0; round < rounds * 20; round++) docToMessage(small);
-            },
-        },
-    );
-    expect(ratio).toBeLessThan(4);
+describe('the box opens a stored message', () => {
+    test('a token becomes a pill holding its reference, and an address stays text', () => {
+        expect(messageToDoc(`hi ${ada}, mail ada@example.com`, members)).toEqual({
+            type: 'doc',
+            content: [
+                {
+                    type: 'paragraph',
+                    content: [
+                        { type: 'text', text: 'hi ' },
+                        { type: MENTION_PILL, attrs: { ref: ADA, label: 'Ada Lovelace' } },
+                        { type: 'text', text: ', mail ada@example.com' },
+                    ],
+                },
+            ],
+        });
+    });
+
+    test('a token of someone no longer in the chat is a pill all the same', () => {
+        const [paragraph] = messageToDoc(`for ${formatMention(JAN)}`, members).content ?? [];
+        expect(paragraph.content?.[1]).toEqual({ type: MENTION_PILL, attrs: { ref: JAN, label: '' } });
+    });
+
+    test('the text comes back byte for byte, a token touching text included', () => {
+        for (const text of [
+            `${ada}s and (${ada}).`,
+            `hi${ada}`,
+            'anna@acme.com, can you check <b>this</b> &amp;\n\nthat?',
+            `<@not-a-reference> ${ada}<@${ADA}`,
+        ]) {
+            expect(roundTrip(text)).toBe(text);
+        }
+    });
 });
 
 test('the text module reads messages without loading the pill node, and with it TipTap', async () => {

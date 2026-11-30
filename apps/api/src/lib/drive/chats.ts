@@ -6,10 +6,13 @@ import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import { DRIVE_TYPE_FOLDER } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
+import type { Reference } from '@workspace/lib/types/owner';
+import { emailReference } from '@workspace/lib/types/owner';
 import { withCommentIndex } from '../chat';
 import { broadcastCommentIndexUpdated } from '../chat/sse-events';
 import { ApiError } from '../core';
 import type { User } from '../user';
+import { referenceOfUser, resolveReferences } from '../user/references';
 import { propagateAssignment } from './assignment-propagation';
 import type { Drive } from './drive';
 
@@ -42,38 +45,48 @@ export async function seedCommentRow(
     mountId: string,
     chatPathId: string,
     parentId: string,
-    createdBy: string,
 ): Promise<void> {
     const container = await drive.findContainerPath(mountId, parentId);
     if (!container) return;
     const chatPath = await drive.getPath(mountId, chatPathId);
     if (!chatPath) return;
-    await withCommentIndex(drive, mountId, container.id, (index) => index.ensureComment(chatPath.name, createdBy));
+    await withCommentIndex(drive, mountId, container.id, (index) => index.ensureComment(chatPath.name));
 }
 
-// The server's comment index holds who is assigned, so the history row is written here and not from a client event,
-// and only for an assignment. The assignee gets a direct notification, so the watchers' copy skips them.
+// The server's comment index holds who is assigned, so the history row is written here and not from a client event.
+// A new assignee must reach the document now, while the stored one stays as it is, even when their account is gone.
 export async function assignComment(
     drive: Drive,
     ownerId: string,
     mountId: string,
     pathId: string,
     chatName: string,
-    assigneeEmail: string | null,
+    value: string | null,
     user: User,
     title?: string,
 ): Promise<void> {
-    const assignee = assigneeEmail ? assigneeEmail.toLowerCase() : null;
+    const stored = (await withCommentIndex(drive, mountId, pathId, (index) => index.get(chatName)))?.assignee;
     // Read once for the check and the broadcast, because it walks the whole ACL.
     let members: EffectiveMember[] | undefined;
-    if (assignee) {
+    let assignee: Reference | null = null;
+    if (value === stored) assignee = stored;
+    else if (value !== null) {
         members = await drive.getEffectiveMembers(mountId, pathId);
-        if (!members.some((member) => member.email === assignee)) {
-            throw new ApiError(400, 'Assignee is not a member of this document');
+        const readers = members.filter((member) => member.read).map((member) => member.ref);
+        // Only a reader is matched, by reference or by the address a member holds today, so a refusal says nothing
+        // of who has an account.
+        const typed = emailReference(value);
+        let picked = readers.find((ref) => ref === (typed ?? value));
+        if (!picked && typed) {
+            const accounts = await resolveReferences(readers);
+            picked = readers.find((ref) => accounts.get(ref)?.some((account) => account.email === typed));
         }
+        if (!picked) throw new ApiError(400, 'Assignee is not a member of this document');
+        assignee = picked;
     }
     const card = title?.slice(0, CARD_TITLE_MAX_LENGTH);
     const changed = await withCommentIndex(drive, mountId, pathId, async (index) => {
+        // Another assignment may land during the checks, so the change is decided against the row as it is now.
         const current = await index.get(chatName);
         if (!current) throw new ApiError(404, 'Comment thread not found');
         // The client sends the card title, which may have changed in the same edit. So the title is
@@ -89,11 +102,11 @@ export async function assignComment(
             pathId,
             user,
             { eventType: 'assigned', details: { assignee, card, chatName } },
-            { excludeEmails: new Set([assignee]) },
+            { notified: new Set([assignee]) },
         );
     }
     broadcastCommentIndexUpdated(drive, ownerId, mountId, pathId, members).catch(() => {});
-    if (changed && assignee && assignee !== user.email.toLowerCase()) {
+    if (changed && assignee && assignee !== referenceOfUser(user)) {
         // The assignment stands whatever happens to the notice, such as a home a restore holds.
         await drive
             .resolveFile(mountId, pathId)
@@ -116,7 +129,7 @@ export async function setCommentStatus(
     await withCommentIndex(drive, mountId, pathId, async (index) => {
         if (!(await index.get(chatName))) throw new ApiError(404, 'Comment thread not found');
         if (card) await index.setTitle(chatName, card);
-        if (status === 'resolved') await index.resolve(chatName, user.email);
+        if (status === 'resolved') await index.resolve(chatName, referenceOfUser(user));
         else await index.reopen(chatName);
     });
     const eventType = status === 'resolved' ? 'resolved' : 'reopened';

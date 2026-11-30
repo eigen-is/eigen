@@ -7,6 +7,8 @@ type SlashTargetContext = {
     query: string;
     mode: 'members' | 'contacts';
     appendSpace: boolean;
+    // A whisper or an emote takes the person as a pill; a command that runs here, such as /invite, as their address.
+    pill: boolean;
 };
 
 export function getSlashTargetQuery(text: string): SlashTargetContext | null {
@@ -20,11 +22,13 @@ export function getSlashTargetQuery(text: string): SlashTargetContext | null {
     const rest = trimmed.slice(spaceIdx + 1);
     if (rest.includes(' ')) return null;
 
-    if (cmdWord === 'invite') return { query: rest, mode: 'contacts', appendSpace: false };
+    if (cmdWord === 'invite') return { query: rest, mode: 'contacts', appendSpace: false, pill: false };
     // A whisper's text follows its target, and an emote ends with it.
-    if (takesPerson(cmdWord)) return { query: rest, mode: 'members', appendSpace: !resolveEmoteKey(cmdWord) };
+    if (takesPerson(cmdWord)) {
+        return { query: rest, mode: 'members', appendSpace: !resolveEmoteKey(cmdWord), pill: true };
+    }
     if (cmdWord === 'inspect' || cmdWord === 'look' || cmdWord === 'finger') {
-        return { query: rest, mode: 'members', appendSpace: false };
+        return { query: rest, mode: 'members', appendSpace: false, pill: false };
     }
     return null;
 }

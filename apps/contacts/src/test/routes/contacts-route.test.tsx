@@ -9,6 +9,9 @@ import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-di
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
+// Team ids as the server makes them, so each team's owner id is a reference.
+const DESIGN = 't1'.padEnd(32, '0');
+
 // A desktop window, where the list and the detail sit side by side.
 installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
@@ -23,9 +26,9 @@ const grace: Contact = {
     labels: ['l1'],
     etag: 'e2',
 };
-// No email on any card: a row with one resolves its account, which a test without a server leaves loading.
-const me: Contact = { id: 'c3', firstName: 'Me', lastName: 'Myself', email: [], phone: [], eigenId: 'u1', etag: 'e3' };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const ME = 'u1'.padEnd(32, '0');
+const me: Contact = { id: 'c3', firstName: 'Me', lastName: 'Myself', email: [], phone: [], eigenId: ME, etag: 'e3' };
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
     data: [],
     isLoading: false,
@@ -34,7 +37,11 @@ const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
 const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
 const teams = {
     data: [
-        { id: 't1', name: 'Design', members: [{ userId: 'u2', name: 'Grace Hopper', email: 'grace@test.eigen.is' }] },
+        {
+            id: DESIGN,
+            name: 'Design',
+            members: [{ ref: 'u2'.padEnd(32, '0'), email: 'grace@test.eigen.is', name: 'Grace Hopper' }],
+        },
     ],
     isLoading: false,
 };

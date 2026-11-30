@@ -11,6 +11,7 @@ import { sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
 import { makeCalendar } from '../calendar-test-helpers';
 import { basicAuth } from '../dav-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
 
@@ -71,8 +72,8 @@ function createEvent(user: TestUser, calendarId: string, title: string, padding 
 const aliceLink = (organizerEventId: string) => ({
     organizerEmail: ctx.alice.user.email,
     organizerEventId,
-    organizerUserId: ctx.alice.user.id,
-    createByUserId: ctx.alice.user.id,
+    organizerUserId: testRef(ctx.alice.user.id),
+    createByUserId: testRef(ctx.alice.user.id),
 });
 
 // A series somebody else organizes, landed the way the relay lands one: the RSVP routes take no other kind.
@@ -96,7 +97,7 @@ async function inviteFromAlice(user: TestUser, uid: string): Promise<CalendarEve
                 recurrenceDate: null,
                 recurrenceId: null,
                 data: {
-                    organizer: { userId: ctx.alice.user.id, email: ctx.alice.user.email, name: 'Alice' },
+                    organizer: { userId: testRef(ctx.alice.user.id), email: ctx.alice.user.email, name: 'Alice' },
                     attendees: [{ email: user.email, status: 'pending', role: 'required' }],
                 },
             },
@@ -592,7 +593,11 @@ describe('Calendar storage quota', () => {
                         recurrenceDate: null,
                         recurrenceId: null,
                         data: {
-                            organizer: { userId: ctx.alice.user.id, email: ctx.alice.user.email, name: 'Alice' },
+                            organizer: {
+                                userId: testRef(ctx.alice.user.id),
+                                email: ctx.alice.user.email,
+                                name: 'Alice',
+                            },
                             attendees: [{ email: user.email, status: 'pending', role: 'required' }],
                         },
                     },

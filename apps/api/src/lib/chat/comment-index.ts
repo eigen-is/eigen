@@ -5,6 +5,7 @@
 
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
+import type { Reference } from '@workspace/lib/types/owner';
 import { eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { sanitizeFtsQuery } from '../core';
@@ -22,15 +23,15 @@ const COMMENT_SEARCH_LIMIT = 8;
 export class CommentIndex {
     public constructor(private readonly db: BunSQLiteDatabase<typeof commentSchema>) {}
 
-    public async ensureComment(chatName: string, createdBy: string): Promise<void> {
-        await this.db.insert(commentSchema.comments).values({ chatName, createdBy }).onConflictDoNothing();
+    public async ensureComment(chatName: string): Promise<void> {
+        await this.db.insert(commentSchema.comments).values({ chatName }).onConflictDoNothing();
     }
 
-    public async updateActivity(chatName: string, authorEmail: string, incrementCount = true): Promise<void> {
+    public async updateActivity(chatName: string, author: Reference, incrementCount = true): Promise<void> {
         await this.db
             .update(commentSchema.comments)
             .set({
-                lastAuthorEmail: authorEmail,
+                lastAuthor: author,
                 lastActivityAt: new Date(),
                 ...(incrementCount && { messageCount: sql`messageCount + 1` }),
             })
@@ -44,17 +45,10 @@ export class CommentIndex {
             .where(eq(commentSchema.comments.chatName, chatName));
     }
 
-    public async addMention(chatName: string, email: string): Promise<void> {
-        await this.db
-            .insert(commentSchema.commentMentions)
-            .values({ chatName, email: email.toLowerCase() })
-            .onConflictDoNothing();
-    }
-
-    public async resolve(chatName: string, email: string): Promise<void> {
+    public async resolve(chatName: string, by: Reference): Promise<void> {
         await this.db
             .update(commentSchema.comments)
-            .set({ status: 'resolved', resolvedBy: email, resolvedAt: new Date() })
+            .set({ status: 'resolved', resolvedBy: by, resolvedAt: new Date() })
             .where(eq(commentSchema.comments.chatName, chatName));
     }
 
@@ -65,10 +59,10 @@ export class CommentIndex {
             .where(eq(commentSchema.comments.chatName, chatName));
     }
 
-    public async assign(chatName: string, email: string | null): Promise<void> {
+    public async assign(chatName: string, assignee: Reference | null): Promise<void> {
         await this.db
             .update(commentSchema.comments)
-            .set({ assignee: email })
+            .set({ assignee })
             .where(eq(commentSchema.comments.chatName, chatName));
     }
 
@@ -86,21 +80,19 @@ export class CommentIndex {
             .where(eq(commentSchema.comments.chatName, chatName));
     }
 
-    // Drops the rows and mentions of every thread not in threads, the folded names of those left. One transaction with
-    // no await, so a caller that read the threads just before never drops the row of a thread made meanwhile.
+    // Drops the row of every thread not in threads, the folded names of those left. One transaction with no await, so
+    // a caller that read the threads just before never drops the row of a thread made meanwhile.
     public deleteRowsWithoutThread(threads: ReadonlySet<string>): void {
-        const { comments, commentMentions } = commentSchema;
+        const { comments } = commentSchema;
         this.db.transaction((tx) => {
-            const names = new Set(
-                [
-                    ...tx.select({ chatName: comments.chatName }).from(comments).all(),
-                    ...tx.select({ chatName: commentMentions.chatName }).from(commentMentions).all(),
-                ].map((row) => row.chatName),
-            );
-            const gone = [...names].filter((chatName) => !threads.has(foldName(chatName)));
+            const gone = tx
+                .select({ chatName: comments.chatName })
+                .from(comments)
+                .all()
+                .map((row) => row.chatName)
+                .filter((chatName) => !threads.has(foldName(chatName)));
             if (gone.length === 0) return;
             tx.delete(comments).where(inArray(comments.chatName, gone)).run();
-            tx.delete(commentMentions).where(inArray(commentMentions.chatName, gone)).run();
         });
     }
 
@@ -108,11 +100,10 @@ export class CommentIndex {
         return this.db.select().from(commentSchema.comments).where(eq(commentSchema.comments.chatName, chatName)).get();
     }
 
-    // The list holds only what the comments panel shows. The search text can be RECENT_TEXT_CAP
-    // characters a thread, and no client reads the creator.
+    // The list holds only what the comments panel shows. The search text can be RECENT_TEXT_CAP characters a thread.
     public async list(): Promise<CommentEntry[]> {
         const { comments } = commentSchema;
-        const { recentText: _text, createdBy: _by, ...columns } = getTableColumns(comments);
+        const { recentText: _text, ...columns } = getTableColumns(comments);
         return this.db.select(columns).from(comments).orderBy(comments.createdAt).all();
     }
 
@@ -146,7 +137,7 @@ export class CommentIndex {
             // The client finds the comment card for this chatName to reveal it.
             id: r.chatName,
             label: r.snippet,
-            context: byName.get(r.chatName)?.lastAuthorEmail ?? undefined,
+            context: byName.get(r.chatName)?.lastAuthor ?? undefined,
         }));
     }
 }

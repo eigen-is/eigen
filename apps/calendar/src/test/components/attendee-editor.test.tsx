@@ -1,13 +1,14 @@
 // A guest's Remove button shows to a mouse user on the row's hover only, and Tab reaches it and shows it. A guest added
 // by address, in the field a screen reader names Guests, takes their name from the user's contacts, and an address
 // nobody knows is stored with no name at all. Inviting yourself, or a guest already on the list, is refused under the
-// field, with no toast.
+// field, with no toast. A member picked for the address of a guest stamped with someone else replaces that guest.
 import { afterAll, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee } from '@workspace/lib/types/calendar';
-import type { Contact } from '@workspace/lib/types/contact';
+import type { Contact, ContactSuggestion } from '@workspace/lib/types/contact';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { expectKeyboardReveal } from '@workspace/ui/test/hover-reveal';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { toast } from 'sonner';
 
@@ -16,7 +17,6 @@ installHappyDom();
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-const realPublic = { ...(await import('@workspace/lib/public')) };
 const grace: Contact = {
     id: 'grace',
     etag: '',
@@ -25,26 +25,16 @@ const grace: Contact = {
     email: ['Grace@example.com'],
     phone: [],
 };
+let suggestions: ContactSuggestion[] = [];
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { email: 'Me@example.com' } }) }));
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
     useContacts: () => ({ data: [grace] }),
-    useContactSuggestions: () => ({ suggestions: [], isLoading: false }),
-}));
-// A guest row names the guest by address, without looking up who it is.
-mock.module('@workspace/lib/public', () => ({
-    ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
+    useContactSuggestions: () => ({ suggestions, isLoading: false }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/contacts', () => realContacts);
-    mock.module('@workspace/lib/public', () => realPublic);
 });
 
 const toastInfo = spyOn(toast, 'info');
@@ -120,4 +110,57 @@ test('a guest already on the list is refused under the field, and the list stays
     expect(await addGuest('Ada@example.org', [ada])).toEqual([]);
     const message = document.querySelector('[data-slot="field-error"]');
     expect(message?.textContent).toBe('ada@example.org is already in the list');
+});
+
+// Types into the guest field and picks the one suggestion, and answers the guest list the editor hands back.
+async function pickGuest(picked: ContactSuggestion, attendees: Attendee[]): Promise<Attendee[]> {
+    suggestions = [picked];
+    let added: Attendee[] = [];
+    await renderInDocument(
+        createElement(Editor, {
+            attendees,
+            onChange: (attendees) => {
+                added = attendees;
+            },
+        }),
+    );
+    const input = document.querySelector<HTMLInputElement>('input#attendee-input');
+    if (!input) throw new Error('the editor drew no guest field');
+    await type(input, 'anna');
+    await act(async () => {
+        document.querySelector('li')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    return added;
+}
+
+const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const NEW_ANNA = testRef('newanna'.padEnd(32, '0'));
+const anna = (ref: typeof NEW_ANNA): Attendee => ({
+    email: 'anna@example.org',
+    status: 'pending',
+    role: 'required',
+    ref,
+});
+const newAnna: ContactSuggestion = {
+    kind: 'team',
+    id: 'anna@example.org',
+    displayName: 'Anna de Boer',
+    email: 'anna@example.org',
+    teamId: 't',
+    ref: NEW_ANNA,
+};
+
+test('a member picked for the address of a guest stamped with someone else replaces that guest', async () => {
+    const ada: Attendee = { email: 'ada@example.org', status: 'pending', role: 'required' };
+    expect(await pickGuest(newAnna, [anna(OLD_ANNA), ada])).toEqual([
+        ada,
+        { email: 'anna@example.org', name: 'Anna de Boer', status: 'pending', role: 'required', ref: NEW_ANNA },
+    ]);
+    expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
+});
+
+test('a member picked who is on the list already is refused under the field', async () => {
+    expect(await pickGuest(newAnna, [anna(NEW_ANNA)])).toEqual([]);
+    const message = document.querySelector('[data-slot="field-error"]');
+    expect(message?.textContent).toBe('anna@example.org is already in the list');
 });

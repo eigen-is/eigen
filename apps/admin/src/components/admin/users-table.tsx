@@ -6,6 +6,7 @@
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { referenceOf } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
@@ -79,10 +80,8 @@ const DEFAULT_DIR: Record<SortCol, SortDir> = {
     joined: 'desc',
 };
 
-// Static cumulative grid templates so Tailwind's JIT sees every class. Columns append on the
-// right as the container widens; each track lines up, in DOM order, with the visible cells at
-// that width (a display:none cell takes no grid track). DOM/column order matches the appearance
-// widths below so growing the container never reorders the visible columns.
+// Whole class names, so Tailwind's JIT sees each one. A hidden cell takes no track, so the tracks at each width line
+// up with the cells visible there, and a wider container only adds columns on the right.
 const gridCols = cn(
     'grid-cols-[minmax(0,1fr)]',
     '@[420px]:grid-cols-[minmax(0,1fr)_90px]',
@@ -104,8 +103,7 @@ const COL_VISIBILITY: Record<Exclude<SortCol, 'name'>, string> = {
     joined: 'hidden @[950px]:flex',
 };
 
-// A guest has no role, no teams and no storage of its own (GuestHome sizes to zero), so the guests page
-// keeps name, email and last active, on tracks that match those three.
+// A guest has no role, no teams and no storage of its own, so the guests page keeps name, email and last active.
 const guestGridCols = cn(
     'grid-cols-[minmax(0,1fr)]',
     '@[550px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)]',
@@ -272,7 +270,10 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                         )}
                     >
                         <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
-                            <UserAvatar name={u.name} email={u.email} userId={u.id} size="sm" />
+                            <UserAvatar
+                                reference={referenceOf({ id: u.id, email: u.email, isGuest: !!guests })}
+                                size="sm"
+                            />
                             <div className="min-w-0">
                                 <div className="truncate font-medium text-foreground">{u.name}</div>
                                 <div className="truncate text-xs text-muted-foreground @[550px]:hidden">{u.email}</div>

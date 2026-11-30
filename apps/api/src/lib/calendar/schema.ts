@@ -1,4 +1,9 @@
+// The Drizzle tables of a home's calendar.db: its calendars, each event resource with the rows it projects, such as an
+// event's times, its people and who created it, and the calendars others share with the owner. The calendar store
+// queries them, and the calendar migrations create them.
+
 import type { CalendarEvent, CalendarShare, EventData } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { sql } from 'drizzle-orm';
 import { blob, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
@@ -66,9 +71,9 @@ export const events = sqliteTable(
         status: text('status').$type<CalendarEvent['status']>().notNull().default('confirmed'),
         data: text('data', { mode: 'json' }).$type<EventData | null>(),
         organizerEventId: text('organizerEventId'),
-        organizerUserId: text('organizerUserId'),
+        organizerUserId: text('organizerUserId').$type<Reference>(),
         sequence: integer('sequence').notNull().default(0),
-        createByUserId: text('createByUserId'),
+        createByUserId: text('createByUserId').$type<Reference>(),
         createdAt: integer('createdAt', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
         updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
     },

@@ -14,7 +14,7 @@ import {
     getSpaceProfileUrl,
     getSupportUrl,
 } from '@workspace/lib/api';
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
 import { useUnreadNotificationCount } from '@workspace/lib/notification';
 import { useEnabledApps, usePublicConfig } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
@@ -126,6 +126,7 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
     const router = useRouter();
     const navigate = rootRoute.useNavigate();
     const auth = useAuth();
+    const myReference = useMyReference();
     const { theme, setTheme } = useTheme();
     const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -156,17 +157,12 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="ghost" className="relative h-8 w-8 rounded-full overflow-hidden p-0">
-                        <UserAvatar
-                            name={auth.user?.name}
-                            email={auth.user?.email}
-                            userId={auth.user?.email}
-                            size="sm"
-                        />
+                        <UserAvatar reference={myReference} size="sm" />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56" align="end" forceMount>
                     <DropdownMenuLabel className="font-normal">
-                        <UserItem name={auth.user?.name} email={auth.user?.email} className="p-0" />
+                        <UserItem reference={myReference} name={auth.user?.name} className="p-0" />
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {!isGuest && (

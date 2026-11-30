@@ -17,10 +17,11 @@ installHappyDom();
 const folder = (id: string, name: string, parentId: string | null, ownerId = 'owner-1', mountId = 'default') =>
     drivePath({ id, name, parentId, ownerId, mountId, type: 'folder', mimeType: DRIVE_MIME_FOLDER });
 
+const TEAM_ID = 't1'.padEnd(32, '0');
 const root = folder('root', 'Drive', null);
 const projects = folder('projects', 'Projects', 'root');
 const year = folder('year', '2026', 'projects');
-const teamRoot = folder('team-root', 'Shared files', null, teamOwnerId('t1'), 'm1');
+const teamRoot = folder('team-root', 'Shared files', null, teamOwnerId(TEAM_ID), 'm1');
 
 const plan = drivePath({ id: 'plan', name: 'plan.txt', mimeType: 'text/plain', parentId: 'year' });
 const brief = drivePath({
@@ -28,7 +29,7 @@ const brief = drivePath({
     name: 'brief.txt',
     mimeType: 'text/plain',
     parentId: 'team-root',
-    ownerId: teamOwnerId('t1'),
+    ownerId: teamOwnerId(TEAM_ID),
     mountId: 'm1',
 });
 // Public, and a visitor's chain is cut at the public folder, which keeps the id of the private folder above it.
@@ -74,11 +75,11 @@ mock.module('@workspace/lib/drive', () => ({
 }));
 mock.module('@workspace/lib/home', () => ({
     ...realHome,
-    useMyTeams: () => ({ data: [{ id: 't1', name: 'Design', mounts: [{ id: 'm1', name: 'Design files' }] }] }),
+    useMyTeams: () => ({ data: [{ id: TEAM_ID, name: 'Design', mounts: [{ id: 'm1', name: 'Design files' }] }] }),
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    useResolvedUser: () => ({ displayName: 'Alice Example' }),
+    usePerson: () => ({ displayName: 'Alice Example' }),
 }));
 // The rest of the panel reads the server; only the details are under test.
 mock.module(panelParts[0], () => ({ ...realParts[0], DrivePreview: () => null }));

@@ -4,6 +4,7 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -12,8 +13,7 @@ const row = {
     pathId: 'path-1',
     pathName: 'Plan',
     pathType: 'file',
-    actorUserId: 'u2',
-    actorEmail: 'ann@example.com',
+    actor: testRef('ann@example.com'),
     createdAt: new Date('2026-11-01T10:00:00Z'),
 } as const;
 const events: FileEvent[] = [
@@ -27,7 +27,10 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useFileHistory: () => ({ data: events, isPending: false }),
 }));
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { id: 'u1' } }) }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: { id: 'u1'.padEnd(32, '0'), email: 'u1@example.com' } }),
+}));
 afterAll(() => {
     mock.module('@workspace/lib/drive', () => realDrive);
     mock.module('@workspace/lib/auth', () => realAuth);

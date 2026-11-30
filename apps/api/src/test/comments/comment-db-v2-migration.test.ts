@@ -26,7 +26,7 @@ describe('comment-db v2 migration', () => {
 
     test('fresh database v1 then v2 ends in v2 state', () => {
         const db = new Database(':memory:');
-        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) m.up(db);
+        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) if (m.version <= 2) m.up(db);
         const cols = db.query<{ name: string }, []>('PRAGMA table_info(comments);').all();
         expect(cols.some((c) => c.name === 'createdBy')).toBe(true);
     });

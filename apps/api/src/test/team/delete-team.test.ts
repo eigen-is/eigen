@@ -17,6 +17,7 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { getTeamExists } from '../../lib/team';
 import { teardownTeamData } from '../../lib/team/delete-team';
 import { FakeS3Server } from '../fake-s3-server';
+import { testRef } from '../reference-test-helpers';
 import {
     addMember,
     assertJson,
@@ -99,8 +100,8 @@ describe('Delete team', () => {
         const preRestore = `${teamDir}${PRE_RESTORE_SUFFIX}20200101-000000`;
         cpSync(teamDir, preRestore, { recursive: true });
         const ownerId = teamOwnerId(doomed.teamId);
-        await addRegistryEntry(ownerId, 'someone@example.com');
-        await addRegistryEntry(ctx.alice.user.id, ownerId);
+        await addRegistryEntry(ownerId, testRef('someone@example.com'));
+        await addRegistryEntry(ctx.alice.user.id, testRef(ownerId));
 
         const res = await removeTeam(doomed.teamId);
         expect(res.status).toBe(200);

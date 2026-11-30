@@ -2,6 +2,7 @@
 // shapes written and read.
 
 import type { DrivePathType } from './drive';
+import type { Reference } from './owner';
 
 export type NotificationType =
     | 'share'
@@ -51,7 +52,8 @@ export type NotificationDetails = NotificationDetailsMap[keyof NotificationDetai
 export type NotificationPersistInput = {
     [K in NotificationType]: {
         type: K;
-        actorEmail?: string | null;
+        // Who acted: a member's id or a guest's address. A team and a mail's sender are no actor.
+        actor?: Reference | null;
         title: string;
         body?: string | null;
         tag?: string | null;
@@ -63,7 +65,7 @@ export type NotificationPersistInput = {
 export type Notification = {
     id: string;
     type: string;
-    actorEmail: string | null;
+    actor: Reference | null;
     title: string;
     body: string | null;
     tag: string | null;

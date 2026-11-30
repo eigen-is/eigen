@@ -5,6 +5,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
 import { getHome } from '../../lib/home';
+import { testRef } from '../reference-test-helpers';
 import { authedRequest, drivePost, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -126,8 +127,7 @@ describe('Collab edited file-events', () => {
 
         const rows = await waitForEditedRows(token, ownerId, mountId, docId);
         expect(rows).toHaveLength(1);
-        expect(rows[0].actorEmail).toBe('alice@test.eigen.is');
-        expect(rows[0].actorUserId).toBe(ownerId);
+        expect(rows[0].actor).toBe(testRef(ownerId));
     });
 
     test('a second update within the throttle window does NOT add a second edited row', async () => {

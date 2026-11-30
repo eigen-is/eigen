@@ -6,13 +6,15 @@ import { afterAll, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 
 installHappyDom();
 
+const ME = testRef('me'.padEnd(32, '0'));
 const room: { messages: ChatMessage[] } & Record<string, unknown> = {
     messages: [],
     isLoading: false,
-    currentUserEmail: 'me@test.eigen.is',
+    viewer: ME,
     mediaFolderId: null,
     roomMembers: [],
     readOnly: false,
@@ -84,7 +86,7 @@ test('the messages sit under an Activity caption, a section under the card', asy
     room.messages = [
         {
             id: 'm1',
-            authorEmail: 'ada@test.eigen.is',
+            author: testRef('ada@test.eigen.is'),
             type: 'message',
             content: 'Done',
             attachments: null,
@@ -190,7 +192,7 @@ test('an incoming message and the window coming back leave the focus where it is
     room.messages = [
         {
             id: 'm1',
-            authorEmail: 'ada@test.eigen.is',
+            author: testRef('ada@test.eigen.is'),
             type: 'message',
             content: 'Done',
             attachments: null,
@@ -252,7 +254,7 @@ test('a send keeps the focus in the reply box', async () => {
 test('Up in an empty reply box edits the last own message, and Esc ends the edit with the focus back (42, 14)', async () => {
     const own = (id: string, content: string, type: ChatMessage['type'] = 'message'): ChatMessage => ({
         id,
-        authorEmail: 'me@test.eigen.is',
+        author: ME,
         type,
         content,
         attachments: null,

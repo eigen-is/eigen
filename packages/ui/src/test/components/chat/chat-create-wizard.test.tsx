@@ -17,11 +17,13 @@ import { renderInDocument } from '../../render-in-document';
 installHappyDom();
 
 const DESIGN_TEAM = {
-    id: 'team-design',
+    id: 'design0123456789abcdefghijklmnop',
     name: 'Design',
     mounts: [{ id: 'design-drive', rootPathId: 'design-root' }],
     members: [],
 };
+// A real 32-character id, because the contact suggestions read the user's own reference.
+const ME_ID = 'me000000000000000000000000000000';
 let myTeams: (typeof DESIGN_TEAM)[] = [];
 const createdRooms: unknown[] = [];
 const createRoom = mock(async (room: unknown) => {
@@ -35,7 +37,7 @@ const createRoomMutation = { mutateAsync: createRoom, isPending: false };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'me', name: 'Me', email: 'me@example.com' } }),
+    useAuth: () => ({ user: { id: ME_ID, name: 'Me', email: 'me@example.com' } }),
     useIsGuest: () => false,
 }));
 const realChat = { ...(await import('@workspace/lib/chat')) };
@@ -58,7 +60,7 @@ mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContacts: ()
 const realHome = { ...(await import('@workspace/lib/home')) };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 // The root of the viewer's drive, once it has loaded. The browser's other reads fail and draw an empty browser.
-const driveRoot = drivePath({ id: 'root', name: 'Drive', mimeType: DRIVE_MIME_FOLDER, type: 'folder', ownerId: 'me' });
+const driveRoot = drivePath({ id: 'root', name: 'Drive', mimeType: DRIVE_MIME_FOLDER, type: 'folder', ownerId: ME_ID });
 let rootLoaded = false;
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 mock.module('@workspace/lib/drive', () => ({

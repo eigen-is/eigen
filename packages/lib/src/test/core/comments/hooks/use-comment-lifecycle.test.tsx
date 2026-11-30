@@ -6,11 +6,14 @@ import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import * as Y from 'yjs';
 import type { CommentEntry } from '../../../../types/chat';
+import type { Reference } from '../../../../types/owner';
+import { parseReference } from '../../../../types/owner';
 import { installHappyDom } from '../../../happy-dom';
 
 installHappyDom();
 
-const session: { user: { id: string; email: string } | null } = { user: { id: 'owner-1', email: 'ada@example.com' } };
+const ADA_ID = 'ada'.padEnd(32, '0');
+const session: { user: { id: string; email: string } | null } = { user: { id: ADA_ID, email: 'ada@example.com' } };
 const realAuthContextModule = await import('../../../../core/auth/auth-context');
 mock.module('../../../../core/auth/auth-context', () => ({
     useAuth: () => session,
@@ -26,16 +29,22 @@ const { commentKeys } = await import('../../../../core/chat/hooks/keys');
 const { driveKeys } = await import('../../../../core/drive/hooks/keys');
 const { useCommentLifecycle } = await import('../../../../core/comments/hooks/use-comment-lifecycle');
 
-const entry = (chatName: string, title: string | null): CommentEntry => ({
+function ref(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is not a reference`);
+    return parsed.ref;
+}
+
+const entry = (chatName: string, title: string | null, assignee: Reference | null = null): CommentEntry => ({
     chatName,
     status: 'open',
     resolvedBy: null,
     resolvedAt: null,
-    lastAuthorEmail: null,
+    lastAuthor: null,
     lastActivityAt: null,
     messageCount: 2,
     createdAt: new Date(0),
-    assignee: null,
+    assignee,
     title,
 });
 const rows = [entry('kept.eigenchat', 'Kept'), entry('removed.eigenchat', 'Ship it')];
@@ -144,7 +153,7 @@ test('a visitor lands on a card by its chat name and asks for no index row or me
         expect(lifecycle().allComments).toEqual([]);
         expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
-        session.user = { id: 'owner-1', email: 'ada@example.com' };
+        session.user = { id: ADA_ID, email: 'ada@example.com' };
     }
 });
 
@@ -155,4 +164,14 @@ test('a signed-in reader still reads the index rows and the members', async () =
         ([input]) => new URL(String(input instanceof Request ? input.url : input)).pathname,
     );
     expect(asked.some((pathname) => pathname.endsWith('/board-1/comments'))).toBe(true);
+});
+
+// The badge counts what is assigned to my reference. An address left in older data is a guest's, never the member who
+// holds it today, such as new Anna after old Anna was deleted.
+test('the badge counts a card assigned to my id, and not one assigned to my address', async () => {
+    const mine = await mountBoard({ rows: [entry('kept.eigenchat', 'Kept', ref(ADA_ID))] });
+    expect(mine.lifecycle().assignedCount).toBe(1);
+    await unmount();
+    const byAddress = await mountBoard({ rows: [entry('kept.eigenchat', 'Kept', ref('ada@example.com'))] });
+    expect(byAddress.lifecycle().assignedCount).toBe(0);
 });

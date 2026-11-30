@@ -1,11 +1,12 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
-import * as userModule from '../../lib/user/user';
+import { testRef } from '../reference-test-helpers';
 import {
     assertJson,
     authedRequest,
     chatPost,
+    createTestGuest,
     createTestUser,
     driveGet,
     drivePost,
@@ -75,7 +76,8 @@ describe('Comment search', () => {
         expect(matches.length).toBeGreaterThanOrEqual(1);
         const hit = findOrFail(matches, (m: DocCommentMatch) => m.id === 'thread-pineapple.eigenchat');
         expect(hit.label.toLowerCase()).toContain('pineapple');
-        expect(hit.context).toBe(ctx.alice.user.email);
+        // Who spoke last, by reference.
+        expect(hit.context).toBe(testRef(ctx.alice.user.id));
     });
 
     test('returns empty for a term in no thread', async () => {
@@ -145,7 +147,7 @@ describe('Comment search', () => {
         await chatPost<ChatMessage>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${t4.id}/messages`, {
             content: 'secretwhisperterm for your eyes only',
             type: 'whisper',
-            whisperTo: CHARLIE_EMAIL,
+            whisperTo: ctx.charlie.user.id,
         });
         await postComment(ctx, mountId, t4.id, 'a normal keepthethread message');
 
@@ -157,7 +159,10 @@ describe('Comment search', () => {
 
     test('a built-in emote is indexed as the sentence a bystander reads, not its stored key', async () => {
         const t5 = await createThread(ctx, mountId, chatFolderId, 'thread-emote');
-        await postComment(ctx, mountId, t5.id, `/mindblown ${CHARLIE_EMAIL}`);
+        await chatPost<ChatMessage>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${t5.id}/messages`, {
+            content: `$mindblown:${ctx.charlie.user.id}`,
+            type: 'emote',
+        });
 
         const sentence = await assertJson<DocCommentMatch[]>(
             await commentSearch(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'temples'),
@@ -171,26 +176,27 @@ describe('Comment search', () => {
         expect(key.some((m) => m.id === 'thread-emote.eigenchat')).toBe(false);
     });
 
-    test('an emote names its sender and target by name and email, so a search for either finds it', async () => {
+    test('an emote names its sender and target by name, and never by a member’s address', async () => {
         const dana = await createTestUser('dana@test.eigen.is', 'testpassword123', 'Dana Quillfeather');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: dana.email, read: true, write: true }],
         });
         const t6 = await createThread(ctx, mountId, chatFolderId, 'thread-emote-name');
         await chatPost<ChatMessage>(dana.sessionToken, ctx.alice.user.id, mountId, `${t6.id}/messages`, {
-            content: `/wave ${CHARLIE_EMAIL}`,
+            content: `$wave:${ctx.charlie.user.id}`,
+            type: 'emote',
         });
 
         const byName = await assertJson<DocCommentMatch[]>(
             await commentSearch(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'quillfeather'),
         );
         const hit = findOrFail(byName, (m: DocCommentMatch) => m.id === 'thread-emote-name.eigenchat');
-        expect(hit.label).toStartWith('Dana Quillfeather (dana@test.eigen.is) waves at Charlie');
+        expect(hit.label).toStartWith('@Dana Quillfeather waves at @Charlie Test');
 
         const byEmail = await assertJson<DocCommentMatch[]>(
             await commentSearch(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, dana.email),
         );
-        expect(byEmail.some((m) => m.id === 'thread-emote-name.eigenchat')).toBe(true);
+        expect(byEmail.some((m) => m.id === 'thread-emote-name.eigenchat')).toBe(false);
     });
 
     test('an email typed in a /me text stays searchable as typed', async () => {
@@ -204,24 +210,19 @@ describe('Comment search', () => {
         expect(res.some((m) => m.id === 'thread-me-email.eigenchat')).toBe(true);
     });
 
-    test('a failed name lookup indexes the email alone and still updates the thread', async () => {
-        const getUserByEmail = userModule.getUserByEmail;
-        const lookup = spyOn(userModule, 'getUserByEmail').mockImplementation(async (email) => {
-            if (email === CHARLIE_EMAIL) throw new Error('users database unavailable');
-            return getUserByEmail(email);
+    test("an emote at a guest is indexed by the guest's address, which needs no lookup", async () => {
+        const guest = await createTestGuest('Emote Guest');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: guest.email, read: true, write: true }],
         });
-        try {
-            const t8 = await createThread(ctx, mountId, chatFolderId, 'thread-lookup-fails');
-            await postComment(ctx, mountId, t8.id, `/wave ${CHARLIE_EMAIL}`);
+        const t8 = await createThread(ctx, mountId, chatFolderId, 'thread-guest-target');
+        await postComment(ctx, mountId, t8.id, `/wave <@${guest.email}>`);
 
-            const res = await assertJson<DocCommentMatch[]>(
-                await commentSearch(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, CHARLIE_EMAIL),
-            );
-            const hit = findOrFail(res, (m: DocCommentMatch) => m.id === 'thread-lookup-fails.eigenchat');
-            expect(hit.label).toContain('waves at charlie@');
-        } finally {
-            lookup.mockRestore();
-        }
+        const res = await assertJson<DocCommentMatch[]>(
+            await commentSearch(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, guest.email),
+        );
+        const hit = findOrFail(res, (m: DocCommentMatch) => m.id === 'thread-guest-target.eigenchat');
+        expect(hit.label).toContain(`@${guest.email}.`);
     });
 
     // The 403 comes from withCommentIndex → SharedDrive.getPath → requireRead,

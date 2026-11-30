@@ -4,12 +4,12 @@
 // in how a reveal moves the view, for example by going to the element's slide first, so that step comes in as
 // `onReveal`. A shell such as CanvasDocumentShell renders what this returns.
 
-import { useAuth } from '@workspace/lib/auth';
 import { useCommentCards, useCommentFilter, useCommentHover } from '@workspace/lib/comments';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { CardAttachmentDraft, CardFormPatch, CommentHover } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { VectorElement } from '@workspace/lib/vector';
 import { elementForCommentCard, parseIdList, serializeIdList } from '@workspace/lib/vector';
 import type { ComponentProps } from 'react';
@@ -42,7 +42,6 @@ export type CanvasCommentHost = {
     column: CommentsColumnState;
     assignedCount: number;
     lifecycle: CommentLifecycleBundle;
-    currentUserEmail: string | undefined;
     commentContextMenu: ReturnType<typeof useContextMenu<CommentContextMenuItem>>;
     addOpen: boolean;
     closeAdd: (open: boolean) => void;
@@ -50,7 +49,7 @@ export type CanvasCommentHost = {
     handleSaveNew: (
         patch: CardFormPatch,
         attachments?: CardAttachmentDraft[],
-        assignee?: string | null,
+        assignee?: Reference | null,
     ) => Promise<void>;
     deleteCard: (cardId: string) => void;
     onCommentHover: CommentHover['report'];
@@ -68,8 +67,6 @@ export function useCanvasCommentHost({
     doc,
     onReveal,
 }: CanvasCommentHostArgs): CanvasCommentHost {
-    const { user } = useAuth();
-
     // The cards are read here, so the active set doesn't depend on the lifecycle's own read of them.
     const cards = useCommentCards(doc.yjsDoc, 'comments');
     const activeComments = useCanvasComments(doc.elements, cards);
@@ -88,7 +85,7 @@ export function useCanvasCommentHost({
             if (el) onReveal(el, growPx);
         },
     });
-    const { allComments, cards: lifecycleCards, createCard, assignComment, assignedCount } = lifecycle;
+    const { allComments, cards: lifecycleCards, createCard, assignedCount } = lifecycle;
 
     const commentSearchHalf = useDocCommentSearchHalf(ownerId, path.mountId, path.id);
     const commentFilter = useCommentFilter();
@@ -111,9 +108,9 @@ export function useCanvasCommentHost({
     }, []);
 
     const handleSaveNew = useCallback(
-        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: string | null) => {
+        async (patch: CardFormPatch, attachments?: CardAttachmentDraft[], assignee?: Reference | null) => {
             const anchorId = commentAnchorId;
-            const card = await createCard({ ...patch, attachments });
+            const card = await createCard({ ...patch, attachments, assignee });
             if (card && anchorId) {
                 const el = doc.elements.find((e) => e.id === anchorId);
                 const ids = el ? parseIdList(el.commentCardIds) : [];
@@ -123,20 +120,16 @@ export function useCanvasCommentHost({
                     doc.updateElementUntracked(anchorId, { commentCardIds: serializeIdList([...ids, card.id]) });
                 }
             }
-            if (assignee !== undefined && card) {
-                assignComment.mutate({ chatName: card.chatName, assignee, title: card.title });
-            }
             setCommentAnchorId(null);
             setAddOpen(false);
         },
-        [commentAnchorId, createCard, assignComment, doc.elements, doc.updateElementUntracked],
+        [commentAnchorId, createCard, doc.elements, doc.updateElementUntracked],
     );
 
     return {
         column,
         assignedCount,
         lifecycle,
-        currentUserEmail: user?.email,
         commentContextMenu,
         addOpen,
         closeAdd,
@@ -149,7 +142,6 @@ export function useCanvasCommentHost({
             lifecycle,
             path,
             canWrite,
-            currentUserEmail: user?.email ?? '',
             filter: commentFilter,
             activeComments,
             commentContextMenu,

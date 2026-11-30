@@ -147,8 +147,6 @@ async function createHome(ownerId: string, onClosed: () => void): Promise<Home> 
             if (!(await getOrgExists(parsed.id))) throw new ApiError(404, 'Organization not found');
             return new OrgHome(getSyntheticOrgUser(ownerId), onClosed);
         }
-        case 'external':
-            throw new ApiError(400, 'Cannot get home for external owner');
         case 'invalid':
             throw new ApiError(400, 'Invalid ownerId format');
     }

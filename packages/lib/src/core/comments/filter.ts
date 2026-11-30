@@ -5,15 +5,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { CommentEntry } from '../../types/chat';
 import type { CommentCard } from '../../types/comments';
+import type { Reference } from '../../types/owner';
 
-export type CommentAssigneeFilter = 'all' | 'me' | 'unassigned' | { email: string };
+export type CommentAssigneeFilter = 'all' | 'me' | 'unassigned' | { ref: Reference };
 
 // In the Status submenu's order.
 export const COMMENT_STATUS_FILTERS = ['open', 'resolved', 'all'] as const;
 
 type CommentFilter = {
     assignee: CommentAssigneeFilter;
-    colors: Set<string> | null; // null = all; matches card.color || ''
+    // No pick shows every color, so unticking the last one never hides every card.
+    colors: ReadonlySet<string> | null;
     status: (typeof COMMENT_STATUS_FILTERS)[number];
 };
 
@@ -69,16 +71,16 @@ export function matchesCommentFilter(
     card: CommentCard,
     entry: CommentEntry | undefined,
     filter: CommentFilter,
-    currentUserEmail: string,
+    me: Reference | undefined,
 ): boolean {
-    // Missing entry = unseeded card: open and unassigned.
+    // A card with no entry yet is open and unassigned.
     const status = entry?.status ?? 'open';
     if (filter.status !== 'all' && status !== filter.status) return false;
 
     const assignee = entry?.assignee ?? null;
-    if (filter.assignee === 'me' && assignee !== currentUserEmail.toLowerCase()) return false;
+    if (filter.assignee === 'me' && (!me || assignee !== me)) return false;
     if (filter.assignee === 'unassigned' && assignee !== null) return false;
-    if (typeof filter.assignee === 'object' && assignee !== filter.assignee.email) return false;
+    if (typeof filter.assignee === 'object' && assignee !== filter.assignee.ref) return false;
 
     if (filter.colors && !filter.colors.has(card.color || '')) return false;
     return true;
@@ -86,10 +88,10 @@ export function matchesCommentFilter(
 
 function sameAssignee(a: CommentAssigneeFilter, b: CommentAssigneeFilter): boolean {
     if (typeof a === 'string' || typeof b === 'string') return a === b;
-    return a.email === b.email;
+    return a.ref === b.ref;
 }
 
-function sameColors(a: Set<string> | null, b: Set<string> | null): boolean {
+function sameColors(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): boolean {
     if (!a || !b) return a === b;
     return a.size === b.size && [...a].every((color) => b.has(color));
 }

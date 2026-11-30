@@ -5,10 +5,10 @@ type: how-to
 tags: [calendar, sharing, permissions, collaboration, team]
 related: [calendar/show-hide-calendars, calendar/get-started]
 order: 100
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
-A calendar in Eigen is private to you until you share it. You can share with specific people by email, choose how much they can see or do, and share with a whole team at once.
+A calendar in Eigen is private to you until you share it. You can share with people who have an account on your Eigen server, choose how much they can see or do, and share with a whole team at once.
 
 ## Open the sharing settings
 
@@ -20,7 +20,7 @@ The **Sharing** section is below the calendar name and color.
 ## Add a person
 
 1. In the **Sharing** section, type a name or email address into the contact field.
-2. Select the person from the suggestions, or type a full email address and press Enter. You can't add your own address.
+2. Select the person from the suggestions, or type their full email address and press Enter. You can't add your own address.
 3. They appear under **People with access** with **Can view** permission by default.
 4. To change what they can do, click the dropdown next to their name and choose one of:
    - **Can edit**: they can create, change, and delete events on this calendar.
@@ -29,6 +29,8 @@ The **Sharing** section is below the calendar name and color.
 5. Click **Save**.
 
 The person you added will see the calendar under **Shared with me** in their own Calendar sidebar.
+
+You can share a calendar only with people who have an account on your Eigen server. An address outside it, or one without an account yet, is refused when you save, with a message that says why. Ask an admin to create the account, or share with a team. If someone's account is deleted, their access ends, and a new account that later gets the same address does not inherit it. They stay in **People with access** as their name followed by **(deleted)** until you remove them, and you can still rename the calendar or change other people meanwhile.
 
 ## Remove someone's access
 

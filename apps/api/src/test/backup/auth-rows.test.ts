@@ -5,6 +5,7 @@ import type { BackupManifest } from '@workspace/lib/types/backup';
 import { eq } from 'drizzle-orm';
 import {
     apikey as apikeyScheme,
+    formerMember as formerMemberScheme,
     member as memberScheme,
     twoFactor as twoFactorScheme,
     user as userScheme,
@@ -125,6 +126,18 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(memberships[0].role).toBe('member');
     });
 
+    test('the owner is no longer a former member once restored', async () => {
+        const formerRows = () =>
+            getAuthDrizzleDb().select().from(formerMemberScheme).where(eq(formerMemberScheme.id, owner.id)).all();
+        expect(formerRows()).toEqual([]);
+        const artifact = await backupWithAuthRows(owner.id, new Date());
+        await deleteOwner();
+        expect(formerRows().length).toBe(1);
+        await restoreHome(artifact, owner.id, `auth-rows-former-${Date.now()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+        expect(formerRows()).toEqual([]);
+    });
+
     test('the owner keeps their sign-in, app password and second factor', async () => {
         const db = getAuthDrizzleDb();
         expect(db.select().from(apikeyScheme).where(eq(apikeyScheme.id, apiKeyId)).all().length).toBe(1);
@@ -188,6 +201,25 @@ describe('Backup restore of the identity an archive carries', () => {
         await restoreHome(artifact, deleted.id, `auth-rows-taken-retry-${Date.now()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
         expect(db.select().from(userScheme).where(eq(userScheme.id, deleted.id)).get()?.email).toBe(email);
+    });
+
+    test('an archive whose address is outside the member domains is refused before the home is taken', async () => {
+        const stranger = await createTestUser('backup-authrows-outside@test.eigen.is', PASSWORD, 'Auth Rows Outside');
+        await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);
+        const outside = 'backup-authrows-outside@other.org';
+        const artifact = await backupWithAuthRows(stranger.id, new Date(), (rows, manifest) => {
+            rows['user'][0]['email'] = outside;
+            manifest.email = outside;
+        });
+        expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
+        const failed = await restoreHome(artifact, stranger.id, `auth-rows-outside-${Date.now()}`).catch(
+            (error: unknown) => error,
+        );
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        expect(failed instanceof ApiError && failed.status).toBe(400);
+        expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, stranger.id)).all()).toEqual([]);
+        expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
     });
 
     test('an identity row with no email is refused before the home is taken', async () => {

@@ -39,7 +39,8 @@ const event = (p: Partial<CalendarEventOccurrence>): CalendarEventOccurrence => 
     sequence: 0,
     etag: '1',
     data: null,
-    createByUserId: 'u1',
+    createByUserId: null,
+    invitation: false,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: '2026-10-09',
@@ -54,7 +55,7 @@ const trip = event({
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'u1', email: 'me@test.eigen.is' } }),
+    useAuth: () => ({ user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is' } }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);

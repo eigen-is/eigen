@@ -1,5 +1,10 @@
+// A document's comment index from the browser: the list of its threads' rows, and the two writes the server owns, a
+// thread's status and its assignee, which take a reference. The comment lifecycle calls them for every host, and the
+// chat's events invalidate the list.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
+import type { Reference } from '@workspace/lib/types/owner';
 import { collabApi } from '../../api';
 import { AppError, onMutationError } from '../../api-error';
 import { commentKeys, invalidateComments } from './keys';
@@ -51,7 +56,7 @@ export function useAssignComment(ownerId: string, mountId: string, containerId: 
             title,
         }: {
             chatName: string;
-            assignee: string | null;
+            assignee: Reference | null;
             title?: string;
         }) => {
             const response = await collabApi({ ownerId })({ mountId })({ pathId: containerId })

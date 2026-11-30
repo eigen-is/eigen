@@ -35,7 +35,12 @@ mock.module('@workspace/lib/collab', () => ({
     },
 }));
 mock.module('@workspace/lib/drive', () => ({ ...realDrive, useCreateDriveItem: () => ({ mutateAsync: createChat }) }));
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { email: 'ann@example.com' } }) }));
+const ANN = 'ann'.padEnd(32, '0');
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => ({ user: { id: ANN, email: 'ann@example.com' } }),
+    useIsGuest: () => false,
+}));
 afterAll(() => {
     mock.module('@workspace/lib/collab', () => realCollab);
     mock.module('@workspace/lib/drive', () => realDrive);
@@ -98,6 +103,11 @@ test('a writer opening an empty board seeds the default columns and the welcome 
     const board = readBoard(doc);
     expect(board.columnOrder.map((id) => board.columns[id].title)).toEqual(['To Do', 'In Progress', 'Done']);
     expect(doc.getMap('tasks').size).toBe(1);
+    // The writer is the creator of the welcome card and the columns, by id.
+    const creators = [...doc.getMap('tasks').values(), ...doc.getMap('columns').values()].map((entry) =>
+        entry instanceof Y.Map ? entry.get('creator') : undefined,
+    );
+    expect(creators).toEqual([ANN, ANN, ANN, ANN]);
 });
 
 test('a reader opening an empty board creates no thread and seeds nothing', async () => {

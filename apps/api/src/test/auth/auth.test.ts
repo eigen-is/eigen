@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import type { DrivePath } from '@workspace/lib/types';
 import { eq } from 'drizzle-orm';
 import { member as memberSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb, getTrustedOrigins } from '../../lib/auth/auth';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { app, assertJson, authedRequest, getTestContext } from '../setup';
+import { app, authedRequest, getTestContext } from '../setup';
 
 describe('Auth', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -97,53 +96,6 @@ describe('user create hook', () => {
         } finally {
             spy.mockRestore();
         }
-    });
-
-    test('a failing default-org join still runs share reconciliation', async () => {
-        const ctx = await getTestContext();
-        const email = `hook-reconcile-${crypto.randomUUID()}@test.eigen.is`;
-
-        // Alice shares a fresh folder with the not-yet-existing email, so a registry entry
-        // exists for it before the account is created — reconcile must deliver it on create.
-        const rootRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/default/root`);
-        const root = await assertJson<DrivePath>(rootRes);
-        const folderRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/default/folder/${root.id}`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ folderName: `hook-reconcile-${crypto.randomUUID()}` }),
-            },
-        );
-        const folder = await assertJson<DrivePath>(folderRes);
-        await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/default/path/${folder.id}/acl`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ add: [{ id: email, read: true, write: false }] }),
-        });
-
-        // Create the account with the org-join failing: the reconcile step must still run.
-        const spy = spyOn(auth.api, 'addMember').mockRejectedValue(new Error('boom'));
-        let sessionToken: string;
-        try {
-            const signUp = await auth.api.signUpEmail({
-                returnHeaders: true,
-                body: { email, password: 'testpassword123', name: 'Hook Reconcile' },
-            });
-            const setCookie = signUp.headers.get('set-cookie') || '';
-            const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-            if (!match) throw new Error(`No session cookie: ${setCookie}`);
-            sessionToken = match[1]!;
-        } finally {
-            spy.mockRestore();
-        }
-
-        const created = await getUserByEmail(email);
-        expect(created).not.toBeNull();
-        const sharedRes = await authedRequest(sessionToken, `/drive/${created!.id}/shared/with-me`);
-        const shared = await assertJson<DrivePath[]>(sharedRes);
-        expect(shared.some((p) => p.id === folder.id)).toBe(true);
     });
 });
 

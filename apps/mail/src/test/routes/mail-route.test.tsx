@@ -47,7 +47,7 @@ const EMAILS = [
     email('m2', 'Budget', new Date('2026-01-05T14:00:00Z')),
 ];
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };

@@ -5,8 +5,10 @@
 import { fileEventTag } from '@workspace/lib/notification/tags';
 import type { DrivePath, DrivePathType } from '@workspace/lib/types/drive';
 import { isDocumentType } from '@workspace/lib/types/drive';
-import type { FileEvent, FileEventInput, FileEventType, PathWatchStatus } from '@workspace/lib/types/file-history';
-import { aclPrincipalsToResolve, describeFileEvent, toFileEventType } from '@workspace/lib/types/file-history';
+import type { FileEvent, FileEventRecord, FileEventType, PathWatchStatus } from '@workspace/lib/types/file-history';
+import { describeFileEvent, peopleNamedIn, toFileEventType } from '@workspace/lib/types/file-history';
+import type { Reference } from '@workspace/lib/types/owner';
+import { personLabel } from '@workspace/lib/types/public';
 import type { SQL } from 'drizzle-orm';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
@@ -14,15 +16,17 @@ import { arePublicLinksEnabled } from '../config/server-settings';
 import { pushToHomes } from '../home/home-relay';
 import type * as schema from '../mount/schema';
 import { fileEvents, paths, pathWatchers } from '../mount/schema';
-import { getBatchPublicInfo } from '../space/public';
 import type { User } from '../user';
 import { getMemberships, getUserById } from '../user';
-import { canReadFromAncestors } from './acl';
+import { lookUpReferences, referenceOfUser } from '../user/references';
+import { callerOf, canReadFromAncestors } from './acl';
 
 // Caps per path and none on age, so a quiet file keeps its whole story. Each recorded event trims its
 // path, edits first, so a busy document keeps its other rows.
 const HISTORY_MAX_EDITED_PER_PATH = 100;
 const HISTORY_MAX_PER_PATH = 500;
+
+type FileEventInput = FileEventRecord & { pathId: string; actor: User };
 
 export class FileHistory {
     public constructor(
@@ -33,11 +37,12 @@ export class FileHistory {
 
     public record(input: FileEventInput, opts?: { dedupeWindowMs?: number }): void {
         if (this.isContainerInternal(input.pathId)) return;
+        const actor = referenceOfUser(input.actor);
         if (opts?.dedupeWindowMs) {
             const last = this.db
                 .select()
                 .from(fileEvents)
-                .where(and(eq(fileEvents.pathId, input.pathId), eq(fileEvents.actorUserId, input.actor.id)))
+                .where(and(eq(fileEvents.pathId, input.pathId), eq(fileEvents.actor, actor)))
                 .orderBy(desc(fileEvents.createdAt))
                 .limit(1)
                 .get();
@@ -56,8 +61,7 @@ export class FileHistory {
                 id: crypto.randomUUID(),
                 pathId: input.pathId,
                 eventType: input.eventType,
-                actorUserId: input.actor.id,
-                actorEmail: input.actor.email,
+                actor,
                 details: input.details ?? null,
                 createdAt: new Date(),
             })
@@ -74,8 +78,7 @@ export class FileHistory {
             id: string;
             pathId: string;
             eventType: string;
-            actorUserId: string;
-            actorEmail: string;
+            actor: Reference;
             details: string | null;
             createdAt: number;
             pathName: string;
@@ -86,7 +89,7 @@ export class FileHistory {
                 UNION ALL
                 SELECT p.id FROM ${paths} p JOIN subtree s ON p.${sql.raw('parentId')} = s.id
             )
-            SELECT e.id, e.pathId, e.eventType, e.actorUserId, e.actorEmail, e.details, e.createdAt,
+            SELECT e.id, e.pathId, e.eventType, e.actor, e.details, e.createdAt,
                    p.name AS pathName, p.type AS pathType
             FROM ${fileEvents} e
             JOIN subtree st ON e.pathId = st.id
@@ -99,8 +102,7 @@ export class FileHistory {
             id: row.id,
             pathId: row.pathId,
             eventType: toFileEventType(row.eventType),
-            actorUserId: row.actorUserId,
-            actorEmail: row.actorEmail,
+            actor: row.actor,
             details: row.details != null ? JSON.parse(row.details) : null,
             createdAt: new Date(row.createdAt * 1000),
             pathName: row.pathName,
@@ -187,13 +189,13 @@ export class FileHistory {
             details?: FileEvent['details'];
             tagPathId: string;
             verifyAncestors: readonly DrivePath[];
-            excludeEmails?: ReadonlySet<string>;
+            notified?: ReadonlySet<Reference>;
         },
     ): Promise<void> {
         const { details } = opts;
-        // The stored body names teams, so their names are resolved now and not when it renders. The change has landed
+        // The stored text names people, so their names are resolved now and not when it renders. The change has landed
         // by now, so a notification that can't be written is logged and never fails the change.
-        const names = await getBatchPublicInfo(aclPrincipalsToResolve(details)).catch((error: unknown) => {
+        const names = await lookUpReferences(peopleNamedIn(details)).catch((error: unknown) => {
             console.error(`[FileHistory] Failed to notify the watchers of ${opts.tagPathId}:`, error);
             return null;
         });
@@ -206,7 +208,7 @@ export class FileHistory {
                 pathType: opts.pathType,
             },
             'container',
-            { resolveName: (id) => names[id]?.name },
+            { nameOf: (ref) => names[ref] && personLabel(names[ref]) },
         );
         const cardId = details && 'cardId' in details ? details.cardId : undefined;
         const chatName = details && 'chatName' in details ? details.chatName : undefined;
@@ -217,11 +219,9 @@ export class FileHistory {
                 try {
                     const watcher = await getUserById(watcherId);
                     if (!watcher) return null;
-                    if (opts.excludeEmails?.has(watcher.email.toLowerCase())) return null;
-                    const memberships = await getMemberships(watcherId);
-                    return canReadFromAncestors(opts.verifyAncestors, watcher, memberships, publicLinks)
-                        ? watcherId
-                        : null;
+                    if (opts.notified?.has(referenceOfUser(watcher))) return null;
+                    const caller = callerOf(watcher, await getMemberships(watcherId));
+                    return canReadFromAncestors(opts.verifyAncestors, caller, publicLinks) ? watcherId : null;
                 } catch {
                     return null;
                 }
@@ -234,7 +234,7 @@ export class FileHistory {
                 type: 'notification',
                 notification: {
                     type: 'file-event',
-                    actorEmail: opts.actor.email,
+                    actor: referenceOfUser(opts.actor),
                     title: `${opts.actor.name} ${lines.action}`,
                     body: lines.primary,
                     tag: fileEventTag({ ownerId: this.ownerId, mountId: this.mountId, pathId: opts.tagPathId }),
@@ -253,7 +253,7 @@ export class FileHistory {
         chainRootIds: readonly (string | null)[];
         // A burst, such as an upload, is tagged with its folder, so many uploads fold into one row.
         burst?: boolean;
-        excludeEmails?: ReadonlySet<string>;
+        notified?: ReadonlySet<Reference>;
         details?: FileEvent['details'];
         // A function runs only when there are watchers, which is rare, so most changes walk no breadcrumbs. A change
         // that rewrites the parent chain, such as a trash or a move, passes the chain it captured before.
@@ -274,7 +274,7 @@ export class FileHistory {
             tagPathId: opts.burst ? (chainRoots[0] ?? opts.path.id) : opts.path.id,
             verifyAncestors:
                 typeof opts.verifyAncestors === 'function' ? await opts.verifyAncestors() : opts.verifyAncestors,
-            excludeEmails: opts.excludeEmails,
+            notified: opts.notified,
         });
     }
 

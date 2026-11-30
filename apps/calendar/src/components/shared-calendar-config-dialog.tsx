@@ -4,8 +4,8 @@
 import { useAuth } from '@workspace/lib/auth';
 import { useCalendarAccess, useDeleteSharedCalendar, useUpdateSharedCalendar } from '@workspace/lib/calendar';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
-import { parseOwnerId } from '@workspace/lib/types';
 import type { SharedCalendar } from '@workspace/lib/types/calendar';
+import { parseReference } from '@workspace/lib/types/owner';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { Field, FieldContent, FieldTitle } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -84,7 +84,8 @@ function SharedCalendarConfigForm({
     const updateSharedCalendar = useUpdateSharedCalendar(ownerId);
     const { data: accessData } = useCalendarAccess(sharedCalendar.ownerUserId, sharedCalendar.calendarId);
 
-    const isTeamCalendar = parseOwnerId(sharedCalendar.ownerUserId).type === 'team';
+    const owner = parseReference(sharedCalendar.ownerUserId);
+    const isTeamCalendar = owner?.kind === 'team';
 
     return (
         <FormDialogForm
@@ -113,11 +114,11 @@ function SharedCalendarConfigForm({
                     <Field>
                         <FieldTitle>People with access</FieldTitle>
                         <FieldContent className="gap-3">
-                            <UserItem userId={sharedCalendar.ownerUserId} label="Owner" />
+                            <UserItem reference={owner?.ref} label="Owner" />
                             {accessData?.shares?.map((share) => (
                                 <UserItem
                                     key={share.targetId}
-                                    email={share.targetId}
+                                    reference={share.targetId}
                                     label={CALENDAR_PERMISSION_LABELS[share.permission]}
                                 />
                             ))}

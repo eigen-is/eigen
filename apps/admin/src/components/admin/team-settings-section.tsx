@@ -47,7 +47,8 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const [editing, setEditing] = useState(false);
     // A fresh ?v= on each mount and after each change, so the editor never shows the browser's cached copy of the
     // avatar, which other pages accept for up to a day.
-    const [avatarUrl, setAvatarUrl] = useState(() => `p/avatar/${ownerId}?v=${Date.now()}`);
+    const freshAvatarUrl = () => `p/avatar/${ownerId}?v=${Date.now()}`;
+    const [avatarUrl, setAvatarUrl] = useState(freshAvatarUrl);
 
     const { data: settings } = useTeamSettings(team.id);
     const calendarEnabled = settings?.calendar?.enabled !== false;
@@ -70,7 +71,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
         <>
             <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                    <UserAvatar size="lg" userId={ownerId} imageUrl={avatarUrl} />
+                    <UserAvatar size="lg" name={team.name} avatar={avatarUrl} />
                     <h2 className="text-xl font-medium truncate">{team.name}</h2>
                 </div>
                 {!editing && (
@@ -95,7 +96,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                     }}
                     defaultCalendar={defaultCal}
                     avatarUrl={avatarUrl}
-                    onAvatarChange={() => setAvatarUrl(`p/avatar/${ownerId}?v=${Date.now()}`)}
+                    onAvatarChange={() => setAvatarUrl(freshAvatarUrl())}
                     onDone={() => setEditing(false)}
                 />
             ) : (
@@ -196,8 +197,8 @@ function TeamSettingsForm({
                     <Label>Avatar</Label>
                     <AvatarEditor
                         className="h-24 w-24"
-                        userId={ownerId}
-                        imageUrl={avatarUrl}
+                        name={team.name}
+                        avatar={avatarUrl}
                         onUpload={(file) => uploadAvatar.mutate(file, { onSuccess: onAvatarChange })}
                         onRemove={() => removeAvatar.mutate(undefined, { onSuccess: onAvatarChange })}
                     />

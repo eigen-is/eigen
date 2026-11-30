@@ -24,6 +24,7 @@ import { getServerStatus } from '../lib/config/server-status';
 import { ApiError, handleApiError } from '../lib/core';
 import type { SetupLink } from '../lib/setup/setup-token';
 import { createSetupLink } from '../lib/setup/setup-token';
+import { getUserByEmail } from '../lib/user';
 import type { ResetPasswordResult } from '../lib/user/reset-password';
 import { resetUserPassword } from '../lib/user/reset-password';
 
@@ -34,7 +35,9 @@ export const controlRouter = new Elysia({ name: 'control' })
     .post(
         '/reset-password',
         async ({ body }): Promise<ResetPasswordResult> => {
-            const user = await resetUserPassword(body.email, body.password);
+            const user = await getUserByEmail(body.email.trim());
+            if (!user) throw new ApiError(404, `No account uses ${body.email}.`);
+            await resetUserPassword(user, body.password);
             return { email: user.email };
         },
         { body: t.Object({ email: t.String({ minLength: 1 }), password: t.String() }) },

@@ -41,7 +41,7 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
                 <div className="divide-y">
                     {teams.map((team) => (
                         <div key={team.id} className="flex items-center gap-3 py-2">
-                            <UserAvatar userId={teamOwnerId(team.id)} name={team.name} size="sm" />
+                            <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
                             <span className="flex-1 min-w-0 truncate text-sm font-medium">{team.name}</span>
                             {team.id !== config?.defaultTeamId && (
                                 <TooltipButton

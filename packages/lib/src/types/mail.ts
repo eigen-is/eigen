@@ -4,6 +4,7 @@
 import type { ImipMethod } from './calendar';
 import type { AttachmentReference } from './drive-reference';
 import { isIcsMime } from './file-kinds';
+import type { Reference } from './owner';
 
 export type EmailAddress = {
     address?: string | undefined;
@@ -113,6 +114,8 @@ export type Email = ParsedMail &
     EmailSummary & {
         // Only a draft's read fills this. A sent or received message shows them as links in its body.
         driveReferences?: AttachmentReference[];
+        // The member the From address names, when the server could tell; a message without it shows no member.
+        senderRef?: Reference;
     };
 
 export type MaildirMailbox = {

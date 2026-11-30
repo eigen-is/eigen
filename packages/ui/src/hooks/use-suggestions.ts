@@ -5,9 +5,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type UseSuggestionsOptions = {
+type UseSuggestionsOptions<T> = {
     visible: boolean;
-    onSelect: (item: string) => void;
+    onSelect: (item: T) => void;
     onEscape?: () => void;
     // An empty list leaves every key to the box, so Enter sends what is typed.
     passthroughWhenEmpty?: boolean;
@@ -17,36 +17,36 @@ type UseSuggestionsOptions = {
 
 export type SuggestionKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
 
-type UseSuggestionsResult = {
+type UseSuggestionsResult<T> = {
     // Whether the list shows: visible, and not closed with Escape since it last opened.
     open: boolean;
     selectedIndex: number;
-    onItemsChange: (count: number, items: string[]) => void;
+    onItemsChange: (items: readonly T[]) => void;
     // True when the list took the key, so the box ignores it.
     handleKeyDown: (e: SuggestionKey) => boolean;
     // Whether handleKeyDown takes keys right now: the input's aria-expanded.
     isActive: boolean;
 };
 
-export function useSuggestions({
+export function useSuggestions<T>({
     visible,
     onSelect,
     onEscape,
     passthroughWhenEmpty = false,
     acceptShiftEnter = false,
-}: UseSuggestionsOptions): UseSuggestionsResult {
+}: UseSuggestionsOptions<T>): UseSuggestionsResult<T> {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const selectedIndexRef = useRef(0);
     const [count, setCount] = useState(0);
     const [dismissed, setDismissed] = useState(false);
-    const itemsRef = useRef<string[]>([]);
+    const itemsRef = useRef<readonly T[]>([]);
 
     selectedIndexRef.current = selectedIndex;
 
-    const onItemsChange = useCallback((count: number, items: string[]) => {
-        setCount(count);
+    const onItemsChange = useCallback((items: readonly T[]) => {
+        setCount(items.length);
         itemsRef.current = items;
-        if (count > 0) setSelectedIndex((prev) => Math.min(prev, count - 1));
+        if (items.length > 0) setSelectedIndex((prev) => Math.min(prev, items.length - 1));
     }, []);
 
     useEffect(() => {

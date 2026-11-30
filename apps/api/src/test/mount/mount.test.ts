@@ -21,6 +21,7 @@ import { parseSnapshotTimestamp } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, FaultStorage } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { testRef } from '../reference-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-${Date.now()}`);
 const OWNER_ID = 'test-owner-id';
@@ -895,7 +896,7 @@ describe('Trash query filtering', () => {
     });
 
     test('getPathsWithACL under a folder returns the shared paths below it, at any depth, trashed ones included', async () => {
-        const acl = [{ id: 'user-1', read: true, write: false }];
+        const acl = [{ id: testRef('reader@other.example'), read: true, write: false }];
         const folderId = await mount.createFolder(rootId, 'SharedBelow');
         const innerId = await mount.createFolder(folderId, 'Inner');
         const data = Buffer.from('shared');
@@ -968,7 +969,7 @@ describe('trashPath (local-key storage)', () => {
     test('trash a file preserves acl column', async () => {
         const data = Buffer.from('acl-test');
         const fileId = await seedFile(mount, rootId, 'acl-preserve.txt', 'text/plain', data.length, data);
-        const testAcl = [{ id: 'user-1', read: true, write: false }];
+        const testAcl = [{ id: testRef('reader@other.example'), read: true, write: false }];
         await mount.updatePath(fileId, { acl: testAcl });
 
         await mount.trashPath(fileId);

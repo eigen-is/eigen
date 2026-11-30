@@ -21,7 +21,7 @@ import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import { stripTagsServer } from '@workspace/lib/html';
 import { formatReplyQuote } from '@workspace/lib/mail/reply-quote';
-import type { Attendee, CalendarEvent, EventData } from '@workspace/lib/types/calendar';
+import type { Attendee, EventData } from '@workspace/lib/types/calendar';
 import type { ChatAttachment } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { CreateContactInput } from '@workspace/lib/types/contact';
@@ -38,6 +38,7 @@ import MailComposer from 'nodemailer/lib/mail-composer';
 import * as Y from 'yjs';
 import type { Contacts } from '../lib/contacts/contacts';
 import type { Drive } from '../lib/drive';
+import type { EventToBuild } from '../lib/ical/ical-component';
 import { textToHtml } from '../lib/mail/mail-parser/html';
 import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from '../lib/mount/container-dbs';
 import { writeTempWithHash } from '../lib/storage';
@@ -270,6 +271,7 @@ async function main(): Promise<void> {
     const { docSchema } = await import('../lib/document/doc-schema');
     const { drainHomeDeliveries } = await import('../lib/home/home-relay');
     const { writeTeamAvatar } = await import('../lib/user/profile');
+    const { referenceOfUser } = await import('../lib/user/references');
     const { generateImagePreview } = await import('../lib/shared/thumbnails');
     const { renderAttachmentPills } = await import('../lib/mailer/mail-template');
     const { createVCard } = await import('../lib/vcard');
@@ -303,6 +305,14 @@ async function main(): Promise<void> {
                 role: 'user',
             },
         });
+    }
+    // The crew had accounts before their oldest mail, as Mail shows a member sender's photo only on mail that arrived
+    // once the sender's account existed.
+    const oldestMailDay = Math.max(...MAILS.flatMap((flow) => flow.messages.map((message) => message.daysAgo)));
+    const accountsCreatedAt = demoTime(now, { daysAgo: oldestMailDay + 1, hour: 9, minute: 0 });
+    const { internalAdapter } = await auth.$context;
+    for (const email of [ADMIN_EMAIL, ...PERSONAS.map((persona) => emailFor(persona.key, MAIL_DOMAIN))]) {
+        await internalAdapter.updateUserByEmail(email, { createdAt: accountsCreatedAt });
     }
     const userByKey = new Map<string, User>();
     for (const persona of PERSONAS) {
@@ -506,11 +516,11 @@ async function main(): Promise<void> {
     };
 
     // --- Volunteer roster: a doc in volunteers/ that links each name to its team contact card. It is built here,
-    // because the links carry this run's team id and emails. They have no host, so any domain serves them. ---
+    // because the links carry this run's team id and user ids. They have no host, so any domain serves them. ---
     {
         const author = userForRole('volunteers');
         const rosterItems = PERSONAS.map((persona) => {
-            const url = `/contacts/team/${teamId}?contactId=${encodeURIComponent(emailFor(persona.key, MAIL_DOMAIN))}`;
+            const url = `/contacts/team/${teamId}?contactId=${lookup(userByKey, persona.key).id}`;
             return `<li><a href="${url}">${persona.name}</a> - ${persona.title}</li>`;
         }).join('');
         const rosterHtml = [
@@ -566,8 +576,8 @@ async function main(): Promise<void> {
                 ...(line.attach?.map(teamDocRef) ?? []),
                 ...uploads.map((upload) => upload.name),
             ];
-            // A whisper names its reader by email, as the chat client sends one.
-            const whisperTo = line.whisperTo ? lookup(userByKey, line.whisperTo).email : undefined;
+            // A whisper names its reader by reference, as the chat client sends one.
+            const whisperTo = line.whisperTo ? referenceOfUser(lookup(userByKey, line.whisperTo)) : undefined;
             const { id } = await room.postMessage(
                 author,
                 line.text,
@@ -605,7 +615,7 @@ async function main(): Promise<void> {
             description: '',
             color: DEFAULT_CARD_COLOR,
             chatName: chat.name,
-            creator: author.email,
+            creator: referenceOfUser(author),
             createdAt: startedAt.getTime(),
             attachments: comment.attach?.map(teamDocRef),
         };
@@ -648,7 +658,7 @@ async function main(): Promise<void> {
         for (const { spec, card } of cards) {
             if (!spec.assignTo) continue;
             const commentAuthor = lookup(userByKey, spec.author);
-            const assignee = userForRole(spec.assignTo).email;
+            const assignee = referenceOfUser(userForRole(spec.assignTo));
             await teamDrive.assignComment(teamMountId, docPath.id, card.chatName, assignee, commentAuthor, card.title);
         }
         await teamDrive.flushContainerDb(teamMountId, docPath.id);
@@ -757,7 +767,7 @@ async function main(): Promise<void> {
             attachments: [...covers.map((upload) => upload.name), ...(card.attach?.map(teamDocRef) ?? [])],
         });
         if (card.assignTo) {
-            const assignee = emailForRole(card.assignTo);
+            const assignee = referenceOfUser(userForRole(card.assignTo));
             await teamDrive.assignComment(teamMountId, boardId, chatName, assignee, boardAuthor, card.title);
         }
         if (card.resolvedBy) {
@@ -766,14 +776,14 @@ async function main(): Promise<void> {
         }
     }
 
-    // The fixture stores creators as bare persona keys, which become this run's emails. Its createdAt is the day it
+    // The fixture stores creators as bare persona keys, which become this run's members. Its createdAt is the day it
     // was authored, so every card gets one relative to the seed.
     const board = await teamDrive.getCollabDocument(teamMountId, boardId);
     board.doc.transact(() => {
         for (const rootName of ['tasks', 'columns']) {
             for (const [, entry] of getItemMapRoot(board.doc, rootName)) {
                 if (!(entry instanceof Y.Map)) continue;
-                entry.set('creator', emailFor(entry.get('creator'), MAIL_DOMAIN));
+                entry.set('creator', referenceOfUser(lookup(userByKey, entry.get('creator'))));
             }
         }
         const tasksMap = getItemMapRoot(board.doc, 'tasks');
@@ -840,12 +850,12 @@ async function main(): Promise<void> {
         });
         const data: EventData = {
             attendees,
-            organizer: { userId: organizer.id, email: organizer.email, name: organizer.name },
+            organizer: { email: organizer.email, name: organizer.name, ref: referenceOfUser(organizer) },
         };
         await teamHome.calendar.createEvent(defaultCalendar.id, {
             ...eventSlot(event),
             data,
-            createByUserId: organizer.id,
+            createByUserId: referenceOfUser(organizer),
         });
     }
 
@@ -857,7 +867,7 @@ async function main(): Promise<void> {
         if (!personal) throw new Error(`Default calendar missing for ${owner.email}`);
         const lines = [...SHIFTS.filter((shift) => shift.persona === persona.key), ...PERSONAL_EVENTS];
         for (const line of lines) {
-            await calendar.createEvent(personal.id, { ...eventSlot(line), createByUserId: owner.id });
+            await calendar.createEvent(personal.id, { ...eventSlot(line), createByUserId: referenceOfUser(owner) });
         }
     }
 
@@ -892,7 +902,7 @@ async function main(): Promise<void> {
     };
     // An invitation as an outside calendar sends one: the shipped iMIP writer over the event its organizer holds.
     const inviteIcs = (invite: SeededInvite, organizer: { name: string; email: string }, attendee: User): string => {
-        const event: CalendarEvent = {
+        const event: EventToBuild = {
             ...eventSlot(invite),
             id: crypto.randomUUID(),
             calendarId: '',

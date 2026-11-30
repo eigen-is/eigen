@@ -5,7 +5,7 @@ import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { canReadFromAncestors, isRawDatabase } from '../../lib/drive/acl';
+import { callerOf, canReadFromAncestors, isRawDatabase } from '../../lib/drive/acl';
 import { getHome } from '../../lib/home/get-home';
 import { Mount } from '../../lib/mount';
 import type { User } from '../../lib/user';
@@ -392,15 +392,13 @@ describe('canReadFromAncestors on a raw database', () => {
     test('refuses a reader through a link or "Anyone signed in", and lets a team member, an editor and the owner read', () => {
         const db = (ownerId: string, visibility: DrivePath['visibility']) =>
             chainOf(ownerId, visibility, ['doc', 'N'], ['file', 'data.db']);
-        expect(canReadFromAncestors(db('o', 'link'), reader, none, true)).toBe(false);
-        expect(canReadFromAncestors(db('o', 'public-read'), reader, none, true)).toBe(false);
-        expect(canReadFromAncestors(db('o', 'public-write'), reader, none, true)).toBe(true);
-        expect(
-            canReadFromAncestors(db(teamOwnerId(TEAM_ID), 'private'), reader, { orgIds: [], teamIds: [TEAM_ID] }, true),
-        ).toBe(true);
-        expect(canReadFromAncestors(db(reader.id, 'private'), reader, none, true)).toBe(true);
-        expect(canReadFromAncestors(chainOf('o', 'link', ['doc', 'N'], ['folder', 'media']), reader, none, true)).toBe(
-            true,
-        );
+        const alone = callerOf(reader, none);
+        expect(canReadFromAncestors(db('o', 'link'), alone, true)).toBe(false);
+        expect(canReadFromAncestors(db('o', 'public-read'), alone, true)).toBe(false);
+        expect(canReadFromAncestors(db('o', 'public-write'), alone, true)).toBe(true);
+        const inTeam = callerOf(reader, { orgIds: [], teamIds: [TEAM_ID] });
+        expect(canReadFromAncestors(db(teamOwnerId(TEAM_ID), 'private'), inTeam, true)).toBe(true);
+        expect(canReadFromAncestors(db(reader.id, 'private'), alone, true)).toBe(true);
+        expect(canReadFromAncestors(chainOf('o', 'link', ['doc', 'N'], ['folder', 'media']), alone, true)).toBe(true);
     });
 });

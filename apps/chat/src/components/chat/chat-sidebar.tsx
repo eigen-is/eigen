@@ -51,7 +51,7 @@ function ChatItem({ chat, condensed, hasUnread }: ChatItemProps) {
             {!condensed && (
                 <div className="flex items-center ml-auto">
                     {allEntries.slice(0, MAX_AVATARS).map((entry, i) => (
-                        <UserAvatar key={entry.id} email={entry.id} className={cn('h-4 w-4', i > 0 && '-ml-2')} />
+                        <UserAvatar key={entry.id} reference={entry.id} className={cn('h-4 w-4', i > 0 && '-ml-2')} />
                     ))}
                 </div>
             )}

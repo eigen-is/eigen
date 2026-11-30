@@ -639,7 +639,7 @@ export type CardSpec = {
     title: string;
     description: string;
     column: string; // must be one of KANBAN.columns
-    creator: string; // persona key; domainised into an email by the seeder
+    creator: string; // persona key; the seeder stores the persona's reference
     // The card's chat thread, as a DocComment has one: a chat in the board's chat/ subfolder, started by the creator
     // when the card was made.
     chat: string; // slug, lowercase, no extension

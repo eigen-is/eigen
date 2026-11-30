@@ -4,7 +4,7 @@
 // as another sheet's name. A card whose thread is gone shows the deleted state instead. The frame around it scrolls it,
 // and opening a card is the host's to handle.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useUnreadCommentChatNames } from '@workspace/lib/chat';
 import type { useCommentFilter } from '@workspace/lib/comments';
 import { matchesCommentFilter } from '@workspace/lib/comments';
@@ -22,7 +22,6 @@ type CommentPanelProps = {
     titlePrefixes?: ReadonlyMap<string, string>;
     isCardDeleted: (card: CommentCard) => boolean;
     pathId: string;
-    currentUserEmail: string;
     filter: ReturnType<typeof useCommentFilter>;
     onCommentClick?: (cardId: string) => void;
     onCommentContextMenu?: (e: React.MouseEvent, card: CommentCard, entry: CommentEntry | undefined) => void;
@@ -35,12 +34,12 @@ export function CommentPanel({
     titlePrefixes,
     isCardDeleted,
     pathId,
-    currentUserEmail,
     filter,
     onCommentClick,
     onCommentContextMenu,
 }: CommentPanelProps) {
     const { user } = useAuth();
+    const me = useMyReference();
     const unreadChatNames = useUnreadCommentChatNames(user?.id ?? '', pathId);
     const { active, visible } = useMemo(() => {
         const byChatName = new Map(entries.map((e) => [e.chatName, e]));
@@ -51,10 +50,10 @@ export function CommentPanel({
             if (!card) continue;
             const entry = byChatName.get(card.chatName);
             all.push({ card, entry });
-            if (matchesCommentFilter(card, entry, filter.filter, currentUserEmail)) shown.push({ card, entry });
+            if (matchesCommentFilter(card, entry, filter.filter, me)) shown.push({ card, entry });
         }
         return { active: all.length, visible: shown };
-    }, [cards, entries, activeCardIds, filter.filter, currentUserEmail]);
+    }, [cards, entries, activeCardIds, filter.filter, me]);
 
     const hidden = active - visible.length;
 

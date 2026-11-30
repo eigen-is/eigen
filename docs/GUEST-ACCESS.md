@@ -24,10 +24,10 @@ The home is on disk rather than in memory so it reuses Drive and NotificationCen
 | No mail, contacts or calendar | The services are absent, and `requireNonGuest()` guards every mail, contacts and calendar route |
 | No org or team membership | Guest creation skips the auth hooks, and `ensureDefaultOrgMembership` skips guests on sign-in |
 | No admin          | Admin checks read the org role, and a guest has none       |
-| No sharing, access requests or mail to collaborators | `requireNonGuest()` on the ACL route, the chat `/invite` route, the drive `access-check`, `request-access` and `email-collaborators`. The File menu and Drive's item menu hide **Email collaborators** from a guest. One exception: a guest who assigns a comment or card mails the assignee, as anyone does ([COMMENTS.md](COMMENTS.md#assignment-is-a-members-email-set-by-the-server)). A guest can add no one to an ACL, so a non-guest let both people in and the guest can only pick a member. It goes out as `{name} via {org}` with Reply-To the guest ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#one-rule-decides-who-a-mail-is-from)) |
+| No sharing, access requests or mail to collaborators | `requireNonGuest()` on the ACL route, the chat `/invite` route, the drive `access-check`, `request-access` and `email-collaborators`. The File menu and Drive's item menu hide **Email collaborators** from a guest. One exception: a guest who assigns a comment or card mails the assignee, as anyone does ([COMMENTS.md](COMMENTS.md#assignment-is-a-reference-set-by-the-server)). The assignee must already be on the document, since a guest can add no one to an ACL. It goes out as `{name} via {org}` with Reply-To the guest ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#one-rule-decides-who-a-mail-is-from)) |
 | Read/write per ACL| SharedDrive enforces the entries the owner set             |
 
-A calendar invitation treats a guest like an external address: an iMIP mail and a registry entry, no in-app copy (`invite-propagation.ts`, [CALENDAR.md § The organizer's writes fan out](CALENDAR.md#the-organizers-writes-fan-out-and-only-the-organizers)). A guest answers from their own mail, which reaches the organizer through [inbound iMIP](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified). The home relay skips calendar messages for a home without a calendar (`hasCalendar`), so no calendar push crashes on a `GuestHome`. Reconciliation skips its calendar pulls for a guest, so a sign-in never scans an owner's calendar.
+A calendar invitation treats a guest like an external address: an iMIP mail, and no registry entry or in-app copy (`invite-propagation.ts`, [CALENDAR.md § The organizer's writes fan out](CALENDAR.md#the-organizers-writes-fan-out-and-only-the-organizers)). A guest answers from their own mail, which reaches the organizer through [inbound iMIP](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified). The home relay skips calendar messages for a home without a calendar (`hasCalendar`), so no calendar push crashes on a `GuestHome`. Reconciliation skips its calendar pulls for a guest, so a sign-in never scans an owner's calendar.
 
 ## Sign-in is a two-step code flow on custom endpoints
 
@@ -53,20 +53,20 @@ A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`)
 
 ## Verification creates the guest and reconciles on every sign-in
 
-A successful verify finds or creates the user with `role: 'guest'`. The insert is direct, so it bypasses `databaseHooks`: no org join and no default reconciliation. The guest signs in through `auth.api.signInEmail()` with a password nobody sees, `HMAC-SHA256('guest:{email}', auth secret)`, re-derived and written on every sign-in so a tampered credential heals.
+A successful verify finds or creates the user with `role: 'guest'`. The insert is direct, so it bypasses `databaseHooks` and joins no org. The guest signs in through `auth.api.signInEmail()` with a password nobody sees, `HMAC-SHA256('guest:{email}', auth secret)`, re-derived and written on every sign-in so a tampered credential heals.
 
 Every successful sign-in, not only the first, calls `reconcileShares()` for the guest's address to seed `shared.db` from the share registry ([ACL.md § Reconciliation](ACL.md#reconciliation)). A failed first reconcile then heals at the next sign-in.
 
 ## The share registry is a durable record, not a queue
 
-For a guest the registry records "owner X shared something with address Z" and is never consumed. It survives the guest's creation and deletion, so signing in again after a deletion rebuilds the same `shared.db`.
+For a guest the registry records "owner X shared something with address Z" and is never consumed. Every share with an outside address writes the entry, whether the guest exists or not. It survives the guest's creation and deletion, so signing in again after a deletion rebuilds the same `shared.db`.
 
-1. **Before the guest exists**: a share finds no user, so the address gets a registry entry and a share mail. That mail is how the guest learns to come and sign in, gated by `notifications.email.guestOnAclAdd` (default on). Send-time mail grants ([MAIL.md § A send grants access only when the sender says so](MAIL.md#a-send-grants-access-only-when-the-sender-says-so)) mint the same entries but suppress this mail (`suppressShareEmail: 'all'`): the user's own message carries the `?email=` link.
+1. **Before the guest exists**: a share finds no account, so the address gets only its registry entry and a share mail. That mail is how the guest learns to come and sign in, gated by `notifications.email.guestOnAclAdd` (default on). Send-time mail grants ([MAIL.md § A send grants access only when the sender says so](MAIL.md#a-send-grants-access-only-when-the-sender-says-so)) mint the same entries but suppress this mail (`suppressShareEmail: 'all'`): the user's own message carries the `?email=` link.
 2. **The guest verifies**: reconciliation reads (does not delete) the registry and writes `shared.db` idempotently through `receiveSharedPathChange`.
-3. **After the guest exists**: a share resolves the user and pushes into `shared.db` directly.
+3. **After the guest exists**: a share also resolves the address to the guest and pushes into `shared.db` directly.
 4. **The guest is deleted**: the teardown removes the home and the registry entries the guest created, and keeps the entries addressed to the guest ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#deleting-a-user-runs-one-teardown-from-every-entry-point)).
 
-A deleted non-guest user loses the entries addressed to them too. A user cannot come back as the same identity with the same address, so for them the entries only ever mattered until the account existed.
+No entry names a member: a share names a member by id, and that id exists only once the account does ([ACL.md § Share Registry](ACL.md#share-registry)).
 
 A share on a team drive path records the team as the source, and reconciliation handles that case ([ACL.md § Reconciliation](ACL.md#reconciliation)).
 
@@ -95,7 +95,7 @@ A guest sees the same screen without the request form, told to ask the owner to 
 
 `POST /drive/:ownerId/:mountId/path/:pathId/request-access` opens the owner's Home and passes it to `propagateAccessRequest` (`apps/api/src/lib/drive/access-request-propagation.ts`), which reads the path from that Home and pushes an `access-request` notification into it through the home relay. The route skips the SharedDrive facade by design: the caller has no permission yet, which is the point. It returns 200 whether or not the path exists or is trashed, and answers once the path is read, with the notifications and mails sent after, so neither the answer nor its timing reveals a path. An unknown owner or mount still answers 404.
 
-The notification tag is `access-request:{ownerId}:{mountId}:{pathId}:{email}`, so a repeat request updates the same notification. The owner also gets an email when `notifications.email.ownerOnAccessRequest` is on (default), at most once an hour per requester, path and recipient. The notification folds a repeat on its tag, but a mail cannot be taken back, so without the window one user could mail an owner on every click. The window lives in the API process, as the OTP limiter's does. A failed send opens it again, so the next click retries the mail.
+The notification tag is `access-request:{ownerId}:{mountId}:{pathId}:{requester}`, with the requester's reference (`accessRequestTag`, `packages/lib/src/core/notification/tags.ts`), so a repeat request updates the same notification. The owner also gets an email when `notifications.email.ownerOnAccessRequest` is on (default), at most once an hour per requester, path and recipient. The notification folds a repeat on its tag, but a mail cannot be taken back, so without the window one user could mail an owner on every click. The window lives in the API process, as the OTP limiter's does. A failed send opens it again, so the next click retries the mail.
 
 On a team-owned path the members stand in for the owner, since no one signs in as a team: each member except the requester gets the notification and the email, unless the team's `notifyMembers` setting is off, which drops both ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#every-user-and-guest-home-has-its-own-notification-database)). Members are co-owners of a team drive and may grant access ([ACL.md § Design Decisions](ACL.md#design-decisions)), so the mail's "grant them access from the share dialog" holds for each of them. Each member's mail has its own window, and a failed send reopens only that member's.
 
@@ -103,7 +103,7 @@ The "Access requested" state on the button is client-side only and resets on a r
 
 ## A granted request refreshes the requester's view
 
-Clicking the notification opens Drive with the share dialog pre-filled: `resolveAccessRequestLink()` (`packages/lib/src/core/notification/resolve-link.ts`) turns the tag into a Drive URL with `sharePathId` and `shareEmail`. When the owner grants access, propagation sends `DRIVE_ACL_SHARED` to the requester. The SSE handler invalidates the drive permission keys and the `['collab', 'info', ...]` keys on `DRIVE_ACL_SHARED` and `DRIVE_ACL_UNSHARED`, so the waiting app shows the resource without a reload.
+Clicking the notification opens Drive with the share dialog pre-filled: `resolveNotificationLink()` (`packages/lib/src/core/notification/resolve-link.ts`) turns the tag into a Drive URL with `sharePathId` and `shareRef`. When the owner grants access, propagation sends `DRIVE_ACL_SHARED` to the requester. The SSE handler invalidates the drive permission keys and the `['collab', 'info', ...]` keys on `DRIVE_ACL_SHARED` and `DRIVE_ACL_UNSHARED`, so the waiting app shows the resource without a reload.
 
 ## The guest frontend is a narrower shell
 

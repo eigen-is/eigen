@@ -9,6 +9,7 @@ import { getHome } from '../../lib/home';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { receiveMailed } from '../calendar-test-helpers';
 import { basicAuth, davRequest } from '../dav-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { app, assertJson, authedRequest, getTestContext } from '../setup';
 
 function epoch(iso: string): number {
@@ -328,7 +329,11 @@ describe('CalDAV client sync on web-created events', () => {
             const etagBefore = (await davGet(uri)).etag;
             const before = await syncToken();
 
-            await (await getHome(userId)).calendar.receiveAttendeeStatus(eventId, ctx.alice.user.email, 'accepted');
+            await (await getHome(userId)).calendar.receiveAttendeeStatus(
+                eventId,
+                { email: ctx.alice.user.email },
+                'accepted',
+            );
 
             expect(await delta(before)).toContain(uri);
             expect((await davGet(uri)).etag).not.toBe(etagBefore);
@@ -339,13 +344,13 @@ describe('CalDAV client sync on web-created events', () => {
             const { uri, eventId } = await seedInvitation(uid, 'FREQ=WEEKLY;COUNT=5');
             const home = await getHome(userId);
             // The first RSVP writes the exception; the second moves the PARTSTAT on the one that exists.
-            await home.calendar.receiveRsvpForOccurrence(eventId, ctx.alice.user.email, 'accepted', {
+            await home.calendar.receiveRsvpForOccurrence(eventId, { email: ctx.alice.user.email }, 'accepted', {
                 recurrenceDate: '2026-05-11',
                 recurrenceId: null,
             });
             const before = await syncToken();
 
-            await home.calendar.receiveRsvpForOccurrence(eventId, ctx.alice.user.email, 'tentative', {
+            await home.calendar.receiveRsvpForOccurrence(eventId, { email: ctx.alice.user.email }, 'tentative', {
                 recurrenceDate: '2026-05-11',
                 recurrenceId: null,
             });
@@ -383,13 +388,13 @@ describe('CalDAV client sync on web-created events', () => {
             const uid = `l43-cancel-${Date.now()}@external.com`;
             const { uri, eventId } = await seedInvitation(uid, 'FREQ=WEEKLY;COUNT=5');
             const home = await getHome(userId);
-            await home.calendar.receiveRsvpForOccurrence(eventId, ctx.alice.user.email, 'accepted', {
+            await home.calendar.receiveRsvpForOccurrence(eventId, { email: ctx.alice.user.email }, 'accepted', {
                 recurrenceDate: '2026-05-11',
                 recurrenceId: null,
             });
             const before = await syncToken();
 
-            await home.calendar.removeInvitation(uid, `external_${ORGANIZER}`);
+            await home.calendar.removeInvitation(uid, testRef(ORGANIZER));
 
             const xml = await delta(before);
             expect(xml).toContain(uri);

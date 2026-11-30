@@ -1,5 +1,6 @@
 // Saves one occurrence of an event at a recurrence scope: this one becomes an override in the master, this and the
-// following ones split the series in two, and all of them change the master, read fresh from the server each time.
+// following ones become a new series that the old one then ends before, and all of them change the master, read fresh
+// from the server each time.
 // Its host is bound to the event's owner, such as Edit event, and holds the etag every write that sends one answers
 // to. A refused write reloads the events and says so, through the event writes' own error path.
 
@@ -7,12 +8,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { CalendarEvent, SaveOccurrenceInput } from '@workspace/lib/types/calendar';
 import { onMutationError } from '../../api-error';
 import type { HeldEtag } from '../../use-held-etag';
-import { isSeriesOccurrence, seriesEditFromOccurrence, truncateRRule } from '../calendar-utils';
+import { isSeriesOccurrence, seriesEditFromOccurrence, shiftRRuleDays, truncateRRule } from '../calendar-utils';
 import { eventQueryConfig, useCreateEvent, useUpdateEvent } from './use-calendar';
 
 export function useSaveOccurrence(
     ownerId: string,
-    { heldEtag, holdEtag }: HeldEtag,
+    { heldEtag }: HeldEtag,
 ): (save: SaveOccurrenceInput) => Promise<CalendarEvent> {
     const queryClient = useQueryClient();
     const createEvent = useCreateEvent(ownerId);
@@ -23,6 +24,9 @@ export function useSaveOccurrence(
         const id = occurrence.parentEventId || occurrence.id;
         const { title, description, location, allDay, startTime, endTime, rrule, timezone, data } = edited;
         const fields = { title, description, location, allDay, startTime, endTime, timezone, data };
+        // A rule the user picked anew names the new day already; the one they kept moves with the start.
+        const inStep = (rule: string | null) =>
+            rule && rrule === occurrence.rrule ? shiftRRuleDays(rule, occurrence, edited) : rule;
 
         if (scope === 'this') {
             return createEvent.mutateAsync({
@@ -35,17 +39,17 @@ export function useSaveOccurrence(
             });
         }
         if (scope === 'this-and-following') {
+            // The new series comes first, so a refused one loses no date; a failed truncation only shows dates twice.
+            const created = await createEvent.mutateAsync({ calendarId, ...fields, rrule: inStep(rrule) });
             if (occurrence.rrule) {
-                const truncated = await updateEvent.mutateAsync({
+                await updateEvent.mutateAsync({
                     id,
                     calendarId,
                     etag: heldEtag,
                     rrule: truncateRRule(occurrence.rrule, occurrenceDate, occurrence),
                 });
-                // The truncation takes the occurrence out of the list, so a retry has only this etag to answer to.
-                holdEtag(truncated.etag);
             }
-            return createEvent.mutateAsync({ calendarId, ...fields, rrule });
+            return created;
         }
         if (!isSeriesOccurrence(occurrence)) {
             return updateEvent.mutateAsync({ id, calendarId, etag: heldEtag, ...fields, rrule });
@@ -62,7 +66,7 @@ export function useSaveOccurrence(
             id,
             calendarId,
             etag: heldEtag,
-            rrule: occurrence.parentEventId ? undefined : rrule,
+            rrule: inStep(occurrence.parentEventId ? master.rrule : rrule),
             timezone,
             ...(seriesData && { data: seriesData }),
             ...seriesEditFromOccurrence(occurrence, master, edited),

@@ -4,6 +4,8 @@
 // starts with `mention:`, while its types are `mention-chat` and `mention-comment`.
 
 import type { ChatNotificationThread, NotificationPath, NotificationType } from '../../types/notification';
+import type { Reference } from '../../types/owner';
+import { parseReference } from '../../types/owner';
 
 export const CHAT_NOTIFICATION_TYPES: readonly NotificationType[] = [
     'chat-message',
@@ -19,8 +21,10 @@ export function shareTag(path: NotificationPath): string {
     return `share:${path.ownerId}:${path.mountId}:${path.pathId}`;
 }
 
-export function accessRequestTag(path: NotificationPath, email: string): string {
-    return `access-request:${path.ownerId}:${path.mountId}:${path.pathId}:${email}`;
+// Names the requester by reference, so a request from a member who is gone can never be handed to the next holder of
+// their address.
+export function accessRequestTag(path: NotificationPath, requester: Reference): string {
+    return `access-request:${path.ownerId}:${path.mountId}:${path.pathId}:${requester}`;
 }
 
 export function fileEventTag(path: NotificationPath): string {
@@ -32,9 +36,10 @@ export function chatActivityTag(thread: ChatNotificationThread): string {
     return thread.chatName ? `comment-reply:${target}:${thread.chatName}` : `chat-message:${target}`;
 }
 
-export function chatMentionTag(thread: ChatNotificationThread, email: string): string {
+// Names the person mentioned by reference, so a mention of a member who is gone is never their address's next holder's.
+export function chatMentionTag(thread: ChatNotificationThread, mentioned: Reference): string {
     const target = `mention:${thread.ownerId}:${thread.mountId}:${thread.pathId}`;
-    return thread.chatName ? `${target}:${thread.chatName}:${email}` : `${target}:${email}`;
+    return thread.chatName ? `${target}:${thread.chatName}:${mentioned}` : `${target}:${mentioned}`;
 }
 
 // Only the assignee ever receives the row, so opening the card is the assignee opening it.
@@ -48,10 +53,11 @@ export function parsePathTag(kind: 'share' | 'file-event', tag: string): Notific
     return { ownerId, mountId, pathId };
 }
 
-export function parseAccessRequestTag(tag: string): (NotificationPath & { email: string }) | null {
+export function parseAccessRequestTag(tag: string): (NotificationPath & { requester: Reference }) | null {
     const parts = tag.split(':');
-    if (parts[0] !== 'access-request' || !parts[1] || !parts[2] || !parts[3] || !parts[4]) return null;
-    return { ownerId: parts[1], mountId: parts[2], pathId: parts[3], email: parts.slice(4).join(':') };
+    const requester = parseReference(parts.slice(4).join(':'))?.ref;
+    if (parts[0] !== 'access-request' || !parts[1] || !parts[2] || !parts[3] || !requester) return null;
+    return { ownerId: parts[1], mountId: parts[2], pathId: parts[3], requester };
 }
 
 // The path a notification is about, such as a comment's container, a chat or a burst's folder.
@@ -69,7 +75,7 @@ export function parseNotificationPath(type: string, tag: string): NotificationPa
     }
 }
 
-// The type decides the shape: only a comment tag carries a chat name, and a mention's email follows it.
+// The type decides the shape: only a comment tag carries a chat name, and a mention's person follows it.
 export function parseChatNotificationThread(type: string, tag: string): ChatNotificationThread | null {
     if (!CHAT_NOTIFICATION_TYPES.some((t) => t === type)) return null;
     const [, ownerId, mountId, pathId, fourth] = tag.split(':');

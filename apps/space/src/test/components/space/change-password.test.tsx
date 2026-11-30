@@ -10,7 +10,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
 // The change, stubbed: one object, so the effects that depend on it settle. A test holds it until the server answers.
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 let answered = Promise.withResolvers<void>();
 const toasts: string[] = [];
 type PasswordChange = Parameters<ReturnType<typeof realAuth.useChangePassword>['mutateAsync']>[0];
