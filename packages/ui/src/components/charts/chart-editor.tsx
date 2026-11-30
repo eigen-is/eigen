@@ -62,7 +62,7 @@ type ChartEditorProps = {
     // A host whose double-click opens the same Edit data (Docs) opens it itself.
     onEditData?: () => void;
     // The host's series look rows, at the top of the Series or the Slices section.
-    seriesLook?: ReactNode;
+    seriesLook: ReactNode;
     // The host's actions on the chart (the canvas's Convert to shapes), at the end of the Chart section.
     children?: ReactNode;
 };

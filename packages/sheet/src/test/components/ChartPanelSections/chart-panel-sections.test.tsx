@@ -179,11 +179,11 @@ test('a selected chart shows the shared sections, its data range rows inside the
         'Horizontal axis',
         'Vertical axis',
         'Series',
+        'Axes and gridlines',
+        'Labels',
         'Background',
         'Border',
         'Shape',
-        'Axes and gridlines',
-        'Labels',
         'Sketch',
     ]);
     const section = field('input[aria-label="Data range"]').closest('.border-b');

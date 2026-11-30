@@ -1,5 +1,6 @@
 // The canvas properties panel shows the rows each selection can edit: the text rows of an element that holds text, a
-// path's and a chart's sections, a text box's size and spacing in pt on a deck and px in a drawing, and the stroke width.
+// path's and a chart's sections in their order, a text box's size and spacing in pt on a deck and px in a drawing,
+// and the stroke width.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { MAX_SKETCH_POINTS, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type {
@@ -217,6 +218,25 @@ async function focusAndType(input: HTMLInputElement, value: string) {
     await type(input, value);
 }
 
+// Picks an option of the select in the row a label names.
+async function choose(container: HTMLElement, label: string, option: string) {
+    const name = [...container.querySelectorAll('span')].find((span) => span.textContent === label);
+    const trigger = name?.nextElementSibling?.querySelector('[data-slot="select-trigger"]');
+    await act(async () => {
+        trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        trigger?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const list = [...document.querySelectorAll('[data-slot="select-content"]')].at(-1);
+    const item = [...(list?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find(
+        (el) => el.textContent?.trim() === option,
+    );
+    if (!item) throw new Error(`no "${option}" under ${label}`);
+    await act(async () => {
+        item.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+}
+
 describe("a text box's rows", () => {
     test("a deck shows its size in pt at the deck's width, a drawing in px", async () => {
         const deck = await renderPanel(textBox('a', { fontSize: 88 }), 960);
@@ -289,14 +309,18 @@ describe('the panel for a chart', () => {
     };
 
     // Its fill and stroke paint its chart area, so they read as its background and border.
-    test('edits its background, border, corners, axes, series, labels and sketch', async () => {
+    test('edits its chart, axes, labels, background, border, corners and sketch, in that order', async () => {
         const { container, sections } = await renderPanel(chart());
-        expect(sections.slice(sections.indexOf('Background'))).toEqual([
+        expect(sections.slice(sections.indexOf('Chart'))).toEqual([
+            'Chart',
+            'Horizontal axis',
+            'Vertical axis',
+            'Series',
+            'Axes and gridlines',
+            'Labels',
             'Background',
             'Border',
             'Shape',
-            'Axes and gridlines',
-            'Labels',
             'Sketch',
             'Appearance',
             'Arrange',
@@ -316,9 +340,41 @@ describe('the panel for a chart', () => {
             expect(sections).not.toContain(own);
     });
 
+    test('a chart beside a rectangle shares Fill, Stroke, Corners and Sketch; Corners writes both', async () => {
+        const { container, sections, writes } = await renderPanel([chart(), rectangle('r')]);
+        expect(sections.slice(sections.indexOf('Fill'))).toEqual([
+            'Fill',
+            'Stroke',
+            'Shape',
+            'Sketch',
+            'Appearance',
+            'Arrange',
+            'Align',
+        ]);
+        expect(rowsOf(container, 'Shape')).toEqual(['Corners']);
+        await choose(container, 'Corners', 'Round');
+        expect(writes).toEqual([
+            [
+                { id: 'c', fields: { corners: 'round' } },
+                { id: 'r', fields: { corners: 'round' } },
+            ],
+        ]);
+    });
+
     test('two charts share a Series section, and a row writes both in one step', async () => {
         const { container, sections, writes } = await renderPanel([chart(), chart({ id: 'd', axisWidth: 7 })]);
-        expect(sections.filter((section) => section === 'Series')).toHaveLength(1);
+        expect(sections.slice(sections.indexOf('Axes and gridlines'))).toEqual([
+            'Axes and gridlines',
+            'Series',
+            'Labels',
+            'Background',
+            'Border',
+            'Shape',
+            'Sketch',
+            'Appearance',
+            'Arrange',
+            'Align',
+        ]);
         expect(rowsOf(container, 'Series')).toEqual(['Fill', 'Line width']);
         await focusAndType(rowInput(container, 'Line width'), '5');
         expect(writes).toEqual([

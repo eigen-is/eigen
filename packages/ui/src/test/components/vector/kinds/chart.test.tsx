@@ -178,9 +178,18 @@ describe('ChartPanelSection', () => {
         return { container, writes, replaced };
     };
 
-    test('one selected chart shows its editor with Edit data', async () => {
+    const headings = (container: HTMLElement) => [...container.querySelectorAll('h4')].map((h) => h.textContent);
+
+    test('one selected chart shows its editor with Edit data, then its look rows', async () => {
         const { container } = await section([chart('c1')]);
-        expect([...container.querySelectorAll('h4')].map((h) => h.textContent)).toContain('Chart');
+        expect(headings(container)).toEqual([
+            'Chart',
+            'Horizontal axis',
+            'Vertical axis',
+            'Series',
+            'Axes and gridlines',
+            'Labels',
+        ]);
         expect(buttonIn(container, 'Edit data')).toBeDefined();
     });
 
@@ -192,9 +201,11 @@ describe('ChartPanelSection', () => {
         expect(writes).toEqual([]);
     });
 
-    test('two charts, or one whose spec does not parse, show no chart rows', async () => {
-        expect((await section([chart('c1'), chart('c2')])).container.textContent).toBe('');
-        expect((await section([{ ...chart('c1'), specData: '{' }])).container.textContent).toBe('');
+    test('two charts, or one whose spec does not parse, show only the look rows', async () => {
+        const two = await section([chart('c1'), chart('c2')]);
+        expect(headings(two.container)).toEqual(['Axes and gridlines', 'Series', 'Labels']);
+        const broken = await section([{ ...chart('c1'), specData: '{' }]);
+        expect(headings(broken.container)).toEqual(['Axes and gridlines', 'Labels']);
     });
 
     test('an edit writes the one part it changed', async () => {

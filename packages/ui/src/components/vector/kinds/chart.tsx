@@ -1,14 +1,14 @@
-// The chart's UI entry: the shared chart editor as the panel's Chart section, with the series look rows in its Series
-// section, the Edit data dialog a double-click opens, Convert to shapes, and the element Insert → Chart places. Every
-// edit is a change applied onto the parts as stored, so a key this build doesn't know stays, and writes only the parts
-// it changed.
+// The chart's UI entry: its panel section, the Edit data dialog a double-click opens, Convert to shapes, and the
+// element Insert → Chart places. One selected chart shows the shared chart editor, its series look rows in the Series
+// section, then its look rows; several show only the look rows, merged. Every edit is a change applied onto the parts
+// as stored, so a key this build doesn't know stays, and writes only the parts it changed.
 
 import { chartSpecWrites, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type { ChartType } from '@workspace/lib/types/chart';
 import type { NewVectorElement, Point, StyleDefaults } from '@workspace/lib/vector';
 import { convertToShapes } from '@workspace/lib/vector';
 import { Button } from '@workspace/ui/components/button';
-import { ChartEditor, InlineChartDataDialog, SeriesLookRows } from '@workspace/ui/components/charts';
+import { ChartEditor, ChartLookSections, InlineChartDataDialog, SeriesLookRows } from '@workspace/ui/components/charts';
 import { Shapes } from 'lucide-react';
 import type { KindEditDialogProps, KindPanelSectionProps } from './index';
 
@@ -34,35 +34,38 @@ export function newChartElement(
     };
 }
 
-// One chart only: a spec doesn't merge across charts the way a color does, so several charts get their series rows in
-// the panel's own chart look sections.
+// A spec doesn't merge across charts the way a color does, so only one chart gets the editor.
 export function ChartPanelSection({ elements, onChange, onReplace }: KindPanelSectionProps) {
-    const [el] = elements;
-    if (elements.length !== 1 || el.type !== 'chart') return null;
-    const { stored, spec } = readChartSpec(el);
-    if (!spec) return null;
+    const charts = elements.filter((el) => el.type === 'chart');
+    const one = charts.length === 1 ? charts[0] : undefined;
+    const { stored, spec } = readChartSpec(one ?? {});
     return (
-        <ChartEditor
-            spec={spec}
-            stored={stored}
-            onChange={(change) => onChange(chartSpecWrites(stored, change))}
-            seriesLook={<SeriesLookRows charts={[el]} onChange={onChange} />}
-        >
-            {spec.data.source === 'inline' && (
-                // Laid out on the click, not on every render of the panel.
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => {
-                        const shapes = convertToShapes(el);
-                        if (shapes.length) onReplace(shapes);
-                    }}
+        <>
+            {one && spec && (
+                <ChartEditor
+                    spec={spec}
+                    stored={stored}
+                    onChange={(change) => onChange(chartSpecWrites(stored, change))}
+                    seriesLook={<SeriesLookRows charts={charts} onChange={onChange} />}
                 >
-                    <Shapes /> Convert to shapes
-                </Button>
+                    {spec.data.source === 'inline' && (
+                        // Laid out on the click, not on every render of the panel.
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full"
+                            onClick={() => {
+                                const shapes = convertToShapes(one);
+                                if (shapes.length) onReplace(shapes);
+                            }}
+                        >
+                            <Shapes /> Convert to shapes
+                        </Button>
+                    )}
+                </ChartEditor>
             )}
-        </ChartEditor>
+            <ChartLookSections charts={charts} onChange={onChange} />
+        </>
     );
 }
 
