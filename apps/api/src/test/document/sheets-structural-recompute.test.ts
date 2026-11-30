@@ -67,6 +67,6 @@ test('a tab delete`s =#REF!*2 survives the codec, and exports as an xlsx formula
     const xml = new TextDecoder().decode(openZip(bytes).read('xl/worksheets/sheet1.xml'));
     expect(xml).toContain('<c r="A1" t="e"><f>#REF!*2</f><v>#REF!</v></c>');
 
-    const [back] = readXlsx(bytes, { maxMediaBytes: 1_000_000 }).sheets;
-    expect(back.celldata?.find((e) => e.c === 0)?.v).toMatchObject({ f: '=#REF!*2', v: '#REF!' });
+    const [back] = readXlsx(bytes, { maxMediaBytes: 1_000_000, reserved: [], sheetId: (index) => `s${index}` }).sheets;
+    expect(back.cells.find(([, column]) => column === 0)?.[2]).toEqual({ f: '=#REF!*2', v: '#REF!', e: 1 });
 });

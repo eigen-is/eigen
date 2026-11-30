@@ -91,21 +91,31 @@ const rowsOf = (count: number, cell: (r: number) => string) =>
 
 const MB = 1024 * 1024;
 
-type Measured = { cells?: number[]; status?: number; message?: string; rssGrowth: number; cpuMs: number };
+type Measured = {
+    cells?: number[];
+    merges?: number[];
+    status?: number;
+    message?: string;
+    rssGrowth: number;
+    cpuMs: number;
+};
 
 // A process of its own with a deadline, so its peak RSS is the import's alone and a file the reader expands can't hold
 // the suite; a refusal reports itself.
 function measuredImport(file: Buffer): Measured {
     const script = `
-        const { xlsxToSheets } = await import(process.env.READER);
+        const { readXlsx } = await import(process.env.READER);
         const { peakRss } = await import(process.env.PEAK_RSS);
         const data = new Uint8Array(await Bun.stdin.arrayBuffer());
         const peak = peakRss();
         const cpu = process.cpuUsage();
         let result = {};
         try {
-            const sheets = xlsxToSheets(data);
-            result = { cells: sheets.map((sheet) => sheet.celldata.length) };
+            const { sheets } = readXlsx(data, { maxMediaBytes: 1e9, reserved: [], sheetId: (index) => 'sheet-' + index });
+            result = {
+                cells: sheets.map((sheet) => sheet.cells.length),
+                merges: sheets.map((sheet) => Object.keys(sheet.records.merge ?? {}).length),
+            };
         } catch (error) {
             result = { status: error.status, message: error.message };
         }
@@ -153,7 +163,7 @@ describe('a range a file declares costs what it emits', () => {
         [
             '10,001 merges',
             { after: merges(...Array.from({ length: 10_001 }, (_, i) => `A${i + 1}:B${i + 1}`)) },
-            { cells: [20_002] },
+            { cells: [1], merges: [10_001] },
         ],
         // A column range stops at the grid.
         ['a column range past the grid', { before: columns(1, 100_000_000) }, { cells: [1] }],
@@ -232,10 +242,10 @@ describe('each cap', () => {
     }, 30_000);
 
     // Counting a row's last column walked every slot before it: 50,000 rows ending at XFD took 14.5 s.
-    test('rows reaching far columns are too many cells at no cost', () => {
+    test('rows reaching the last column cost what the same rows at A do', () => {
         const rows = (column: string) => xlsx({ data: rowsOf(50_000, (r) => `<c r="${column}${r}"><v>1</v></c>`) });
         const result = measuredImport(rows('XFD'));
-        expect(result).toMatchObject(TOO_MANY_CELLS);
+        expect(result).toMatchObject({ cells: [50_000] });
         // Against the same rows at A, so a machine's speed cancels out.
         expect(result.cpuMs / measuredImport(rows('A')).cpuMs).toBeLessThan(3);
     }, 30_000);
@@ -268,9 +278,9 @@ describe('each cap', () => {
     }, 30_000);
 
     test('emitted text may reach its cap across the workbook', () => {
-        // A plain shared string reaches every cell as one string, its value and its display, beside its format.
+        // A plain shared string reaches every cell as its value.
         const cells = 128;
-        const text = 'a'.repeat((MAX_TEXT / cells - 'General'.length) / 2);
+        const text = 'a'.repeat(MAX_TEXT / cells);
         const half = Math.floor(cells / 2);
         const shared = (count: number) => rowsOf(count, (r) => `<c r="A${r}" t="s"><v>0</v></c>`);
         const file = (more: string) =>
@@ -297,8 +307,7 @@ describe('text the import reads', () => {
     test('a merge reads a million spaces before its end in linear time', () => {
         const merge = `<mergeCells count="1"><mergeCell ref="A1:B1"${' '.repeat(1_000_000)}/></mergeCells>`;
         const result = measuredImport(xlsx({ after: merge }));
-        // The merge's second cell is one too.
-        expect(result).toMatchObject({ cells: [2] });
+        expect(result).toMatchObject({ cells: [1], merges: [1] });
         expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
 

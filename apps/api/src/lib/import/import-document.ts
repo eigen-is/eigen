@@ -3,7 +3,7 @@
 // Parsing, guards, recalc and serialization run in the transform process, so an import whose transform fails creates
 // and changes nothing. Drive's import and convert routes, for example, call it.
 
-import { readSheetsLog, readSheetsSnapshotJson, sheetsOpLog, writeSheetsSnapshot } from '@workspace/lib/sheets';
+import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import {
     DRIVE_MIME_DOC,
@@ -88,12 +88,12 @@ export async function convertToDocument(
     const name = sourcePath.name.slice(0, -`.${format}`.length);
 
     if (targetType === 'eigensheets') {
-        const { snapshotJson, images } = await importXlsxSnapshot(buffer, priority);
+        const { snapshotJson, images } = await importXlsxSnapshot(buffer, undefined, priority);
         // Refused before the create, so a file whose pictures can't fit makes no document. saveImportedImages charges
         // again.
         await enforceMountQuota(sourcePath.ownerId, sourcePath.mountId, imagesSize(images));
         const newPath = await drive.create(sourcePath.mountId, parentId, name, type, user);
-        return fillNewDocument(drive, newPath, user, images, (doc) => writeSheetsSnapshot(doc, snapshotJson));
+        return fillNewDocument(drive, newPath, user, images, (doc) => writeImportedBook(doc, snapshotJson, undefined));
     }
 
     if (targetType === 'eigenslides') {
@@ -134,12 +134,16 @@ export async function importIntoDocument(
     if (containerMime === DRIVE_MIME_SHEETS) {
         if (mode === 'insert') {
             const { batch, images, warnings } = await insertXlsxSheets(drive, path, buffer, priority, signal);
-            await commitImport(commit, images, false, (doc) => sheetsOpLog(doc).push([batch]));
+            await commitImport(commit, images, false, (doc) => batchLog(doc).push([batch]));
             return lossSummary(warnings, 'import');
         }
-        const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, priority, signal);
+        // The book is one generation past the one it replaces, which is read once the job would be admitted.
+        documentTransformRunner.assertAdmissible(priority);
+        assertWithinByteCap(buffer.byteLength, 'xlsx');
+        const current = readSheetsSnapshotJson((await drive.getCollabDocument(path.mountId, path.id)).doc);
+        const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, current, priority, signal);
         await commitImport(commit, images, true, (doc) => {
-            writeSheetsSnapshot(doc, snapshotJson);
+            writeImportedBook(doc, snapshotJson, current);
             resetSheetsCompactionFailures(path);
         });
         return lossSummary(warnings, 'import');
@@ -195,6 +199,7 @@ async function commitImport(
 // upload again. The runner checks again when it runs the job.
 function importXlsxSnapshot(
     buffer: Buffer,
+    current: string | undefined,
     priority: TransformPriority,
     signal?: AbortSignal,
 ): Promise<SheetsImportSnapshot> {
@@ -205,12 +210,20 @@ function importXlsxSnapshot(
         sourceFormat: 'xlsx',
         targetType: 'eigensheets',
         maxMediaBytes: getMaxUploadSize(),
+        current,
     };
     return runImportToSnapshotJson(job, toTransferableBuffer(buffer), { priority, signal });
 }
 
-// The workbook is read only once the job would be admitted. The transform replays its log, weighs the file with it and
-// builds the tabs, so the replay never holds the main thread.
+// The one way a workbook's state is replaced, as a restore replaces it: the book whole and the log emptied with it,
+// only over the snapshot the book was built on. A fold or another replacement since makes this one stale.
+function writeImportedBook(doc: Y.Doc, snapshot: string, base: string | undefined): void {
+    if (!writeBookSnapshot(doc, snapshot, base, null))
+        throw new ApiError(409, 'The workbook changed during the import');
+}
+
+// The workbook is read only once the job would be admitted. The transform loads it, builds the tabs and lands them on
+// it, so the load never holds the main thread.
 async function insertXlsxSheets(
     drive: DriveLike,
     path: DrivePath,
@@ -221,18 +234,9 @@ async function insertXlsxSheets(
     documentTransformRunner.assertAdmissible(priority);
     assertWithinByteCap(buffer.byteLength, 'xlsx');
     const { doc } = await drive.getCollabDocument(path.mountId, path.id);
-    const workbook = {
-        snapshot: readSheetsSnapshotJson(doc) ?? null,
-        batches: JSON.stringify(readSheetsLog(doc)),
-    };
     return runInsertToSheetsBatch(
-        {
-            kind: 'import',
-            sourceFormat: 'xlsx',
-            targetType: 'eigensheets',
-            maxMediaBytes: getMaxUploadSize(),
-            workbook,
-        },
+        { kind: 'import', sourceFormat: 'xlsx', targetType: 'eigensheets', maxMediaBytes: getMaxUploadSize() },
+        { snapshot: readSheetsSnapshotJson(doc), entries: batchLog(doc).toArray() },
         toTransferableBuffer(buffer),
         { priority, signal },
     );

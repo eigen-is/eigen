@@ -1,39 +1,25 @@
 // A workbook's Yjs doc on the server, in the transform process. `compactBook` folds the head of the log into a new
-// snapshot when the document closes, and `replaceBook` builds the book a restore writes over a document. Readers
-// such as an export, the preview and Import… as new tabs still read the old state through `readSheetsFromDoc`,
-// `sheetsBook` and `addSheetsBatch`; `readBook`, the read of the new book, has no reader yet.
+// snapshot when the document closes, and `replaceBook` builds the book a restore or an import writes over a document.
+// Readers such as an export and the preview still read the old state through `readSheetsFromDoc` and `sheetsBook`;
+// `readBook`, the read of the new book, has no reader yet.
 
-import type { Op, Sheet } from '@workspace/lib/sheets';
-import {
-    batchLog,
-    decodeSheetsSnapshot,
-    readEntry,
-    readSheetsLog,
-    readSheetsSnapshotJson,
-} from '@workspace/lib/sheets';
+import type { Sheet } from '@workspace/lib/sheets';
+import { batchLog, readEntry, readSheetsLog, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { Book, ConditionalFormatFormulaEvaluator, Workbook } from '@workspace/sheet/engine';
 import {
     bookOf,
-    copySheetName,
     createArrayResolver,
     createCfFormulaEvaluator,
     decodeOrDefault,
     FormulaEngine,
     loadBook,
-    mapChartRefs,
     recalcSheets,
-    renameSheetTexts,
     replaySheetsOps,
-    sheetFinder,
-    sheetNameKey,
     withMaterializedData,
 } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
-import type { SheetsWeight } from '../import/sheets/limits';
-import { assertInsertFits } from '../import/sheets/limits';
-import type { SheetsWorkbookJson } from './transform/protocol';
 
 // What the server's recalc lets an untrusted workbook's formulas cost. Past any bound the recalc fails like any other,
 // and the sheets keep the values they hold.
@@ -155,44 +141,4 @@ export function sheetsBook(sheets: Sheet[]): SheetsBook {
         book: bookOf(sheets),
         formulaRule: (sheetId) => createCfFormulaEvaluator(engine, resolver, sheetId),
     };
-}
-
-// Import… as new tabs: one batch of addSheet ops, which an open tab adds live as a peer's and keeps its undo. The
-// workbook is replayed as a tab opening it shows it, so a sheet an earlier insert added holds its name.
-export function addSheetsBatch(workbook: SheetsWorkbookJson, snapshotJson: string, weight: SheetsWeight): Op[] {
-    const current = replaySheetsOps(
-        decodeOrDefault(workbook.snapshot).sheets,
-        JSON.parse(workbook.batches),
-        undefined,
-        SERVER_RECALC_BUDGET,
-    );
-    assertInsertFits(current, weight);
-    const imported = decodeSheetsSnapshot(snapshotJson);
-    const taken = current.map((sheet) => sheet.name);
-    const renames = new Map<string, string>();
-    const fresh = imported.map((sheet) => {
-        const clashes = taken.some((other) => sheetNameKey(other) === sheetNameKey(sheet.name));
-        const name = clashes ? copySheetName(sheet.name, taken) : sheet.name;
-        if (name !== sheet.name) renames.set(sheet.name, name);
-        taken.push(name);
-        return { id: crypto.randomUUID(), name };
-    });
-    const ids = new Map(imported.map((sheet, i) => [sheet.id, fresh[i].id]));
-    const findImported = sheetFinder(imported);
-
-    return imported.map((source, i): Op => {
-        const { id, name } = fresh[i];
-        const sheet = renameSheetTexts(source, findImported, renames);
-        const charts = Object.fromEntries(
-            Object.entries(sheet.charts ?? {}).map(([key, chart]) => [
-                key,
-                mapChartRefs(chart, (ref) => {
-                    const sheetId = ids.get(ref.sheetId);
-                    return sheetId ? { ...ref, sheetId } : ref;
-                }),
-            ]),
-        );
-        const value: Sheet = { ...sheet, id, name, order: current.length + i, charts };
-        return { op: 'addSheet', id, path: [], value };
-    });
 }

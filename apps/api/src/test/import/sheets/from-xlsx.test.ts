@@ -1,21 +1,55 @@
 import { describe, expect, test } from 'bun:test';
-import type { Cell, Sheet } from '@workspace/lib/sheets';
-import { isSheetName, MAX_GRID_SLOTS } from '@workspace/lib/sheets';
-import { recalcSheets } from '@workspace/sheet/engine';
+import { isSheetName } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
+import { loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
-import { readXlsx, xlsxToSheets } from '../../../lib/import/sheets/from-xlsx';
-import { MAX_SHARED_FORMULA_TEXT, MAX_TEXT } from '../../../lib/import/sheets/limits';
+import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
+import { MAX_INLINED_TEXT, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
-import { cellLinks } from '../../fixtures/cell-links';
-import { formatList, ruleAt, rulesByCell } from '../../fixtures/validations';
 import { OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../../fixtures/zip-bomb';
+import { formulaAt, importedSheets, lookAt, ruleList, rulesByCell } from './imported';
 
 // The reader end to end, on workbooks that each hold one family of what it reads: values, types, dates, formulas,
 // looks, borders, row heights, hidden rows, the sheets, columns, merges, views, the filter, hyperlinks and the rules.
 
-function cellsOf(sheet: Sheet): Record<string, Cell | null | undefined> {
-    return Object.fromEntries((sheet.celldata ?? []).map(({ r, c, v }) => [`${r}_${c}`, v]));
+// Each place a sheet holds, a cell or a look alone, as its look's keys and its content's, keyed "r_c".
+function cellsOf(sheet: SheetContent): Record<string, CellAttrs & CellRecord> {
+    const places = new Map(sheet.cells.map(([row, column, cell]) => [`${row}_${column}`, cell]));
+    for (let at = 0; at < sheet.bands.length; at += 2 + 2 * sheet.bands[at + 1])
+        for (let pair = 0; pair < sheet.bands[at + 1]; pair += 1) {
+            const key = `${sheet.bands[at + 2 + 2 * pair]}_${sheet.bands[at]}`;
+            if (sheet.bands[at + 3 + 2 * pair] !== 0 && !places.has(key)) places.set(key, {});
+        }
+    return Object.fromEntries(
+        [...places].map(([key, cell]) => {
+            const [row, column] = key.split('_').map(Number);
+            return [key, { ...lookAt(sheet, `${String.fromCharCode(65 + column)}${row + 1}`), ...cell }];
+        }),
+    );
+}
+
+// A sheet's links, keyed "r_c".
+function linksOf(sheet: SheetContent): Record<string, unknown> {
+    return Object.fromEntries(
+        sheet.cells.flatMap(([row, column, { link }]) => (link ? [[`${row}_${column}`, link]] : [])),
+    );
+}
+
+// The validation rule over one cell, the last in order winning where rules overlap, as the editor reads it.
+function rulesByCellAt(sheet: SheetContent, row: number, column: number) {
+    return ruleList(sheet.records.validation).findLast(({ ranges }) =>
+        ranges.some(([top, left, bottom, right]) => row >= top && row <= bottom && column >= left && column <= right),
+    )?.rule;
+}
+
+// The book a file's sheets make, every formula computed.
+function computed(sheets: SheetContent[]) {
+    const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
+    if (typeof book === 'string') throw new Error(book);
+    book.engine.recalc(Number.POSITIVE_INFINITY);
+    return book;
 }
 
 const SHEET_RELS = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/a?b=1&amp;c=2" TargetMode="External"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="mailto:someone@example.com" TargetMode="External"/></Relationships>`;
@@ -58,7 +92,7 @@ describe('the reader', () => {
             '<row r="5"><c r="A5"><f t="shared" si="0"/><v>4</v></c><c r="B5"><f t="shared" si="0"/><v>5</v></c><c r="D5"><v>77.5</v></c><c r="E5"><f t="shared" ref="E5:E6" si="1">SUM($A$2:A2)</f><v>6</v></c></row>',
             '<row r="6"><c r="A6"><f t="shared" si="0"/><v>7</v></c><c r="E6"><f t="shared" si="1"/><v>8</v></c></row>',
         ].join('');
-        const [sheet, hidden] = xlsxToSheets(
+        const [sheet, hidden] = importedSheets(
             xlsxFixture({
                 sheets: [
                     { name: 'Data', data },
@@ -69,52 +103,57 @@ describe('the reader', () => {
                 colors: OFFICE_COLORS,
             }),
         );
-        const text = (value: string) => ({ v: value, m: value, ct: { fa: 'General', t: 's' } });
-        const number = (value: number, display: string) => ({ v: value, m: display, ct: { fa: 'General', t: 'n' } });
         const cells = cellsOf(sheet);
         expect(cells).toMatchObject({
-            '0_0': text('Name'),
-            '0_1': text(' padded '),
+            '0_0': { v: 'Name' },
+            '0_1': { v: ' padded ' },
             '0_2': {
-                ct: {
-                    fa: 'General',
-                    t: 'inlineStr',
-                    s: [
-                        { v: 'Rich', bl: 1, fs: 11 },
-                        { v: ' text', it: 1, fc: '#FF0000' },
-                    ],
-                },
+                s: [
+                    { v: 'Rich', bl: 1, fs: 11 },
+                    { v: ' text', it: 1, fc: '#FF0000' },
+                ],
             },
-            '0_3': text('Line\r\nbreak'),
-            '0_4': text('東京'),
-            '1_0': number(42, '42'),
-            '1_1': number(-3.25, '-3.25'),
-            '1_2': number(1234567890123, '1.23457E+12'),
-            '1_3': number(0.000001, '0.000001'),
-            '1_4': { v: true, m: 'TRUE', ct: { t: 'b' } },
-            '1_5': { v: false, m: 'FALSE', ct: { t: 'b' } },
-            '1_6': { v: '#DIV/0!', m: '#DIV/0!', ct: { fa: 'General', t: 'e' } },
-            '1_7': text('inline'),
-            '2_0': { ...number(38.75, '38.75'), f: '=SUM(A2:B2)' },
-            '2_1': { ...text('AB'), f: '=UPPER("ab")' },
-            '2_2': { v: true, f: '=A2>1' },
-            '2_3': { v: '#DIV/0!', f: '=1/0', ct: { t: 'e' } },
-            // A shared formula's copies move their relative refs; an array formula sits on its anchor.
-            '3_1': { v: 2, f: '=B2*2+$A$2+B$2' },
-            '3_3': { v: 84, f: '=A2:A3*2' },
-            '4_3': number(77.5, '77.5'),
-            '5_0': { v: 7, f: '=A4*2+$A$2+A$2' },
-            '5_4': { v: 8, f: '=SUM($A$2:A3)' },
+            '0_3': { v: 'Line\r\nbreak' },
+            '0_4': { v: '東京' },
+            '1_0': { v: 42 },
+            '1_1': { v: -3.25 },
+            '1_2': { v: 1234567890123 },
+            '1_3': { v: 0.000001 },
+            '1_4': { v: true },
+            '1_5': { v: false },
+            '1_6': { v: '#DIV/0!', e: 1 },
+            '1_7': { v: 'inline' },
+            '2_0': { v: 38.75 },
+            '2_1': { v: 'AB' },
+            '2_2': { v: true },
+            '2_3': { v: '#DIV/0!', e: 1 },
+            '3_1': { v: 2 },
+            '3_3': { v: 84 },
+            '4_3': { v: 77.5 },
+            '5_0': { v: 7 },
+            '5_4': { v: 8 },
         });
+        const formulas = ['A3', 'B3', 'C3', 'D3', 'E3', 'B4', 'D4', 'D5', 'A6', 'E6'].map((ref) =>
+            formulaAt(sheet, ref),
+        );
+        // A shared formula's copies read from their own cells; an array formula sits on its anchor.
+        expect(formulas).toEqual([
+            '=SUM(A2:B2)',
+            '=UPPER("ab")',
+            '=A2>1',
+            '=1/0',
+            '=NOW()',
+            '=B2*2+$A$2+B$2',
+            '=A2:A3*2',
+            undefined,
+            '=A4*2+$A$2+A$2',
+            '=SUM($A$2:A3)',
+        ]);
         expect(cells['2_4']).toEqual({ f: '=NOW()' });
-        expect(cells['4_3']?.f).toBeUndefined();
-        expect(hidden).toMatchObject({
-            name: 'Second sheet',
-            order: 1,
-            hide: 1,
-            celldata: [{ r: 1, c: 1, v: { v: 1 } }],
-        });
-        expect(sheet.hide).toBeUndefined();
+        expect(hidden.fields).toMatchObject({ name: 'Second sheet', hide: 1 });
+        expect(hidden.cells).toEqual([[1, 1, { v: 1 }]]);
+        expect(sheet.fields.hide).toBeUndefined();
+        expect(sheet.fields.order < hidden.fields.order).toBe(true);
     });
 
     test('number formats and dates', () => {
@@ -122,26 +161,26 @@ describe('the reader', () => {
             '<row r="1"><c r="A1" s="1"><v>45000</v></c><c r="B1" s="2"><v>45000.5</v></c><c r="C1" s="3"><v>1234.5</v></c><c r="D1" s="4"><v>45000.75</v></c></row>',
             '<row r="2"><c r="A2" s="5"><v>0.125</v></c><c r="B2" s="6"><v>0.75</v></c><c r="C2" s="7"><v>12</v></c><c r="D2" s="10"><v>1</v></c><c r="E2" s="1"><f>A1+1</f><v>45001</v></c></row>',
         ].join('');
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({ sheets: [{ data }], styles: STYLES, strings: STRINGS, colors: OFFICE_COLORS }),
         );
         expect(cellsOf(sheet)).toMatchObject({
-            '0_0': { v: 45000, m: '03-15-23', ct: { fa: 'MM-dd-yy', t: 'd' } },
-            '0_1': { v: 45000.5, m: '2023-03-15', ct: { fa: 'yyyy-MM-dd', t: 'd' } },
-            '0_2': { v: 1234.5, m: '€1,234.50', ct: { fa: '"€"#,##0.00', t: 'n' } },
-            '0_3': { v: 45000.75, m: '15/3/2023 18:00', ct: { fa: 'd/M/yyyy h:mm', t: 'd' } },
-            '1_0': { v: 0.125, m: '12.50%', ct: { fa: '0.00%', t: 'n' } },
-            '1_1': { v: 0.75, m: '18:00:00', ct: { fa: 'h:mm:ss', t: 'd' } },
-            '1_2': { v: 12, m: '12', ct: { fa: '@', t: 'n' } },
-            '1_3': { v: 1, m: '31/12/1899', ct: { fa: 'dd/MM/yyyy', t: 'd' } },
-            '1_4': { v: 45001, m: '03-16-23', f: '=A1+1', ct: { fa: 'MM-dd-yy', t: 'd' } },
+            '0_0': { v: 45000, fa: 'MM-dd-yy' },
+            '0_1': { v: 45000.5, fa: 'yyyy-MM-dd' },
+            '0_2': { v: 1234.5, fa: '"€"#,##0.00' },
+            '0_3': { v: 45000.75, fa: 'd/M/yyyy h:mm' },
+            '1_0': { v: 0.125, fa: '0.00%' },
+            '1_1': { v: 0.75, fa: 'h:mm:ss' },
+            '1_2': { v: 12, fa: '@' },
+            '1_3': { v: 1, fa: 'dd/MM/yyyy' },
+            '1_4': { v: 45001, fa: 'MM-dd-yy' },
         });
     });
 
     test("a 1904 workbook's dates", () => {
         const data =
             '<row r="1"><c r="A1" s="1"><v>43538</v></c><c r="B1" s="10"><v>0</v></c><c r="C1"><v>43538</v></c></row>';
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [{ data }],
                 styles: STYLES,
@@ -150,11 +189,11 @@ describe('the reader', () => {
             }),
         );
         // A date's serial counts from 1900, as Eigen's do; a number that is no date stays as written.
-        expect(cellsOf(sheet)).toMatchObject({
-            '0_0': { v: 45000, m: '03-15-23', ct: { t: 'd' } },
-            '0_1': { v: 1462, m: '01/01/1904', ct: { t: 'd' } },
-            '0_2': { v: 43538, m: '43538', ct: { t: 'n' } },
-        });
+        expect(sheet.cells).toEqual([
+            [0, 0, { v: 45000 }],
+            [0, 1, { v: 1462 }],
+            [0, 2, { v: 43538 }],
+        ]);
     });
 
     test('looks and borders, on cells with values and on styled cells beside them', () => {
@@ -162,28 +201,53 @@ describe('the reader', () => {
             '<row r="1"><c r="A1" s="3" t="s"><v>0</v></c><c r="B1" s="4" t="s"><v>5</v></c><c r="C1" s="5"><v>0.5</v></c><c r="D1" s="8"/><c r="E1" s="9"/><c r="F1" s="11" t="s"><v>5</v></c></row>',
             '<row r="2"><c r="A2" s="0"><v>1</v></c><c r="B2" s="9" t="s"><v>2</v></c><c r="C2" s="7"><v>3</v></c><c r="E2" s="2"/></row>',
         ].join('');
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({ sheets: [{ data }], styles: STYLES, strings: STRINGS, colors: OFFICE_COLORS }),
         );
         const cells = cellsOf(sheet);
+        const thinRed = { bdl: { style: 1, color: '#FF0000' }, bdr: { style: 8, color: '#4472C4' } };
         expect(cells).toMatchObject({
-            '0_0': { bl: 1, it: 1, fs: 14, ff: 'Inter', fc: '#1F4E79', bg: '#FFFF00', v: 'Name' },
+            '0_0': {
+                bl: 1,
+                it: 1,
+                fs: 14,
+                ff: 'Inter',
+                fc: '#1F4E79',
+                bg: '#FFFF00',
+                v: 'Name',
+                ...thinRed,
+                bdt: { style: 4, color: '#000000' },
+                bdb: { style: 7, color: '#000000' },
+            },
             // Accent 1, Darker 25% by ECMA-376's luminance shift: Excel's swatch rounds it to #305496.
             '0_1': { un: 1, cl: 1, fs: 20, ff: 'Source Serif 4', fc: '#2F5597', bg: '#DBDBDB', ht: 0, vt: 0, tb: '2' },
-            '0_2': { fs: 9, ff: 'JetBrains Mono', fc: '#F4B183', bg: '#00B050', ht: 2, vt: 1, rt: 45, m: '50.00%' },
-            '1_1': { bl: 1, it: 1, fs: 14, ct: { t: 'inlineStr' } },
-            '1_2': { ht: 1, rt: 'vertical', ct: { fa: '@' } },
+            '0_2': {
+                fs: 9,
+                ff: 'JetBrains Mono',
+                fc: '#F4B183',
+                bg: '#00B050',
+                ht: 2,
+                vt: 1,
+                rt: 45,
+                fa: '0.00%',
+                bdd: { style: 1, color: '#0000FF' },
+            },
+            '1_1': { bl: 1, it: 1, fs: 14, ...thinRed },
+            '1_2': { ht: 1, rt: 'vertical', fa: '@' },
         });
-        // A styled cell with no value keeps its look.
+        // A styled cell with no value keeps its look when it shows: a fill, a font color or a border.
         expect(cells['0_3']).toEqual({ fs: 11, ff: 'Inter', fc: '#000000', bg: '#FFFF00' });
-        expect(cells['1_4']).toEqual({ fs: 11, ff: 'Inter', fc: '#000000', ct: { fa: 'yyyy-MM-dd' } });
-        const thinRed = { l: { style: 1, color: '#FF0000' }, r: { style: 8, color: '#4472C4' } };
-        expect(sheet.config?.borderInfo).toMatchObject({
-            '0_0': { ...thinRed, t: { style: 4, color: '#000000' }, b: { style: 7, color: '#000000' } },
-            '0_2': { s: { style: 1, color: '#0000FF' } },
-            '0_4': thinRed,
-            '1_1': thinRed,
+        expect(cells['0_4']).toEqual({
+            bl: 1,
+            it: 1,
+            fs: 14,
+            ff: 'Inter',
+            fc: '#1F4E79',
+            ...thinRed,
+            bdt: { style: 4, color: '#000000' },
+            bdb: { style: 7, color: '#000000' },
         });
+        expect(cells['1_4']).toEqual({ fs: 11, ff: 'Inter', fc: '#000000', fa: 'yyyy-MM-dd' });
     });
 
     test('row heights, hidden rows, and the heights of wrapped and large text', () => {
@@ -194,24 +258,29 @@ describe('the reader', () => {
             '<row r="5" spans="1:2" ht="21" customHeight="1" hidden="true"><c r="B5"><v>5</v></c></row>',
             '<row r="7"><c r="A7" s="4" t="s"><v>3</v></c></row>',
         ].join('');
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({ sheets: [{ data }], styles: STYLES, strings: STRINGS, colors: OFFICE_COLORS }),
         );
         // Custom heights in points to pixels; wrapped and large text grows its row.
-        expect(sheet.config?.rowlen).toEqual({ 0: 40, 1: 1590, 4: 28, 6: 78 });
-        expect(sheet.config?.rowhidden).toEqual({ 2: 0, 4: 0 });
+        expect(sheet.rows).toEqual([
+            [[0, 0], { size: 40 }],
+            [[1, 1], { size: 1590 }],
+            [[2, 2], { hidden: 1 }],
+            [[4, 4], { size: 28, hidden: 1 }],
+            [[6, 6], { size: 78 }],
+        ]);
     });
 
     test("a row at the sheet's own default height stores none, and the sheet keeps the default", () => {
         const data =
             '<row r="1" ht="12.75"><c r="A1"><v>1</v></c></row><row r="2" ht="15"><c r="A2"><v>2</v></c></row>';
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [{ data, before: '<sheetFormatPr defaultColWidth="10" defaultRowHeight="12.75"/>' }],
             }),
         );
-        expect(sheet).toMatchObject({ defaultColWidth: 70, defaultRowHeight: 17 });
-        expect(sheet.config?.rowlen).toEqual({ 1: 20 });
+        expect(sheet.fields).toMatchObject({ defaultColWidth: 70, defaultRowHeight: 17 });
+        expect(sheet.rows).toEqual([[[1, 1], { size: 20 }]]);
     });
 
     test('a row whose estimated height rounds to the default stores none', () => {
@@ -222,35 +291,37 @@ describe('the reader', () => {
         });
         const data = rowsXml([['A1', 'short', 1]]);
         const before = '<sheetFormatPr defaultRowHeight="18"/>';
-        const [sheet] = xlsxToSheets(xlsxFixture({ sheets: [{ data, before }], styles }));
-        expect(sheet.defaultRowHeight).toBe(24);
-        expect(sheet.config?.rowlen).toBeUndefined();
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, before }], styles }));
+        expect(sheet.fields.defaultRowHeight).toBe(24);
+        expect(sheet.rows).toEqual([]);
     });
 
     // LibreOffice refits a row that isn't custom to its largest run: a 24 pt run opens at 29.1 pt.
     test("a rich run larger than Excel's default grows its row, as the cell's own font does", () => {
         const strings = ['<r><t>small </t></r><r><rPr><sz val="24"/></rPr><t>large</t></r>'];
         const data = '<row r="1"><c r="A1" t="s"><v>0</v></c></row>';
-        const [sheet] = xlsxToSheets(xlsxFixture({ sheets: [{ data }], strings }));
-        expect(sheet.config?.rowlen).toEqual({ 0: 49 });
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], strings }));
+        expect(sheet.rows).toEqual([[[0, 0], { size: 49 }]]);
     });
 
     test('an empty wrapped cell grows no row, as LibreOffice draws it at the default', () => {
-        // A colored font, so the reader keeps the cell without a value.
+        // A colored font, so the reader keeps the look without a value.
         const styles = styleSheet({
             fonts: ['<font><sz val="11"/><color rgb="FF333399"/><name val="Calibri"/></font>'],
             xfs: ['<xf numFmtId="0" fontId="1" fillId="0" borderId="0"><alignment wrapText="1"/></xf>'],
         });
-        const [sheet] = xlsxToSheets(xlsxFixture({ sheets: [{ data: '<row r="1"><c r="A1" s="1"/></row>' }], styles }));
-        expect(sheet.celldata?.[0]?.v).toMatchObject({ tb: '2', fc: '#333399' });
-        expect(sheet.config?.rowlen).toBeUndefined();
+        const [sheet] = importedSheets(
+            xlsxFixture({ sheets: [{ data: '<row r="1"><c r="A1" s="1"/></row>' }], styles }),
+        );
+        expect(lookAt(sheet, 'A1')).toMatchObject({ tb: '2', fc: '#333399' });
+        expect(sheet.rows).toEqual([]);
     });
 
     test('columns, frozen panes, gridlines and the filter', () => {
         const data =
             '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>1</v></c></row><row r="2"><c r="C2" s="11" t="s"><v>5</v></c></row>';
         const sheets = (before: string, after: string) => ({ data, before, after });
-        const [first, second, third] = xlsxToSheets(
+        const [first, second, third] = importedSheets(
             xlsxFixture({
                 sheets: [
                     sheets(
@@ -271,25 +342,26 @@ describe('the reader', () => {
                 colors: OFFICE_COLORS,
             }),
         );
-        expect(first).toMatchObject({
-            showGridLines: false,
-            frozen: { type: 'rangeBoth', range: { row_focus: 1, column_focus: 0 } },
-            filterRange: { row: [0, 8], column: [0, 1] },
-        });
+        expect(first.fields).toMatchObject({ grid: 0, frozenRows: 2, frozenColumns: 1 });
+        expect(first.records.filter).toEqual({ 'sheet-0': { rect: [0, 0, 8, 1] } });
         // Calibri 11's 7 px digit: Excel draws these at 215, 28, 87 and 64 px.
-        expect(first.config?.columnlen).toMatchObject({ 0: 215, 1: 28, 2: 87, 3: 87, 4: 87, 7: 64, 16383: 64 });
-        expect(Object.keys(first.config?.colhidden ?? {})).toHaveLength(1 + 16384 - 7);
-        expect(second).toMatchObject({
-            frozen: { type: 'rangeRow', range: { row_focus: 0, column_focus: 0 } },
-            filterRange: { row: [0, 1], column: [1, 2] },
-        });
-        expect(second.config?.columnlen).toEqual({ 1: 280, 2: 280 });
-        expect(second.config?.colhidden).toEqual({ 3: 0 });
-        expect(third.frozen).toBeUndefined();
+        expect(first.columns).toEqual([
+            [[0, 0], { size: 215 }],
+            [[1, 1], { size: 28, hidden: 1 }],
+            [[2, 4], { size: 87 }],
+            [[7, 16383], { size: 64, hidden: 1 }],
+        ]);
+        expect(second.fields).toMatchObject({ frozenRows: 1 });
+        expect(second.records.filter).toEqual({ 'sheet-1': { rect: [0, 1, 1, 2] } });
+        expect(second.columns).toEqual([
+            [[1, 2], { size: 280 }],
+            [[3, 3], { hidden: 1 }],
+        ]);
+        expect([third.fields.frozenRows, third.fields.frozenColumns]).toEqual([undefined, undefined]);
     });
 
     test("an Eigen export's widths count Inter's digit", () => {
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [
                     {
@@ -300,7 +372,7 @@ describe('the reader', () => {
                 styles: '<fonts><font><sz val="10"/><name val="Inter"/></font></fonts><cellXfs><xf/></cellXfs>',
             }),
         );
-        expect(sheet.config?.columnlen).toEqual({ 0: 100, 1: 100 });
+        expect(sheet.columns).toEqual([[[0, 1], { size: 100 }]]);
     });
 
     test('merges, with values, looks and borders on their cells', () => {
@@ -309,7 +381,7 @@ describe('the reader', () => {
             '<row r="2"><c r="A2" s="9"/><c r="B2"/><c r="E2" t="s"><v>0</v></c></row>',
             '<row r="5"><c r="F5" s="9"/></row>',
         ].join('');
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [
                     {
@@ -322,26 +394,23 @@ describe('the reader', () => {
                 colors: OFFICE_COLORS,
             }),
         );
-        expect(sheet.config?.merge).toEqual({
-            '0_0': { r: 0, c: 0, rs: 2, cs: 2 },
-            '0_3': { r: 0, c: 3, rs: 3, cs: 1 },
-            '4_5': { r: 4, c: 5, rs: 1, cs: 3 },
-            '6_0': { r: 6, c: 0, rs: 2, cs: 3 },
-        });
-        // Every merged cell points at its anchor, which alone keeps a value; each keeps its own look, and a merge past
-        // the cells is placed too.
+        expect(Object.values(sheet.records.merge ?? {})).toEqual([
+            { rect: [0, 0, 1, 1] },
+            { rect: [0, 3, 2, 3] },
+            { rect: [4, 5, 4, 7] },
+            { rect: [6, 0, 7, 2] },
+        ]);
+        // Each cell keeps its own value and the look it shows; a merge past the cells is a record alone.
         const cells = cellsOf(sheet);
         expect(cells).toMatchObject({
-            '0_0': { v: 'Name', mc: { r: 0, c: 0, rs: 2, cs: 2 } },
-            '0_1': { bg: '#FFFF00', mc: { r: 0, c: 0 } },
-            '1_0': { bl: 1, mc: { r: 0, c: 0 } },
-            '0_3': { v: ' padded ', mc: { r: 0, c: 3, rs: 3, cs: 1 } },
-            '4_5': { bl: 1, mc: { r: 4, c: 5, rs: 1, cs: 3 } },
+            '0_0': { v: 'Name' },
+            '0_1': { bg: '#FFFF00' },
+            '1_0': { bl: 1, bdl: { style: 1, color: '#FF0000' } },
+            '0_3': { v: ' padded ' },
+            '4_5': { bl: 1, bdl: { style: 1, color: '#FF0000' } },
         });
         expect(cells['1_4']?.v).toBe('Name');
-        for (const key of ['1_1', '1_3', '2_3', '4_6', '4_7', '6_1', '7_2'])
-            expect(Object.keys(cells[key] ?? {})).toEqual(['mc']);
-        expect(cells['6_0']).toEqual({ mc: { r: 6, c: 0, rs: 2, cs: 3 } });
+        expect(Object.keys(cells).sort()).toEqual(['0_0', '0_1', '0_3', '0_4', '1_0', '1_4', '4_5']);
     });
 
     test('hyperlinks, external and to places in the workbook, on cells with values and on styled cells', () => {
@@ -349,7 +418,7 @@ describe('the reader', () => {
             '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>0</v></c><c r="D1" s="8"/></row>',
             '<row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="inlineStr"><is><t>to Data</t></is></c><c r="C2" t="s"><v>4</v></c></row>',
         ].join('');
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [
                     {
@@ -365,7 +434,7 @@ describe('the reader', () => {
                 parts: [{ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: SHEET_RELS }],
             }),
         );
-        expect(cellLinks(sheet)).toEqual({
+        expect(linksOf(sheet)).toEqual({
             '0_0': { type: 'webpage', address: 'https://example.com/a?b=1&c=2' },
             '0_1': { type: 'webpage', address: 'mailto:someone@example.com' },
             '0_2': { type: 'cellrange', address: "'Second sheet'!B2" },
@@ -377,7 +446,7 @@ describe('the reader', () => {
 
     test('hidden sheets import hidden, and tab colors as the editor stores them', () => {
         const tab = (color: string) => `<sheetPr><tabColor ${color}/></sheetPr>`;
-        const sheets = xlsxToSheets(
+        const sheets = importedSheets(
             xlsxFixture({
                 sheets: [
                     { name: 'Red', before: tab('rgb="FFFF0000"') },
@@ -387,7 +456,7 @@ describe('the reader', () => {
                 colors: OFFICE_COLORS,
             }),
         );
-        expect(sheets.map(({ name, hide, color }) => ({ name, hide, color }))).toEqual([
+        expect(sheets.map(({ fields: { name, hide, color } }) => ({ name, hide, color }))).toEqual([
             { name: 'Red', hide: undefined, color: '#FF0000' },
             { name: 'Hidden', hide: 1, color: '#8FAADC' },
             // An indexed color is none.
@@ -397,7 +466,7 @@ describe('the reader', () => {
 
     // Excel refuses to hide every sheet, and the editor opens on a sheet it shows.
     test('a workbook that hides every sheet shows its first', () => {
-        const sheets = xlsxToSheets(
+        const sheets = importedSheets(
             xlsxFixture({
                 sheets: [
                     { name: 'One', state: 'hidden' },
@@ -405,11 +474,11 @@ describe('the reader', () => {
                 ],
             }),
         );
-        expect(sheets.map(({ hide }) => hide)).toEqual([undefined, 1]);
+        expect(sheets.map(({ fields }) => fields.hide)).toEqual([undefined, 1]);
     });
 
     test('a workbook with no styles, theme or shared strings', () => {
-        const sheets = xlsxToSheets(
+        const sheets = importedSheets(
             xlsxFixture({
                 sheets: [
                     { data: '<row r="1"><c r="A1"><v>1</v></c><c r="B1" t="inlineStr"><is><t>x</t></is></c></row>' },
@@ -417,15 +486,15 @@ describe('the reader', () => {
                 ],
             }),
         );
-        expect(sheets.map(({ name, celldata }) => ({ name, celldata }))).toEqual([
+        expect(sheets.map(({ fields, cells }) => ({ name: fields.name, cells }))).toEqual([
             {
                 name: 'Sheet1',
-                celldata: [
-                    { r: 0, c: 0, v: { v: 1, m: '1', ct: { fa: 'General', t: 'n' } } },
-                    { r: 0, c: 1, v: { v: 'x', m: 'x', ct: { fa: 'General', t: 's' } } },
+                cells: [
+                    [0, 0, { v: 1 }],
+                    [0, 1, { v: 'x' }],
                 ],
             },
-            { name: 'Sheet2', celldata: [] },
+            { name: 'Sheet2', cells: [] },
         ]);
     });
 });
@@ -493,7 +562,7 @@ describe("the reader's rules", () => {
                 rule('type="expression" dxfId="9" priority="22"', formula('C1&gt;0')),
             ].join('')}</conditionalFormatting>`,
         ].join('');
-        const [sheet, plain] = xlsxToSheets(
+        const [sheet, plain] = importedSheets(
             xlsxFixture({
                 sheets: [{ data, after: formats }, { data }],
                 styles: `<fonts><font/></fonts><fills><fill/></fills><borders><border/></borders><cellXfs><xf/></cellXfs>${DXFS}`,
@@ -501,7 +570,7 @@ describe("the reader's rules", () => {
             }),
         );
         // Excel's priority 1 last, as a later rule wins in the editor; an icon set, which it can't hold, is left out.
-        const rules = formatList(sheet.conditionalFormats);
+        const rules = ruleList(sheet.records.conditionalFormat);
         expect(rules.map((rule): string => ('conditionName' in rule ? rule.conditionName : rule.type))).toEqual([
             ...['formula', 'dataBar', 'colorGradation', 'colorGradation', 'duplicateValue', 'duplicateValue'],
             ...['belowAverage', 'aboveAverage', 'last10_percent', 'top10'],
@@ -510,27 +579,26 @@ describe("the reader's rules", () => {
         ]);
         expect(rules[0]).toEqual({
             type: 'default',
-            ranges: [{ row: [0, 9], column: [2, 2] }],
+            ranges: [[0, 2, 9, 2]],
             format: { textColor: null, cellColor: null },
             conditionName: 'formula',
-            conditionRange: [],
             conditionValue: ['=C1>0'],
         });
         expect(rules.slice(1, 4)).toEqual([
-            { type: 'dataBar', ranges: [{ row: [0, 9], column: [2, 2] }], format: ['#638EC6'] },
+            { type: 'dataBar', ranges: [[0, 2, 9, 2]], format: ['#638EC6'] },
             {
                 type: 'colorGradation',
-                ranges: [{ row: [0, 9], column: [2, 2] }],
+                ranges: [[0, 2, 9, 2]],
                 format: ['#63BE7B', '#FFEB84', '#F8696B'],
             },
             // Accent 2, Darker 25%, which Excel's swatch rounds to #C65911.
-            { type: 'colorGradation', ranges: [{ row: [0, 9], column: [2, 2] }], format: ['#C55A11', '#F8696B'] },
+            { type: 'colorGradation', ranges: [[0, 2, 9, 2]], format: ['#C55A11', '#F8696B'] },
         ]);
         expect(rules[10]).toMatchObject({
             ranges: [
-                { row: [1, 3], column: [1, 1] },
-                { row: [1, 3], column: [3, 3] },
-                { row: [6, 7], column: [0, 0] },
+                [1, 1, 3, 1],
+                [1, 3, 3, 3],
+                [6, 0, 7, 0],
             ],
             format: { textColor: '#000000', cellColor: null },
             conditionValue: ['=LEN(TRIM(B2))=0'],
@@ -539,7 +607,7 @@ describe("the reader's rules", () => {
             format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
             conditionValue: ['20'],
         });
-        expect(plain.conditionalFormats).toBeUndefined();
+        expect(plain.records.conditionalFormat).toBeUndefined();
     });
 
     test('validations of every type, their messages, overlaps and whole columns', () => {
@@ -563,7 +631,7 @@ describe("the reader's rules", () => {
             validation('type="list" sqref="A1:XFD1"', '"wide"'),
             validation('type="list" sqref="F1:F1048576 H3"', '"tall"'),
         ].join('')}</dataValidations>`;
-        const [sheet, plain] = xlsxToSheets(
+        const [sheet, plain] = importedSheets(
             xlsxFixture({
                 sheets: [
                     { data, after: validations },
@@ -574,7 +642,7 @@ describe("the reader's rules", () => {
         const plainRule = { value2: '', prohibitInput: false, hintShow: false, hintValue: '' };
         const at = (key: string) => {
             const [r, c] = key.split('_').map(Number);
-            return ruleAt(sheet.dataValidations, r, c);
+            return rulesByCellAt(sheet, r, c);
         };
         const expected = {
             // The later rule wins a cell two name.
@@ -603,8 +671,8 @@ describe("the reader's rules", () => {
         expect(at('2000_4')).toBeUndefined();
         expect(at('1048575_5')).toMatchObject({ value1: 'tall' });
         expect(at('0_16383')).toMatchObject({ value1: 'wide' });
-        expect(Object.keys(sheet.dataValidations ?? {})).toHaveLength(10);
-        expect(plain.dataValidations).toBeUndefined();
+        expect(Object.keys(sheet.records.validation ?? {})).toHaveLength(10);
+        expect(plain.records.validation).toBeUndefined();
     });
 
     test('whole sheets: rules beside merges, links and columns, a merge past the cells widening the span', () => {
@@ -615,7 +683,7 @@ describe("the reader's rules", () => {
             '<dataValidations><dataValidation type="list" allowBlank="1" sqref="D1:D2000"><formula1>"a,b"</formula1></dataValidation><dataValidation type="whole" operator="between" sqref="B2:B4"><formula1>1</formula1><formula2>9</formula2></dataValidation></dataValidations>',
             '<hyperlinks><hyperlink ref="C2" location="\'Second sheet\'!A1"/></hyperlinks>',
         ].join('');
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [
                     { data, before: '<cols><col min="1" max="2" width="15" customWidth="1"/></cols>', after },
@@ -625,15 +693,15 @@ describe("the reader's rules", () => {
                 colors: OFFICE_COLORS,
             }),
         );
-        expect(formatList(sheet.conditionalFormats)).toMatchObject([
-            { ranges: [{ row: [0, 9], column: [2, 2] }], conditionValue: ['=MOD(C1,2)=0'] },
-            { ranges: [{ row: [0, 9], column: [0, 3] }], conditionName: 'greaterThan', conditionValue: ['20'] },
+        expect(ruleList(sheet.records.conditionalFormat)).toMatchObject([
+            { ranges: [[0, 2, 9, 2]], conditionValue: ['=MOD(C1,2)=0'] },
+            { ranges: [[0, 0, 9, 3]], conditionName: 'greaterThan', conditionValue: ['20'] },
         ]);
-        expect(cellLinks(sheet)).toEqual({ '1_2': { type: 'cellrange', address: "'Second sheet'!A1" } });
-        expect(sheet.config?.merge).toMatchObject({ '0_0': { rs: 1, cs: 2 }, '11_4': { rs: 2, cs: 2 } });
-        expect(Object.values(sheet.dataValidations ?? {}).map(({ ranges }) => ranges)).toEqual([
-            [{ row: [0, 1999], column: [3, 3] }],
-            [{ row: [1, 3], column: [1, 1] }],
+        expect(linksOf(sheet)).toEqual({ '1_2': { type: 'cellrange', address: "'Second sheet'!A1" } });
+        expect(Object.values(sheet.records.merge ?? {})).toEqual([{ rect: [0, 0, 0, 1] }, { rect: [11, 4, 12, 5] }]);
+        expect(Object.values(sheet.records.validation ?? {}).map(({ ranges }) => ranges)).toEqual([
+            [[0, 3, 1999, 3]],
+            [[1, 1, 3, 1]],
         ]);
     });
 });
@@ -670,30 +738,27 @@ describe("the reader's defined names", () => {
                     '<definedName name="Colours">Lists!$A$1:$A$2</definedName>' +
                     '<definedName name="External">[1]Prices!$B$1</definedName>',
             }),
-            { maxMediaBytes: MAX_DECOMPRESSED_BYTES },
+            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
         );
 
     test("a formula computes from the name's cells after an edit, and a list reads them", () => {
         const { sheets } = book();
         const [data] = sheets;
-        expect(cellsOf(data)['0_1']?.f).toBe('=SUM(Data!$A$1:$A$3)*2');
-        expect(rulesByCell(data.dataValidations)['0_2']).toMatchObject({ type: 'dropdown', value1: 'Lists!$A$1:$A$2' });
-        // An edit to A1, and the sum the editor computes again rather than the value Excel saved.
-        const edited = sheets.map((sheet) => ({
-            ...sheet,
-            celldata: (sheet.celldata ?? []).map((entry) => {
-                if (sheet.name !== 'Data') return entry;
-                if (entry.r === 0 && entry.c === 0) return { ...entry, v: { ...entry.v, v: 10, m: '10' } };
-                if (entry.r === 0 && entry.c === 1) return { ...entry, v: { ...entry.v, v: undefined, m: undefined } };
-                return entry;
-            }),
-        }));
-        expect(cellsOf(recalcSheets(edited)[0])['0_1']?.v).toBe(30);
+        expect(formulaAt(data, 'B1', sheets)).toBe('=SUM(Data!$A$1:$A$3)*2');
+        expect(rulesByCell(data.records.validation)['0_2']).toMatchObject({
+            type: 'dropdown',
+            value1: 'Lists!$A$1:$A$2',
+        });
+        // An edit to A1, and the sum the engine computes again rather than the value Excel saved.
+        const workbook = computed(sheets);
+        workbook.engine.setValue('sheet-0', 0, 0, 10);
+        workbook.engine.recalc(Number.POSITIVE_INFINITY);
+        expect(workbook.engine.valueOf('sheet-0', 0, 1)).toBe(30);
     });
 
     test('a name into another workbook stays as written and counts', () => {
         const { sheets, warnings } = book();
-        expect(cellsOf(sheets[0])['1_1']?.f).toBe('=[1]Prices!Cost+External');
+        expect(formulaAt(sheets[0], 'B2', sheets)).toBe('=[1]Prices!Cost+External');
         expect(warnings).toContainEqual({ code: 'names-dropped', count: 1 });
     });
 
@@ -701,8 +766,8 @@ describe("the reader's defined names", () => {
         const name = (i: number) => `Name${i}_${'x'.repeat(24)}`;
         const names = Array.from({ length: 40_000 }, (_, i) => `<definedName name="${name(i)}">${i}</definedName>`);
         const data = rowsXml([['A1', { formula: `${name(39_999)}*2`, result: 79_998 }]]);
-        const [sheet] = xlsxToSheets(xlsxFixture({ sheets: [{ data }], definedNames: names.join('') }));
-        expect(cellsOf(sheet)['0_0']?.f).toBe('=39999*2');
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], definedNames: names.join('') }));
+        expect(formulaAt(sheet, 'A1')).toBe('=39999*2');
     });
 });
 
@@ -723,31 +788,34 @@ describe("the reader's errors", () => {
         '<c r="D2" t="b"><f>ISERROR(B2)</f><v>0</v></c></row>',
     ].join('');
     const sheet2 = '<row r="1"><c r="A1" t="b"><f>ISNA(Sheet1!E1)</f><v>1</v></c></row>';
-    const book = () =>
-        readXlsx(
+    const sheets = () =>
+        importedSheets(
             xlsxFixture({
                 sheets: [
                     { name: 'Sheet1', data: sheet1 },
                     { name: 'Sheet2', data: sheet2 },
                 ],
             }),
-            {
-                maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-            },
         );
+    // A value as a cell shows it, an error as its text.
+    const shown = (book: ReturnType<typeof computed>, sheet: string, row: number, column: number) => {
+        const value = book.engine.valueOf(sheet, row, column);
+        return typeof value === 'object' && value !== null ? value.text : value;
+    };
 
     test('an error cell is one to the formulas that read it, on its sheet and another, and text that reads as one is not', () => {
-        const [first, second] = recalcSheets(book().sheets);
-        const cells = cellsOf(first);
-        expect(cells['0_4']).toEqual({ v: '#N/A', m: '#N/A', ct: { fa: 'General', t: 'e' } });
-        expect(['0_1', '0_2', '0_3', '0_5', '0_7'].map((key) => cells[key]?.v)).toEqual([
+        const read = sheets();
+        expect(cellsOf(read[0])['0_4']).toEqual({ v: '#N/A', e: 1 });
+        expect(cellsOf(read[0])['0_6']).toEqual({ v: '#N/A' });
+        const book = computed(read);
+        expect([1, 2, 3, 5, 7].map((column) => shown(book, 'sheet-0', 0, column))).toEqual([
             '#DIV/0!',
             'none',
             true,
             true,
             false,
         ]);
-        expect(cellsOf(second)['0_0']?.v).toBe(true);
+        expect(shown(book, 'sheet-1', 0, 0)).toBe(true);
     });
 
     test('a formula whose cached result is empty text keeps it, and one with no result has none', () => {
@@ -757,37 +825,28 @@ describe("the reader's errors", () => {
             '<c r="C1" t="str"><f>OFFSET(B1,0,1)</f></c>',
             '<c r="D1" t="str"><v></v></c></row>',
         ].join('');
-        const cells = cellsOf(xlsxToSheets(xlsxFixture({ sheets: [{ data }] }))[0]);
-        expect(cells['0_0']).toEqual({
-            v: '',
-            m: '',
-            f: '=IFERROR(SUM(OFFSET(B1,0,-1)),"")',
-            ct: { fa: 'General', t: 's' },
-        });
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }] }));
+        const cells = cellsOf(sheet);
+        expect(cells['0_0']?.v).toBe('');
+        expect(formulaAt(sheet, 'A1')).toBe('=IFERROR(SUM(OFFSET(B1,0,-1)),"")');
         expect(cells['0_1']?.v).toBe('');
         expect(cells['0_2']?.v).toBeUndefined();
         expect(cells['0_3']).toBeUndefined();
     });
 
     test('a formula reading an error computes as Excel would after an edit', () => {
-        // An edit to A2, and the formulas the editor computes again rather than the values Excel saved.
-        const edited = book().sheets.map((sheet) => ({
-            ...sheet,
-            celldata: (sheet.celldata ?? []).map((entry) => {
-                if (entry.r !== 1) return entry;
-                if (entry.c === 0) return { ...entry, v: { ...entry.v, v: 1, m: '1' } };
-                return { ...entry, v: { ...entry.v, v: undefined, m: undefined } };
-            }),
-        }));
-        const cells = cellsOf(recalcSheets(edited)[0]);
-        expect(['1_1', '1_2', '1_3'].map((key) => cells[key]?.v)).toEqual(['#DIV/0!', 'none', true]);
+        // An edit to A2, and the formulas the engine computes again rather than the values Excel saved.
+        const book = computed(sheets());
+        book.engine.setValue('sheet-0', 1, 0, 1);
+        book.engine.recalc(Number.POSITIVE_INFINITY);
+        expect([1, 2, 3].map((column) => shown(book, 'sheet-0', 1, column))).toEqual(['#DIV/0!', 'none', true]);
     });
 });
 
 describe("the reader's output budget", () => {
     const refused = (bytes: Uint8Array) => {
         try {
-            xlsxToSheets(bytes);
+            importedSheets(bytes);
         } catch (error) {
             if (error instanceof ApiError) return { status: error.status, message: error.message };
             throw error;
@@ -797,7 +856,7 @@ describe("the reader's output budget", () => {
 
     test('a shared string counts once per cell that shows it', () => {
         const length = 1_000_000;
-        const cells = Math.ceil(MAX_TEXT / (2 * length)) + 1;
+        const cells = Math.ceil(MAX_TEXT / length) + 1;
         const data = Array.from(
             { length: cells },
             (_, r) => `<row r="${r + 1}"><c r="A${r + 1}" t="s"><v>0</v></c></row>`,
@@ -808,33 +867,29 @@ describe("the reader's output budget", () => {
         });
     });
 
-    test('the grids recalc materializes count against the cell cap, every sheet together', () => {
-        const corners = (row: number, column: string) =>
-            `<row r="1"><c r="A1"><v>1</v></c></row><row r="${row}"><c r="${column}${row}"><v>1</v></c></row>`;
-        // 2,000 rows by 1,000 columns (ALL) is 2M cells: one such sheet fits, three don't.
-        expect(xlsxToSheets(xlsxFixture({ sheets: [{ data: corners(2000, 'ALL') }] }))).toHaveLength(1);
-        expect(refused(xlsxFixture({ sheets: [1, 2, 3].map(() => ({ data: corners(2000, 'ALL') })) }))).toEqual({
-            status: 413,
-            message: 'Spreadsheet has too many cells',
-        });
+    // The book weighs its columns by their last cell when it loads; the reader counts the cells it emits.
+    test('a sheet costs its cells, not the grid they span', () => {
+        const corners = `<row r="1"><c r="A1"><v>1</v></c></row><row r="2000"><c r="ALL2000"><v>1</v></c></row>`;
+        expect(importedSheets(xlsxFixture({ sheets: [1, 2, 3].map(() => ({ data: corners })) }))).toHaveLength(3);
+        expect(importedSheets(xlsxFixture({ sheets: Array.from({ length: 1_600 }, () => ({})) }))).toHaveLength(1_600);
     });
 
-    // Each copy is translated before it is weighed, at about 3M characters a second: under MAX_TEXT alone a 0.14 MB
-    // zip translated for 100 s.
-    test("a shared formula's copies are translated within a budget of their own", () => {
-        const anchor = Array.from({ length: 1_000 }, (_, index) => `A${index + 1}`).join('+');
-        const copies = Math.ceil(MAX_SHARED_FORMULA_TEXT / anchor.length) + 1;
+    // A copy was translated per cell, at about 3M characters a second: a 0.14 MB zip translated for 100 s.
+    test("a shared formula's copies share its anchor's key, so a long one costs one read", () => {
+        const anchor = Array.from({ length: 400 }, (_, index) => `A${index + 1}`).join('+');
+        const copies = 4_000;
         let data = `<row r="1"><c r="B1"><f t="shared" ref="B1:B${copies + 1}" si="0">${anchor}</f></c></row>`;
         for (let r = 2; r <= copies + 1; r++) data += `<row r="${r}"><c r="B${r}"><f t="shared" si="0"/></c></row>`;
-        expect(refused(xlsxFixture({ sheets: [{ data }] }))).toEqual({
-            status: 413,
-            message: 'This spreadsheet is too large to import',
-        });
+        const started = performance.now();
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }] }));
+        expect(performance.now() - started).toBeLessThan(5_000);
+        expect(new Set(sheet.cells.map(([, , cell]) => cell.f)).size).toBe(1);
+        expect(formulaAt(sheet, `B${copies + 1}`)?.startsWith(`=A${copies + 1}+A${copies + 2}+`)).toBe(true);
     }, 30_000);
 
-    test("a formula that uses a defined name is walked within the shared formulas' budget", () => {
+    test('a formula that uses a defined name is walked within a budget of its own', () => {
         const formula = `Rate&"${'x'.repeat(8_000)}"`;
-        const cells = Math.ceil(MAX_SHARED_FORMULA_TEXT / formula.length) + 1;
+        const cells = Math.ceil(MAX_INLINED_TEXT / formula.length) + 1;
         const data = rowsXml(Array.from({ length: cells }, (_, r) => [`A${r + 1}`, { formula }]));
         const definedNames = '<definedName name="Rate">0.2</definedName>';
         expect(refused(xlsxFixture({ sheets: [{ data }], definedNames }))).toEqual({
@@ -843,31 +898,9 @@ describe("the reader's output budget", () => {
         });
     }, 30_000);
 
-    test('every sheet counts the grid its cells span, the default grid at the least', () => {
-        // A tall, narrow sheet counts its own cells, not a default sheet's width.
-        const tall = '<row r="1"><c r="A1"><v>1</v></c></row><row r="160000"><c r="A160000"><v>1</v></c></row>';
-        expect(xlsxToSheets(xlsxFixture({ sheets: [{ data: tall }] }))).toHaveLength(1);
-        const empty = (count: number) => xlsxFixture({ sheets: Array.from({ length: count }, () => ({})) });
-        expect(xlsxToSheets(empty(1_500))).toHaveLength(1_500);
-        expect(refused(empty(1_600))).toEqual({ status: 413, message: 'Spreadsheet has too many cells' });
-    });
-
-    // Each sheet holding A1 and XFD1 spans 16,384 cells, and recalc builds it 100 rows deep: 1.6M slots.
-    test('the grid recalc materializes, every sheet at least a default grid deep and wide, has a budget of its own', () => {
-        const wide = (count: number) =>
-            xlsxFixture({
-                sheets: Array.from({ length: count }, () => ({
-                    data: '<row r="1"><c r="A1"><v>1</v></c><c r="XFD1"><v>1</v></c></row>',
-                })),
-            });
-        const fits = Math.floor(MAX_GRID_SLOTS / (100 * 16_384));
-        expect(xlsxToSheets(wide(fits))).toHaveLength(fits);
-        expect(refused(wide(fits + 1))).toEqual({ status: 413, message: 'This spreadsheet is too large to import' });
-    });
-
     // Excel refuses two sheets of one name, in any case; a formula naming it means the first.
     test('a sheet named as an earlier one is numbered as Excel numbers a copy', () => {
-        const sheets = xlsxToSheets(
+        const sheets = importedSheets(
             xlsxFixture({
                 sheets: [
                     { name: 'S', data: '<row r="1"><c r="A1"><f>s!A1+1</f><v>1</v></c></row>' },
@@ -877,28 +910,30 @@ describe("the reader's output budget", () => {
                 ],
             }),
         );
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['S', 's (3)', 'S (2)', 'S (4)']);
-        expect(sheets[0].celldata?.[0].v?.f).toBe('=s!A1+1');
+        expect(sheets.map((sheet) => sheet.fields.name)).toEqual(['S', 's (3)', 'S (2)', 'S (4)']);
+        expect(sheets[0].cells[0][2].f).toBe('=[sheet-0]!RC+1');
     });
 
+    // A name with a colon is no name a formula can hold: `'A:B'!B1` is a span of sheets, in Excel too.
     test('a name Excel refuses is repaired, numbered within the length, and what names it follows', () => {
         const long = 'Quarterly revenue by region and year';
-        const sheets = xlsxToSheets(
+        const sheets = importedSheets(
             xlsxFixture({
                 sheets: [
                     {
-                        name: 'a:b',
-                        data: `<row r="1"><c r="A1"><f>'A:B'!B1+'${long}'!A1+'a:b (2)'!A1</f><v>1</v></c></row>`,
+                        name: 'a/b',
+                        data: `<row r="1"><c r="A1"><f>'A/B'!B1+'${long}'!A1+'a/b (2)'!A1</f><v>1</v></c></row>`,
+                        after: `<hyperlinks><hyperlink ref="B1" location="'${long}'!A1"/><hyperlink ref="C1" location="'a/b (2)'"/></hyperlinks><conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>'a/b'!A1&gt;0</formula></cfRule></conditionalFormatting>`,
                     },
                     { name: long },
                     { name: long },
-                    { name: 'a:b (2)' },
+                    { name: 'a/b (2)' },
                     { name: "'quoted'" },
                     { name: 'a_b' },
                 ],
             }),
         );
-        const names = sheets.map((sheet) => sheet.name);
+        const names = sheets.map((sheet) => sheet.fields.name);
         expect(names).toEqual([
             'a_b (2)',
             'Quarterly revenue by region and',
@@ -908,15 +943,21 @@ describe("the reader's output budget", () => {
             'a_b',
         ]);
         expect(names.every(isSheetName)).toBe(true);
-        expect(sheets[0].celldata?.[0].v?.f).toBe(
+        expect(formulaAt(sheets[0], 'A1', sheets)).toBe(
             "='a_b (2)'!B1+'Quarterly revenue by region and'!A1+'a_b (2) (2)'!A1",
         );
+        // A link and a rule's formula name a sheet by its name, so they follow its repair.
+        expect(linksOf(sheets[0])).toEqual({
+            '0_1': { type: 'cellrange', address: "'Quarterly revenue by region and'!A1" },
+            '0_2': { type: 'sheet', address: 'a_b (2) (2)' },
+        });
+        expect(ruleList(sheets[0].records.conditionalFormat)[0]).toMatchObject({ conditionValue: ["='a_b (2)'!A1>0"] });
     });
 
     test('a Greek name clashes in any case, its final sigma too, and ß never clashes with ss', () => {
         const names = ['ΟΔΟΣ', 'οδος', 'Straße', 'STRASSE'];
-        const sheets = xlsxToSheets(xlsxFixture({ sheets: names.map((name) => ({ name })) }));
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['ΟΔΟΣ', 'οδος (2)', 'Straße', 'STRASSE']);
+        const sheets = importedSheets(xlsxFixture({ sheets: names.map((name) => ({ name })) }));
+        expect(sheets.map((sheet) => sheet.fields.name)).toEqual(['ΟΔΟΣ', 'οδος (2)', 'Straße', 'STRASSE']);
     });
 
     // Imported, a workbook of no sheets would replace a document's with none.
