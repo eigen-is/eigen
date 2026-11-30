@@ -9,6 +9,7 @@ import { getHome } from '../../lib/home';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { receiveMailed } from '../calendar-test-helpers';
 import { basicAuth, davRequest } from '../dav-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { app, assertJson, authedRequest, getTestContext } from '../setup';
 
 function epoch(iso: string): number {
@@ -393,7 +394,7 @@ describe('CalDAV client sync on web-created events', () => {
             });
             const before = await syncToken();
 
-            await home.calendar.removeInvitation(uid, ORGANIZER);
+            await home.calendar.removeInvitation(uid, testRef(ORGANIZER));
 
             const xml = await delta(before);
             expect(xml).toContain(uri);

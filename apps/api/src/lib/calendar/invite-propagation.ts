@@ -92,7 +92,7 @@ export async function propagateCancellation(
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:invitation-removal',
                     orgEventId: series?.id ?? event.id,
-                    orgUserId: organizerHome.user.id,
+                    orgUserId: referenceOfUser(organizerHome.user),
                     occurrence,
                 });
             }

@@ -83,7 +83,7 @@ export async function receiveRequest(
 export async function cancelInvitationOccurrence(
     calendar: Calendar,
     organizerEventId: string,
-    organizerUserId: string,
+    organizerUserId: Reference,
     occurrence: OccurrenceRef & Revision,
 ): Promise<void> {
     // The write returns the occurrence's start, so the notice after the lock names the occurrence that went.
@@ -120,7 +120,7 @@ export async function cancelInvitationOccurrence(
 export async function removeInvitation(
     calendar: Calendar,
     organizerEventId: string,
-    organizerUserId: string,
+    organizerUserId: Reference,
 ): Promise<void> {
     const linked = await calendar.writeLock.run(async () => {
         const linked = findLinkedEvents(calendar, organizerEventId, organizerUserId).at(0);
@@ -481,9 +481,8 @@ function invitationPatch(
 }
 
 // The Home that sent the invitation names who acted, when it is a member's. A team and a sender by mail are no actor.
-function organizerActor(organizerUserId: string): Reference | undefined {
-    const parsed = parseReference(organizerUserId);
-    return parsed?.kind === 'person' ? parsed.ref : undefined;
+function organizerActor(organizerUserId: Reference): Reference | undefined {
+    return parseReference(organizerUserId)?.kind === 'person' ? organizerUserId : undefined;
 }
 
 function notifyInvitationReceived(calendar: Calendar, parsed: ParsedEvent, link: InvitationLink): void {
@@ -516,7 +515,7 @@ function notifyInvitationUpdated(calendar: Calendar, parsed: ParsedEvent, link: 
 
 // The copy's master, or each date of a copy of single dates, never an exception: it inherits the link and would
 // answer for its series.
-function findLinkedEvents(calendar: Calendar, organizerEventId: string, organizerUserId: string): CalendarEvent[] {
+function findLinkedEvents(calendar: Calendar, organizerEventId: string, organizerUserId: Reference): CalendarEvent[] {
     return calendar
         .joinedEvents()
         .where(
@@ -551,7 +550,7 @@ function notifyInvitationCancelled(
     linked: CalendarEvent,
     startTime: Date,
     organizerEventId: string,
-    organizerUserId: string,
+    organizerUserId: Reference,
 ): void {
     const organizer = linked.data?.organizer;
     const actor = actorDisplayName(organizer?.name, organizer?.email);

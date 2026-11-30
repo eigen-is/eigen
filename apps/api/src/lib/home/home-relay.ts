@@ -43,7 +43,7 @@ type HomeMessage =
     | {
           type: 'calendar:invitation-removal';
           orgEventId: string;
-          orgUserId: string;
+          orgUserId: Reference;
           // Set when only one occurrence is cancelled. Its revision lets the attendee's home ignore a
           // cancellation that is older than the copy it holds.
           occurrence?: { recurrenceDate: string; sequence: number; dtstamp: Date };

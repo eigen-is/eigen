@@ -530,13 +530,13 @@ export class Calendar {
 
     public async cancelInvitationOccurrence(
         orgEventId: string,
-        orgUserId: string,
+        orgUserId: Reference,
         occurrence: OccurrenceRef & Revision,
     ): Promise<void> {
         return invitations.cancelInvitationOccurrence(this, orgEventId, orgUserId, occurrence);
     }
 
-    public async removeInvitation(orgEventId: string, orgUserId: string): Promise<void> {
+    public async removeInvitation(orgEventId: string, orgUserId: Reference): Promise<void> {
         return invitations.removeInvitation(this, orgEventId, orgUserId);
     }
 
