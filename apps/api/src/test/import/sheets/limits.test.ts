@@ -398,6 +398,15 @@ describe('what a file holds costs its parse', () => {
         expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
 
+    // Unjoined, 20,000 rows of one style across 300 cut columns would be charged 6 million runs.
+    test('neighbouring rows of one style are one run however many columns cross them', () => {
+        const cells = Array.from({ length: 300 }, (_, i) => `<c r="${columnIndexToLabel(i)}1"><v>1</v></c>`).join('');
+        const rows = Array.from({ length: 20_000 }, (_, i) => `<row r="${i + 2}" s="1" customFormat="1"/>`).join('');
+        const result = measuredImport(xlsx({ data: `<row r="1">${cells}</row>${rows}` }, [FILLS]));
+        expect(result).toMatchObject({ cells: [300], bands: [6] });
+        expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
     test('a 1 MB number format on 1,000 cells shows them as General', () => {
         const styles = {
             name: 'xl/styles.xml',

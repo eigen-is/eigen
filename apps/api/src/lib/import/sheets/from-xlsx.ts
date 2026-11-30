@@ -220,9 +220,9 @@ function cellsAndBands(
         const lay = (row: number, id: number) => {
             if (below[below.length - 1] !== id) below.push(row, id);
         };
-        for (const [top, bottom, id] of rowRuns) {
+        for (const [index, [top, bottom, id]] of rowRuns.entries()) {
             lay(top, id);
-            if (bottom + 1 < REFERENCE_ROW_COUNT) lay(bottom + 1, columnId);
+            if (bottom + 1 < REFERENCE_ROW_COUNT && rowRuns[index + 1]?.[0] !== bottom + 1) lay(bottom + 1, columnId);
         }
         const runs: number[] = [];
         const push = (row: number, id: number) => {

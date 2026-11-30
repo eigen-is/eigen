@@ -514,12 +514,16 @@ describe("the reader's row and column looks", () => {
         ),
         xfs: [2, 3, 4].map((fill) => `<xf numFmtId="0" fontId="0" fillId="${fill}" borderId="0" applyFill="1"/>`),
     });
-    const sheetOf = (before: string, data: string) =>
-        importedSheets(xlsxFixture({ sheets: [{ data, before }], styles }))[0];
+    // Each sheet loads, so its bands are ones the workbook reads.
+    const sheetOf = (before: string, data: string) => {
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, before }], styles }));
+        computed([sheet]);
+        return sheet;
+    };
 
     test('a column style dresses every cell of its columns that has none of its own', () => {
         const sheet = sheetOf(
-            '<cols><col min="2" max="3" style="1"/><col min="5" max="5" width="20" customWidth="1" style="2"/></cols>',
+            '<cols><col min="2" max="3" style="1"/><col min="5" max="5" width="20" customWidth="1" style="2"/><col min="7" max="8" style="1"/></cols>',
             '<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1" s="3"><v>3</v></c><c r="E1"><v>4</v></c></row>',
         );
         expect([lookAt(sheet, 'A1'), lookAt(sheet, 'B1'), lookAt(sheet, 'C1'), lookAt(sheet, 'C2')]).toEqual([
@@ -534,14 +538,15 @@ describe("the reader's row and column looks", () => {
             BLUE,
             {},
         ]);
-        expect(sheet.bands).toEqual([1, 1, 0, 1, 2, 2, 0, 2, 1, 1, 3, 0, 4, 1, 0, 3, 5, 0]);
+        expect([lookAt(sheet, 'H5'), lookAt(sheet, 'I5')]).toEqual([RED, {}]);
+        expect(sheet.bands).toEqual([1, 1, 0, 1, 2, 2, 0, 2, 1, 1, 3, 0, 4, 1, 0, 3, 5, 0, 6, 1, 0, 1, 8, 0]);
         expect(sheet.columns).toEqual([[[4, 4], { size: 140 }]]);
     });
 
     test('a row style dresses its row only when the row marks it custom', () => {
         const sheet = sheetOf(
             '',
-            '<row r="3" s="2" customFormat="1"><c r="A3"><v>1</v></c><c r="C3" s="3"/></row><row r="4" s="1"><c r="A4"><v>2</v></c></row><row r="5" s="1" customFormat="1"/><row r="6" s="1" customFormat="1"/>',
+            '<row r="3" s="2" customFormat="1"><c r="A3"><v>1</v></c><c r="C3" s="3"/></row><row r="4" s="1"><c r="A4"><v>2</v></c></row><row r="5" s="1" customFormat="1"/><row r="6" s="1" customFormat="1"/><row r="7" s="2" customFormat="1"/>',
         );
         expect([lookAt(sheet, 'A2'), lookAt(sheet, 'A3'), lookAt(sheet, 'C3'), lookAt(sheet, 'XFD3')]).toEqual([
             {},
@@ -553,7 +558,11 @@ describe("the reader's row and column looks", () => {
             {},
             RED,
             RED,
-            {},
+            BLUE,
+        ]);
+        // Neighbouring rows of one look are one run.
+        expect(sheet.bands).toEqual([
+            0, 5, 2, 1, 3, 0, 4, 2, 6, 1, 7, 0, 2, 5, 2, 3, 3, 0, 4, 2, 6, 1, 7, 0, 3, 5, 2, 1, 3, 0, 4, 2, 6, 1, 7, 0,
         ]);
         expect(sheet.cells).toEqual([
             [2, 0, { v: 1 }],
