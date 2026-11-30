@@ -220,7 +220,7 @@ export class ReverseIndex {
     }
 
     // The blocks of a sheet as its columns hold them, only in the columns of `kept` when its formulas only got another
-    // shape. A method though called once: inline, the million-row pair insert took 6.7 ms against 4.4.
+    // shape. A method though called once, as inline it slowed the rebuild.
     private found(sheet: Sheet, kept: readonly number[] | undefined): number[] {
         const blocks: number[] = [];
         const { columns } = sheet;
@@ -270,7 +270,7 @@ export class ReverseIndex {
     }
 
     // The blocks of a sheet under each thing they read, as where they start in its list. A method though called once,
-    // as `found` is and for the same speed.
+    // as `found` is and for the same reason.
     private filed(
         sheet: Sheet,
         blocks: readonly number[],
@@ -307,7 +307,8 @@ export class ReverseIndex {
         return filed;
     }
 
-    // Enters what one reference of a block reads into the list of the sheet it reads: about one entry.
+    // Enters what one reference of a block reads into the list of the sheet it reads: about one entry. A method though
+    // called once, as `found` is and for the same reason.
     private enter(
         { hosts, entries, areas }: Listed,
         host: Sheet,

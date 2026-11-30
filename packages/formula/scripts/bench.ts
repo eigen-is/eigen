@@ -424,7 +424,7 @@ const ROWS: Row[] = [
                     return engine;
                 },
                 (engine) => {
-                    const move = {
+                    const { rewrites } = engine.moveCells({
                         fromSheet: 'a',
                         row: 0,
                         column: 0,
@@ -433,8 +433,7 @@ const ROWS: Row[] = [
                         toSheet: 'a',
                         toRow: 5,
                         toColumn: 6,
-                    };
-                    const { rewrites } = engine.moveCells(move);
+                    });
                     return `${rewrites.length} classes rewritten`;
                 },
             ),

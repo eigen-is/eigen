@@ -1,8 +1,8 @@
-// The engine as a host holds it: one workbook loaded from a description of its sheets, the writes of a cell, the
-// structural edits, the clock of each batch, the rows a sheet hides or filters, a recalc of what they reach, and reads
-// such as a cell's value, a walk of a sheet and a formula compiled to be asked at cells it is not in. A sheet is named
-// by its id and a cell by its row and column from 0. It changes the store only through the recalc. What a host can
-// get wrong, such as a cell off the grid, is checked here once, so a call that throws leaves the workbook as it was.
+// The engine as a host holds it: one workbook loaded from a description of its sheets, which the host writes,
+// edits, clocks and recalcs, and reads, such as a cell's value, a walk of a sheet or a formula compiled to be asked
+// at cells it is not in. A sheet is named by its id and a cell by its row and column from 0. It changes the store
+// only through the recalc. What a host can get wrong, such as a cell off the grid, is checked here once, so a call
+// that throws leaves the workbook as it was.
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
@@ -19,10 +19,7 @@ import type { EditResult, RecalcResult } from './recalc';
 import { Recalc } from './recalc';
 
 export class Engine {
-    private readonly workbook: Pick<
-        Workbook,
-        'known' | 'sheets' | 'value' | 'shapes' | 'checkId' | 'checkName' | 'slots'
-    >;
+    private readonly workbook: Pick<Workbook, 'known' | 'value' | 'shapes' | 'checkId' | 'checkName' | 'slots'>;
     private readonly calc: Recalc;
 
     // A load, with the clock its values were computed with and whether a full pass computed them all, as `settled`

@@ -36,8 +36,7 @@ function isUnread(term: Term): term is Reference {
 // The left element is read before the right one, as the left operand was before the right one was evaluated.
 export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Value {
     const equality = op === Token.Equal || op === Token.NotEqual;
-    // One column against one value under `=` or `<>` answers from the column's index. Any other range that came
-    // unread is banded, as the range of any other operator is.
+    // One column against one value under `=` or `<>` answers from the column's index.
     if (equality && b !== undefined && isUnread(a) && a.left === a.right && !isSpread(b)) {
         return selection(ctx, a, b, op === Token.Equal, false);
     }
@@ -104,8 +103,7 @@ function signed(op: number, value: Scalar): Scalar {
     return result ?? 0;
 }
 
-// The kind of an element that is no cell's kind: its value is read from the operand when the loop comes to it. It
-// is a reference, which reading can compute, a text no cell holds, or an error only a file knows.
+// The kind of an element that is no cell's kind, such as a reference or a text no cell holds: the loop reads it.
 const READ = 5;
 
 // One operand of an operation, laid out along its result as a column stores its cells: per element of the result

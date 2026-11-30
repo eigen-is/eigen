@@ -2,8 +2,7 @@
 // up, and the answers are an array of that shape. An array stores one element for a run of equal ones, so the body
 // runs once per stored element and its answer stands for the whole run. A lazy argument is evaluated after the
 // elements, once, and only when an element picked it. A row whose arguments come in groups that are tried in turn,
-// such as IFS, is stepped through here too, array or not. A blank answer is a 0 in the array, as a formula's is in
-// its cell, so every reader of a computed array meets the same value.
+// such as IFS, is stepped through here too, array or not.
 
 import type { Sheet } from '../store/sheet';
 import type { FormulaNode } from '../text/tree';

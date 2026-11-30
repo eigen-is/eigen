@@ -92,8 +92,8 @@ export class Recalc {
     private readonly drew: number[] = [];
     // The area each cell in progress is having computed, which a throw for depth leaves for the pass, or null.
     private readonly areas: (Reference | null)[] = [];
-    // Moves with every write or edit, a new clock, other rows left out and every loop that closes, and not with a
-    // pass: a pass changes no cell a carry has passed, so the passes of one settle go on from the same carries.
+    // The era of the carries: whatever can change a cell a carry has passed moves it, and a pass never does, so
+    // the passes of one settle go on from the same carries.
     private moves = 0;
     // An ask reads a formula still to be computed as it is, so what it carries holds until the next pass at most.
     private passes = 0;
@@ -189,12 +189,11 @@ export class Recalc {
         }
     }
 
-    // Adds a sheet read from its description. Whatever values its formulas came with were computed against another
-    // workbook. The index is brought up to date before the tables take the sheet's texts and shapes, as that forgets
-    // the shapes no cell of the workbook holds, and these are not yet: nothing up to the edit's apply rebuilds it.
+    // Adds a sheet read from its description, whose values were computed against another workbook. The index is
+    // brought up to date first: a rebuild between the read and the edit's apply would forget the sheet's shapes.
     public addSheet(source: SheetSource, place: number): EditResult {
         this.reach();
-        const sheet = this.workbook.read(source, false);
+        const sheet = this.workbook.read(source);
         const result = this.edit({ kind: ChangeKind.AddSheet, sheet, place });
         this.hold(sheet, false);
         return result;
@@ -417,15 +416,14 @@ export class Recalc {
         return this.evaluator.here(this.sheets[at], this.rows[at], this.places[at]);
     }
 
-    // Asks for an array of so many stored elements before the running formula makes it, and spends them. Past what
-    // one array may store, the formula stops as it does past its work (`Evaluator.result`).
+    // Asks for an array of so many stored elements before the running formula makes it, and spends them.
     public room(elements: number): void {
         if (elements > MOST_STORED) throw SPENT;
         this.spend(elements);
     }
 
     // Spends work the running formula is about to do, such as the characters of a text, before it does it, on the
-    // pass's cost and its stride. Past what one formula may do, the formula stops (`Evaluator.result`).
+    // pass's cost and its stride.
     public spend(units: number): void {
         const made = this.made[this.current] + units;
         if (made > MOST_WORK) throw SPENT;

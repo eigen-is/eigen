@@ -27,8 +27,8 @@ A differing row is on the blank pick when ours is blank where Excel shows 0. --o
 
 corpus: one child process per workbook. A formula cell is
   NOT COMPARABLE  with no cached value, a volatile or environment function (NOW, TODAY, RAND, RANDBETWEEN,
-                  RANDARRAY, CELL, INFO), another workbook, a sheet the file does not have, a cell on a loop
-                  under iterative calculation, a 1904 workbook, or reading such a cell;
+                  RANDARRAY, CELL, INFO), another workbook, a sheet the file does not have, a cell ours holds
+                  as #REF! under iterative calculation, as a loop's cells are, a 1904 workbook, or reading such a cell;
   NOT BUILT       refused by the dialect, calling a function of Excel's the engine lacks, a user function or a
                   LAMBDA named in the workbook, a 3-D reference, a name or table reference left unresolved, or
                   reading such a cell (a name no one has is #NAME? in both, so compared);
@@ -98,7 +98,7 @@ type Rect = {
 // What a formula's tree says, once per stored text: what it calls, and the references and lookups a pick reads.
 type Facts = {
     readonly calls: ReadonlySet<string>;
-    readonly own: string;
+    readonly reason: string;
     readonly refs: readonly FormulaNode[];
     readonly arithmetic: boolean;
     // Whether the text holds an empty text, "".
@@ -109,7 +109,7 @@ type Facts = {
 };
 const NO_FACTS: Facts = {
     calls: new Set(),
-    own: '',
+    reason: '',
     refs: [],
     arithmetic: false,
     emptyText: false,
@@ -224,28 +224,30 @@ function factsOf(tree: FormulaNode, names: ReadonlySet<string>): Facts {
     const calls = new Set<string>();
     const refs: FormulaNode[] = [];
     const lookups: { ref: FormulaNode; row: boolean }[] = [];
-    let own = '';
+    let reason = '';
     let arithmetic = false;
     let emptyText = false;
     let descending = false;
-    const ownly = (why: string) => {
-        own ||= why;
+    const exclude = (why: string) => {
+        reason ||= why;
     };
     for (const node of nodesOf(tree)) {
         const { kind, children } = node;
         if (kind === NodeKind.Ref) {
-            if (node.sheetKind === SheetKind.External) ownly('NC another workbook');
-            else if (node.sheetKind === SheetKind.Name) ownly('NC a sheet the file does not have');
-            else if (node.sheetKind === SheetKind.Span) ownly('NB a 3-D reference');
+            if (node.sheetKind === SheetKind.External) exclude('NC another workbook');
+            else if (node.sheetKind === SheetKind.Name) exclude('NC a sheet the file does not have');
+            else if (node.sheetKind === SheetKind.Span) exclude('NB a 3-D reference');
             else refs.push(node);
         } else if (kind === NodeKind.Name && names.has(node.text.toLowerCase())) {
-            ownly('NB a defined name left unresolved');
+            exclude('NB a defined name left unresolved');
         } else if (kind === NodeKind.Name && node.sheetKind === SheetKind.External) {
-            ownly('NC another workbook');
+            exclude('NC another workbook');
         } else if (kind === NodeKind.Table) {
-            ownly('NB a table reference left unresolved');
+            exclude('NB a table reference left unresolved');
         } else if (kind === NodeKind.Invoke) {
-            ownly(children[0].sheetKind === SheetKind.External ? 'NC another workbook' : 'NB a call of a LAMBDA value');
+            exclude(
+                children[0].sheetKind === SheetKind.External ? 'NC another workbook' : 'NB a call of a LAMBDA value',
+            );
         } else if (
             (kind === NodeKind.Binary || kind === NodeKind.Prefix || kind === NodeKind.Postfix) &&
             ARITHMETIC.has(node.op)
@@ -257,10 +259,10 @@ function factsOf(tree: FormulaNode, names: ReadonlySet<string>): Facts {
             const name = node.text;
             calls.add(name);
             // A name neither Excel nor the engine has is #NAME? in both, so only a function of Excel's is missing.
-            if (VOLATILE_CALLS.has(name)) ownly(`NC volatile or environment (${name})`);
-            else if (names.has(name.toLowerCase())) ownly('NB a call of a defined name (a LAMBDA)');
-            else if (/^_*XL(UDF|L)\./.test(name)) ownly('NB a user function');
-            else if (!FUNCTIONS.has(name) && isExcelFunction(name)) ownly(`NB missing ${name}`);
+            if (VOLATILE_CALLS.has(name)) exclude(`NC volatile or environment (${name})`);
+            else if (names.has(name.toLowerCase())) exclude('NB a call of a defined name (a LAMBDA)');
+            else if (/^_*XL(UDF|L)\./.test(name)) exclude('NB a user function');
+            else if (!FUNCTIONS.has(name) && isExcelFunction(name)) exclude(`NB missing ${name}`);
             const [, second, third, fourth, , sixth] = children;
             if (
                 (name === 'MATCH' && numberOf(third) === -1) ||
@@ -279,7 +281,7 @@ function factsOf(tree: FormulaNode, names: ReadonlySet<string>): Facts {
             if (approximate && second?.kind === NodeKind.Ref) lookups.push({ ref: second, row: name === 'HLOOKUP' });
         }
     }
-    return { calls, own, refs, arithmetic, emptyText, descending, lookups };
+    return { calls, reason, refs, arithmetic, emptyText, descending, lookups };
 }
 
 // Where a reference points from a cell, or null when it leaves the grid.
@@ -355,7 +357,7 @@ function bookMode(file: string): BookReport {
             const { tree, stored } = formula;
             const known = stored === null ? undefined : facts.get(stored);
             const found =
-                known ?? (tree === null ? { ...NO_FACTS, own: `NB ${formula.refused}` } : factsOf(tree, book.names));
+                known ?? (tree === null ? { ...NO_FACTS, reason: `NB ${formula.refused}` } : factsOf(tree, book.names));
             if (stored !== null && known === undefined) facts.set(stored, found);
             const rects: Rect[] = [];
             for (const ref of found.refs) {
@@ -378,7 +380,7 @@ function bookMode(file: string): BookReport {
               ? 'NC no cached value'
               : book.iterate && value(sheet, cell.row, cell.column) === REF
                 ? 'NC #REF!, as a loop holds, under iterative calculation'
-                : own.own;
+                : own.reason;
         if (reason !== '') excluded.set(sheet, cell.row, cell.column, reason);
     }
     spread(formulas, excluded, (label) =>
@@ -512,11 +514,11 @@ function pickOf(
     if ((reads && (own.arithmetic || refused)) || typed) return 'empty text';
     if ([...own.calls].some((name) => DATE_CALLS.has(name))) {
         const early = (v: Literal | null) => v === null || (typeof v === 'number' && v >= 0 && v < 61);
-        const reads = rects.some(
+        const readsEarly = rects.some(
             (rect) =>
                 rect.top === rect.bottom && rect.left === rect.right && early(value(rect.sheet, rect.top, rect.left)),
         );
-        if (reads || (typeof ours === 'number' && early(ours)) || (typeof cached === 'number' && early(cached)))
+        if (readsEarly || (typeof ours === 'number' && early(ours)) || (typeof cached === 'number' && early(cached)))
             return 'day line';
     }
     if (own.descending) return 'MATCH -1';
@@ -610,18 +612,18 @@ function corpusMode(paths: readonly string[]): string {
     };
     const share = (pick: (report: BookReport) => number, among = reports) =>
         `${sum(pick, among)} (${((100 * sum(pick, among)) / sum((report) => report.formulas, among)).toFixed(2)}%)`;
-    const column = (name: string, pick: (report: BookReport) => number) =>
+    const countRow = (name: string, pick: (report: BookReport) => number) =>
         `| ${name} | ${share(pick)} | ${share(pick, byExcel)} |`;
     const lines = [
         `${reports.length} workbooks with formulas (${byExcel.length} written by Microsoft Excel), ${failed.length} that could not be run; ${sum((report) => report.named)} formula cells used a defined name.`,
         '',
         '| | all workbooks | written by Microsoft Excel |',
         '|---|---|---|',
-        column('formula cells', (report) => report.formulas),
-        column('EQUAL', (report) => report.equal),
-        column('DIFFERS', (report) => report.differs),
-        column('NOT BUILT', (report) => report.notBuilt),
-        column('NOT COMPARABLE', (report) => report.notComparable),
+        countRow('formula cells', (report) => report.formulas),
+        countRow('EQUAL', (report) => report.equal),
+        countRow('DIFFERS', (report) => report.differs),
+        countRow('NOT BUILT', (report) => report.notBuilt),
+        countRow('NOT COMPARABLE', (report) => report.notComparable),
         '',
         '| inside DIFFERS | cells |',
         '|---|---|',

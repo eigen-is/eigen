@@ -1,8 +1,8 @@
 // What a call found in the rows of a range from its top down, so a call whose range reaches further, as each
 // formula of a running total does, computes, checks and walks only the rows below, and an ask of the same range
-// at the next cell reads none. A carry is true until a write, an edit, a flagging or a loop that closes, each of
-// which moves the recalc's era, and a carry of another era is started over: the passes of one settle, however
-// small, go on from the same carries. An ask has an era and slots of its own, which a pass moves too.
+// at the next cell reads none. A carry holds within one era of the recalc, which whatever can change a cell it
+// passed moves and a pass does not, so the passes of one settle, however small, go on from the same carries. An
+// ask has an era and slots of its own.
 
 import type { FormulaError } from '../values/errors';
 import type { Reference } from '../values/value';
@@ -18,7 +18,7 @@ export const NOTHING: readonly number[] = [0, 0, Number.POSITIVE_INFINITY, Numbe
 const SLOTS = 16;
 
 export class Carry {
-    // The range but for its bottom, what of the family a walk of a range reads, the skips, and the era.
+    // The range but for its bottom, and in `walks` the kinds and errors of the family packed into one number.
     public sheet = -1;
     public top = 0;
     public left = 0;

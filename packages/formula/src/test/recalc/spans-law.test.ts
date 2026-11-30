@@ -59,7 +59,7 @@ function runLaw(seed: number, steps: number) {
     const counts = { compared: 0, stopped: 0, full: 0 };
 
     const bounded = (what: string) => {
-        for (const sheet of engine['workbook'].sheets) {
+        for (const sheet of engine['calc']['workbook'].sheets) {
             sheet.columns.forEach((column, c) => {
                 const fault = spanFault(column);
                 if (fault !== null) throw new Error(`seed ${seed}, after ${what}: ${sheet.id} column ${c}: ${fault}`);

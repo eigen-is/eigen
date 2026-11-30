@@ -1,6 +1,7 @@
 // The one adder: the sum of what a walk hands out, as adding number by number in written order gives it. A stretch
 // of equal elements of an array, such as the million blank rows under a column's cells, is one multiplication while
-// every sum on the way is a whole number a double holds exactly, and else a loop of single additions it spends.
+// every sum on the way is a whole number a double holds exactly, and else a loop of single additions, each spent
+// as work.
 
 import type { Recalc } from '../recalc/recalc';
 import type { Walk } from './walk';

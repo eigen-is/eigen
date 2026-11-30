@@ -22,9 +22,9 @@ export type Literal = number | string | boolean | FormulaError;
 // A formula comes as its stored text with its value, or null for a blank result or one that was never computed.
 export type CellSink = (row: number, column: number, value: Literal | null, formula: string | null) => void;
 
-// One sheet as a load takes it. `cells` reports every cell that holds something, in any order, and is called
-// twice with the same cells, to size the columns and then to fill them: a host walks its own and builds no list.
-// The source is the host's own walk of its cells, trusted to report the same cells twice and to call no engine.
+// One sheet as a load takes it. `cells` is the host's own walk of every cell that holds something, in any order,
+// called twice, to size the columns and then to fill them, and trusted to report the same cells both times and to
+// call no engine.
 export type SheetSource = {
     readonly id: string;
     readonly name: string;
@@ -144,12 +144,11 @@ export class Workbook {
         if (named !== undefined && named !== holder) throw new Error(`Sheet name ${name} is in use`);
     }
 
-    // Reads a sheet to add from its description, its texts and formulas interned as they come. Unless `computed`,
-    // its formulas are to be computed. Nothing may forget a text or a shape before `apply` adds the sheet, as no
-    // cell of the workbook holds them yet.
-    public read(source: SheetSource, computed: boolean): Sheet {
+    // Reads a sheet to add from its description, its texts and formulas interned and its formulas to compute.
+    // Nothing may forget a text or a shape before `apply` adds the sheet, as no cell of the workbook holds them yet.
+    public read(source: SheetSource): Sheet {
         const sheet = sized(source);
-        this.fill(sheet, source, computed);
+        this.fill(sheet, source, false);
         return sheet;
     }
 

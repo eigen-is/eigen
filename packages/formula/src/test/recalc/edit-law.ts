@@ -273,7 +273,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         };
         // The spans each column keeps its pending rows in, which the pass and every read of an area walk.
         const spanned = () => {
-            for (const sheet of engine['workbook'].sheets) {
+            for (const sheet of engine['calc']['workbook'].sheets) {
                 sheet.columns.forEach((column, c) => {
                     const fault = spanFault(column);
                     if (fault !== null) fail(`${sheet.id} column ${c}: ${fault}`);

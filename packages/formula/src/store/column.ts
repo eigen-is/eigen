@@ -1,6 +1,6 @@
 // One column of one sheet: four parallel typed arrays over its rows, holding each cell's value and, for a formula,
 // the id of its shape. A column ends at its last cell, is loaded at exactly its rows and grows to an eighth more
-// than it needs. It counts its errors and its formulas still to compute, the last for its sheet too, so a loop can
+// than it needs. It counts its errors and its formulas still to compute, the last for its sheet too, so a walk can
 // skip a column or a sheet, and keeps the spans of rows that may hold one to compute, which a pass and the read of an
 // area walk.
 

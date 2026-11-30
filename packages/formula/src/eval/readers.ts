@@ -219,6 +219,15 @@ export class Numbers {
         return shared ? ahead + (ties + 1) / 2 : ahead + 1;
     }
 
+    // Whether `value` is one of the numbers.
+    public holds(value: number): boolean {
+        const { walk } = this.start();
+        let found = false;
+        while (walk.next()) for (let i = walk.from; i < walk.to; i += 1) found ||= walk.num[i] === value;
+        this.done();
+        return found;
+    }
+
     // The order of the column when the numbers are every number of one column, spent as the list is. Null for
     // several arguments, a union, cells passed over, and a range that is the lesser part or leaves a number out.
     private order(): Float64Array | null {
@@ -243,15 +252,6 @@ export class Numbers {
         return order;
     }
 
-    // Whether `value` is one of the numbers.
-    public holds(value: number): boolean {
-        const { walk } = this.start();
-        let found = false;
-        while (walk.next()) for (let i = walk.from; i < walk.to; i += 1) found ||= walk.num[i] === value;
-        this.done();
-        return found;
-    }
-
     private start(): Evaluator {
         const { walk } = this.ctx;
         walk.start(this.frame.held, this.from, this.to, this.family, this.frame.skips);
@@ -263,13 +263,13 @@ export class Numbers {
     // The walk of an answer from where the carry of the range knows it to: the whole range when it knows none, the
     // rows below when it knows some, and nothing when it knows them all.
     private resume(answer: Answer): Evaluator {
-        const { carry, range, ctx, family } = this;
+        const { carry, range, ctx, family, frame } = this;
         // A formula computed between the look and the body may have taken the carry for another range or carried it
         // past this one's last row: then the walk goes from the top and carries nothing.
         const kept =
             carry !== null &&
             range !== null &&
-            carry.isOf(range, family, this.frame.skips, ctx.recalc.era) &&
+            carry.isOf(range, family, frame.skips, ctx.recalc.era) &&
             carry.settled === range.bottom + 1;
         if (!kept) this.carry = null;
         const end = kept ? carry.ends[answer] : -1;
@@ -283,8 +283,8 @@ export class Numbers {
         this.priorCount = carry.counts[answer];
         this.priorBefore = carry.before;
         const { walk } = ctx;
-        if (end > range.bottom) walk.start(this.frame.held, 0, 0, this.family, this.frame.skips);
-        else walk.below({ ...range, top: end }, this.family, this.frame.skips);
+        if (end > range.bottom) walk.start(frame.held, 0, 0, family, frame.skips);
+        else walk.below({ ...range, top: end }, family, frame.skips);
         return ctx;
     }
 
