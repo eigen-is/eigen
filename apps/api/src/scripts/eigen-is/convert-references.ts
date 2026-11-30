@@ -14,12 +14,14 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { eq, like, or } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { describeError } from '../../lib/backup/errors';
+import { mountIdsIn } from '../../lib/backup/materialize-mount';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { comments } from '../../lib/chat/comment-schema';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { isMemberDomainAddress } from '../../lib/config/server-config';
 import type { Home } from '../../lib/home';
+import { evictHome, openHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount';
 import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { isGuest } from '../../lib/user/guest';
@@ -27,6 +29,8 @@ import { referenceOfUser } from '../../lib/user/references';
 import { getUserByEmail } from '../../lib/user/user';
 
 export type ConversionReport = {
+    // The homes that opened.
+    walked: number;
     // What changed, or in a dry run what would.
     homes: number;
     containers: number;
@@ -50,14 +54,31 @@ type Changes = { rows: number; cards: number };
 export function startRun(dryRun: boolean): ConversionRun {
     return {
         dryRun,
-        report: { homes: 0, containers: 0, rows: 0, cards: 0, left: new Map(), skipped: [] },
+        report: { walked: 0, homes: 0, containers: 0, rows: 0, cards: 0, left: new Map(), skipped: [] },
         answers: new Map(),
     };
 }
 
+// Opens the home, converts it and closes it again, so the run holds one home at a time.
+export async function convertOwner(ownerId: string, run: ConversionRun): Promise<void> {
+    try {
+        const home = await openHome(ownerId);
+        const open = new Set(home.drive.getMounts().map((mount) => mount.id));
+        for (const mountId of mountIdsIn(home.homeDir).filter((id) => !open.has(id))) {
+            run.report.skipped.push(`${ownerId} ${mountId}: the drive is switched off or did not start`);
+        }
+        await home.withHomeHeld(() => convertHome(home, run));
+        run.report.walked++;
+    } catch (error) {
+        run.report.skipped.push(`${ownerId}: ${describeError(error)}`);
+    } finally {
+        await evictHome(ownerId);
+    }
+}
+
 // Every container in the home's drives, the threads inside documents included. One that fails is reported, and the
 // walk goes on, so a run again converts only what is left.
-export async function convertHome(home: Home, run: ConversionRun): Promise<void> {
+async function convertHome(home: Home, run: ConversionRun): Promise<void> {
     let changed = false;
     for (const mount of home.drive.getMounts()) {
         const root = await mount.getRootFolder();

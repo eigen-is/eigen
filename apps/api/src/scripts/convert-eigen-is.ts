@@ -8,7 +8,6 @@
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { describeError } from '../lib/backup/errors';
 import { mountIdsIn, schemaVersionOf } from '../lib/backup/materialize-mount';
 import { isRestoreStagingName, parseSafetyCopyName } from '../lib/backup/paths';
 import { DATA_LOCK_FILE, lockDataDir } from '../lib/config/data-lock';
@@ -66,30 +65,15 @@ if (twoHolders) {
 lock.close();
 
 async function convertAll(): Promise<void> {
-    const { evictHome, openHome, shutdownAllHomes } = await import('../lib/home/get-home');
-    const { convertHome, startRun } = await import('./eigen-is/convert-references');
+    const { shutdownAllHomes } = await import('../lib/home/get-home');
+    const { convertOwner, startRun } = await import('./eigen-is/convert-references');
     const run = startRun(dryRun);
     const { report } = run;
-    let homes = 0;
-    for (const { ownerId, dir } of homeFolders(report.skipped)) {
-        try {
-            const home = await openHome(ownerId);
-            const open = new Set(home.drive.getMounts().map((mount) => mount.id));
-            for (const mountId of mountIdsIn(dir).filter((id) => !open.has(id))) {
-                report.skipped.push(`${ownerId} ${mountId}: the drive is switched off or did not start`);
-            }
-            await home.withHomeHeld(() => convertHome(home, run));
-            homes++;
-        } catch (error) {
-            report.skipped.push(`${ownerId}: ${describeError(error)}`);
-        } finally {
-            await evictHome(ownerId);
-        }
-    }
+    for (const { ownerId } of homeFolders(report.skipped)) await convertOwner(ownerId, run);
     await shutdownAllHomes();
 
     const verb = dryRun ? 'Would change' : 'Changed';
-    console.log(`\n[eigen-is] Walked ${homes} homes.`);
+    console.log(`\n[eigen-is] Walked ${report.walked} homes.`);
     console.log(
         `[eigen-is] ${verb} ${report.homes} homes, ${report.containers} containers, ${report.rows} rows and ${report.cards} cards.`,
     );
