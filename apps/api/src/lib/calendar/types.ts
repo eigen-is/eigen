@@ -6,10 +6,8 @@ import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 
-// What the transport vouches for about an inbound REQUEST: the relay envelope, or a verified mail sender. None of it
-// comes from the message body.
-// `organizerUserId` is where the answer goes: the organizer's Home, a person's or a team's, or the sender's mailbox as an
-// email reference. `createByUserId` is who wrote the event, as its creator stamp names them.
+// What the relay envelope or a verified mail sender vouches for about an inbound REQUEST, never its body. The answer
+// goes to `organizerUserId`, a Home or the sender's mailbox, and `createByUserId` is who wrote the event.
 export type InvitationLink = {
     organizerEmail: string;
     organizerEventId: string;

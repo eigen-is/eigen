@@ -261,9 +261,8 @@ async function decideInboundRequest(
 
     let claim: Organizer | undefined;
     if (!series.data?.organizerEventId) {
-        // The organizer may claim an event nobody linked, but only the one it names: the person its stamp names, whom
-        // only the relay can vouch for as the sending Home or the member who saved, else the verified sender's address.
-        // A team event's link names the team and the saver, a delegate's names the calendar's owner and the delegate.
+        // The organizer may claim an event nobody linked only as the one it names: by stamp, the sending Home or the
+        // saver the relay vouches for, such as a team and its member, else by the verified sender's address.
         const named = storedOrganizer(component);
         const vouched = [link.organizerUserId, link.createByUserId];
         if (!named || (named.ref ? !vouched.includes(named.ref) : named.address !== link.organizerEmail)) {

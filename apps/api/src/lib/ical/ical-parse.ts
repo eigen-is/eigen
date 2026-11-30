@@ -129,9 +129,8 @@ export function calAddress(raw: unknown): string {
     return (typeof raw === 'string' ? raw : String(raw ?? '')).trim().replace(/^mailto:\s*/i, '');
 }
 
-// A valid IANA TZID resolves through Intl, the path the builder takes, so identical bytes name one instant and a
-// repeated hour takes its first pass. A zone only the file defines is read by Eigen, never by ical.js, and a floating
-// time maps via Date.UTC, never the server's zone.
+// An IANA TZID resolves through Intl as the builder's does, so identical bytes name one instant, a repeated hour its
+// first pass. A zone only the file defines is Eigen's to read, not ical.js's; a floating time maps via Date.UTC.
 export function icalTimeToInstant(t: ICAL.Time, tzid: string | null, fallbackTz: string | null): Date {
     if (t.zone === ICAL.Timezone.utcTimezone) return t.toJSDate();
     const zone = tzid ?? (t.zone === ICAL.Timezone.localTimezone ? fallbackTz : null);

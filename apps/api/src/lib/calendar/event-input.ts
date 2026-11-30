@@ -69,10 +69,8 @@ export function eventForResource(args: {
     };
 }
 
-// The guests of a save, each line with the person behind its address. `held` is every address the event lists now,
-// with its stamp. A reference that is not the one held for its address is a person picked for the line, which must be
-// one the line may carry. An address the event does not list yet names whoever a lookup finds now, and one it lists
-// keeps the stamp read here, so a write that lands between this read and the lock cannot drop it.
+// Each guest of a save with the person behind its address. A picked reference other than the `held` one must be one
+// the line may carry; a new address takes a lookup's stamp, and a listed one keeps the stamp read before the lock.
 export async function stampPeople(
     data: EventDataInput | null | undefined,
     held: ReadonlyMap<string, Reference | undefined>,
