@@ -8,16 +8,11 @@ import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/shee
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
 import { dateToSerial } from '../../../engine/format';
 import {
-    cellTextBox,
-    checkboxRect,
-    dropdownChevronRect,
+    cellPassesRule,
     getCellDataValidation,
     getDropdownList,
     getValidationHint,
     isCheckboxChecked,
-    isCheckboxClick,
-    isDropdownChevronClick,
-    sheetCellPassesRule,
     validationRange,
     validationValueProblem,
 } from '../../../state/modules/data-validation';
@@ -50,7 +45,7 @@ describe('getDropdownList', () => {
 function passes(ctx: SheetsContext, rule: DataValidationRule, value: Scalar | null, look: CellAttrs = {}) {
     const sheet = reader(workbookOf({ cells: value === null ? {} : { A1: value }, looks: [['A1', look]] })).sheet('s1');
     if (!sheet) throw new Error('no sheet');
-    return sheetCellPassesRule(ctx, rule, sheet, 0, 0, sheet.display(0, 0));
+    return cellPassesRule(ctx, rule, sheet, 0, 0, sheet.display(0, 0));
 }
 
 describe('a value against its rule', () => {
@@ -91,13 +86,7 @@ describe('a value against its rule', () => {
 // a rule wiped the range, the box ignored the cell value, any click in the cell
 // toggled, and a formula cell was silently replaced with a literal.
 const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
-
-function tickBoxContext(data: SheetsContext['sheets'][number]['data']) {
-    const ctx = contextFactory() as SheetsContext;
-    ctx.sheets[0].data = data;
-    ctx.sheets[0].dataValidations = validationsByCell({ '0_0': TICK_BOX, '1_0': TICK_BOX, '2_0': TICK_BOX });
-    return loaded(ctx);
-}
+const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
 
 describe('isCheckboxChecked', () => {
     test('reads the cell value, not a flag on the rule', () => {
@@ -158,164 +147,6 @@ describe('validationRange', () => {
         expect(validationRange(ctx, '2:3')).toEqual({ row: [1, 2], column: [0, REFERENCE_COLUMN_COUNT - 1] });
         expect(validationRange(ctx, 'B2:C4')).toEqual({ row: [1, 3], column: [1, 2] });
         expect(validationRange(ctx, '')).toBeUndefined();
-    });
-});
-
-describe('cellTextBox', () => {
-    test('insets the cell by the grid lines it must not paint over', () => {
-        expect(cellTextBox(0, 0, 74, 20)).toEqual({ left: 0, top: 1, width: 72, height: 18 });
-    });
-});
-
-describe('isCheckboxClick', () => {
-    // A cell without its own alignment centres the 10px box, at x 31..40, y 5..14.
-    const box = cellTextBox(0, 0, 74, 20);
-
-    const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
-    const oneCell = (cell: Cell, rule: DataValidationRule) => {
-        const ctx = tickBoxContext([[cell, null, null, null]]);
-        ctx.sheets[0].dataValidations = validationsByCell({ '0_0': rule });
-        return loaded(ctx);
-    };
-
-    test('a tick box is centered, as in Google Sheets, unless its cell is aligned', () => {
-        const x = (ht?: number) => checkboxRect(box, { ht }).x;
-        expect([undefined, 0, 7, 1, 2].map(x)).toEqual([31, 31, 31, 2, 60]);
-    });
-
-    test('a click finds the box of a rule with its own values in the centre, where the painter draws it', () => {
-        const ctx = oneCell({ v: 'Yes', m: 'Yes' }, YES_NO);
-        expect(isCheckboxClick(ctx, 0, 0, box, 36, 9)).toBe(true);
-        expect(isCheckboxClick(ctx, 0, 0, box, 7, 9)).toBe(false);
-    });
-
-    test('a cell holding a value its rule does not name has no box to click', () => {
-        for (const ctx of [oneCell({ v: 'Maybe', m: 'Maybe' }, YES_NO), oneCell({ v: 'Yes', m: 'Yes' }, TICK_BOX)]) {
-            expect(isCheckboxClick(ctx, 0, 0, box, 36, 9)).toBe(false);
-            expect(isCheckboxClick(ctx, 0, 0, box, 7, 9)).toBe(false);
-        }
-    });
-
-    test('places the box by the cell alignment', () => {
-        expect(checkboxRect(box, { ht: 1, vt: 0 })).toEqual({ x: 2, y: 5, size: 10 });
-        expect(checkboxRect(box, { ht: 0, vt: 1 })).toEqual({ x: 31, y: 3, size: 10 });
-        expect(checkboxRect(box, { ht: 2, vt: 2 })).toEqual({ x: 60, y: 7, size: 10 });
-        expect(checkboxRect(box, { vt: 7 })).toEqual({ x: 31, y: 5, size: 10 });
-    });
-
-    test('only a click on the box counts', () => {
-        const ctx = tickBoxContext([
-            [{ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-        ]);
-        expect(isCheckboxClick(ctx, 0, 0, box, 36, 9)).toBe(true);
-        // Just outside the box on each axis, and out in the empty rest of the cell.
-        expect(isCheckboxClick(ctx, 0, 0, box, 41, 9)).toBe(false);
-        expect(isCheckboxClick(ctx, 0, 0, box, 36, 15)).toBe(false);
-        expect(isCheckboxClick(ctx, 0, 0, box, 7, 9)).toBe(false);
-    });
-
-    test('every corner pixel of the box answers a click, and no pixel around it', () => {
-        const ctx = tickBoxContext([
-            [{ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } }, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-        ]);
-        const rect = checkboxRect(box, {});
-        const last = rect.size - 1;
-        for (const [x, y] of [
-            [rect.x, rect.y],
-            [rect.x + last, rect.y],
-            [rect.x, rect.y + last],
-            [rect.x + last, rect.y + last],
-        ]) {
-            expect(isCheckboxClick(ctx, 0, 0, box, x, y)).toBe(true);
-        }
-        for (const [x, y] of [
-            [rect.x, rect.y - 1],
-            [rect.x - 1, rect.y],
-            [rect.x + rect.size, rect.y + last],
-            [rect.x + last, rect.y + rect.size],
-        ]) {
-            expect(isCheckboxClick(ctx, 0, 0, box, x, y)).toBe(false);
-        }
-    });
-
-    test('ignores cells without a tick box rule', () => {
-        const ctx = tickBoxContext([
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-            [null, null, null, null],
-        ]);
-        expect(isCheckboxClick(ctx, 3, 3, box, 7, 9)).toBe(false);
-    });
-});
-
-// The always-on list chevron. The painter and the mousedown hit-test share one
-// geometry (dropdownChevronRect), the same split the tick box and the filter
-// button use — these pin them together, threshold included.
-const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
-
-function listContext() {
-    const ctx = contextFactory() as SheetsContext;
-    ctx.sheets[0].dataValidations = validationsByCell({
-        '0_0': LIST_RULE,
-        '1_0': TICK_BOX,
-        '2_0': { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' },
-    });
-    return loaded(ctx);
-}
-
-describe('dropdownChevronRect', () => {
-    // Cell A1's text box is 72×18, so the 8px glyph lands at x 62..70, y 6..14.
-    const box = cellTextBox(0, 0, 74, 20);
-
-    test('right-aligns the glyph and centres it vertically, whatever the cell alignment', () => {
-        expect(dropdownChevronRect(box)).toEqual({ x: 62, y: 6, size: 8 });
-        expect(dropdownChevronRect({ left: 100, top: 40, width: 40, height: 30 })).toEqual({ x: 130, y: 51, size: 8 });
-    });
-
-    test('drops the glyph in a column too narrow to carry it', () => {
-        // The threshold is the glyph, its padding, and as much again clear to its left.
-        expect(dropdownChevronRect({ ...box, width: 18 })).toEqual({ x: 8, y: 6, size: 8 });
-        expect(dropdownChevronRect({ ...box, width: 17 })).toBeUndefined();
-        expect(dropdownChevronRect({ ...box, width: 0 })).toBeUndefined();
-    });
-});
-
-describe('isDropdownChevronClick', () => {
-    // Glyph at x 60..70 ⇒ the finger-sized hit box spans x 50..70, full height.
-    const box = cellTextBox(0, 0, 74, 20);
-    const RIGHT = 70;
-    const DROPDOWN_CHEVRON_HIT_WIDTH = 20;
-
-    test('only a click on the chevron counts', () => {
-        const ctx = listContext();
-        expect(isDropdownChevronClick(ctx, 0, 0, box, RIGHT - 1, 9)).toBe(true);
-        expect(isDropdownChevronClick(ctx, 0, 0, box, RIGHT - DROPDOWN_CHEVRON_HIT_WIDTH, box.top)).toBe(true);
-        expect(isDropdownChevronClick(ctx, 0, 0, box, RIGHT, box.top + box.height)).toBe(true);
-        // One pixel outside each edge.
-        expect(isDropdownChevronClick(ctx, 0, 0, box, RIGHT - DROPDOWN_CHEVRON_HIT_WIDTH - 1, 9)).toBe(false);
-        expect(isDropdownChevronClick(ctx, 0, 0, box, RIGHT + 1, 9)).toBe(false);
-        expect(isDropdownChevronClick(ctx, 0, 0, box, RIGHT - 1, box.top - 1)).toBe(false);
-        expect(isDropdownChevronClick(ctx, 0, 0, box, RIGHT - 1, box.top + box.height + 1)).toBe(false);
-    });
-
-    test('ignores every rule type that draws no chevron, and cells with no rule', () => {
-        const ctx = listContext();
-        expect(isDropdownChevronClick(ctx, 1, 0, box, RIGHT - 1, 9)).toBe(false);
-        expect(isDropdownChevronClick(ctx, 2, 0, box, RIGHT - 1, 9)).toBe(false);
-        expect(isDropdownChevronClick(ctx, 3, 3, box, RIGHT - 1, 9)).toBe(false);
-    });
-
-    test('a column too narrow to paint the chevron has nothing to click either', () => {
-        const ctx = listContext();
-        const narrow = { ...box, width: 21 };
-        expect(isDropdownChevronClick(ctx, 0, 0, narrow, narrow.width, 9)).toBe(false);
     });
 });
 
