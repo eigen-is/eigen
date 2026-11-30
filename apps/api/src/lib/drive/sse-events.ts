@@ -7,7 +7,7 @@ import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { SSEvent, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { broadcastToHomes } from '../home/home-relay';
-import { resolveReference } from '../user/references';
+import { resolveReferences } from '../user/references';
 
 // Callers pass a whole DrivePath, so the ids are picked here rather than spread.
 export function buildDriveEvent(
@@ -40,10 +40,10 @@ export async function broadcastToOwnerAndMembers(
     event: SSEvent,
 ): Promise<void> {
     broadcastToHomes([ownerId], event);
-    const readers = await Promise.all(
-        (await members).filter((member) => member.read).map((member) => resolveReference(member.ref)),
+    const readers = await resolveReferences(
+        (await members).filter((member) => member.read).map((member) => member.ref),
     );
-    const ids = new Set(readers.flat().map((user) => user.id));
+    const ids = new Set([...readers.values()].flat().map((user) => user.id));
     ids.delete(ownerId);
     broadcastToHomes([...ids], event);
 }

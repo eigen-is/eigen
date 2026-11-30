@@ -1512,10 +1512,11 @@ describe('Chat', () => {
         test('a failed lookup of a mentioned user still answers the post', async () => {
             const resolveReference = references.resolveReference;
             let bobLookups = 0;
-            // The chat's members are read before the post; every later lookup of Bob, such as for his mention, fails.
+            // The chat's members are read in one batch before the post; the lookup of Bob for his mention fails.
             const lookup = spyOn(references, 'resolveReference').mockImplementation(async (ref) => {
-                if (ref === ctx.bob.user.id && ++bobLookups > 1) throw new Error('auth db down');
-                return resolveReference(ref);
+                if (ref !== ctx.bob.user.id) return resolveReference(ref);
+                bobLookups++;
+                throw new Error('auth db down');
             });
             const errors = spyOn(console, 'error').mockImplementation(() => {});
             let res: Response;
@@ -1533,7 +1534,7 @@ describe('Chat', () => {
                 lookup.mockRestore();
                 errors.mockRestore();
             }
-            expect(bobLookups).toBeGreaterThan(1);
+            expect(bobLookups).toBeGreaterThan(0);
             expect(res.status).toBe(200);
             const listed = await chatGet<ChatMessage[]>(
                 ctx.alice.user.sessionToken,

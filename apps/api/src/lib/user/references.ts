@@ -14,24 +14,59 @@ import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMembers } from '../team/team';
 import { isGuest } from './guest';
 import type { User } from './user';
-import { getFormerMemberIdByEmail, getFormerMemberName, getUserByEmail, getUserById, isFormerHolder } from './user';
+import {
+    getFormerMemberIdByEmail,
+    getFormerMemberName,
+    getUserByEmail,
+    getUserById,
+    getUsersByIdOrEmail,
+    isFormerHolder,
+} from './user';
 
 // A former member and an unknown id have no account, and an address is only ever a guest's, never the member who
 // holds it today, so none of them is mailed. An org owns a Home and stands for nobody.
 export async function resolveReference(ref: Reference): Promise<User[]> {
+    return (await resolveReferences([ref])).get(ref) ?? [];
+}
+
+// Each reference with the accounts behind it, as resolveReference gives them, in one read of the people and one of
+// each team's members.
+export async function resolveReferences(refs: readonly Reference[]): Promise<Map<Reference, User[]>> {
+    const unique = [...new Set(refs)];
+    const accounts = new Map(
+        (await getUsersByIdOrEmail(unique)).flatMap((account) => [
+            [account.id, account],
+            [account.email, account],
+        ]),
+    );
+    const resolved = await Promise.all(
+        unique.map(async (ref): Promise<[Reference, User[]]> => {
+            const account = accounts.get(ref);
+            switch (referenceKind(ref)) {
+                case 'person':
+                    return [ref, account && !isGuest(account) ? [account] : []];
+                case 'team':
+                    return [ref, (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user)];
+                case 'email':
+                    return [ref, account && isGuest(account) ? [account] : []];
+                default:
+                    return [ref, []];
+            }
+        }),
+    );
+    return new Map(resolved);
+}
+
+// Where mail to a stored reference goes, given the accounts behind it: a member at today's address and an outside
+// address as it is. A team, a former member and an own-domain address get none: the last reaches today's holder.
+export function mailAddressOf(ref: Reference, accounts: readonly User[]): string | undefined {
     switch (referenceKind(ref)) {
-        case 'person': {
-            const member = await getUserById(ref);
-            return member && !isGuest(member) ? [member] : [];
-        }
-        case 'team':
-            return (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user);
-        case 'email': {
-            const guest = await getUserByEmail(ref);
-            return guest && isGuest(guest) ? [guest] : [];
-        }
+        case 'person':
+            return accounts[0]?.email;
+        case 'email':
+            return isMemberDomainAddress(ref) ? undefined : ref;
         default:
-            return [];
+            return undefined;
     }
 }
 

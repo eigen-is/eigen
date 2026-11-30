@@ -3,7 +3,7 @@
 
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
-import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
 import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
 import { getAuthDrizzleDb } from '../auth/auth';
@@ -27,6 +27,16 @@ export async function getUserByEmail(email: string): Promise<User | null> {
 export async function getUserById(id: string): Promise<User | null> {
     const db = getAuthDrizzleDb();
     return (await db.select().from(user).where(eq(user.id, id)).get()) ?? null;
+}
+
+// The accounts whose id or address is one of the values, in one read however many there are.
+export async function getUsersByIdOrEmail(values: readonly string[]): Promise<User[]> {
+    const db = getAuthDrizzleDb();
+    return await db
+        .select()
+        .from(user)
+        .where(or(inArray(user.id, [...values]), inArray(user.email, [...values])))
+        .all();
 }
 
 export async function getFormerMemberName(id: string): Promise<string | null> {

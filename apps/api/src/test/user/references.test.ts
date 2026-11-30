@@ -4,7 +4,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { acceptReference, checkReference, resolveReference } from '../../lib/user/references';
+import { acceptReference, checkReference, resolveReference, resolveReferences } from '../../lib/user/references';
 import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
 import type { TestContext, TestUser } from '../setup';
@@ -141,6 +141,29 @@ describe('references', () => {
             const members = ids(await resolveReference(await checkReference(defaultTeam, ['team'])));
             expect(members).toContain(ctx.bob.user.id);
             expect(members).not.toContain(guest.id);
+        });
+    });
+
+    describe('resolveReferences', () => {
+        test('reads many at once by the same rule, an id and an address apart', async () => {
+            const asked = [
+                ctx.bob.user.id,
+                ctx.bob.user.email,
+                guest.email,
+                guest.id,
+                leaver.id,
+                defaultTeam,
+                defaultTeam,
+            ];
+            const many = await resolveReferences(asked.map(stored));
+            const answer = (value: string) => ids(many.get(stored(value)) ?? []);
+            expect(answer(ctx.bob.user.id)).toEqual([ctx.bob.user.id]);
+            expect(answer(ctx.bob.user.email)).toEqual([]);
+            expect(answer(guest.email)).toEqual([guest.id]);
+            expect(answer(guest.id)).toEqual([]);
+            expect(answer(leaver.id)).toEqual([]);
+            expect(answer(defaultTeam)).toContain(ctx.bob.user.id);
+            expect(many.size).toBe(asked.length - 1);
         });
     });
 });

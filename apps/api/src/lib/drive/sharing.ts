@@ -22,7 +22,13 @@ import type { Mount } from '../mount';
 import { getEntriesForTarget } from '../share';
 import type { User } from '../user';
 import { getUserByEmail } from '../user';
-import { acceptReference, referenceForAddress, referenceOfUser, resolveReference } from '../user/references';
+import {
+    acceptReference,
+    mailAddressOf,
+    referenceForAddress,
+    referenceOfUser,
+    resolveReferences,
+} from '../user/references';
 import { canReadByLink, grantsPublicRead, isTrashedChain } from './acl';
 import type { Drive } from './drive';
 
@@ -35,6 +41,7 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
     const ownerRef = parseReference(owner.id);
     if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
 
+    const accounts = await resolveReferences(allACL.map((acl) => acl.id));
     // A team counts as its members and a member by id. An outside address counts before it has an account, as its guest
     // can sign in, and an own-domain address is nobody.
     const members = new Map<Reference, EffectiveMember>();
@@ -45,7 +52,7 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
             }
             continue;
         }
-        for (const user of await resolveReference(acl.id)) {
+        for (const user of accounts.get(acl.id) ?? []) {
             addEffectiveMember(members, referenceOfUser(user), acl.read, acl.write);
         }
     }
@@ -114,12 +121,8 @@ export async function emailCollaborators(
     const self = referenceOfUser(sender);
     const recipients = members.filter((m) => sendCopyToSelf || m.ref !== self);
 
-    // A member is mailed at today's address and an outside address as it is; a former member has no account.
-    const addresses = await Promise.all(
-        recipients.map(async ({ ref }) =>
-            referenceKind(ref) === 'email' ? ref : (await resolveReference(ref))[0]?.email,
-        ),
-    );
+    const accounts = await resolveReferences(recipients.map((m) => m.ref));
+    const addresses = recipients.map(({ ref }) => mailAddressOf(ref, accounts.get(ref) ?? []));
     const results = await Promise.allSettled(
         addresses.flatMap((address) =>
             address ? [sendMail(composeCollaboratorsEmail(path, subject, message, sender, address))] : [],

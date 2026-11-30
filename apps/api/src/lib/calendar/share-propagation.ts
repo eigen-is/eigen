@@ -11,9 +11,8 @@ import type { Home } from '../home';
 import { TeamHome } from '../home';
 import { broadcastToHomes, pushToHomes } from '../home/home-relay';
 import { addRegistryEntry } from '../share';
-import type { User } from '../user';
 import { getMemberships } from '../user';
-import { referenceOfUser, resolveReference } from '../user/references';
+import { referenceOfUser, resolveReferences } from '../user/references';
 
 export function notifySharedCalendarUsers(ownerHome: Home, calendar: CalendarItem, event: SSEvent): void {
     // Only the people it is shared with by name hear it. A team's members refetch a team calendar themselves, and
@@ -29,15 +28,16 @@ export function notifySharedCalendarUsers(ownerHome: Home, calendar: CalendarIte
 export async function propagateCalendarShare(
     ownerHome: Home,
     calendar: CalendarItem,
-    oldShares: CalendarShare[] | null,
+    oldShares: readonly CalendarShare[] | null,
 ): Promise<void> {
-    const targets = new Map<string, User>();
-    for (const share of [...(oldShares ?? []), ...(calendar.shares ?? [])]) {
-        // A team's share waits in the registry for whoever joins the team later.
+    const shares = [...(oldShares ?? []), ...(calendar.shares ?? [])];
+    // A team's share waits in the registry for whoever joins the team later.
+    for (const share of shares) {
         if (referenceKind(share.targetId) === 'team') await addRegistryEntry(ownerHome.user.id, share.targetId);
-        // A former member's share reaches nobody, as nobody holds their id.
-        for (const member of await resolveReference(share.targetId)) targets.set(member.id, member);
     }
+    // A former member's share reaches nobody, as nobody holds their id.
+    const accounts = await resolveReferences(shares.map((share) => share.targetId));
+    const targets = new Map([...accounts.values()].flat().map((member) => [member.id, member]));
 
     // The owner can be a member of a team the calendar is shared with.
     targets.delete(ownerHome.user.id);
