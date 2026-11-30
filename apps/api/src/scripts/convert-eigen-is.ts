@@ -103,25 +103,32 @@ async function convertAll(): Promise<void> {
 // Every folder a home can open from. A restore's set-aside copy or staging folder opens as no home, so it is named.
 function homeFolders(skipped: string[]): { ownerId: string; dir: string }[] {
     const folders: { ownerId: string; dir: string }[] = [];
-    for (const kind of [USER_HOMES_DIR, TEAM_HOMES_DIR, GUEST_HOMES_DIR]) {
-        const homesDir = path.join(getDataRoot(), kind);
-        if (!fs.existsSync(homesDir)) continue;
-        for (const entry of fs.readdirSync(homesDir, { withFileTypes: true })) {
-            if (!entry.isDirectory()) continue;
-            if (parseSafetyCopyName(entry.name) || isRestoreStagingName(entry.name)) {
-                skipped.push(`${kind}/${entry.name}: a restore's copy, which opens as no home`);
-                continue;
-            }
-            const ownerId = kind === TEAM_HOMES_DIR ? `team_${entry.name}` : entry.name;
-            folders.push({ ownerId, dir: path.join(homesDir, entry.name) });
+    for (const { kind, name, dir } of allHomeFolders()) {
+        if (parseSafetyCopyName(name) || isRestoreStagingName(name)) {
+            skipped.push(`${kind}/${name}: a restore's copy, which opens as no home`);
+            continue;
         }
+        folders.push({ ownerId: kind === TEAM_HOMES_DIR ? `team_${name}` : name, dir });
     }
     return folders.sort((a, b) => a.ownerId.localeCompare(b.ownerId));
 }
 
+// A restore's copies too: the history a restore replaced can be the only trace of an earlier holder.
+function allHomeFolders(): { kind: string; name: string; dir: string }[] {
+    const folders: { kind: string; name: string; dir: string }[] = [];
+    for (const kind of [USER_HOMES_DIR, TEAM_HOMES_DIR, GUEST_HOMES_DIR]) {
+        const homesDir = path.join(getDataRoot(), kind);
+        if (!fs.existsSync(homesDir)) continue;
+        for (const entry of fs.readdirSync(homesDir, { withFileTypes: true })) {
+            if (entry.isDirectory()) folders.push({ kind, name: entry.name, dir: path.join(homesDir, entry.name) });
+        }
+    }
+    return folders;
+}
+
 // Each history row of before 0.5.0 stores the account id beside the address, so an address that two accounts held
 // shows with two ids. An earlier holder with no history row shows only as an id that is not the holder's now, or as an
-// address nobody holds now. Read-only, from the accounts and from every drive in every home.
+// address nobody holds now. Read-only, from the accounts and from every drive in every home folder, a restore's copies included.
 function listTwoHolders(): void {
     const holders = new Map<string, string>();
     const accounts = openReadOnly(getServerDataPath(SERVER_DATABASES.users));
@@ -137,7 +144,7 @@ function listTwoHolders(): void {
 
     const idsByAddress = new Map<string, Set<string>>();
     let files = 0;
-    for (const { dir } of homeFolders([])) {
+    for (const { dir } of allHomeFolders()) {
         for (const mountId of mountIdsIn(dir)) {
             const file = path.join(dir, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
             if (!fs.existsSync(file)) continue;
