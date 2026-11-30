@@ -24,7 +24,7 @@ import type {
 } from '../../document/transform/protocol';
 import { toTransferableMedia, toTransferableText } from '../../document/transform/protocol';
 import { DAY_MS, EXCEL_EPOCH_MS } from '../../ooxml/spreadsheetml';
-import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../messages';
+import { IMPORT_MESSAGES, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
 import { readXlsx } from './from-xlsx';
 
 // The book's formulas hold the values Excel cached, which only a formula this build cannot evaluate keeps, so the
@@ -82,7 +82,7 @@ export function insertXlsxBatch(
     try {
         applyOps(book, batch.ops);
     } catch (error) {
-        if (error instanceof Refusal) throw new ApiError(413, IMPORT_MESSAGES.xlsx.tooLarge);
+        if (error instanceof Refusal) throw refused(error.key);
         throw error;
     }
     return { batch: toTransferableText(text), images: toTransferableMedia(media), warnings };
@@ -91,6 +91,7 @@ export function insertXlsxBatch(
 // A file whose book is over a limit, or one the book's guard refuses, which no honest file is.
 function refused(key: RefusalKey): ApiError {
     if (key === 'too-many-cells') return new ApiError(413, TOO_MANY_CELLS);
+    if (key === 'too-much-text') return new ApiError(413, TOO_MUCH_TEXT);
     if (key === 'unreadable') return new ApiError(400, IMPORT_MESSAGES.xlsx.invalid);
     return new ApiError(413, IMPORT_MESSAGES.xlsx.tooLarge);
 }

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { MOST_TEXT } from '@workspace/formula/text';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
@@ -227,7 +228,7 @@ describe('an inserting import', () => {
         });
     });
 
-    test('tabs the workbook cannot hold beside its own are too large', () => {
+    test('tabs the workbook cannot hold beside its own are too many cells', () => {
         const workbook = open({ id: 's1', cells: { A1000000: 1, B1000000: 1, C1000000: 1 } });
         const xlsx = file(
             rowsXml([
@@ -237,7 +238,19 @@ describe('an inserting import', () => {
         );
         expect(thrownBy(() => insert(xlsx, workbook))).toMatchObject({
             status: 413,
-            message: 'This spreadsheet is too large to import',
+            message: 'Spreadsheet has too many cells',
+        });
+    });
+
+    test('tabs whose text the workbook cannot hold beside its own say so', () => {
+        const longest = 'a'.repeat(32_767);
+        const cells = Object.fromEntries(
+            Array.from({ length: Math.floor(MOST_TEXT / longest.length) }, (_, row) => [`A${row + 1}`, longest]),
+        );
+        const workbook = open({ id: 's1', cells });
+        expect(thrownBy(() => insert(file(rowsXml([['A1', longest]])), workbook))).toMatchObject({
+            status: 413,
+            message: 'This spreadsheet holds more text than Eigen can open',
         });
     });
 

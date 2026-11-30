@@ -27,7 +27,7 @@ export type Given = { kind: Uint8Array; num: Float64Array; shape: Int32Array; le
 export class Engine {
     private readonly workbook: Pick<
         Workbook,
-        'known' | 'value' | 'shapes' | 'strings' | 'error' | 'checkId' | 'checkName' | 'slots'
+        'known' | 'value' | 'shapes' | 'strings' | 'error' | 'checkId' | 'checkName' | 'slots' | 'hostText'
     >;
     private readonly calc: Recalc;
 
@@ -298,6 +298,12 @@ export class Engine {
     // The rows every column of the workbook holds, together: what the cells cost, whatever room a column has.
     public slots(): number {
         return this.workbook.slots;
+    }
+
+    // The characters of the text the host wrote, typed or a kept formula's value, each counted per cell: the same on
+    // every reader whatever it computed, so a host weighs a batch with it against `MOST_TEXT`.
+    public hostText(): number {
+        return this.workbook.hostText;
     }
 
     // The shape id a cell holds, 0 for none. A row that is no row, such as -1, reads nothing, as its value does.

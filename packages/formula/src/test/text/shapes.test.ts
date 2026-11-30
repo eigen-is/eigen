@@ -102,6 +102,16 @@ describe('ShapeTable', () => {
         expect(table.shape(table.internTree(treeA1('=Nowhere!A1'))).namesSheet).toBe(true);
     });
 
+    test('a shape that reads another workbook or a span of sheets is kept, wherever the reference sits', () => {
+        const table = new ShapeTable();
+        const kept = (text: string) => table.shape(table.intern(text, NO_SHEET)).kept;
+        expect(kept("='[1]Book'!RC")).toBe(true);
+        expect(kept('=1+SUM(Sheet1:Sheet3!RC)')).toBe(true);
+        expect(kept("=IF(TRUE,1,2)+'[1]Book'!Rate")).toBe(true);
+        expect(kept("=SUM('Later'!RC)+RC[1]")).toBe(false);
+        expect(kept('=SUM([s2]!RC)')).toBe(false);
+    });
+
     test('what is typed with the name of a sheet the workbook holds is the shape bound to it', () => {
         const table = new ShapeTable();
         const sheets = holding([
@@ -132,7 +142,7 @@ describe('ShapeTable', () => {
         // With a sheet's name, whether or not a sheet has it, it does not parse: no form that binds it would fit.
         const text = `='Nowhere'!${sum}`;
         const named = table.intern(text, NO_SHEET);
-        expect(table.shape(named)).toEqual({ text, tree: null, refs: [], namesSheet: false });
+        expect(table.shape(named)).toEqual({ text, tree: null, refs: [], namesSheet: false, kept: false });
         expect(table.intern(text, holding([{ id: 's9', name: 'Nowhere' }]))).toBe(named);
         expect(table.size).toBe(2);
     });
@@ -140,7 +150,7 @@ describe('ShapeTable', () => {
     test('text that does not parse is kept as a shape without a tree', () => {
         const table = new ShapeTable();
         const id = table.intern('=SUM(1,', NO_SHEET);
-        expect(table.shape(id)).toEqual({ text: '=SUM(1,', tree: null, refs: [], namesSheet: false });
+        expect(table.shape(id)).toEqual({ text: '=SUM(1,', tree: null, refs: [], namesSheet: false, kept: false });
         expect(table.intern('=SUM(1,', NO_SHEET)).toBe(id);
     });
 

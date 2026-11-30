@@ -347,7 +347,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         // A link reaches no column; a listed cell lower down reaches past the rows, and one higher up does not.
         const linked: [Rect, CellContent] = [[2000, 3, 2000, 3], { link: LINK }];
         const told = new Map<number, number[]>();
-        const units = filled(
+        const { extras: units } = filled(
             input(
                 [...rows, linked],
                 [

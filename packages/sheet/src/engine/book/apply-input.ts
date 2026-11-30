@@ -37,10 +37,10 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
     const { extras } = part;
     if (checked) {
         let slots = 0;
-        const units = filled(op, (column, length) => {
+        const { extras: units, text } = filled(op, (column, length) => {
             slots += Math.max(0, length - engine.columnLength(sheet, column));
         });
-        const over = book.over({ slots, extras: units });
+        const over = book.over({ slots, extras: units, text });
         if (over) throw new Refusal(over);
     }
     const gathered: Gathered = { runs: [], cells: [] };
@@ -103,15 +103,22 @@ export function applyInput(book: Workbook, op: InputOp, checked: boolean): Input
 }
 
 // What an input fills: `column` is told once per column the rows it holds once the op's cells that reach the engine
-// hold their value, formula or rich text. Returns the units of what the filled cells hold beyond a value.
-export function filled(op: InputOp, column: (column: number, length: number) => void): number {
-    let units = 0;
+// hold their value, formula or rich text. Returns the units of what the filled cells hold beyond a value, and the
+// characters of the texts they are written, a formula's given value too, as one the engine keeps holds it.
+export function filled(
+    op: InputOp,
+    column: (column: number, length: number) => void,
+): { extras: number; text: number } {
+    let extras = 0;
+    let text = 0;
     const reach = new Map<number, number>();
     const runs: Rect[] = [];
     for (const [rect, content] of op.runs ?? []) {
         if (!content) continue;
         const [top, left, bottom, right] = rect;
-        units += unitsOf(content) * (bottom - top + 1) * (right - left + 1);
+        const cells = (bottom - top + 1) * (right - left + 1);
+        extras += unitsOf(content) * cells;
+        text += textLength(content) * cells;
         if (reachesEngine(content)) runs.push(rect);
     }
     // Down a column the last run that reaches the engine is the lowest.
@@ -130,13 +137,20 @@ export function filled(op: InputOp, column: (column: number, length: number) => 
         for (; next < cells.length && cells[next][1] === at; next += 1) {
             const [row, , content] = cells[next];
             if (!content) continue;
-            units += unitsOf(content);
+            extras += unitsOf(content);
+            text += textLength(content);
             if (reachesEngine(content)) length = Math.max(length, row + 1);
         }
         if (length > 0) reach.set(at, length);
     }
     for (const [at, length] of reach) column(at, length);
-    return units;
+    return { extras, text };
+}
+
+// The characters of the text a cell is written, none for another value.
+function textLength(content: CellContent): number {
+    const value = literalOf(content);
+    return typeof value === 'string' ? value.length : 0;
 }
 
 // The input that writes these runs and cells, the cells sorted in column order, or none when there are neither.

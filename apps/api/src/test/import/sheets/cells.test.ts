@@ -41,6 +41,7 @@ function read(
         date1904: options.date1904 ?? false,
         palette: PALETTE,
         charge: (cells, text) => charged.push([cells, text]),
+        chargeValue: () => {},
         stored: (formula, row, column) => {
             stored.push(formula);
             const key = storedText(`=${options.inline?.(formula) ?? formula}`, row, column, () => undefined);

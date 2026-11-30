@@ -12,9 +12,9 @@ import type { Column } from '../store/column';
 import { DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { Change, Literal, SheetSource, Workbook } from '../store/workbook';
-import { ChangeKind } from '../store/workbook';
+import { ChangeKind, MOST_TEXT } from '../store/workbook';
 import { parseStored } from '../text/parser';
-import { ERROR, REF } from '../values/errors';
+import { CALC, ERROR, REF } from '../values/errors';
 import type { Reference, Scalar } from '../values/value';
 import type { Rewrite } from './edit-plan';
 import { planEdit } from './edit-plan';
@@ -38,7 +38,7 @@ const BUDGET = 640;
 const CELL = 6;
 
 // The most elements one array stores, which bounds memory, and the most work one formula does (elements, characters
-// of texts made, numbers added), which bounds time: past either the formula is #CALC!.
+// of texts made, numbers added), which bounds time: past either the formula is #CALC!, as it is past `MOST_TEXT`.
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 
@@ -609,18 +609,23 @@ export class Recalc {
         this.drew[at] = 0;
         const resolves = (facts & Fact.Resolves) !== 0;
         if (resolves) this.records.start(at);
-        const { tree } = this.workbook.shapes.shape(shape);
-        const value = kept
-            ? this.workbook.value(column, row)
+        const { workbook } = this;
+        const { tree } = workbook.shapes.shape(shape);
+        let value = kept
+            ? workbook.value(column, row)
             : tree === null
               ? ERROR
               : this.evaluator.result(tree, this.sheets[at], row, this.places[at], (facts & Fact.Anchored) !== 0);
+        if (!kept && typeof value === 'string') {
+            const was = workbook.value(column, row);
+            if (workbook.text - (typeof was === 'string' ? was.length : 0) + value.length > MOST_TEXT) value = CALC;
+        }
         if (resolves) this.records.end(at, this.sheets[at].place, this.places[at], row);
         this.current = this.parents[at];
         // On a loop that an earlier cell has still to close: it stays in the list for whoever reads it.
         if (this.lows[at] < at) return;
         this.stored = true;
-        if ((column.kind[row] & LOOP) === 0 && this.workbook.put(column, row, value)) {
+        if ((column.kind[row] & LOOP) === 0 && workbook.put(column, row, value)) {
             extend(this.changed, this.sheets[at].place, this.places[at], row);
         }
         for (let i = at; i < this.size; i += 1) {
