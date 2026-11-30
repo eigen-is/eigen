@@ -338,7 +338,14 @@ test('a calendar shared with a former member shows her as deleted, and a rename 
 
 test('a member picked in the share field is shared with by reference', async () => {
     suggestions = [
-        { kind: 'team', id: 'bea@test.eigen.is', displayName: 'Bea de Wit', email: 'bea@test.eigen.is', ref: BEA },
+        {
+            kind: 'team',
+            id: 'bea@test.eigen.is',
+            displayName: 'Bea de Wit',
+            email: 'bea@test.eigen.is',
+            teamId: 't',
+            ref: BEA,
+        },
     ];
     await open(calendar({}));
     await type(shareField(), 'bea');
