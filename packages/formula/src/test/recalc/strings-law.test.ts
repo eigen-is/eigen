@@ -8,8 +8,9 @@ import { random } from '../store/support';
 
 // The law of the string table's sweep: whatever was written, edited and recalculated, a cell that holds no formula
 // reads after a pass what it read before it, and after a full pass every cell reads what a fresh engine computes
-// from the same cells. The characters of text the workbook counts are always those its formulas hold. The workbooks are small and their texts long, so the table passes its floor every few steps,
-// and sheets come and go, so most passes begin with a sweep.
+// from the same cells. The characters of text the workbook counts are always those its cells hold. The workbooks
+// are small and their texts long, so the table passes its floor every few steps, and sheets come and go, so most
+// passes begin with a sweep.
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 16;
@@ -167,15 +168,14 @@ function runLaw(seed: number, books: number, steps: number): Counts {
             }
             removed = false;
             same('a cell with no formula changed in a pass', read(engine, true), before);
-            // The text the workbook counts is what its formulas hold, whatever wrote, moved or dropped them.
+            // The text the workbook counts is what its cells hold, whatever wrote, moved or dropped it.
             let held = 0;
             for (const { id } of sheets) {
-                engine.cells(id, (_row, _column, shown, written) => {
-                    if (written !== null && typeof shown === 'string') held += shown.length;
+                engine.cells(id, (_row, _column, shown) => {
+                    if (typeof shown === 'string') held += shown.length;
                 });
             }
-            if (engine['calc']['workbook'].text !== held)
-                fail(`the workbook counts ${engine['calc']['workbook'].text} characters of formula text, not ${held}`);
+            if (engine.text() !== held) fail(`the workbook counts ${engine.text()} characters of text, not ${held}`);
         };
 
         for (step = 0; step < steps; step += 1) {

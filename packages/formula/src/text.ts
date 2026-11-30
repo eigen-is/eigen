@@ -1,3 +1,7 @@
+// The engine's light entry, for hosts and the lib's validators that read or write a formula's text without the
+// engine: the parser and printers, line-edit and move transforms, cell labels, and the bounds of the grid and of the
+// text a workbook holds. A bundle takes only what it names, so this costs nothing it does not use.
+
 export type { Edit, Span } from './edit/map';
 export { editOf, firstPushed, GONE, keptFrom, keptSpans, mapIndex, mapSpan, spanEnd } from './edit/map';
 export type { Move } from './edit/move';
@@ -5,6 +9,7 @@ export { transformMove } from './edit/move';
 export { bindSheet } from './edit/sheets';
 export type { LineEdit, SheetEdit } from './edit/transform';
 export { hostClasses, sheetEdit, transformLines } from './edit/transform';
+export { MOST_TEXT } from './store/workbook';
 export { columnIndex, columnLabel, GRID_COLUMNS, GRID_ROWS, isLine, rangeToA1, toA1 } from './text/a1';
 export { ERROR_LITERALS, Token } from './text/lexer';
 export {

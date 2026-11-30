@@ -1,8 +1,8 @@
 // One column of one sheet: four parallel typed arrays over its rows, holding each cell's value and, for a formula,
 // the id of its shape. A column ends at its last cell, is loaded at exactly its rows and grows to an eighth more
 // than it needs. It counts its errors, and for its sheet too its formulas still to compute, so a walk can skip a
-// column or a sheet, and the characters of its formulas' texts, which the workbook bounds. It keeps the spans of rows
-// that may hold a formula to compute, which a pass and the read of an area walk.
+// column or a sheet, and the characters of its texts, which the workbook bounds. It keeps the spans of rows that may
+// hold a formula to compute, which a pass and the read of an area walk.
 
 import type { Edit } from '../edit/map';
 import { mapSpan, spanEnd } from '../edit/map';
@@ -28,9 +28,9 @@ const SLACK_MAX = 65_536;
 // the span below it: the spans hold more rows that are not pending, and a walk reads the flag of each.
 const SPANS = 128;
 
-// What a sheet counts over all its columns: the formulas still to compute and the characters of their texts, with
-// the table those texts are in.
-type Counts = { pending: number; text: number; readonly strings: StringTable };
+// What a sheet counts over all its columns: the formulas still to compute, and the characters of their texts in the
+// count its workbook keeps, with the table those texts are in.
+type Counts = { pending: number; totals: { text: number }; readonly strings: StringTable };
 
 export class Column {
     public kind: Uint8Array;
@@ -44,7 +44,7 @@ export class Column {
     public length: number;
     public errors = 0;
     public pending = 0;
-    // The characters of the texts its formulas hold. A text a host wrote is not counted: no formula made it.
+    // The characters of the texts its cells hold, typed, kept or computed.
     public text = 0;
     // Goes up when a cell of the column is written, moved or emptied.
     public version = 0;
@@ -89,14 +89,11 @@ export class Column {
 
     public setShape(row: number, shape: number): void {
         if (this.shape[row] === shape) return;
-        this.weigh(row, -1);
         this.shape[row] = shape;
-        this.weigh(row, 1);
         this.version += 1;
     }
 
-    // Gives the formulas on the rows `top` to `bottom` another shape, a formula still. The lookup index holds values,
-    // so it stays, and so does the weight of their texts.
+    // Gives the formulas on the rows `top` to `bottom` another shape. The lookup index holds values, so it stays.
     public fillShape(top: number, bottom: number, shape: number): void {
         this.shape.fill(shape, top, bottom + 1);
     }
@@ -262,12 +259,12 @@ export class Column {
         }
     }
 
-    // Takes the text of a row's formula out of the weight, with -1, or into it, with 1.
+    // Takes the text of a row out of the weight, with -1, or into it, with 1.
     private weigh(row: number, by: number): void {
-        if (this.shape[row] === 0 || (this.kind[row] & KIND_MASK) !== CellKind.Text) return;
+        if ((this.kind[row] & KIND_MASK) !== CellKind.Text) return;
         const characters = by * this.sheet.strings.length(this.ref[row]);
         this.text += characters;
-        this.sheet.text += characters;
+        this.sheet.totals.text += characters;
     }
 
     // The place in `flagged` of the first span that ends after `row`.

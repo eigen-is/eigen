@@ -19,7 +19,10 @@ import type { EditResult, RecalcResult } from './recalc';
 import { Recalc } from './recalc';
 
 export class Engine {
-    private readonly workbook: Pick<Workbook, 'known' | 'value' | 'shapes' | 'checkId' | 'checkName' | 'slots'>;
+    private readonly workbook: Pick<
+        Workbook,
+        'known' | 'value' | 'shapes' | 'checkId' | 'checkName' | 'slots' | 'text'
+    >;
     private readonly calc: Recalc;
 
     // A load, with the clock its values were computed with and whether a full pass computed them all, as `settled`
@@ -256,6 +259,11 @@ export class Engine {
     // The rows every column of the workbook holds, together: what the cells cost, whatever room a column has.
     public slots(): number {
         return this.workbook.slots;
+    }
+
+    // The characters of text every cell holds, typed, kept or computed, each counted per cell: `MOST_TEXT` bounds it.
+    public text(): number {
+        return this.workbook.text;
     }
 
     // The shape id a cell holds, 0 for none. A row that is no row, such as -1, reads nothing, as its value does.

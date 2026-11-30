@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { CellSink, SheetSource } from '../../index';
 import { CALC, Engine } from '../../index';
+import { MOST_TEXT } from '../../text';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
-// The characters of text the formulas of a workbook may hold, and the longest text one cell holds.
-const MOST_TEXT = 2 ** 24;
+// The longest text one formula makes.
 const LONGEST = 32_767;
-// How many cells of the longest text fit: the 513th takes the workbook past the bound.
+// How many cells of the longest text fit: the next takes the workbook past the bound.
 const FIT = Math.floor(MOST_TEXT / LONGEST);
 const REPT = '=REPT("x",32767)';
 const COPY = '=R1C1';
@@ -62,8 +62,8 @@ describe('the computed text a workbook holds is bounded', () => {
     test('a cell that reads a formula past the bound reads #CALC!, which its own IFERROR catches', () => {
         const engine = new Engine([bomb(FIT)], 0, 0, false);
         settle(engine);
-        engine.setFormula('a', 0, 1, '=IFERROR(LEN(R[512]C[-1]),"over")');
-        engine.setFormula('a', 1, 1, '=LEN(R[510]C[-1])');
+        engine.setFormula('a', 0, 1, `=IFERROR(LEN(R[${FIT}]C[-1]),"over")`);
+        engine.setFormula('a', 1, 1, `=LEN(R[${FIT - 2}]C[-1])`);
         settle(engine);
         expect(engine.valueOf('a', 0, 1)).toBe('over');
         expect(engine.valueOf('a', 1, 1)).toBe(LONGEST);
@@ -107,12 +107,12 @@ describe('the computed text a workbook holds is bounded', () => {
         for (let row = 0; row <= 600; row += 1) expect(capped.valueOf('a', row, 0)).toBe(whole.valueOf('a', row, 0));
     });
 
-    test('text a host writes is not computed text: it does not count', () => {
+    test('text a host writes counts with the computed: past the bound the formula is #CALC!', () => {
         const long = 'y'.repeat(LONGEST);
         const engine = new Engine(
             [
                 sheet('a', (cell) => {
-                    for (let row = 0; row < 2 * FIT; row += 1) cell(row, 1, long, null);
+                    for (let row = 0; row < FIT - 1; row += 1) cell(row, 1, long, null);
                     cell(0, 0, null, REPT);
                     cell(1, 0, null, '=R1C2');
                 }),
@@ -123,7 +123,30 @@ describe('the computed text a workbook holds is bounded', () => {
         );
         settle(engine);
         expect(engine.valueOf('a', 0, 0)).toHaveLength(LONGEST);
-        expect(engine.valueOf('a', 1, 0)).toHaveLength(LONGEST);
+        expect(engine.valueOf('a', 1, 0)).toBe(CALC);
+    });
+
+    test('a kept formula keeps the value it was given past the bound, when a sheet it spans comes', () => {
+        const long = 'y'.repeat(LONGEST);
+        const engine = new Engine(
+            [
+                sheet('Sheet1', (cell) => {
+                    for (let row = 0; row < FIT + 1; row += 1) cell(row, 1, long, null);
+                    cell(0, 0, 'kept', '=SUM(Sheet1:Sheet3!R1C3)');
+                }),
+            ],
+            0,
+            0,
+            false,
+        );
+        settle(engine);
+        expect(engine.isGiven('Sheet1', 0, 0)).toBe(true);
+        engine.addSheet(
+            sheet('Sheet2', () => {}),
+            1,
+        );
+        settle(engine);
+        expect(engine.valueOf('Sheet1', 0, 0)).toBe('kept');
     });
 
     test('a computed load holds what it was given and counts it', () => {

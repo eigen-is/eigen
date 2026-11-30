@@ -12,7 +12,7 @@ import type { Column } from '../store/column';
 import { DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { Change, Literal, SheetSource, Workbook } from '../store/workbook';
-import { ChangeKind } from '../store/workbook';
+import { ChangeKind, MOST_TEXT } from '../store/workbook';
 import { parseStored } from '../text/parser';
 import { CALC, ERROR, REF } from '../values/errors';
 import type { Reference, Scalar } from '../values/value';
@@ -38,11 +38,9 @@ const BUDGET = 640;
 const CELL = 6;
 
 // The most elements one array stores, which bounds memory, and the most work one formula does (elements, characters
-// of texts made, numbers added), which bounds time: past either the formula is #CALC!. And the most characters the
-// formulas of a workbook hold as text, counted per cell: past it the formula that would store more is #CALC!.
+// of texts made, numbers added), which bounds time: past either the formula is #CALC!, as it is past `MOST_TEXT`.
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
-const MOST_TEXT = 2 ** 24;
 
 // The work between two asks of whether the host halts the pass: formulas and bodies run, cells a range names, and
 // what a formula spends, such as array elements.
