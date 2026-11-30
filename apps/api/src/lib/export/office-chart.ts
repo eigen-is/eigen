@@ -8,7 +8,7 @@ import type { ChartSpec } from '@workspace/lib/types/chart';
 import type { Lost } from '../document/transform/protocol';
 import { CHART_CONTENT_TYPE } from '../ooxml/ooxml-chart';
 import type { ChartWriteOptions } from '../ooxml/ooxml-chart-writer';
-import { chartLookSimplified, embeddedChartSheet, writeChart } from '../ooxml/ooxml-chart-writer';
+import { chartLookSimplified, embeddedChartBook, writeChart } from '../ooxml/ooxml-chart-writer';
 import type { PackagePart, PartRelationships } from '../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf } from '../ooxml/opc';
 import type { ZipWriteEntry } from '../ooxml/zip';
@@ -52,15 +52,15 @@ export function addOfficeChart(
     { target, relate, lost, layer }: ChartShowingPart,
 ): string | undefined {
     const embedded = charts.folder !== 'xl';
-    const sheet = spec && embedded ? embeddedChartSheet(spec) : undefined;
-    if (!spec || (embedded && !sheet)) {
+    const book = spec && embedded ? embeddedChartBook(spec) : undefined;
+    if (!spec || (embedded && !book)) {
         lost('charts-dropped');
         return undefined;
     }
     if (chartLookSimplified(options.look, layer)) lost('charts-simplified');
     const file = `${charts.name}${++charts.count}.xml`;
     const path = `${charts.folder}/charts/${file}`;
-    if (!sheet) {
+    if (!book) {
         charts.parts.push([path, writeChart(spec, options), CHART_CONTENT_TYPE]);
         return relate('chart', `${target}${file}`);
     }
@@ -74,7 +74,7 @@ export function addOfficeChart(
     charts.workbooks.push({
         name: `${charts.folder}/embeddings/${workbook}`,
         // A chart's own sheet holds only its names and numbers, so writing it leaves nothing out.
-        data: writeXlsx([sheet], { title: '', media: [], lost: () => {} }),
+        data: writeXlsx(book, { title: '', media: [], lost: () => {} }),
     });
     return relate('chart', `${target}${file}`);
 }

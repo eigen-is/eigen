@@ -50,7 +50,6 @@ describe('state/modules/cell — updateCell under a prohibiting rule', () => {
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyPatches, enablePatches, produce, produceWithPatches } from 'immer';
-import { bookOf } from '../../../engine/book/old-sheets';
 import { evaluateConditionalFormat } from '../../../engine/conditional-format';
 import { horizontalAlign } from '../../../engine/format';
 import type { CellType } from '../../../engine/types';
@@ -61,6 +60,7 @@ import type { Cell, CellMatrix, DataValidationRule, SheetConfig } from '../../..
 import { filterPatch } from '../../../state/utils/patch';
 import { contextFactory, workbookContextFactory } from '../factories/context';
 import { stubMeasuringCanvas } from '../factories/measuring-canvas';
+import { bookOf } from '../factories/old-book';
 import { formatsOf, validationsByCell } from '../factories/validations';
 
 enablePatches();

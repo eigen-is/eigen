@@ -100,20 +100,18 @@ function mediaLoader(jobId: number): ExportMediaLoader {
     };
 }
 
-async function runImport(request: ImportTransformJob & { data: ArrayBuffer }): Promise<DocumentTransformResponse> {
+async function runImport(
+    request: ImportTransformJob & { data: ArrayBuffer },
+    deadlineAt: number,
+): Promise<DocumentTransformResponse> {
     switch (request.sourceFormat) {
         case 'xlsx': {
-            const { importXlsxToSheetsSnapshot } = await import('../../import/sheets/transform');
-            const { warnings, weight, ...result } = importXlsxToSheetsSnapshot(request.data, request);
-            if (!('workbook' in request)) return { ok: true, result, warnings };
-            const { addSheetsBatch } = await import('../sheets');
-            const snapshotJson = new TextDecoder().decode(result.snapshotJson);
-            const batch = addSheetsBatch(request.workbook, snapshotJson, weight);
-            return {
-                ok: true,
-                result: { batch: toTransferableText(JSON.stringify(batch)), images: result.images },
-                warnings,
-            };
+            const { importXlsxBook, insertXlsxBatch } = await import('../../import/sheets/transform');
+            const { warnings, ...result } =
+                'workbook' in request
+                    ? insertXlsxBatch(request.data, request)
+                    : importXlsxBook(request.data, request, deadlineAt);
+            return { ok: true, result, warnings };
         }
         case 'docx': {
             const { importDocxToEigendocUpdate } = await import('../../import/doc/transform');
@@ -130,10 +128,13 @@ async function runImport(request: ImportTransformJob & { data: ArrayBuffer }): P
 
 // The bytes-sourced kinds read what they were handed: an upload to import, or the .vcf, .eml or .ics a
 // preview serves as a typed payload. Closed over the kind like every other dispatch here.
-async function runBytesRequest(request: BytesTransformJob & { data: ArrayBuffer }): Promise<DocumentTransformResponse> {
+async function runBytesRequest(
+    request: BytesTransformJob & { data: ArrayBuffer },
+    deadlineAt: number,
+): Promise<DocumentTransformResponse> {
     switch (request.kind) {
         case 'import':
-            return runImport(request);
+            return runImport(request, deadlineAt);
         case 'preview':
             // The preview result carries a string, so the payload rides back as the JSON the route serves.
             return { ok: true, result: { body: await buildBytesPreviewJson(request) }, warnings: [] };
@@ -187,7 +188,7 @@ async function renderCollabRequest(
 
 async function handleRequest({ jobId, request, deadlineAt }: ChildRequestEnvelope): Promise<DocumentTransformResponse> {
     // A bytes-sourced job carries its own input, so it has no document to materialize.
-    if ('data' in request) return runBytesRequest(request);
+    if ('data' in request) return runBytesRequest(request, deadlineAt);
     // So do a fold and a restore, whose states the main thread read from the live document and from the version.
     if (request.kind === 'compact') {
         const { compactBook } = await import('../sheets');

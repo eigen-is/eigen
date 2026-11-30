@@ -19,7 +19,6 @@ import {
 import type { CellRangeRef, ChartSpec, ChartSpecChange } from '@workspace/lib/types/chart';
 import { enablePatches, produce } from 'immer';
 import { replaySheetsOps } from '../../../engine';
-import { bookOf } from '../../../engine/book/old-sheets';
 import { normalizeSheetConfig } from '../../../engine/sheet-config';
 import type { Context } from '../../../state/context';
 import {
@@ -38,6 +37,7 @@ import { addSheet, initSheetData } from '../../../state/modules/sheet';
 import type { Op, Sheet } from '../../../state/types';
 import { author, join, receive } from '../factories/collab';
 import { contextFactory } from '../factories/context';
+import { bookOf } from '../factories/old-book';
 
 enablePatches();
 

@@ -1,25 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import type { CellLink } from '@workspace/lib/sheets';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
-import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
-import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
 import { worksheetPart } from '../../../../lib/export/sheets/xlsx/worksheet';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
+import { exportXlsx, gridContext, writtenSheet } from '../../../fixtures/xlsx';
 
-function partOf(spec: SheetSpec, options: { selected?: boolean; names?: Map<string, string>; drawing?: string } = {}) {
+function partOf(spec: SheetSpec, options: { selected?: boolean; drawing?: string; others?: SheetSpec[] } = {}) {
     const lost: CountedWarningCode[] = [];
-    const record = (code: CountedWarningCode) => lost.push(code);
-    const book = cellsOf(workbookOf(spec));
-    const part = worksheetPart(book.sheets()[0], {
-        writtenName: (name) => options.names?.get(name),
-        sheetName: (id) => book.sheet(id)?.fields.name,
+    const book = bookOf(spec, ...(options.others ?? []));
+    const [sheet] = book.sheets();
+    const part = worksheetPart(sheet, {
+        ...gridContext(book, (code) => lost.push(code)),
+        name: sheet.fields.name,
         selected: options.selected ?? false,
         drawing: options.drawing,
-        styles: styleRegistry(record),
-        strings: sharedStringTable(record),
-        lost: record,
     });
     return { xml: [...part.xml()].join(''), relationships: part.relationships, lost };
 }
@@ -136,7 +131,7 @@ describe('a worksheet part', () => {
                     A7: linked('', { type: 'cellrange', address: 'not a ref' }),
                 },
             },
-            { names: new Map([['My/Sheet', 'My_Sheet']]) },
+            { others: [{ name: 'My/Sheet' }] },
         );
         expect(xml.match(/<hyperlinks>.*<\/hyperlinks>/)?.[0]).toBe(
             [
@@ -154,6 +149,13 @@ describe('a worksheet part', () => {
             { type: `${R}/hyperlink`, target: 'https://example.com/x!B2', external: true },
         ]);
         expect(lost).toEqual(['links-dropped', 'links-dropped']);
+    });
+
+    test("a bare range's link names the sheet that holds it, the second as well as the first", () => {
+        const bytes = exportXlsx(
+            bookOf({ cells: { A1: 'x' } }, { cells: { A1: linked('', { type: 'cellrange', address: 'D4' }) } }),
+        );
+        expect(writtenSheet(bytes, 2)).toContain('<hyperlink ref="A1" location="&apos;Sheet2&apos;!D4" display="D4"/>');
     });
 
     test('a drawing is the first relationship, the links after it', () => {

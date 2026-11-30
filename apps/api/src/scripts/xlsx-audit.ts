@@ -7,7 +7,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Cell, DataValidationRule, Sheet, SingleRange } from '@workspace/lib/sheets';
+import { isDateFormat } from '@workspace/formula/format';
+import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     cellFontName,
     coalescedRanges,
@@ -16,16 +17,17 @@ import {
     SHEET_DEFAULT_FONT,
     SHEET_DEFAULT_FONT_SIZE,
 } from '@workspace/lib/sheets';
+import type { CellAttrs, CellRecord, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { resolveWebLink } from '@workspace/lib/validation';
-import { parseA1Range, rangeToA1, toA1, unquoteSheetName, valueIsError } from '@workspace/sheet/engine';
+import { parseA1Range, rangeToA1, toA1, unquoteSheetName } from '@workspace/sheet/engine';
 import { peakRss } from '../lib/document/transform/peak-rss';
+import type { SheetsImportJob } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
-import type { OfficeMedia } from '../lib/export/export-image';
 import { sheetNames } from '../lib/export/sheets/xlsx/package';
 import { cut } from '../lib/export/sheets/xlsx/strings';
 import type { writeXlsx } from '../lib/export/sheets/xlsx/to-xlsx';
-import type { xlsxToSheets } from '../lib/import/sheets/from-xlsx';
+import type { readXlsx } from '../lib/import/sheets/from-xlsx';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, R_NS, SML_NS } from '../lib/ooxml/ooxml';
 import { uriReference } from '../lib/ooxml/opc';
 import { MAX_FORMULA_STRING_LENGTH, MAX_PROMPT_LENGTH, SPREADSHEETML } from '../lib/ooxml/spreadsheetml';
@@ -106,26 +108,22 @@ export type Feature = (typeof FEATURES)[number][0];
 // What the snapshot can't tell: a shared formula's copy is a formula like any other there.
 const SOURCE_ONLY = new Set<Feature>(['sharedFormulas']);
 
-// Compared per sheet as a whole, in the snapshot's own shape.
-const CONFIG_FEATURES = ['merge', 'columnlen', 'rowlen', 'rowhidden', 'colhidden', 'borderInfo'] as const;
-const SHEET_FIELDS = [
-    'frozen',
-    'showGridLines',
-    'filterRange',
-    'dataValidations',
-    'conditionalFormats',
-    'images',
-    'charts',
-    'hide',
-    'color',
+// Compared per sheet as a whole, in the sheet's own shape: its fields, its lines, its looks laid out and its records
+// of each type.
+const RECORD_TYPES = [
+    'merge',
+    'filter',
+    'filterColumn',
+    'comment',
+    'conditionalFormat',
+    'validation',
+    'image',
+    'chart',
 ] as const;
-const SHEET_FEATURES = [...CONFIG_FEATURES, ...SHEET_FIELDS];
 
 // A cell's three faces, each fingerprinted: what it holds, how it computes it, and how it looks.
 const FACETS = ['value', 'formula', 'look'] as const;
 type Facet = (typeof FACETS)[number];
-
-const LOOK_KEYS = ['bl', 'it', 'un', 'cl', 'fs', 'ff', 'fc', 'bg', 'ht', 'vt', 'tb', 'rt', 'mc'] as const;
 
 // The corner of each sheet whose cells keep their text, so a difference found there reads as what changed.
 const SAMPLE_ROWS = 10;
@@ -133,6 +131,8 @@ const SAMPLE_COLUMNS = 26;
 
 // Wider than any sheet: a cell's row and column as one number.
 const ROW_STRIDE = 1_048_576;
+const LAST_ROW = ROW_STRIDE - 1;
+const LAST_COLUMN = 16_383;
 
 type Outcome = 'ok' | 'refused' | 'crash' | 'timeout' | 'memory';
 
@@ -193,80 +193,149 @@ function bump(counts: Map<Feature, number>, feature: Feature, n = 1): void {
 
 const size = (value: object | undefined) => (value ? Object.keys(value).length : 0);
 
-function facetsOf(cell: Cell): [string, string, string] {
-    const look = Object.fromEntries(
-        [['fa', cell.ct?.fa], ...LOOK_KEYS.map((key) => [key, cell[key]])].filter(([, value]) => value !== undefined),
-    );
-    return [canonical({ v: cell.v, m: cell.m, t: cell.ct?.t, s: cell.ct?.s }), cell.f ?? '', canonical(look)];
+// A sheet's bands as runs per column block: each block covers its columns up to the next block's first, and each run
+// its rows up to the next run's start, wearing the look it names, 0 the plain one.
+type Block = { first: number; starts: number[]; looks: number[] };
+
+function blocksOf(sheet: SheetContent): Block[] {
+    const blocks: Block[] = [];
+    for (let at = 0; at < sheet.bands.length; at += 2 + 2 * sheet.bands[at + 1]) {
+        const block: Block = { first: sheet.bands[at], starts: [], looks: [] };
+        for (let pair = at + 2; pair < at + 2 + 2 * sheet.bands[at + 1]; pair += 2) {
+            block.starts.push(sheet.bands[pair]);
+            block.looks.push(sheet.bands[pair + 1]);
+        }
+        blocks.push(block);
+    }
+    return blocks;
 }
+
+// The last index whose entry is at most `at`, or -1.
+function lastAtMost(sorted: readonly number[], at: number): number {
+    let [low, high] = [0, sorted.length - 1];
+    while (low <= high) {
+        const middle = (low + high) >> 1;
+        if (sorted[middle] <= at) low = middle + 1;
+        else high = middle - 1;
+    }
+    return high;
+}
+
+// The look a sheet's bands give a place, `firsts` its blocks' first columns.
+function lookIn(
+    sheet: SheetContent,
+    blocks: readonly Block[],
+    firsts: readonly number[],
+    row: number,
+    column: number,
+): CellAttrs {
+    const block = blocks[lastAtMost(firsts, column)];
+    const id = block ? (block.looks[lastAtMost(block.starts, row)] ?? 0) : 0;
+    return id === 0 ? {} : (sheet.looks[id - 1] ?? {});
+}
+
+function facetsOf(cell: CellRecord, look: CellAttrs): [string, string, string] {
+    return [canonical({ v: cell.v, e: cell.e, s: cell.s }), cell.f ?? '', canonical(look)];
+}
+
+// The lines one by one, as the source counts them.
+const linesWith = (lines: SheetContent['rows'], has: (attrs: LineAttrs) => boolean) =>
+    lines.reduce((sum, [[first, last], attrs]) => sum + (has(attrs) ? last - first + 1 : 0), 0);
 
 // ── Imported: what the sheets hold ──────────────────────────────────────────────────────────────────────────────
 
-export function tallySheets(sheets: Sheet[]): Snapshot {
+export function tallySheets(sheets: readonly SheetContent[]): Snapshot {
     const counts = new Map<Feature, number>();
     const summaries: SheetSummary[] = [];
     const cells: Cells = { prints: [], sample: {} };
     for (const sheet of sheets) {
-        // Read by name, as SHEET_FIELDS lists them.
-        const fields = new Map<string, unknown>(Object.entries(sheet));
-        const config = sheet.config ?? {};
+        const { fields, records } = sheet;
+        const blocks = blocksOf(sheet);
+        const firsts = blocks.map(({ first }) => first);
         bump(counts, 'sheets');
-        if (sheet.hide) bump(counts, 'hiddenSheets');
-        if (sheet.color) bump(counts, 'tabColors');
+        if (fields.hide) bump(counts, 'hiddenSheets');
+        if (fields.color) bump(counts, 'tabColors');
         const prints: number[] = [];
         const corner: Record<string, string[]> = {};
-        for (const { r, c, v: cell } of sheet.celldata ?? []) {
-            if (!cell) continue;
-            const facets = facetsOf(cell);
+        for (const [r, c, cell] of sheet.cells) {
+            const look = lookIn(sheet, blocks, firsts, r, c);
+            const facets = facetsOf(cell, look);
             prints.push(r, c, ...facets.map((facet) => Bun.hash.crc32(facet)));
             if (r < SAMPLE_ROWS && c < SAMPLE_COLUMNS) corner[`${r}_${c}`] = facets;
             const value = cell.v;
-            const runs = cell.ct?.s ?? [];
-            if ((value !== undefined && value !== null && value !== '') || runs.length > 0) bump(counts, 'cells');
-            if (typeof value === 'string' && valueIsError(value)) bump(counts, 'errors');
-            else if (cell.ct?.t === 'e') bump(counts, 'errors');
-            else if (cell.ct?.t === 'd') bump(counts, 'dates');
+            const runs = cell.s ?? [];
+            if ((value !== undefined && value !== '') || runs.length > 0) bump(counts, 'cells');
+            if (cell.e === 1) bump(counts, 'errors');
+            else if (typeof value === 'number' && look.fa !== undefined && isDateFormat(look.fa)) bump(counts, 'dates');
             else if (typeof value === 'number') bump(counts, 'numbers');
             else if (typeof value === 'boolean') bump(counts, 'booleans');
             else if ((typeof value === 'string' && value !== '') || runs.length > 0) bump(counts, 'texts');
             if (runs.length > 1) bump(counts, 'richText');
             if (cell.f) bump(counts, 'formulas');
-            if (cell.bl === 1) bump(counts, 'bold');
-            if (cell.it === 1) bump(counts, 'italic');
-            if (cell.un) bump(counts, 'underline');
-            if (cell.cl === 1) bump(counts, 'strike');
-            if (cell.ff !== undefined) bump(counts, 'font');
-            if (cell.fs !== undefined) bump(counts, 'size');
-            if (cell.fc !== undefined) bump(counts, 'color');
-            if (cell.bg !== undefined) bump(counts, 'fill');
-            if (cell.ht !== undefined || cell.vt !== undefined) bump(counts, 'alignment');
-            if (cell.tb === '2') bump(counts, 'wrap');
-            if (cell.rt) bump(counts, 'rotation');
+            if (look.bl === 1) bump(counts, 'bold');
+            if (look.it === 1) bump(counts, 'italic');
+            if (look.un) bump(counts, 'underline');
+            if (look.cl === 1) bump(counts, 'strike');
+            if (look.ff !== undefined) bump(counts, 'font');
+            if (look.fs !== undefined) bump(counts, 'size');
+            if (look.fc !== undefined) bump(counts, 'color');
+            if (look.bg !== undefined) bump(counts, 'fill');
+            if (look.bdt || look.bdb || look.bdl || look.bdr || look.bdd) bump(counts, 'borders');
+            if (look.ht !== undefined || look.vt !== undefined) bump(counts, 'alignment');
+            if (look.tb === '2') bump(counts, 'wrap');
+            if (look.rt) bump(counts, 'rotation');
             if (cell.link) bump(counts, 'hyperlinks');
-            if (cell.ct?.fa && cell.ct.fa !== 'General') bump(counts, 'numberFormats');
+            if (look.fa && look.fa !== 'General') bump(counts, 'numberFormats');
             const text = typeof value === 'string' ? value.length : 0;
-            bump(counts, 'text', text || runs.reduce((sum, run) => sum + (run.v?.length ?? 0), 0));
+            bump(counts, 'text', text || runs.reduce((sum, run) => sum + run.v.length, 0));
         }
-        bump(counts, 'merges', size(config.merge));
-        bump(counts, 'columnWidths', size(config.columnlen));
-        bump(counts, 'rowHeights', size(config.rowlen));
-        bump(counts, 'hiddenRows', size(config.rowhidden));
-        bump(counts, 'hiddenColumns', size(config.colhidden));
-        bump(counts, 'borders', size(config.borderInfo));
-        if (sheet.frozen) bump(counts, 'frozen');
-        if (sheet.showGridLines === false || sheet.showGridLines === 0) bump(counts, 'gridlinesOff');
-        if (sheet.filterRange) bump(counts, 'filters');
-        bump(counts, 'conditionalFormats', size(sheet.conditionalFormats));
-        bump(counts, 'validations', size(sheet.dataValidations));
-        bump(counts, 'images', size(sheet.images));
-        bump(counts, 'charts', size(sheet.charts));
-        const hashes = Object.fromEntries([
-            ...CONFIG_FEATURES.map((key) => [key, Bun.hash.crc32(canonical(config[key] ?? null))]),
-            ...SHEET_FIELDS.map((key) => [key, Bun.hash.crc32(canonical(fields.get(key) ?? null))]),
+        bump(counts, 'merges', size(records.merge));
+        bump(
+            counts,
+            'columnWidths',
+            linesWith(sheet.columns, ({ size }) => size !== undefined),
+        );
+        bump(
+            counts,
+            'rowHeights',
+            linesWith(sheet.rows, ({ size }) => size !== undefined),
+        );
+        bump(
+            counts,
+            'hiddenRows',
+            linesWith(sheet.rows, ({ hidden }) => hidden === 1),
+        );
+        bump(
+            counts,
+            'hiddenColumns',
+            linesWith(sheet.columns, ({ hidden }) => hidden === 1),
+        );
+        if (fields.frozenRows || fields.frozenColumns) bump(counts, 'frozen');
+        if (fields.grid === 0) bump(counts, 'gridlinesOff');
+        if (size(records.filter) > 0) bump(counts, 'filters');
+        bump(counts, 'conditionalFormats', size(records.conditionalFormat));
+        bump(counts, 'validations', size(records.validation));
+        bump(counts, 'images', size(records.image));
+        bump(counts, 'charts', size(records.chart));
+        const { name: _name, order: _order, ...rest } = fields;
+        const looks = blocks.map(({ first, starts, looks: ids }) => [
+            first,
+            starts.map((start, i) => [start, ids[i] === 0 ? {} : sheet.looks[ids[i] - 1]]),
         ]);
-        summaries.push({ name: sheet.name, cells: prints.length / 5, hashes });
-        cells.prints.push([sheet.name, prints]);
-        cells.sample[sheet.name] = corner;
+        const hashes = Object.fromEntries([
+            ['fields', Bun.hash.crc32(canonical(rest))],
+            ['rows', Bun.hash.crc32(canonical(sheet.rows))],
+            ['columns', Bun.hash.crc32(canonical(sheet.columns))],
+            ['looks', Bun.hash.crc32(canonical(looks))],
+            // Each type's records whatever ids an import gave them.
+            ...RECORD_TYPES.map((type) => {
+                const held = Object.values(records[type] ?? {}).map((record) => canonical(record));
+                return [type, Bun.hash.crc32(canonical(held.sort()))];
+            }),
+        ]);
+        summaries.push({ name: fields.name, cells: prints.length / 5, hashes });
+        cells.prints.push([fields.name, prints]);
+        cells.sample[fields.name] = corner;
     }
     return { counts, sheets: summaries, cells };
 }
@@ -400,7 +469,14 @@ const OUTCOMES: Outcome[] = ['ok', 'refused', 'crash', 'timeout', 'memory'];
 const DEFAULT_WRITER = path.join(import.meta.dir, '../lib/export/sheets/xlsx/to-xlsx.ts');
 
 // Another importer may answer synchronously.
-type Importer = (...args: Parameters<typeof xlsxToSheets>) => Sheet[] | Promise<Sheet[]>;
+type Importer = (...args: Parameters<typeof readXlsx>) => { sheets: unknown } | Promise<{ sheets: unknown }>;
+
+// Every import reads a workbook of its own, each sheet under its place's id.
+const READ_OPTIONS: Parameters<typeof readXlsx>[1] = {
+    maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+    reserved: [],
+    sheetId: (index) => `sheet-${index}`,
+};
 
 function isImporter(value: unknown): value is Importer {
     return typeof value === 'function';
@@ -410,10 +486,12 @@ function isWriter(value: unknown): value is typeof writeXlsx {
     return typeof value === 'function';
 }
 
-function isSheets(value: unknown): value is Sheet[] {
+function isSheets(value: unknown): value is SheetContent[] {
     return (
         Array.isArray(value) &&
-        value.every((sheet) => typeof sheet === 'object' && sheet !== null && typeof sheet.name === 'string')
+        value.every(
+            (sheet) => isRecord(sheet) && isRecord(sheet['fields']) && typeof sheet['fields']['name'] === 'string',
+        )
     );
 }
 
@@ -451,7 +529,7 @@ async function importOne(
 }
 
 // The child is handed only the file's path, so its peak memory is that import's alone and nothing in a corpus is ever
-// run. The importer module exports `xlsxToSheets` with the signature of ours.
+// run. The importer module exports `readXlsx` with the signature of ours.
 export async function runAudit(options: {
     corpora: string[];
     out: string;
@@ -506,19 +584,19 @@ export async function runAudit(options: {
 async function child(file: string, options: { importer: string; cells: string; reports: string }): Promise<void> {
     const report = (line: ChildReport) => fs.appendFileSync(options.reports, `${JSON.stringify(line)}\n`);
     const module: unknown = await import(options.importer);
-    const importer = typeof module === 'object' && module !== null && 'xlsxToSheets' in module && module.xlsxToSheets;
-    if (!isImporter(importer)) throw new Error(`${options.importer} exports no xlsxToSheets`);
+    const importer = typeof module === 'object' && module !== null && 'readXlsx' in module && module.readXlsx;
+    if (!isImporter(importer)) throw new Error(`${options.importer} exports no readXlsx`);
     // A failed warm-up is the file's to show.
     await Promise.resolve()
-        .then(() => importer(Buffer.from(WARM_UP)))
+        .then(() => importer(Buffer.from(WARM_UP), READ_OPTIONS))
         .catch(() => undefined);
     const data = Buffer.from(await Bun.file(file).arrayBuffer());
     const cpu = process.cpuUsage();
     const started = performance.now();
     const outcome = await Promise.resolve()
-        .then(() => importer(data))
+        .then(() => importer(data, READ_OPTIONS))
         .then(
-            (sheets) => ({ sheets }),
+            ({ sheets }) => ({ sheets }),
             (error: unknown) => ({ error }),
         );
     const used = process.cpuUsage(cpu);
@@ -782,7 +860,7 @@ export function compareRuns(
             const sheetB = fb.sheets.find((sheet) => sheet.name === sheetA.name);
             if (!sheetB) continue;
             sheetsCompared++;
-            for (const feature of SHEET_FEATURES) {
+            for (const feature of new Set([...Object.keys(sheetA.hashes), ...Object.keys(sheetB.hashes)])) {
                 if (sheetA.hashes[feature] !== sheetB.hashes[feature]) noteSheet(feature, file, sheetA.name);
             }
         }
@@ -866,7 +944,7 @@ export function compareRuns(
         '',
         '## Cells that differ',
         '',
-        `A cell's value is v, m, ct.t and ct.s; its formula f; its look ct.fa, ${LOOK_KEYS.join(' ')}. The text shows for the top-left ${SAMPLE_ROWS} × ${SAMPLE_COLUMNS} cells of each sheet.`,
+        `A cell's value is v, e and s; its formula f, as stored; its look every key its bands give it. The text shows for the top-left ${SAMPLE_ROWS} × ${SAMPLE_COLUMNS} cells of each sheet.`,
         '',
         '| Difference | Cells | Files |',
         '|---|---:|---:|',
@@ -910,7 +988,7 @@ export function compareRuns(
 // ── Round trip: the import, our export and its import again ─────────────────────────────────────────────────────
 
 // One thing the two imports hold differently: a sheet's feature at a place, or a cell's key at its cell.
-export type RoundtripDifference = BaseDifference & { sheet: string; cells?: { a?: Cell; b?: Cell } };
+export type RoundtripDifference = BaseDifference & { sheet: string; cells?: { a?: CellRecord; b?: CellRecord } };
 
 // A picture's media as a reader draws it, by its media name: its type and its pixels.
 export type MediaFacts = ReadonlyMap<string, { contentType: string; width: number; height: number }>;
@@ -919,24 +997,62 @@ export type MediaFacts = ReadonlyMap<string, { contentType: string; width: numbe
 // beside the media the second import read.
 export type RoundtripContext = {
     warnings: ReadonlyMap<string, number>;
-    a: Sheet[];
-    b: Sheet[];
+    a: readonly SheetContent[];
+    b: readonly SheetContent[];
     media: { a: MediaFacts; b: MediaFacts };
 };
 
-// A cell's keys, its type and format flattened out of `ct`, so each is a difference of its own.
-function cellFields(cell: Cell | null | undefined): Map<string, unknown> {
-    const fields = new Map<string, unknown>();
-    for (const [key, value] of Object.entries(cell ?? {})) {
-        if (value === undefined) continue;
-        if (key !== 'ct' || typeof value !== 'object' || value === null) fields.set(key, value);
-        else for (const [inner, held] of Object.entries(value)) if (held !== undefined) fields.set(`ct.${inner}`, held);
+type Note = (feature: string, sheet: string, at: string, x: unknown, y: unknown) => void;
+
+// The places each side's spans or runs start a new stretch at, both sides' together, from 0.
+const edgesOf = (...sides: (readonly number[])[]) => [...new Set([0, ...sides.flat()])].sort((x, y) => x - y);
+
+// Two sides' lines compared stretch by stretch, a stretch running from one side's span edge to the next.
+function diffLines(feature: string, sheet: string, a: SheetContent['rows'], b: SheetContent['rows'], note: Note) {
+    const edges = (lines: SheetContent['rows']) => lines.flatMap(([[first, last]]) => [first, last + 1]);
+    // Spans stand in order, so the span a line lies in is the last that starts at or before it.
+    const [firstsA, firstsB] = [a, b].map((lines) => lines.map(([[first]]) => first));
+    const at = (lines: SheetContent['rows'], firsts: readonly number[], line: number): LineAttrs | undefined => {
+        const span = lines[lastAtMost(firsts, line)];
+        return span && line <= span[0][1] ? span[1] : undefined;
+    };
+    const stretches = edgesOf(edges(a), edges(b));
+    for (const [i, first] of stretches.entries()) {
+        const last = (stretches[i + 1] ?? first + 1) - 1;
+        const stretch = first === last ? String(first) : `${first}:${last}`;
+        note(feature, sheet, stretch, at(a, firstsA, first), at(b, firstsB, first));
     }
-    return fields;
 }
 
-// A sheet's maps compared key by key, its lists item by item; a key either holds is compared, so nothing is left out.
-function diffWorkbooks(a: Sheet[], b: Sheet[], media: RoundtripContext['media']): RoundtripDifference[] {
+// Two sides' looks compared block by block, a block bounded by either side's band and run edges, each look key a
+// difference of its own.
+function diffLooks(sheet: string, a: SheetContent, b: SheetContent, note: Note) {
+    const [blocksA, blocksB] = [blocksOf(a), blocksOf(b)];
+    const [firstsA, firstsB] = [blocksA.map(({ first }) => first), blocksB.map(({ first }) => first)];
+    const columns = edgesOf(firstsA, firstsB);
+    for (const [i, left] of columns.entries()) {
+        const right = (columns[i + 1] ?? LAST_COLUMN + 1) - 1;
+        const runs = [blocksA[lastAtMost(firstsA, left)], blocksB[lastAtMost(firstsB, left)]];
+        const rows = edgesOf(...runs.map((block) => block?.starts ?? []));
+        for (const [j, top] of rows.entries()) {
+            const bottom = (rows[j + 1] ?? LAST_ROW + 1) - 1;
+            const [x, y] = [lookIn(a, blocksA, firstsA, top, left), lookIn(b, blocksB, firstsB, top, left)];
+            if (canonical(x) === canonical(y)) continue;
+            const range = rangeToA1({ row: [top, bottom], column: [left, right] });
+            const keys = new Map<string, unknown>([...Object.entries(x)]);
+            const other = new Map<string, unknown>([...Object.entries(y)]);
+            for (const key of new Set([...keys.keys(), ...other.keys()]))
+                note(`look ${key}`, sheet, range, keys.get(key), other.get(key));
+        }
+    }
+}
+
+// A sheet's parts compared one by one, its records by what they hold, never by the ids each import gave them.
+function diffWorkbooks(
+    a: readonly SheetContent[],
+    b: readonly SheetContent[],
+    media: RoundtripContext['media'],
+): RoundtripDifference[] {
     const differences: RoundtripDifference[] = [];
     const note = (
         feature: string,
@@ -944,86 +1060,97 @@ function diffWorkbooks(a: Sheet[], b: Sheet[], media: RoundtripContext['media'])
         at: string,
         x: unknown,
         y: unknown,
-        cells?: { a?: Cell; b?: Cell },
+        cells?: { a?: CellRecord; b?: CellRecord },
     ) => {
         if (canonical(x) !== canonical(y))
             differences.push({ feature, sheet, at, a: x, b: y, ...(cells && { cells }) });
     };
-    const keyed = (feature: string, sheet: string, x: unknown, y: unknown) => {
-        // Most maps come back as they went, built in the same order.
-        if (JSON.stringify(x) === JSON.stringify(y)) return;
-        const left = x && typeof x === 'object' ? Object.entries(x) : [];
-        const right = new Map(y && typeof y === 'object' ? Object.entries(y) : []);
-        for (const [key, value] of left) {
-            note(feature, sheet, key, value, right.get(key));
-            right.delete(key);
-        }
-        for (const [key, value] of right) note(feature, sheet, key, undefined, value);
+    const listed = (feature: string, sheet: string, x: readonly unknown[], y: readonly unknown[]) => {
+        for (const [index, item] of x.entries()) note(feature, sheet, String(index), item, y[index]);
+        for (const [index, item] of y.slice(x.length).entries())
+            note(feature, sheet, String(x.length + index), undefined, item);
+    };
+    // A record either side alone holds, by what it holds.
+    const unordered = (feature: string, sheet: string, x: readonly unknown[], y: readonly unknown[]) => {
+        const right = new Map(y.map((item) => [canonical(item), item]));
+        for (const item of x) if (!right.delete(canonical(item))) note(feature, sheet, placeOf(item), item, undefined);
+        for (const item of right.values()) note(feature, sheet, placeOf(item), undefined, item);
     };
     note('sheet count', '', '', a.length, b.length);
     for (const [index, sheetA] of a.entries()) {
         const sheetB = b[index];
         if (!sheetB) continue;
-        const sheet = sheetA.name;
-        note('sheet name', sheet, String(index), sheetA.name, sheetB.name);
-        const fieldsA = new Map<string, unknown>(Object.entries(sheetA));
-        const fieldsB = new Map<string, unknown>(Object.entries(sheetB));
-        for (const field of new Set([...fieldsA.keys(), ...fieldsB.keys()])) {
-            const [x, y] = [fieldsA.get(field), fieldsB.get(field)];
-            if (field === 'name' || field === 'celldata') continue;
-            if (field === 'config') {
-                const configA = new Map<string, unknown>(Object.entries(sheetA.config ?? {}));
-                const configB = new Map<string, unknown>(Object.entries(sheetB.config ?? {}));
-                for (const key of new Set([...configA.keys(), ...configB.keys()]))
-                    keyed(key, sheet, configA.get(key), configB.get(key));
-            } else if (field === 'conditionalFormats') {
-                // The sides compare by each rule's place in the order, as an import numbers its rules.
-                const placed = (formats: Sheet['conditionalFormats']) => orderedRules(formats).map(([, rule]) => rule);
-                keyed(field, sheet, placed(sheetA.conditionalFormats), placed(sheetB.conditionalFormats));
-            } else if (field === 'dataValidations') {
-                for (const difference of validationDifferences(sheetA.dataValidations, sheetB.dataValidations))
-                    note(field, sheet, difference.at, difference.a, difference.b);
-            } else if (field === 'charts') {
-                // A chart's parts compared as one spec, its series ids by place.
-                const spec = (value: unknown) =>
-                    Object.values(isRecord(value) ? value : {}).map((chart: unknown) =>
-                        isRecord(chart) ? chartFields(chart) : chart,
-                    );
-                keyed('charts', sheet, spec(x), spec(y));
-            } else if (field === 'images')
-                keyed('images', sheet, picturesOf(sheetA, media.a), picturesOf(sheetB, media.b));
-            else note(field, sheet, '', x, y);
-        }
-        const cellsA = new Map((sheetA.celldata ?? []).map(({ r, c, v }) => [`${r}_${c}`, { r, c, v }]));
-        const at = ({ r, c }: { r: number; c: number }) => toA1(r, c);
-        for (const entry of sheetB.celldata ?? []) {
-            const key = `${entry.r}_${entry.c}`;
-            const cells = { a: cellsA.get(key)?.v ?? undefined, b: entry.v ?? undefined };
+        const sheet = sheetA.fields.name;
+        note('sheet name', sheet, String(index), sheetA.fields.name, sheetB.fields.name);
+        // Each import orders its sheets with keys of its own, so the place in the list stands for the order.
+        const { name: _a, order: _orderA, ...fieldsA } = sheetA.fields;
+        const { name: _b, order: _orderB, ...fieldsB } = sheetB.fields;
+        const [mapA, mapB] = [new Map(Object.entries(fieldsA)), new Map(Object.entries(fieldsB))];
+        for (const field of new Set([...mapA.keys(), ...mapB.keys()]))
+            note(field, sheet, '', mapA.get(field), mapB.get(field));
+        diffLines('rows', sheet, sheetA.rows, sheetB.rows, note);
+        diffLines('columns', sheet, sheetA.columns, sheetB.columns, note);
+        diffLooks(sheet, sheetA, sheetB, note);
+        const [recordsA, recordsB] = [sheetA.records, sheetB.records];
+        // The sides compare by each rule's place in the order, as an import numbers its rules.
+        const placed = (rules: SheetContent['records']['conditionalFormat']) =>
+            orderedRules(rules).map(([, { order: _order, ...rule }]) => rule);
+        listed('conditionalFormat', sheet, placed(recordsA.conditionalFormat), placed(recordsB.conditionalFormat));
+        for (const difference of validationDifferences(recordsA.validation, recordsB.validation))
+            note('validation', sheet, difference.at, difference.a, difference.b);
+        // A chart's parts compared as one spec, its series ids by place.
+        const charts = (records: SheetContent['records']) =>
+            orderedByIndex(records.chart).map((chart) => chartFields(chart));
+        listed('chart', sheet, charts(recordsA), charts(recordsB));
+        listed('image', sheet, picturesOf(sheetA, media.a), picturesOf(sheetB, media.b));
+        for (const type of ['merge', 'filter', 'filterColumn', 'comment'] as const)
+            unordered(type, sheet, Object.values(recordsA[type] ?? {}), Object.values(recordsB[type] ?? {}));
+        const cellsA = new Map(sheetA.cells.map((placed) => [`${placed[0]}_${placed[1]}`, placed]));
+        for (const [r, c, cellB] of sheetB.cells) {
+            const key = `${r}_${c}`;
+            const cells = { a: cellsA.get(key)?.[2], b: cellB };
             cellsA.delete(key);
             if (JSON.stringify(cells.a) === JSON.stringify(cells.b)) continue;
-            const fieldsOfA = cellFields(cells.a);
-            const fieldsOfB = cellFields(cells.b);
+            const fieldsOfA = new Map<string, unknown>(Object.entries(cells.a ?? {}));
+            const fieldsOfB = new Map<string, unknown>(Object.entries(cellB));
             for (const name of new Set([...fieldsOfA.keys(), ...fieldsOfB.keys()]))
-                note(`cell ${name}`, sheet, at(entry), fieldsOfA.get(name), fieldsOfB.get(name), cells);
+                note(`cell ${name}`, sheet, toA1(r, c), fieldsOfA.get(name), fieldsOfB.get(name), cells);
         }
-        for (const entry of cellsA.values()) {
-            const cells = { a: entry.v ?? undefined };
-            for (const [name, value] of cellFields(cells.a))
-                note(`cell ${name}`, sheet, at(entry), value, undefined, cells);
+        for (const [r, c, cellA] of cellsA.values()) {
+            const cells = { a: cellA };
+            for (const [name, value] of Object.entries(cellA))
+                note(`cell ${name}`, sheet, toA1(r, c), value, undefined, cells);
         }
     }
     return differences;
 }
 
+// Where a record lies, for a record that names its rect or its cell.
+function placeOf(record: unknown): string {
+    if (!isRecord(record)) return '';
+    const rect = record['rect'];
+    if (Array.isArray(rect) && rect.length === 4 && rect.every((edge) => typeof edge === 'number'))
+        return rangeToA1({ row: [rect[0], rect[2]], column: [rect[1], rect[3]] });
+    const [row, column] = [record['row'], record['column']];
+    return typeof row === 'number' && typeof column === 'number' ? toA1(row, column) : '';
+}
+
+// A sheet's floating records in paint order.
+function orderedByIndex<R extends { index: string }>(records: Readonly<Record<string, R>> | undefined): R[] {
+    return Object.values(records ?? {}).toSorted((x, y) => (x.index < y.index ? -1 : x.index > y.index ? 1 : 0));
+}
+
 // Each import numbers its rules afresh, so the sides compare by the rule each cell gets, never by ids or ranges. A
 // block is cut in two at a range's edge until each side gives it one rule, so a block no edge crosses is read once.
 function validationDifferences(
-    a: Sheet['dataValidations'],
-    b: Sheet['dataValidations'],
+    a: SheetContent['records']['validation'],
+    b: SheetContent['records']['validation'],
 ): { at: string; a?: DataValidationRule; b?: DataValidationRule }[] {
     // Each side's ranges, each with its rule's place in the order, so the last place wins a cell.
     const [rankedA, rankedB] = [a, b].map((rules) =>
-        orderedRules(rules).flatMap(([, { ranges, rule }], rank) => ranges.map((range) => ({ range, rank, rule }))),
+        orderedRules(rules).flatMap(([, { ranges, rule }], rank) =>
+            ranges.map((rect) => ({ range: singleRange(rect), rank, rule })),
+        ),
     );
     const all = [...rankedA, ...rankedB];
     if (all.length === 0) return [];
@@ -1058,6 +1185,8 @@ function validationDifferences(
 }
 
 type RankedRange = { range: SingleRange; rank: number; rule: DataValidationRule };
+
+const singleRange = ([top, left, bottom, right]: Rect): SingleRange => ({ row: [top, bottom], column: [left, right] });
 
 // Undefined when the block's cells get different rules. The highest place wins a cell, so the block is one rule's when
 // a range of the highest place covers it whole.
@@ -1101,14 +1230,12 @@ function halves(block: SingleRange, ranked: readonly RankedRange[]): SingleRange
 
 // A sheet's pictures in paint order, by place, their media by order of first use, as an import names both afresh, and
 // by what it draws.
-function picturesOf(sheet: Sheet, facts: MediaFacts): unknown[] {
+function picturesOf(sheet: SheetContent, facts: MediaFacts): unknown[] {
     const media = new Map<string, number>();
-    return Object.values(sheet.images ?? {})
-        .toSorted((x, y) => (x.index < y.index ? -1 : x.index > y.index ? 1 : 0))
-        .map(({ id: _id, index: _index, mediaName, ...image }) => {
-            if (!media.has(mediaName)) media.set(mediaName, media.size);
-            return { ...image, media: media.get(mediaName), file: facts.get(mediaName) };
-        });
+    return orderedByIndex(sheet.records.image).map(({ index: _index, mediaName, ...image }) => {
+        if (!media.has(mediaName)) media.set(mediaName, media.size);
+        return { ...image, media: media.get(mediaName), file: facts.get(mediaName) };
+    });
 }
 
 // A run's font without the keys that name the workbook's default, which draws the same as none.
@@ -1138,20 +1265,21 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
         kind: 'default font keys',
         why: "The import gives a cell of any but the default format its font whole, and our writer writes a cell whose font is the default with format 0, so a size or face equal to the workbook's default (Inter 10) comes and goes; both draw alike",
         matches: ({ feature, a, b }) =>
-            (feature === 'cell fs' &&
+            (feature === 'look fs' &&
                 (a === undefined || a === SHEET_DEFAULT_FONT_SIZE) &&
                 (b === undefined || b === SHEET_DEFAULT_FONT_SIZE)) ||
-            (feature === 'cell ff' && (a === undefined || isDefaultFace(a)) && (b === undefined || isDefaultFace(b))) ||
-            (feature === 'cell ct.s' && canonical(withoutDefaultFont(a)) === canonical(withoutDefaultFont(b))),
+            (feature === 'look ff' && (a === undefined || isDefaultFace(a)) && (b === undefined || isDefaultFace(b))) ||
+            (feature === 'cell s' && canonical(withoutDefaultFont(a)) === canonical(withoutDefaultFont(b))),
     },
     {
         kind: 'single-cell merges',
         why: 'A merge of one cell merges nothing; the writer writes no mergeCell for it, as Excel writes none',
         matches: ({ feature, a, b }) =>
-            (feature === 'merge' || feature === 'cell mc') &&
+            feature === 'merge' &&
             isRecord(a) &&
-            a['rs'] === 1 &&
-            a['cs'] === 1 &&
+            Array.isArray(a['rect']) &&
+            a['rect'][0] === a['rect'][2] &&
+            a['rect'][1] === a['rect'][3] &&
             b === undefined,
     },
     {
@@ -1197,7 +1325,7 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
         kind: 'list ranges absolute',
         why: "A list's range is written absolute, as the engine reads one list for every cell where Excel would shift a relative ref",
         matches: ({ feature, a, b }) =>
-            feature === 'dataValidations' &&
+            feature === 'validation' &&
             isRecord(a) &&
             isRecord(b) &&
             a['type'] === 'dropdown' &&
@@ -1210,7 +1338,7 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
         kind: 'list validations too long',
         why: 'Excel holds a list literal of at most 255 characters; a longer one is dropped and counted (validations-dropped)',
         matches: ({ feature, a, b }, { warnings }) =>
-            feature === 'dataValidations' &&
+            feature === 'validation' &&
             warnings.has('validations-dropped') &&
             b === undefined &&
             isRecord(a) &&
@@ -1222,13 +1350,13 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
         kind: 'validations dropped',
         why: "A rule Excel can't hold, or one the cuts of later rules leave with more ranges than a rule may hold, is dropped and counted (validations-dropped), so its cells come back without a rule",
         matches: ({ feature, a, b }, { warnings }) =>
-            feature === 'dataValidations' && warnings.has('validations-dropped') && isRecord(a) && b === undefined,
+            feature === 'validation' && warnings.has('validations-dropped') && isRecord(a) && b === undefined,
     },
     {
         kind: 'validation prompts cut',
         why: 'Excel holds a validation prompt of at most 255 characters; a longer one is cut and counted (validation-prompts-cut)',
         matches: ({ feature, a, b }, { warnings }) =>
-            feature === 'dataValidations' &&
+            feature === 'validation' &&
             warnings.has('validation-prompts-cut') &&
             isRecord(a) &&
             isRecord(b) &&
@@ -1240,7 +1368,12 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
         kind: 'sheet names repaired',
         why: 'A name Excel refuses (History, a forbidden character, past 31 characters, a duplicate in any case) is repaired and counted (sheet-names-changed)',
         matches: ({ feature, at, b }, { a: sheets }) =>
-            feature === 'sheet name' && b === sheetNames(sheets, () => {})[Number(at)],
+            feature === 'sheet name' &&
+            b ===
+                sheetNames(
+                    sheets.map(({ fields }) => fields),
+                    () => {},
+                )[Number(at)],
     },
 ];
 
@@ -1282,23 +1415,41 @@ async function xlsxRoundtripChild(
     options: { writer: string; reports: string; dump?: string },
 ): Promise<void> {
     const { readXlsx } = await import('../lib/import/sheets/from-xlsx');
+    const { importXlsxBook } = await import('../lib/import/sheets/transform');
+    const { cellsOf, loadBook } = await import('@workspace/sheet/engine');
     const module: unknown = await import(options.writer);
     const write = typeof module === 'object' && module !== null && 'writeXlsx' in module && module.writeXlsx;
     if (!isWriter(write)) throw new Error(`${options.writer} exports no writeXlsx`);
-    const limits = { maxMediaBytes: MAX_DECOMPRESSED_BYTES };
+    const job: SheetsImportJob = {
+        kind: 'import',
+        sourceFormat: 'xlsx',
+        targetType: 'eigensheets',
+        maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+        current: undefined,
+    };
     await roundtripChild(options, async (step) => {
         const data = new Uint8Array(await Bun.file(file).arrayBuffer());
-        const a = await step('import', () => readXlsx(data, limits));
+        const a = await step('import', () => readXlsx(data, READ_OPTIONS));
         const losses = lossCounter();
-        let prepared: OfficeMedia[] = [];
         const bytes = await step('export', async () => {
-            prepared = await officeMedia(a.media);
-            return write(a.sheets, { title: '', media: prepared, lost: losses.lost });
+            // The writer writes the book the import stores, as an export reads it, with the pictures that import
+            // named: each import names its media afresh.
+            const stored = importXlsxBook(data.buffer, job, Date.now() + TRANSFORM_LIMITS.import.deadlineMs);
+            const media = stored.images.map(({ name, contentType, data }) => ({
+                name,
+                contentType,
+                data: Buffer.from(data),
+            }));
+            const prepared = await officeMedia(media);
+            const book = loadBook(new TextDecoder().decode(stored.snapshotJson), []);
+            if (typeof book === 'string') throw new Error(`The import stores no workbook that opens (${book})`);
+            return write(cellsOf(book), { title: '', media: prepared, lost: losses.lost });
         });
-        const b = await step('reimport', () => readXlsx(bytes, limits));
+        const b = await step('reimport', () => readXlsx(bytes, READ_OPTIONS));
         const warnings = lossCounts(losses.warnings());
         const groups = await step('compare', async () => {
-            const media = { a: await mediaFacts(prepared), b: await mediaFacts(b.media) };
+            // The first import's pictures as the writer was given them, under the names its sheets use.
+            const media = { a: await mediaFacts(await officeMedia(a.media)), b: await mediaFacts(b.media) };
             return classifyDifferences({ warnings, a: a.sheets, b: b.sheets, media });
         });
         return { warnings, groups, charts: chartsNotImported(a.warnings, a.sheets) };

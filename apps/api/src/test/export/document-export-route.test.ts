@@ -20,7 +20,7 @@ import {
     seedDocumentMedia,
     seedEigendoc,
 } from '../fixtures/golden-documents';
-import { writeSheetsToYjs } from '../fixtures/heavy-sheets';
+import { sheetsDocOf } from '../fixtures/sheets-book';
 import { weasyPrintPython } from '../pdf-test-helpers';
 import { authedRequest, driveGet, drivePost, driveUpload, getTestContext, TEST_PNG_BYTES } from '../setup';
 
@@ -277,10 +277,8 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
             const figure = { type: 'figure', attrs: { mediaName: name, width: 320 } };
             seedEigendoc(doc, { type: 'doc', content: [{ type: 'paragraph', content: [figure] }] });
         } else {
-            const image = { id: 'picture', index: 'a0', x: 10, y: 10, width: 320, height: 200, mediaName: name };
-            writeSheetsToYjs(doc, [{ id: 'fixture-1', name: 'One', celldata: [], images: { picture: image } }], {
-                computed: false,
-            });
+            const image = { index: 'a0', x: 10, y: 10, width: 320, height: 200, mediaName: name };
+            sheetsDocOf([{ records: { image: { picture: image } } }], {}, doc);
         }
         const { mount, path } = await home.drive.resolveFile(mountId, created.id);
         await seedDocumentMedia(mount, path, name, bytes, mimeType);

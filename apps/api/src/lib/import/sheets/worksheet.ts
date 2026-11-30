@@ -1,93 +1,96 @@
-// A worksheet past its grid: the default column width and row height, the tab color, the column widths and hidden
-// columns, the merges, the frozen panes and gridlines, the filter's span and the hyperlinks. A merge's cells and a
-// link's cell are placed before the grid is read, so the grid's cell there takes them, and a place the grid holds no
-// cell for still gets one. Only what the file holds is walked: a merge's cells after its area is charged, a column
-// range's columns after they are, and each column once.
+// A worksheet past its grid: the default column width and row height, the tab color, the columns' widths, hidden flags
+// and looks, the merges, the frozen panes and gridlines, the filter's span and the hyperlinks. A link lands on its cell
+// whether the grid holds one there or not, so the links are read before the grid, which takes each into its cell.
+// Only what the file holds is walked: a merge's cells after its area is charged.
 
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
-import type { CellLink, Sheet, SheetConfig } from '@workspace/lib/sheets';
+import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { parseA1Range, unquoteSheetName } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
 import { isOn, R_NS, SML_NS } from '../../ooxml/ooxml';
 import type { Relationship } from '../../ooxml/opc';
 import { columnWidthToPx, DEFAULT_BASE_COL_WIDTH, DEFAULT_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
-import type { PlacedCell } from './cells';
 import { cellKey } from './cells';
-import type { ThemePalette } from './styles';
+import type { Look, ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
 export type WorksheetContext = {
-    // The sheet's id, which a linked cell's backref names.
-    id: string;
     // The default font's widest digit, which a column width counts.
     digitWidth: number;
     // The sheet part's own.
     rels: ReadonlyMap<string, Relationship>;
     palette: ThemePalette;
+    // By cellXfs index, which a column's style names.
+    looks: readonly Look[];
     // Called with the cells and the characters each part emits; throws past the budget.
     charge(cells: number, text: number): void;
 };
 
 export type Worksheet = {
-    config: Pick<SheetConfig, 'merge' | 'columnlen' | 'colhidden'>;
-    sheet: Pick<Sheet, 'defaultColWidth' | 'defaultRowHeight' | 'color' | 'frozen' | 'showGridLines' | 'filterRange'>;
+    fields: Omit<SheetFields, 'name' | 'order' | 'hide'> & { defaultColWidth: number; defaultRowHeight: number };
+    // Ascending, each column once.
+    columns: [Span, LineAttrs][];
+    // The looks of the columns that name a style, ascending, each column once.
+    looks: [Span, Look][];
+    merges: Rect[];
+    filter?: Rect;
     // By cellKey, already charged.
-    placed: Map<number, PlacedCell>;
+    links: Map<number, CellLink>;
 };
 
 export function readWorksheet(rest: XmlElement | undefined, context: WorksheetContext): Worksheet {
     const worksheet: Worksheet = {
-        config: {},
-        sheet: readDefaults(rest && xmlChild(rest, SML_NS, 'sheetFormatPr'), context.digitWidth),
-        placed: new Map(),
+        fields: readDefaults(rest && xmlChild(rest, SML_NS, 'sheetFormatPr'), context.digitWidth),
+        columns: [],
+        looks: [],
+        merges: [],
+        links: new Map(),
     };
     if (!rest) return worksheet;
+    const { fields } = worksheet;
     const properties = xmlChild(rest, SML_NS, 'sheetPr');
     const color = resolveColor(properties && xmlChild(properties, SML_NS, 'tabColor'), context.palette);
-    if (color) worksheet.sheet.color = color;
-    readColumns(rest, context, worksheet.config);
-    // Before the links, so a merge finds only merges placed.
-    readMerges(rest, context, worksheet);
-    readHyperlinks(rest, context, worksheet);
+    if (color) fields.color = color;
+    readColumns(rest, context, worksheet);
+    worksheet.merges = readMerges(rest, context);
+    readHyperlinks(rest, context, worksheet.links);
     const views = xmlChild(rest, SML_NS, 'sheetViews');
     const view = views && xmlChild(views, SML_NS, 'sheetView');
-    if (view && isOn(xmlAttr(view, '', 'showGridLines')) === false) worksheet.sheet.showGridLines = false;
+    if (view && isOn(xmlAttr(view, '', 'showGridLines')) === false) fields.grid = 0;
     const pane = view && xmlChild(view, SML_NS, 'pane');
     const state = pane && xmlAttr(pane, '', 'state');
     if (pane && (state === 'frozen' || state === 'frozenSplit')) {
-        // ySplit freezes the top rows, xSplit the left columns; the range names the last frozen of each.
+        // ySplit freezes the top rows, xSplit the left columns.
         const xSplit = Number.parseInt(xmlAttr(pane, '', 'xSplit') ?? '', 10) || 0;
         const ySplit = Number.parseInt(xmlAttr(pane, '', 'ySplit') ?? '', 10) || 0;
-        if (xSplit > 0 || ySplit > 0)
-            worksheet.sheet.frozen = {
-                type: xSplit > 0 && ySplit > 0 ? 'rangeBoth' : ySplit > 0 ? 'rangeRow' : 'rangeColumn',
-                range: {
-                    row_focus: Math.min(Math.max(ySplit - 1, 0), REFERENCE_ROW_COUNT - 1),
-                    column_focus: Math.min(Math.max(xSplit - 1, 0), REFERENCE_COLUMN_COUNT - 1),
-                },
-            };
+        if (ySplit > 0) fields.frozenRows = Math.min(ySplit, REFERENCE_ROW_COUNT);
+        if (xSplit > 0) fields.frozenColumns = Math.min(xSplit, REFERENCE_COLUMN_COUNT);
     }
     // Only the span is read. A column's criteria need the editor's condition model, and a filter without them is what
     // the editor's own new filter holds.
     const autoFilter = xmlChild(rest, SML_NS, 'autoFilter');
     const filter = autoFilter && parseA1Range(xmlAttr(autoFilter, '', 'ref') ?? '');
-    if (filter)
-        worksheet.sheet.filterRange = {
-            row: [filter.start.row, filter.end.row],
-            column: [filter.start.col, filter.end.col],
-        };
+    if (filter) {
+        const bottom = Math.max(filter.start.row, filter.end.row);
+        const right = Math.max(filter.start.col, filter.end.col);
+        if (bottom < REFERENCE_ROW_COUNT && right < REFERENCE_COLUMN_COUNT)
+            worksheet.filter = [
+                Math.min(filter.start.row, filter.end.row),
+                Math.min(filter.start.col, filter.end.col),
+                bottom,
+                right,
+            ];
+    }
     return worksheet;
 }
 
 // Always set, so an Excel sheet keeps Excel's pitch: a file without sheetFormatPr has Excel's own defaults. defaultColWidth
 // counts its padding already; without it Excel pads baseColWidth's digits with 4 px of margin and 1 px of gridline
 // (ECMA-376 Part 1 § 18.3.1.81) and rounds up to a multiple of 8 px (support.microsoft.com/kb/214123).
-function readDefaults(
-    format: XmlElement | undefined,
-    digitWidth: number,
-): Pick<Sheet, 'defaultColWidth' | 'defaultRowHeight'> {
+function readDefaults(format: XmlElement | undefined, digitWidth: number): Worksheet['fields'] {
     const number = (name: string) => Number.parseFloat((format && xmlAttr(format, '', name)) ?? '');
     const width = number('defaultColWidth');
     const base = number('baseColWidth');
@@ -102,14 +105,12 @@ function readDefaults(
 }
 
 // By min, each column takes the first <col> that reaches it. A <col> without a width keeps the sheet's default width.
-function readColumns(rest: XmlElement, context: WorksheetContext, config: Worksheet['config']): void {
+function readColumns(rest: XmlElement, context: WorksheetContext, { columns, looks }: Worksheet): void {
     const bound = (col: XmlElement, name: string) => Number.parseInt(xmlAttr(col, '', name) ?? '', 10);
     const cols = xmlChildren(rest, SML_NS, 'cols')
         .flatMap((group) => xmlChildren(group, SML_NS, 'col'))
         .filter((col) => Number.isInteger(bound(col, 'min')) && Number.isInteger(bound(col, 'max')))
         .sort((a, b) => bound(a, 'min') - bound(b, 'min'));
-    const columnlen: NonNullable<SheetConfig['columnlen']> = {};
-    const colhidden: NonNullable<SheetConfig['colhidden']> = {};
     let next = 1;
     for (const col of cols) {
         const from = Math.max(bound(col, 'min'), next);
@@ -117,61 +118,48 @@ function readColumns(rest: XmlElement, context: WorksheetContext, config: Worksh
         next = Math.max(next, to + 1);
         const width = Number.parseFloat(xmlAttr(col, '', 'width') ?? '');
         const drawn = width > 0 ? columnWidthToPx(width, context.digitWidth) : 0;
-        const pixels = drawn > 0 ? drawn : undefined;
         // A custom width that draws no pixel is a column Excel draws as none, as the editor draws a hidden one.
         const none = drawn === 0 && (width > 0 || isOn(xmlAttr(col, '', 'customWidth')) === true);
         const hidden = isOn(xmlAttr(col, '', 'hidden')) === true || none;
-        if (from > to || (pixels === undefined && !hidden)) continue;
-        context.charge(to - from + 1, 0);
-        for (let column = from - 1; column < to; column++) {
-            if (pixels !== undefined) columnlen[column] = pixels;
-            if (hidden) colhidden[column] = 0;
-        }
+        if (from > to) continue;
+        // Style 0 is the sheet's default, which a cell without a look wears already.
+        const style = bound(col, 'style');
+        const look = style > 0 ? context.looks[style] : undefined;
+        if (look) looks.push([[from - 1, to - 1], look]);
+        if (drawn > 0 || hidden)
+            columns.push([[from - 1, to - 1], { ...(drawn > 0 && { size: drawn }), ...(hidden && { hidden: 1 }) }]);
     }
-    if (Object.keys(columnlen).length > 0) config.columnlen = columnlen;
-    if (Object.keys(colhidden).length > 0) config.colhidden = colhidden;
 }
 
 // A merge's cells are charged from its area before any is visited. One over a cell an earlier merge holds is dropped,
-// as Excel repairs it; the cells already placed tell, never a merge against another.
-function readMerges(rest: XmlElement, context: WorksheetContext, worksheet: Worksheet): void {
+// as Excel repairs it.
+function readMerges(rest: XmlElement, context: WorksheetContext): Rect[] {
     const mergeCells = xmlChild(rest, SML_NS, 'mergeCells');
-    const merge: NonNullable<SheetConfig['merge']> = {};
+    const merges: Rect[] = [];
+    const covered = new Set<number>();
     for (const mergeCell of mergeCells ? xmlChildren(mergeCells, SML_NS, 'mergeCell') : []) {
         const range = parseA1Range(xmlAttr(mergeCell, '', 'ref') ?? '');
         if (!range || range.sheet !== undefined) continue;
-        const r = Math.min(range.start.row, range.end.row);
-        const c = Math.min(range.start.col, range.end.col);
+        const top = Math.min(range.start.row, range.end.row);
+        const left = Math.min(range.start.col, range.end.col);
         const bottom = Math.max(range.start.row, range.end.row);
         const right = Math.max(range.start.col, range.end.col);
         if (bottom >= REFERENCE_ROW_COUNT || right >= REFERENCE_COLUMN_COUNT) continue;
-        const rs = bottom - r + 1;
-        const cs = right - c + 1;
-        context.charge(rs * cs, 0);
-        const covered = () => {
-            for (let row = r; row <= bottom; row++)
-                for (let column = c; column <= right; column++)
-                    if (worksheet.placed.has(cellKey(row, column))) return true;
-            return false;
-        };
-        if (covered()) continue;
-        merge[`${r}_${c}`] = { r, c, rs, cs };
-        // Only the anchor's mc carries the span. The grid tells the anchor from the cells it covers by its `rs`.
-        for (let row = r; row <= bottom; row++)
-            for (let column = c; column <= right; column++)
-                worksheet.placed.set(cellKey(row, column), {
-                    r: row,
-                    c: column,
-                    v: { mc: row === r && column === c ? { r, c, rs, cs } : { r, c } },
-                });
+        context.charge((bottom - top + 1) * (right - left + 1), 0);
+        const keys: number[] = [];
+        for (let row = top; row <= bottom; row++)
+            for (let column = left; column <= right; column++) keys.push(cellKey(row, column));
+        if (keys.some((key) => covered.has(key))) continue;
+        for (const key of keys) covered.add(key);
+        merges.push([top, left, bottom, right]);
     }
-    if (Object.keys(merge).length > 0) worksheet.config.merge = merge;
+    return merges;
 }
 
 // A link lands on its ref's first cell, whether the grid holds a cell there or not, and of two on one cell the later
 // wins: Excel writes a range's new link after the stale one for its first cell alone. A location is a place in the
 // workbook; with an external relationship it is the target's fragment.
-function readHyperlinks(rest: XmlElement, context: WorksheetContext, worksheet: Worksheet): void {
+function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Worksheet['links']): void {
     const hyperlinks = xmlChild(rest, SML_NS, 'hyperlinks');
     for (const element of hyperlinks ? xmlChildren(hyperlinks, SML_NS, 'hyperlink') : []) {
         const range = parseA1Range(xmlAttr(element, '', 'ref') ?? '');
@@ -190,10 +178,8 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, worksheet: 
         const { row: r, col: c } = range.start;
         if (r >= REFERENCE_ROW_COUNT || c >= REFERENCE_COLUMN_COUNT) continue;
         const key = cellKey(r, c);
-        const placed = worksheet.placed.get(key);
-        context.charge(placed ? 0 : 1, link.address.length);
-        if (placed) placed.v.link = link;
-        else worksheet.placed.set(key, { r, c, v: { link } });
+        context.charge(links.has(key) ? 0 : 1, link.address.length);
+        links.set(key, link);
     }
 }
 

@@ -937,4 +937,15 @@ describe('writeZip', () => {
         const most = Buffer.from(writeZip(many.slice(1)));
         expect(most.readUInt16LE(most.length - 22 + 10)).toBe(0xfffe);
     });
+
+    // A forged workbook can make a sheet part of terabytes: it stops at the bound, not after the last chunk.
+    test('refuses a chunked entry of 4 GiB as it reaches it, never asking for the chunk after', () => {
+        const chunk = new Uint8Array(64 * 1024 * 1024);
+        let asked = 0;
+        function* data() {
+            for (; asked < 100; asked += 1) yield chunk;
+        }
+        expect(() => writeZip([{ name: 'sheet.xml', data, store: true }])).toThrow('ZIP64');
+        expect(asked).toBe(63);
+    });
 });

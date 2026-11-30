@@ -1,10 +1,8 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
 // types, the date systems, column widths in pixels, Excel's limits, number formats, the _xHHHH_ escapes, the
-// names of conditional formats and data validations, and the prefixes of the functions Excel added after 2007. The
-// OOXML every format shares sits in its own module.
+// names of conditional formats and data validations, and the prefixes the reader takes off the functions Excel added
+// after 2007. The OOXML every format shares sits in its own module.
 
-import { EXCEL_FUTURE_FUNCTIONS } from '@workspace/formula/names';
-import { foreignAsFiled } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import {
@@ -276,28 +274,16 @@ export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
     DV_DATE_OPERATORS.map(([operator, type2]) => [type2, operator]),
 );
 
-// A file stores each function Excel added after 2007 (EXCEL_FUTURE_FUNCTIONS) as `_xlfn.NAME`, so an older Excel that
-// lacks one shows #NAME? rather than misreading it, and reads one without the prefix as an unknown name. Two of them
-// carry a second prefix, the worksheet functions': `_xlfn._xlws.FILTER`.
-const WORKSHEET_FUNCTIONS = new Set(['FILTER', 'SORT']);
-
+// A file stores each function Excel added after 2007 as `_xlfn.NAME`, and a worksheet function such as FILTER as
+// `_xlfn._xlws.FILTER`. The engine knows a function by its name alone, so a stored formula loses its prefixes and
+// recomputes.
 const PREFIXES = ['_xlfn.', '_xlws.'];
 
-// The engine knows a function by its name alone, so a stored formula loses its prefixes and recomputes.
 export function withoutFuturePrefixes(formula: string): string {
     return renameFunctions(formula, (name) => {
         let bare = name;
         for (const prefix of PREFIXES) if (bare.toLowerCase().startsWith(prefix)) bare = bare.slice(prefix.length);
         return bare;
-    });
-}
-
-// A file's spellings on the way out: the prefixes back on, and an add-in's or a user function's marks lower case.
-export function withFuturePrefixes(formula: string): string {
-    return renameFunctions(formula, (name) => {
-        const upper = name.toUpperCase();
-        if (!EXCEL_FUTURE_FUNCTIONS.has(upper)) return foreignAsFiled(name);
-        return `_xlfn.${WORKSHEET_FUNCTIONS.has(upper) ? '_xlws.' : ''}${name}`;
     });
 }
 
