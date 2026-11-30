@@ -5,6 +5,7 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import { processInboundImip } from '../../lib/calendar/imip';
 import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
@@ -125,6 +126,32 @@ describe('a guest whose account was deleted', () => {
         });
         const { calendar } = await getHome(olivia.id);
         const stored = await calendar.getEventById(calendarId, event.id);
+        expect(stored?.data?.attendees?.[0].status).toBe('pending');
+    });
+
+    test('an answer the new holder mails changes nothing', async () => {
+        const reply = vcal([
+            'METHOD:REPLY',
+            'BEGIN:VEVENT',
+            `UID:${event.uid}`,
+            'DTSTART:20270601T090000Z',
+            'DTEND:20270601T100000Z',
+            'SUMMARY:Planning with Anna',
+            `ORGANIZER:mailto:${olivia.email}`,
+            `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${anna.email}`,
+            'END:VEVENT',
+        ]);
+        const home = await getHome(olivia.id);
+        const content = new TextEncoder().encode(reply);
+        await processInboundImip(
+            home,
+            {
+                attachments: [{ contentType: 'text/calendar; method=REPLY', content, index: 0, size: content.length }],
+                from: { text: newAnna.email, value: [{ name: 'New Anna', address: newAnna.email }] },
+            },
+            { verified: true, reason: 'test' },
+        );
+        const stored = await home.calendar.getEventById(calendarId, event.id);
         expect(stored?.data?.attendees?.[0].status).toBe('pending');
     });
 

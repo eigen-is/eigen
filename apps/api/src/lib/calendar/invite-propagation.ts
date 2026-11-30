@@ -126,10 +126,10 @@ export function answerOrganizer(
     });
 }
 
-// Whether an attendee line is `who`: by its stamp when it has one and `who` names a person, else by its address. A
-// line with a stamp is never someone else who holds its address now.
+// Whether an attendee line is `who`: a line with a stamp by the stamp alone, so it is never someone else who holds its
+// address now, and a line with none by its address.
 export function isAttendee(attendee: Attendee, who: Answerer): boolean {
-    if (attendee.ref && who.ref) return attendee.ref === who.ref;
+    if (attendee.ref) return attendee.ref === who.ref;
     return !!who.email && attendee.email.toLowerCase() === who.email.toLowerCase();
 }
 

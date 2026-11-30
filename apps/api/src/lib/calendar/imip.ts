@@ -15,6 +15,7 @@ import type { EventToBuild } from '../ical/ical-component';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
 import { EMAIL_MUTED, EMAIL_TEXT, renderEigenEmail } from '../mailer/mail-template';
 import type { OutboundICalEvent, OutboundMail } from '../mailer/mailer';
+import { referenceForAddress } from '../user/references';
 
 // Above this a body is a mailed calendar export, not a scheduling message.
 const IMIP_MAX_EVENTS = 50;
@@ -209,6 +210,8 @@ export async function processInboundImip(
         return;
     }
 
+    // A stamped line answers only to its own member, so a sender is whoever their address names today.
+    const answerer = { ref: (await referenceForAddress(sender)) ?? undefined, email: sender };
     // A series' answer is its sender's answer on every date, so the master goes first and a date's own answer after it.
     const ordered =
         method === 'REPLY' ? acted.toSorted((a, b) => Number(!!a.recurrenceDate) - Number(!!b.recurrenceDate)) : acted;
@@ -233,12 +236,12 @@ export async function processInboundImip(
             );
             if (!ownerEvent) continue;
             if (recurrenceDate) {
-                await calendar.receiveRsvpForOccurrence(ownerEvent.id, { email: attendee.email }, attendee.status, {
+                await calendar.receiveRsvpForOccurrence(ownerEvent.id, answerer, attendee.status, {
                     ...parsed,
                     recurrenceDate,
                 });
             } else if (ownerEvent.data?.attendees?.some((a) => a.email.toLowerCase() === sender)) {
-                await calendar.receiveAttendeeStatus(ownerEvent.id, { email: attendee.email }, attendee.status);
+                await calendar.receiveAttendeeStatus(ownerEvent.id, answerer, attendee.status);
             }
         }
     }
