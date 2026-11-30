@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { MOST_TEXT } from '@workspace/formula/text';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
-import { MAX_INLINED_TEXT, MAX_TEXT } from '../../../lib/import/sheets/limits';
+import { MAX_INLINED_TEXT } from '../../../lib/import/sheets/limits';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
 import {
     formulaAt,
@@ -973,14 +974,14 @@ describe("the reader's output budget", () => {
 
     test('a shared string counts once per cell that shows it', () => {
         const length = 1_000_000;
-        const cells = Math.ceil(MAX_TEXT / length) + 1;
+        const cells = Math.ceil(MOST_TEXT / length) + 1;
         const data = Array.from(
             { length: cells },
             (_, r) => `<row r="${r + 1}"><c r="A${r + 1}" t="s"><v>0</v></c></row>`,
         ).join('');
         expect(refused(xlsxFixture({ sheets: [{ data }], strings: [`<t>${'x'.repeat(length)}</t>`] }))).toEqual({
             status: 413,
-            message: 'This spreadsheet is too large to import',
+            message: 'This spreadsheet holds more text than Eigen can open',
         });
     });
 

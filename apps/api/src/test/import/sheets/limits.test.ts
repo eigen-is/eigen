@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { MOST_TEXT } from '@workspace/formula/text';
 import { columnIndexToLabel, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { loadBook } from '@workspace/sheet/engine';
+import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_CELLS, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { build, deflated } from '../../fixtures/raw-zip';
 
@@ -150,6 +154,7 @@ function measuredImport(file: Buffer): Measured {
 
 const TOO_LARGE = { status: 413, message: 'This spreadsheet is too large to import' };
 const TOO_MANY_CELLS = { status: 413, message: 'Spreadsheet has too many cells' };
+const TOO_MUCH_TEXT = { status: 413, message: 'This spreadsheet holds more text than Eigen can open' };
 const INVALID = { status: 400, message: 'Not a valid xlsx file' };
 
 // Each is a 1.5 KB file that would expand per cell, past the deadline at gigabytes, so a scan refuses
@@ -259,16 +264,16 @@ describe('each cap', () => {
     }, 30_000);
 
     // One shared string is copied into every cell that names it: 2,000 cells of a 1 MB rich string reached 9.7 GB.
-    test('text past its cap is too large at no cost', () => {
+    test("value text past the workbook's bound is refused at no cost", () => {
         const text = 'a'.repeat(1_000_000);
         // A rich cell holds its text once, in its runs.
-        const cells = Math.ceil(MAX_TEXT / text.length) + 1;
+        const cells = Math.ceil(MOST_TEXT / text.length) + 1;
         const result = measuredImport(
             xlsx({ data: rowsOf(cells, (r) => `<c r="A${r}" t="s"><v>0</v></c>`) }, [
                 sst(`<si><r><t>${text}</t></r><r><t>b</t></r></si>`),
             ]),
         );
-        expect(result).toMatchObject(TOO_LARGE);
+        expect(result).toMatchObject(TOO_MUCH_TEXT);
         expect(result.rssGrowth).toBeLessThan(256 * MB);
         expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
@@ -285,20 +290,45 @@ describe('each cap', () => {
         expect(result.cpuMs).toBeLessThan(5_000);
     }, 30_000);
 
-    test('emitted text may reach its cap across the workbook', () => {
-        // A plain shared string reaches every cell as its value.
-        const cells = 128;
-        const text = 'a'.repeat(MAX_TEXT / cells);
-        const half = Math.floor(cells / 2);
-        const shared = (count: number) => rowsOf(count, (r) => `<c r="A${r}" t="s"><v>0</v></c>`);
-        const file = (more: string) =>
-            xlsx({ data: shared(half), sheets: [`<sheetData>${shared(cells - half)}${more}</sheetData>`] }, [
-                sst(`<si><t>${text}</t></si><si><t>b</t></si>`),
-            ]);
-        expect(measuredImport(file(''))).toMatchObject({ cells: [half, cells - half] });
-        expect(
-            measuredImport(file(`<row r="${cells + 1}"><c r="A${cells + 1}" t="s"><v>1</v></c></row>`)),
-        ).toMatchObject(TOO_LARGE);
+    // A file the reader let through opened as a book only up to the book's own bound: 67 to 250 million characters
+    // imported, and then never opened.
+    test('value text may reach the bound across the workbook, and the book opens; one character more is refused', () => {
+        const longest = 'a'.repeat(32_767);
+        const full = Math.floor(MOST_TEXT / longest.length);
+        const file = (left: number) =>
+            xlsx(
+                {
+                    data: rowsOf(full / 2, (r) => `<c r="A${r}" t="s"><v>0</v></c>`),
+                    sheets: [
+                        `<sheetData>${rowsOf(full / 2 + 1, (r) => `<c r="A${r}" t="s"><v>${r > full / 2 ? 1 : 0}</v></c>`)}</sheetData>`,
+                    ],
+                },
+                [sst(`<si><t>${longest}</t></si><si><t>${'b'.repeat(left)}</t></si>`)],
+            );
+        const at = file(MOST_TEXT - full * longest.length);
+        expect(measuredImport(at)).toMatchObject({ cells: [full / 2, full / 2 + 1] });
+        const { sheets } = readXlsx(at, { maxMediaBytes: 1e9, reserved: [], sheetId: (index) => `sheet-${index}` });
+        expect(typeof loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), [])).toBe('object');
+        expect(measuredImport(file(MOST_TEXT - full * longest.length + 1))).toMatchObject(TOO_MUCH_TEXT);
+    }, 60_000);
+
+    // The workbook does not weigh a formula's text, so the reader's own cap bounds it: one shared formula of 8,000
+    // characters down 32,000 rows spells 256 million characters into the snapshot from a file of a few kilobytes.
+    test('formula text past its cap is too large at no cost', () => {
+        const formula = `LEN("${'a'.repeat(7_990)}")`;
+        const rows = Math.ceil(MAX_TEXT / formula.length) + 1;
+        const result = measuredImport(
+            xlsx({
+                data: rowsOf(rows, (r) =>
+                    r === 1
+                        ? `<c r="A1"><f t="shared" ref="A1:A${rows}" si="0">${formula}</f></c>`
+                        : `<c r="A${r}"><f t="shared" si="0"/></c>`,
+                ),
+            }),
+        );
+        expect(result).toMatchObject(TOO_LARGE);
+        expect(result.rssGrowth).toBeLessThan(256 * MB);
+        expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
 
     // A validation is stored once over its ranges, so a 1 MB prompt over the whole grid costs its 1 MB once.
