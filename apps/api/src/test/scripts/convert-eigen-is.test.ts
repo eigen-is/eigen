@@ -1,4 +1,8 @@
+import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, test } from 'bun:test';
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -39,6 +43,7 @@ let guest: TestUser;
 let mine: Place;
 // An address on the mail domain that no account holds.
 const ghost = 'ghost@test.eigen.is';
+const API_DIR = path.join(import.meta.dir, '../../..');
 
 type Place = { ownerId: string; mountId: string; rootId: string };
 
@@ -379,5 +384,62 @@ describe('A run', () => {
         expect(report.containers).toBe(1);
         expect(report.skipped.some((line) => line.includes(doc.name))).toBe(true);
         expect((await commentRow(doc.id, thread.name)).assignee).toBe(testRef(bob.id));
+    });
+});
+
+// The proof of one holder per address reads a copy of the data from before 0.5.0, so it runs as the script does, on a
+// data folder built by hand: its accounts, and one drive's file history.
+describe('The two-holder proof', () => {
+    test('lists an address with two ids, with an id that does not hold it now, and with no holder now', async () => {
+        const root = fs.mkdtempSync(path.join(tmpdir(), 'eigen-is-two-holders-'));
+        const write = (file: string, statements: string) => {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            const db = new Database(file, { create: true });
+            db.run(statements);
+            db.close();
+        };
+        try {
+            write(path.join(root, 'server/eigen.db'), 'CREATE TABLE shares (id TEXT)');
+            write(
+                path.join(root, 'server/users3.db'),
+                `CREATE TABLE user (id TEXT, email TEXT, role TEXT);
+                 INSERT INTO user VALUES ('id-two-b', 'two@test.eigen.is', 'user'), ('id-moved-new', 'moved@test.eigen.is', 'user'), ('id-kept', 'kept@test.eigen.is', 'user')`,
+            );
+            write(
+                path.join(root, 'home/id-kept/mounts/default/metadata.db'),
+                `CREATE TABLE file_events (actorUserId TEXT, actorEmail TEXT);
+                 INSERT INTO file_events VALUES ('id-two-a', 'two@test.eigen.is'), ('id-two-b', 'two@test.eigen.is'),
+                     ('id-moved-old', 'moved@test.eigen.is'), ('id-gone', 'gone@test.eigen.is'),
+                     ('id-kept', 'kept@test.eigen.is'), ('id-outside', 'someone@example.com')`,
+            );
+            const proc = Bun.spawn([process.execPath, 'src/scripts/convert-eigen-is.ts', '--two-holders'], {
+                cwd: API_DIR,
+                env: { ...process.env, EIGEN_DATA_ROOT: root, MAIL_DOMAIN: 'test.eigen.is' },
+                stdout: 'pipe',
+                stderr: 'pipe',
+            });
+            const [stdout, stderr, code] = await Promise.all([
+                new Response(proc.stdout).text(),
+                new Response(proc.stderr).text(),
+                proc.exited,
+            ]);
+            expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+            const section = (heading: string) => {
+                const lines = stdout.split('\n');
+                const start = lines.findIndex((line) => line.includes(heading));
+                const end = lines.findIndex((line, i) => i > start && line.startsWith('[eigen-is]'));
+                return lines
+                    .slice(start + 1, end === -1 ? undefined : end)
+                    .flatMap((line) => (line.trim() ? [line.trim().split(':')[0]] : []));
+            };
+            expect(section('two holders or more')).toEqual(['two@test.eigen.is']);
+            expect(section('an id that does not hold the address now')).toEqual([
+                'moved@test.eigen.is',
+                'two@test.eigen.is',
+            ]);
+            expect(section('nobody holds now')).toEqual(['gone@test.eigen.is']);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
     });
 });
