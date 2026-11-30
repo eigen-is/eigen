@@ -888,6 +888,83 @@ describe("the reader's defined names", () => {
     });
 });
 
+// A table reference names rows of a table by #All, #Data, #Headers, #Totals or #This Row and its columns by name, on
+// its own sheet or another; the reader reads each sheet's tables first and stores the plain range it names.
+describe("the reader's tables", () => {
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const book = () =>
+        readXlsx(
+            xlsxFixture({
+                sheets: [
+                    {
+                        name: 'Data',
+                        data: rowsXml([
+                            ['A1', 'Item'],
+                            ['B1', 'Qty'],
+                            ['C1', 'Unit price'],
+                            ['A2', 'a'],
+                            ['B2', 1],
+                            ['C2', 10],
+                            ['A3', 'b'],
+                            ['B3', 2],
+                            ['C3', 20],
+                            ['A4', 'c'],
+                            ['B4', 3],
+                            ['C4', 30],
+                            ['A5', 'Total'],
+                            ['B5', { formula: 'SUBTOTAL(109,Sales[Qty])', result: 6 }],
+                            ['D3', { formula: 'Sales[[#This Row],[Unit price]]*2', result: 40 }],
+                            ['D7', { formula: 'Sales[[#This Row],[Unit price]]*2', result: 0 }],
+                        ]),
+                        after: '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>',
+                    },
+                    {
+                        name: 'Report',
+                        data: rowsXml([
+                            ['A1', { formula: 'ROWS(Sales[#All])', result: 5 }],
+                            ['A2', { formula: 'ROWS(sales[#Data])', result: 3 }],
+                            ['A3', { formula: 'Sales[[#Headers],[Unit price]]', result: 'Unit price' }],
+                            ['A4', { formula: 'Sales[[#Totals],[Qty]]', result: 6 }],
+                            ['A5', { formula: 'VLOOKUP("b",Sales[#All],3,FALSE)', result: 20 }],
+                            ['A6', { formula: 'SUM(Sales[[Qty]:[Unit price]])', result: 66 }],
+                            ['A7', { formula: 'COLUMNS(Sales[[#Headers],[#Data]])', result: 3 }],
+                            ['A8', { formula: 'SUM(Gone[Qty])+SUM(Sales[Missing])', result: 0 }],
+                        ]),
+                    },
+                ],
+                parts: [
+                    {
+                        name: 'xl/worksheets/_rels/sheet1.xml.rels',
+                        data: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/table" Target="../tables/table1.xml"/></Relationships>`,
+                    },
+                    {
+                        name: 'xl/tables/table1.xml',
+                        data: `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Table1" displayName="Sales" ref="A1:C5" totalsRowCount="1"><autoFilter ref="A1:C4"/><tableColumns count="3"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Qty" totalsRowFunction="sum"/><tableColumn id="3" name="Unit price"/></tableColumns></table>`,
+                    },
+                ],
+            }),
+            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
+        );
+
+    test('each item and column computes the range Excel read, on its own sheet and another', () => {
+        const { sheets } = book();
+        const workbook = computed(sheets);
+        const value = (sheet: number, row: number, column: number) =>
+            workbook.engine.valueOf(`sheet-${sheet}`, row, column);
+        expect([1, 2, 3, 4, 5, 6, 7].map((row) => value(1, row - 1, 0))).toEqual([5, 3, 'Unit price', 6, 20, 66, 3]);
+        expect(value(0, 4, 1)).toBe(6);
+        expect(value(0, 2, 3)).toBe(40);
+        expect(formulaAt(sheets[1], 'A1', sheets)).toBe('=ROWS(Data!$A$1:$C$5)');
+        expect(formulaAt(sheets[0], 'D3', sheets)).toBe('=$C3*2');
+    });
+
+    test('a table, a column or a row the file does not have stays as written', () => {
+        const { sheets } = book();
+        expect(formulaAt(sheets[1], 'A8', sheets)).toBe('=SUM(Gone[Qty])+SUM(Sales[Missing])');
+        expect(formulaAt(sheets[0], 'D7', sheets)).toBe('=Sales[[#This Row],[Unit price]]*2');
+    });
+});
+
 // Excel saves each formula's result, an error too, and a formula reading an error cell sees an error, as in Excel.
 describe("the reader's errors", () => {
     const sheet1 = [
