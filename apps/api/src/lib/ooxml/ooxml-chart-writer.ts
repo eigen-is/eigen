@@ -15,7 +15,7 @@ import {
     chartSeriesStyle,
     GRIDLINE_OPACITY,
 } from '@workspace/lib/charts';
-import type { Sheet } from '@workspace/lib/sheets';
+import type { CellContent, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import type {
     CellRangeRef,
     ChartData,
@@ -28,6 +28,8 @@ import type {
 } from '@workspace/lib/types/chart';
 import { parseFill } from '@workspace/lib/vector';
 import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
+import type { Book } from '@workspace/sheet/engine';
+import { cellsOf, loadBook } from '@workspace/sheet/engine';
 import { rangeToA1, sheetRefName } from '@workspace/sheet/engine/a1-notation';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
@@ -160,6 +162,8 @@ function inlineSource(categories: string[], { name, values }: InlineChartSeries,
 // them from the same data: the series names along row 1 from B, the categories down column A from row 2, and each
 // series' values down its own column. A1 stays empty.
 const EMBEDDED_SHEET = 'Sheet1';
+// The id of the blank book's one sheet, which a load starts from and names Sheet1.
+const EMBEDDED_SHEET_ID = 'sheet-1';
 
 function seriesColumn(index: number): number {
     return index + 1;
@@ -185,27 +189,31 @@ function embeddedSource(
     };
 }
 
-// The sheet a docx's or pptx's chart embeds as its workbook, laid out as embeddedSource's refs name it. Each value is
+// The book a docx's or pptx's chart embeds as its workbook, laid out as embeddedSource's refs name it. Each value is
 // in the format its cache carries, and a gap is no cell. A label drops the characters XML can't hold, as its cache
 // does, so the two can't disagree. Range data names a workbook's own cells, so it embeds none.
-export function embeddedChartSheet(spec: ChartSpec): Sheet | undefined {
+export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     if (spec.data.source !== 'inline') return undefined;
     const { categories, series } = spec.data;
     const format = spec.axes.y.labels.format;
-    const number = format === null || format === 'General' ? {} : { ct: { fa: format, t: 'n' } };
-    return {
-        id: EMBEDDED_SHEET,
-        name: EMBEDDED_SHEET,
-        celldata: [
-            ...series.map(({ name }, i) => ({ r: 0, c: seriesColumn(i), v: { v: stripNonXmlChars(name) } })),
-            ...categories.map((category, r) => ({ r: r + 1, c: 0, v: { v: stripNonXmlChars(category) } })),
-            ...series.flatMap(({ values }, i) =>
-                values.flatMap((value, r) =>
-                    value === null ? [] : [{ r: r + 1, c: seriesColumn(i), v: { v: value, ...number } }],
-                ),
-            ),
-        ],
-    };
+    const cells: Placed<CellContent>[] = [
+        ...series.map(({ name }, i): Placed<CellContent> => [0, seriesColumn(i), { v: stripNonXmlChars(name) }]),
+        ...categories.map((category, r): Placed<CellContent> => [r + 1, 0, { v: stripNonXmlChars(category) }]),
+    ];
+    const formatted: Rect[] = [];
+    for (const [i, { values }] of series.entries()) {
+        for (const [r, value] of values.entries()) {
+            if (value === null) continue;
+            cells.push([r + 1, seriesColumn(i), { v: value }]);
+            formatted.push([r + 1, seriesColumn(i), r + 1, seriesColumn(i)]);
+        }
+    }
+    const ops: Op[] = [{ kind: 'input', sheet: EMBEDDED_SHEET_ID, cells }];
+    if (format !== null && format !== 'General' && formatted.length > 0) {
+        ops.push({ kind: 'format', sheet: EMBEDDED_SHEET_ID, ranges: formatted, set: { fa: format } });
+    }
+    const book = loadBook(undefined, [{ g: 0, now: 0, seed: 0, ops }]);
+    return typeof book === 'string' ? undefined : cellsOf(book);
 }
 
 // A series without values has no place in the cache.

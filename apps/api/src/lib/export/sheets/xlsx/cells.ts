@@ -2,16 +2,18 @@
 // string: each cell's value, type, formula and look, and each row's height and hidden flag. The cells that hold a value
 // or wear a look are listed once in row order and walked beside the rows' lines, never the rows or columns between.
 
+import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
-import { parseStored, printA1 } from '@workspace/formula/text';
+import type { FormulaNode } from '@workspace/formula/text';
+import { isLegacy, parseStored, printXlsx, quoteSheetName, xlsxTree } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
-import { rangeToA1, wrapsText } from '@workspace/sheet/engine';
+import { rangeToA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
-import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH, withFuturePrefixes } from '../../../ooxml/spreadsheetml';
+import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
 import type { SharedStringTable } from './strings';
 import { BATCH_CHARS, cutText } from './strings';
 import type { StyleRegistry } from './styles';
@@ -20,8 +22,10 @@ export type GridContext = {
     styles: StyleRegistry;
     strings: SharedStringTable;
     lost: Lost;
-    // The name a formula writes a sheet under, by the sheet's id.
+    // The name a formula writes a sheet under, by the sheet's id, and the sheet a typed name finds, as the editor
+    // finds it: its exact spelling first, then any case.
     sheetName: (id: string) => string | undefined;
+    findSheet: (name: string) => { id: string } | undefined;
 };
 
 export type Grid = {
@@ -139,11 +143,32 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
     return { dimension, rows };
 }
 
-// The formula as Excel reads it at its cell, without its =, its future functions marked. Text that never parsed is
-// written as it was typed.
+// A formula's tree as Excel reads it at a cell, in the file's spellings, such as its future functions marked.
+export function xlsxText(tree: FormulaNode, row: number, column: number, sheetName: GridContext['sheetName']): string {
+    return printXlsx(xlsxTree(tree, FUNCTIONS, isLegacy(tree, FUNCTIONS)), row, column, sheetName);
+}
+
+// A range's text, such as a list's source or a link's, with its sheet named as the workbook writes it, quoted where
+// Excel would misread it bare. A text that names no sheet, or one no sheet has, stays as it is.
+export function respelled(
+    address: string,
+    { sheetName, findSheet }: Pick<GridContext, 'sheetName' | 'findSheet'>,
+): string {
+    const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
+    const bang = address.lastIndexOf('!');
+    if (!quoted && bang < 0) return address;
+    const [prefix, ref] = quoted ? [quoted[1], quoted[2]] : [address.slice(0, bang), address.slice(bang + 1)];
+    const name = unquoteSheetName(prefix);
+    const found = findSheet(name);
+    const written = found && sheetName(found.id);
+    if (written === undefined || (written === name && (quoted || quoteSheetName(name) === prefix))) return address;
+    return `${quoteSheetName(written)}!${ref}`;
+}
+
+// Text that never parsed is written as it was typed.
 function formulaText(stored: string, row: number, column: number, sheetName: GridContext['sheetName']): string {
     const tree = parseStored(stored);
-    return 'reason' in tree ? stored.slice(2) : withFuturePrefixes(printA1(tree, row, column, sheetName).slice(1));
+    return 'reason' in tree ? stored.slice(2) : xlsxText(tree, row, column, sheetName);
 }
 
 // A formula with its cached result, else the value: a number, a boolean, an error or text. Text a cell shows is a shared

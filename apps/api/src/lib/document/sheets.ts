@@ -1,39 +1,27 @@
-// A workbook's Yjs doc on the server, in the transform process. `compactBook` folds the head of the log into a new
-// snapshot when the document closes, and `replaceBook` builds the book a restore writes over a document. Readers
-// such as an export, the preview and Import… as new tabs still read the old state through `readSheetsFromDoc`,
-// `sheetsBook` and `addSheetsBatch`; `readBook`, the read of the new book, has no reader yet.
+// A workbook's Yjs doc on the server, in the transform process. Every reader, such as an export, the preview and the
+// search extract, reads the book through `readBook`. `compactBook` folds the head of the log into a new snapshot when
+// the document closes, and `replaceBook` builds the book a restore writes over a document. Import… as new tabs still
+// replays the old state in `addSheetsBatch`.
 
 import type { Op, Sheet } from '@workspace/lib/sheets';
-import {
-    batchLog,
-    decodeSheetsSnapshot,
-    readEntry,
-    readSheetsLog,
-    readSheetsSnapshotJson,
-} from '@workspace/lib/sheets';
+import { batchLog, decodeSheetsSnapshot, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import type { Book, ConditionalFormatFormulaEvaluator, Workbook } from '@workspace/sheet/engine';
+import type { Workbook } from '@workspace/sheet/engine';
 import {
-    bookOf,
     copySheetName,
-    createArrayResolver,
-    createCfFormulaEvaluator,
     decodeOrDefault,
-    FormulaEngine,
     loadBook,
     mapChartRefs,
-    recalcSheets,
     renameSheetTexts,
     replaySheetsOps,
     sheetFinder,
     sheetNameKey,
-    withMaterializedData,
 } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import type { SheetsWeight } from '../import/sheets/limits';
 import { assertInsertFits } from '../import/sheets/limits';
-import type { SheetsWorkbookJson } from './transform/protocol';
+import type { SheetsWorkbookJson, TransformWarning } from './transform/protocol';
 
 // What the server's recalc lets an untrusted workbook's formulas cost. Past any bound the recalc fails like any other,
 // and the sheets keep the values they hold.
@@ -65,6 +53,12 @@ export function readBook(doc: Y.Doc): Workbook | RefusalKey {
     if (typeof book !== 'string') settle(book, performance.now() + READ_RECALC_MS);
     return book;
 }
+
+// What a reader adds when the read ran out of time: the formulas it did not finish show the values they last held.
+export const UNSETTLED_BOOK: TransformWarning = {
+    code: 'recalc-failed',
+    message: 'The formulas did not finish computing in time',
+};
 
 // The fold: the log's first entries land on the snapshot's book for the first half of the run, then it is computed
 // and encoded. `deadlineAt` is the wall-clock time the run is killed at, and `folded` the entries the snapshot holds.
@@ -114,47 +108,6 @@ export function replaceBook(
 // `until`. Formulas it did not finish hold the values they last had.
 function settle(book: Workbook, until: number): void {
     book.engine.recalc(Number.POSITIVE_INFINITY, () => performance.now() >= until);
-}
-
-// A stored workbook is read in the transform process, which loads the Yjs doc first. `recalcError` is set when the
-// recalc failed and the sheets keep their replayed values.
-export function readSheetsFromDoc(
-    doc: Y.Doc,
-    { recalc = true }: { recalc?: boolean } = {},
-): { sheets: Sheet[]; recalcError: string | null } {
-    const { sheets, computed } = decodeOrDefault(readSheetsSnapshotJson(doc));
-    // The snapshot stores cells as a list, but the book is built from the dense `data` matrix, which the formula
-    // resolver reads too. One far-flung cell makes a huge grid, which the transform's deadline bounds.
-    const replayed = replaySheetsOps(sheets, readSheetsLog(doc), undefined, SERVER_RECALC_BUDGET).map(
-        withMaterializedData,
-    );
-
-    // Only a workbook nobody computed is recalculated, and only for an export: a recalc can outlast a preview or a
-    // search extract. A recalc that fails leaves the replayed values, because an export must not fail on it.
-    if (!recalc || computed) return { sheets: replayed, recalcError: null };
-    try {
-        return {
-            sheets: recalcSheets(replayed, SERVER_RECALC_BUDGET),
-            recalcError: null,
-        };
-    } catch (e) {
-        return { sheets: replayed, recalcError: e instanceof Error ? e.message : String(e) };
-    }
-}
-
-// The replayed sheets as a reader of the old state reads them: the book, and a sheet's conditional-format formulas,
-// which the old engine evaluates over the old cells.
-export type SheetsBook = { book: Book; formulaRule: (sheetId: string) => ConditionalFormatFormulaEvaluator };
-
-// A workbook the book cannot hold, such as two sheets whose names differ only in case, throws here as an unreadable
-// snapshot does.
-export function sheetsBook(sheets: Sheet[]): SheetsBook {
-    const engine = new FormulaEngine();
-    const resolver = createArrayResolver(sheets);
-    return {
-        book: bookOf(sheets),
-        formulaRule: (sheetId) => createCfFormulaEvaluator(engine, resolver, sheetId),
-    };
 }
 
 // Import… as new tabs: one batch of addSheet ops, which an open tab adds live as a peer's and keeps its undo. The

@@ -1,25 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import type { CellLink } from '@workspace/lib/sheets';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
-import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
-import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
 import { worksheetPart } from '../../../../lib/export/sheets/xlsx/worksheet';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
+import { gridContext } from '../../../fixtures/xlsx';
 
-function partOf(spec: SheetSpec, options: { selected?: boolean; names?: Map<string, string>; drawing?: string } = {}) {
+function partOf(spec: SheetSpec, options: { selected?: boolean; drawing?: string; others?: SheetSpec[] } = {}) {
     const lost: CountedWarningCode[] = [];
-    const record = (code: CountedWarningCode) => lost.push(code);
-    const book = cellsOf(workbookOf(spec));
+    const book = bookOf(spec, ...(options.others ?? []));
     const part = worksheetPart(book.sheets()[0], {
-        writtenName: (name) => options.names?.get(name),
-        sheetName: (id) => book.sheet(id)?.fields.name,
+        ...gridContext(book, (code) => lost.push(code)),
         selected: options.selected ?? false,
         drawing: options.drawing,
-        styles: styleRegistry(record),
-        strings: sharedStringTable(record),
-        lost: record,
     });
     return { xml: [...part.xml()].join(''), relationships: part.relationships, lost };
 }
@@ -136,7 +129,7 @@ describe('a worksheet part', () => {
                     A7: linked('', { type: 'cellrange', address: 'not a ref' }),
                 },
             },
-            { names: new Map([['My/Sheet', 'My_Sheet']]) },
+            { others: [{ name: 'My/Sheet' }] },
         );
         expect(xml.match(/<hyperlinks>.*<\/hyperlinks>/)?.[0]).toBe(
             [

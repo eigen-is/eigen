@@ -2,46 +2,24 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Cell, Sheet } from '@workspace/lib/sheets';
+import type { Cell } from '@workspace/lib/sheets';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_FONT_SIZE, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, ConditionalFormatRecord, ImageRecord, Scalar, SheetContent } from '@workspace/lib/sheets/ops';
 import { generateNKeysBetween } from '@workspace/lib/vector';
-import * as Y from 'yjs';
 import { FONT_STACK_SANS } from '../../lib/document/font-stacks';
-import { sheetsBook } from '../../lib/document/sheets';
 import type { ExportMedia, HtmlExportMode } from '../../lib/document/transform/protocol';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
 import { renderSheetsHtml, renderSheetsPreviewHtml, sheetsHtmlDocument } from '../../lib/export/sheets/render';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
 import { embeddedSliceFiles } from '../fixtures/font-slices';
-import { buildGoldenSheets, writeSheetsToYjs } from '../fixtures/heavy-sheets';
+import { buildGoldenSheets } from '../fixtures/heavy-sheets';
 import type { SheetSpec } from '../fixtures/sheets-book';
-import { bookOf } from '../fixtures/sheets-book';
-import type { formatList } from '../fixtures/validations';
-import { formatsOf } from '../fixtures/validations';
+import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
 import { NO_MEDIA } from '../setup';
 
-type FormatList = ReturnType<typeof formatList>;
 type Unordered<R> = R extends unknown ? Omit<R, 'order'> : never;
-
-// Old sheets for the formula rules the old engine evaluates over them: `data` for the engine, `celldata` for the book.
-function makeSheet(cells: { r: number; c: number; v: Cell }[], rules?: FormatList): Sheet {
-    const rows = cells.reduce((max, x) => Math.max(max, x.r), 0) + 1;
-    const cols = cells.reduce((max, x) => Math.max(max, x.c), 0) + 1;
-    const data: (Cell | null)[][] = Array.from({ length: rows }, () => Array.from({ length: cols }, () => null));
-    for (const { r, c, v } of cells) {
-        data[r][c] = v;
-    }
-    return {
-        id: 'fixture-2',
-        name: 'Sheet1',
-        celldata: cells.map(({ r, c, v }) => ({ r, c, v })),
-        data,
-        ...(rules ? { conditionalFormats: formatsOf(rules) } : {}),
-    };
-}
 
 // A sheet's conditional formats from a list, first to last, each with the next order key.
 function rulesOf(...rules: Unordered<ConditionalFormatRecord>[]): SheetContent['records'] {
@@ -81,8 +59,8 @@ function useCount(out: RenderOut, cls: string): number {
     return (out.html.match(new RegExp(`class="(?:sheet )?${cls}"`, 'g')) ?? []).length;
 }
 
-const document = (read: ReturnType<typeof bookOf>, mode: HtmlExportMode = 'screen') =>
-    sheetsHtmlDocument({ title: 'T', read, mediaUrls: NO_MEDIA, mode, lost: () => {} });
+const document = (book: ReturnType<typeof bookOf>, mode: HtmlExportMode = 'screen') =>
+    sheetsHtmlDocument({ title: 'T', book, mediaUrls: NO_MEDIA, mode, lost: () => {} });
 
 describe('Sheets HTML export — rich text', () => {
     test("a rich-text cell shows its runs' text", () => {
@@ -99,11 +77,11 @@ describe('Sheets HTML export — fonts', () => {
     ];
 
     test.each(['screen', 'pdf'] as const)('the golden workbook in %s embeds Inter alone', (mode) => {
-        expect(embedded(sheetsBook(buildGoldenSheets()), mode)).toEqual(['Inter']);
+        expect(embedded(bookOf(...buildGoldenSheets()), mode)).toEqual(['Inter']);
     });
 
     test('the golden workbook embeds only the Inter slices its text touches', () => {
-        expect(embeddedSliceFiles(document(sheetsBook(buildGoldenSheets()), 'pdf'))).toEqual([
+        expect(embeddedSliceFiles(document(bookOf(...buildGoldenSheets()), 'pdf'))).toEqual([
             'inter/Inter-Variable.latin.woff2',
             'inter/Inter-Variable-Italic.latin.woff2',
         ]);
@@ -505,31 +483,20 @@ describe('Sheets HTML export — conditional formatting', () => {
         expect(out.css).toContain('#638ec6');
     });
 
-    // The old engine evaluates a formula rule over the old cells, so these build their book from old sheets.
     test('formula rule with relative refs fires per-cell after anchor-relative shifting', () => {
         // 2x2 grid; CF formula `A1>10` is anchor-relative — each target cell evaluates the formula with refs shifted
         // from the anchor (0,0). Cells (0,1) and (1,0) hold values > 10 so the rule fires; (0,0) and (1,1) do not.
         const out = renderSheetsHtml(
-            sheetsBook([
-                makeSheet(
-                    [
-                        { r: 0, c: 0, v: { v: 5, ct: { t: 'n', fa: 'General' } } },
-                        { r: 0, c: 1, v: { v: 50, ct: { t: 'n', fa: 'General' } } },
-                        { r: 1, c: 0, v: { v: 25, ct: { t: 'n', fa: 'General' } } },
-                        { r: 1, c: 1, v: { v: 3, ct: { t: 'n', fa: 'General' } } },
-                    ],
-                    [
-                        {
-                            type: 'default',
-                            ranges: [{ row: [0, 1], column: [0, 1] }],
-                            format: { textColor: '#ffffff', cellColor: '#00aa00' },
-                            conditionName: 'formula',
-                            conditionRange: [],
-                            conditionValue: ['A1>10'],
-                        },
-                    ],
-                ),
-            ]),
+            bookOf({
+                cells: { A1: 5, B1: 50, A2: 25, B2: 3 },
+                records: rulesOf({
+                    type: 'default',
+                    ranges: [[0, 0, 1, 1]],
+                    format: { textColor: '#ffffff', cellColor: '#00aa00' },
+                    conditionName: 'formula',
+                    conditionValue: ['A1>10'],
+                }),
+            }),
             NO_MEDIA,
             'screen',
         );
@@ -543,26 +510,16 @@ describe('Sheets HTML export — conditional formatting', () => {
     test('formula rule with absolute refs uses the anchor value for every target cell', () => {
         // `$A$1>10` — A1 is frozen, so all four cells evaluate the same condition (A1=15 > 10).
         const out = renderSheetsHtml(
-            sheetsBook([
-                makeSheet(
-                    [
-                        { r: 0, c: 0, v: { v: 15, ct: { t: 'n', fa: 'General' } } },
-                        { r: 0, c: 1, v: { v: 1, ct: { t: 'n', fa: 'General' } } },
-                        { r: 1, c: 0, v: { v: 1, ct: { t: 'n', fa: 'General' } } },
-                        { r: 1, c: 1, v: { v: 1, ct: { t: 'n', fa: 'General' } } },
-                    ],
-                    [
-                        {
-                            type: 'default',
-                            ranges: [{ row: [0, 1], column: [0, 1] }],
-                            format: { textColor: '#000000', cellColor: '#ffaa00' },
-                            conditionName: 'formula',
-                            conditionRange: [],
-                            conditionValue: ['$A$1>10'],
-                        },
-                    ],
-                ),
-            ]),
+            bookOf({
+                cells: { A1: 15, B1: 1, A2: 1, B2: 1 },
+                records: rulesOf({
+                    type: 'default',
+                    ranges: [[0, 0, 1, 1]],
+                    format: { textColor: '#000000', cellColor: '#ffaa00' },
+                    conditionName: 'formula',
+                    conditionValue: ['$A$1>10'],
+                }),
+            }),
             NO_MEDIA,
             'screen',
         );
@@ -574,26 +531,16 @@ describe('Sheets HTML export — conditional formatting', () => {
     test('formula rule using AND() across two columns shifts both refs together', () => {
         // `=AND(A1>0, B1>0)` on a 2-row range becomes `=AND(A2>0, B2>0)` for row 1. Only row 0 has both > 0.
         const out = renderSheetsHtml(
-            sheetsBook([
-                makeSheet(
-                    [
-                        { r: 0, c: 0, v: { v: 5, ct: { t: 'n', fa: 'General' } } },
-                        { r: 0, c: 1, v: { v: 5, ct: { t: 'n', fa: 'General' } } },
-                        { r: 1, c: 0, v: { v: 5, ct: { t: 'n', fa: 'General' } } },
-                        { r: 1, c: 1, v: { v: -5, ct: { t: 'n', fa: 'General' } } },
-                    ],
-                    [
-                        {
-                            type: 'default',
-                            ranges: [{ row: [0, 1], column: [0, 0] }],
-                            format: { textColor: '#000000', cellColor: '#88ccff' },
-                            conditionName: 'formula',
-                            conditionRange: [],
-                            conditionValue: ['AND(A1>0, B1>0)'],
-                        },
-                    ],
-                ),
-            ]),
+            bookOf({
+                cells: { A1: 5, B1: 5, A2: 5, B2: -5 },
+                records: rulesOf({
+                    type: 'default',
+                    ranges: [[0, 0, 1, 0]],
+                    format: { textColor: '#000000', cellColor: '#88ccff' },
+                    conditionName: 'formula',
+                    conditionValue: ['AND(A1>0, B1>0)'],
+                }),
+            }),
             NO_MEDIA,
             'screen',
         );
@@ -688,7 +635,7 @@ describe('Sheets HTML export — cell styling', () => {
             }),
         );
         const css = (v: Cell | null | undefined) =>
-            v ? renderSheetsHtml(sheetsBook([makeSheet([{ r: 0, c: 0, v }])]), NO_MEDIA, 'screen').css : '';
+            v ? renderSheetsHtml(bookOf({ cells: { A1: v.v ?? '' } }), NO_MEDIA, 'screen').css : '';
         const [number, general, text] = (sheet?.celldata ?? []).map(({ v }) => v);
         expect([number?.ht, general?.ht]).toEqual([undefined, undefined]);
         expect(css(number)).toContain('text-align:right');
@@ -1096,26 +1043,29 @@ describe('Sheets HTML export — what the book holds', () => {
     });
 
     test('a formula rule on a later sheet reads that sheet', () => {
-        const rule = {
-            type: 'default' as const,
-            ranges: [{ row: [0, 0], column: [0, 0] }],
-            format: { cellColor: '#00aa00' },
-            conditionName: 'formula' as const,
-            conditionRange: [],
-            conditionValue: ['A1>1'],
-        };
-        const first = { ...makeSheet([{ r: 0, c: 0, v: { v: 0 } }]), id: 'one', name: 'One', order: 0 };
-        const second = { ...makeSheet([{ r: 0, c: 0, v: { v: 5 } }], [rule]), id: 'two', name: 'Two', order: 1 };
-        const out = renderSheetsHtml(sheetsBook([first, second]), NO_MEDIA, 'screen');
+        const out = renderSheetsHtml(
+            bookOf(
+                { cells: { A1: 0 } },
+                {
+                    cells: { A1: 5 },
+                    records: rulesOf({
+                        type: 'default',
+                        ranges: [[0, 0, 0, 0]],
+                        format: { cellColor: '#00aa00' },
+                        conditionName: 'formula',
+                        conditionValue: ['A1>1'],
+                    }),
+                },
+            ),
+            NO_MEDIA,
+            'screen',
+        );
         expect(out.css).toContain('background:#00aa00');
     });
 
     test('the export loads the media its images name, and embeds it', async () => {
-        const doc = new Y.Doc();
-        const image = { id: 'img', index: 'a0', mediaName: 'photo.png', x: 0, y: 0, width: 10, height: 10 };
-        writeSheetsToYjs(doc, [{ id: 's', name: 'S', order: 0, celldata: [], images: { img: image } }], {
-            computed: true,
-        });
+        const image = { index: 'a0', mediaName: 'photo.png', x: 0, y: 0, width: 10, height: 10 };
+        const doc = sheetsDocOf([{ records: { image: { img: image } } }]);
         const asked: string[] = [];
         const loadMedia = async (names: Set<string>): Promise<ExportMedia[]> => {
             asked.push(...names);

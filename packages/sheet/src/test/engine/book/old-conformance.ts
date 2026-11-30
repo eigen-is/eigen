@@ -10,10 +10,10 @@ import type { CellAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isSheetContent } from '@workspace/lib/sheets/ops-validate';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { Book, Sheet as BookSheet } from '../../../engine/book/handle';
-import { oldId } from '../../../engine/book/old-sheets';
 import { cellDisplay, cellValue } from '../../../engine/format';
 import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../../../engine/types';
 import { valueIsError } from '../../../engine/validation';
+import { oldId } from '../../state/factories/old-book';
 
 export type Difference = {
     sheet: string;

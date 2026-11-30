@@ -36,16 +36,20 @@ export function embeddedWorkbookOf(
 export type RefAgainstCells = { formula: string; cache: (string | undefined)[]; cells: (string | undefined)[] };
 
 export function refsAgainstCells(chart: XmlElement, sheet: Sheet): RefAgainstCells[] {
+    return refsAgainst(chart, (r, c) => {
+        const value = sheet.celldata?.find((entry) => entry.r === r && entry.c === c)?.v?.v;
+        return value === undefined ? undefined : String(value);
+    });
+}
+
+// The same against any lookup of a cell's text by row and column, such as a book's sheet.
+export function refsAgainst(chart: XmlElement, cell: (r: number, c: number) => string | undefined): RefAgainstCells[] {
     const refs: XmlElement[] = [];
     const walk = (element: XmlElement) => {
         if (hasXmlName(element, C_NS, 'strRef') || hasXmlName(element, C_NS, 'numRef')) refs.push(element);
         for (const child of xmlElements(element)) walk(child);
     };
     walk(chart);
-    const cell = (r: number, c: number) => {
-        const value = sheet.celldata?.find((entry) => entry.r === r && entry.c === c)?.v?.v;
-        return value === undefined ? undefined : String(value);
-    };
     return refs.map((ref) => {
         const formula = xmlTrimmedText(xmlChild(ref, C_NS, 'f'));
         const range = parseA1Range(formula.slice(formula.lastIndexOf('!') + 1));

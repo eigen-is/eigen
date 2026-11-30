@@ -8,6 +8,7 @@ import { importXlsxToSheetsSnapshot } from '../../../lib/import/sheets/transform
 import { ZipReader } from '../../../lib/ooxml/zip';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import { build, stored } from '../../fixtures/raw-zip';
+import { bookOf } from '../../fixtures/sheets-book';
 import { exportXlsx, xlsxFixture } from '../../fixtures/xlsx';
 
 const JOB = { maxMediaBytes: 35 * 1024 * 1024 };
@@ -117,11 +118,9 @@ describe("an imported workbook's weight", () => {
 // The pictures cross back beside the snapshot, each the file an image names, for the main thread to write.
 describe('an imported picture', () => {
     test('comes back as the media its image names', async () => {
-        const image = { id: 'photo', index: 'a0', x: 10, y: 10, width: 40, height: 30, mediaName: 'photo.png' };
+        const image = { index: 'a0', x: 10, y: 10, width: 40, height: 30, mediaName: 'photo.png' };
         const media = [{ name: 'photo.png', contentType: 'image/png', data: toTransferableBuffer(PIXEL_PNG) }];
-        const xlsx = exportXlsx([{ id: 'fixture-1', name: 'Pictures', celldata: [], images: { photo: image } }], {
-            media,
-        });
+        const xlsx = exportXlsx(bookOf({ name: 'Pictures', records: { image: { photo: image } } }), { media });
         const { snapshotJson, images } = importXlsxToSheetsSnapshot(toTransferableBuffer(xlsx), JOB);
         const [sheet] = decodeSheetsSnapshot(new TextDecoder().decode(snapshotJson));
         const names = Object.values(sheet.images ?? {}).map((stored) => stored.mediaName);

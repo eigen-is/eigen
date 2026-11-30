@@ -6,12 +6,9 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
-import type { Cell, Sheet, SheetChart, SheetFloatingObject, SheetImage } from '@workspace/lib/sheets';
+import type { Sheet, SheetChart, SheetFloatingObject, SheetImage } from '@workspace/lib/sheets';
 import { floatingItems, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
-import { cellsOf as bookOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { hasXmlName, xmlElements, xmlTrimmedText } from '../../../../lib/core/xml';
 import type { CountedWarningCode, TransformWarning } from '../../../../lib/document/transform/protocol';
@@ -28,6 +25,8 @@ import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/ooxml/zip';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { withDataLabels } from '../../../fixtures/chart-parts';
 import { PIXEL_PNG } from '../../../fixtures/pptx';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx, xlsxFixture } from '../../../fixtures/xlsx';
 
 // A sheet's charts as its drawing part, read back by Eigen's own xlsx reader: each chart over the same pixels of the
@@ -50,8 +49,6 @@ const RANGE_SPEC = newChartSpecParts({
     },
 });
 
-const byId = (...charts: SheetChart[]) => Object.fromEntries(charts.map((chart) => [chart.id, chart]));
-
 const RANGED: SheetChart = { id: 'ranged', index: 'a1', x: 50, y: 30, width: 400, height: 300, ...RANGE_SPEC };
 const INLINE: SheetChart = {
     id: 'inline',
@@ -63,28 +60,11 @@ const INLINE: SheetChart = {
     ...newChartSpecParts(sampleChartSpec('line')),
 };
 
-const text = (value: string): Cell => ({ v: value, m: value });
-const DATA: (Cell | null)[][] = [
-    [text('Region'), text('Sales')],
-    [text('North'), { v: 1, m: '1' }],
-    [text('South'), { v: 2, m: '2' }],
-    [text('East'), { v: 3, m: '3' }],
-];
 const DATA_XML =
     '<row r="1"><c r="A1" t="inlineStr"><is><t>Region</t></is></c><c r="B1" t="inlineStr"><is><t>Sales</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>North</t></is></c><c r="B2"><v>1</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>South</t></is></c><c r="B3"><v>2</v></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>East</t></is></c><c r="B4"><v>3</v></c></row>';
 
 // B is 140 px and C hidden; row 2 is 40 px and row 4 hidden; the rest 100 by 20.
-const SUMMARY: Sheet = {
-    id: 'sheet-0',
-    name: 'Summary',
-    defaultColWidth: 100,
-    defaultRowHeight: 20,
-    config: { columnlen: { 1: 140 }, colhidden: { 2: 0 }, rowlen: { 1: 40 }, rowhidden: { 3: 0 } },
-    charts: byId(RANGED, INLINE),
-};
-const MY_DATA: Sheet = { id: 'sheet-1', name: 'My Data', data: DATA };
-
-// The same two sheets as a book holds them, each floating object a record under its id.
+// Each floating object is a record under its id.
 const recordsOf = <T extends { id: string }>(objects: readonly T[]) =>
     Object.fromEntries(objects.map(({ id, ...record }) => [id, record]));
 function summary({ charts = [RANGED, INLINE], images = [] }: { charts?: SheetChart[]; images?: SheetImage[] } = {}) {
@@ -121,7 +101,7 @@ function drawingIn(
     pictures: OfficeImages,
     lost: (code: CountedWarningCode) => void,
 ) {
-    const book = bookOf(workbookOf(...specs));
+    const book = bookOf(...specs);
     return drawingOf(book.sheets()[0], number, {
         book,
         sheetName: (id) => book.sheet(id)?.fields.name,
@@ -445,17 +425,10 @@ describe('a picture', () => {
 });
 
 describe('the workbook', () => {
-    // My Data's cells as a stored sheet holds them, beside its dense data.
-    const stored: Sheet = {
-        ...MY_DATA,
-        celldata: DATA.flatMap((row, r) => row.map((v, c) => ({ r, c, v }))),
-    };
-
     test("writes each sheet's drawing beside it, and the import lands each chart where it was, a turned one upright", async () => {
         const turned: SheetChart = { ...RANGED, angle: 30, color: '#AA0000', strokeColor: '#00AA00' };
-        const summary: Sheet = { ...SUMMARY, charts: byId(INLINE, turned) };
         const warnings: TransformWarning[] = [];
-        const bytes = exportXlsx([summary, stored], { warnings });
+        const bytes = exportXlsx(bookOf(summary({ charts: [INLINE, turned] }), MY_DATA_SPEC), { warnings });
         expect(warnings).toEqual([{ code: 'charts-simplified', count: 1 }]);
         const zip = openZip(bytes);
         const part = (path: string) => new TextDecoder().decode(zip.read(path) ?? new Uint8Array());
@@ -480,10 +453,18 @@ describe('the workbook', () => {
     });
 
     test('a chart names its sheet as the workbook writes it, and stacks in paint order among the images', async () => {
-        const image = { id: 'picture', index: 'a0V', x: 0, y: 0, width: 10, height: 10, mediaName: 'a.png' };
-        const summary: Sheet = { ...SUMMARY, images: { picture: image } };
-        const history: Sheet = { ...stored, name: 'History' };
-        const [read] = xlsxToSheets(exportXlsx([summary, history]));
+        const image: SheetImage = {
+            id: 'picture',
+            index: 'a0V',
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+            mediaName: 'a.png',
+        };
+        const [read] = xlsxToSheets(
+            exportXlsx(bookOf(summary({ images: [image] }), { ...MY_DATA_SPEC, name: 'History' })),
+        );
         const charts = Object.values(read.charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         expect(charts.map(boxOf)).toEqual([INLINE, RANGED].map(boxOf));
         expect(readChartSpec(charts[1]).spec?.data).toMatchObject({
@@ -506,9 +487,11 @@ describe('pictures read back by the import', () => {
             angle: 90,
         };
         const drawn: SheetImage = { ...BELOW, id: 'drawn', index: 'a4', mediaName: 'drawing.svg', angle: 200 };
-        const summary: Sheet = { ...SUMMARY, images: { below: BELOW, above: ABOVE, sideways, drawn } };
         const warnings: TransformWarning[] = [];
-        const bytes = exportXlsx([summary, MY_DATA], { media: [PNG, SVG], warnings });
+        const bytes = exportXlsx(bookOf(summary({ images: [BELOW, ABOVE, sideways, drawn] }), MY_DATA_SPEC), {
+            media: [PNG, SVG],
+            warnings,
+        });
         expect(warnings).toEqual([]);
         const { sheets, media } = readXlsx(bytes, { maxMediaBytes: 1024 * 1024 });
         const items = floatingItems(sheets[0]);

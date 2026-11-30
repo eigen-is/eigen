@@ -8,7 +8,6 @@ import {
 import { pick } from 'es-toolkit/compat';
 import { Window } from 'happy-dom';
 import { produce, produceWithPatches } from 'immer';
-import { bookOf } from '../../../engine/book/old-sheets';
 import { MAX_SHEET_COLUMN_COUNT, MAX_SHEET_ROW_COUNT } from '../../../engine/defaults';
 import { horizontalAlign } from '../../../engine/format';
 import type { Cell } from '../../../engine/types';
@@ -20,6 +19,7 @@ import { filterPatch } from '../../../state/utils';
 import { clipboardWith, copied } from '../factories/clipboard';
 import { syncablePaths } from '../factories/collab';
 import { contextFactory, editInPlace, loaded } from '../factories/context';
+import { bookOf } from '../factories/old-book';
 import { pastedHtmlFactory } from '../factories/pasted-html';
 
 // The branch reads the *global* `document` (not a passed-in window). Install a real

@@ -5,14 +5,53 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { chartSearchText, readChartSpec } from '@workspace/lib/charts';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ElementKindRegistry, VectorElement } from '@workspace/lib/vector';
 import type { Book } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
-import { ApiError } from '../core/errors';
 import type { readStoredEquation } from '../document/equation';
 import type { ExtractTextJob, TransformWarning } from '../document/transform/protocol';
 import { CONTENT_INDEX_MAX_BYTES } from './limits';
+
+// Body text for one collab document, capped at about 100 KB. Sheets index what their cells show and their charts'
+// text, as the read computes them in the time it has.
+export async function extractCollabText(
+    documentType: ExtractTextJob['documentType'],
+    doc: Y.Doc,
+): Promise<{ text: string; warnings: TransformWarning[] }> {
+    switch (documentType) {
+        case 'eigendoc': {
+            const [{ readEigendocFromDoc }, { readStoredEquation }, { attributeSearchText }] = await Promise.all([
+                import('../document/doc'),
+                import('../document/equation'),
+                import('@workspace/lib/docs/eigendoc'),
+            ]);
+            const text = collectProseMirrorText(
+                readEigendocFromDoc(doc),
+                attributeSearchText,
+                readStoredEquation,
+                CONTENT_INDEX_MAX_BYTES,
+            );
+            return { text, warnings: [] };
+        }
+        case 'eigensheets': {
+            const [{ readBook, UNSETTLED_BOOK }, { cellsOf }] = await Promise.all([
+                import('../document/sheets'),
+                import('@workspace/sheet/engine'),
+            ]);
+            const workbook = readBook(doc);
+            // A workbook no book loads from indexes as nothing.
+            if (typeof workbook === 'string') return { text: '', warnings: [] };
+            const text = collectSheetsText(cellsOf(workbook), CONTENT_INDEX_MAX_BYTES);
+            return { text, warnings: workbook.engine.settled() ? [] : [UNSETTLED_BOOK] };
+        }
+        case 'eigenslides':
+        case 'eigenvector': {
+            const { ELEMENT_KINDS, readVectorFromDoc, sceneReadingOrder } = await import('@workspace/lib/vector');
+            const ordered = sceneReadingOrder(readVectorFromDoc(doc));
+            return { text: collectCanvasText(ordered, ELEMENT_KINDS, CONTENT_INDEX_MAX_BYTES), warnings: [] };
+        }
+    }
+}
 
 // The cap is a UTF-8 byte budget, and a leaf is arbitrarily large: whatever the
 // collectors keep is cloned to the main thread and inserted into FTS, so each leaf is
@@ -104,48 +143,4 @@ function collectCanvasText(elements: VectorElement[], kinds: ElementKindRegistry
         if (!appendCapped(out, text, cap)) return out.parts.join('\n');
     }
     return out.parts.join('\n');
-}
-
-// Body text for one collab document, capped at about 100 KB. Sheets index their stored values and their charts' text.
-// As for the preview, the read never recalculates, so a formula cell with no value adds nothing. A full recalculation
-// of an old workbook that was never computed could take longer than the extract's deadline.
-export async function extractCollabText(
-    documentType: ExtractTextJob['documentType'],
-    doc: Y.Doc,
-): Promise<{ text: string; warnings: TransformWarning[] }> {
-    switch (documentType) {
-        case 'eigendoc': {
-            const [{ readEigendocFromDoc }, { readStoredEquation }, { attributeSearchText }] = await Promise.all([
-                import('../document/doc'),
-                import('../document/equation'),
-                import('@workspace/lib/docs/eigendoc'),
-            ]);
-            const text = collectProseMirrorText(
-                readEigendocFromDoc(doc),
-                attributeSearchText,
-                readStoredEquation,
-                CONTENT_INDEX_MAX_BYTES,
-            );
-            return { text, warnings: [] };
-        }
-        case 'eigensheets': {
-            const [{ readSheetsFromDoc }, { bookOf }] = await Promise.all([
-                import('../document/sheets'),
-                import('@workspace/sheet/engine'),
-            ]);
-            const sheets = readSheetsFromDoc(doc, { recalc: false }).sheets;
-            try {
-                return { text: collectSheetsText(bookOf(sheets), CONTENT_INDEX_MAX_BYTES), warnings: [] };
-            } catch (error) {
-                // A book past a limit is too large to index, which indexes it as nothing instead of failing every drain.
-                throw error instanceof Refusal ? new ApiError(413, error.message) : error;
-            }
-        }
-        case 'eigenslides':
-        case 'eigenvector': {
-            const { ELEMENT_KINDS, readVectorFromDoc, sceneReadingOrder } = await import('@workspace/lib/vector');
-            const ordered = sceneReadingOrder(readVectorFromDoc(doc));
-            return { text: collectCanvasText(ordered, ELEMENT_KINDS, CONTENT_INDEX_MAX_BYTES), warnings: [] };
-        }
-    }
 }

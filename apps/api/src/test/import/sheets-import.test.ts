@@ -5,6 +5,7 @@ import {
     decodeSheetsSnapshot,
     encodeSheetsSnapshot,
     readSheetsLog,
+    readSheetsSnapshotJson,
     sheetsOpLog,
     writeSheetsSnapshot,
 } from '@workspace/lib/sheets';
@@ -12,13 +13,14 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SHEETS } from '@workspace/lib/types/drive';
 import type { ImportResult } from '@workspace/lib/types/drive-convert';
 import { escapeXml } from '@workspace/lib/xml';
+import { decodeOrDefault, replaySheetsOps } from '@workspace/sheet/engine';
 import JSZip from 'jszip';
 import * as Y from 'yjs';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import * as collabSchema from '../../lib/collab/schema';
 import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { ApiError } from '../../lib/core';
-import { addSheetsBatch, readSheetsFromDoc } from '../../lib/document/sheets';
+import { addSheetsBatch } from '../../lib/document/sheets';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
@@ -34,6 +36,8 @@ import { getUserById } from '../../lib/user';
 import { cellLinks } from '../fixtures/cell-links';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { build, deflated } from '../fixtures/raw-zip';
+import type { SheetSpec } from '../fixtures/sheets-book';
+import { bookOf } from '../fixtures/sheets-book';
 import { formatList, ruleAt, rulesByCell } from '../fixtures/validations';
 import { exportXlsx, linkRels, rowsXml, SML, sheetXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
@@ -304,7 +308,7 @@ describe('Sheets xlsx import/convert', () => {
     async function readLive(pathId: string): Promise<Sheet[]> {
         const home = await getHome(ctx.alice.user.id);
         const collab = await home.drive.getCollabDocument(mountId, pathId);
-        return readSheetsFromDoc(collab.doc, { recalc: false }).sheets;
+        return replaySheetsOps(decodeOrDefault(readSheetsSnapshotJson(collab.doc)).sheets, readSheetsLog(collab.doc));
     }
 
     // "Data" holds 5, and "Summary" doubles it across sheets.
@@ -352,7 +356,7 @@ describe('Sheets xlsx import/convert', () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }], 'Data'), 'totals.xlsx');
         const home = await getHome(ctx.alice.user.id);
         const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
-        const [own] = readSheetsFromDoc(doc, { recalc: false }).sheets;
+        const [own] = replaySheetsOps(decodeOrDefault(readSheetsSnapshotJson(doc)).sheets, readSheetsLog(doc));
         const celldata = Array.from({ length: 2_000 }, (_, r) => [
             { r, c: 0, v: { v: 1, m: '1' } },
             { r, c: 1, v: { f: `=SUM(A$1:A${r + 1})`, v: r + 1, m: String(r + 1) } },
@@ -428,11 +432,11 @@ describe('Sheets xlsx import/convert', () => {
     });
 
     // A workbook of one picture, as the export writes it: a sheet's image over B2, and the cells given.
-    async function pictureWorkbook(celldata: CellWithRowAndCol[] = []): Promise<ArrayBuffer> {
-        const image = { id: 'photo', index: 'a0', x: 100, y: 20, width: 40, height: 30, mediaName: 'photo.png' };
+    async function pictureWorkbook(cells: SheetSpec['cells'] = {}): Promise<ArrayBuffer> {
+        const image = { index: 'a0', x: 100, y: 20, width: 40, height: 30, mediaName: 'photo.png' };
         const media = [{ name: 'photo.png', contentType: 'image/png', data: toTransferableBuffer(PIXEL_PNG) }];
         return toTransferableBuffer(
-            exportXlsx([{ id: 'fixture-2', name: 'Pictures', celldata, images: { photo: image } }], { media }),
+            exportXlsx(bookOf({ name: 'Pictures', cells, records: { image: { photo: image } } }), { media }),
         );
     }
 
@@ -479,7 +483,7 @@ describe('Sheets xlsx import/convert', () => {
             celldata: [{ r: 0, c: 0, v: { v: 'a'.repeat(MAX_TEXT) } }],
         },
     };
-    const labelled = () => pictureWorkbook([{ r: 0, c: 0, v: { v: 'x', m: 'x' } }]);
+    const labelled = () => pictureWorkbook({ A1: 'x' });
 
     test('an insert refused against the workbook saves none of its pictures', async () => {
         const sheetsDoc = await uploadAndConvert(await pictureWorkbook(), 'pictures-full.xlsx');
@@ -1155,7 +1159,7 @@ describe('Sheets xlsx conversion fidelity', () => {
     test("a width counts the file's default font: Calibri's 7 px digit beside Calibri, Inter's digit beside Inter", async () => {
         // Excel's default column, 8.43 characters and the padding, stored as 9.140625.
         expect(parseXlsx(widthOf(9.140625))[0].config?.columnlen?.['0']).toBe(64);
-        const inter = exportXlsx([{ id: 'fixture-1', name: 'Sheet1', celldata: [], config: { columnlen: { 0: 67 } } }]);
+        const inter = exportXlsx(bookOf({ columns: [[[0, 0], { size: 67 }]] }));
         expect(xlsxToSheets(inter)[0].config?.columnlen).toEqual({ 0: 67 });
     });
 

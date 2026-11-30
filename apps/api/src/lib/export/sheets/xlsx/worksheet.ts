@@ -15,20 +15,17 @@ import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { parseA1Range, quoteSheetName, toA1, unquoteSheetName } from '@workspace/sheet/engine';
+import { parseA1Range, quoteSheetName, toA1 } from '@workspace/sheet/engine';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
 import type { GridContext } from './cells';
-import { rectToA1, sheetGrid } from './cells';
+import { rectToA1, respelled, sheetGrid } from './cells';
 import { rulesXml } from './rules';
 import { argbOf } from './styles';
 
 export type WorksheetContext = GridContext & {
-    // The name the workbook gives the sheet a name reads, as the editor reads it: its exact spelling first, then any
-    // case.
-    writtenName: (name: string) => string | undefined;
     selected: boolean;
     // The drawing relationship's target, when the sheet floats anything.
     drawing?: string;
@@ -71,7 +68,7 @@ export function worksheetPart(
             '</sheetData>',
             filter ? `<autoFilter ref="${rectToA1(filter)}"/>` : '',
             mergesXml(sheet),
-            rulesXml(sheet, context.styles, context.lost),
+            rulesXml(sheet, context),
             links,
             PAGE_MARGINS,
             drawingId ? `<drawing r:id="${drawingId}"/>` : '',
@@ -123,14 +120,15 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
     for (const { row: r, column: c, link } of sheet.links(WHOLE_GRID)) {
         const { type, address } = link;
         const ref = toA1(r, c);
-        const sheetName = type === 'sheet' ? context.writtenName(address) : undefined;
+        const found = type === 'sheet' ? context.findSheet(address) : undefined;
+        const sheetName = found && context.sheetName(found.id);
         const location =
             type === 'sheet'
                 ? sheetName !== undefined
                     ? `${quoteSheetName(sheetName)}!A1`
                     : address
                 : type === 'cellrange'
-                  ? cellrangeLocation(address, sheet.fields.name, context.writtenName)
+                  ? cellrangeLocation(address, sheet.id, context)
                   : undefined;
         const target = type === 'webpage' ? resolveWebLink(address) : null;
         // An address no editor opens, a script's among them, or a range that is none.
@@ -153,22 +151,12 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
 
 // Stored as written in the editor or the file: a sheet's prefix, quoted or bare, and a cell or a range; a bare ref is the
 // sheet's own.
-function cellrangeLocation(
-    address: string,
-    own: string,
-    writtenName: WorksheetContext['writtenName'],
-): string | undefined {
+function cellrangeLocation(address: string, own: string, context: GridContext): string | undefined {
     const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
     const bang = address.lastIndexOf('!');
-    const [prefix, ref] = quoted
-        ? [quoted[1], quoted[2]]
-        : bang >= 0
-          ? [address.slice(0, bang), address.slice(bang + 1)]
-          : [undefined, address];
+    const ref = quoted ? quoted[2] : address.slice(bang + 1);
     const range = parseA1Range(ref);
     if (!range || range.sheet !== undefined) return undefined;
-    if (prefix === undefined) return `${quoteSheetName(own)}!${ref}`;
-    const name = unquoteSheetName(prefix);
-    const written = writtenName(name);
-    return `${written !== undefined && written !== name ? quoteSheetName(written) : prefix}!${ref}`;
+    if (!quoted && bang < 0) return `${quoteSheetName(context.sheetName(own) ?? '')}!${ref}`;
+    return respelled(address, context);
 }

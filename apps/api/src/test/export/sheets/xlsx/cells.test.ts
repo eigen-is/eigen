@@ -1,24 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sheetGrid } from '../../../../lib/export/sheets/xlsx/cells';
-import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
-import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
+import { gridContext } from '../../../fixtures/xlsx';
 
 function gridOf(...specs: SheetSpec[]) {
     const lost: CountedWarningCode[] = [];
     const record = (code: CountedWarningCode) => lost.push(code);
-    const strings = sharedStringTable(record);
-    const book = cellsOf(workbookOf(...specs));
-    const [sheet] = book.sheets();
-    const grid = sheetGrid(sheet, {
-        styles: styleRegistry(record),
-        strings,
-        lost: record,
-        sheetName: (id) => book.sheet(id)?.fields.name,
-    });
+    const book = bookOf(...specs);
+    const { strings, ...context } = gridContext(book, record);
+    const grid = sheetGrid(book.sheets()[0], { ...context, strings });
     const batches = [...grid.rows()];
     return { dimension: grid.dimension, xml: batches.join(''), batches, lost, strings: [...strings.xml()].join('') };
 }

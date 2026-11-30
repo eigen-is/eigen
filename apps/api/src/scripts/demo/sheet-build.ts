@@ -1,41 +1,39 @@
 // Builds a demo workbook from its typed spec, such as the budget sheet or the quote a seeded mail attaches.
 // The seeder writes the budget straight into its container's Y.Doc, as it builds the site plan and the deck, because
-// frozen bytes cannot survive a change to the stored sheet shape and a spec can. The cells, rules and charts are the
-// shapes the editor stores, and the formulas are computed here once, as the xlsx importer does, so the snapshot is
-// stored as computed and opens with its values. Deterministic ids: a reseed builds the same workbook.
+// frozen bytes cannot survive a change to the stored sheet shape and a spec can. The cells, looks, rules and charts go
+// in as one batch of the ops the editor writes, and the formulas are computed here once, so the snapshot is stored as
+// computed and opens with its values. Deterministic ids: a reseed builds the same workbook.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { parseA1Range, sheetFinder, storedText } from '@workspace/formula/text';
 import { CHART_DEFAULT_SIZE, defaultChartSpec, newChartSpecParts } from '@workspace/lib/charts';
 import { eigenColor } from '@workspace/lib/constants/colors';
+import { sheetFloatingBox, writeBookSnapshot } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type {
-    BorderSide,
-    Cell,
-    CellBorderSides,
-    CellWithRowAndCol,
-    ConditionalFormatRule,
-    Sheet,
-    SheetChart,
-    SheetValidation,
-    SingleRange,
-} from '@workspace/lib/sheets';
-import {
-    encodeSheetsSnapshot,
-    nextFloatingIndex,
-    nextRuleOrder,
-    sheetFloatingBox,
-    writeSheetsSnapshot,
-} from '@workspace/lib/sheets';
+    CellAttrs,
+    CellContent,
+    ConditionalFormatRecord,
+    LineAttrs,
+    Op,
+    Placed,
+    Rect,
+    SheetContent,
+    Span,
+} from '@workspace/lib/sheets/ops';
+import type { BorderSide } from '@workspace/lib/sheets/types';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
-import { normalizeSheetConfig, parseA1Range, recalcSheets } from '@workspace/sheet/engine';
+import { generateKeyBetween } from '@workspace/lib/vector';
+import type { Workbook } from '@workspace/sheet/engine';
+import { loadBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
-import type { SheetCellSpec, SheetRowSpec, SheetSpec } from './content';
+import type { SheetRowSpec, SheetSpec } from './content';
 
 const RULE: BorderSide = { style: 1, color: '#000000' };
 
-const ROW_STYLES: Record<NonNullable<SheetRowSpec['style']>, { cell: Cell; border: CellBorderSides }> = {
-    header: { cell: { bl: 1 }, border: { b: RULE } },
-    section: { cell: { it: 1, bg: '#ecfcca' }, border: { b: RULE } },
-    total: { cell: { it: 1 }, border: { t: RULE } },
+const ROW_STYLES: Record<NonNullable<SheetRowSpec['style']>, CellAttrs> = {
+    header: { bl: 1, bdb: RULE },
+    section: { it: 1, bg: '#ecfcca', bdb: RULE },
+    total: { it: 1, bdt: RULE },
 };
 
 // The editor's blue data-bar preset, and the light red fill with dark red text Google offers for a rule, both from
@@ -43,131 +41,143 @@ const ROW_STYLES: Record<NonNullable<SheetRowSpec['style']>, { cell: Cell; borde
 const DATA_BAR_COLOR = eigenColor('blue', 400);
 const BELOW_ZERO_FORMAT = { textColor: eigenColor('red', 700), cellColor: eigenColor('red', 100) };
 
-// The workbook's sheets with every formula computed.
-export function buildWorkbook(specs: readonly SheetSpec[]): Sheet[] {
-    const ids = new Map(specs.map((spec, i) => [spec.name, sheetIdAt(i)]));
+type FindSheet = (name: string) => { id: string } | undefined;
+
+// The workbook with every formula computed. Its sheets start empty but for their column widths, and one batch adds
+// every cell, look and record, as the editor would.
+export function buildWorkbook(specs: readonly SheetSpec[]): Workbook {
+    const named = specs.map(({ name }, i) => ({ id: `sheet-${i + 1}`, name }));
+    const findSheet = sheetFinder(named);
+    let order: string | null = null;
+    const sheets = named.map(({ id, name }, i): SheetContent => {
+        order = generateKeyBetween(order, null);
+        const columns = specs[i].columns.map(({ width }, c): [Span, LineAttrs] => [[c, c], { size: width }]);
+        return { id, fields: { name, order }, cells: [], looks: [], bands: [], rows: [], columns, records: {} };
+    });
     // Chart ids count across the workbook, as the importer's do: an export draws every tab in one document, with SVG
     // defs scoped by chart id.
-    let chartsBefore = 0;
-    const sheets = specs.map((spec, i) => {
-        const sheet = buildSheet(spec, i, ids, chartsBefore);
-        chartsBefore += spec.charts?.length ?? 0;
-        return sheet;
+    let charts = 0;
+    const ops = specs.flatMap((spec, i) => {
+        const sheetOps = sheetOpsOf(spec, named[i].id, findSheet, charts);
+        charts += spec.charts?.length ?? 0;
+        return sheetOps;
     });
-    return recalcSheets(sheets);
+    const snapshot = encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets });
+    const book = loadBook(snapshot, [{ g: 0, now: 0, seed: 0, ops }]);
+    if (typeof book === 'string') throw new Error(`The demo workbook does not load (${book})`);
+    book.engine.recalc(Number.POSITIVE_INFINITY);
+    return book;
 }
 
 // The workbook as a sheets container's snapshot, written the way an import commits one.
 export function buildWorkbookDoc(doc: Y.Doc, specs: readonly SheetSpec[]): void {
-    writeSheetsSnapshot(doc, encodeSheetsSnapshot(buildWorkbook(specs), { computed: true }));
+    writeBookSnapshot(doc, encodeBook(buildWorkbook(specs).content()), undefined, null);
 }
 
-const sheetIdAt = (order: number) => `sheet-${order + 1}`;
-
-function buildSheet(spec: SheetSpec, order: number, ids: ReadonlyMap<string, string>, chartsBefore: number): Sheet {
-    const celldata: CellWithRowAndCol[] = [];
-    const borderInfo: Record<string, CellBorderSides> = {};
+function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, chartsBefore: number): Op[] {
+    const cells: Placed<CellContent>[] = [];
+    const looks: Op[] = [];
+    const last = spec.columns.length - 1;
     for (const [r, row] of spec.rows.entries()) {
-        const style = row.style && ROW_STYLES[row.style];
-        for (const [c, column] of spec.columns.entries()) {
-            const cell = buildCell(row.cells[c] ?? null, column.format, style ? style.cell : {});
-            if (cell) celldata.push({ r, c, v: cell });
-            if (style) borderInfo[`${r}_${c}`] = style.border;
+        if (row.style && last >= 0)
+            looks.push({ kind: 'format', sheet, ranges: [[r, 0, r, last]], set: ROW_STYLES[row.style] });
+        for (const [c, value] of row.cells.entries()) {
+            if (value === null) continue;
+            const f =
+                typeof value === 'string' && value.startsWith('=') ? storedText(value, r, c, findSheet) : undefined;
+            if (typeof f === 'object') throw new Error(`The demo formula ${value} does not read (${f.reason})`);
+            cells.push([r, c, f === undefined ? { v: value } : { f }]);
         }
     }
+    // A column's format shows on its numbers and formulas; a text keeps General.
+    for (const [c, { format }] of spec.columns.entries()) {
+        if (format === undefined) continue;
+        const ranges = cells.flatMap(([r, column, { v }]): Rect[] =>
+            column === c && typeof v !== 'string' ? [[r, c, r, c]] : [],
+        );
+        if (ranges.length > 0) looks.push({ kind: 'format', sheet, ranges, set: { fa: format } });
+    }
+    return [
+        { kind: 'input', sheet, cells },
+        ...looks,
+        ...rulesOf(spec, sheet),
+        ...chartsOf(spec, sheet, findSheet, chartsBefore),
+    ];
+}
 
-    // The rules are numbered and ordered as the spec lists them.
-    const conditionalFormats: Record<string, ConditionalFormatRule> = {};
-    const format = () => ({
-        id: `format-${Object.keys(conditionalFormats).length + 1}`,
-        order: nextRuleOrder(conditionalFormats),
-    });
+// The rules are numbered and ordered as the spec lists them. An id names one record of its type in the whole book.
+function rulesOf(spec: SheetSpec, sheet: string): Op[] {
+    const ops: Op[] = [];
+    let order: string | null = null;
+    const format = (set: ConditionalFormatRecord) => {
+        const id = `${sheet}/format-${ops.length + 1}`;
+        ops.push({ kind: 'record', sheet, type: 'conditionalFormat', id, set, whole: 1 });
+    };
+    const nextOrder = () => {
+        order = generateKeyBetween(order, null);
+        return order;
+    };
     for (const a1 of spec.dataBars ?? []) {
-        const { id, order } = format();
-        conditionalFormats[id] = { type: 'dataBar', ranges: [range(a1)], order, format: [DATA_BAR_COLOR] };
+        format({ type: 'dataBar', ranges: [rectOf(a1)], order: nextOrder(), format: [DATA_BAR_COLOR] });
     }
     for (const a1 of spec.redBelowZero ?? []) {
-        const { id, order } = format();
-        conditionalFormats[id] = {
+        format({
             type: 'default',
-            ranges: [range(a1)],
-            order,
+            ranges: [rectOf(a1)],
+            order: nextOrder(),
             format: BELOW_ZERO_FORMAT,
             conditionName: 'lessThan',
-            conditionRange: [],
             conditionValue: [0],
-        };
+        });
     }
-    const dataValidations: Record<string, SheetValidation> = {};
-    for (const [i, { range: a1, options }] of (spec.dropdowns ?? []).entries()) {
-        dataValidations[`validation-${i + 1}`] = {
-            ranges: [range(a1)],
-            order: nextRuleOrder(dataValidations),
-            rule: {
-                type: 'dropdown',
-                type2: '',
-                value1: options.join(','),
-                value2: '',
-                prohibitInput: false,
-                hintShow: false,
-                hintValue: '',
-            },
+    let validationOrder: string | null = null;
+    for (const [i, { range, options }] of (spec.dropdowns ?? []).entries()) {
+        validationOrder = generateKeyBetween(validationOrder, null);
+        const rule = {
+            type: 'dropdown' as const,
+            type2: '',
+            value1: options.join(','),
+            value2: '',
+            prohibitInput: false,
+            hintShow: false,
+            hintValue: '',
         };
+        const set = { ranges: [rectOf(range)], order: validationOrder, rule };
+        ops.push({ kind: 'record', sheet, type: 'validation', id: `${sheet}/validation-${i + 1}`, set, whole: 1 });
     }
+    return ops;
+}
 
-    const charts: Record<string, SheetChart> = {};
-    const sheet: Sheet = {
-        name: spec.name,
-        id: sheetIdAt(order),
-        order,
-        celldata,
-        config: {
-            columnlen: Object.fromEntries(spec.columns.map((column, c) => [c, column.width])),
-            borderInfo,
-        },
-        conditionalFormats,
-        dataValidations,
-        charts,
-    };
-    // Each chart is a one-series range chart, at Insert's default size unless its spec gives one, stacked above the
-    // ones before it as a second Insert would put it. One series needs no legend, and a pie names its own slices.
-    for (const [i, chart] of (spec.charts ?? []).entries()) {
-        const id = `chart-${chartsBefore + i + 1}`;
+// Each chart is a one-series range chart, at Insert's default size unless its spec gives one, stacked above the
+// ones before it as a second Insert would put it. One series needs no legend, and a pie names its own slices.
+function chartsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, chartsBefore: number): Op[] {
+    let index: string | null = null;
+    return (spec.charts ?? []).map((chart, i): Op => {
+        index = generateKeyBetween(index, null);
         const defaults = defaultChartSpec(chart.type, {
             source: 'range',
-            categories: chartRef(chart.categories, ids),
-            series: [{ id: 's-1', name: chart.seriesName, values: chartRef(chart.values, ids) }],
+            categories: chartRef(chart.categories, findSheet),
+            series: [{ id: 's-1', name: chart.seriesName, values: chartRef(chart.values, findSheet) }],
         });
-        charts[id] = {
-            id,
-            index: nextFloatingIndex(sheet),
+        const set = {
+            index,
             ...sheetFloatingBox({ x: chart.x, y: chart.y, ...(chart.size ?? CHART_DEFAULT_SIZE) }),
             ...newChartSpecParts({ ...defaults, title: { text: chart.title }, legend: { position: 'none' } }),
         };
-    }
-    normalizeSheetConfig(sheet);
-    return sheet;
+        return { kind: 'record', sheet, type: 'chart', id: `chart-${chartsBefore + i + 1}`, set, whole: 1 };
+    });
 }
 
-// A formula cell holds only its text and format here: the recalc writes its value and display string.
-function buildCell(value: SheetCellSpec, format: string | undefined, style: Cell): Cell | null {
-    const fa = format ?? 'General';
-    if (value === null) return Object.keys(style).length > 0 ? { ...style } : null;
-    if (typeof value === 'number') return { ...style, v: value, m: numberDisplay(value, fa), ct: { fa, t: 'n' } };
-    if (value.startsWith('=')) return { ...style, f: value, ct: { fa, t: 'n' } };
-    return { ...style, v: value, m: value, ct: { fa: 'General', t: 's' } };
-}
-
-function range(a1: string): SingleRange {
+function rectOf(a1: string): Rect {
     const parsed = parseA1Range(a1);
     if (!parsed) throw new Error(`Workbook spec names a bad range '${a1}'`);
-    return { row: [parsed.start.row, parsed.end.row], column: [parsed.start.col, parsed.end.col] };
+    return [parsed.start.row, parsed.start.column, parsed.end.row, parsed.end.column];
 }
 
 // A chart's ref names its sheet by id, so a renamed tab keeps its charts.
-function chartRef(a1: string, ids: ReadonlyMap<string, string>): CellRangeRef {
-    const sheetId = ids.get(parseA1Range(a1)?.sheet ?? '');
-    if (!sheetId) throw new Error(`Chart range '${a1}' names no tab of its workbook`);
-    const { row, column } = range(a1);
-    return { sheetId, row: [row[0], row[1]], column: [column[0], column[1]] };
+function chartRef(a1: string, findSheet: FindSheet): CellRangeRef {
+    const parsed = parseA1Range(a1);
+    const sheetId = parsed?.sheet === undefined ? undefined : findSheet(parsed.sheet)?.id;
+    if (!parsed || !sheetId) throw new Error(`Chart range '${a1}' names no tab of its workbook`);
+    return { sheetId, row: [parsed.start.row, parsed.end.row], column: [parsed.start.column, parsed.end.column] };
 }

@@ -13,10 +13,9 @@ import {
 } from '@workspace/lib/sheets';
 import { intersect } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
-import type { Book, ComputeMap, Sheet } from '@workspace/sheet/engine';
+import type { Book, ComputeMap, ConditionalFormatFormulaEvaluator, Literal, Sheet } from '@workspace/sheet/engine';
 import { evaluateConditionalFormat, readSheetChart, renderSheetChartSvg } from '@workspace/sheet/engine';
 import { FONT_STACK_SANS, SANS_FONT_NAME } from '../../document/font-stacks';
-import type { SheetsBook } from '../../document/sheets';
 import type { HtmlExportMode, LossCounter } from '../../document/transform/protocol';
 import { MAX_DECOMPRESSED_BYTES } from '../../ooxml/zip';
 import { exportHtmlDocument } from '../html-document';
@@ -68,18 +67,18 @@ const PAGE_SLACK = 20;
 // out is counted through `lost`.
 export function sheetsHtmlDocument({
     title,
-    read,
+    book,
     mediaUrls,
     mode,
     lost,
 }: {
     title: string;
-    read: SheetsBook;
+    book: Book;
     mediaUrls: MediaUrls;
     mode: HtmlExportMode;
     lost: LossCounter['lost'];
 }): string {
-    const { html, css, cut, leftOut, floatingLeftOut, size } = renderSheetsHtml(read, mediaUrls, mode);
+    const { html, css, cut, leftOut, floatingLeftOut, size } = renderSheetsHtml(book, mediaUrls, mode);
     for (const sheet of cut) lost('sheets-cut', sheet);
     for (const sheet of leftOut) lost('sheets-left-out', sheet);
     for (const { kind, object } of floatingLeftOut)
@@ -95,8 +94,8 @@ export function sheetsHtmlDocument({
 
 // The first shown sheet, its overlay clipped to the budget's box, since an image parked outside would stretch the body
 // and shrink the thumbnail scaled from it. On `truncated` the caller adds the shared marker.
-export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls): { html: string; truncated: boolean } {
-    const shown = shownSheets(read.book);
+export function renderSheetsPreviewHtml(book: Book, mediaUrls: MediaUrls): { html: string; truncated: boolean } {
+    const shown = shownSheets(book);
     if (shown.length === 0) return { html: '', truncated: false };
     const windowed = windowedSheet(shown[0], () => PREVIEW_SHEET_BUDGET);
     if (!windowed) return { html: '', truncated: true };
@@ -114,7 +113,7 @@ export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls):
             bounds.maxY > offset.top,
     );
     const floating = inClip.slice(0, MAX_PREVIEW_FLOATING);
-    const first = renderSheet({ ...windowed, floating }, read, { clip, mediaUrls });
+    const first = renderSheet({ ...windowed, floating }, book, { clip, mediaUrls });
     const leftOut = floating.length < windowed.floating.length;
     const truncated = windowed.truncated || leftOut || shown.length > 1;
     return { html: `<div class="sheet">\n${first.html}\n</div>`, truncated };
@@ -122,7 +121,7 @@ export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls):
 
 // The sheets spend the caps in tab order, so each gets what the ones before it left.
 export function renderSheetsHtml(
-    read: SheetsBook,
+    book: Book,
     mediaUrls: MediaUrls,
     mode: HtmlExportMode,
 ): {
@@ -141,7 +140,7 @@ export function renderSheetsHtml(
     const bodies: string[] = [];
     const floatingLeft = { objects: MAX_EXPORT_FLOATING, imageBytes: MAX_DECOMPRESSED_BYTES };
     let cellsLeft = MAX_EXPORT_CELLS;
-    for (const sheet of shownSheets(read.book)) {
+    for (const sheet of shownSheets(book)) {
         const windowed = windowedSheet(sheet, (rows, cols) => exportWindow(mode, cellsLeft, rows, cols));
         if (!windowed) {
             leftOut.push(sheet);
@@ -160,7 +159,7 @@ export function renderSheetsHtml(
         if (!draws) continue;
         const floating = capFloating(windowed.floating, mediaUrls, floatingLeft);
         floatingLeftOut.push(...floating.leftOut);
-        const rendered = renderSheet({ ...windowed, floating: floating.kept }, read, { styles, mediaUrls });
+        const rendered = renderSheet({ ...windowed, floating: floating.kept }, book, { styles, mediaUrls });
         size.width = Math.max(size.width, rendered.size.width);
         size.height = Math.max(size.height, rendered.size.height);
         // Images whose media resolves to nothing draw nothing.
@@ -230,7 +229,7 @@ function floatingExtent(floating: FloatingObject[], offset: { left: number; top:
 // interned classes, and without it the preview, inline-styled, whose `clip` box also clips the overlay.
 function renderSheet(
     { sheet, rows, cols, range: window, merges, offset, floating, height, width: widthOf }: WindowedSheet,
-    { book, formulaRule }: SheetsBook,
+    book: Book,
     { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: StyleRegistry; mediaUrls: MediaUrls },
 ): { html: string; size: ContentSize } {
     const forStylesheet = styles !== undefined;
@@ -278,7 +277,7 @@ function renderSheet(
     // A rule may name the whole grid, so a formula rule runs only in the window, the one part drawn.
     const cfMap: ComputeMap | null =
         sheet.records('conditionalFormat').size > 0
-            ? evaluateConditionalFormat(sheet, { evaluate: formulaRule(sheet.id), within: window })
+            ? evaluateConditionalFormat(sheet, { evaluate: ruleAsks(sheet), within: window })
             : null;
     const links = new Map(sheet.links(window).map(({ row, column, link }) => [`${row}_${column}`, link] as const));
 
@@ -368,6 +367,20 @@ function firstAtOrAfter(tracks: number[], track: number): number {
         else high = mid;
     }
     return low;
+}
+
+// A formula rule is asked at every cell of its ranges, so each rule's formula compiles once, at its anchor.
+function ruleAsks(sheet: Sheet): ConditionalFormatFormulaEvaluator {
+    const asks = new Map<string, (row: number, column: number) => Literal | null>();
+    return (formula, anchorRow, anchorColumn, row, column) => {
+        const key = `${anchorRow} ${anchorColumn} ${formula}`;
+        let ask = asks.get(key);
+        if (!ask) {
+            ask = sheet.ask(formula, anchorRow, anchorColumn);
+            asks.set(key, ask);
+        }
+        return ask(row, column);
+    };
 }
 
 // The columns from the left up to one PDF page wide, the HTML download keeping more while every row still fits, then

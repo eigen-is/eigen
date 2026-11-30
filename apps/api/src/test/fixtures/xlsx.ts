@@ -1,8 +1,13 @@
-import type { Sheet } from '@workspace/lib/sheets';
+import { sheetFinder } from '@workspace/formula/text';
 import { escapeXml } from '@workspace/lib/xml';
-import type { TransformWarning } from '../../lib/document/transform/protocol';
+import type { Book } from '@workspace/sheet/engine';
+import type { Lost, TransformWarning } from '../../lib/document/transform/protocol';
 import { lossCounter } from '../../lib/document/transform/protocol';
 import type { OfficeMedia } from '../../lib/export/export-image';
+import type { GridContext } from '../../lib/export/sheets/xlsx/cells';
+import { sheetNames } from '../../lib/export/sheets/xlsx/package';
+import { sharedStringTable } from '../../lib/export/sheets/xlsx/strings';
+import { styleRegistry } from '../../lib/export/sheets/xlsx/styles';
 import { writeXlsx } from '../../lib/export/sheets/xlsx/to-xlsx';
 import { writeZip } from '../../lib/ooxml/zip';
 
@@ -218,7 +223,7 @@ export function xlsxFixture(workbook: FixtureWorkbook): Uint8Array {
 
 // The xlsx export as the transform calls it: untitled, without media, its warnings kept where a test passes them.
 export function exportXlsx(
-    sheets: Sheet[],
+    book: Book,
     {
         title = '',
         media = [],
@@ -226,7 +231,25 @@ export function exportXlsx(
     }: { title?: string; media?: OfficeMedia[]; warnings?: TransformWarning[] } = {},
 ): Uint8Array {
     const losses = lossCounter();
-    const bytes = writeXlsx(sheets, { title, media, lost: losses.lost });
+    const bytes = writeXlsx(book, { title, media, lost: losses.lost });
     warnings.push(...losses.warnings());
     return bytes;
+}
+
+// What the writer hands a sheet's grid, rules and links: its own registries, and the sheets' names as the workbook
+// writes them, repaired as `writeXlsx` repairs them.
+export function gridContext(book: Book, lost: Lost): GridContext {
+    const tabs = book.sheets();
+    const names = sheetNames(
+        tabs.map(({ fields }) => fields),
+        () => {},
+    );
+    const written = new Map(tabs.map(({ id }, index) => [id, names[index]]));
+    return {
+        styles: styleRegistry(lost),
+        strings: sharedStringTable(lost),
+        lost,
+        sheetName: (id) => written.get(id),
+        findSheet: sheetFinder(tabs.map(({ id, fields }) => ({ id, name: fields.name }))),
+    };
 }
