@@ -2,6 +2,7 @@
 // the 2007 schema can't hold, a rule or a list over another sheet, into the extension list, read here too. What a rule
 // emits is charged before it is built: the ranges a format or a validation holds, and their text.
 
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { ConditionalFormatConditionName, DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
@@ -318,7 +319,9 @@ function mapCfRule(
 }
 
 // Excel anchors a CF formula's relative refs at the first range's top-left, and so does the engine.
-function cfFormulaRule(formula: string, format: DefaultRuleRecord['format']): ReadFormat {
+// A formula past the bound a stored formula keeps is none, as no Excel writes one.
+function cfFormulaRule(formula: string, format: DefaultRuleRecord['format']): ReadFormat | undefined {
+    if (formula.length >= MAX_STORED_LENGTH) return undefined;
     return { type: 'default', format, conditionName: 'formula', conditionValue: [`=${formula}`] };
 }
 

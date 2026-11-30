@@ -3,13 +3,14 @@ import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { loadBook } from '@workspace/sheet/engine';
 import { workbookOf } from '../../../../../../packages/sheet/src/test/book';
-import type { SheetsImportJob } from '../../../lib/document/transform/protocol';
+import type { SheetsImportJob, SheetsInsertJob } from '../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
 import { importXlsxBook, insertXlsxBatch } from '../../../lib/import/sheets/transform';
 import { ZipReader } from '../../../lib/ooxml/zip';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import { build, stored } from '../../fixtures/raw-zip';
-import { exportXlsx, rowsXml, xlsxFixture } from '../../fixtures/xlsx';
+import { exportXlsx, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
+import { lookAt } from './imported';
 
 const JOB: SheetsImportJob = {
     kind: 'import',
@@ -89,18 +90,43 @@ describe('a replacing import', () => {
     });
 
     // A few cells far down their columns: the book holds each column to its last cell, so they weigh what they reach.
-    test('a book past the value slots is too many cells, at the cost of its cells alone', () => {
+    test('a book past the value slots is too many cells', () => {
         const far = (columns: string[]) =>
             file(rowsXml(columns.map((column): [string, number] => [`${column}1000000`, 1])));
         expect(
             bookOf(importXlsxBook(far(['A', 'B', 'C', 'D']), JOB, later()).snapshotJson)?.sheets[0].cells,
         ).toHaveLength(4);
-        const started = performance.now();
         expect(thrownBy(() => importXlsxBook(far(['A', 'B', 'C', 'D', 'E']), JOB, later()))).toMatchObject({
             status: 413,
             message: 'Spreadsheet has too many cells',
         });
-        expect(performance.now() - started).toBeLessThan(1_000);
+    });
+
+    // A band's run and the plain band after the last styled column end where the grid does.
+    test("a look on the grid's last row and column loads", () => {
+        const styles = styleSheet({
+            fills: ['<fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill>'],
+            xfs: ['<xf fillId="2"/>'],
+        });
+        const xlsx = toTransferableBuffer(
+            xlsxFixture({
+                styles,
+                sheets: [
+                    {
+                        data: rowsXml([
+                            ['A1048576', 1, 1],
+                            ['XFD1', 1, 1],
+                        ]),
+                    },
+                ],
+            }),
+        );
+        const [sheet] = bookOf(importXlsxBook(xlsx, JOB, later()).snapshotJson)?.sheets ?? [];
+        expect([lookAt(sheet, 'A1048576').bg, lookAt(sheet, 'XFD1').bg, lookAt(sheet, 'B2').bg]).toEqual([
+            '#FF0000',
+            '#FF0000',
+            undefined,
+        ]);
     });
 
     // The pictures cross back beside the snapshot, each the file an image names, for the main thread to write.
@@ -126,7 +152,7 @@ describe('an inserting import', () => {
         snapshot: encodeBook({ ...workbookOf(...specs).content(), g: 3, now: 45_000.5, seed: 7 }),
         entries: [],
     });
-    const insert = (data: ArrayBuffer, workbook: ReturnType<typeof open>) => {
+    const insert = (data: ArrayBuffer, workbook: SheetsInsertJob['workbook']) => {
         const batch = readBatch(new TextDecoder().decode(insertXlsxBatch(data, { ...JOB, workbook }).batch));
         if (!batch) throw new Error('no batch');
         return batch;

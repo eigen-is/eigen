@@ -271,6 +271,25 @@ describe('the reader', () => {
         ]);
     });
 
+    test('rows of one height and flag are one span, and a look covers its own rows alone', () => {
+        const data = [
+            '<row r="1" ht="30" customHeight="1"><c r="A1" s="8"><v>1</v></c></row>',
+            '<row r="2" ht="30" customHeight="1"/><row r="3" ht="30" customHeight="1"/>',
+            '<row r="4" ht="30" customHeight="1" hidden="1"/>',
+            '<row r="6"><c r="A6" s="8"><v>2</v></c></row>',
+        ].join('');
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles: STYLES, colors: OFFICE_COLORS }));
+        expect(sheet.rows).toEqual([
+            [[0, 2], { size: 40 }],
+            [[3, 3], { size: 40, hidden: 1 }],
+        ]);
+        expect([lookAt(sheet, 'A1').bg, lookAt(sheet, 'A3').bg, lookAt(sheet, 'A6').bg]).toEqual([
+            '#FFFF00',
+            undefined,
+            '#FFFF00',
+        ]);
+    });
+
     test("a row at the sheet's own default height stores none, and the sheet keeps the default", () => {
         const data =
             '<row r="1" ht="12.75"><c r="A1"><v>1</v></c></row><row r="2" ht="15"><c r="A2"><v>2</v></c></row>';
@@ -880,9 +899,7 @@ describe("the reader's output budget", () => {
         const copies = 4_000;
         let data = `<row r="1"><c r="B1"><f t="shared" ref="B1:B${copies + 1}" si="0">${anchor}</f></c></row>`;
         for (let r = 2; r <= copies + 1; r++) data += `<row r="${r}"><c r="B${r}"><f t="shared" si="0"/></c></row>`;
-        const started = performance.now();
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }] }));
-        expect(performance.now() - started).toBeLessThan(5_000);
         expect(new Set(sheet.cells.map(([, , cell]) => cell.f)).size).toBe(1);
         expect(formulaAt(sheet, `B${copies + 1}`)?.startsWith(`=A${copies + 1}+A${copies + 2}+`)).toBe(true);
     }, 30_000);

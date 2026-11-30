@@ -619,6 +619,21 @@ describe('a data validation', () => {
     });
 });
 
+test('a formula rule past the bound of a stored formula is dropped and counted', () => {
+    const lost: string[] = [];
+    const long = `${'A1+'.repeat(2730)}A1`;
+    const { conditionalFormat } = read(
+        cf(
+            'A1',
+            `<cfRule type="expression" priority="1"><formula>${long}</formula></cfRule>`,
+            `<cfRule type="expression" priority="2"><formula>${long.slice(3)}</formula></cfRule>`,
+        ),
+        { lost: (code) => lost.push(code) },
+    );
+    expect(Object.keys(conditionalFormat ?? {})).toHaveLength(1);
+    expect(lost).toEqual(['conditional-formats-dropped']);
+});
+
 test('a sheet without rules has none', () => {
     expect(read('')).toEqual({ charged: [] });
     expect(

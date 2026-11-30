@@ -4,6 +4,7 @@
 
 import { parseA1, printA1, sheetNameKey, storedText } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
+import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { legalSheetNames } from '@workspace/sheet/engine';
@@ -97,13 +98,11 @@ export function readXlsx(
             // A damaged rels part costs the external links, not the workbook.
             const rels = optional(() => book.pkg.relationships(path)) ?? new Map();
             const worksheet = readWorksheet(rest, { digitWidth, rels, palette, charge });
-            if (repaired) {
-                for (const [key, link] of worksheet.links) {
-                    const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
-                    if (target) worksheet.links.set(key, { ...link, address: nameOf.get(target.id) ?? link.address });
-                    if (link.type === 'cellrange')
-                        worksheet.links.set(key, { ...link, address: rename(`=${link.address}`).slice(1) });
-                }
+            for (const [key, link] of repaired ? worksheet.links : []) {
+                const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
+                if (target) worksheet.links.set(key, { ...link, address: nameOf.get(target.id) ?? link.address });
+                else if (link.type === 'cellrange')
+                    worksheet.links.set(key, { ...link, address: rename(`=${link.address}`).slice(1) });
             }
             const grid = readGrid(children, {
                 looks,
@@ -209,13 +208,13 @@ function cellsAndBands(places: readonly GridCell[]): Pick<SheetContent, 'cells' 
             last = id;
             if (cell) cells.push([row, column, cell]);
         }
-        if (last !== 0) runs.push(next, 0);
+        if (last !== 0 && next < REFERENCE_ROW_COUNT) runs.push(next, 0);
         if (runs.length === 0) continue;
         if (styled + 1 < column) bands.push(styled + 1, 0);
         bands.push(column, runs.length / 2, ...runs);
         styled = column;
     }
-    if (styled >= 0) bands.push(styled + 1, 0);
+    if (styled >= 0 && styled + 1 < REFERENCE_COLUMN_COUNT) bands.push(styled + 1, 0);
     return { cells, looks, bands };
 }
 
