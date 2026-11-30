@@ -576,8 +576,11 @@ function patchVEvent(
     if (data) {
         changed = setOptional(vevent, 'url', data.url, rawProperty) || changed;
         changed = setOptional(vevent, EIGEN.color, data.color, rawProperty) || changed;
-        if (data.organizer && calAddress(vevent.getFirstPropertyValue('organizer')) !== data.organizer.email) {
+        const organizer = vevent.getFirstProperty('organizer');
+        if (data.organizer && calAddress(organizer?.getFirstValue()) !== data.organizer.email) {
             changed = setProperty(vevent, addressProperty('organizer', data.organizer)) || changed;
+        } else if (organizer) {
+            changed = restamp(organizer, data.organizer?.ref) || changed;
         }
         if (data.attendees) changed = patchAttendees(vevent, data.attendees) || changed;
         if (data.reminders) changed = patchReminders(vevent, data.reminders) || changed;
@@ -804,15 +807,18 @@ function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]):
                 else prop.removeParameter(name);
                 changed = true;
             }
-            // A row with no reference keeps the stamp the line holds.
-            if (attendee.ref && readUserStamp(prop) !== attendee.ref) {
-                prop.setParameter(EIGEN.user, attendee.ref);
-                changed = true;
-            }
+            changed = restamp(prop, attendee.ref) || changed;
         }
     }
 
     return changed;
+}
+
+// A row with no reference keeps the stamp the line holds.
+function restamp(prop: ICAL.Property, ref: Reference | undefined): boolean {
+    if (!ref || readUserStamp(prop) === ref) return false;
+    prop.setParameter(EIGEN.user, ref);
+    return true;
 }
 
 function patchReminders(vevent: ICAL.Component, reminders: readonly Reminder[]): boolean {

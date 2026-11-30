@@ -229,6 +229,15 @@ describe('the web form', () => {
         expect(stampsOf(resource)[0]['organizer mailto:anna@eigen.example']).toBe(ANNA);
     });
 
+    test("an organizer row's reference replaces the stamp of the same address in every block", () => {
+        const resource = stored();
+        const organizer = { email: 'alice@eigen.example', name: 'Alice', ref: NEW_ANNA };
+        expect(patchEvent(resource, null, { data: { organizer } }, CTX)).toBe(true);
+
+        const expected = { ...EVERY_STAMP, 'organizer mailto:alice@eigen.example': NEW_ANNA };
+        expect(stampsOf(resource)).toEqual([expected, expected]);
+    });
+
     test('an occurrence moved from rows with no references inherits every stamp', () => {
         const resource = parseResource(STORED);
         const bare = {
