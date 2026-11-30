@@ -55,6 +55,26 @@ describe('a calendar share', () => {
         expect(await reads(mira, calendar)).toBe(true);
     });
 
+    test("refuses a member twice, by id and by today's address", async () => {
+        const mira = await createTestUser(`share-mira-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Mira');
+        const calendar = await newCalendar('Mira twice');
+        const res = await saveCalendar(calendar, {
+            shares: [read(mira.id), { targetId: mira.email, permission: 'write' }],
+        });
+        expect(res.status).toBe(400);
+        expect(await res.text()).toContain(PERSON_REFUSALS.alreadyHasAccess);
+    });
+
+    test('refuses a member it holds already, typed by address', async () => {
+        const mira = await createTestUser(`share-mira-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Mira');
+        const calendar = await assertJson<CalendarItem>(
+            await saveCalendar(await newCalendar('Mira again'), { shares: [read(mira.id)] }),
+        );
+        const res = await saveCalendar(calendar, { shares: [read(mira.id), read(mira.email)] });
+        expect(res.status).toBe(400);
+        expect(await res.text()).toContain(PERSON_REFUSALS.alreadyHasAccess);
+    });
+
     test('with an outside address is refused with its own sentence', async () => {
         const calendar = await newCalendar('Outside');
         const res = await saveCalendar(calendar, { shares: [read('jan@other.org')] });

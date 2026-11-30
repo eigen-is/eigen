@@ -381,6 +381,63 @@ describe('Comment assignee', () => {
     });
 });
 
+// An assignee is someone who can read the document, matched by reference or by the address they hold today. Anything
+// else gets one sentence, so a writer who is a guest learns nothing of who has an account.
+describe('Comment assignee, who may be picked', () => {
+    let ctx: TestCtx;
+    let mountId: string;
+    let docId: string;
+    const chatName = 'who-may.eigenchat';
+    const NOT_A_MEMBER = 'Assignee is not a member of this document';
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+        const alice = ctx.alice.user;
+        mountId = await firstMountId(alice.sessionToken, alice.id);
+        const root = await driveGet<DrivePath>(alice.sessionToken, alice.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(alice.sessionToken, alice.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: `who-may-${crypto.randomUUID()}`,
+        });
+        docId = doc.id;
+        const children = await driveGet<DrivePath[]>(alice.sessionToken, alice.id, mountId, `folder/${docId}`);
+        const chatFolder = findOrFail(children, (c: DrivePath) => c.name === 'chat');
+        await drivePost<DrivePath>(alice.sessionToken, alice.id, mountId, `folder/${chatFolder.id}/create/chat`, {
+            fileName: 'who-may',
+        });
+    });
+
+    test('a guest who may write gets one sentence for a member and for an address nobody holds', async () => {
+        const guest = await createTestGuest('Assign Probe');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: guest.email, read: true, write: true }],
+        });
+        const ask = async (assignee: string) => {
+            const res = await patchAssignee(guest.sessionToken, ctx.alice.user.id, mountId, docId, chatName, assignee);
+            return { status: res.status, text: await res.text() };
+        };
+        const refused = { status: 400, text: expect.stringContaining(NOT_A_MEMBER) };
+        expect(await ask(ctx.charlie.user.email)).toEqual(refused);
+        expect(await ask(`nobody-${crypto.randomUUID()}@test.eigen.is`)).toEqual(refused);
+    });
+
+    test('a member who may write but not read is refused', async () => {
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: ctx.charlie.user.id, read: false, write: true }],
+        });
+        for (const assignee of [ctx.charlie.user.id, ctx.charlie.user.email]) {
+            const res = await patchAssignee(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                docId,
+                chatName,
+                assignee,
+            );
+            expect({ assignee, status: res.status }).toEqual({ assignee, status: 400 });
+        }
+    });
+});
+
 describe('Assignment email', () => {
     let ctx: TestCtx;
     let mountId: string;

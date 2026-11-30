@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import type { PublicUser } from '@workspace/lib/types/public';
+import type { Person } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
 import type { getPublicConfig } from '../../lib/config/server-config';
+import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { assertJson, authedRequest, createTestUser, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { assertJson, authedRequest, createTestGuest, createTestUser, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
 // Do not gate them (see routes/public.ts).
@@ -122,8 +123,24 @@ describe('Public Routes', () => {
     });
 
     describe('/p/users', () => {
-        test('answers a member by id with a name and a photo and no address, and nothing for an address', async () => {
-            const ids = [ctx.alice.user.email, ctx.alice.user.id, 'nobody@test.eigen.is'];
+        test('a visitor gets a member and a team by name and photo, and never an address', async () => {
+            const leaver = await createTestUser(
+                `p-leaver-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'P',
+            );
+            await deleteUserCompletely(leaver.id, null);
+            const guest = await createTestGuest('Public Guest');
+            const team = `team_${getServerConfig()?.defaultTeamId}`;
+            const ids = [
+                ctx.alice.user.id,
+                leaver.id,
+                team,
+                guest.id,
+                guest.email,
+                ctx.alice.user.email,
+                'jan@other.org',
+            ];
             const response = await ctx.app.handle(
                 new Request('http://localhost/p/users', {
                     method: 'POST',
@@ -131,9 +148,21 @@ describe('Public Routes', () => {
                     body: JSON.stringify({ ids }),
                 }),
             );
-            const users = await assertJson<Record<string, PublicUser>>(response);
-            expect(users).toEqual({
-                [ctx.alice.user.id]: { name: 'Alice Test', avatar: `p/avatar/${ctx.alice.user.id}` },
+            const people = await assertJson<Record<string, Person>>(response);
+            expect(JSON.stringify(Object.values(people))).not.toContain('@');
+            expect(people).toEqual({
+                [ctx.alice.user.id]: {
+                    kind: 'member',
+                    name: 'Alice Test',
+                    email: '',
+                    avatar: `p/avatar/${ctx.alice.user.id}`,
+                },
+                [leaver.id]: { kind: 'nobody' },
+                [team]: { kind: 'team', name: expect.any(String), avatar: `p/avatar/${team}` },
+                [guest.id]: { kind: 'nobody' },
+                [guest.email]: { kind: 'nobody' },
+                [ctx.alice.user.email]: { kind: 'nobody' },
+                'jan@other.org': { kind: 'nobody' },
             });
         });
     });

@@ -4,6 +4,7 @@
 
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import { MOUNT_STORAGE_TYPES } from '@workspace/lib/types/mount';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { MountSettings, TeamSettings } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
@@ -14,6 +15,7 @@ import { getTeamHome } from '../lib/home';
 import { generateImagePreview } from '../lib/shared/thumbnails';
 import { getTeamExists, getTeamMembers } from '../lib/team';
 import { writeTeamAvatar } from '../lib/user/profile';
+import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
 import { optionalEnum, s3ConfigBody, toS3Config } from './shared-schemas';
 
@@ -28,10 +30,15 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .get(
         '/team/:ownerId/members',
-        async ({ params, user }): Promise<{ userId: string; email: string; name: string }[]> => {
+        async ({ params, user }): Promise<{ userId: string; ref: Reference; email: string; name: string }[]> => {
             await requireTeamAccess(user.id, teamId(params.ownerId));
             const members = await getTeamMembers(teamId(params.ownerId));
-            return members.map((m) => ({ userId: m.user.id, email: m.user.email, name: m.user.name }));
+            return members.map((m) => ({
+                userId: m.user.id,
+                ref: referenceOfUser(m.user),
+                email: m.user.email,
+                name: m.user.name,
+            }));
         },
         { auth: true },
     )

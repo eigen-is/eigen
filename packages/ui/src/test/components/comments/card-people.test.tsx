@@ -2,7 +2,7 @@
 // from before 0.5.0 holds its creator's address: it shows as that address, never as the name or photo of whoever holds
 // it today, such as new Anna after old Anna was deleted. A former member shows with "(deleted)".
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
-import type { Person, PublicUser } from '@workspace/lib/types/public';
+import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../happy-dom';
 import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
@@ -26,8 +26,8 @@ const LOOKUP: Record<string, Person> = {
     [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
     [ANNA_ADDRESS]: { kind: 'email', email: ANNA_ADDRESS, memberDomain: true },
 };
-const TODAYS_HOLDER: Record<string, PublicUser> = {
-    [ANNA_ADDRESS]: { name: 'Anna Bakker', avatar: 'p/avatar/newanna' },
+const TODAYS_HOLDER: Record<string, Person> = {
+    [ANNA_ADDRESS]: { kind: 'member', name: 'Anna Bakker', email: '', avatar: 'p/avatar/newanna' },
 };
 beforeEach(() => {
     spyOn(globalThis, 'fetch').mockImplementation(

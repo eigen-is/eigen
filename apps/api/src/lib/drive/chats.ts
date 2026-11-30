@@ -7,11 +7,12 @@ import { DRIVE_TYPE_FOLDER } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
 import type { Reference } from '@workspace/lib/types/owner';
+import { emailReference } from '@workspace/lib/types/owner';
 import { withCommentIndex } from '../chat';
 import { broadcastCommentIndexUpdated } from '../chat/sse-events';
 import { ApiError } from '../core';
 import type { User } from '../user';
-import { acceptReference, referenceOfUser } from '../user/references';
+import { referenceOfUser, resolveReferences } from '../user/references';
 import { propagateAssignment } from './assignment-propagation';
 import type { Drive } from './drive';
 
@@ -70,12 +71,18 @@ export async function assignComment(
     let assignee: Reference | null = null;
     if (value === stored) assignee = stored;
     else if (value !== null) {
-        const accepted = await acceptReference(value, ['person', 'email']);
         members = await drive.getEffectiveMembers(mountId, pathId);
-        if (!members.some((member) => member.ref === accepted)) {
-            throw new ApiError(400, 'Assignee is not a member of this document');
+        const readers = members.filter((member) => member.read).map((member) => member.ref);
+        // Only a reader is matched, by reference or by the address a member holds today, so a refusal says nothing
+        // of who has an account.
+        const typed = emailReference(value);
+        let picked = readers.find((ref) => ref === (typed ?? value));
+        if (!picked && typed) {
+            const accounts = await resolveReferences(readers);
+            picked = readers.find((ref) => accounts.get(ref)?.some((account) => account.email === typed));
         }
-        assignee = accepted;
+        if (!picked) throw new ApiError(400, 'Assignee is not a member of this document');
+        assignee = picked;
     }
     const card = title?.slice(0, CARD_TITLE_MAX_LENGTH);
     const changed = await withCommentIndex(drive, mountId, pathId, async (index) => {

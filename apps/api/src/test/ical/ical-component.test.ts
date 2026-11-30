@@ -733,9 +733,9 @@ describe('stamp trust', () => {
         const twins = 1000;
         const stamps = [
             'X-EIGEN-EVENT-ID:stored-id',
-            'X-EIGEN-CREATED-BY:maker',
+            `X-EIGEN-CREATED-BY:${'maker'.padEnd(32, '0')}`,
             'X-EIGEN-ORGANIZER-EVENT:org-event',
-            'X-EIGEN-ORGANIZER-USER:org-user',
+            `X-EIGEN-ORGANIZER-USER:${'orguser'.padEnd(32, '0')}`,
             'X-EIGEN-COLOR:#ff0000',
             'X-EIGEN-IMPORTED-ORGANIZER:boss@example.com',
         ];

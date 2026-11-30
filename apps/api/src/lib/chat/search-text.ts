@@ -6,8 +6,9 @@
 import { emoteSentence } from '@workspace/lib/chat/format-preview';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { Reference } from '@workspace/lib/types/owner';
+import { personLabel } from '@workspace/lib/types/public';
 import { findMentions, mentionsAsText } from '@workspace/lib/validation';
-import { referenceLabel } from '../user/references';
+import { lookUpReference } from '../user/references';
 
 // A chat names few people many times, so one indexing run looks each of them up once.
 export function searchNames(): (ref: Reference) => Promise<string> {
@@ -15,7 +16,7 @@ export function searchNames(): (ref: Reference) => Promise<string> {
     return (ref) => {
         let name = names.get(ref);
         if (!name) {
-            name = referenceLabel(ref);
+            name = lookUpReference(ref).then(personLabel);
             names.set(ref, name);
         }
         return name;

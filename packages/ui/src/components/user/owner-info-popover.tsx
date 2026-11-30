@@ -5,7 +5,7 @@
 import { usePerson } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId, parseReference, referenceOf, teamOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { cn } from '@workspace/ui/lib/utils';
@@ -32,7 +32,8 @@ export function OwnerInfoPopover({
     triggerClassName,
     children,
 }: OwnerInfoPopoverProps) {
-    const team = reference && parseReference(reference)?.kind === 'team' ? parseOwnerId(reference).id : null;
+    const owner = parseOwnerId(reference ?? '');
+    const team = owner.type === 'team' ? owner.id : null;
 
     const triggerButton = (
         <PopoverTrigger asChild>
@@ -89,10 +90,7 @@ function TeamMembersContent({ teamId }: { teamId: string }) {
             summaryLines={[`${members.length} ${members.length === 1 ? 'member' : 'members'}`]}
         >
             {members.map((member) => (
-                <UserItem
-                    key={member.userId}
-                    reference={referenceOf({ id: member.userId, email: member.email, isGuest: false })}
-                />
+                <UserItem key={member.userId} reference={member.ref} />
             ))}
         </CollapsibleUserList>
     );

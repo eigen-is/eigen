@@ -1,21 +1,22 @@
 // How a stored reference is shown, such as a Drive item's owner or a team row, by reference for every kind: usePerson
 // for one, usePeople for many, such as the names in a history row or the members of a chat. Someone signed in asks the
-// lookup, which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a
-// former member reads as "Deleted account" there. A caller may give the name, photo and address it holds itself, such
-// as a mail header's or a contact card's: they count only for an address or no reference, after the viewer's card.
+// lookup, which also knows a former member's name; a visitor on a public link asks the public route, which names only
+// members and teams, so a former member reads as "Deleted account" there. A caller may give the name, photo and
+// address it holds itself, such as a mail header's or a contact card's: they count only for an address or no
+// reference, after the viewer's card.
 
-import { skipToken, useQueries, useQuery } from '@tanstack/react-query';
+import { queryOptions, skipToken, useQueries, useQuery } from '@tanstack/react-query';
 import { API_HOST, getPublicAvatarUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { useContacts } from '@workspace/lib/contacts';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
-import { emailReference, parseReference } from '@workspace/lib/types/owner';
+import { emailReference, parseReference, referenceKind } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { useCallback } from 'react';
-import { fetchPerson, fetchPublicUser } from '../user-batcher';
+import { fetchPerson, fetchPersonForVisitor } from '../user-batcher';
 import { publicUserKeys } from './keys';
 
 type ShownPerson = {
@@ -36,16 +37,9 @@ export function usePerson(
 ): ShownPerson & ShownKind & { isLoading: boolean } {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
-    const isEmail = parseReference(ref ?? '')?.kind === 'email';
+    const isEmail = ref !== undefined && referenceKind(ref) === 'email';
     const { data: contacts, isLoading: isLoadingContacts } = useContacts();
-    const { data: person, isLoading } = useQuery({
-        queryKey: publicUserKeys.person(ref, signedIn),
-        queryFn:
-            ref && !isLoadingAuth && (signedIn || !isEmail)
-                ? () => (signedIn ? fetchPerson(ref) : askPublicRoute(ref))
-                : skipToken,
-        staleTime: Infinity,
-    });
+    const { data: person, isLoading } = useQuery(personQuery(ref, signedIn, isLoadingAuth));
 
     return {
         kind: person?.kind,
@@ -72,16 +66,18 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownPerso
             ),
         [refs, contacts],
     );
-    return useQueries({
-        queries: refs.map((ref) => ({
-            queryKey: publicUserKeys.person(ref, signedIn),
-            queryFn:
-                !isLoadingAuth && (signedIn || parseReference(ref)?.kind !== 'email')
-                    ? () => (signedIn ? fetchPerson(ref) : askPublicRoute(ref))
-                    : skipToken,
-            staleTime: Infinity,
-        })),
-        combine,
+    return useQueries({ queries: refs.map((ref) => personQuery(ref, signedIn, isLoadingAuth)), combine });
+}
+
+// A visitor asks nothing for an address, which the public route never answers.
+function personQuery(ref: Reference | undefined, signedIn: boolean, isLoadingAuth: boolean) {
+    return queryOptions({
+        queryKey: publicUserKeys.person(ref, signedIn),
+        queryFn:
+            ref && !isLoadingAuth && (signedIn || referenceKind(ref) !== 'email')
+                ? () => (signedIn ? fetchPerson(ref) : fetchPersonForVisitor(ref))
+                : skipToken,
+        staleTime: Infinity,
     });
 }
 
@@ -132,14 +128,4 @@ function givenEmail(ref: string, { email }: GivenPerson): string {
 function givenAvatar({ avatar }: GivenPerson): string {
     if (!avatar) return getPublicAvatarUrl('');
     return /^(https?|data):/i.test(avatar) ? avatar : `${API_HOST}/${avatar}`;
-}
-
-// The public route answers a current member or a team by id, and leaves out everyone else. It gives no address, so a
-// visitor sees a member's name and photo only.
-async function askPublicRoute(ref: Reference): Promise<Person> {
-    const found = await fetchPublicUser(ref);
-    if (!found) return { kind: 'nobody' };
-    return parseReference(ref)?.kind === 'team'
-        ? { kind: 'team', name: found.name, avatar: found.avatar }
-        : { kind: 'member', name: found.name, email: '', avatar: found.avatar };
 }

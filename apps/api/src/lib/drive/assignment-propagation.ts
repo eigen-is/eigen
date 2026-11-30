@@ -6,15 +6,14 @@
 import { commentAssignedTag } from '@workspace/lib/notification/tags';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
-import { isMemberDomainAddress } from '../config/server-config';
+import { referenceKind } from '@workspace/lib/types/owner';
 import { getServerSettings } from '../config/server-settings';
 import { WindowLimiter } from '../core/window-limiter';
 import { pushToHomes } from '../home/home-relay';
 import { assignedTitle, composeAssignedEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
-import { referenceOfUser, resolveReference } from '../user/references';
+import { mailAddressOf, referenceOfUser, resolveReference } from '../user/references';
 
 // One mail per person and document an hour: a notification folds a repeat on its tag, a mail cannot.
 const assignMailWindow = new WindowLimiter(60 * 60 * 1000, 1);
@@ -26,12 +25,10 @@ export async function propagateAssignment(
     actor: User,
     card: string | undefined,
 ): Promise<void> {
-    // An own-domain address left in old data has no account, and its mailbox may be someone else's now.
-    const toGuest = parseReference(assignee)?.kind === 'email';
-    if (toGuest && isMemberDomainAddress(assignee)) return;
-    const [account] = await resolveReference(assignee);
-    const address = toGuest ? assignee : account?.email;
+    const accounts = await resolveReference(assignee);
+    const address = mailAddressOf(assignee, accounts);
     if (!address) return;
+    const toGuest = referenceKind(assignee) === 'email';
 
     const { guestOnAssign, userOnAssign } = getServerSettings().notifications.email;
     const key = `${assignee}:${path.ownerId}:${path.mountId}:${path.id}`;
@@ -44,6 +41,7 @@ export async function propagateAssignment(
             .catch((err) => console.error('Failed to send assignment email:', err));
     }
 
+    const [account] = accounts;
     if (!account) return;
     await pushToHomes([account.id], {
         type: 'notification',

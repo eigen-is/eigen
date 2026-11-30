@@ -37,6 +37,6 @@ export async function removeEntriesFromSource(fromUserId: string): Promise<void>
 }
 
 // An address is kept in lower case, and a team id in its own case, as lowercasing it would name no team.
-function storedTarget(target: string): string {
+export function storedTarget(target: string): string {
     return validateEmailAddress(target) ? target.trim().toLowerCase() : target;
 }

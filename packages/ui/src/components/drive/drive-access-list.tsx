@@ -6,7 +6,7 @@
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
-import { parseReference } from '@workspace/lib/types/owner';
+import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
@@ -65,7 +65,7 @@ export function DriveAccessList({ path, className, onShareClick, scrollable }: D
                             key={access.id}
                             reference={access.id}
                             label={access.owner ? 'Owner' : <AccessLabel access={access} />}
-                            popover={parseReference(access.id)?.kind === 'team'}
+                            popover={referenceKind(access.id) === 'team'}
                         />
                     ))}
                 </CollapsibleUserList>

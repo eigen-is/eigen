@@ -3,7 +3,7 @@
 // unauthenticated: do not add `auth: true` or `.use(betterAuth)`.
 
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
-import type { PublicConfig, PublicUser } from '@workspace/lib/types/public';
+import type { Person, PublicConfig } from '@workspace/lib/types/public';
 import { MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { isDemo, isMailAppEnabled } from '../lib/config/env';
@@ -11,7 +11,8 @@ import { getPublicConfig } from '../lib/config/server-config';
 import { arePublicLinksEnabled, getServerSettings } from '../lib/config/server-settings';
 import { ApiError } from '../lib/core/errors';
 import { setCacheHeaders } from '../lib/core/http';
-import { generateFallbackSvg, getAvatarById, getBatchPublicInfo } from '../lib/space/public';
+import { generateFallbackSvg, getAvatarById } from '../lib/space/public';
+import { lookUpReferencesForVisitor } from '../lib/user/references';
 import { registerFromInvite, submitWaitlist, validateInviteToken } from '../lib/waitlist/waitlist';
 
 export const publicRouter = new Elysia({ name: 'public' })
@@ -35,7 +36,7 @@ export const publicRouter = new Elysia({ name: 'public' })
         set.headers['Content-Type'] = 'image/svg+xml';
         return generateFallbackSvg(params.id);
     })
-    .post('/p/users', async ({ body }): Promise<Record<string, PublicUser>> => await getBatchPublicInfo(body.ids), {
+    .post('/p/users', async ({ body }): Promise<Record<string, Person>> => lookUpReferencesForVisitor(body.ids), {
         body: t.Object({ ids: t.Array(t.String(), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }) }),
     })
     .post(

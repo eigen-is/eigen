@@ -46,7 +46,7 @@ export function parseOwnerId(ownerId: string): ParsedOwnerId {
 // The address is asked first, because `team_lead@other.org` is one. An address in a reference is lower case with
 // no space around it; an id keeps its case.
 export function parseReference(value: string): ParsedReference | null {
-    const parsed = { kind: referenceKind(value), ref: value };
+    const parsed = { kind: valueKind(value), ref: value };
     return isParsedReference(parsed) ? parsed : null;
 }
 
@@ -70,15 +70,22 @@ export function orgOwnerId(orgId: string): string {
     return `org_${orgId}`;
 }
 
+// Only parseReference makes a reference, so every reference has a kind.
+export function referenceKind(ref: Reference): ReferenceKind {
+    const kind = valueKind(ref);
+    if (!kind) throw new Error(`${ref} is no reference`);
+    return kind;
+}
+
 // A reference whose name is not known yet, such as before the lookup answers: an address names itself.
 export function unresolvedLabel(ref: Reference): string {
-    const kind = parseReference(ref)?.kind;
+    const kind = referenceKind(ref);
     if (kind === 'email') return ref;
     return kind === 'team' ? UNRESOLVED_TEAM_LABEL : 'someone';
 }
 
 // `external_a@b.com` is a valid address, and no reference.
-function referenceKind(value: string): ReferenceKind | null {
+function valueKind(value: string): ReferenceKind | null {
     if (value.startsWith('external_')) return null;
     if (validateEmailAddress(value)) return value === value.trim().toLowerCase() ? 'email' : null;
     const owner = parseOwnerId(value);

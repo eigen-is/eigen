@@ -14,7 +14,7 @@ import type {
     RecurrenceScope,
 } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { referenceKind } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
@@ -487,7 +487,7 @@ function invitationPatch(
 
 // The Home that sent the invitation names who acted, when it is a member's. A team and a sender by mail are no actor.
 function organizerActor(organizerUserId: Reference): Reference | undefined {
-    return parseReference(organizerUserId)?.kind === 'person' ? organizerUserId : undefined;
+    return referenceKind(organizerUserId) === 'person' ? organizerUserId : undefined;
 }
 
 function notifyInvitationReceived(calendar: Calendar, parsed: ParsedEvent, link: InvitationLink): void {

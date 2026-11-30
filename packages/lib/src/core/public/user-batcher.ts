@@ -1,17 +1,21 @@
 // Who people are, asked in batches: every lookup made in the same tick goes out as one request per route, chunked to
-// the server's cap. fetchPublicUser asks the public route, which anyone may, and fetchPerson the signed-in lookup by
-// reference. The people hooks call them from their queries, so TanStack Query caches each answer by what was asked.
+// the server's cap. fetchPerson asks the signed-in lookup by reference, and fetchPersonForVisitor the public route,
+// which anyone may and which gives no address. The people hooks call them from their queries, so TanStack Query
+// caches each answer by what was asked.
 
 import { publicApi, usersApi } from '@workspace/lib/api';
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
-import type { Person, PublicUser } from '@workspace/lib/types/public';
+import type { Person } from '@workspace/lib/types/public';
 import { AppError } from '../api-error';
-
-// The public route leaves out an id with no member or team behind it, which resolves null so the miss is cached.
-export const fetchPublicUser = batched<PublicUser>(async (ids) => (await publicApi.users.post({ ids })).data ?? {});
 
 export const fetchPerson = batched<Person>(async (ids) => {
     const res = await usersApi.lookup.post({ ids });
+    if (res.error) throw new AppError(res);
+    return res.data;
+});
+
+export const fetchPersonForVisitor = batched<Person>(async (ids) => {
+    const res = await publicApi.users.post({ ids });
     if (res.error) throw new AppError(res);
     return res.data;
 });

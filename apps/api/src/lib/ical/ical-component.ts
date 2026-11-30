@@ -33,6 +33,7 @@ import {
     propTzid,
     readExclusionStamps,
     readRecurrenceId,
+    readReferenceStamp,
     readStamp,
     readTimestamp,
     readUserStamp,
@@ -341,7 +342,7 @@ export function storedOrganizer(resource: ICAL.Component): StoredOrganizer | nul
 // The link comes from trusted message fields only: the relay envelope, or the address of a DKIM-aligned iMIP sender.
 export function stampInvitationLink(
     resource: ICAL.Component,
-    link: { organizerEventId: string; organizerUserId: string },
+    link: { organizerEventId: string; organizerUserId: Reference },
 ): void {
     for (const vevent of resource.getAllSubcomponents('vevent')) {
         keepProperties(vevent, (prop) => prop.name !== EIGEN.organizerEvent && prop.name !== EIGEN.organizerUser);
@@ -364,11 +365,8 @@ export function restampResource(
     const storedStarts = seriesStarts(storedVEvents);
     const storedByKey = new Map<
         string,
-        {
+        TrustedStamps & {
             eventId: string | null;
-            createByUserId: string | null;
-            organizerEventId: string | null;
-            organizerUserId: string | null;
             color: string | null;
             guestCut: string | null;
             imported: ICAL.Property | null;
@@ -380,9 +378,9 @@ export function restampResource(
         const key = recurrenceKeyOf(vevent, storedStarts);
         storedByKey.set(occurrenceMatchKey(uid, key), {
             eventId: readStamp(vevent, EIGEN.eventId),
-            createByUserId: readStamp(vevent, EIGEN.createdBy),
+            createByUserId: readReferenceStamp(vevent, EIGEN.createdBy),
             organizerEventId: readStamp(vevent, EIGEN.organizerEvent),
-            organizerUserId: readStamp(vevent, EIGEN.organizerUser),
+            organizerUserId: readReferenceStamp(vevent, EIGEN.organizerUser),
             color: readStamp(vevent, EIGEN.color),
             guestCut: readStamp(vevent, EIGEN.guestCut),
             imported: vevent.getFirstProperty(EIGEN.importedOrganizer),

@@ -10,12 +10,12 @@ import * as path from 'node:path';
 import type { BackupProgress } from '@workspace/lib/types/backup';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
-import { buildBackupStamp, incompleteReason, parseBackupShares, validateEmailAddress } from '@workspace/lib/validation';
+import { buildBackupStamp, incompleteReason, parseBackupShares } from '@workspace/lib/validation';
 import { getAvatarsDir, PATHS } from '../config/paths';
 import { ApiError } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
-import { addRegistryEntry } from '../share/registry';
+import { addRegistryEntry, storedTarget } from '../share/registry';
 import { getTeamExists } from '../team/team';
 import { getOwnerExists } from '../user/user';
 import { readUnpackedHome } from './archive';
@@ -194,15 +194,13 @@ function redateRestoredTrash(ownerId: string, homeDir: string, mountIds: readonl
 }
 
 // The share-registry rows the archive holds: none for a team, which has no shares.json.
-// The registry keeps an address in lower case and a team id in its own case, which names its team.
 function readShares(folder: string): Reference[] {
     const sharesPath = path.join(folder, ARCHIVE_SHARES_FILE);
     if (!fs.existsSync(sharesPath)) return [];
     const rows = parseBackupShares(fs.readFileSync(sharesPath, 'utf8'));
     if (!rows) throw new ApiError(400, `${ARCHIVE_SHARES_FILE} is not a set of share-registry rows`);
     return rows.map(({ targetIdentifier }) => {
-        const value = validateEmailAddress(targetIdentifier) ? targetIdentifier.trim().toLowerCase() : targetIdentifier;
-        const target = parseReference(value);
+        const target = parseReference(storedTarget(targetIdentifier));
         if (target?.kind !== 'email' && target?.kind !== 'team') {
             throw new ApiError(400, `${ARCHIVE_SHARES_FILE} holds ${targetIdentifier}, which is no address or team`);
         }
