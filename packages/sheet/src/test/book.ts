@@ -4,6 +4,7 @@
 // formula is computed by the engine before the workbook is handed out.
 
 import { parseA1Range, sheetFinder, storedText } from '@workspace/formula/text';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type {
     CellAttrs,
     CellContent,
@@ -81,8 +82,13 @@ export function workbookOf(...specs: SheetSpec[]): Workbook {
         };
     });
     const workbook = new Workbook({ g: 0, now: 45_000, seed: 1, computed: false, sheets });
-    while (workbook.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    workbook.engine.recalc();
     return workbook;
+}
+
+// The workbook as a mounted editor loads it from a stored document: its snapshot's text and an empty log.
+export function stored(...specs: SheetSpec[]): { snapshot: string; batches: [] } {
+    return { snapshot: encodeBook(workbookOf(...specs).content()), batches: [] };
 }
 
 // The rectangle an A1 cell or range names, on any sheet.

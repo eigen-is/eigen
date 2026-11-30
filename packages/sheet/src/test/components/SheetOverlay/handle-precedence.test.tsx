@@ -4,16 +4,18 @@
 import { afterEach, expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../state/factories/stored';
-import { validationsByCell } from '../../state/factories/validations';
+import { stored } from '../../book';
 
 installHappyDom();
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
+
+const NUMBER_RULE = { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' };
+const LIST_RULE = { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' };
+const TICK_RULE = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -30,29 +32,22 @@ async function mount() {
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 10,
-            column: 5,
-            celldata: [
-                { r: 0, c: 0, v: { v: 'a', m: 'a', commentCardIds: ['c1'] } },
-                { r: 0, c: 1, v: { v: 1, m: '1' } },
-                { r: 0, c: 3, v: { v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } } },
-            ],
-            config: {},
-            dataValidations: validationsByCell({
-                '0_1': { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' },
-                '0_2': { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' },
-                '0_3': { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' },
-            }),
+    const data = stored({
+        id: 's1',
+        name: 'One',
+        cells: { A1: 'a', B1: 1, D1: false },
+        records: {
+            comment: { c1: { row: 0, column: 0 } },
+            validation: {
+                v1: { ranges: [[0, 1, 0, 1]], order: 'a0', rule: NUMBER_RULE },
+                v2: { ranges: [[0, 2, 0, 2]], order: 'a1', rule: LIST_RULE },
+                v3: { ranges: [[0, 3, 0, 3]], order: 'a2', rule: TICK_RULE },
+            },
         },
-    ];
+    });
     const commentCards = { c1: { id: 'c1', title: 'One', description: '', chatName: 'c1.eigenchat' } };
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, ...stored(data), commentCards }));
+        root.render(createElement(Workbook, { ref: workbook, ...data, commentCards }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());

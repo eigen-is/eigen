@@ -1,27 +1,19 @@
 // What a data-validation rule does on the grid, such as a drop-down list, a tick box or a number condition. This
-// module checks a value against its rule, lays out and toggles tick boxes and list chevrons for the painter and the hit
-// test, writes the hint a selected cell shows, and validates and applies the draft the data-validation dialog edits.
-// Which rule covers a cell is the rule store's to say (validationAt).
+// module checks a value against its rule, lays out tick boxes and list chevrons for the painter and the hit test,
+// writes the hint a selected cell shows, and checks the draft the data-validation dialog edits. Which rule covers a
+// cell is the book's to say.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import { cloneDeep } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
-import { booleanDisplay, cellDisplay, cellValue, verticalAlign } from '../../engine/format';
-import { iscelldata, matrixWidth } from '../../engine/formula-utils';
-import { dateToSerial } from '../../engine/parser/helper/number';
-import type { Cell } from '../../engine/types';
-import { getSheet } from '../api/common';
+import { booleanDisplay, dateToSerial, verticalAlign } from '../../engine/format';
+import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
-import type { CellMatrix, CellRect, DataValidationDraft, DataValidationRule, PixelRect, SingleRange } from '../types';
-import { clipToUsedExtent, replaceHtml } from '../utils';
-import { getRangeByTxt, getRealCellValue, scalarText, setCellValue } from './cell';
-import { getcellrange } from './formula-exec';
+import type { CellRect, DataValidationDraft, DataValidationRule, PixelRect, SingleRange } from '../types';
+import { replaceHtml } from '../utils';
+import { getcellrange, getRangeByTxt, scalarText } from './cell';
 import { cellRectAt } from './location';
-import { jfrefreshgrid } from './refresh';
 import { diff, isdatetime, isRealNull, isRealNum } from './validation';
-import { addValidation } from './validation-rules';
 
 // The words a hint sentence puts in for its rule type and its condition, keyed loosely because both are free-form. Text
 // rules have sentences of their own, because "Text must equal to ACME" reads wrong.
@@ -105,21 +97,6 @@ function validateCellData(ctx: Context, item: DataValidationRule, value: CellVal
         return typeof value === 'number' && meetsCondition(value, type2, operandSerial(value1), operandSerial(value2));
     }
     return true;
-}
-
-// A cell against its rule. A list holds the text its source cells show, so a list rule reads what the cell shows.
-// Any other rule reads the value, which a number format doesn't change.
-function cellPassesRule(ctx: Context, rule: DataValidationRule, cell: Cell | null | undefined) {
-    return validateCellData(ctx, rule, rule.type === 'dropdown' ? cellDisplay(cell) : cellValue(cell));
-}
-
-// A commit from the cell editor against the cell's rule. The text the editor opened with changes nothing, even where
-// no write could read it back, such as a date shown as dd/MM/yyyy. Other text is read as the write will read it.
-export function inputPassesRule(ctx: Context, rule: DataValidationRule, cell: Cell | null | undefined, text = '') {
-    if (text === cell?.f || text === String(cellDisplay(cell) ?? '')) return true;
-    const typed: CellMatrix = [[cloneDeep(cell ?? null)]];
-    setCellValue(ctx, 0, 0, typed, text);
-    return cellPassesRule(ctx, rule, typed[0][0]);
 }
 
 // A rule's date operand is YYYY-MM-DD text, read in local time as a typed date is. It can fall before 1900, where
@@ -233,22 +210,15 @@ export function isCheckboxClick(ctx: Context, r: number, c: number, box: PixelRe
     return x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size;
 }
 
-// Returns whether the cell toggled. When it did not, the mouse and keyboard callers go on with their normal handling.
-export function checkboxChange(ctx: Context, r: number, c: number) {
+// Whether a press or a key toggles the cell's tick box: the grid may edit, the cell's rule is a tick box, and a box is
+// painted there. A box a formula computes can't be toggled, as a write would replace the formula, and a cell that
+// fails the rule shows its value and no box.
+export function holdsTickBox(ctx: Context, r: number, c: number) {
     if (!ctx.allowEdit) return false;
-    const item = getCellDataValidation(ctx, r, c);
-    if (item?.type !== 'checkbox') return false;
-    const d = getFlowdata(ctx);
-    if (!d) return false;
-    // A tick box computed by a formula can't be clicked, because writing a value would replace the formula. A cell
-    // that fails the rule shows its value and no box, so a toggle from the keyboard would overwrite text.
-    if (d[r]?.[c]?.f != null || !cellPassesRule(ctx, item, d[r]?.[c])) return false;
-    const checked = isCheckboxChecked(item, getRealCellValue(r, c, d));
-    setCellValue(ctx, r, c, d, checked ? item.value2 : item.value1);
-    // The write must recalculate the formulas that depend on this cell. The mousedown has not moved the selection here
-    // yet, so the toggled cell is named.
-    jfrefreshgrid(ctx, [{ row: [r, r], column: [c, c] }]);
-    return true;
+    const rule = getCellDataValidation(ctx, r, c);
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (rule?.type !== 'checkbox' || !sheet || sheet.hasFormula(r, c)) return false;
+    return sheetCellPassesRule(ctx, rule, sheet, r, c, sheet.display(r, c));
 }
 
 // A list rule paints its chevron on every cell it covers, selected or not, so keyboard users and viewers who can't edit
@@ -282,29 +252,6 @@ export function isDropdownChevronClick(ctx: Context, r: number, c: number, box: 
     return x >= right - DROPDOWN_CHEVRON_HIT_WIDTH && x <= right && y >= box.top && y <= box.top + box.height;
 }
 
-// Puts one rule on a range, in place of the rules its cells had. A tick box seeds its unchecked value into empty cells
-// only, so existing TRUE/FALSE data stays, and only as far as the sheet's cells go.
-export function applyDataValidation(ctx: Context, range: SingleRange, item: DataValidationRule) {
-    if (!ctx.allowEdit) return;
-    const d = getFlowdata(ctx);
-    if (!d) return;
-    addValidation(getSheet(ctx), crypto.randomUUID(), { ...item }, [range]);
-    if (item.type !== 'checkbox') return;
-    const seededRange = {
-        row: [range.row[0], Math.min(range.row[1], d.length - 1)],
-        column: [range.column[0], Math.min(range.column[1], matrixWidth(d) - 1)],
-    };
-    let seeded = false;
-    for (let r = seededRange.row[0]; r <= seededRange.row[1]; r += 1) {
-        for (let c = seededRange.column[0]; c <= seededRange.column[1]; c += 1) {
-            if (!isRealNull(getRealCellValue(r, c, d))) continue;
-            setCellValue(ctx, r, c, d, item.value2);
-            seeded = true;
-        }
-    }
-    if (seeded) jfrefreshgrid(ctx, [seededRange]);
-}
-
 // The range the dialog's text names. A whole column such as B:B runs to the grid's last row, as Excel stores it, so the
 // rule covers rows added later, and a whole row to its last column. The formula reader would stop at the cells.
 export function validationRange(ctx: Context, txt: string): SingleRange | undefined {
@@ -315,19 +262,6 @@ export function validationRange(ctx: Context, txt: string): SingleRange | undefi
         return { row: [range.row[0], REFERENCE_ROW_COUNT - 1], column: range.column };
     if (/^\$?\d+:\$?\d+$/.test(ref)) return { row: range.row, column: [range.column[0], REFERENCE_COLUMN_COUNT - 1] };
     return { row: range.row, column: range.column };
-}
-
-// Insert > Tick box has no dialog to check the range in, so a whole column or row selected from its header stops where
-// the sheet's cells stop, as a tick box past them marks nothing. A dragged range still covers empty cells.
-export function insertCheckbox(ctx: Context) {
-    const selection = ctx.selections?.[ctx.selections.length - 1];
-    if (!selection) return;
-    applyDataValidation(ctx, clipToUsedExtent(ctx, [selection])[0], {
-        type: 'checkbox',
-        type2: '',
-        value1: CHECKBOX_CHECKED_VALUE,
-        value2: CHECKBOX_UNCHECKED_VALUE,
-    });
 }
 
 // The card a validated cell shows: why its value was rejected, or what to type.
@@ -442,29 +376,6 @@ export function cellFocus(ctx: Context, r: number, c: number) {
     anchor.style.maxHeight = `${bottom - top}px`;
     anchor.style.left = `${right - 20}px`;
     anchor.style.top = `${top + (bottom - top - 20) / 2 - 2}px`;
-}
-
-export function setDropdownValue(ctx: Context, value: string, arr: string[]) {
-    if (!ctx.selections) return;
-    const d = getFlowdata(ctx);
-    if (!d) return;
-    const last = ctx.selections[ctx.selections.length - 1];
-    const rowIndex = last.row_focus;
-    const colIndex = last.column_focus;
-    if (rowIndex == null || colIndex == null) return;
-    const item = getCellDataValidation(ctx, rowIndex, colIndex);
-    if (!item) return;
-    let nextValue = value;
-    if (item.type2 === 'true') {
-        nextValue = item.value1
-            .split(',')
-            .filter((v) => arr.indexOf(v) >= 0)
-            .join(',');
-    } else {
-        ctx.validationListOpen = false;
-    }
-    setCellValue(ctx, rowIndex, colIndex, d, nextValue);
-    jfrefreshgrid(ctx);
 }
 
 // What is wrong with the values a data-validation draft compares against, such as a list with no options or a

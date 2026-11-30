@@ -7,7 +7,6 @@ import { oneSpan } from '../edit/support';
 const SEED = Number(process.env['SELECTION_LAW_SEED'] ?? 1);
 const BOOKS = Number(process.env['SELECTION_LAW_BOOKS'] ?? 60);
 
-const ALL = Number.POSITIVE_INFINITY;
 const S = 's1';
 const S2 = 's2';
 
@@ -211,12 +210,9 @@ test('every reader of a column compared with one value gets what it gets of the 
             }
         };
         for (let round = 0; round < 6; round += 1) {
-            // A capped pass, edits while formulas are still to be computed, then the rest.
-            if (round % 2 === 1) {
-                engine.recalc(1 + Math.floor(random() * 120));
-                edits();
-            }
-            engine.recalc(ALL);
+            // Edits while formulas are still to be computed, then the pass.
+            if (round % 2 === 1) edits();
+            engine.recalc();
             for (let row = 0; row < n + 70; row += 1) {
                 const hosts = row < HOSTS ? taken.length : row >= n + 55 ? 0 : -1;
                 for (let k = 0; k < hosts || (hosts === 0 && k < 2); k += 1) {

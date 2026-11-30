@@ -3,11 +3,11 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { FLAT_CHART_LOOK, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import { readEigenClipboard } from '@workspace/lib/clipboard';
-import type { SheetChart } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartLook, ChartSpec } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../state/factories/stored';
+import { stored } from '../../book';
 
 installHappyDom();
 
@@ -16,7 +16,6 @@ const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const copyModule = await import('../../../state/events/copy');
 const clipboardModule = await import('../../../state/modules/clipboard');
-type Sheet = import('../../../state').Sheet;
 
 const ref = (row: [number, number], column: [number, number]): CellRangeRef => ({ sheetId: 's1', row, column });
 
@@ -30,8 +29,7 @@ const rangeSpec = (values: CellRangeRef): ChartSpec => ({
     },
 });
 
-const chart: SheetChart = {
-    id: 'c1',
+const chart: ChartRecord = {
     index: 'a0',
     x: 300,
     y: 10,
@@ -39,8 +37,6 @@ const chart: SheetChart = {
     height: 300,
     ...newChartSpecParts(rangeSpec(ref([1, 2], [1, 1]))),
 };
-
-const cell = (r: number, c: number, v: string | number) => ({ r, c, v: { v, m: String(v) } });
 
 let cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -63,27 +59,14 @@ async function mount({ spec = rangeSpec(ref([1, 2], [1, 1])), look = {} as Parti
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 20,
-            column: 10,
-            celldata: [
-                cell(0, 0, 'Team'),
-                cell(0, 1, 'Points'),
-                cell(1, 0, 'Ajax'),
-                cell(1, 1, 42),
-                cell(2, 0, 'PSV'),
-                cell(2, 1, 65),
-            ],
-            config: {},
-            charts: { c1: { ...chart, ...newChartSpecParts(spec), ...look } },
-        },
-    ];
+    const data = stored({
+        id: 's1',
+        name: 'One',
+        cells: { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: 65 },
+        records: { chart: { c1: { ...chart, ...newChartSpecParts(spec), ...look } } },
+    });
     await act(async () => {
-        root.render(createElement(Workbook, stored(data)));
+        root.render(createElement(Workbook, data));
     });
     cleanups.push(async () => {
         await act(async () => root.unmount());

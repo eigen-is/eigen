@@ -1,26 +1,20 @@
-// Reads and rewrites the references in a formula's text without parsing it: a copy or a fill shifts its relative refs,
-// an inserted or deleted row or column moves the refs past it, a renamed sheet renames them and a deleted one breaks
-// them, an xlsx import replaces each defined name with what it refers to, and the dependency walk lists them. One
-// character walker finds the refs and the names for all of them and writes back only those that change. It reads only
-// plain sheets, so the editor and the server share it, for example in the op replay and the recalc.
+// Reads and rewrites the references in a formula's text without parsing it: a copy shifts its relative refs, the
+// xlsx import replaces each defined name with what it refers to, and F4 in the formula editor reads which legs of a
+// ref are absolute. One character walker finds the refs and the names and writes back only those that change.
 
-import type { Cell, Sheet } from '@workspace/lib/sheets';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets';
 import {
     a1RangeRef,
     extractLabel,
+    offsetCoordinate,
+    offsetRange,
     parseA1Range,
     sheetNameKey,
-    sheetRefName,
     toLabel,
     unquoteSheetName,
 } from './a1-notation';
-import { formulaOperators, iscelldata, isFormula } from './formula-utils';
-import { errorValues } from './parser/error';
-import { offsetCoordinate, offsetRange, sortLegs } from './parser/helper/cell';
-import { error } from './validation';
-
-type RefLeg = NonNullable<ReturnType<typeof extractLabel>>;
+import { formulaOperators, iscelldata } from './formula-utils';
+import { ERROR_TEXTS, error } from './validation';
 
 // A sheet's name with every quote doubled, its two delimiters and its `!`.
 const LONGEST_SHEET_PREFIX = 2 * MAX_SHEET_NAME_LENGTH + 3;
@@ -29,105 +23,6 @@ const LONGEST_SHEET_PREFIX = 2 * MAX_SHEET_NAME_LENGTH + 3;
 // without its leading `=`.
 export function functionCopy(txt: string, rowOffset: number, colOffset: number): string {
     return walkFormulaRefs(txt, (ref) => shiftRef(ref, rowOffset, colOffset));
-}
-
-// Points every ref naming a renamed sheet at its new name, `Sheet1!A1` → `'Sheet1(Copy)'!A1`.
-// `renames` maps the name of each renamed sheet to its new name. A leading `=` is kept.
-export function renameSheetRefs(
-    txt: string,
-    findSheet: (name: string) => { name: string } | undefined,
-    renames: ReadonlyMap<string, string>,
-): string {
-    if (renames.size === 0) return txt;
-    return rewriteSheetRefs(txt, (ref, sheetEnd) => {
-        const sheet = findSheet(unquoteSheetName(ref.slice(0, sheetEnd)));
-        const name = sheet && renames.get(sheet.name);
-        return name === undefined ? ref : `${sheetRefName(name)}${ref.slice(sheetEnd)}`;
-    });
-}
-
-// Every ref naming a deleted sheet becomes #REF!, the text a row delete leaves. A leading `=` is kept.
-export function breakSheetRefs(
-    txt: string,
-    findSheet: (name: string) => { name: string } | undefined,
-    deleted: string,
-): string {
-    return rewriteSheetRefs(txt, (ref, sheetEnd) =>
-        findSheet(unquoteSheetName(ref.slice(0, sheetEnd)))?.name === deleted ? error.r : ref,
-    );
-}
-
-// True when a ref in the formula names `key`, a sheetNameKey, whether a sheet holds that name or not.
-export function namesSheet(txt: string, key: string): boolean {
-    let found = false;
-    rewriteSheetRefs(txt, (ref, sheetEnd) => {
-        if (sheetNameKey(unquoteSheetName(ref.slice(0, sheetEnd))) === key) found = true;
-        return ref;
-    });
-    return found;
-}
-
-function rewriteSheetRefs(txt: string, rewrite: (ref: string, sheetEnd: number) => string): string {
-    if (!txt.includes('!')) return txt;
-    const rewritten = walkFormulaRefs(txt, (ref) => {
-        const sheetEnd = ref.lastIndexOf('!');
-        return sheetEnd > 0 ? rewrite(ref, sheetEnd) : ref;
-    });
-    return txt.startsWith('=') ? `=${rewritten}` : rewritten;
-}
-
-// The sheet with `rewrite` run over the formula text in its cells and formula rules.
-// A sheet whose text stays comes back as the same object, and an untouched row keeps its object.
-export function rewriteSheetFormulas<S extends Sheet>(sheet: S, rewrite: (txt: string) => string): S {
-    const next = mapSheetCells(sheet, (cell) => {
-        if (!isFormula(cell.f)) return cell;
-        const f = rewrite(cell.f);
-        return f === cell.f ? cell : { ...cell, f };
-    });
-
-    let formats: Sheet['conditionalFormats'] | null = null;
-    for (const [id, rule] of Object.entries(sheet.conditionalFormats ?? {})) {
-        if (rule.type !== 'default' || rule.conditionName !== 'formula') continue;
-        const txt = String(rule.conditionValue[0]);
-        const rewritten = rewrite(txt);
-        if (rewritten === txt) continue;
-        formats ??= { ...sheet.conditionalFormats };
-        formats[id] = { ...rule, conditionValue: [rewritten] };
-    }
-    return formats ? { ...next, conditionalFormats: formats } : next;
-}
-
-// The sheet with `rewrite` run over its cells, in the matrix or, on a sheet stored without one, the list. A cell that
-// comes back as the same object costs no copy, and a sheet with no changed cell comes back as itself.
-export function mapSheetCells<S extends Sheet>(sheet: S, rewrite: (cell: Cell) => Cell): S {
-    if (sheet.data) {
-        let data: typeof sheet.data | null = null;
-        for (let r = 0; r < sheet.data.length; r += 1) {
-            const row = sheet.data[r];
-            if (!row) continue;
-            for (let c = 0; c < row.length; c += 1) {
-                const cell = row[c];
-                if (!cell) continue;
-                const next = rewrite(cell);
-                if (next === cell) continue;
-                data ??= [...sheet.data];
-                if (data[r] === row) data[r] = [...row];
-                data[r][c] = next;
-            }
-        }
-        return data ? { ...sheet, data } : sheet;
-    }
-    if (!sheet.celldata) return sheet;
-    let celldata: typeof sheet.celldata | null = null;
-    for (let i = 0; i < sheet.celldata.length; i += 1) {
-        const entry = sheet.celldata[i];
-        if (!entry.v) continue;
-        const v = rewrite(entry.v);
-        if (v === entry.v) continue;
-        celldata ??= [...sheet.celldata];
-        celldata[i] = { ...entry, v };
-    }
-    return celldata ? { ...sheet, celldata } : sheet;
 }
 
 // Replaces each defined name in a formula with the text `resolve` gives for it, since the engine has no names.
@@ -152,75 +47,6 @@ export function inlineNames(
     return txt.startsWith('=') ? `=${walked}` : walked;
 }
 
-// A ref wholly inside the block a cut or a drag moved follows its cells, `$` or not, as in Excel, and any other names
-// the cell it meant, from another sheet by the sheet it came from. The text comes back without its `=`.
-export function moveFormulaRefs(
-    txt: string,
-    block: { row: readonly number[]; column: readonly number[] },
-    rowOffset: number,
-    colOffset: number,
-    from: string,
-    to: string,
-    findSheet: (name: string) => { name: string } | undefined,
-): string {
-    const inBlock = ([row, column]: RefLeg) =>
-        row.index >= block.row[0] &&
-        row.index <= block.row[1] &&
-        column.index >= block.column[0] &&
-        column.index <= block.column[1];
-    const moved = ([row, column]: RefLeg) =>
-        toLabel({ ...row, index: row.index + rowOffset }, { ...column, index: column.index + colOffset });
-    return walkFormulaRefs(txt, (ref) => {
-        const sheetEnd = ref.lastIndexOf('!') + 1;
-        if (sheetEnd > 0 && findSheet(unquoteSheetName(ref.slice(0, sheetEnd - 1)))?.name !== from) return ref;
-        const [startTxt, endTxt] = ref.slice(sheetEnd).split(':');
-        const start = extractLabel(startTxt);
-        const end = endTxt == null ? start : extractLabel(endTxt);
-        if (!start || !end || !inBlock(start) || !inBlock(end)) {
-            return sheetEnd === 0 && from !== to ? `${sheetRefName(from)}!${ref}` : ref;
-        }
-        const prefix = sheetEnd > 0 ? `${sheetRefName(to)}!` : '';
-        return endTxt == null ? prefix + moved(start) : `${prefix}${moved(start)}:${moved(end)}`;
-    });
-}
-
-// Moves a formula's refs for a row or column insert ('add') or delete ('del'). Only refs to `targetSheet` move, and
-// `findSheet` reads names by case, so in a workbook holding Data and data an op on one moves only its own refs.
-export function functionStrChange(
-    txt: string,
-    type: 'add' | 'del',
-    rc: 'row' | 'col',
-    orient: 'lefttop' | 'rightbottom' | null,
-    stindex: number,
-    step: number,
-    targetSheet: string,
-    onTargetSheet: boolean,
-    findSheet: (name: string) => { name: string } | undefined,
-): string {
-    return walkFormulaRefs(txt, (ref) => {
-        const sheetEnd = ref.lastIndexOf('!') + 1;
-        const onSheet =
-            sheetEnd > 0
-                ? findSheet(unquoteSheetName(ref.slice(0, sheetEnd - 1)))?.name === targetSheet
-                : onTargetSheet;
-        return onSheet ? shiftRefForRowCol(ref, sheetEnd, type, rc, orient, stindex, step) : ref;
-    });
-}
-
-// Whether functionStrChange may change a formula off the op's sheet, `name`, asked without the walk: there only a ref
-// naming the sheet moves, so text holding no spelling of the name stays.
-export function mayShiftOffSheet(name: string): (txt: string) => boolean {
-    // A ref may spell each quote of the name single or doubled, so each run between quotes is looked for on its own.
-    const runs = sheetNameKey(name)
-        .split("'")
-        .filter((run) => run !== '');
-    return (txt) => {
-        if (!txt.includes('!')) return false;
-        const key = sheetNameKey(txt);
-        return runs.every((run) => key.includes(run));
-    };
-}
-
 // Returns [rowAbsolute, colAbsolute] for a single ref like "$A$1" → [true, true].
 export function detectAbsolute(txt: string): [boolean, boolean] {
     const row = txt.replace(/[^0-9]/g, '');
@@ -233,7 +59,7 @@ export function detectAbsolute(txt: string): [boolean, boolean] {
 
 // A leaf `iscelldata` reads as a ref goes to `onRef`, any other leaf but a function name to `onName`, and one leading
 // `=` is dropped. Only a leaf a callback changes is written anew, so every other character stays as typed.
-export function walkFormulaRefs(
+function walkFormulaRefs(
     txt: string,
     onRef: (ref: string) => string,
     onName: (token: string) => string = (token) => token,
@@ -311,7 +137,7 @@ export function walkFormulaRefs(
             i += operator.length - 1;
         } else {
             // An error literal is one token: `#N/A` and `#DIV/0!` hold an operator, which reads their tail as a name.
-            const literal = s === '#' && str === '' ? errorValues.find((text) => txt.startsWith(text, i)) : undefined;
+            const literal = s === '#' && str === '' ? ERROR_TEXTS.find((text) => txt.startsWith(text, i)) : undefined;
             if (!literal) add(s, i);
             i += (literal?.length ?? 1) - 1;
         }
@@ -390,83 +216,4 @@ function shiftRef(txt: string, rowOffset: number, colOffset: number): string {
     if (range == null) return error.r;
     const [[rowStart, colStart], [rowEnd, colEnd]] = range;
     return `${prefix + toLabel(rowStart, colStart)}:${toLabel(rowEnd, colEnd)}`;
-}
-
-// Moves one cell or range ref on the op's sheet for functionStrChange. Its sheet's name, if it has one, ends before
-// `sheetEnd`.
-function shiftRefForRowCol(
-    txt: string,
-    sheetEnd: number,
-    type: 'add' | 'del',
-    rc: 'row' | 'col',
-    orient: 'lefttop' | 'rightbottom' | null,
-    stindex: number,
-    step: number,
-): string {
-    const prefix = txt.slice(0, sheetEnd);
-
-    const [startTxt, endTxt = startTxt] = txt.slice(sheetEnd).split(':');
-    // As in shiftRef: every token walkFormulaRefs hands over parses.
-    const start = extractLabel(startTxt);
-    const end = extractLabel(endTxt);
-    if (!start || !end) return txt;
-    const [startRow, startColumn] = start;
-    const [endRow, endColumn] = end;
-    const [row0, row1] = sortLegs(startRow, endRow);
-    const [column0, column1] = sortLegs(startColumn, endColumn);
-
-    let r1 = row0.index;
-    let r2 = row1.index;
-    let c1 = column0.index;
-    let c2 = column1.index;
-    const rowsMissing = r1 === -1 && r2 === -1;
-    const colsMissing = c1 === -1 && c2 === -1;
-
-    const formatRange = () => {
-        if (r1 === row0.index && r2 === row1.index && c1 === column0.index && c2 === column1.index) return txt;
-        const start = prefix + toLabel({ ...row0, index: r1 }, { ...column0, index: c1 });
-        // A whole-column or whole-row range meets this through its -1 sentinels and keeps both legs.
-        if (!rowsMissing && !colsMissing && r1 === r2 && c1 === c2) {
-            return start;
-        }
-        return `${start}:${toLabel({ ...row1, index: r2 }, { ...column1, index: c2 })}`;
-    };
-
-    if (type === 'del') {
-        // A range wholly inside the deleted band is #REF!, and one that overlaps it loses the deleted part.
-        const last = stindex + step - 1;
-        const afterDelete = (from: number, to: number): [number, number] | null => {
-            if (from >= stindex && to <= last) return null;
-            let start = from;
-            if (from > last) start -= step;
-            else if (from >= stindex) start = stindex;
-            let end = to;
-            if (to > last) end -= step;
-            else if (to >= stindex) end = stindex - 1;
-            start = Math.max(start, 0);
-            return [start, Math.max(end, start)];
-        };
-        if (rc === 'row' && !rowsMissing) {
-            const rows = afterDelete(r1, r2);
-            if (rows == null) return error.r;
-            [r1, r2] = rows;
-        } else if (rc === 'col' && !colsMissing) {
-            const columns = afterDelete(c1, c2);
-            if (columns == null) return error.r;
-            [c1, c2] = columns;
-        }
-        return formatRange();
-    }
-
-    // An insert at the boundary moves it for 'lefttop' and leaves it for 'rightbottom'.
-    const afterInsert = (index: number) =>
-        (orient === 'lefttop' ? index >= stindex : orient === 'rightbottom' && index > stindex) ? index + step : index;
-    if (rc === 'row' && !rowsMissing) {
-        r1 = afterInsert(r1);
-        r2 = afterInsert(r2);
-    } else if (rc === 'col' && !colsMissing) {
-        c1 = afterInsert(c1);
-        c2 = afterInsert(c2);
-    }
-    return formatRange();
 }

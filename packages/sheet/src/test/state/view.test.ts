@@ -33,7 +33,7 @@ const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): Conditiona
 // A second version of the book, made by hand: the ops land, the values settle, and the view is told what changed.
 function version(ctx: Context, workbook: Workbook, ops: Op[], changed: Changed) {
     applyOps(workbook, ops);
-    while (workbook.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    workbook.engine.recalc();
     ctx.book = cellsOf(workbook, workbook.engine);
     settleView(ctx, changed, changed === 'all');
 }

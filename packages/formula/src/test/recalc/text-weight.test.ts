@@ -3,7 +3,6 @@ import type { CellSink, SheetSource } from '../../index';
 import { CALC, Engine } from '../../index';
 import { MOST_TEXT } from '../../text';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 // The longest text one formula makes.
 const LONGEST = 32_767;
 // How many cells of the longest text fit: the next takes the workbook past the bound.
@@ -24,7 +23,7 @@ function bomb(copies: number): SheetSource {
 }
 
 function settle(engine: Engine): void {
-    while (engine.recalc(NO_CAP).stopped);
+    engine.recalc();
 }
 
 // The characters of text the formulas hold, and how many formulas are #CALC!.
@@ -97,14 +96,6 @@ describe('the computed text a workbook holds is bounded', () => {
         settle(engine);
         expect(held(engine, ['a'])).toEqual({ text: FIT * LONGEST, calc: 0 });
         expect(engine.valueOf('a', FIT - 1, 0)).toBe('y'.repeat(LONGEST));
-    });
-
-    test('passes of any cap hold the same cells past the bound as one pass', () => {
-        const whole = new Engine([bomb(600)], 0, 0, false);
-        settle(whole);
-        const capped = new Engine([bomb(600)], 0, 0, false);
-        while (capped.recalc(7).stopped);
-        for (let row = 0; row <= 600; row += 1) expect(capped.valueOf('a', row, 0)).toBe(whole.valueOf('a', row, 0));
     });
 
     test('text a host writes counts with the computed: past the bound the formula is #CALC!', () => {

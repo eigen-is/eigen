@@ -321,7 +321,7 @@ describe('Sheets xlsx import/convert', () => {
         const { doc } = await home.drive.getCollabDocument(mountId, pathId);
         const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
         if (typeof book === 'string') throw new Error(book);
-        book.engine.recalc(Number.POSITIVE_INFINITY);
+        book.engine.recalc();
         return book.content().sheets;
     }
 

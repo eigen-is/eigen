@@ -109,7 +109,7 @@ export function decodeSheetsSnapshot(snapshot: string): Sheet[] {
 
 // The sheets with the `computed` flag the encoder was given. A writer that encodes them again, such as the server's
 // compaction, must pass the flag on.
-export function decodeSheetsWorkbook(snapshot: string): { sheets: Sheet[]; computed: boolean } {
+function decodeSheetsWorkbook(snapshot: string): { sheets: Sheet[]; computed: boolean } {
     const { f, computed, styles, borders, sheets } = JSON.parse(snapshot) as SnapshotV2;
     // A corrupt snapshot, an older format or a newer one throws here. Read on, it would become a half-empty workbook
     // that hides the problem.
@@ -158,7 +158,7 @@ export function decodeSheetsWorkbook(snapshot: string): { sheets: Sheet[]; compu
 
 // A sheet's keyed maps as every reader holds them, all there even when empty, since a write under a key needs its
 // map. A value that is no map is dropped, and so is a rule that is not well formed.
-export function sheetKeyedMaps(sheet: StoredKeyedMaps): Required<Pick<Sheet, KeyedMap>> {
+function sheetKeyedMaps(sheet: StoredKeyedMaps): Required<Pick<Sheet, KeyedMap>> {
     return {
         images: isRecord(sheet.images) ? sheet.images : {},
         charts: isRecord(sheet.charts) ? sheet.charts : {},

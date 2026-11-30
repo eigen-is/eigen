@@ -2,13 +2,13 @@
 // downloads it as an image. What every floating object does is in floating-objects.test.tsx.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, FLAT_CHART_LOOK, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { SheetChart } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartLook } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../state/factories/stored';
+import { stored } from '../../book';
 
 installHappyDom();
 
@@ -17,12 +17,10 @@ const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const download = await import('@workspace/lib/download');
 const fonts = stubCanvasImageFonts();
-type Sheet = import('../../../state').Sheet;
 
 const ref = (row: [number, number], column: [number, number]): CellRangeRef => ({ sheetId: 's1', row, column });
 
-const chart: SheetChart = {
-    id: 'c1',
+const chart: ChartRecord = {
     index: 'a0',
     x: 300,
     y: 10,
@@ -40,8 +38,6 @@ const chart: SheetChart = {
     }),
 };
 
-const cell = (r: number, c: number, v: string | number) => ({ r, c, v: { v, m: String(v) } });
-
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
     await cleanup?.();
@@ -52,28 +48,17 @@ async function mount(allowEdit = true, look: Partial<ChartLook> = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 20,
-            column: 10,
-            celldata: [
-                cell(0, 0, 'Team'),
-                cell(0, 1, 'Points'),
-                cell(1, 0, 'Ajax'),
-                cell(1, 1, 42),
-                cell(2, 0, 'PSV'),
-                cell(2, 1, 65),
-            ],
-            config: {},
-            charts: { c1: { ...chart, ...look } },
-        },
-        { id: 's2', name: 'Two', order: 1, row: 20, column: 10, celldata: [cell(0, 0, 'x')], config: {} },
-    ];
     await act(async () => {
-        root.render(createElement(Workbook, { ...stored(data), allowEdit }));
+        const data = stored(
+            {
+                id: 's1',
+                name: 'One',
+                cells: { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: 65 },
+                records: { chart: { c1: { ...chart, ...look } } },
+            },
+            { id: 's2', name: 'Two', cells: { A1: 'x' } },
+        );
+        root.render(createElement(Workbook, { ...data, allowEdit }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());

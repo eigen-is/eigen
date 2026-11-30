@@ -26,11 +26,11 @@ import {
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
     handleOverlayMouseUp,
+    notYet,
     overlayRegionForCell,
     selectAll,
     selectionName,
     showLinkCard,
-    tryInsertRowCol,
 } from '../../state';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
@@ -240,7 +240,6 @@ export const SheetOverlay: React.FC = () => {
     );
 
     const handleBottomAddRow = useCallback(() => {
-        const { visibledatarow, currentSheetId: id } = getContext();
         const count = Number(bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS);
         if (!Number.isInteger(count) || count < 1 || count > MAX_SHEET_ROW_COUNT) {
             setContext((draftCtx) => {
@@ -248,11 +247,8 @@ export const SheetOverlay: React.FC = () => {
             });
             return;
         }
-        const index = visibledatarow.length - 1;
-        setContext((draftCtx) =>
-            tryInsertRowCol(draftCtx, { type: 'row', index, count, direction: 'rightbottom', id }, false),
-        );
-    }, [getContext, setContext]);
+        setContext((draftCtx) => notYet(draftCtx, 'Adding rows'));
+    }, [setContext]);
 
     // The field is cleared once shown, so the same refusal again warns again.
     useEffect(() => {

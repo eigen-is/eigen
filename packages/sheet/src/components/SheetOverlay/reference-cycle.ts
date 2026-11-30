@@ -34,9 +34,9 @@ export function cycleReferenceInEditor(
 
         cancelFunctionrangeSelected(draftCtx);
         createRangeHighlight(draftCtx, html);
-        draftCtx.formulaCache.rangestart = false;
-        draftCtx.formulaCache.rangedrag_column_start = false;
-        draftCtx.formulaCache.rangedrag_row_start = false;
+        draftCtx.picker.rangestart = false;
+        draftCtx.picker.rangedrag_column_start = false;
+        draftCtx.picker.rangedrag_row_start = false;
         updateFunctionHint(draftCtx, editor);
     });
 }

@@ -104,12 +104,6 @@ function isOp(value: unknown): value is Op {
     return true;
 }
 
-// A batch with a row or column op, or a sheet's add, delete or rename. Such an op ships no values, so every reader's
-// replay rewrites the formulas it moves or renames and recomputes what it can affect, which a cell edit never costs.
-export function isStructuralBatch(batch: readonly Op[]): boolean {
-    return batch.some((op) => !isPatchOp(op));
-}
-
 // A cell or field write, which every reader applies as an immer patch. A row, column or sheet op runs its own code.
 export function isPatchOp(op: Op): op is Op & { op: 'add' | 'remove' | 'replace' } {
     return op.op === 'add' || op.op === 'remove' || op.op === 'replace';

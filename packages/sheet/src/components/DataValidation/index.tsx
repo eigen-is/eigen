@@ -18,14 +18,11 @@ import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { Context, DataValidationDraft, RangeOrWholeAxis } from '../../state';
 import {
-    api,
-    applyDataValidation,
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
-    clearValidations,
     getCellDataValidation,
-    getDropdownList,
     getRangetxt,
+    notYet,
     validationRange,
     validationValueProblem,
 } from '../../state';
@@ -141,19 +138,13 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
             setProblem({ field: 'value', message });
             return false;
         }
-        const { rangeTxt: _, ...rule } = draft;
-        setContext((ctx) => {
-            const value1 = rule.type === 'dropdown' ? getDropdownList(ctx, rule.value1).join(',') : rule.value1;
-            applyDataValidation(ctx, target, { ...rule, value1 });
-        });
+        setContext((ctx) => notYet(ctx, 'Data validation'));
     };
 
     const removeValidation = () => {
         const target = rangeOrRefuse();
         if (!target) return;
-        setContext((ctx) => {
-            clearValidations(api.getSheet(ctx), target);
-        });
+        setContext((ctx) => notYet(ctx, 'Removing data validation'));
         dialogProps.onOpenChange(false);
     };
 

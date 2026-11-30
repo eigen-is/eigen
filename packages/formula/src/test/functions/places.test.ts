@@ -102,7 +102,7 @@ describe('the clock and the draw come from the batch', () => {
     const drawn = (formulas: Cells, seed: number) => {
         const engine = engineOf({ s1: formulas });
         engine.setClock(46000.5, seed);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         return Object.keys(formulas).map((label) => valueAt(engine, label));
     };
 
@@ -128,13 +128,13 @@ describe('the clock and the draw come from the batch', () => {
     test('a formula that draws or reads the clock is computed on a load that never computed it, and again with the clock of every batch, whatever the batch wrote', () => {
         const engine = engineOf({ s1: { A1: '=RAND()', A2: '=OFFSET(B1,1,0)', A3: '=NOW()', B2: 5 } });
         engine.setClock(100, 1);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         const first = valueAt(engine, 'A1');
         expect(first).toBe(drawn({ A1: '=RAND()' }, 1)[0]);
         expect(valueAt(engine, 'A3')).toBe(100);
         engine.setValue('s1', 1, 1, 6);
         engine.setClock(200, 2);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(drawn({ A1: '=RAND()' }, 2)[0]);
         expect(valueAt(engine, 'A3')).toBe(200);
         expect(valueAt(engine, 'A2')).toBe(6);
@@ -143,11 +143,11 @@ describe('the clock and the draw come from the batch', () => {
     test('what reads a formula that draws is computed again with it', () => {
         const engine = engineOf({ s1: { A1: '=RAND()+C1*0', A2: '=A1+1', A3: '=A2*2', A4: '=NOW()', C1: 1 } });
         engine.setClock(100, 1);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         const first = Number(valueAt(engine, 'A1'));
         expect(valueAt(engine, 'A3')).toBe((first + 1) * 2);
         engine.setClock(200, 2);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         const second = Number(valueAt(engine, 'A1'));
         expect(second).not.toBe(first);
         expect(valueAt(engine, 'A3')).toBe((second + 1) * 2);
@@ -170,7 +170,7 @@ describe('the clock and the draw come from the batch', () => {
             [{ id: 's1', name: 'Sheet1', cells: (cell) => cell(0, 0, null, formula) }],
             false,
         );
-        new Recalc(workbook, functions, 0, 0, false).pass(Number.POSITIVE_INFINITY, null);
+        new Recalc(workbook, functions, 0, 0, false).pass(null);
         expect(calls).toBe(1000);
         expect(workbook.value(workbook.sheets[0].columns[0], 0)).toBe(500500);
     });

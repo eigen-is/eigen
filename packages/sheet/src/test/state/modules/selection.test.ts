@@ -4,16 +4,16 @@
 // hardened, so a color authored by a collaborator could close the attribute here.
 
 import { describe, expect, test } from 'bun:test';
-import type { Context } from '../../../state/context';
 import { getRangetxt } from '../../../state/modules/cell';
 import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
 import { moveHighlightRange, normalizeSelection } from '../../../state/modules/selection';
 import { copied } from '../factories/clipboard';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 
 describe('state/modules/selection — what a copy puts on the clipboard', () => {
     function styledContext(fc: string) {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.sheets[0].data = [[{ v: 'x', m: 'x', fc }, null, null, null]];
         return loaded(ctx);
     }
@@ -37,7 +37,7 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
     test('forged borders, track sizes and spans give the copied HTML no extra CSS or attributes', () => {
         const forged = ['#000;background-image:url(//tracker)', '#000" onmouseover="alert(1)'];
         for (const color of forged) {
-            const ctx = contextFactory() as Context;
+            const ctx = contextFactory() as SheetsContext;
             ctx.sheets[0].data = [
                 [{ v: 'x', m: 'x', mc: JSON.parse('{"r":0,"c":0,"rs":"1\\" onclick=\\"alert(1)","cs":1}') }, null],
             ];
@@ -57,7 +57,7 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
     });
 
     test('plain borders, track sizes and spans still serialise', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.sheets[0].data = [[{ v: 'x', m: 'x', mc: { r: 0, c: 0, rs: 1, cs: 2 } }, { mc: { r: 0, c: 0 } }]];
         ctx.sheets[0].config = {
             borderInfo: { '0_0': { b: { style: 8, color: 'rgb(255, 0, 0)' } } },
@@ -77,7 +77,7 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
 // so it carries the grid as Google writes it: tabs between cells, newlines between rows.
 describe('state/modules/selection — copy', () => {
     test('writes the selected cells as TSV on text/plain', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.sheets[0].data = [
             [{ v: 'Month', m: 'Month' }, { v: 'North', m: 'North' }, null, null],
             [{ v: 'Jan', m: 'Jan' }, { v: 10, m: '10', ct: { fa: 'General', t: 'n' } }, null, null],
@@ -91,7 +91,7 @@ describe('state/modules/selection — copy', () => {
     // The Eigen text item is read as text, not parsed as TSV, so it carries no quotes; a quote inside a cell
     // isn't quoted on text/plain either, as Google writes it.
     test('the Eigen text item carries the cells unquoted', () => {
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.sheets[0].data = [
             [{ v: '12" pizza', m: '12" pizza' }, { v: '"Hi"', m: '"Hi"' }, null, null],
             [{ v: 'two\nlines', m: 'two\nlines' }, null, null, null],
@@ -105,7 +105,7 @@ describe('state/modules/selection — copy', () => {
 });
 
 test('normalizeSelection backfills a one-element range, so the name box reads A1, not A1:NaN', () => {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     const [selection] = normalizeSelection(ctx, [{ row: [0], column: [0] }]);
     expect(getRangetxt(ctx, ctx.currentSheetId, selection)).toBe('A1');
 });
@@ -114,7 +114,7 @@ describe('state/modules/selection — shift and arrow', () => {
     // A1:B1 is merged, and the selection A1:D1 has its focus on the far end, so shift and right shrinks it from the left.
     test('shrinking past a merge stops on the next column, as shrinking down does', () => {
         const row = () => [{ mc: { r: 0, c: 0, rs: 1, cs: 2 } }, { mc: { r: 0, c: 0 } }, {}, {}, {}, {}];
-        const ctx = contextFactory() as Context;
+        const ctx = contextFactory() as SheetsContext;
         ctx.sheets[0].data = [row(), [null, null, null, null, null, null]];
         ctx.sheets[0].config = { merge: { '0_0': { r: 0, c: 0, rs: 1, cs: 2 } } };
         ctx.visibledatarow = [20, 40];

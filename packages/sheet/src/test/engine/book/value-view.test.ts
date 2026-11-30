@@ -109,7 +109,7 @@ describe('the view reads as the engine it was given by', () => {
     engine.setFormula('s', 0, 1, '=1/0');
     engine.setFormula('s', 1, 1, '=RC[-1]&"!"');
     engine.setFormula('s', 2, 1, "='[b.xlsx]S'!R1C1", 9);
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     const telling = new Telling();
     const runs: Run[] = [0, 1, 2, 3].map((at) => ({
         sheet: 's',

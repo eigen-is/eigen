@@ -1,8 +1,7 @@
 // What a call found in the rows of a range from its top down, so a call whose range reaches further, as each
 // formula of a running total does, computes, checks and walks only the rows below, and an ask of the same range
 // at the next cell reads none. A carry holds within one era of the recalc, which whatever can change a cell it
-// passed moves and a pass does not, so the passes of one settle, however small, go on from the same carries. An
-// ask has an era and slots of its own.
+// passed moves and a pass does not, so an ask on the settled engine goes on from what the pass found.
 
 import type { FormulaError } from '../values/errors';
 import type { Reference } from '../values/value';
@@ -46,8 +45,7 @@ export class Carry {
 }
 
 export class Carries {
-    // The carries of a pass, then those of an ask, whose era is below 0: neither takes a slot from the other.
-    private readonly slots = Array.from({ length: 2 * SLOTS }, () => new Carry());
+    private readonly slots = Array.from({ length: SLOTS }, () => new Carry());
 
     // The carry of `area` walked by `family`, which reads only the kinds it counts, past `skips` in `era`: one that
     // knows rows down to its last at most, or one started over that knows none.
@@ -57,7 +55,7 @@ export class Carries {
         // Ranges side by side, ranges 16 columns apart and calls that skip other rows fall in slots of their own.
         const columns = left * 17 + (left >> 4) * 9 + (right - left) * 13;
         const slot = (sheet * 7 + top * 31 + columns + kinds * 3 + errors * 5 + skips * 11) & (SLOTS - 1);
-        const carry = this.slots[era < 0 ? slot + SLOTS : slot];
+        const carry = this.slots[slot];
         if (carry.isOf(area, family, skips, era) && carry.settled <= area.bottom + 1) return carry;
         carry.sheet = sheet;
         carry.top = top;

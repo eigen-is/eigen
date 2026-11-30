@@ -10,7 +10,7 @@ describe('the comparison form of a text', () => {
             const label = `D${next}`;
             next += 1;
             engine.setFormula('s1', ...at(label), stored(formula, label));
-            engine.recalc(Number.POSITIVE_INFINITY);
+            engine.recalc();
             return valueAt(engine, label);
         };
         // The first comparison of the workbook, on texts that were loaded and one a formula made.

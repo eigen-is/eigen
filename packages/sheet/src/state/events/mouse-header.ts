@@ -14,8 +14,9 @@ import {
     rangeSetValue,
     updateFunctionHint,
 } from '../modules';
-import { cancelFunctionrangeSelected, mergeMoveMain, updateCell } from '../modules/cell';
+import { cancelFunctionrangeSelected, cancelNormalSelected, mergeMoveMain } from '../modules/cell';
 import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from '../modules/location';
+import { notYet } from '../not-yet';
 import type { GlobalCache } from '../types';
 import { swallowMenuPress } from './mouse-cell';
 import { extendSelectionGeometry } from './mouse-drag';
@@ -57,9 +58,9 @@ export function handleRowHeaderMouseDown(
 
     if (!isEmpty(ctx.editingCellPosition)) {
         if (
-            ctx.formulaCache.rangestart ||
-            ctx.formulaCache.rangedrag_column_start ||
-            ctx.formulaCache.rangedrag_row_start ||
+            ctx.picker.rangestart ||
+            ctx.picker.rangedrag_column_start ||
+            ctx.picker.rangedrag_row_start ||
             caretTakesRange(ctx)
         ) {
             let changeparam = mergeMoveMain(ctx, [0, col_index], rowseleted, top, height, col_pre, col);
@@ -68,7 +69,7 @@ export function handleRowHeaderMouseDown(
             }
 
             if (e.shiftKey) {
-                const last = ctx.formulaCache.func_selectedrange;
+                const last = ctx.picker.func_selectedrange;
 
                 top = 0;
                 height = 0;
@@ -104,7 +105,7 @@ export function handleRowHeaderMouseDown(
                 last.top_move = top;
                 last.height_move = height;
 
-                ctx.formulaCache.func_selectedrange = last;
+                ctx.picker.func_selectedrange = last;
             } else if (e.ctrlKey && last(cellInput.querySelectorAll('span'))?.innerText !== ',') {
                 // Ctrl held: finalize previous range selection first
                 let vText = `${cellInput.innerText},`;
@@ -116,16 +117,16 @@ export function handleRowHeaderMouseDown(
                     createRangeHighlight(ctx, vText);
                 }
 
-                ctx.formulaCache.rangestart = false;
-                ctx.formulaCache.rangedrag_column_start = false;
-                ctx.formulaCache.rangedrag_row_start = false;
+                ctx.picker.rangestart = false;
+                ctx.picker.rangedrag_column_start = false;
+                ctx.picker.rangedrag_row_start = false;
 
                 if (fxInput) fxInput.innerHTML = vText;
 
                 updateFunctionHint(ctx, cellInput);
 
                 caretTakesRange(ctx);
-                ctx.formulaCache.func_selectedrange = {
+                ctx.picker.func_selectedrange = {
                     left: colLocationByIndex(0, ctx.visibledatacolumn)[0],
                     width:
                         colLocationByIndex(0, ctx.visibledatacolumn)[1] -
@@ -143,7 +144,7 @@ export function handleRowHeaderMouseDown(
                     column_focus: 0,
                 };
             } else {
-                ctx.formulaCache.func_selectedrange = {
+                ctx.picker.func_selectedrange = {
                     left: colLocationByIndex(0, ctx.visibledatacolumn)[0],
                     width:
                         colLocationByIndex(0, ctx.visibledatacolumn)[1] -
@@ -163,9 +164,9 @@ export function handleRowHeaderMouseDown(
             }
 
             if (
-                ctx.formulaCache.rangestart ||
-                ctx.formulaCache.rangedrag_column_start ||
-                ctx.formulaCache.rangedrag_row_start ||
+                ctx.picker.rangestart ||
+                ctx.picker.rangedrag_column_start ||
+                ctx.picker.rangedrag_row_start ||
                 caretTakesRange(ctx)
             ) {
                 rangeSetValue(
@@ -179,16 +180,16 @@ export function handleRowHeaderMouseDown(
                 );
             }
 
-            ctx.formulaCache.rangedrag_row_start = true;
-            ctx.formulaCache.rangestart = false;
-            ctx.formulaCache.rangedrag_column_start = false;
+            ctx.picker.rangedrag_row_start = true;
+            ctx.picker.rangestart = false;
+            ctx.picker.rangedrag_column_start = false;
 
-            ctx.formulaCache.selectingRangeIndex = ctx.formulaCache.rangechangeindex!;
-            if (ctx.formulaCache.rangechangeindex! > ctx.formulaRangeHighlight.length) {
-                createRangeHighlight(ctx, cellInput.innerHTML, ctx.formulaCache.rangechangeindex!);
+            ctx.picker.selectingRangeIndex = ctx.picker.rangechangeindex!;
+            if (ctx.picker.rangechangeindex! > ctx.formulaRangeHighlight.length) {
+                createRangeHighlight(ctx, cellInput.innerHTML, ctx.picker.rangechangeindex!);
             }
             createFormulaRangeSelect(ctx, {
-                rangeIndex: ctx.formulaCache.rangechangeindex || 0,
+                rangeIndex: ctx.picker.rangechangeindex || 0,
                 left: col_pre,
                 top,
                 width: col - col_pre - 1,
@@ -199,7 +200,8 @@ export function handleRowHeaderMouseDown(
             return;
         }
 
-        updateCell(ctx, ctx.editingCellPosition[0], ctx.editingCellPosition[1], cellInput);
+        notYet(ctx, 'Typing');
+        cancelNormalSelected(ctx);
         ctx.rowsSelected = true;
     } else {
         ctx.rowsSelected = true;
@@ -316,9 +318,9 @@ export function handleColumnHeaderMouseDown(
 
     if (!isEmpty(ctx.editingCellPosition)) {
         if (
-            ctx.formulaCache.rangestart ||
-            ctx.formulaCache.rangedrag_column_start ||
-            ctx.formulaCache.rangedrag_row_start ||
+            ctx.picker.rangestart ||
+            ctx.picker.rangedrag_column_start ||
+            ctx.picker.rangedrag_row_start ||
             caretTakesRange(ctx)
         ) {
             let changeparam = mergeMoveMain(ctx, columnseleted, [0, row_index], row_pre, row, left, width);
@@ -327,7 +329,7 @@ export function handleColumnHeaderMouseDown(
             }
 
             if (e.shiftKey) {
-                const last = ctx.formulaCache.func_selectedrange;
+                const last = ctx.picker.func_selectedrange;
 
                 left = 0;
                 width = 0;
@@ -363,7 +365,7 @@ export function handleColumnHeaderMouseDown(
                 last.left_move = left;
                 last.width_move = width;
 
-                ctx.formulaCache.func_selectedrange = last;
+                ctx.picker.func_selectedrange = last;
             } else if (e.ctrlKey && last(cellInput.querySelectorAll('span'))?.innerText !== ',') {
                 // Ctrl held: finalize previous range selection first
                 let vText = `${cellInput.innerText},`;
@@ -376,9 +378,9 @@ export function handleColumnHeaderMouseDown(
                     createRangeHighlight(ctx, vText);
                 }
 
-                ctx.formulaCache.rangestart = false;
-                ctx.formulaCache.rangedrag_column_start = false;
-                ctx.formulaCache.rangedrag_row_start = false;
+                ctx.picker.rangestart = false;
+                ctx.picker.rangedrag_column_start = false;
+                ctx.picker.rangedrag_row_start = false;
 
                 if (fxInput) {
                     fxInput.innerHTML = vText;
@@ -386,7 +388,7 @@ export function handleColumnHeaderMouseDown(
                 updateFunctionHint(ctx, cellInput);
 
                 caretTakesRange(ctx);
-                ctx.formulaCache.func_selectedrange = {
+                ctx.picker.func_selectedrange = {
                     left,
                     width,
                     top: rowLocationByIndex(0, ctx.visibledatarow)[0],
@@ -402,7 +404,7 @@ export function handleColumnHeaderMouseDown(
                     column_focus: col_index,
                 };
             } else {
-                ctx.formulaCache.func_selectedrange = {
+                ctx.picker.func_selectedrange = {
                     left,
                     width,
                     top: rowLocationByIndex(0, ctx.visibledatarow)[0],
@@ -420,9 +422,9 @@ export function handleColumnHeaderMouseDown(
             }
 
             if (
-                ctx.formulaCache.rangestart ||
-                ctx.formulaCache.rangedrag_column_start ||
-                ctx.formulaCache.rangedrag_row_start ||
+                ctx.picker.rangestart ||
+                ctx.picker.rangedrag_column_start ||
+                ctx.picker.rangedrag_row_start ||
                 caretTakesRange(ctx)
             ) {
                 rangeSetValue(
@@ -436,16 +438,16 @@ export function handleColumnHeaderMouseDown(
                 );
             }
 
-            ctx.formulaCache.rangedrag_column_start = true;
-            ctx.formulaCache.rangestart = false;
-            ctx.formulaCache.rangedrag_row_start = false;
+            ctx.picker.rangedrag_column_start = true;
+            ctx.picker.rangestart = false;
+            ctx.picker.rangedrag_row_start = false;
 
-            ctx.formulaCache.selectingRangeIndex = ctx.formulaCache.rangechangeindex!;
-            if (ctx.formulaCache.rangechangeindex! > ctx.formulaRangeHighlight.length) {
-                createRangeHighlight(ctx, cellInput.innerHTML, ctx.formulaCache.rangechangeindex!);
+            ctx.picker.selectingRangeIndex = ctx.picker.rangechangeindex!;
+            if (ctx.picker.rangechangeindex! > ctx.formulaRangeHighlight.length) {
+                createRangeHighlight(ctx, cellInput.innerHTML, ctx.picker.rangechangeindex!);
             }
             createFormulaRangeSelect(ctx, {
-                rangeIndex: ctx.formulaCache.rangechangeindex || 0,
+                rangeIndex: ctx.picker.rangechangeindex || 0,
                 left,
                 top: row_pre,
                 width,
@@ -455,7 +457,8 @@ export function handleColumnHeaderMouseDown(
 
             return;
         }
-        updateCell(ctx, ctx.editingCellPosition[0], ctx.editingCellPosition[1], cellInput);
+        notYet(ctx, 'Typing');
+        cancelNormalSelected(ctx);
         ctx.colsSelected = true;
     } else {
         ctx.colsSelected = true;

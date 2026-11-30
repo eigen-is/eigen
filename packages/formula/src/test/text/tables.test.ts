@@ -223,21 +223,21 @@ describe('text/tables: a table reference that reaches the engine was not resolve
             s1: { A1: 1, B5: '=SUM(Sales[Amount])+A1', C5: '=Sheet2!T[[#This Row],[x]]', D5: '=[@Qty]:A1' },
             s2: { A1: '=Sheet1!A1+T[a]' },
         });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         engine.editLines({ insert: true, spans: [[0, 1]], sheet: 's1', rows: true });
         engine.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows: false });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(engine.formulaOf('s1', 6, 2)).toBe('=SUM(Sales[Amount])+R[-4]C[-1]');
         expect(valueAt(engine, 'D7')).toBe(REF);
         engine.editLines({ insert: false, spans: [[2, 2]], sheet: 's1', rows: true });
         const block = { fromSheet: 's1', row: 5, column: 2, rows: 1, columns: 3 };
         engine.moveCells({ ...block, toSheet: 's2', toRow: 9, toColumn: 0 });
         engine.renameSheet('s2', 'Other');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(engine.formulaOf('s2', 9, 0)).toBe('=SUM(Sales[Amount])+#REF!');
         expect(engine.formulaOf('s2', 9, 1)).toBe('=[s2]!T[[#This Row],[x]]');
         engine.removeSheet('s1');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'A10', 's2')).toBe(REF);
     });
 });

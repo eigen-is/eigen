@@ -11,6 +11,7 @@ import type { Context } from '../../../state/context';
 import type { FilterDate } from '../../../state/modules/filter';
 import { getFilterColumnValues } from '../../../state/modules/filter';
 import type { Cell } from '../../../state/types';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 function date(iso: string): Cell {
@@ -42,7 +43,7 @@ function dateContext(): Context {
                 column: 1,
             },
         ],
-    }) as Context;
+    }) as SheetsContext;
 }
 
 type LabelTree = { text: string; children: LabelTree[] };

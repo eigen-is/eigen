@@ -1,18 +1,14 @@
-// Find and replace over the workbook. collectMatches lists every cell of the book whose shown value matches, sheet by
-// sheet in tab order, and the highlight, reveal and replace calls act on those matches. The Workbook's imperative API
-// exposes them to the shared find bar, the same bar Docs uses. A replace is an old writer: it reads and writes the old
-// matrix, which the book the editor shows does not follow.
+// Find over the workbook. collectMatches lists every cell of the book whose shown value matches, sheet by sheet in tab
+// order, and the highlight and reveal calls act on those matches. The Workbook's imperative API exposes them to the
+// shared find bar, the same bar Docs uses.
 
-import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
+import { buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
-import { valueShowEs } from '../../engine/format';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
-import type { FormulaCell, SearchHighlight, SearchResult } from '../types';
+import type { SearchHighlight, SearchResult } from '../types';
 import { changeSheet } from '../view';
-import { scalarText, setCellValue } from './cell';
-import { execFunctionGroup } from './formula-exec';
+import { scalarText } from './cell';
 import { normalizeSelection } from './selection';
 
 // The matching cells of the shown sheets, in tab order then row by row, one per cell as in Excel and Sheets: a date, a
@@ -78,64 +74,4 @@ export function revealSearchMatch(ctx: Context, cell: SearchHighlight) {
     ctx.selections = normalizeSelection(ctx, [{ row: [cell.r, cell.r], column: [cell.c, cell.c] }]);
     ctx.searchActive = cell;
     centerCellInView(ctx, cell.r, cell.c);
-}
-
-// Rewrites every occurrence of the query in one cell, and returns whether it did. A formula cell is left alone, as in
-// Excel and Google Sheets, and so is a value a peer changed since the search.
-function replaceInCell(
-    ctx: Context,
-    cell: SearchHighlight,
-    regex: RegExp,
-    replacement: string,
-    preserveCase: boolean,
-): boolean {
-    const flowdata = getFlowdata(ctx, cell.sheetId);
-    if (!flowdata) return false;
-    const cellData = flowdata[cell.r]?.[cell.c];
-    if (cellData == null || cellData.f != null) return false;
-
-    const oldText = String(valueShowEs(cell.r, cell.c, flowdata) ?? '');
-    regex.lastIndex = 0;
-    // A function keeps `$1` and `$&` in the replacement literal, as every find bar of ours does.
-    const newText = oldText.replace(regex, (m) => (preserveCase ? applyPreserveCase(m, replacement) : replacement));
-    if (newText === oldText) return false;
-
-    setCellValue(ctx, cell.r, cell.c, flowdata, newText);
-    return true;
-}
-
-// Rewrites every occurrence in the one targeted cell, then recomputes its dependents. Returns whether it changed one.
-export function replaceSearchMatch(
-    ctx: Context,
-    cell: SearchHighlight,
-    query: string,
-    replacement: string,
-    opts: DocSearchOptions,
-    preserveCase: boolean,
-): boolean {
-    const regex = buildSearchRegex(query, opts);
-    if (regex == null) return false;
-    const changed = replaceInCell(ctx, cell, regex, replacement, preserveCase);
-    if (changed) execFunctionGroup(ctx, [{ r: cell.r, c: cell.c, id: cell.sheetId }]);
-    return changed;
-}
-
-// Replaces in every matching cell but a formula's in one pass, so the Workbook API's one recipe is one undo step.
-// Returns the count of cells rewritten.
-export function replaceAllMatches(
-    ctx: Context,
-    query: string,
-    replacement: string,
-    opts: DocSearchOptions,
-    preserveCase: boolean,
-): number {
-    const regex = buildSearchRegex(query, opts);
-    if (regex == null) return 0;
-    const replaced: FormulaCell[] = [];
-    for (const { sheetId, r, c } of collectMatches(ctx, query, opts)) {
-        if (replaceInCell(ctx, { sheetId, r, c }, regex, replacement, preserveCase))
-            replaced.push({ r, c, id: sheetId });
-    }
-    execFunctionGroup(ctx, replaced);
-    return replaced.length;
 }

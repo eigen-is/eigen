@@ -10,14 +10,11 @@ import { sheetEdit } from '../../text';
 import { oneSpan } from '../edit/support';
 import { random, spanFault } from '../store/support';
 
-// The law of a capped pass: a pass and the read of an area walk only the spans of rows each column says may hold a
-// pending cell, so whatever makes a row pending must put it in one. After every write, fill, clear, line edit, move,
-// sheet edit, clock, change of the rows left out, ask and capped pass of random size, every pending row lies in a
-// span of its column and the spans are well formed; and the workbook settled in such passes holds what one settled
-// in uncapped passes holds.
+// The law of the pending spans: a pass and the read of an area walk only the spans of rows each column says may hold
+// a pending cell, so whatever makes a row pending must put it in one. After every write, fill, clear, line edit,
+// move, sheet edit, clock, change of the rows left out, ask and pass, every pending row lies in a span of its column
+// and the spans are well formed; and the workbook settled so holds what an engine given the same edits holds.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
-const CAPS = [1, 3, 17, 200];
 const ROWS = 24;
 const COLUMNS = 5;
 const FORMULAS = [
@@ -34,8 +31,7 @@ const FORMULAS = [
     '=COUNT(R[-3]C:R[3]C[1])',
 ];
 
-// Both sides take the same writes and edits: one the recalc itself, whose columns the law reads, settled in
-// capped passes, and an engine settled in uncapped ones.
+// Both sides take the same writes and edits: one the recalc itself, whose columns the law reads, and an engine.
 function runLaw(seed: number, steps: number) {
     const next = random(seed);
     const pick = (n: number) => Math.floor(next() * n);
@@ -73,7 +69,7 @@ function runLaw(seed: number, steps: number) {
     const ids = ['s1', 's2', 's3'];
     let made = 3;
     let now = 45000;
-    const counts = { checked: 0, stopped: 0, compared: 0 };
+    const counts = { checked: 0, compared: 0 };
 
     const bounded = (what: string) => {
         for (const sheet of workbook.sheets) {
@@ -95,13 +91,9 @@ function runLaw(seed: number, steps: number) {
     const shown = (value: unknown) =>
         typeof value === 'object' && value !== null && 'text' in value ? value.text : value;
     const settle = () => {
-        const cap = CAPS[pick(CAPS.length)];
-        while (recalc.pass(cap, null).stopped) {
-            counts.stopped += 1;
-            bounded(`a pass of ${cap}`);
-        }
-        bounded('the last pass');
-        engine.recalc(NO_CAP);
+        recalc.pass(null);
+        bounded('the pass');
+        engine.recalc();
         for (const id of ids) {
             const sheet = workbook.known(id);
             for (let row = 0; row < ROWS + 4; row += 1) {
@@ -203,9 +195,8 @@ function runLaw(seed: number, steps: number) {
             recalc.compile(FORMULAS[pick(FORMULAS.length)])(sheet, row, c);
             what = 'an ask';
         } else if (drawn < 13) {
-            const cap = CAPS[pick(CAPS.length)];
-            if (recalc.pass(cap, null).stopped) counts.stopped += 1;
-            what = `a pass of ${cap}`;
+            recalc.pass(null);
+            what = 'a pass';
         } else {
             settle();
             what = 'a settle';
@@ -216,17 +207,15 @@ function runLaw(seed: number, steps: number) {
     return counts;
 }
 
-describe('a capped pass goes on in the spans that are left', () => {
-    test('every pending row lies in a span of its column, and capped passes settle to what uncapped ones do', () => {
-        const totals = { checked: 0, stopped: 0, compared: 0 };
+describe('a pass goes on in the spans that are left', () => {
+    test('every pending row lies in a span of its column, and the passes settle to what an engine does', () => {
+        const totals = { checked: 0, compared: 0 };
         for (let seed = 1; seed <= 60; seed += 1) {
             const counts = runLaw(seed, 120);
             totals.checked += counts.checked;
-            totals.stopped += counts.stopped;
             totals.compared += counts.compared;
         }
         console.log(JSON.stringify(totals));
-        expect(totals.stopped).toBeGreaterThan(4000);
         expect(totals.compared).toBeGreaterThan(400);
     }, 120_000);
 
@@ -238,44 +227,8 @@ describe('a capped pass goes on in the spans that are left', () => {
             cell(2, 0, null, '=R[-1]C*2');
             cell(0, 1, null, '=SUM(R[1]C[-1]:R[2]C[-1])');
         };
-        for (const cap of [...CAPS, NO_CAP]) {
-            const engine = new Engine([{ id: 's1', name: 's1', cells }], 0, 0, false);
-            while (engine.recalc(cap).stopped);
-            expect([cap, engine.valueOf('s1', 0, 0), engine.valueOf('s1', 0, 1)]).toEqual([cap, 4, 3]);
-        }
-    });
-
-    test('capped passes down a block read few more flags than one pass does, as each goes on where the last stopped', () => {
-        const total = (cell: (row: number, column: number, value: Literal | null, formula: string | null) => void) => {
-            cell(0, 0, 1, null);
-            for (let row = 1; row < 2000; row += 1) cell(row, 0, null, '=R[-1]C+1');
-        };
-        // The flags the passes read until none stops, counted by a stand-in for the column's `kind` plane.
-        const reads = (cap: number) => {
-            const workbook = new Workbook([{ id: 's1', name: 's1', cells: total }], false);
-            const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
-            const [column] = workbook.sheets[0].columns;
-            const real = column.kind;
-            let count = 0;
-            column.kind = new Proxy(real, {
-                get(target, key) {
-                    if (typeof key === 'string' && key.charCodeAt(0) < 58) count += 1;
-                    const value = Reflect.get(target, key, target);
-                    return typeof value === 'function' ? value.bind(target) : value;
-                },
-                set: (target, key, value) => Reflect.set(target, key, value, target),
-            });
-            let passes = 1;
-            while (recalc.pass(cap, null).stopped) passes += 1;
-            column.kind = real;
-            expect(workbook.value(column, 1999)).toBe(2000);
-            expect(column.pendingFrom(0, column.length)).toBe(column.length);
-            return { count, passes };
-        };
-        const one = reads(NO_CAP);
-        const capped = reads(16);
-        console.log(JSON.stringify({ one, capped }));
-        expect(capped.passes).toBe(125);
-        expect(capped.count).toBeLessThan(one.count + 2 * 2000 + 16 * capped.passes);
+        const engine = new Engine([{ id: 's1', name: 's1', cells }], 0, 0, false);
+        engine.recalc();
+        expect([engine.valueOf('s1', 0, 0), engine.valueOf('s1', 0, 1)]).toEqual([4, 3]);
     });
 });

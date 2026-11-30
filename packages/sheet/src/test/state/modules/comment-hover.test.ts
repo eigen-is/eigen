@@ -4,12 +4,12 @@
 
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { SheetsContext } from '../factories/context';
 
 installHappyDom();
 
 const { loaded, workbookContextFactory } = await import('../factories/context');
 const { commentHoverAt, hasComment } = await import('../../../state/modules/comment-hover');
-type Context = import('../../../state').Context;
 type Sheet = import('../../../state').Sheet;
 
 const LEFT = 300;
@@ -18,7 +18,7 @@ const COLUMN = 74;
 const ROW = 20;
 const FROZEN = { type: 'rangeBoth', range: { row_focus: 1, column_focus: 0 } } as const;
 
-function grid(cardsAt: [number, number][] = [], frozen?: Sheet['frozen']): Context {
+function grid(cardsAt: [number, number][] = [], frozen?: Sheet['frozen']): SheetsContext {
     const size = 40;
     const ctx = workbookContextFactory({
         visibledatarow: Array.from({ length: size }, (_, i) => (i + 1) * ROW),
@@ -36,7 +36,7 @@ function grid(cardsAt: [number, number][] = [], frozen?: Sheet['frozen']): Conte
 }
 
 // Rows 3 to 5 of columns B and C, with the card on the merge's first cell as the grid stores it.
-function mergedGrid(firstRow = 2): Context {
+function mergedGrid(firstRow = 2): SheetsContext {
     const ctx = grid();
     const data = ctx.sheets[0].data;
     if (!data) throw new Error('no data');
@@ -60,7 +60,7 @@ function cellArea(scrollLeft = 0, scrollTop = 0) {
 }
 
 // The hover the event reports, the pointer at (viewX, viewY) in the cell area and on its table, as a plain rect.
-function hoverAt(ctx: Context, viewX: number, viewY: number, area = cellArea()) {
+function hoverAt(ctx: SheetsContext, viewX: number, viewY: number, area = cellArea()) {
     const event = new MouseEvent('mousemove', { clientX: LEFT + viewX, clientY: TOP + viewY, bubbles: true });
     area.firstElementChild?.dispatchEvent(event);
     const hover = commentHoverAt(ctx, event, area);

@@ -7,13 +7,13 @@ import { expect, test } from 'bun:test';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import type { SheetsContext } from '../../state/factories/context';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomNumberFormats } = await import('../../../components/FormatDialogs/CustomNumberFormats');
-type Context = import('../../../state').Context;
 
 const PATTERN = 'Number format';
 
@@ -47,7 +47,7 @@ const presetRow = (text: string) =>
     );
 const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
 
-const formats = (context: Context) => context.sheets[0]?.data?.[0]?.map((c) => c?.ct?.fa);
+const formats = (context: SheetsContext) => context.sheets[0]?.data?.[0]?.map((c) => c?.ct?.fa);
 
 test('Custom number formats keeps the dialog contract', async () => {
     const form = sheetDialogForm((d) => d.showDialog(createElement(CustomNumberFormats)), A1_FORMATTED);
@@ -62,29 +62,6 @@ test('Custom number formats keeps the dialog contract', async () => {
         invalidField: PATTERN,
         savesAtOnce: true,
     });
-});
-
-test('Apply sets the pattern on the selection and closes', async () => {
-    const dialog = await openNumberFormats();
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Custom number formats');
-    expect(dialog.footer()).toEqual(['Cancel', 'Apply']);
-    expect(dialog.button('Apply')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    expect(dialog.field(PATTERN).value).toBe('#,##0.00');
-    await dialog.type(PATTERN, '0.0');
-    expect(dialog.dialogs()[0]?.textContent).toContain('Preview: 1234.5');
-    await dialog.click('Apply');
-    expect(formats(dialog.context())).toEqual(['0.0', '0.0']);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
-test('Enter in the pattern field applies it', async () => {
-    const dialog = await openNumberFormats();
-    await dialog.type(PATTERN, '0%');
-    await act(async () => pressEnter(dialog.field(PATTERN)));
-    expect(formats(dialog.context())).toEqual(['0%', '0%']);
-    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('a pattern numfmt refuses says why as it is typed, and Apply keeps the typed text', async () => {

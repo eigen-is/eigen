@@ -11,8 +11,6 @@ import { evaluate, evaluateWith, stored } from '../recalc/support';
 // A rank, a k-th value and a count above or below a value are answered from the order of their column: built
 // when such a formula asks, once per version of the column, and charged to the formula as its own list was.
 
-const ALL = Number.POSITIVE_INFINITY;
-
 // Column A holds `rows` numbers, B a text of few distinct keys, C a number to look up, and column H `count`
 // cells of the formula `typed` at H1.
 function sheet(rows: number, typed: string, count: number): Engine {
@@ -107,13 +105,13 @@ describe('the order of a column', () => {
     test('is sorted once for every formula of a pass, and again after a write to the column', () => {
         const sorts = spyOn(Float64Array.prototype, 'sort');
         const engine = sheet(2000, '=COUNTIF($A$1:$A$2000,">"&$A1)+RANK($A1,$A$1:$A$2000)+LARGE($A:$A,3)', 800);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(sortsOf(sorts, 2000)).toBe(1);
         engine.setValue('s1', 5, 2, 1);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(sortsOf(sorts, 2000)).toBe(1);
         engine.setValue('s1', 5, 0, 1);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(sortsOf(sorts, 2000)).toBe(2);
         const held = Array.from({ length: 2000 }, (_, row) => (row === 5 ? 1 : ((row * 7919) % 10007) + 0.5));
         const above = (row: number) => held.filter((number) => number > held[row]).length;
@@ -127,7 +125,7 @@ describe('the order of a column', () => {
         const typed =
             '=MATCH($A1,$A$1:$A$2000,0)+COUNTIF($B$1:$B$2000,$B1)+SUMIF($A$1:$A$2000,$A1)+VLOOKUP($B1,$B:$C,2,FALSE)+SUM($A:$A)+COUNTIF($A:$A,$A1)';
         const engine = sheet(2000, typed, 400);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(typeof engine.valueOf('s1', 0, 7)).toBe('number');
         expect([sortsOf(numbers, 2000), sortsOf(whole, 2000)]).toEqual([0, 0]);
     });
@@ -146,7 +144,7 @@ describe('the order of a column', () => {
         const sorts = spyOn(Float64Array.prototype, 'sort');
         const engine = sheet(2000, '=COUNTIF($A$1:$A$900,">"&$A1)+RANK($A1,$A$1:$A$900)', 50);
         for (let row = 900; row < 2000; row += 1) engine.setValue('s1', row, 0, `t${row}`);
-        engine.recalc(ALL);
+        engine.recalc();
         const held = Array.from({ length: 900 }, (_, row) => ((row * 7919) % 10007) + 0.5);
         const above = (row: number) => held.filter((number) => number > held[row]).length;
         expect(values(engine, 3)).toEqual([0, 1, 2].map((row) => 2 * above(row) + 1));
@@ -156,13 +154,13 @@ describe('the order of a column', () => {
     test('the order of texts is built at the second ask of a version, and never for one ask', () => {
         const sorts = spyOn(Int32Array.prototype, 'sort');
         const one = sheet(2000, '=COUNTIF($B$1:$B$2000,">k3")', 1);
-        one.recalc(ALL);
+        one.recalc();
         expect(sortsOf(sorts, 2000)).toBe(0);
         one.setValue('s1', 5, 1, 'k9');
-        one.recalc(ALL);
+        one.recalc();
         expect(sortsOf(sorts, 2000)).toBe(0);
         const many = sheet(2000, '=COUNTIF($B$1:$B$2000,">"&$B1)', 800);
-        many.recalc(ALL);
+        many.recalc();
         expect(sortsOf(sorts, 2000)).toBe(1);
         const keys = Array.from({ length: 2000 }, (_, row) => `K${(row * 37) % 50}`);
         expect(values(many, 3)).toEqual([0, 1, 2].map((row) => keys.filter((key) => key > keys[row]).length));
@@ -176,7 +174,7 @@ describe('the order of a column', () => {
                 units += count;
                 spend.call(this, count);
             });
-            sheet(3000, typed, 3).recalc(ALL);
+            sheet(3000, typed, 3).recalc();
             spyOn(Recalc.prototype, 'spend').mockRestore();
             return units;
         };
@@ -197,10 +195,10 @@ describe('the order of a column', () => {
         const rows = 2 ** 20;
         const terms = (count: number) => `=${Array.from({ length: count }, () => 'LARGE($A:$A,2)').join('+')}`;
         const within = sheet(rows, terms(128), 1);
-        within.recalc(ALL);
+        within.recalc();
         expect(within.valueOf('s1', 0, 7)).toBe(128 * 10006.5);
         const past = sheet(rows, terms(129), 1);
-        past.recalc(ALL);
+        past.recalc();
         expect(past.valueOf('s1', 0, 7)).toBe(CALC);
     });
 
@@ -208,14 +206,14 @@ describe('the order of a column', () => {
         const typed = '=COUNTIF($A$1:$A$30000,">"&$A1)+RANK($A1,$A$1:$A$30000)+COUNTIF($B:$B,"<="&$B1)';
         const engine = sheet(30000, typed, 30000);
         // A few searches of an order per formula, where a walk of the column is 30,000 comparisons.
-        const compared = comparisons(30000 * 100, () => engine.recalc(ALL));
+        const compared = comparisons(30000 * 100, () => engine.recalc());
         expect(typeof engine.valueOf('s1', 29999, 7)).toBe('number');
         expect(compared).toBeLessThan(30000 * 100);
     });
 
     test('a count of distinct values over 100,000 rows of fifty keys counts each key by a length', () => {
         const engine = sheet(100000, '=SUMPRODUCT(1/COUNTIF($B$1:$B$100000,$B$1:$B$100000))', 1);
-        const read = keysRead(100000 * 4, () => engine.recalc(ALL));
+        const read = keysRead(100000 * 4, () => engine.recalc());
         expect(engine.valueOf('s1', 0, 7)).toBeCloseTo(50, 9);
         expect(read).toBeLessThan(100000 * 4);
     });

@@ -1,19 +1,12 @@
-// The grid's cell selection: normalizing a range around its merges, moving the highlight with the keyboard,
-// select all, clearing the selected cells' contents, the status bar's sum and count, and the format painter's
-// paste. The keyboard and mouse handlers call it on the context they are changing.
+// The grid's cell selection: normalizing a range around its merges, moving the highlight with the keyboard, select
+// all and the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing.
 
 import { numberDisplay } from '@workspace/formula/format';
-import { cloneDeep, isEmpty, isNil, isNumber } from 'es-toolkit/compat';
-import { writeFormulaResult } from '../../engine/format';
+import { isNil, isNumber } from 'es-toolkit/compat';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
-import type { FormulaCell, Range, Selection } from '../types';
-import { getSheetIndex } from '../utils';
-import type { CarryTile } from './carry';
-import { carriedLines, carryCells } from './carry';
+import type { Range, Selection } from '../types';
 import { mergeBorder, mergeMoveMain } from './cell';
 import { freezeOf } from './freeze';
-import { hasPartMC } from './validation';
 
 function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     const { scrollLeft, scrollTop } = ctx;
@@ -176,92 +169,6 @@ export function selectTitlesRange(map: Record<string, number>) {
     }
 
     return rangeArr;
-}
-
-// The cell fields the format painter replaces with the source's, as distinct from the value it leaves.
-const PAINTED_FORMATS = ['bg', 'fc', 'ct', 'ht', 'vt', 'bl', 'it', 'cl', 'un', 'fs', 'ff', 'tb'] as const;
-
-export function pasteHandlerOfPaintModel(
-    ctx: Context,
-    { sheetId, range: sourceRange }: NonNullable<Context['painterSource']>,
-) {
-    const lines = carriedLines(ctx, sheetId, [sourceRange]);
-    if (!lines) return;
-    const height = lines.rows.length;
-    const width = lines.columns.length;
-    if (height === 0 || width === 0) return;
-
-    if (!ctx.selections) return;
-    const last = ctx.selections[ctx.selections.length - 1];
-    const top = last.row[0];
-    let bottom = last.row[1];
-    const left = last.column[0];
-    let right = last.column[1];
-
-    if (top === bottom && left === right) {
-        // One selected cell takes the whole copied block, unless the block would land over part of a merge.
-        if (hasPartMC(ctx, top, top + height - 1, left, left + width - 1)) {
-            return;
-        }
-
-        bottom = top + height - 1;
-        right = left + width - 1;
-    }
-
-    const tileRows = Math.ceil((bottom - top + 1) / height);
-    const tileColumns = Math.ceil((right - left + 1) / width);
-
-    const flowdata = getFlowdata(ctx);
-    if (flowdata == null) return;
-    // The painter paints the grid there is and never grows it, so the last tiles stop at its edge too.
-    const lastRow = Math.min(bottom + 1, flowdata.length);
-    const lastColumn = Math.min(right + 1, flowdata[0].length);
-
-    const tiles: CarryTile[] = [];
-    for (let th = 0; th < tileRows; th += 1) {
-        for (let tc = 0; tc < tileColumns; tc += 1) {
-            const row = top + th * height;
-            const column = left + tc * width;
-            tiles.push({
-                row,
-                column,
-                height: Math.min(height, lastRow - row),
-                width: Math.min(width, lastColumn - column),
-            });
-        }
-    }
-
-    carryCells(ctx, lines, tiles, ({ source, r, c }) => {
-        // The destination keeps its value and takes the source's formats. An empty source has none to give.
-        const value = cloneDeep(source) ?? {};
-        const cell = flowdata[r][c] ?? {};
-        const ownType = cell.ct?.t;
-        if (ownType === 'inlineStr') {
-            delete value.ct;
-        } else {
-            for (const item of PAINTED_FORMATS) Reflect.deleteProperty(cell, item);
-        }
-
-        // The value and the link stay the destination's.
-        delete value.v;
-        delete value.m;
-        delete value.f;
-        delete value.link;
-        if (value.ct?.t === 'inlineStr') {
-            delete value.ct;
-        }
-
-        Object.assign(cell, value);
-        if (cell.ct?.t === 'inlineStr' && cell.ct.s) {
-            for (const item of cell.ct.s) {
-                Object.assign(item, value);
-            }
-        }
-        // The painted format changes how the kept value shows, not what it is: text someone typed stays text.
-        if (cell.f != null || typeof cell.v === 'number') writeFormulaResult(cell, cell.v);
-        else if (cell.v != null) (cell.ct ??= { fa: 'General' }).t = ownType ?? 'g';
-        return cell;
-    });
 }
 
 // Whether a row's or a column's stretch of cells meets a merge, on the current sheet.
@@ -484,7 +391,7 @@ export function moveHighlightCell(
         normalizeSelection(ctx, ctx.selections);
         scrollToHighlightCell(ctx, row_index, col_index);
     } else if (type === 'rangeOfFormula') {
-        const last = ctx.formulaCache.func_selectedrange;
+        const last = ctx.picker.func_selectedrange;
         if (!last) return;
 
         const walk = computeMoveHighlightCell(ctx, last, position, index, true);
@@ -504,7 +411,7 @@ export function moveHighlightCell(
             return;
         }
 
-        ctx.formulaCache.func_selectedrange = {
+        ctx.picker.func_selectedrange = {
             left: col_pre,
             width: col - col_pre - 1,
             top: row_pre,
@@ -734,7 +641,7 @@ export function moveHighlightRange(
             scrollToHighlightCell(ctx, -1, columnToScroll);
         }
     } else if (type === 'rangeOfFormula') {
-        const last = ctx.formulaCache.func_selectedrange;
+        const last = ctx.picker.func_selectedrange;
         if (isNil(last)) return;
         let curR = last.row[0];
         let endR = last.row[1];
@@ -898,7 +805,7 @@ export function moveHighlightRange(
         if (!isNil(changeparam)) {
             [columnseleted, rowseleted, top, height, left, width] = changeparam;
         }
-        ctx.formulaCache.func_selectedrange = {
+        ctx.picker.func_selectedrange = {
             left,
             width,
             top,
@@ -913,52 +820,6 @@ export function moveHighlightRange(
             column_focus: cf,
         };
     }
-}
-
-// Returns the cells it cleared, for the recompute to name: every cell of a select-all would make clearing a large and
-// mostly empty selection slow.
-export function deleteSelectedCellText(ctx: Context): FormulaCell[] {
-    const changed: FormulaCell[] = [];
-
-    const selection = ctx.selections;
-    if (selection && !isEmpty(selection)) {
-        const sheetIndex = getSheetIndex(ctx, ctx.currentSheetId);
-        const data = sheetIndex == null ? undefined : ctx.sheets[sheetIndex].data;
-        if (sheetIndex == null || !data) return changed;
-
-        for (const { row, column } of selection) {
-            if (hasPartMC(ctx, row[0], row[1], column[0], column[1])) {
-                ctx.warning = 'Cannot perform this operation on partially merged cells';
-                return changed;
-            }
-        }
-
-        for (const { row, column } of selection) {
-            for (let r = row[0]; r <= row[1]; r += 1) {
-                data[r] ??= [];
-                for (let c = column[0]; c <= column[1]; c += 1) {
-                    // Delete takes the contents and a link with its blue underline, as removeHyperlink does, and leaves
-                    // the format, as in Excel and Google Sheets. A formatted cell with no contents writes nothing.
-                    const cell = data[r][c];
-                    if (!cell) continue;
-                    const { v, m, f, qp, link, ct, ...format } = cell;
-                    if (v == null && m == null && f == null && qp == null && link == null && ct?.s == null) continue;
-                    if (link) {
-                        delete format.fc;
-                        delete format.un;
-                    }
-                    changed.push({ r, c, id: ctx.currentSheetId });
-                    if (ct) {
-                        const { s: _runs, ...type } = ct;
-                        data[r][c] = { ...format, ct: type.t === 'inlineStr' ? { ...type, t: 'g' } : type };
-                    } else {
-                        data[r][c] = format;
-                    }
-                }
-            }
-        }
-    }
-    return changed;
 }
 
 export function selectIsOverlap(ctx: Context, range?: Range) {

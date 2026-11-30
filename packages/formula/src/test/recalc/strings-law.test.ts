@@ -12,7 +12,6 @@ import { random } from '../store/support';
 // are small and their texts long, so the table passes its floor every few steps, and sheets come and go, so most
 // passes begin with a sweep.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 16;
 const COLUMNS = 5;
 // A text with this many characters behind it weighs with its key about a seventieth of the floor.
@@ -58,7 +57,7 @@ const TEMPLATES = [
 
 type Named = { readonly id: string; name: string };
 type Held = readonly [row: number, column: number, value: Literal | null, formula: string | null];
-type Counts = { checks: number; passes: number; stopped: number; sweeps: number; grown: number };
+type Counts = { checks: number; passes: number; sweeps: number; grown: number };
 
 function show(value: unknown): string {
     if (value === null) return '';
@@ -68,7 +67,7 @@ function show(value: unknown): string {
 
 function runLaw(seed: number, books: number, steps: number): Counts {
     const keep = spyOn(StringTable.prototype, 'keep');
-    const counts: Counts = { checks: 0, passes: 0, stopped: 0, sweeps: 0, grown: 0 };
+    const counts: Counts = { checks: 0, passes: 0, sweeps: 0, grown: 0 };
     for (let book = 0; book < books; book += 1) {
         const next = random(seed * 100_003 + book);
         const pick = (n: number) => Math.floor(next() * n);
@@ -156,12 +155,11 @@ function runLaw(seed: number, books: number, steps: number): Counts {
             const place = `${columnLabel(at % columns)}${1 + (Math.floor(at / columns) % rows)}`;
             fail(`${what}: ${sheet}!${place} reads ${held[at].slice(0, 60)}, not ${wanted[at].slice(0, 60)}`);
         };
-        const pass = (cap: number): void => {
+        const pass = (): void => {
             const before = read(engine, true);
             const swept = keep.mock.calls.length;
-            const { stopped } = engine.recalc(cap);
+            engine.recalc();
             counts.passes += 1;
-            if (stopped) counts.stopped += 1;
             if (keep.mock.calls.length > swept) {
                 counts.sweeps += 1;
                 if (!removed) counts.grown += 1;
@@ -244,13 +242,9 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                     sheets.splice(place, 0, added);
                     engine.addSheet(source(added, some(14)), place);
                     engine.fillFormula(added.id, 0, 4, ROWS - 1, 4, formula(0, 4, FAN));
-                } else pass(1 + pick(10));
+                } else pass();
             }
-            if (pick(10) < 4) {
-                pass(1 + pick(8));
-                if (pick(2) === 0) pass(1 + pick(3));
-            }
-            pass(NO_CAP);
+            pass();
             const cells = sheets.map((sheet) => {
                 const held: Held[] = [];
                 for (let row = 0; row < rows; row += 1) {
@@ -264,7 +258,7 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                 return source(sheet, held);
             });
             const fresh = new Engine(cells, 0, 0, false);
-            fresh.recalc(NO_CAP);
+            fresh.recalc();
             same('not what a fresh load computes', read(engine, false), read(fresh, false));
             counts.checks += 1;
         }

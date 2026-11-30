@@ -776,7 +776,7 @@ describe('the clock of the batch', () => {
     const at = (formula: string) => {
         const engine = engineOf({ s1: { A1: formula } });
         engine.setClock(NOW, 0);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         return valueAt(engine, 'A1');
     };
 

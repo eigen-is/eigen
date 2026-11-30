@@ -5,8 +5,6 @@ import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '../../text';
 import { oneSpan } from '../edit/support';
 import { engineOf, pendingAt, stored } from './support';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
-
 // A workbook in the middle of its life: computed, then a value and a formula written that no recalc has seen, and a
 // formula typed with the name of a sheet that is not there.
 function workbook(): Engine {
@@ -23,7 +21,7 @@ function workbook(): Engine {
         },
         s2: { A1: 9, B2: '=Sheet1!A1', B3: '=B2+B3', E1: '=SHEET()' },
     });
-    engine.recalc(NO_CAP);
+    engine.recalc();
     engine.setValue('s1', 0, 0, 6);
     engine.setFormula('s2', 4, 4, stored('=A1*3', 'E5'));
     return engine;
@@ -171,7 +169,7 @@ describe('a write or an edit the engine refuses changes nothing', () => {
         expect(engine.editLines(lines)).toEqual(untouched.editLines(lines));
         expect(read(engine)).toEqual(read(untouched));
         expect(engine.moveCells(block)).toEqual(untouched.moveCells(block));
-        expect(engine.recalc(NO_CAP)).toEqual(untouched.recalc(NO_CAP));
+        expect(engine.recalc()).toEqual(untouched.recalc());
         expect(read(engine)).toEqual(read(untouched));
     });
     test.each([
@@ -238,7 +236,7 @@ describe('a write or an edit the engine refuses changes nothing', () => {
             toRow: GRID_ROWS - 2,
             toColumn: GRID_COLUMNS - 2,
         });
-        expect(engine.recalc(NO_CAP).stopped).toBe(false);
+        engine.recalc();
         expect(engine.valueOf('s2', GRID_ROWS - 1, GRID_COLUMNS - 1)).toBe(1);
     });
 });
@@ -274,7 +272,7 @@ function reaching(): Engine {
         s1: { A1: 5, D10: 7, B11: '=A1+1', E3: '=SUM(A:A)', E4: 'last' },
         s2: { A1: '=Sheet1!D10', B2: 2 },
     });
-    engine.recalc(NO_CAP);
+    engine.recalc();
     engine.setValue('s1', 0, 0, 6);
     engine.setFormula('s2', 2, 2, '=R1C1*3');
     return engine;
@@ -302,7 +300,7 @@ function long(): Engine {
         0,
         false,
     );
-    engine.recalc(NO_CAP);
+    engine.recalc();
     engine.setValue('first', 0, 0, 6);
     engine.setFormula('second-sheet', 4, 4, '=R1C1*3');
     return engine;
@@ -358,8 +356,8 @@ describe('an edit that would lose a cell or a formula is refused, and changes no
             engine.editLines({ ...insert, ...edit });
             expect(engine.slots()).toBeGreaterThanOrEqual(untouched.slots());
             engine.editLines({ ...insert, ...edit, insert: false });
-            engine.recalc(NO_CAP);
-            untouched.recalc(NO_CAP);
+            engine.recalc();
+            untouched.recalc();
             expect(held(engine, sheets)).toEqual(held(untouched, sheets));
             return;
         }
@@ -373,7 +371,7 @@ describe('an edit that would lose a cell or a formula is refused, and changes no
         expect(thrown).toMatchObject({ reason: 'grid-end' });
         expect(held(engine, sheets)).toEqual(held(untouched, sheets));
         expect(engine.editLines(lines)).toEqual(untouched.editLines(lines));
-        expect(engine.recalc(NO_CAP)).toEqual(untouched.recalc(NO_CAP));
+        expect(engine.recalc()).toEqual(untouched.recalc());
         expect(held(engine, sheets)).toEqual(held(untouched, sheets));
     });
     test('an insert on another sheet than the one that is full is not refused', () => {
@@ -405,7 +403,7 @@ describe('an edit that would lose a cell or a formula is refused, and changes no
         expect(engine.editLines({ ...lines, sheet: 'second-sheet' })).toEqual(
             untouched.editLines({ ...lines, sheet: 'second-sheet' }),
         );
-        expect(engine.recalc(NO_CAP)).toEqual(untouched.recalc(NO_CAP));
+        expect(engine.recalc()).toEqual(untouched.recalc());
         expect(held(engine, sheets)).toEqual(held(untouched, sheets));
         for (const text of [engine.formulaOf('first', 0, 1), engine.formulaOf('first', 1, 1)]) {
             expect(new Engine([{ ...named('s', text ?? ''), name: 'Other' }], 0, 0, false).formulaOf('s', 1, 0)).toBe(
@@ -441,14 +439,14 @@ describe('an edit that would lose a cell or a formula is refused, and changes no
         expect(() => engine.moveCells({ ...block, ...part })).toThrow(RangeError);
         expect(read(engine)).toEqual(read(untouched));
         expect(engine.moveCells(block)).toEqual(untouched.moveCells(block));
-        expect(engine.recalc(NO_CAP)).toEqual(untouched.recalc(NO_CAP));
+        expect(engine.recalc()).toEqual(untouched.recalc());
         expect(read(engine)).toEqual(read(untouched));
     });
     test('a block as tall or as wide as the grid moves when it stays on it', () => {
         const engine = workbook();
         engine.moveCells({ ...block, rows: GRID_ROWS, toRow: 0, toColumn: 5 });
         engine.moveCells({ ...block, row: 2, columns: GRID_COLUMNS, toRow: 6, toColumn: 0 });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.valueOf('s1', 0, 5), engine.valueOf('s1', 6, 5)]).toEqual([6, 12]);
     });
 });

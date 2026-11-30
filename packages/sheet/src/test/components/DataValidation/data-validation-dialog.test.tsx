@@ -7,7 +7,6 @@
 import { expect, test } from 'bun:test';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { pressEnter } from '@workspace/ui/test/press-enter';
 
 installHappyDom();
 
@@ -73,29 +72,6 @@ test('Data validation keeps the dialog contract', async () => {
     });
 });
 
-test('a column header selection is named B:B, and Apply puts the rule on the whole column and closes', async () => {
-    const dialog = await openDialog({
-        row: [0, 999],
-        column: [1, 1],
-        row_focus: 0,
-        column_focus: 1,
-        column_select: true,
-    });
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Data validation');
-    expect(dialog.footer()).toEqual(['Remove validation', 'Cancel', 'Apply']);
-    expect(dialog.button('Remove validation')?.dataset.variant).toBe('ghost');
-    expect(dialog.button('Apply')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    expect(dialog.field('Cell range').value).toBe('B:B');
-    await dialog.type('Options', 'Yes,No');
-    await dialog.click('Apply');
-    expect(Object.values(rules(dialog) ?? {})).toMatchObject([
-        { ranges: [{ row: [0, LAST], column: [1, 1] }], order: 'a0', rule: { type: 'dropdown', value1: 'Yes,No' } },
-    ]);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
 // The choices of the dialog's drop-downs, in order: the rule type first, then the condition.
 const choices = () =>
     [...document.querySelectorAll('[role="dialog"] select')].map((select) =>
@@ -129,14 +105,6 @@ test('the reason a value is refused is an alert the field points at', async () =
     expect(id && document.getElementById(id)?.getAttribute('role')).toBe('alert');
 });
 
-test('Enter in a text field submits', async () => {
-    const dialog = await openDialog(B3);
-    await dialog.type('Options', 'Red,Green');
-    await act(async () => pressEnter(dialog.field('Options')));
-    expect(Object.values(rules(dialog) ?? {})).toMatchObject([{ rule: { type: 'dropdown', value1: 'Red,Green' } }]);
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
 test('a refused value keeps the dialog open, says why, and keeps what was typed until it changes', async () => {
     const dialog = await openDialog(B3, {
         v: { ranges: [{ row: [0, 9], column: [1, 1] }], order: 'a0', rule: NUMBER },
@@ -161,27 +129,6 @@ test('a range that names no cells keeps the dialog open and says why under the r
     expect(problemOf(dialog.field('Cell range'))).toBe(NO_RANGE);
     expect(dialog.field('Options').value).toBe('Yes,No');
     expect(rules(dialog)).toEqual({});
-});
-
-test("opening on a rule's cell reads the rule, and Remove validation takes its range out of the rule", async () => {
-    const dialog = await openDialog(B3, {
-        v: { ranges: [{ row: [0, LAST], column: [1, 1] }], order: 'a0', rule: LIST },
-    });
-    expect(dialog.field('Cell range').value).toBe('B3');
-    expect(dialog.field('Options').value).toBe('Yes,No');
-    await dialog.type('Cell range', 'B2:B3');
-    await dialog.click('Remove validation');
-    expect(rules(dialog)).toEqual({
-        v: {
-            ranges: [
-                { row: [0, 0], column: [1, 1] },
-                { row: [3, LAST], column: [1, 1] },
-            ],
-            order: 'a0',
-            rule: LIST,
-        },
-    });
-    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('Remove validation with no range to take the rule from stays open and says why under the range', async () => {

@@ -36,18 +36,6 @@ const button = (label: string) =>
         (b) => b.textContent === label,
     );
 
-test('Apply hides the unticked values and closes the menu', async () => {
-    const menu = await openFilterMenu();
-    expect(button('Confirm')?.textContent).toBeUndefined();
-    const pear = [...document.querySelectorAll('[data-slot="popover-content"] label')].find((l) =>
-        l.textContent?.startsWith('pear'),
-    );
-    await act(async () => pear?.querySelector<HTMLElement>('[role="checkbox"]')?.click());
-    await act(async () => button('Apply')?.click());
-    expect(Object.keys(menu.context().sheets[0].config?.rowhidden ?? {})).toEqual(['2']);
-    expect(menu.context().filterContextMenu).toBeUndefined();
-});
-
 test('Cancel closes the menu and filters nothing', async () => {
     const menu = await openFilterMenu();
     await act(async () => button('Cancel')?.click());

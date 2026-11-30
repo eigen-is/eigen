@@ -1,6 +1,6 @@
-// The Custom sort dialog, opened from the Data menu: it sorts the selected range by one of its columns, ascending
-// or descending. With Data has a header row ticked, the Sort by choices take their names from the range's first row,
-// and that row stays in place.
+// The Custom sort dialog, opened from the Data menu: it picks one of the selected range's columns to sort by, ascending
+// or descending. With Data has a header row ticked, the Sort by choices take their names from the range's first row.
+// No writer sorts yet, so Sort says so.
 
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -14,7 +14,7 @@ import { WorkbookContext } from '../../context';
 import { toA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { Selection } from '../../state';
-import { clipToUsedExtent, scalarText, sortRange } from '../../state';
+import { clipToUsedExtent, notYet, scalarText } from '../../state';
 
 // `selection` is the one range selected as the dialog opened, which the sort sorts.
 export function CustomSort({ selection }: { selection: Selection }) {
@@ -50,11 +50,7 @@ export function CustomSort({ selection }: { selection: Selection }) {
             <FormDialogForm
                 submitLabel="Sort"
                 changed={hasHeaderRow || sortColumn !== '0' || !ascending}
-                onSubmit={() =>
-                    setContext((draftCtx) => {
-                        sortRange(draftCtx, selection, ascending, Number(sortColumn), hasHeaderRow);
-                    })
-                }
+                onSubmit={() => setContext((draftCtx) => notYet(draftCtx, 'Sorting'))}
             >
                 <p className="text-sm">
                     Sort range from {toA1(range.row[0], columnStart)} to {toA1(range.row[1], columnEnd)}

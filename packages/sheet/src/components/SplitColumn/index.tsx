@@ -17,7 +17,7 @@ import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import { getDataArr, getRangetxt, getRegStr, updateMoreCell } from '../../state';
+import { getDataArr, getRangetxt, getRegStr, notYet } from '../../state';
 
 // Each id is the one getRegStr reads.
 const SEPARATORS = [
@@ -71,10 +71,7 @@ export function SplitColumn() {
         }
         const r = selection.row[0];
         const c = selection.column[0];
-        const write = () =>
-            setContext((ctx) => {
-                updateMoreCell(r, c, pieces, ctx);
-            });
+        const write = () => setContext((ctx) => notYet(ctx, 'Splitting text'));
         let overwrites = false;
         for (let i = 0; i < pieces.length; i += 1) {
             for (let j = 1; j < pieces[0].length; j += 1) {

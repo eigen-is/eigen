@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'bun:test';
 import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { SingleRange } from '@workspace/lib/sheets';
-import type { Context } from '../../../index';
 import type { ConditionRuleType } from '../../../state/modules/condition-format';
-import { addConditionRule, conditionalStyles, conditionRuleError } from '../../../state/modules/condition-format';
+import { conditionalStyles, conditionRuleError } from '../../../state/modules/condition-format';
 import type { ConditionRulesProps } from '../../../state/types';
+import type { SheetsContext } from '../factories/context';
 import { workbookContextFactory } from '../factories/context';
 import { bookOf } from '../factories/old-book';
-import { formatList, formatsOf } from '../factories/validations';
+import { formatsOf } from '../factories/validations';
 
 // The book as a commit rebuilds it from the sheets the writers wrote.
-function commit(ctx: Context) {
+function commit(ctx: SheetsContext) {
     ctx.book = bookOf(ctx.sheets);
 }
 
-function ctxWithRules(): Context {
+function ctxWithRules(): SheetsContext {
     const ctx = workbookContextFactory();
     for (const [at, sheet] of ctx.sheets.entries()) {
         sheet.name = `Sheet${at + 1}`;
@@ -35,7 +35,7 @@ function ctxWithRules(): Context {
 }
 
 // The cells of the sheet's top-left corner that a rule styles.
-const styled = (ctx: Context) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 10]])).sort();
+const styled = (ctx: SheetsContext) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 10]])).sort();
 
 describe('state/condition-format — conditionalStyles', () => {
     it("reads the book's values and rules, so a sheet written since paints once the book is rebuilt", () => {
@@ -177,7 +177,7 @@ describe('state/condition-format — formula rules resolve relative refs per cel
     });
 });
 
-// A rule the dialog hands to addConditionRule, with a value typed for its type.
+// A rule the dialog checks, with a value typed for its type.
 function ruleDraft(rulesType: ConditionRuleType, typed: Partial<ConditionRulesProps> = {}): ConditionRulesProps {
     return {
         rulesType,
@@ -193,7 +193,7 @@ function ruleDraft(rulesType: ConditionRuleType, typed: Partial<ConditionRulesPr
 }
 
 // A1 holds 5 and B1 holds 7; B2:C3 is selected.
-function ctxForRule(): Context {
+function ctxForRule(): SheetsContext {
     const ctx = workbookContextFactory({
         selections: [{ row: [1, 2], column: [1, 2] }],
     });
@@ -207,77 +207,17 @@ function ctxForRule(): Context {
     return ctx;
 }
 
-const savedRules = (ctx: Context) => formatList(ctx.sheets[0].conditionalFormats);
-const savedValues = (ctx: Context) =>
-    savedRules(ctx).flatMap((rule) => (rule.type === 'default' ? [rule.conditionValue] : []));
-
-// What conditionRuleError says about a rule. A refused rule saves nothing, and neither way leaves a notice behind.
+// What conditionRuleError says about a rule. It leaves no notice behind.
 function refusal(draft: ConditionRulesProps): string | undefined {
     const ctx = ctxForRule();
     const error = conditionRuleError(ctx, draft);
-    addConditionRule(ctx, draft);
-    expect(savedRules(ctx)).toHaveLength(error ? 0 : 1);
     expect(ctx.warning).toBeUndefined();
     return error;
 }
 
 const NUMBER_OR_CELL = 'Enter a number, or a cell such as =A1';
 
-describe('state/condition-format — addConditionRule', () => {
-    it('stores a value typed with = as the formula Excel writes, so the rule reads the cell live', () => {
-        const formulas: [ConditionRuleType, Partial<ConditionRulesProps>, string][] = [
-            ['greaterThan', { rulesValue: '=A1' }, '=B2>A1'],
-            ['lessThan', { rulesValue: '=$A$1' }, '=B2<$A$1'],
-            ['equal', { rulesValue: '=A1' }, '=B2=A1'],
-            ['textContains', { rulesValue: '=A1' }, '=NOT(ISERROR(SEARCH(A1,B2)))'],
-            ['between', { betweenValue: { value1: '=A1', value2: '9' } }, '=AND(B2>=A1,B2<=9)'],
-        ];
-        for (const [rulesType, typed, formula] of formulas) {
-            const ctx = ctxForRule();
-            addConditionRule(ctx, ruleDraft(rulesType, typed));
-            expect(savedRules(ctx)).toEqual([
-                {
-                    type: 'default',
-                    ranges: [{ row: [1, 2], column: [1, 2] }],
-                    format: { textColor: null, cellColor: '#d0fae5' },
-                    conditionName: 'formula',
-                    conditionRange: [],
-                    conditionValue: [formula],
-                },
-            ]);
-        }
-    });
-
-    it('repaints a rule that reads a cell when that cell changes', () => {
-        const ctx = ctxForRule();
-        ctx.sheets[0].data = numberRows([
-            [5, 0, 0],
-            [0, 4, 6],
-            [0, 8, 2],
-        ]);
-        addConditionRule(ctx, ruleDraft('greaterThan', { rulesValue: '=$A$1' }));
-        commit(ctx);
-        expect(styled(ctx)).toEqual(['1_2', '2_1']);
-        ctx.sheets[0].data = numberRows([
-            [3, 0, 0],
-            [0, 4, 6],
-            [0, 8, 2],
-        ]);
-        commit(ctx);
-        expect(styled(ctx)).toEqual(['1_1', '1_2', '2_1']);
-    });
-
-    it('takes text that looks like a cell, such as FY2024, as text', () => {
-        for (const rulesValue of ['FY2024', 'Q1', 'ID1', 'A1']) {
-            for (const rulesType of ['equal', 'textContains'] as const) {
-                const ctx = ctxForRule();
-                addConditionRule(ctx, ruleDraft(rulesType, { rulesValue }));
-                expect(savedRules(ctx)).toMatchObject([{ conditionName: rulesType, conditionValue: [rulesValue] }]);
-            }
-            expect(refusal(ruleDraft('greaterThan', { rulesValue }))).toBe(NUMBER_OR_CELL);
-        }
-    });
-
+describe('state/condition-format — conditionRuleError', () => {
     it('refuses a range, a list of cells or no cell after =', () => {
         for (const rulesValue of ['=A1:B1', '=A1,B1', '=abc', '=', '=Nowhere!A1']) {
             expect(refusal(ruleDraft('greaterThan', { rulesValue }))).toBe('Enter a single cell, such as =A1');
@@ -300,15 +240,6 @@ describe('state/condition-format — addConditionRule', () => {
         }
     });
 
-    it('takes text as the value of Equal to and Text contains, and refuses only an empty one', () => {
-        for (const rulesType of ['equal', 'textContains'] as const) {
-            const ctx = ctxForRule();
-            addConditionRule(ctx, ruleDraft(rulesType, { rulesValue: 'abc' }));
-            expect(savedValues(ctx)).toEqual([['abc']]);
-            expect(refusal(ruleDraft(rulesType))).toBe('Enter a value, or a cell such as =A1');
-        }
-    });
-
     it('refuses a missing date and a count outside 1 to 1000', () => {
         expect(refusal(ruleDraft('occurrenceDate'))).toBe('Select a date');
         expect(refusal(ruleDraft('occurrenceDate', { dateValue: '2026-11-02' }))).toBeUndefined();
@@ -321,21 +252,5 @@ describe('state/condition-format — addConditionRule', () => {
     it('takes a rule with no value as it is', () => {
         expect(refusal(ruleDraft('aboveAverage'))).toBeUndefined();
         expect(refusal(ruleDraft('duplicateValue', { repeatValue: '1' }))).toBeUndefined();
-    });
-
-    it('reads a cell on another sheet from that sheet', () => {
-        const ctx = ctxForRule();
-        ctx.sheets[1].name = 'Data';
-        ctx.sheets[1].data = numberRows([[6]]);
-        ctx.sheets[0].data = numberRows([
-            [0, 0, 0],
-            [0, 4, 7],
-            [0, 9, 1],
-        ]);
-        commit(ctx);
-        addConditionRule(ctx, ruleDraft('greaterThan', { rulesValue: '=Data!$A$1' }));
-        expect(savedValues(ctx)).toEqual([['=B2>Data!$A$1']]);
-        commit(ctx);
-        expect(styled(ctx)).toEqual(['1_2', '2_1']);
     });
 });

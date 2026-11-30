@@ -5,12 +5,11 @@ import { DIV0, Engine, NA, NAME } from '../../index';
 // A rank, a k-th value and a count above, below or beside a value answer from the order of their column. The law
 // writes each of them twice: once as one range, which the order answers, and once in a form the order never
 // takes, a range split into a union or a criterion written twice, which reads the cells. The two are equal, stored
-// and asked, through edits, line inserts and deletes and their undo, rows left out and capped passes.
+// and asked, through edits, line inserts and deletes and their undo, rows left out and passes.
 // A long run by hand: ORDER_LAW_SEED=7 ORDER_LAW_BOOKS=2000 bun test ./src/test/eval/order-law.test.ts
 const SEED = Number(process.env['ORDER_LAW_SEED'] ?? 1);
 const BOOKS = Number(process.env['ORDER_LAW_BOOKS'] ?? 60);
 
-const ALL = Number.POSITIVE_INFINITY;
 const S = 's1';
 const S2 = 's2';
 
@@ -35,7 +34,7 @@ const POOLS: readonly (readonly Entry[])[] = [
     [5, 5, 5, 6, '5', 'k5', 'k5', 'K5'],
 ];
 
-// Formulas a data cell can hold: each reads a key cell, so a pass that stops leaves it with the value it had.
+// Formulas a data cell can hold: each reads a key cell.
 const DATA_FORMULAS = ['=R1C7', '=R2C7+1', '=R1C6&""', '=1/0', '=R3C7*1', '=RC[5]'];
 
 const OPERATORS = ['>', '>=', '<', '<=', '<>', '=', ''];
@@ -233,7 +232,7 @@ test('what the order of a column answers is what the cells answer, read one by o
             }
             const spans: [number, number][] = [[first, first + count - 1]];
             const { rewrites } = engine.editLines({ sheet, rows: true, spans, insert });
-            if (random() < 0.5) engine.recalc(1 + Math.floor(random() * 20));
+            if (random() < 0.5) engine.recalc();
             ask(`${insert ? 'insert' : 'delete'} of ${count} at ${first}`);
             engine.editLines({ sheet, rows: true, spans, insert: !insert });
             for (const [row, column, entry] of gone) put(sheet, row, column, entry);
@@ -269,14 +268,13 @@ test('what the order of a column answers is what the cells answer, read one by o
                 const out = Math.floor(random() * n);
                 engine.setRowsOut(S, random() < 0.5 ? [out, out + Math.floor(random() * 4)] : [], [0, 0]);
             }
-            // A capped pass, asks and edits while formulas are still to be computed, then the rest.
+            // Asks and edits while formulas are still to be computed, then the pass.
             if (round % 2 === 1) {
-                engine.recalc(1 + Math.floor(random() * 150));
-                ask(`round ${round} stopped`);
+                ask(`round ${round}`);
                 edit();
-                ask(`round ${round} stopped and edited`);
+                ask(`round ${round} edited`);
             }
-            engine.recalc(ALL);
+            engine.recalc();
             for (let row = 0; row < n + 64; row += 1) {
                 const hosts = row < HOSTS ? pairs.length : row >= n + 60 ? 0 : -1;
                 for (let k = 0; k < hosts || (hosts === 0 && k < 1); k += 1) {

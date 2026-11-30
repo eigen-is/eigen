@@ -71,7 +71,7 @@ describe('what a body can do wrong is caught by the wrapper', () => {
         ['NEXT from a row with no groups', fn('FORGED', [LAZY], () => NEXT)],
     ])('a body that answers %s makes the recalc throw', (_what, entry) => {
         const { recalc } = passOf(entry, { A1: '=FORGED(1)' });
-        expect(() => recalc.pass(Number.POSITIVE_INFINITY, null)).toThrow('a foreign token');
+        expect(() => recalc.pass(null)).toThrow('a foreign token');
     });
 
     test('a write through the list a body was given changes no cell and no later call', () => {
@@ -81,7 +81,7 @@ describe('what a body can do wrong is caught by the wrapper', () => {
             return sum;
         });
         const { recalc, value } = passOf(wrote, { A1: 1, A2: 2, B1: '=WROTE(A1,A2)', B2: '=WROTE(A1,A2)+SUM(A1:A2)' });
-        recalc.pass(Number.POSITIVE_INFINITY, null);
+        recalc.pass(null);
         expect([value('A1'), value('A2'), value('B1'), value('B2')]).toEqual([1, 2, 3, 6]);
     });
 
@@ -93,7 +93,7 @@ describe('what a body can do wrong is caught by the wrapper', () => {
             return first + numbers.list()[0] + numbers.sum();
         });
         const { recalc, value } = passOf(wrote, { A1: 1, A2: 2, B1: '=WROTE(A1:A2)', B2: '=WROTE(A1:A2)+SUM(A1:A2)' });
-        recalc.pass(Number.POSITIVE_INFINITY, null);
+        recalc.pass(null);
         expect([value('A1'), value('A2'), value('B1'), value('B2')]).toEqual([1, 2, 5, 8]);
     });
 
@@ -105,9 +105,9 @@ describe('what a body can do wrong is caught by the wrapper', () => {
         });
         const cells = { A1: 1, B1: '=SUM(A1,1)', B2: '=IF(TRUE,THROWER(B1))+1', B3: '=B2+SUM(THROWER(A1),B1)' };
         const { recalc, value } = passOf(thrower, cells);
-        expect(() => recalc.pass(Number.POSITIVE_INFINITY, null)).toThrow('a body that throws');
+        expect(() => recalc.pass(null)).toThrow('a body that throws');
         fail = false;
-        expect(recalc.pass(Number.POSITIVE_INFINITY, null)).toMatchObject({ stopped: false });
+        recalc.pass(null);
         expect([value('B1'), value('B2'), value('B3')]).toEqual([2, 4, 8]);
     });
 });
@@ -117,7 +117,7 @@ describe('a union is refused where the row says so, by a family too', () => {
         const row = fn('DAYS2', [NUMBER, optional(refusing(NUMBERS, NA))], (first, rest) => first + rest.count());
         const cells = { A1: 1, A2: 2, N1: '=DAYS2(1,(A1,A2))', N2: '=DAYS2(1,A1:A2)', N3: '=DAYS2(1)' };
         const { recalc, value } = passOf(row, cells);
-        recalc.pass(Number.POSITIVE_INFINITY, null);
+        recalc.pass(null);
         expect(['N1', 'N2', 'N3'].map(value)).toEqual([NA, 3, 1]);
     });
 });
@@ -225,7 +225,7 @@ describe('a body reaches no cell, column or stored array', () => {
         });
         const cells = { A1: 1, J10: 777, A10: 777, J1: 777, N1: '=PEEK(A1,9,9)', N2: '=PEEK(A1:B2,9,9)' };
         const { recalc, value } = passOf(peek, { ...cells, N3: '=PEEK({1,2;3,4},9,9)', N4: '=PEEK(A1:B2,-1,-1)' });
-        recalc.pass(Number.POSITIVE_INFINITY, null);
+        recalc.pass(null);
         expect(['N1', 'N2', 'N3', 'N4'].map(value)).toEqual([NA, NA, NA, NA]);
     });
 });

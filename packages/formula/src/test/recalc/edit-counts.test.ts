@@ -5,7 +5,6 @@ import { GRID_COLUMNS, GRID_ROWS } from '../../text';
 import { oneSpan } from '../edit/support';
 import { engineOf, pendingAt } from './support';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const INDEX = 1;
 
 function workbook(): Engine {
@@ -13,7 +12,7 @@ function workbook(): Engine {
         s1: { A1: 5, A2: '=C1*2', C1: 7, C3: 2, B3: '=SUM(A:A)', D4: '=A1+C3', E1: '=SUM(1:1)', F6: '=$A$1+F5' },
         s2: { A1: '=Sheet1!C1+Sheet1!A1', B2: '=SUM(Sheet1!B:D)', C3: '=SUM(Sheet1!2:4)' },
     });
-    engine.recalc(NO_CAP);
+    engine.recalc();
     return engine;
 }
 
@@ -132,8 +131,8 @@ describe('lines up to the end of the grid are edited, or push a cell off it; lin
         expect(filled.blocks).toBeGreaterThan(0);
         expect(filled.kept).toBe(0);
         const direct = loaded(engine);
-        engine.recalc(NO_CAP);
-        direct.recalc(NO_CAP);
+        engine.recalc();
+        direct.recalc();
         expect(read(engine)).toEqual(read(direct));
         expect(engine.slots()).toBe(direct.slots());
         expect(read(engine)).not.toEqual(read(twin));
@@ -141,7 +140,7 @@ describe('lines up to the end of the grid are edited, or push a cell off it; lin
         for (const each of [engine, direct]) {
             each.setValue('s1', 0, 0, 6);
             each.editLines({ insert: true, spans: [[0, 0]], sheet: 's1', rows });
-            each.recalc(NO_CAP);
+            each.recalc();
         }
         expect(read(engine)).toEqual(read(direct));
         expect(engine.slots()).toBe(direct.slots());

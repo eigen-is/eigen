@@ -21,7 +21,6 @@ export function CustomNumberFormats() {
     return (
         <FormatDialog
             title="Custom number formats"
-            pattern={pattern}
             changed={pattern !== opened}
             error={preview.ok ? undefined : preview.error}
             missing={pattern ? undefined : 'Enter a number format'}

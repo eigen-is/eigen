@@ -1,6 +1,7 @@
 // The Manage rules dialog, opened from the Format menu: the current sheet's conditional-format rules in their order,
 // as its book lists them, each with its range, a plain-English description and a swatch of its style. Its delete
-// button per rule asks first, then removes that rule by its id, so the dialog is a list with only Close in its footer.
+// button per rule asks first, then says no writer removes a rule yet, so the dialog is a list with only Close in its
+// footer.
 
 import { parseStored, printA1 } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
@@ -13,7 +14,7 @@ import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { rangeToA1 } from '../../engine/a1-notation';
 import { useDialogProps } from '../../hooks/useDialog';
-import { deleteSheetRule } from '../../state';
+import { notYet } from '../../state';
 import { RULE_COPY } from './ConditionRules';
 
 // A rule the dialog made lists under the label it was made with. The others come from a file or from a value that reads
@@ -82,9 +83,7 @@ export function ManageRules() {
                 }
                 confirmText="Delete"
                 destructive
-                onConfirm={() => {
-                    if (deleting) setContext((ctx) => deleteSheetRule(ctx, deleting[0]));
-                }}
+                onConfirm={() => setContext((ctx) => notYet(ctx, 'Deleting a rule'))}
             />
         </FormDialog>
     );

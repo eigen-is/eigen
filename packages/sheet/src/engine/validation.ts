@@ -1,27 +1,22 @@
-import formulaError, {
-    ERROR_DIV_ZERO,
-    ERROR_NAME,
-    ERROR_NOT_AVAILABLE,
-    ERROR_NULL,
-    ERROR_NUM,
-    ERROR_REF,
-    ERROR_SPILL,
-    ERROR_VALUE,
-} from './parser/error';
+// The checks of what kind of value a cell holds: an error's text, empty, a number, a date and time a person typed.
 
-// The cell-level spelling of the parser's error table (parser/error.ts owns the strings).
+// The text a cell shows for each error it can hold.
 export const error = {
-    v: formulaError(ERROR_VALUE), // Wrong argument or operator
-    n: formulaError(ERROR_NAME), // Formula name error
-    na: formulaError(ERROR_NOT_AVAILABLE), // No value available in a function or formula
-    r: formulaError(ERROR_REF), // A cell referenced by other formulas was deleted
-    d: formulaError(ERROR_DIV_ZERO), // Divisor is 0 or an empty cell
-    nm: formulaError(ERROR_NUM), // A number in a formula or function is invalid
-    nl: formulaError(ERROR_NULL), // The intersection operator (space) is used incorrectly
-    sp: formulaError(ERROR_SPILL), // Array range contains other values
+    v: '#VALUE!', // Wrong argument or operator
+    n: '#NAME?', // Formula name error
+    na: '#N/A', // No value available in a function or formula
+    r: '#REF!', // A cell referenced by other formulas was deleted
+    d: '#DIV/0!', // Divisor is 0 or an empty cell
+    nm: '#NUM!', // A number in a formula or function is invalid
+    nl: '#NULL!', // The intersection operator (space) is used incorrectly
+    sp: '#SPILL!', // Array range contains other values
 };
 
-export { valueIsError } from './parser/error';
+export const ERROR_TEXTS: readonly string[] = [...Object.values(error), '#ERROR!', '#CALC!'];
+
+export function valueIsError(value: string): boolean {
+    return ERROR_TEXTS.includes(value);
+}
 
 // Whether the value is empty
 export function isRealNull(val: unknown): boolean {

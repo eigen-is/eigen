@@ -10,10 +10,8 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { isNil } from 'es-toolkit/compat';
 import type { Literal } from '../../engine/book/handle';
 import { horizontalAlign, verticalAlign, wrapsText } from '../../engine/format';
-import type { Cell, CellStyle } from '../../engine/types';
-import type { Context } from '../context';
-import type { SheetConfig } from '../types';
-import { isInlineStringCell, runStyleOf } from './inline-string';
+import type { CellStyle } from '../../engine/types';
+import { runStyleOf } from './inline-string';
 
 type LineSegment = {
     startX: number;
@@ -158,21 +156,6 @@ let measuring: CanvasRenderingContext2D | null = null;
 export function measuringContext() {
     measuring ??= document.createElement('canvas').getContext('2d');
     return measuring;
-}
-
-// Grows a row to show a cell's text whole, laid out as the painter does, 2 px in from a box 2 px smaller each way. A
-// row sized by hand or made taller by another cell stays, and a merge, which this column doesn't measure, grows none.
-export function growRowToFit(ctx: Context, config: SheetConfig, cell: Cell, r: number, c: number) {
-    if (cell.mc || config.customHeight?.[r]) return;
-    const measuring = measuringContext();
-    if (!measuring) return;
-    const cellWidth = (config.columnlen?.[c] ?? ctx.defaultcollen) - 2;
-    const runs = isInlineStringCell(cell) ? cell.ct.s.map((run) => ({ ...run, v: run.v ?? '' })) : undefined;
-    const parts = { value: cell.v ?? null, display: String(cell.m ?? cell.v ?? ''), look: cell, runs };
-    const textHeight = getCellTextInfo(parts, measuring, { cellWidth })?.textHeightAll;
-    if (textHeight == null) return;
-    const height = Math.ceil(textHeight) + 4;
-    if (height > (config.rowlen?.[r] ?? ctx.defaultrowlen)) (config.rowlen ??= {})[r] = height;
 }
 
 // A caller that has just set the font passes it as `fontset`: reading `renderCtx.font` back rebuilds the font string,

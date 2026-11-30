@@ -5,6 +5,7 @@
 
 import { GRID_COLUMNS, GRID_ROWS, isLine, sheetFinder, storedText } from '@workspace/formula/text';
 import { isRecord } from '@workspace/lib/guards';
+import type { Sheet, SheetConfig } from '@workspace/lib/sheets';
 import { BORDER_LOOK_KEYS, freezesColumns, freezesRows, isMerge, parseCellKey } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type {
@@ -25,8 +26,12 @@ import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
-import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../../../engine/types';
+import type { Cell, EditorSheetConfigExtras, FilterEntry, SingleRange } from '../../../engine/types';
 import { valueIsError } from '../../../engine/validation';
+
+// The old sheet as the tests of readers still describe their cells: lib's stored fields and the editor's extras.
+type ExtendedSheetConfig = SheetConfig & EditorSheetConfigExtras;
+type ShiftedSheet = Sheet & { filter?: Record<string, FilterEntry> };
 
 // The book the old state shows. A state the book cannot hold, such as two sheets whose names differ only in case,
 // throws as an unreadable snapshot does.

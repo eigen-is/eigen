@@ -26,14 +26,12 @@ const { createRoot } = await import('react-dom/client');
 const { WorkbookContext } = await import('../../../context');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { FxEditor } = await import('../../../components/FxEditor');
-const { defaultContext, FormulaCache, getFontSet } = await import('../../../state');
+const { defaultContext, RangePicker, getFontSet } = await import('../../../state');
 const { loaded } = await import('../../state/factories/context');
 type Context = import('../../../state').Context;
 
 const refs = {
     globalCache: {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set<() => void>(),
@@ -64,7 +62,7 @@ async function openEditor(editor: typeof InputBox | typeof FxEditor, id: string)
         allowEdit: true,
         selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
         editingCellPosition: [0, 0],
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
     });
     const container = document.createElement('div');
     document.body.append(container);

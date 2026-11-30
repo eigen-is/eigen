@@ -1,15 +1,10 @@
 // The conditional-format evaluator on a book: color scales, comparison rules, data bars and formula rules, each sheet
-// built with workbookOf and its rules held as records. Formula rules run through the old engine's evaluator over an
-// old matrix of the same values, as the editor still does; withCfRanges edits an old rule.
+// built with workbookOf and its rules held as records. A formula rule runs through the evaluator a test hands it.
 import { describe, expect, test } from 'bun:test';
-import type { ConditionalFormatRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
 import { toA1 } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
-import { createArrayResolver } from '../../engine/cell-resolver';
-import { createCfFormulaEvaluator, evaluateConditionalFormat, withCfRanges } from '../../engine/conditional-format';
-import { FormulaEngine } from '../../engine/formula-engine';
-import { functionCopy } from '../../engine/formula-shift';
-import type { CellMatrix, ConditionalFormatRule, SingleRange } from '../../engine/types';
+import { evaluateConditionalFormat } from '../../engine/conditional-format';
 import { reader, workbookOf } from '../book';
 
 type Rule = ConditionalFormatRecord extends infer R ? (R extends unknown ? Omit<R, 'order'> : never) : never;
@@ -290,99 +285,5 @@ describe('engine/conditional-format — empty and formula rules', () => {
         });
         expect(seen).toEqual(['1_1', '1_2', '2_1', '2_2']);
         expect([...anchors]).toEqual(['0_0']);
-    });
-});
-
-describe('engine/conditional-format — formula rules across several ranges', () => {
-    // Rows 0-5 × columns 0-4, each cell holding row * 10 + column; the old engine's evaluator reads the old matrix.
-    const values = Array.from({ length: 6 }, (_, r) => Array.from({ length: 5 }, (_, c) => r * 10 + c));
-    const data: CellMatrix = values.map((row) => row.map((v) => ({ v, ct: { t: 'n', fa: 'General' } })));
-    const formulas = {
-        evaluate: createCfFormulaEvaluator(
-            new FormulaEngine(),
-            createArrayResolver([{ id: 's1', name: 'Sheet1', data }]),
-            's1',
-        ),
-        within: [0, 0, 5, 4] satisfies Rect,
-    };
-    const rectOf = ({ row, column }: SingleRange): [number, number, number, number] => [
-        row[0],
-        column[0],
-        row[1],
-        column[1],
-    ];
-    const formulaRule = (ranges: SingleRange[], formula: string): ConditionalFormatRule => ({
-        type: 'default',
-        order: 'a0',
-        ranges,
-        format: { cellColor: '#ff0000' },
-        conditionName: 'formula',
-        conditionRange: [],
-        conditionValue: [formula],
-    });
-    const styled = (rules: ConditionalFormatRule[]) =>
-        Object.keys(
-            evaluateConditionalFormat(
-                sheetOf(
-                    values,
-                    rules.map((rule) =>
-                        when('formula', rule.type === 'default' ? rule.conditionValue : [], rule.ranges.map(rectOf)),
-                    ),
-                ),
-                formulas,
-            ),
-        ).sort();
-
-    test('every range evaluates from the top-left of the first range, like one split rule per range', () => {
-        const first: SingleRange = { row: [0, 1], column: [0, 0] };
-        const second: SingleRange = { row: [2, 5], column: [2, 3] };
-        const multi = styled([formulaRule([first, second], '=A1>30')]);
-        const split = styled([
-            formulaRule([first], '=A1>30'),
-            formulaRule([second], `=${functionCopy('A1>30', 2, 2)}`),
-        ]);
-
-        expect(multi).toEqual(split);
-        expect(multi).toEqual(['3_2', '3_3', '4_2', '4_3', '5_2', '5_3']);
-    });
-
-    test('withCfRanges re-expresses a formula rule whose first range moves, so every kept cell keeps its color', () => {
-        const rule = formulaRule(
-            [
-                { row: [0, 1], column: [0, 0] },
-                { row: [3, 5], column: [1, 3] },
-            ],
-            '=A1>30',
-        );
-        const kept = withCfRanges(rule, [{ row: [4, 5], column: [2, 3] }]);
-
-        expect(kept.ranges).toEqual([{ row: [4, 5], column: [2, 3] }]);
-        expect(kept).toMatchObject({ conditionValue: ['=C5>30'] });
-        expect(styled([kept])).toEqual(['4_2', '4_3', '5_2', '5_3']);
-        expect(styled([rule])).toEqual(expect.arrayContaining(styled([kept])));
-    });
-
-    test('withCfRanges maps the new first range back by the shift a row delete gave it', () => {
-        const rule = formulaRule([{ row: [2, 4], column: [0, 0] }], '=A3>0');
-        // Rows 0-2 deleted: the kept rows 3-4 now sit at 0-1, and their old anchor was row 3.
-        expect(withCfRanges(rule, [{ row: [0, 1], column: [0, 0] }], -3, 0)).toMatchObject({
-            conditionValue: ['=A4>0'],
-        });
-    });
-
-    test('withCfRanges only swaps the ranges of a rule without a formula', () => {
-        const rule: ConditionalFormatRule = {
-            type: 'default',
-            order: 'a0',
-            ranges: [{ row: [0, 3], column: [0, 0] }],
-            format: { cellColor: '#ff0000' },
-            conditionName: 'greaterThan',
-            conditionRange: [],
-            conditionValue: [2],
-        };
-        expect(withCfRanges(rule, [{ row: [2, 3], column: [0, 0] }])).toEqual({
-            ...rule,
-            ranges: [{ row: [2, 3], column: [0, 0] }],
-        });
     });
 });

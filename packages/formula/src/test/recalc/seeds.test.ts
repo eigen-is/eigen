@@ -8,7 +8,6 @@ import { source } from '../store/support';
 // costs the readers of a cell once for every write. A formula loaded with the text 'kept' shows anything else once
 // it was computed.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const KEPT = 'kept';
 const ROWS = 20000;
 
@@ -26,7 +25,7 @@ function recalced(rows: readonly number[]): { computed: number[]; time: number }
     for (let run = 0; run < 5; run += 1) {
         for (const row of rows) engine.setValue('s', row, 0, run);
         const start = performance.now();
-        engine.recalc(NO_CAP);
+        engine.recalc();
         time = Math.min(time, performance.now() - start);
         if (run > 0) continue;
         for (let row = 0; row < ROWS; row += 1) {

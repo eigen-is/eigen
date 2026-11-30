@@ -1,6 +1,6 @@
 // Where a sheet's comment cards sit, on any sheet of the workbook. The editor asks two things of them: which cards are
-// anchored and where, for the comments pane and its counts, and how a delete takes a card off its cells. Both read every
-// sheet, because a card on a tab that is not open is still in use.
+// anchored and where, for the comments pane and its counts, which reads every sheet because a card on a tab that is
+// not open is still in use, and how a delete takes a card off its cells, which the workbook does.
 
 import type { ActiveComments } from '@workspace/lib/types/comments';
 import type { SearchHighlight, WorkbookInstance } from '@workspace/sheet';
@@ -26,22 +26,7 @@ export function anchoredComments(sheets: readonly Sheet[], currentSheetId: strin
     return { ids, titlePrefixes, firstCells };
 }
 
-// One undo step puts the card back on every cell it was on, an old paste's copies included; a write that throws still
-// ends the step, or every later edit would join it.
+// A deleted card leaves every cell it was on.
 export function stripCommentCard(workbook: WorkbookInstance, cardId: string): void {
-    const release = workbook.beginGesture();
-    try {
-        for (const sheet of workbook.getAllSheets()) {
-            for (const [r, row] of (sheet.data ?? []).entries()) {
-                for (const [c, cell] of (row ?? []).entries()) {
-                    const ids = cell?.commentCardIds;
-                    if (!ids?.includes(cardId)) continue;
-                    const kept = ids.filter((id) => id !== cardId);
-                    workbook.setCellFormat(r, c, 'commentCardIds', kept, { id: sheet.id });
-                }
-            }
-        }
-    } finally {
-        release();
-    }
+    workbook.unanchorComment(cardId);
 }

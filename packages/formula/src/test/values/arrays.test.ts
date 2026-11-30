@@ -168,12 +168,12 @@ describe('an array has the size that was written', () => {
 
     test('a value does not depend on a cell the formula does not name', () => {
         const engine = engineOf({ s1: { ...cells, N1: '=SUM(--(B:B=""))', N2: '=SUM((3:3="")*1)' } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'N1')).toBe(1048573);
         expect(valueAt(engine, 'N2')).toBe(16382);
         engine.setValue('s1', 99, 25, 1);
         engine.setFormula('s1', 5, 13, '=R1C14+R2C14');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'N6')).toBe(1048573 + 16382);
         expect(valueAt(engine, 'N1')).toBe(1048573);
         expect(valueAt(engine, 'N2')).toBe(16382);
@@ -185,16 +185,9 @@ describe('an array has the size that was written', () => {
             s2: { D3: 300 },
         };
         const engine = engineOf(sheets);
-        expect(engine.recalc(1000).stopped).toBe(false);
+        engine.recalc();
         expect(valueAt(engine, 'N1')).toBe(300);
         expect(valueAt(engine, 'N2')).toBe(16384 * 1048576 - 1);
-    });
-
-    test('the elements an operator makes count against the cap of a pass', () => {
-        const filled: Record<string, number | string> = { N1: '=SUM(A1:A2000*2)', N2: '=N1+1' };
-        for (let row = 1; row <= 2000; row += 1) filled[`A${row}`] = row;
-        expect(engineOf({ s1: filled }).recalc(1000).stopped).toBe(true);
-        expect(engineOf({ s1: filled }).recalc(100000).stopped).toBe(false);
     });
 
     test('a shorter array is #N/A past its own last row, whatever the sheet holds', () => {

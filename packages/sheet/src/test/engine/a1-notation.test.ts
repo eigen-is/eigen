@@ -8,7 +8,6 @@ import {
     sheetRefName,
     toA1,
 } from '../../engine/a1-notation';
-import { renameSheetRefs } from '../../engine/formula-shift';
 
 // Excel's own files quote every sheet named like a cell or starting with a digit: 93 and 961 refs in the xlsx corpus,
 // none bare. The R1C1 forms and the booleans follow the same reading, and quotes are always legal.
@@ -39,14 +38,6 @@ describe('engine/a1-notation — sheetRefName', () => {
     test('a name with a space or a quote is quoted, its quotes doubled', () => {
         expect(sheetRefName('My Sheet')).toBe("'My Sheet'");
         expect(sheetRefName("It's")).toBe("'It''s'");
-    });
-    test('a rename to such a name reads back', () => {
-        const findSheet = (name: string) => (name === 'One' ? { name } : undefined);
-        for (const name of ['Q1', 'R1C1', '2024', 'TRUE']) {
-            const renamed = renameSheetRefs('=One!A1+SUM(One!B1:B2)', findSheet, new Map([['One', name]]));
-            expect(renamed).toBe(`='${name}'!A1+SUM('${name}'!B1:B2)`);
-            expect(parseA1Range(`'${name}'!B2`)?.sheet).toBe(name);
-        }
     });
 });
 

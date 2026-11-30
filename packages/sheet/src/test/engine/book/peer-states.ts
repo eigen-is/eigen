@@ -4,8 +4,8 @@
 
 import type { Cell, Op, Sheet } from '@workspace/lib/sheets';
 import { isOpBatch } from '@workspace/lib/sheets';
-import type { Random } from '../../state/factories/workbook-fuzz';
-import { random } from '../../state/factories/workbook-fuzz';
+import type { Random } from '../../state/factories/random';
+import { random } from '../../state/factories/random';
 
 // Values a peer can store where a number, a text, a map or a rect goes.
 const JUNK: readonly unknown[] = [

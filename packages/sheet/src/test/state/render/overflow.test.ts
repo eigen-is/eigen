@@ -6,11 +6,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
-import type { Context } from '../../../state/context';
 import { clearMeasureTextCache } from '../../../state/modules/text';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowAt } from '../../../state/render/overflow';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 // 100px columns: the right edge of column c sits at (c + 1) * 100.
@@ -47,7 +47,7 @@ function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as 
     });
     // A canvas the layout only measures on.
     const renderCtx = { measureText } as unknown as CanvasRenderingContext2D;
-    const sheetCtx = contextFactory({ visibledatacolumn: edges(count) }) as Context;
+    const sheetCtx = contextFactory({ visibledatacolumn: edges(count) }) as SheetsContext;
     return { sheet, pass: { sheetCtx, sheet, validationAt: () => undefined, renderCtx } };
 }
 

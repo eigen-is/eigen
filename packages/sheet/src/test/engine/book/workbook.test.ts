@@ -188,10 +188,10 @@ describe('engine/book/workbook — a load and the walk back', () => {
         const random = randomOf(77);
         for (let i = 0; i < 200; i += 1) {
             const book = new Workbook(randomBook(random));
-            expect(book.engine.recalc(Number.POSITIVE_INFINITY).stopped).toBe(false);
+            book.engine.recalc();
             const content = book.content();
             const again = new Workbook(content);
-            again.engine.recalc(Number.POSITIVE_INFINITY);
+            again.engine.recalc();
             expect(again.content()).toEqual(content);
         }
     });
@@ -409,7 +409,7 @@ describe('engine/book/workbook — the look sweep', () => {
 describe('engine/book/workbook — the clock', () => {
     test('a formula the load computes reads the snapshot’s clock', () => {
         const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { f: '=NOW()' }]] })));
-        book.engine.recalc(100);
+        book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 0)).toBe(45_000.5);
     });
 });
@@ -424,31 +424,29 @@ describe('engine/book/workbook — the snapshot says whether it is computed', ()
     test('a load that is not computed computes every formula, and walks back computed once a pass finished', () => {
         const book = new Workbook(bookOf(sheetOf('a', { cells: chain })));
         expect(book.content().computed).toBe(false);
-        expect(book.engine.recalc(1).stopped).toBe(true);
-        expect(book.content().computed).toBe(false);
-        while (book.engine.recalc(1).stopped);
+        book.engine.recalc();
         const content = book.content();
         expect([content.computed, ...[1, 2].map((row) => book.engine.valueOf('a', row, 0))]).toEqual([true, 4, 5]);
         const again = new Workbook(content);
-        expect(again.engine.recalc(Number.POSITIVE_INFINITY).changed).toEqual([]);
+        expect(again.engine.recalc().changed).toEqual([]);
         expect(again.content()).toEqual(content);
     });
 
     test('a computed load is trusted whole: its values stand and a formula with no value is a blank result', () => {
         const book = new Workbook({ ...bookOf(sheetOf('a', { cells: chain })), computed: true });
-        expect(book.engine.recalc(Number.POSITIVE_INFINITY).changed).toEqual([]);
+        expect(book.engine.recalc().changed).toEqual([]);
         expect([1, 2].map((row) => book.engine.valueOf('a', row, 0))).toEqual([99, null]);
         expect(new Workbook(book.content()).content()).toEqual(book.content());
     });
 
     test('a write that no pass followed walks back not computed, and that snapshot heals', () => {
         const book = new Workbook(bookOf(sheetOf('a', { cells: chain })));
-        book.engine.recalc(Number.POSITIVE_INFINITY);
+        book.engine.recalc();
         book.engine.setValue('a', 0, 0, 10);
         const content = book.content();
         expect(content.computed).toBe(false);
         const again = new Workbook(content);
-        again.engine.recalc(Number.POSITIVE_INFINITY);
+        again.engine.recalc();
         expect([1, 2].map((row) => again.engine.valueOf('a', row, 0))).toEqual([20, 21]);
         expect(again.content().computed).toBe(true);
     });

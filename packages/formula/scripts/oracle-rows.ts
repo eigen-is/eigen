@@ -388,7 +388,7 @@ function evaluateAll(formulas: readonly string[], fixture: Fixture, named: reado
             false,
         );
         engine.setClock(ORACLE_CLOCK.now, ORACLE_CLOCK.seed);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         return engine.valueOf('s1', hostRow, hostColumn);
     });
 }

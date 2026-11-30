@@ -1,5 +1,5 @@
 // The sheet tab strip below the grid: the add-sheet button, the list of all sheets, the tabs themselves, the scroll
-// buttons that bring a tab into view and the selection's count and sum. Adding a sheet first commits an open cell edit.
+// buttons that bring a tab into view and the selection's count and sum.
 
 import {
     ChoiceMenuItems,
@@ -13,21 +13,14 @@ import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import type React from 'react';
 import { Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import {
-    addSheet,
-    calcSelectionInfo,
-    cancelNormalSelected,
-    changeSheet,
-    deselectFloatingObject,
-    updateCell,
-} from '../../state';
+import { calcSelectionInfo, cancelNormalSelected, changeSheet, deselectFloatingObject, notYet } from '../../state';
 import { SheetItem } from './SheetItem';
 
 const iconButtonClass =
     'inline-flex w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground';
 
 export const SheetTab: React.FC = () => {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { context, setContext } = useContext(WorkbookContext);
     const tabContainerRef = useRef<HTMLDivElement>(null);
     const [isShowScrollBtn, setIsShowScrollBtn] = useState<boolean>(false);
     const [isShowBoundary, setIsShowBoundary] = useState<boolean>(true);
@@ -80,23 +73,13 @@ export const SheetTab: React.FC = () => {
     const onAddSheetClick = useCallback(
         () =>
             setTimeout(() => {
-                setContext((draftCtx) => {
-                    if (draftCtx.editingCellPosition.length > 0) {
-                        updateCell(
-                            draftCtx,
-                            draftCtx.editingCellPosition[0],
-                            draftCtx.editingCellPosition[1],
-                            refs.cellInput.current,
-                        );
-                    }
-                });
-                setContext((draftCtx) => addSheet(draftCtx));
+                setContext((draftCtx) => notYet(draftCtx, 'Adding a sheet'));
                 const tabCurrent = tabContainerRef.current;
                 if (tabCurrent) {
                     setIsShowScrollBtn(tabCurrent.scrollWidth > tabCurrent.clientWidth);
                 }
             }),
-        [refs.cellInput, setContext],
+        [setContext],
     );
 
     const stats = [

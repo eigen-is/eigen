@@ -40,7 +40,6 @@ const TRAP: readonly Placed<CellRecord>[] = [
 const TRAP_BLOCK: Rect = [20, 2, 28, 4];
 const SWITCH = /^=IF\(R(\d+)C(\d+),5,#REF!\)$/;
 const LOOP = /^=R\[1\]C\+R\d+C\d+$/;
-const CAPS = [1, 2, 5, Number.MAX_SAFE_INTEGER];
 const SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 200);
 const LAW_7_SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 100);
 // Four cells on the grid's last row hold more slots than the limit, as each column then holds every row.
@@ -203,13 +202,10 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
                     const model = modelOf(replay.content());
                     const tags = new Map<Op, string>();
                     if (folds.includes(at)) {
-                        const cap = pick(random, CAPS);
-                        const stops = { n: 0 };
-                        snapshot = fold(snapshot, log.slice(since), cap, stops);
+                        snapshot = fold(snapshot, log.slice(since));
                         since = at;
                         const content = decoded(snapshot);
                         expect(content.computed).toBe(true);
-                        if (stops.n > 0) count(counts, 'capped fold');
                         const cells = content.sheets.flatMap((sheet) => sheet.cells.map(([, , cell]) => cell));
                         if (cells.some(({ f, v, e }) => f !== undefined && e === 1 && v === '#REF!'))
                             count(counts, 'fold holds #REF!');
@@ -252,7 +248,6 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
             const floors: [string, number][] = [
                 ['start computed', SEEDS / 3],
                 ['start not computed', SEEDS / 3],
-                ['capped fold', SEEDS / 4],
                 ['fold holds #REF!', SEEDS * 0.8],
                 ['fold holds clock', SEEDS * 0.8],
                 ['after load landed', SEEDS / 2],
@@ -301,7 +296,7 @@ describe('engine/book — LAW 7: every reader refuses alike', () => {
                     taking: [],
                 };
                 for (let at = 0; at < length; at += 1) {
-                    if (at === folded) loaded = new Workbook(decoded(fold(encodeBook(start), log, pick(random, CAPS))));
+                    if (at === folded) loaded = new Workbook(decoded(fold(encodeBook(start), log)));
                     // Batches of its own, landed and taken back newest first with the clock they found.
                     const { now, seed: drawn } = taking.content();
                     const own: Op[][] = [];
