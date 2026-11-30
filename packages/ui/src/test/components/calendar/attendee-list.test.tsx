@@ -22,13 +22,17 @@ const LOOKUP: Record<string, Person> = {
     [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
 };
 const asked: string[] = [];
+// The lookup answers once this settles, so a test can hold it back.
+let lookupAnswers = Promise.resolve();
 beforeEach(() => {
     asked.length = 0;
+    lookupAnswers = Promise.resolve();
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
                 asked.push(...ids);
+                await lookupAnswers;
                 return String(input).endsWith('/users/lookup')
                     ? Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])))
                     : Response.json({});
@@ -136,4 +140,17 @@ test('Copy emails copies a stamped guest under her address today, not the one on
     );
 
     expect(copied).toEqual(['olga@example.com, ada@else.test']);
+});
+
+test('Copy emails copies nothing while a stamped guest is still being looked up', async () => {
+    const held = Promise.withResolvers<void>();
+    lookupAnswers = held.promise;
+    const copied = await copyEmails(
+        [{ ...guest('olga@example.com', 'accepted'), ref: OLGA }, guest('ada@else.test', 'pending')],
+        settle,
+    );
+    held.resolve();
+
+    expect(asked).toContain(OLGA);
+    expect(copied).toEqual([]);
 });

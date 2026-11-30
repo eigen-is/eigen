@@ -52,9 +52,10 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count} guests`;
 
     // A stamped line copies its person's address today: one with none names a deleted account, and the address on its
-    // line may be someone else's now.
+    // line may be someone else's now. Until every lookup answers, a copy would leave out the guests still unknown.
     const listed = organizer ? [organizer, ...filteredAttendees] : filteredAttendees;
-    const people = usePeople(listed.flatMap((line) => (line.ref ? [line.ref] : [])));
+    const refs = listed.flatMap((line) => (line.ref ? [line.ref] : []));
+    const people = usePeople(refs);
     const handleCopyEmails = () => {
         const emails = listed.flatMap((line) => {
             const email = line.ref ? people[line.ref]?.resolvedEmail : line.email;
@@ -74,6 +75,7 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
                     variant="ghost"
                     className="h-7 w-7"
                     onClick={handleCopyEmails}
+                    disabled={!refs.every((ref) => ref in people)}
                 />
             }
         >
