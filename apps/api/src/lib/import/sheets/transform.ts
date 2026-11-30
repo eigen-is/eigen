@@ -10,8 +10,9 @@ import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
+import { Refusal } from '@workspace/lib/sheets/refusal';
 import { generateKeyBetween } from '@workspace/lib/vector';
-import { loadBook } from '@workspace/sheet/engine';
+import { applyOps, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
 import { replaceBook } from '../../document/sheets';
 import type {
@@ -55,7 +56,8 @@ export function insertXlsxBatch(
 ): SheetsInsertTransformResult & { warnings: TransformWarning[] } {
     const { snapshot, entries } = job.workbook;
     const book = loadBook(snapshot, entries.values().map(readEntry));
-    if (typeof book === 'string') throw new ApiError(409, UNREADABLE_WORKBOOK);
+    if (typeof book === 'string')
+        throw new ApiError(409, 'This spreadsheet does not open, so nothing can be imported into it');
     const { g, now, seed, sheets: tabs } = book.content();
     const { sheets, media, warnings } = readXlsx(new Uint8Array(data), {
         maxMediaBytes: job.maxMediaBytes,
@@ -76,14 +78,15 @@ export function insertXlsxBatch(
         const { tooLarge, invalid } = IMPORT_MESSAGES.xlsx;
         throw text.length > MAX_BATCH_JSON ? new ApiError(413, tooLarge) : new ApiError(400, invalid);
     }
-    // A batch a load refuses is skipped by every reader alike, so one that does not land here is refused now.
-    const landed = loadBook(snapshot, [...entries.map(readEntry), batch]);
-    if (typeof landed === 'string' || !landed.sheets.has(add[0].id))
-        throw new ApiError(413, IMPORT_MESSAGES.xlsx.tooLarge);
+    // A batch the book refuses is skipped by every reader alike, so one that does not land here is refused now.
+    try {
+        applyOps(book, batch.ops);
+    } catch (error) {
+        if (error instanceof Refusal) throw new ApiError(413, IMPORT_MESSAGES.xlsx.tooLarge);
+        throw error;
+    }
     return { batch: toTransferableText(text), images: toTransferableMedia(media), warnings };
 }
-
-const UNREADABLE_WORKBOOK = 'This spreadsheet does not open, so nothing can be imported into it';
 
 // A file whose book is over a limit, or one the book's guard refuses, which no honest file is.
 function refused(key: RefusalKey): ApiError {

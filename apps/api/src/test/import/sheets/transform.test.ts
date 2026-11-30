@@ -206,6 +206,14 @@ describe('an inserting import', () => {
         expect(Object.keys(uses.records.conditionalFormat ?? {})).toEqual([`${uses.id}/format-1`]);
     });
 
+    test('a tab the log added keeps its name from the tabs', () => {
+        const workbook = open({ id: 's1', name: 'Data' });
+        const notes = workbookOf({ id: 's2', name: 'Notes' }).content().sheets;
+        const entries = [JSON.stringify({ g: 3, now: 0, seed: 0, ops: [{ kind: 'sheet', add: notes }] })];
+        const [sheet] = added(insert(file(rowsXml([['A1', 1]]), 'Notes'), { ...workbook, entries }));
+        expect(sheet.fields.name).toBe('Notes (2)');
+    });
+
     // A document no fold has written yet opens on the blank book's one sheet, whose name the tabs leave it.
     test('a workbook with no snapshot yet keeps its Sheet1 beside the tabs', () => {
         const [sheet] = added(insert(file(rowsXml([['A1', 1]])), { snapshot: undefined, entries: [] }));

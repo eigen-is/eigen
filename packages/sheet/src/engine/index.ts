@@ -9,6 +9,7 @@ export {
     toA1,
     unquoteSheetName,
 } from './a1-notation';
+export { applyOps } from './book/apply-ops';
 export type { Book, Literal, Sheet } from './book/handle';
 export { loadBook } from './book/load-book';
 export { bookOf } from './book/old-sheets';
