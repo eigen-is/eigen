@@ -2,6 +2,7 @@
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
 import type { Attendee, CreateEventInput, EventData, Organizer } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 
@@ -13,6 +14,10 @@ export type InvitationLink = {
     organizerUserId: string;
     createByUserId: string;
 };
+
+// Who answers an invitation: a member over the relay, by the stamp on their line, a sender by mail by their address,
+// or the owner of a copy, by whichever their own line carries.
+export type Answerer = { ref?: Reference; email?: string };
 
 // A REQUEST from one Home to another: one series' events, or one occurrence's, and the link its envelope vouches for.
 export type InvitationRequest = { events: readonly ParsedEvent[]; link: InvitationLink };

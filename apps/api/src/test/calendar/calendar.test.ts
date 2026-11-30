@@ -2897,8 +2897,8 @@ describe('the calendar byte counter', () => {
         });
 
         await Promise.all([
-            harness.instance.receiveAttendeeStatus(created.id, 'one@test.local', 'accepted'),
-            harness.instance.receiveAttendeeStatus(created.id, 'two@test.local', 'declined'),
+            harness.instance.receiveAttendeeStatus(created.id, { email: 'one@test.local' }, 'accepted'),
+            harness.instance.receiveAttendeeStatus(created.id, { email: 'two@test.local' }, 'declined'),
         ]);
 
         const stored = storedEvents(harness.instance, calendarId)[0];

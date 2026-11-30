@@ -23,10 +23,17 @@ import {
 import type { EventPatch, EventToBuild, Revision, VEventEdit, WriteContext } from '../ical/ical-component';
 import { computeOccurrenceTimes, parseRecurrenceKey } from '../ical/wall-clock';
 import type { User } from '../user';
+import { referenceOfUser } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import { eventForResource, stampPeople, validateEventInput } from './event-input';
-import { answerOrganizer, organizerOf, propagateCancellation, propagateInvitation } from './invite-propagation';
+import {
+    answerOrganizer,
+    isAttendee,
+    organizerOf,
+    propagateCancellation,
+    propagateInvitation,
+} from './invite-propagation';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
 import type { CreateEventArgs, CreateEventRequest, EventPatchRequest } from './types';
@@ -123,7 +130,7 @@ export async function deleteEvent(
     const { invitation } = existing;
     // A cancelled master cancels nothing more: the web save that cancelled it already told its guests.
     const { held, stored } = heldGuests(existing, dates);
-    const declining = user && held.some((a) => a.email.toLowerCase() === user.email.toLowerCase());
+    const declining = user && held.some((a) => isAttendee(a, { ref: referenceOfUser(user), email: user.email }));
     if (declining && invitation) {
         answerOrganizer(existing, user, 'declined');
     } else if (!invitation) {

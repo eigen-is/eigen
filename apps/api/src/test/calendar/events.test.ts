@@ -68,7 +68,7 @@ describe('a patch that changes nothing', () => {
     test('an answer the guest already gave moves no ctag', async () => {
         const { calendar, calendarId, event, ctag } = await stored();
 
-        await calendar.receiveAttendeeStatus(event.id, 'g@example.com', 'tentative');
+        await calendar.receiveAttendeeStatus(event.id, { email: 'g@example.com' }, 'tentative');
 
         expect((await calendar.getCollection(calendarId))?.ctag).toBe(ctag);
         expect(storedEvents(calendar, calendarId)[0].etag).toBe(event.etag);
@@ -187,7 +187,7 @@ describe("the first web save of a client's event", () => {
     test('a guest answer moves their PARTSTAT and no other parameter', async () => {
         const { calendar, calendarId, event } = await stored('thunderbird');
 
-        await calendar.receiveAttendeeStatus(event.id, GUEST, 'accepted');
+        await calendar.receiveAttendeeStatus(event.id, { email: GUEST }, 'accepted');
 
         const text = (await resourceTextOf(calendar, calendarId, 'client.ics')).replaceAll('\r\n ', '');
         expect(text).toContain(`ATTENDEE;RSVP=TRUE;PARTSTAT=ACCEPTED;ROLE=REQ-PARTICIPANT:mailto:${GUEST}`);

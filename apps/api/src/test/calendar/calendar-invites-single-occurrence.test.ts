@@ -604,7 +604,7 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
         ]);
         await receiveMailed(calendar, parseIcs(vcal(moved)).events[0], IMIP_ORG);
         const [held] = await calendar.getEventsByUid(IMIP_UID);
-        await calendar.receiveAttendeeStatus(held.id, harness.user.email, 'accepted');
+        await calendar.receiveAttendeeStatus(held.id, { email: harness.user.email }, 'accepted');
 
         await calendar.receiveRequest(parseIcs(vcal(series, moved)).events, {
             organizerEmail: IMIP_ORG,

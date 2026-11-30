@@ -545,7 +545,7 @@ describe('an answer that names a date', () => {
             data: { attendees: GUESTS },
         });
         const answer = (date: string) =>
-            calendar.receiveRsvpForOccurrence(event.id, GUEST, 'accepted', {
+            calendar.receiveRsvpForOccurrence(event.id, { email: GUEST }, 'accepted', {
                 recurrenceDate: date,
                 recurrenceId: null,
             });
@@ -572,11 +572,11 @@ describe('an answer that names a date', () => {
 
     test('repeated, for the series or for one date, announces nothing the second time', async () => {
         const { calendar, event, answer, broadcasts } = await stored(MONDAYS);
-        await calendar.receiveAttendeeStatus(event.id, GUEST, 'accepted');
+        await calendar.receiveAttendeeStatus(event.id, { email: GUEST }, 'accepted');
         await answer('2027-02-08');
         const announced = broadcasts.length;
 
-        await calendar.receiveAttendeeStatus(event.id, GUEST, 'accepted');
+        await calendar.receiveAttendeeStatus(event.id, { email: GUEST }, 'accepted');
         await answer('2027-02-08');
 
         expect(broadcasts).toHaveLength(announced);

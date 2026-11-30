@@ -231,12 +231,12 @@ export async function processInboundImip(
             );
             if (!ownerEvent) continue;
             if (recurrenceDate) {
-                await calendar.receiveRsvpForOccurrence(ownerEvent.id, attendee.email, attendee.status, {
+                await calendar.receiveRsvpForOccurrence(ownerEvent.id, { email: attendee.email }, attendee.status, {
                     ...parsed,
                     recurrenceDate,
                 });
             } else if (ownerEvent.data?.attendees?.some((a) => a.email.toLowerCase() === sender)) {
-                await calendar.receiveAttendeeStatus(ownerEvent.id, attendee.email, attendee.status);
+                await calendar.receiveAttendeeStatus(ownerEvent.id, { email: attendee.email }, attendee.status);
             }
         }
     }

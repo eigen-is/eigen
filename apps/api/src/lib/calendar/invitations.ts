@@ -30,15 +30,16 @@ import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn } from '../ical/wall-clock';
 import type { User } from '../user';
 import { actorDisplayName } from '../user';
+import { referenceOfUser } from '../user/references';
 import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
-import { answerOrganizer } from './invite-propagation';
+import { answerOrganizer, isAttendee } from './invite-propagation';
 import { constrainRRule, expandRecurrence } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
 import { buildCalendarEvent } from './sse-events';
-import type { InvitationLink, OccurrenceRef } from './types';
+import type { Answerer, InvitationLink, OccurrenceRef } from './types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -138,22 +139,22 @@ export async function removeInvitation(
 export function receiveAttendeeStatus(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
 ): Promise<void> {
-    return unlessRefused(eventId, () => updateAttendeeStatus(calendar, eventId, email, status), undefined);
+    return unlessRefused(eventId, () => updateAttendeeStatus(calendar, eventId, who, status), undefined);
 }
 
 export function receiveRsvpForOccurrence(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
     occurrence: OccurrenceRef,
 ): Promise<void> {
     return unlessRefused(
         eventId,
-        () => rsvpForOccurrence(calendar, eventId, email, status, occurrence, false),
+        () => rsvpForOccurrence(calendar, eventId, who, status, occurrence, false),
         undefined,
     );
 }
@@ -176,8 +177,8 @@ export async function rsvp(
         throw new ApiError(400, 'Not a linked event');
     }
 
-    const isAttendee = event.data.attendees?.some((a) => a.email.toLowerCase() === user.email.toLowerCase());
-    if (!isAttendee) throw new ApiError(403, 'Not an attendee');
+    const who = { ref: referenceOfUser(user), email: user.email };
+    if (!event.data.attendees?.some((a) => isAttendee(a, who))) throw new ApiError(403, 'Not an attendee');
 
     // A copy without a rule has one occurrence, so an answer for this one is an answer for all of it.
     const scope = input.scope === 'this' && !event.rrule ? 'all' : (input.scope ?? 'all');
@@ -198,7 +199,7 @@ export async function rsvp(
             calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, event.calendarId);
         } else {
             const occurrence = { recurrenceDate, recurrenceId: null };
-            await rsvpForOccurrence(calendar, eventId, user.email, input.status, occurrence, true);
+            await rsvpForOccurrence(calendar, eventId, who, input.status, occurrence, true);
         }
         tell(input.remove ? 'declined' : input.status, recurrenceDate);
     } else if (scope === 'this-and-following' && input.remove && input.recurrenceDate) {
@@ -209,7 +210,7 @@ export async function rsvp(
     } else if (input.remove) {
         await events.deleteEvent(calendar, event.calendarId, eventId, user);
     } else {
-        await updateAttendeeStatus(calendar, eventId, user.email, input.status);
+        await updateAttendeeStatus(calendar, eventId, who, input.status);
         tell(input.status);
     }
 }
@@ -438,13 +439,13 @@ function keepOwnAnswer(
     cut: string | null,
 ): Attendee[] | undefined {
     const incoming = parsed.data?.attendees;
-    const email = calendar.home.user.email.toLowerCase();
-    const own = held.find((a) => a.email.toLowerCase() === email)?.status;
-    const theirs = incoming?.find((a) => a.email.toLowerCase() === email)?.status;
+    const me = { ref: referenceOfUser(calendar.home.user), email: calendar.home.user.email };
+    const own = held.find((a) => isAttendee(a, me))?.status;
+    const theirs = incoming?.find((a) => isAttendee(a, me))?.status;
     const asked = theirs === 'pending' && stored && parsed.sequence > stored.sequence;
     const echoedCut = cut && theirs === 'declined';
     if (!incoming || !own || asked || (own === 'pending' && !echoedCut)) return incoming;
-    return withAttendeeStatus(incoming, email, own);
+    return withAttendeeStatus(incoming, me, own);
 }
 
 // An organizer's client repeats the times in every message. Only a time that differs from the stored row is patched.
@@ -557,7 +558,7 @@ function notifyInvitationCancelled(
 async function updateAttendeeStatus(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
 ): Promise<void> {
     // The guest list is read inside the write lock, so one answer never overwrites another. An answer for the series is
@@ -572,7 +573,7 @@ async function updateAttendeeStatus(
         const edits = new Map<string | null, VEventEdit>();
         for (const held of [event, ...dates]) {
             if (!held.data?.attendees?.length) continue;
-            const data = { ...held.data, attendees: withAttendeeStatus(held.data.attendees, email, status) };
+            const data = { ...held.data, attendees: withAttendeeStatus(held.data.attendees, who, status) };
             edits.set(held.recurrenceDate, { kind: 'patch', patch: { data }, ctx: events.writeContext(false) });
         }
         const changed = await events.editResource(calendar, resource, (component) => applyEdits(component, edits));
@@ -581,8 +582,8 @@ async function updateAttendeeStatus(
     if (calendarId) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
 }
 
-function withAttendeeStatus(attendees: readonly Attendee[], email: string, status: Attendee['status']): Attendee[] {
-    return attendees.map((a) => (a.email.toLowerCase() === email.toLowerCase() ? { ...a, status } : a));
+function withAttendeeStatus(attendees: readonly Attendee[], who: Answerer, status: Attendee['status']): Attendee[] {
+    return attendees.map((a) => (isAttendee(a, who) ? { ...a, status } : a));
 }
 
 // A guest may restore an occurrence they removed themselves. On the organizer's Home an answer only moves the
@@ -590,7 +591,7 @@ function withAttendeeStatus(attendees: readonly Attendee[], email: string, statu
 async function rsvpForOccurrence(
     calendar: Calendar,
     eventId: string,
-    email: string,
+    who: Answerer,
     status: Attendee['status'],
     occurrence: OccurrenceRef,
     restoreCancelled: boolean,
@@ -609,8 +610,8 @@ async function rsvpForOccurrence(
         // Only a recorded guest may answer. The occurrence's own list counts, because someone can be invited to
         // one occurrence only.
         const invitees = data?.attendees ?? [];
-        if (!invitees.some((a) => a.email.toLowerCase() === email.toLowerCase())) return null;
-        const attendees = withAttendeeStatus(invitees, email, status);
+        if (!invitees.some((a) => isAttendee(a, who))) return null;
+        const attendees = withAttendeeStatus(invitees, who, status);
 
         // The answer is the guest's, so it raises no SEQUENCE on either side.
         const ctx = events.writeContext(false);

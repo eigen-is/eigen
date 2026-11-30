@@ -572,7 +572,7 @@ describe('one REQUEST, one write', () => {
         const [master] = seriesRequest(harness.user.email, 0);
         await calendar.receiveRequest([master], LINK);
         const [copy] = await calendar.getEventsByUid(master.uid);
-        await calendar.receiveAttendeeStatus(copy.id, harness.user.email, 'accepted');
+        await calendar.receiveAttendeeStatus(copy.id, { email: harness.user.email }, 'accepted');
 
         await calendar.receiveRequest([{ ...master, status: 'cancelled' }], LINK);
         await calendar.receiveRequest([master], LINK);
@@ -605,7 +605,7 @@ describe('one REQUEST, one write', () => {
         const [master] = seriesRequest(email, 0);
         await calendar.receiveRequest([master], LINK);
         const [copy] = await calendar.getEventsByUid(master.uid);
-        await calendar.receiveAttendeeStatus(copy.id, email, 'accepted');
+        await calendar.receiveAttendeeStatus(copy.id, { email: email }, 'accepted');
 
         const [accepted] = seriesRequest(email, 0, 'Standup', 'accepted');
         const [, moved] = seriesRequest(email, 1);
@@ -639,7 +639,7 @@ describe('one REQUEST, one write', () => {
         const [master] = seriesRequest(email, 0);
         await calendar.receiveRequest([master], LINK);
         const [copy] = await calendar.getEventsByUid(master.uid);
-        await calendar.receiveAttendeeStatus(copy.id, email, 'declined');
+        await calendar.receiveAttendeeStatus(copy.id, { email: email }, 'declined');
         const [, moved] = seriesRequest(email, 1, 'Standup', 'accepted');
         const removal = { status: 'declined' as const, scope: 'this' as const, remove: true };
         const me = makeSyntheticUser(harness.user.id, harness.user.name, email);
