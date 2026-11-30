@@ -472,6 +472,20 @@ test('a team member picked from the suggestions is sent by their reference, neve
     expect(JSON.stringify(updateACL.mock.calls)).not.toContain(email);
 });
 
+test("a teammate's address typed in is sent by the reference their team gives, with no lookup", async () => {
+    const tom = testRef('Tom00123456789abcdefABCDEFghijkl');
+    const email = 'tom@test.eigen.is';
+    baseDirectList = [OWNER];
+    myTeams = [{ ...team('design'.padEnd(32, '0')), members: [{ ref: tom, email, name: 'Tom Visser' }] }];
+    await open();
+    await type('Add people', email);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: tom, read: true, write: true }], remove: [] })],
+    ]);
+});
+
 test('a typed address the server has no account for stays in the list, refused under the field', async () => {
     updateACL.mockImplementationOnce(async () => {
         throw new AppError({ status: 400, error: { status: 400, value: NO_ACCOUNT } });

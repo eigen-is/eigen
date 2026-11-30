@@ -80,27 +80,21 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const myEmail = user?.email.toLowerCase();
 
     const { data: members } = useEffectiveMembers(path.ownerId, path.mountId, path.id);
-    // Each person the item or the user's teams know, and today's address of each, to the reference a share entry
-    // holds for them.
-    const knownRefs = useMemo(
-        () => [
-            ...new Set([
-                ...(myTeams ?? []).flatMap((team) => team.members.map((member) => member.ref)),
-                ...(members ?? []).map((member) => member.ref),
-            ]),
-        ],
-        [myTeams, members],
-    );
-    const people = usePeople(knownRefs);
+    // Today's address of each person the item or the user's teams know, to the reference a share entry holds for them.
+    // A teammate comes with theirs; for the others the lookup gives it.
+    const people = usePeople(useMemo(() => (members ?? []).map((member) => member.ref), [members]));
     const refByAddress = useMemo(
         () =>
-            new Map(
-                knownRefs.flatMap((ref): [string, Reference][] => {
-                    const email = people[ref]?.resolvedEmail;
-                    return email ? [[email.toLowerCase(), ref]] : [];
+            new Map<string, Reference>([
+                ...(members ?? []).flatMap((member): [string, Reference][] => {
+                    const email = people[member.ref]?.resolvedEmail;
+                    return email ? [[email.toLowerCase(), member.ref]] : [];
                 }),
-            ),
-        [knownRefs, people],
+                ...(myTeams ?? []).flatMap((team) =>
+                    team.members.map((member): [string, Reference] => [member.email.toLowerCase(), member.ref]),
+                ),
+            ]),
+        [members, people, myTeams],
     );
 
     const contactFieldId = useId();

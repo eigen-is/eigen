@@ -36,7 +36,13 @@ const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
 };
 const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
 const teams = {
-    data: [{ id: DESIGN, name: 'Design', members: [{ ref: 'u2'.padEnd(32, '0'), name: 'Grace Hopper' }] }],
+    data: [
+        {
+            id: DESIGN,
+            name: 'Design',
+            members: [{ ref: 'u2'.padEnd(32, '0'), email: 'grace@test.eigen.is', name: 'Grace Hopper' }],
+        },
+    ],
     isLoading: false,
 };
 const deleteContact = { mutateAsync: mock(async (_input: { id: string; etag: string }) => {}), isPending: false };

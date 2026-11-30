@@ -106,15 +106,15 @@ describe('home: my-teams', () => {
         });
     });
 
-    test('returns teams with members for authenticated user', async () => {
+    test("returns teams with each member's reference and today's address", async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, `/home/${ctx.alice.user.id}/my-teams`);
         const teams = await assertJson<MyTeam[]>(res);
 
         const team = findOrFail(teams, (t) => t.id === teamId, 'Test team not found');
         expect(team.name).toBe('Test Team');
-        const memberRefs = team.members.map((m) => m.ref);
-        expect(memberRefs).toContain(testRef(ctx.alice.user.id));
-        expect(memberRefs).toContain(testRef(ctx.bob.user.id));
+        const members = team.members.map((member) => [member.ref, member.email]);
+        expect(members).toContainEqual([testRef(ctx.alice.user.id), ctx.alice.user.email]);
+        expect(members).toContainEqual([testRef(ctx.bob.user.id), ctx.bob.user.email]);
         expect(team.members[0]).toHaveProperty('name');
         expect(Array.isArray(team.mounts)).toBe(true);
         expect(Array.isArray(team.calendars)).toBe(true);
