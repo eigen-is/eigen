@@ -284,6 +284,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                     .join(', ');
                                 copyToClipboard(emails, 'Emails copied to clipboard');
                             }}
+                            disabled={!(members ?? []).every((member) => member.ref in people)}
                         />
                         <TooltipButton
                             icon={Link}
