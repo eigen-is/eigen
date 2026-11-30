@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2510 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2511 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1217,7 +1217,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1329)
+## Utilities & constants (1330)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1245,12 +1245,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `firstPushed` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
-| `foreignAsFiled` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `GONE` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `GRID_COLUMNS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `GRID_ROWS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `hostClasses` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `intersect` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
+| `isLegacy` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLine` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `keptFrom` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `keptSpans` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -1287,6 +1287,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `transformLines` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `transformMove` | `@workspace/formula/text` | packages/formula/src/edit/move.ts |
 | `typedText` | `@workspace/formula/text` | packages/formula/src/text/typed.ts |
+| `xlsxTree` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `handleAdminSSEvent` | `@workspace/lib/admin` | packages/lib/src/core/admin/sse-handlers.ts |
 | `api` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `API_HOST` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
