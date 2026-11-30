@@ -30,6 +30,14 @@ describe('pie', () => {
         );
     });
 
+    test('one unfilled slice draws one full slice, outlined', () => {
+        const data = { categories: ['All'], series: [series('S', [5])] };
+        const pie = slices(layout('pie', {}, { data, look: { seriesFillStyle: 'none', seriesStrokeWidth: 3 } }));
+        expect(pie.map((slice) => [slice.sweepAngle, slice.fill, slice.strokeColor, slice.strokeWidth])).toEqual([
+            [360, serializeFill(TRANSPARENT_FILL), chartColor(0), 3],
+        ]);
+    });
+
     test("slices take their first series' points, then the palette, and the legend shows the same", () => {
         const out = layout('pie', { legend: { position: 'right' }, points: { 's-1': { 0: { color: '#000000' } } } });
         const pie = slices(out);

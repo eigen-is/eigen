@@ -104,6 +104,32 @@ describe('layoutChart invariants', () => {
         expect(shapeBounds(background)).toEqual({ left: 2, top: 2, right: 638, bottom: 398 });
     });
 
+    test('a border wider than half the short side is held to it, so its rectangle stays inside the box', () => {
+        const look = { fill: serializeFill(TRANSPARENT_FILL), strokeColor: '#336699', strokeWidth: 40 };
+        const [background] = rects(layout('column', {}, { look, width: 300, height: 60 }), 'background');
+        expect(background.strokeWidth).toBe(30);
+        const half = background.strokeWidth / 2;
+        const outer = shapeBounds(background);
+        expect(
+            within(
+                {
+                    left: outer.left - half,
+                    top: outer.top - half,
+                    right: outer.right + half,
+                    bottom: outer.bottom + half,
+                },
+                300,
+                60,
+            ),
+        ).toBe(true);
+        expect(Math.min(background.width, background.height)).toBeGreaterThanOrEqual(background.strokeWidth);
+    });
+
+    test('a transparent fill with a hatch and no border draws no background shape', () => {
+        const look = { fill: solidFill('transparent', 'cross-hatch'), strokeColor: 'transparent' };
+        expect(ofPart(layout('column', {}, { look }), 'background')).toEqual([]);
+    });
+
     test("the background is the chart's own fill, hatch included, with its corners and sketch", () => {
         const fill = solidFill('#ffeeaa', 'cross-hatch');
         const look = { fill, corners: 'curved', roughness: 2, seriesFillStyle: 'solid' } as const;

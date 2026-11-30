@@ -37,11 +37,13 @@ export function chartFontSize(width: number, height: number): number {
     return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, TEXT_SCALE * Math.min(width, height)));
 }
 
-// Text keeps a font size in from the box's edge, and a border's width more, so no label runs over the border.
-export function chartContext({ id, width: w, height: h, look }: ChartBox, fontFamily: string): Context {
+// Text keeps a font size in from the box's edge, and a border's width more, so no label runs over the border. A border
+// wider than half the box's short side would fold its rectangle over, so the look holds it to that.
+export function chartContext({ id, width: w, height: h, look: stored }: ChartBox, fontFamily: string): Context {
     const width = Math.max(0, w);
     const height = Math.max(0, h);
     const fontSize = chartFontSize(width, height);
+    const look = { ...stored, strokeWidth: Math.min(stored.strokeWidth, Math.min(width, height) / 2) };
     return {
         id,
         look,

@@ -129,8 +129,10 @@ describe('chart read', () => {
         expect(Object.fromEntries(CHART_LOOK_FIELDS.map((field) => [field, el[field]]))).toEqual(FLAT_CHART_LOOK);
     });
 
-    test('every look field is a stored field', () => {
-        expect(ELEMENT_FIELDS).toEqual(expect.arrayContaining([...CHART_LOOK_FIELDS]));
+    test('every look field is a default of the chart kind, so the canvas writes it', () => {
+        const style = VECTOR_STYLE_DEFAULTS;
+        const defaults = { ...baseDefaultsFor('chart', style), ...ELEMENT_KINDS.chart.defaults(style) };
+        expect(Object.keys(defaults)).toEqual(expect.arrayContaining([...CHART_LOOK_FIELDS]));
     });
 
     test('a new chart is the column sample in the host font', () => {

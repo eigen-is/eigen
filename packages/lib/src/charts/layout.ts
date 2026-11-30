@@ -126,13 +126,8 @@ function backgroundShapes(ctx: Context): ChartShape[] {
     if (isUnpainted(ctx.look)) return [];
     const { fill, strokeColor, strokeWidth, strokeStyle, corners } = ctx.look;
     const inset = isBordered(ctx.look) ? strokeWidth / 2 : 0;
-    const box = {
-        x: inset,
-        y: inset,
-        width: Math.max(0, ctx.width - 2 * inset),
-        height: Math.max(0, ctx.height - 2 * inset),
-    };
-    return [{ ...rectangle(ctx, 'background', box, { fill, strokeColor, strokeWidth }), strokeStyle, corners }];
+    const box = { x: inset, y: inset, width: ctx.width - 2 * inset, height: ctx.height - 2 * inset };
+    return [rectangle(ctx, 'background', box, { fill, strokeColor, strokeWidth, strokeStyle }, corners)];
 }
 
 function messageLabel(ctx: Context, text: string): ChartLabel[] {

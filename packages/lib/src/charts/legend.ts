@@ -25,7 +25,7 @@ export function placeLegend(
     const place = (item: LegendItem, index: number, text: string, x: number, top: number) => {
         const y = top + (lh - swatch) / 2;
         const box = { x, y, width: swatch, height: swatch };
-        shapes.push(rectangle(ctx, `legend:${index}`, box, markPaint(ctx, item.color, swatch)));
+        shapes.push(rectangle(ctx, `legend:${index}`, box, markPaint(ctx, item.color, swatch), 'straight'));
         ctx.labels.push(label(ctx, text, x + indent, top, 'start'));
     };
 

@@ -14,6 +14,7 @@ import { LABEL_SHARE } from './context';
 import { fit, hideCrowded, keepUntouched, label, labelBox, measure } from './labels';
 import type { Band, ChartTickFormat, ValueAxis } from './scales';
 import { bandScale, MAX_TICK_COUNT, shares, valueAxis, valueExtent } from './scales';
+import type { ShapePaint } from './shapes';
 import { ellipse, line, markPaint, rectangle } from './shapes';
 import { formatPercentTick, formatTickValue } from './ticks';
 
@@ -178,7 +179,7 @@ export function layoutCartesian(
                   { x: plot.right, y: at },
               ];
         const { axisColor, axisWidth, axisStyle } = ctx.look;
-        return { ...line(ctx, key, ends, axisColor, axisWidth, 'sharp', opacity), strokeStyle: axisStyle };
+        return line(ctx, key, ends, axisColor, axisWidth, axisStyle, 'sharp', opacity);
     };
     const band = horizontal
         ? bandScale(count, plot.top, plot.bottom, reversed, edge)
@@ -295,7 +296,7 @@ function barMarks(
             const box = horizontal
                 ? { x: Math.min(a, b), y: offset, width: Math.abs(b - a), height: slot - stroke }
                 : { x: offset, y: Math.min(a, b), width: slot - stroke, height: Math.abs(b - a) };
-            shapes.push(rectangle(ctx, `bar:${si}:${c}`, box, paint));
+            shapes.push(rectangle(ctx, `bar:${si}:${c}`, box, paint, 'straight'));
             // A data label sits past the bar's end, on the far side of the axis for a negative bar. A stacked segment
             // centers its label inside, and shows none when the label doesn't fit.
             const text = texts[si][c];
@@ -345,8 +346,15 @@ function lineMarks(
     const markers: ChartShape[] = [];
     const diameter = Math.max(8, ctx.fontSize * 0.6);
     const radius = diameter / 2;
+    // A marker's outline straddles its edge, so it is held to the radius, as a mark's is.
+    const outline = Math.min(ctx.look.seriesStrokeWidth, radius);
     for (const [si, s] of series.entries()) {
-        const marker = { fill: solidFill(s.color), strokeColor: s.color, strokeWidth: ctx.look.seriesStrokeWidth };
+        const marker: ShapePaint = {
+            fill: solidFill(s.color),
+            strokeColor: s.color,
+            strokeWidth: outline,
+            strokeStyle: 'solid',
+        };
         const runs: { first: number; points: Point[] }[] = [];
         let open = false;
         for (const [c, raw] of values[si].entries()) {
@@ -370,9 +378,8 @@ function lineMarks(
         for (const run of runs) {
             if (run.points.length < 2) continue;
             const roundness = s.style.line.smooth ? 'round' : 'sharp';
-            lines.push(
-                line(ctx, `line:${si}:${run.first}`, run.points, s.color, ctx.look.seriesStrokeWidth, roundness),
-            );
+            const key = `line:${si}:${run.first}`;
+            lines.push(line(ctx, key, run.points, s.color, ctx.look.seriesStrokeWidth, 'solid', roundness));
         }
     }
     return [...lines, ...markers];

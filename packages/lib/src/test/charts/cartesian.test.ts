@@ -546,6 +546,17 @@ describe('line', () => {
         expect(new Set(rules.map((line) => line.strokeWidth))).toEqual(new Set([1]));
     });
 
+    test('a wide series keeps its markers at their size, the outline held to their radius', () => {
+        const at = (seriesStrokeWidth: number) =>
+            ofPart(layout('line', { series: marked(sampleData('line')) }, { look: { seriesStrokeWidth } }), 'marker');
+        const thin = at(1);
+        const wide = at(20);
+        expect(wide.map((marker) => [marker.width, marker.height])).toEqual(
+            thin.map((marker) => [marker.width, marker.height]),
+        );
+        for (const marker of wide) expect(marker.strokeWidth).toBe(marker.width / 2);
+    });
+
     function lineOf(
         blanks: ChartSpec['chart']['blanks'],
         patch: Partial<ChartSeriesStyle> = { marker: { visible: true } },
