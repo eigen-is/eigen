@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Batch, CellRecord, ConditionalFormatRecord, Placed } from '@workspace/lib/sheets/ops';
+import type { Batch, CellRecord, ConditionalFormatRecord, Op, Placed } from '@workspace/lib/sheets/ops';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
@@ -309,6 +309,26 @@ describe('Session.load', () => {
                 ['S', [10, 2, 19, 2]],
             ],
         ]);
+    });
+
+    test('a format alone renews the book, and a row height lays the view out anew', () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        const loaded = session.context().book;
+        const worker = workers.started.at(-1);
+        const batch = (op: Op) => worker?.take({ t: 'batch', batch: { g: 0, now: 45_000, seed: 1, ops: [op] } });
+        batch({ kind: 'format', sheet: 'S', ranges: [[0, 0, 0, 0]], set: { bl: 1 } });
+        frames.run();
+        // A new handle, so the readers that hold the last one read again.
+        expect(session.context().book).not.toBe(loaded);
+        expect(session.context().book.sheet('S')?.look(0, 0).bl).toBe(1);
+        const before = session.context().visibledatarow[1];
+        batch({ kind: 'format', sheet: 'S', lines: 'rows', spans: [[0, 0]], set: { size: 60, custom: 1 } });
+        frames.run();
+        stop();
+        expect(session.context().visibledatarow[1] - before).toBe(60 - session.context().defaultrowlen);
     });
 
     test('opens on the first sheet that is shown', () => {
