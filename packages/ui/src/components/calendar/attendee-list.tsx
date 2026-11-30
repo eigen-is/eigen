@@ -51,11 +51,15 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     if (organizer) statuses.push(organizerReply);
     const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count} guests`;
 
-    // A stamp with no address today names a deleted account, and the address on its line may be someone else's now.
+    // A stamped line copies its person's address today: one with none names a deleted account, and the address on its
+    // line may be someone else's now.
     const listed = organizer ? [organizer, ...filteredAttendees] : filteredAttendees;
     const people = usePeople(listed.flatMap((line) => (line.ref ? [line.ref] : [])));
     const handleCopyEmails = () => {
-        const emails = listed.filter((line) => !line.ref || people[line.ref]?.resolvedEmail).map((line) => line.email);
+        const emails = listed.flatMap((line) => {
+            const email = line.ref ? people[line.ref]?.resolvedEmail : line.email;
+            return email ? [email] : [];
+        });
         copyToClipboard(emails.join(', '), 'Emails copied to clipboard');
     };
 

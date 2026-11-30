@@ -48,6 +48,20 @@ function guest(email: string, status: Attendee['status']): Attendee {
     return { email, status, role: 'required' };
 }
 
+async function copyEmails(attendees: Attendee[], beforeClick: () => Promise<void>): Promise<string[]> {
+    const copied: string[] = [];
+    spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text: string) => {
+        copied.push(text);
+    });
+    const { container, unmount } = await renderInDocument(createElement(AttendeeList, { attendees }));
+    await beforeClick();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Copy emails"]')?.click());
+    await unmount();
+    return copied;
+}
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
 async function render(attendees: Attendee[]): Promise<string> {
     const { container, unmount } = await renderInDocument(createElement(AttendeeList, { attendees, organizer }));
     const text = container.textContent ?? '';
@@ -103,22 +117,23 @@ test('the organizer is matched by their stamp, so their own line under another a
 });
 
 test('Copy emails leaves out a guest whose stamp names a deleted account, as her address may be someone else now', async () => {
-    const copied: string[] = [];
-    spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text: string) => {
-        copied.push(text);
-    });
-    const { container, unmount } = await renderInDocument(
-        createElement(AttendeeList, {
-            attendees: [
-                { ...guest('olga@example.com', 'accepted'), ref: OLGA },
-                { ...guest('anna@example.com', 'accepted'), ref: OLD_ANNA },
-                guest('ada@else.test', 'pending'),
-            ],
-        }),
+    const copied = await copyEmails(
+        [
+            { ...guest('olga@example.com', 'accepted'), ref: OLGA },
+            { ...guest('anna@example.com', 'accepted'), ref: OLD_ANNA },
+            guest('ada@else.test', 'pending'),
+        ],
+        settle,
     );
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Copy emails"]')?.click());
-    await unmount();
+
+    expect(copied).toEqual(['olga@example.com, ada@else.test']);
+});
+
+test('Copy emails copies a stamped guest under her address today, not the one on her line', async () => {
+    const copied = await copyEmails(
+        [{ ...guest('olga.old@example.com', 'accepted'), ref: OLGA }, guest('ada@else.test', 'pending')],
+        settle,
+    );
 
     expect(copied).toEqual(['olga@example.com, ada@else.test']);
 });
