@@ -32,6 +32,7 @@ export async function propagateInvitation(
     series?: CalendarEvent,
     exceptions: readonly CalendarEvent[] = [],
 ): Promise<void> {
+    const named = await withTodaysAddress(organizer);
     const oldEmails = new Set(oldAttendees.map((a) => a.email.toLowerCase()));
     const newEmails = new Set(newAttendees.map((a) => a.email.toLowerCase()));
     const selves = [user, organizerHome.user].map((self) => ({ ref: referenceOfUser(self), email: self.email }));
@@ -43,17 +44,17 @@ export async function propagateInvitation(
         try {
             const reach = await reachOf(attendee);
             if (reach?.by === 'mail') {
-                request ??= composeInviteRequest(event, organizer, series, exceptions);
-                const mail = composeInviteEmail(event, organizer, [attendee], request, updated);
+                request ??= composeInviteRequest(event, named, series, exceptions);
+                const mail = composeInviteEmail(event, named, [attendee], request, updated);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
             } else if (reach) {
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:request',
-                    ...invitationRequest(organizer, referenceOfUser(user), attendee.email, event, series, exceptions),
+                    ...invitationRequest(named, referenceOfUser(user), attendee.email, event, series, exceptions),
                 });
                 if (!updated && getServerSettings().notifications.email.userOnCalendarInvite) {
                     // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
-                    const mail = composeInviteEmail(event, organizer, [{ ...attendee, email: reach.member.email }]);
+                    const mail = composeInviteEmail(event, named, [{ ...attendee, email: reach.member.email }]);
                     sendMail(mail).catch((err) => console.error('Failed to send Eigen invite email:', err));
                 }
             }
@@ -63,7 +64,7 @@ export async function propagateInvitation(
     }
 
     const removed = oldAttendees.filter((a) => notSelf(a) && !newEmails.has(a.email.toLowerCase()));
-    await propagateCancellation(organizerHome, organizer, event, removed, series);
+    await propagateCancellation(organizerHome, named, event, removed, series);
 }
 
 // `attendees` is who held the event, because a cancelled occurrence is an EXDATE with no guest list of its own. A
@@ -76,15 +77,16 @@ export async function propagateCancellation(
     series?: CalendarEvent,
 ): Promise<void> {
     const occurrence = occurrenceRevision(event, series);
+    const named = await withTodaysAddress(organizer);
     for (const attendee of attendees) {
         try {
             const reach = await reachOf(attendee);
             if (reach?.by === 'mail') {
-                if (!organizer.email) {
+                if (!named.email) {
                     console.warn(`Skipped the iMIP cancel to ${attendee.email}: the organizer has no address`);
                     continue;
                 }
-                const mail = composeCancelEmail(event, organizer, [attendee], series);
+                const mail = composeCancelEmail(event, named, [attendee], series);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP cancel:', err));
             } else if (reach) {
                 await pushToHomes([reach.member.id], {
@@ -145,6 +147,13 @@ export function organizerOf(organizerHome: Home, user: User | undefined, stored?
     return named
         ? { userId, email: named.email, name: named.name, ref: referenceOfUser(named) }
         : { userId, email: '' };
+}
+
+// A member's address can change, so a message names the address the organizer's stamp holds today. An organizer whose
+// account is gone keeps the address the file stores.
+async function withTodaysAddress<Named extends Organizer>(organizer: Named): Promise<Named> {
+    const [member] = organizer.ref ? await resolveReference(organizer.ref) : [];
+    return member ? { ...organizer, email: member.email } : organizer;
 }
 
 // Where a guest line reaches: a stamped member's Home, or for a line with no stamp the address's mailbox, as an

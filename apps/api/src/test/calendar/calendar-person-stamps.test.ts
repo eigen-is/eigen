@@ -1,9 +1,14 @@
 // The person stamp as the calendar server writes it: a web save and a CalDAV PUT look up each address they add and
 // stamp the person behind it, a picked reference is checked, and the copy an attendee on this server gets carries the
 // stamps of the guests and the organizer. Pinned on the stored bytes and on what the routes answer.
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
+import { eq } from 'drizzle-orm';
+import { user as userSchema } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getHome } from '../../lib/home';
+import { evictHome } from '../../lib/home/get-home';
+import * as mailer from '../../lib/mailer/mailer';
 import { vcal } from '../ics-test-helpers';
 import { lyingReferences } from '../lying-references';
 import type { TestUser } from '../setup';
@@ -173,5 +178,60 @@ describe('a web save that races another write', () => {
         await saving;
 
         expect(stampOn(await storedText(olivia.id, event.uid), 'ATTENDEE', mira.email)).toBe(mira.id);
+    });
+});
+
+describe('the organizer whose address changed', () => {
+    test('is named by the address they hold today in the mail and the invitation a save sends', async () => {
+        const sam = await createTestUser(`stamp-sam-${slug}@test.eigen.is`, 'testpassword123', 'Sam Stamp');
+        const calendars = await assertJson<CalendarItem[]>(
+            await authedRequest(sam.sessionToken, `/calendar/${sam.id}/calendars`),
+        );
+        const samsUrl = `/calendar/${sam.id}/calendars/${findOrFail(calendars, (c) => c.isDefault).id}/events`;
+        const event = await assertJson<CalendarEvent>(
+            await authedRequest(sam.sessionToken, samsUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: 'Before the move',
+                    startTime: new Date('2027-02-01T09:00:00Z'),
+                    endTime: new Date('2027-02-01T10:00:00Z'),
+                    allDay: false,
+                    data: { attendees: [guest('jan@other.org')] },
+                }),
+            }),
+        );
+        const moved = `stamp-sam-moved-${slug}@test.eigen.is`;
+        getAuthDrizzleDb().update(userSchema).set({ email: moved }).where(eq(userSchema.id, sam.id)).run();
+        await evictHome(sam.id);
+
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        try {
+            const res = await authedRequest(sam.sessionToken, `${samsUrl}/${event.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: 'After the move',
+                    data: { attendees: [guest('jan@other.org'), guest(mira.email)] },
+                }),
+            });
+            expect(res.status).toBe(200);
+            const [mail] = await eventually(
+                async () => sent.mock.calls.find(([m]) => m.subject.endsWith('After the move')),
+                'the update to the outside guest',
+            );
+            expect(mail.from?.address).toBe(moved);
+            expect(unfold(mail.icalEvent?.content ?? '')).toContain(`:mailto:${moved}`);
+        } finally {
+            sent.mockRestore();
+        }
+        const copy = await eventually(
+            async () =>
+                (await getHome(mira.id)).calendar
+                    .getEventsByUid(event.uid)
+                    .then((rows) => rows.find((row) => row.title === 'After the move')),
+            "the invitation to reach Mira's calendar",
+        );
+        expect(copy.data?.organizer?.email).toBe(moved);
     });
 });
