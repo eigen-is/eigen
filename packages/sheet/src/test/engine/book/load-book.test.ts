@@ -5,6 +5,7 @@ import type { Batch, CellRecord, Op, Placed } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { loadBook } from '../../../engine/book/load-book';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
@@ -15,11 +16,8 @@ import { bookOf, sheetOf } from './room-fixtures';
 
 const SEEDS = Number(process.env['LOAD_LAW_SEEDS'] ?? 300);
 
-const typed = (row: number, v: number | string, sheet = 'S'): Op => ({
-    kind: 'input',
-    sheet,
-    cells: [[row, 0, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]],
-});
+const typed = (row: number, v: number | string, sheet = 'S'): Op =>
+    inputOp(sheet, { cells: [[row, 0, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]] });
 const batch = (now: number, ...ops: Op[]): Batch => ({ g: 1, now, seed: now, ops });
 // A merge over another merge, which the book refuses.
 const merge = (id: string, row: number): Op => ({

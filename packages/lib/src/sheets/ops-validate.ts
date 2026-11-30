@@ -32,6 +32,7 @@ import type {
     DefaultRuleRecord,
     FormatOp,
     ImageRecord,
+    InputContent,
     InputOp,
     LineAttrs,
     LinesOp,
@@ -102,7 +103,9 @@ function isOp(value: unknown): value is Op {
     if (!isRecord(value)) return false;
     switch (value['kind']) {
         case 'input':
-            return isOf(value, INPUT) && (value.runs?.length ?? 0) + (value.cells?.length ?? 0) > 0;
+            return (
+                isOf(value, INPUT) && (value.runs?.length ?? 0) + (value.cells?.length ?? 0) > 0 && namesTexts(value)
+            );
         case 'format':
             if (!('lines' in value)) return isOf(value, CELL_FORMAT) && namesKeys(value.set, value.clear);
             return (
@@ -138,9 +141,25 @@ function namesKeys(set: object | undefined, clear: readonly string[] = []): bool
     return clear.length > 0 || (set !== undefined && Object.keys(set).length > 0);
 }
 
+// Every formula of an input names one of its texts, and every text is named: with no text twice, an op has one form.
+function namesTexts({ texts = [], runs = [], cells = [] }: InputOp): boolean {
+    const named = new Uint8Array(texts.length);
+    let count = 0;
+    const name = (content: InputContent | null) => {
+        if (content?.f === undefined) return true;
+        if (content.f >= texts.length) return false;
+        if (named[content.f] === 0) count += 1;
+        named[content.f] = 1;
+        return true;
+    };
+    for (const [, content] of runs) if (!name(content)) return false;
+    for (const [, , content] of cells) if (!name(content)) return false;
+    return count === texts.length;
+}
+
 // `v` with `e` is an error literal, `s` stands with neither `v` nor `f`, and `spill` stands on a value with no `f`. An
 // empty cell is null in an input and absent from a sheet's cells, so a cell names a key.
-function isCell(value: unknown, fields: Table<CellRecord>): boolean {
+function isCell<T extends CellContent<string | number> & { spill?: 1 }>(value: unknown, fields: Table<T>): boolean {
     if (!isOf(value, fields)) return false;
     const { v, e, f, s, link, qp, spill } = value;
     if (v === undefined && f === undefined && s === undefined && link === undefined && qp === undefined) return false;
@@ -149,8 +168,8 @@ function isCell(value: unknown, fields: Table<CellRecord>): boolean {
     return spill === undefined || (f === undefined && v !== undefined);
 }
 
-function isContentOrNull(value: unknown): boolean {
-    return value === null || isCell(value, CONTENT);
+function isInputContent(value: unknown): boolean {
+    return value === null || isCell(value, INPUT_CONTENT);
 }
 
 // A snapshot writes the negative zero as zero, so a reader that replayed it and one that loaded it would differ.
@@ -193,7 +212,7 @@ function isRuns(value: unknown): boolean {
     if (!Array.isArray(value)) return false;
     const rects: Rect[] = [];
     for (const run of value) {
-        if (!Array.isArray(run) || run.length !== 2 || !isRect(run[0]) || !isContentOrNull(run[1])) return false;
+        if (!Array.isArray(run) || run.length !== 2 || !isRect(run[0]) || !isInputContent(run[1])) return false;
         rects.push(run[0]);
     }
     return disjoint(rects);
@@ -455,7 +474,10 @@ const CONTENT_FIELDS: Fields<CellContent> = {
     link: [(value) => isOf(value, LINK), false],
     qp: [isOne, false],
 };
-const CONTENT = table(CONTENT_FIELDS);
+const INPUT_CONTENT = table<InputContent>({
+    ...CONTENT_FIELDS,
+    f: [(value) => isCount(value, Number.MAX_SAFE_INTEGER), false],
+});
 const CELL_RECORD = table<CellRecord>({ ...CONTENT_FIELDS, spill: [isOne, false] });
 
 type CellFormatOp = Extract<FormatOp, { ranges: unknown }>;
@@ -473,8 +495,16 @@ const BATCH = table<Batch>({
 const INPUT = table<InputOp>({
     kind: [(value) => value === 'input', true],
     sheet: [isSheetId, true],
+    texts: [
+        (value) =>
+            Array.isArray(value) &&
+            value.length > 0 &&
+            value.every(isStoredKey) &&
+            new Set(value).size === value.length,
+        false,
+    ],
     runs: [isRuns, false],
-    cells: [(value) => isCellList(value, isContentOrNull), false],
+    cells: [(value) => isCellList(value, isInputContent), false],
 });
 const CELL_FORMAT = table<CellFormatOp>({
     kind: [(value) => value === 'format', true],

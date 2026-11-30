@@ -15,7 +15,7 @@ import {
     chartSeriesStyle,
     GRIDLINE_OPACITY,
 } from '@workspace/lib/charts';
-import type { CellContent, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import type { InputContent, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import type {
     CellRangeRef,
     ChartData,
@@ -194,9 +194,9 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     if (spec.data.source !== 'inline') return undefined;
     const { categories, series } = spec.data;
     const format = spec.axes.y.labels.format;
-    const cells: Placed<CellContent>[] = [
-        ...series.map(({ name }, i): Placed<CellContent> => [0, seriesColumn(i), { v: stripNonXmlChars(name) }]),
-        ...categories.map((category, r): Placed<CellContent> => [r + 1, 0, { v: stripNonXmlChars(category) }]),
+    const cells: Placed<InputContent>[] = [
+        ...series.map(({ name }, i): Placed<InputContent> => [0, seriesColumn(i), { v: stripNonXmlChars(name) }]),
+        ...categories.map((category, r): Placed<InputContent> => [r + 1, 0, { v: stripNonXmlChars(category) }]),
     ];
     const formatted: Rect[] = [];
     for (const [i, { values }] of series.entries()) {

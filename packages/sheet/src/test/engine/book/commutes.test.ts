@@ -29,6 +29,8 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { commutes } from '../../../engine/book/commutes';
 import { LINE_KEYS } from '../../../engine/book/line-runs';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import {
     batchOf,
     randomBookContent,
@@ -110,7 +112,7 @@ function verdict(content: Book, late: readonly Op[], applied: readonly Op[]): { 
     return { commutes: says, differ };
 }
 
-const input = (cells: InputOp['cells'], sheet = 'a'): InputOp => ({ kind: 'input', sheet, cells });
+const input = (cells: InputParts['cells'], sheet = 'a'): InputOp => inputOp(sheet, { cells });
 const format = (ranges: Rect[], set: Extract<FormatOp, { ranges: unknown }>['set'], sheet = 'a'): FormatOp => ({
     kind: 'format',
     sheet,
@@ -254,19 +256,19 @@ describe('engine/book/commutes — commutes', () => {
             [
                 'an input in the rectangle of another',
                 input([[2, 2, { v: 1 }]]),
-                { kind: 'input', sheet: 'a', runs: [[[1, 1, 4, 4], null]] },
+                inputOp('a', { runs: [[[1, 1, 4, 4], null]] }),
                 input([[5, 2, { v: 1 }]]),
             ],
             [
                 'two input rectangles that meet',
-                { kind: 'input', sheet: 'a', runs: [[[1, 1, 4, 4], { v: 3 }]] },
-                { kind: 'input', sheet: 'a', runs: [[[4, 4, 6, 6], { v: 4 }]] },
-                { kind: 'input', sheet: 'a', runs: [[[1, 1, 3, 4], { v: 3 }]] },
+                inputOp('a', { runs: [[[1, 1, 4, 4], { v: 3 }]] }),
+                inputOp('a', { runs: [[[4, 4, 6, 6], { v: 4 }]] }),
+                inputOp('a', { runs: [[[1, 1, 3, 4], { v: 3 }]] }),
             ],
             [
                 'an input on a cell another input lists inside its own run',
                 input([[2, 2, { v: 1 }]]),
-                { kind: 'input', sheet: 'a', runs: [[[1, 1, 4, 4], { v: 3 }]], cells: [[2, 2, { v: 9 }]] },
+                inputOp('a', { runs: [[[1, 1, 4, 4], { v: 3 }]], cells: [[2, 2, { v: 9 }]] }),
                 input([[5, 2, { v: 1 }]]),
             ],
             [
@@ -289,9 +291,9 @@ describe('engine/book/commutes — commutes', () => {
             ],
             [
                 'an input rectangle over a cell whose link a format clears',
-                { kind: 'input', sheet: 'a', runs: [[[1, 1, 4, 4], { v: 3 }]] },
+                inputOp('a', { runs: [[[1, 1, 4, 4], { v: 3 }]] }),
                 clear([[4, 4, 4, 4]], ['link']),
-                { kind: 'input', sheet: 'a', runs: [[[1, 1, 3, 4], { v: 3 }]] },
+                inputOp('a', { runs: [[[1, 1, 3, 4], { v: 3 }]] }),
             ],
             [
                 'two cell formats that share a cell and a key',
@@ -497,12 +499,8 @@ describe('engine/book/commutes — commutes', () => {
             const twice = [input([[short + 4, 0, { v: 1 }]]), input([[short + 9, 0, { v: 1 }]])];
             expect(commutes(book, twice, [], [])).toBe(true);
             expect(commutes(book, [input([[LAST_ROW, 0, null]])], [], [])).toBe(true);
-            expect(commutes(book, [{ kind: 'input', sheet: 'a', runs: [[[0, 4, 9, 4], { v: 1 }]] }], [], [])).toBe(
-                true,
-            );
-            expect(commutes(book, [{ kind: 'input', sheet: 'a', runs: [[[0, 4, 10, 4], { v: 1 }]] }], [], [])).toBe(
-                false,
-            );
+            expect(commutes(book, [inputOp('a', { runs: [[[0, 4, 9, 4], { v: 1 }]] })], [], [])).toBe(true);
+            expect(commutes(book, [inputOp('a', { runs: [[[0, 4, 10, 4], { v: 1 }]] })], [], [])).toBe(false);
         });
 
         test('a late format that may pass the format limit does not commute', () => {
@@ -538,11 +536,7 @@ describe('engine/book/commutes — commutes', () => {
                 input(Array.from({ length: count }, (_, row): [number, number, { s: Run[] }] => [row, 9, { s: runs }]));
             expect(commutes(book, [many(Math.floor(room / 1000) - 1)], [], [])).toBe(true);
             expect(commutes(book, [many(Math.floor(room / 1000) + 1)], [], [])).toBe(false);
-            const filled: InputOp = {
-                kind: 'input',
-                sheet: 'a',
-                runs: [[[0, 9, Math.floor(room / 1000), 9], { s: runs }]],
-            };
+            const filled: InputOp = inputOp('a', { runs: [[[0, 9, Math.floor(room / 1000), 9], { s: runs }]] });
             expect(commutes(book, [filled], [], [])).toBe(false);
         });
 

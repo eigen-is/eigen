@@ -349,13 +349,13 @@ describe('a formula rule is asked at every painted cell', () => {
             cells: { A1: 5, A2: 1, A3: 9, B1: 3 },
             records: {
                 conditionalFormat: {
-                    over: rule([[0, 0, 9, 0]], { conditionName: 'formula', conditionValue: ['=A1>$B$1'] }),
-                    blank: rule([[0, 3, 2, 3]], { order: 'a1', conditionName: 'formula', conditionValue: ['=D1=""'] }),
+                    over: rule([[0, 0, 9, 0]], { conditionName: 'formula', conditionValue: ['=RC>R1C2'] }),
+                    blank: rule([[0, 3, 2, 3]], { order: 'a1', conditionName: 'formula', conditionValue: ['=RC=""'] }),
                 },
             },
         });
 
-    test("each cell asks the formula as typed at the rule's corner, an empty cell too", () => {
+    test("each cell asks the rule's key, an empty cell too", () => {
         expect(styled(bookContext(book()))).toEqual(['0_0', '0_3', '1_3', '2_0', '2_3']);
     });
 

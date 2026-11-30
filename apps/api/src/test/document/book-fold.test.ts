@@ -8,7 +8,7 @@ import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { Workbook } from '@workspace/sheet/engine';
 import { loadBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
-import { workbookOf } from '../../../../../packages/sheet/src/test/book';
+import { inputOp, workbookOf } from '../../../../../packages/sheet/src/test/book';
 import { batchOf, randomAnyOp, randomBookContent } from '../../../../../packages/sheet/src/test/engine/book/batches';
 import type { Book, Random } from '../../../../../packages/sheet/src/test/engine/book/book-fixtures';
 import { below, randomOf } from '../../../../../packages/sheet/src/test/engine/book/book-fixtures';
@@ -22,11 +22,8 @@ const SEEDS = Number(process.env['FOLD_LAW_SEEDS'] ?? 300);
 // The time a fold's job is killed at, as the runner gives it to the child.
 const jobDeadline = () => Date.now() + TRANSFORM_LIMITS.compact.deadlineMs;
 
-const typed = (row: number, column: number, v: number | string, sheet = 'S'): Op => ({
-    kind: 'input',
-    sheet,
-    cells: [[row, column, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]],
-});
+const typed = (row: number, column: number, v: number | string, sheet = 'S'): Op =>
+    inputOp(sheet, { cells: [[row, column, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]] });
 const batch = (now: number, ...ops: Op[]): Batch => ({ g: 1, now, seed: now, ops });
 const entry = (now: number, ...ops: Op[]): string => JSON.stringify(batch(now, ...ops));
 // The book refuses the delete of its last sheet, and with it the whole batch.
@@ -175,7 +172,7 @@ describe('readBook', () => {
 
     test('a recalc past the time a read has leaves the book unsettled, with the values it had', () => {
         // More formulas than one pass computes, so the read looks at the clock with formulas left.
-        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
+        const fill: Op = inputOp('S', { runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] });
         const doc = docOf(START, [entry(45_001, fill)]);
         // The first reading is the read's own start, and the second comes after the first pass.
         const restore = clockJumpsAt(2, 60_000);
@@ -247,7 +244,7 @@ describe('compactBook', () => {
     });
 
     test('a recalc the run has no time to finish is stored as not computed, and still reads as the whole log', () => {
-        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
+        const fill: Op = inputOp('S', { runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] });
         const entries = [entry(45_001, fill), entry(45_002, typed(0, 0, 10))];
         const whole = bytes(loaded(START, entries));
         // The whole run passes at the reading after the first entry: the landing ends, and the recalc gets one pass.
@@ -261,7 +258,7 @@ describe('compactBook', () => {
 
     // The run's clock stands still, so only the margin the fold keeps before its deadline can end it.
     test('keeps a margin before its deadline: a run with four seconds left lands one entry and computes nothing', () => {
-        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
+        const fill: Op = inputOp('S', { runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] });
         const entries = [entry(45_001, fill), entry(45_002, typed(0, 0, 10))];
         const restore = clockJumpsAt(Number.POSITIVE_INFINITY, 0);
         const fold = folded(START, entries, Date.now() + 4_000);
@@ -486,7 +483,7 @@ describe('replaceBook', () => {
     });
 
     test('computes until its deadline, less the margin, and stores a recalc it cut as not computed', () => {
-        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
+        const fill: Op = inputOp('S', { runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] });
         const entries = [entry(45_001, fill), entry(45_002, typed(0, 0, 10))];
         // The clock stands still: a run with four seconds left is past its margin, and one with a whole job is not.
         const restore = clockJumpsAt(Number.POSITIVE_INFINITY, 0);

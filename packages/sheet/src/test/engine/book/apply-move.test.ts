@@ -19,6 +19,7 @@ import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import {
     batchOf,
     chartRefsOn,
@@ -289,16 +290,16 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
 
     test('(3) one input writes back their content, the cells inside the block left to the move back', () => {
         const inputs = inverse().filter((op): op is InputOp => op.kind === 'input');
-        expect(inputs[0]).toEqual({
-            kind: 'input',
-            sheet: 'a',
-            cells: [
-                [4, 1, { v: 't1' }],
-                [2, 2, { v: 'l', link: LINK }],
-                [4, 2, { link: OTHER }],
-                [5, 2, { f: '=R1C1+1' }],
-            ],
-        });
+        expect(inputs[0]).toEqual(
+            inputOp('a', {
+                cells: [
+                    [4, 1, { v: 't1' }],
+                    [2, 2, { v: 'l', link: LINK }],
+                    [4, 2, { link: OTHER }],
+                    [5, 2, { f: '=R1C1+1' }],
+                ],
+            }),
+        );
     });
 
     test('(4) the records the move removed or the move back would carry come back after it', () => {
@@ -330,15 +331,17 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
     test('(5) the formulas the move made lossy come back last, per sheet, where the move back leaves them', () => {
         const ops = inverse();
         expect(ops.slice(-2)).toEqual([
+            // Its texts in the order the read met them.
             {
                 kind: 'input',
                 sheet: 'a',
+                texts: ['=R6C3', '=R[1]C[1]'],
                 cells: [
-                    [3, 0, { f: '=R[1]C[1]' }],
-                    [9, 0, { f: '=R6C3' }],
+                    [3, 0, { f: 1 }],
+                    [9, 0, { f: 0 }],
                 ],
             },
-            { kind: 'input', sheet: 'b', cells: [[0, 0, { f: '=[a]!R5C2' }]] },
+            inputOp('b', { cells: [[0, 0, { f: '=[a]!R5C2' }]] }),
         ]);
     });
 
@@ -366,7 +369,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
             ],
         });
         const ops = expectLaw2(bookOf(sheet), [moveOf([0, 0, 2, 0], 0, 1)]);
-        expect(ops.at(-1)).toEqual({ kind: 'input', sheet: 'a', runs: [[[0, 0, 2, 0], { f: '=RC[1]' }]] });
+        expect(ops.at(-1)).toEqual(inputOp('a', { runs: [[[0, 0, 2, 0], { f: '=RC[1]' }]] }));
     });
 
     test('a move onto an empty area has the move back alone', () => {
@@ -403,7 +406,7 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
         test(`${key} by ${JSON.stringify(op.from)} to ${op.toSheet.slice(0, 2)}`, () => {
             const book = new Workbook(content);
             const before = bytes(book);
-            const landing: InputOp = { kind: 'input', sheet: 'a', cells: [[20, 20, { v: 9 }]] };
+            const landing: InputOp = inputOp('a', { cells: [[20, 20, { v: 9 }]] });
             expect(refusalOf(book, [landing, op])).toBe(key);
             expect(bytes(book)).toBe(before);
             expect(modelAfter(modelOf(content), { now: 1, seed: 1, ops: [landing, op] })).toBe(key);

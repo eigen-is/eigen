@@ -1,11 +1,12 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
-import type { RecordOp, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import { compareRules } from '@workspace/lib/sheets';
+import type { Op, RecordOp, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
-import { engineTabs, TAB_PLACE } from './book-fixtures';
+import { below, engineTabs, randomOf, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 
 function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<SheetContent> = {}): SheetContent {
@@ -232,5 +233,67 @@ describe('engine/book/apply-record — the records of a sheet', () => {
         ]);
         applyOps(book, inverse);
         expect(bytes(book)).toBe(before);
+    });
+});
+
+describe('engine/book/apply-record — the tabs are put in order once the batch ends', () => {
+    // Twelve sheets, each reading its place among the tabs.
+    const TABBED: SheetContent['cells'] = [[0, 0, { f: TAB_PLACE }]];
+    const twelve = () =>
+        Array.from({ length: 12 }, (_, at) => sheetOf(`s${at}`, { order: `a${at}` }, { cells: TABBED }));
+    const sortedTabs = (book: Workbook) =>
+        [...book.sheets.keys()].toSorted((a, b) =>
+            compareRules(book.records.fields(a).order, a, book.records.fields(b).order, b),
+        );
+
+    test('many new places and adds in one batch land in tab order, the engine with them, a move per sheet at most', () => {
+        const random = randomOf(17);
+        for (let round = 0; round < 40; round += 1) {
+            const book = bookOf(...twelve());
+            const before = bytes(book);
+            const ops: Op[] = [];
+            const keys = Array.from({ length: 24 }, (_, at) => `a${at}`);
+            for (let n = 0; n < 30; n += 1) {
+                ops.push(fields(`s${below(random, 12)}`, { order: keys[below(random, keys.length)] }));
+            }
+            ops.push({
+                kind: 'sheet',
+                add: [sheetOf('new', { name: 'New', order: keys[below(random, keys.length)] }, { cells: TABBED })],
+            });
+            const moves = spyOn(book.engine, 'moveSheet');
+            const inverse = applyOps(book, ops);
+            const moved = new Set(ops.flatMap((op) => (op.kind === 'record' ? [op.sheet] : [])));
+            expect(moves.mock.calls.length).toBeLessThanOrEqual(moved.size + 1);
+            expect(tabs(book)).toEqual(sortedTabs(book));
+            expect(engineTabs(book)).toEqual(sortedTabs(book));
+            applyOps(book, inverse);
+            expect(bytes(book)).toBe(before);
+            expect(engineTabs(book)).toEqual(tabs(book));
+        }
+    });
+
+    test('a new place that keeps a sheet where it stands moves nothing in the engine', () => {
+        const book = bookOf(...twelve());
+        const before = tabs(book);
+        const moves = spyOn(book.engine, 'moveSheet');
+        applyOps(book, [fields('s3', { order: 'a3V' }), fields('s0', { order: 'a0V' })]);
+        expect(moves).not.toHaveBeenCalled();
+        expect(tabs(book)).toEqual(before);
+    });
+
+    test('a refused batch leaves the tabs where they were, a delete and an add taken back included', () => {
+        const book = bookOf(...twelve());
+        const before = bytes(book);
+        const refused = [
+            fields('s0', { order: 'a9a' }),
+            { kind: 'sheet', delete: ['s3'] },
+            { kind: 'sheet', add: [sheetOf('new', { name: 'New', order: 'a1a' }, { cells: TABBED })] },
+            fields('s5', { name: 'X' }),
+            fields('s6', { name: 'x' }),
+            { kind: 'sheet', delete: [...book.sheets.keys(), 'new'] },
+        ] satisfies Op[];
+        expect(refusalOf(() => applyOps(book, refused))).toBe('last-sheet');
+        expect(bytes(book)).toBe(before);
+        expect(engineTabs(book)).toEqual(tabs(book));
     });
 });

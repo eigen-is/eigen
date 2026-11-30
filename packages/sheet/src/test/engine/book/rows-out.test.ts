@@ -5,6 +5,7 @@ import type { CellRecord, Op, Placed, RecordOp, SheetContent } from '@workspace/
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes, decoded } from './bytes';
 
@@ -95,11 +96,11 @@ describe('engine/book — a load says the rows a sheet hides and filters with it
             { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9, column: 9 }, whole: 1 },
         ]);
         expect([book.engine.settled(), book.content().computed]).toEqual([true, true]);
-        applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[9, 9, { v: 1 }]] }]);
+        applyOps(book, [inputOp('a', { cells: [[9, 9, { v: 1 }]] })]);
         book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 2)).toBe('held');
         // The rows the load brought are the engine's: a formula typed now reads them.
-        applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 4, { f: TOTALS[0] }]] }]);
+        applyOps(book, [inputOp('a', { cells: [[0, 4, { f: TOTALS[0] }]] })]);
         book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 4)).toBe(53);
     });
@@ -177,7 +178,7 @@ describe('engine/book — after a batch the engine holds the rows the sheets hid
     // The rows the batch leaves hidden are the rows it found hidden, and other cells sit on them.
     test('a batch that inserts a row above a hidden one, shows it and hides the row above', () => {
         const book = new Workbook(bookOf(sheetOf('a', { rows: [[[1, 1], { hidden: 1 }]] })));
-        applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 4, { f: '=SUBTOTAL(109,C1:C1)' }]] }]);
+        applyOps(book, [inputOp('a', { cells: [[0, 4, { f: '=SUBTOTAL(109,C1:C1)' }]] })]);
         totals(book);
         expect(book.engine.valueOf('a', 0, 4)).toBe(61);
         applyOps(book, [

@@ -30,6 +30,7 @@ import type {
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { meets } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import { inputOp } from '../../book';
 import type { Book, Random } from './book-fixtures';
 import { below, FORMULAS, randomBook, randomSheet } from './book-fixtures';
 import { decoded, fold } from './bytes';
@@ -224,11 +225,13 @@ export function randomInputOp(random: Random, model: Model): InputOp {
                 content(random, model),
             ],
         );
-    const op: InputOp = { kind: 'input', sheet: sheetId(random, model), cells };
+    const sheet = sheetId(random, model);
+    let runs: (readonly [Rect, CellContent | null])[] = [];
+    let listed = cells;
     // The rectangles of the runs stand in columns of their own, right of the cells, so they are disjoint. Now and then
     // a listed cell lies in a corner of the first run and wins over it; it lists last, its column right of the rest.
     if (random() < 0.4) {
-        op.runs = Array.from({ length: 1 + below(random, 2) }, (_, at) => {
+        runs = Array.from({ length: 1 + below(random, 2) }, (_, at) => {
             const [top, left, bottom, right] = smallRect(random, 14, 2);
             const filled = pick<() => CellContent | null>(random, [
                 () => null,
@@ -244,10 +247,10 @@ export function randomInputOp(random: Random, model: Model): InputOp {
         });
         // The cell inside the run takes no draw of its own, so the other draws stay.
         const draw = random();
-        if (draw < 0.3) delete op.cells;
-        else if (draw < 0.45) cells.push([op.runs[0][0][2], op.runs[0][0][1], cells[0][2]]);
+        if (draw < 0.3) listed = [];
+        else if (draw < 0.45) cells.push([runs[0][0][2], runs[0][0][1], cells[0][2]]);
     }
-    return op;
+    return inputOp(sheet, { runs, cells: listed });
 }
 
 // A line format over spans that ascend and never touch, or a cell format over one to five rectangles that share no cell: single
@@ -461,7 +464,7 @@ export function randomEndOp(random: Random, model: Model): InputOp | FormatOp | 
     const filter = [...records.filter.keys()][0] ?? 'nofilter';
     return pick<() => InputOp | FormatOp | RecordOp>(random, [
         () => ({ kind: 'input', sheet, cells: [[row, below(random, 4), random() < 0.5 ? { link: LINK } : { qp: 1 }]] }),
-        () => ({ kind: 'input', sheet, cells: [[below(random, 9), column, content(random, model)]] }),
+        () => inputOp(sheet, { cells: [[below(random, 9), column, content(random, model)]] }),
         () => ({ kind: 'format', sheet, lines: 'rows', spans: [[row, row]], set: { size: 30 } }),
         () => ({ kind: 'format', sheet, lines: 'columns', spans: [[column, column]], set: { hidden: 1 } }),
         () => ({ kind: 'format', sheet, ranges: [[row, 0, row, 2]], set: { bl: 1 } }),
@@ -532,8 +535,8 @@ export function randomLineReaderOp(random: Random, model: Model): InputOp {
     const top = 3 + below(random, 12);
     const left = 1 + below(random, 8);
     const f = pick(random, READERS);
-    if (random() < 0.7) return { kind: 'input', sheet, cells: [[top, left, { f }]] };
-    return { kind: 'input', sheet, runs: [[[top, left, top + 1 + below(random, 4), left + below(random, 2)], { f }]] };
+    if (random() < 0.7) return inputOp(sheet, { cells: [[top, left, { f }]] });
+    return inputOp(sheet, { runs: [[[top, left, top + 1 + below(random, 4), left + below(random, 2)], { f }]] });
 }
 
 // Formulas that leave out the rows a sheet hides or filters, over the rows the random line formats hide and the
@@ -560,8 +563,8 @@ export function randomRowReaderOp(random: Random, model: Model): InputOp {
     const top = 3 + below(random, 12);
     const left = 4 + below(random, 6);
     const f = pick(random, ROW_READERS);
-    if (random() < 0.7) return { kind: 'input', sheet, cells: [[top, left, { f }]] };
-    return { kind: 'input', sheet, runs: [[[top, left, top + 1 + below(random, 3), left], { f }]] };
+    if (random() < 0.7) return inputOp(sheet, { cells: [[top, left, { f }]] });
+    return inputOp(sheet, { runs: [[[top, left, top + 1 + below(random, 3), left], { f }]] });
 }
 
 // An op that changes which rows a sheet hides or filters, among the rows the row readers read: rows hidden or
@@ -728,7 +731,7 @@ export function randomLandingReaderOp(random: Random, model: Model): InputOp {
         return [at * 5 + below(random, 5), 12 + below(random, 4), { f }];
     });
     cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-    return { kind: 'input', sheet: sheetId(random, model), cells };
+    return inputOp(sheetId(random, model), { cells });
 }
 
 // An add of a random sheet with something of every part, now and then under an id the book holds, with record ids a

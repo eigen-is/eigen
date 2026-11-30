@@ -7,6 +7,7 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import { batchOf, randomBookContent, randomLinesOp, randomMoveOp, randomOp, randomRecordOp } from './batches';
 import type { Book } from './book-fixtures';
 import { canonical, randomOf } from './book-fixtures';
@@ -173,7 +174,7 @@ describe('engine/book — the model, rule by rule', () => {
         expect(contentOfModel(modelOf(content)).sheets[0].cells).toEqual(expected);
         expectReads(new Workbook(content), modelOf(content));
         // On input.
-        const [input] = sheetsAfter([sheetOf('a'), ...held], { kind: 'input', sheet: 'a', cells: typed });
+        const [input] = sheetsAfter([sheetOf('a'), ...held], inputOp('a', { cells: typed }));
         expect(input.cells).toEqual(expected);
         // On an add, the added sheet's own name included, and the formulas of the book that waited for its name.
         const own: SheetContent['cells'] = [...typed, [4, 0, { f: "='later'!R1C1" }]];

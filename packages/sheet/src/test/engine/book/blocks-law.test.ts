@@ -6,9 +6,10 @@ import { afterAll, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { CellContent, InputOp, Op, Rect } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import { inputOfBlocks } from '../../../engine/book/apply-input';
+import { inputOfBlocks, textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import { randomAnyOp, randomBookContent, randomLinesOp, randomMoveOp } from './batches';
 import { below, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
@@ -154,9 +155,9 @@ function rectSet(random: () => number, row0: number): Rect[] {
     return rects;
 }
 
-function inputOp(random: () => number, sheet: string, row0: number): InputOp {
+function randomInput(random: () => number, sheet: string, row0: number): InputOp {
     const rects = rectSet(random, row0);
-    const op: InputOp = { kind: 'input', sheet, runs: rects.map((rect) => [rect, contentFor(random, rect)]) };
+    const op: InputOp = inputOp(sheet, { runs: rects.map((rect) => [rect, contentFor(random, rect)]) });
     for (const [r] of op.runs ?? []) if (r[0] > r[2] || r[1] > r[3]) throw new Error(`bad rect ${r}`);
     if (random() < 0.3) {
         const cell: [number, number] = [rects[0][0], rects[0][1]];
@@ -232,7 +233,7 @@ test('engine/book — the law of blocks: inputs over disjoint rectangle sets lan
             const now = model.now;
             const draw = random();
             let op: Op;
-            if (draw < 0.6) op = inputOp(random, first.id, row0);
+            if (draw < 0.6) op = randomInput(random, first.id, row0);
             else if (draw < 0.72) op = randomMoveOp(random, model);
             else if (draw < 0.82) op = randomLinesOp(random, model);
             else op = randomAnyOp(random, model);
@@ -261,11 +262,13 @@ test('engine/book — the law of blocks: inputs over disjoint rectangle sets lan
                 const got = new Map<string, CellContent>();
                 for (const [[t, l, b, r], c] of held?.runs ?? []) {
                     for (let row = t; row <= b; row += 1)
-                        for (let col = l; col <= r; col += 1) if (c) got.set(`${row},${col}`, c);
+                        for (let col = l; col <= r; col += 1)
+                            if (c && held) got.set(`${row},${col}`, textContent(held, c));
                 }
-                for (const [row, col, c] of held?.cells ?? []) if (c) got.set(`${row},${col}`, c);
+                for (const [row, col, c] of held?.cells ?? [])
+                    if (c && held) got.set(`${row},${col}`, textContent(held, c));
                 expect([...got.keys()].sort()).toEqual([...expected.keys()].sort());
-                const clear: InputOp = { kind: 'input', sheet: first.id, runs: rects.map((rect) => [rect, null]) };
+                const clear: InputOp = inputOp(first.id, { runs: rects.map((rect) => [rect, null]) });
                 const b0 = bytes(book);
                 const undo = applyOps(book, [clear]);
                 if (held) applyOps(book, [held]);

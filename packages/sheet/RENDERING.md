@@ -139,11 +139,11 @@ The autofilter range border and the per-column buttons are painted on the canvas
 
 - One `FloatingObjectFrame` per image or chart, in `floatingItems` order, so DOM order is paint order and an image above a chart in the index draws above it.
 - Not selected at `z-index: 19`, selected at 20, wearing the shared `ObjectTransform` ring (`packages/ui/src/components/transform/`) for resize and rotate, both kinds.
-- The frame is an unrotated positioned box; the content turns inside it, so a hit follows the turned shape. An image is an `<img>` (`ImageContent`), a chart the painter's SVG on the background color (`ChartContent`). Why a chart redraws only when its cells change: [SHEETS.md § A chart on the grid redraws only when a cell matrix it reads changes](../../docs/SHEETS.md#a-chart-on-the-grid-redraws-only-when-a-cell-matrix-it-reads-changes).
+- The frame is an unrotated positioned box; the content turns inside it, so a hit follows the turned shape. An image is an `<img>` (`ImageContent`), a chart the painter's SVG on the background color (`ChartContent`). Why a chart redraws only when its cells change: [SHEETS.md § A chart on the grid redraws only when a cell matrix it reads changes](../../docs/SHEETS.md#a-chart-on-the-grid-redraws-only-when-a-cell-it-reads-changes).
 
 ### 8. Comments
 
-Comments anchor to cells via `commentCardIds` on `Cell` and use the shared Eigen comment cards ([SHEETS.md § Comments are Eigen comment cards](../../docs/SHEETS.md#comments-are-eigen-comment-cards)).
+Comments anchor to cells as `comment` records in the book and use the shared Eigen comment cards ([SHEETS.md § Comments are Eigen comment cards](../../docs/SHEETS.md#comments-are-eigen-comment-cards)).
 
 ### 9. Hyperlink Editor (React DOM)
 

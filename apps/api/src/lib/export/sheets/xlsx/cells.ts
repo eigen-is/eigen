@@ -5,7 +5,6 @@
 
 import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
-import type { FormulaNode } from '@workspace/formula/text';
 import { isLegacy, parseStored, printXlsx, quoteSheetName, xlsxTree } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import { cellFontSize, columnIndexToLabel, REFERENCE_COLUMN_COUNT, sheetDefaultRowHeight } from '@workspace/lib/sheets';
@@ -200,11 +199,6 @@ function largeFont(look: Look): boolean {
     return cellFontSize(look.fs) > DEFAULT_FONT_SIZE_PT;
 }
 
-// A formula's tree as Excel reads it at a cell, in the file's spellings, such as its future functions marked.
-export function xlsxText(tree: FormulaNode, row: number, column: number, sheetName: GridContext['sheetName']): string {
-    return printXlsx(xlsxTree(tree, FUNCTIONS, isLegacy(tree, FUNCTIONS)), row, column, sheetName);
-}
-
 // A range's text, such as a list's source or a link's, with its sheet named as the workbook writes it, quoted where
 // Excel would misread it bare. A text that names no sheet, or one no sheet has, stays as it is.
 export function respelled(
@@ -222,10 +216,12 @@ export function respelled(
     return `${quoteSheetName(written)}!${ref}`;
 }
 
-// Text that never parsed is written as it was typed.
-function formulaText(stored: string, row: number, column: number, sheetName: GridContext['sheetName']): string {
+// A stored key as Excel reads it at a cell, in the file's spellings, such as its future functions marked. Text that
+// never parsed is written as it was typed.
+export function formulaText(stored: string, row: number, column: number, sheetName: GridContext['sheetName']): string {
     const tree = parseStored(stored);
-    return 'reason' in tree ? stored.slice(2) : xlsxText(tree, row, column, sheetName);
+    if ('reason' in tree) return stored.slice(2);
+    return printXlsx(xlsxTree(tree, FUNCTIONS, isLegacy(tree, FUNCTIONS)), row, column, sheetName);
 }
 
 // A formula with its cached result, else the value: a number, a boolean, an error or text. Text a cell shows is a

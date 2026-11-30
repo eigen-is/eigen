@@ -2,9 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import type { InputOp, LinesOp, Op, RecordOp, SheetContent } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import { textContent } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import {
     randomBookContent,
     randomFormatOp,
@@ -71,8 +74,8 @@ function expectSame(content: Book, ops: readonly Op[], edit: LinesOp): void {
     expect(second).toBe(first);
 }
 
-const input = (cells: InputOp['cells'], sheet = 'a'): InputOp => ({ kind: 'input', sheet, cells });
-const fill = (runs: InputOp['runs'], sheet = 'a'): InputOp => ({ kind: 'input', sheet, runs });
+const input = (cells: InputParts['cells'], sheet = 'a'): InputOp => inputOp(sheet, { cells });
+const fill = (runs: InputParts['runs'], sheet = 'a'): InputOp => inputOp(sheet, { runs });
 
 describe('engine/book/shift-ops — shiftOps', () => {
     describe('an entry with no shifted form', () => {
@@ -162,22 +165,15 @@ describe('engine/book/shift-ops — shiftOps', () => {
         });
 
         test('a listed cell inside a run goes where its line goes and still wins over the run', () => {
-            const op: InputOp = {
-                kind: 'input',
-                sheet: 'a',
-                runs: [[[2, 1, 6, 2], { v: 7 }]],
-                cells: [[4, 2, { v: 9 }]],
-            };
+            const op: InputOp = inputOp('a', { runs: [[[2, 1, 6, 2], { v: 7 }]], cells: [[4, 2, { v: 9 }]] });
             expect(shiftOps([op], lines(true, true, 3, 2))).toEqual([
-                {
-                    kind: 'input',
-                    sheet: 'a',
+                inputOp('a', {
                     runs: [
                         [[2, 1, 2, 2], { v: 7 }],
                         [[5, 1, 8, 2], { v: 7 }],
                     ],
                     cells: [[6, 2, { v: 9 }]],
-                },
+                }),
             ]);
             for (const edit of [lines(true, true, 3, 2), lines(true, false, 3, 1), lines(false, true, 2, 1)]) {
                 expectSame(twoSheets(), [op], edit);
@@ -454,8 +450,8 @@ describe('engine/book/shift-ops — shiftOps', () => {
             ops.flatMap((op) =>
                 op.kind === 'input'
                     ? [
-                          ...(op.runs ?? []).map(([, content]) => content?.f),
-                          ...(op.cells ?? []).map(([, , content]) => content?.f),
+                          ...(op.runs ?? []).map(([, content]) => content && textContent(op, content).f),
+                          ...(op.cells ?? []).map(([, , content]) => content && textContent(op, content).f),
                       ]
                     : [],
             );
