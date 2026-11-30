@@ -25,6 +25,16 @@ import { importXlsxBook } from '../../lib/import/sheets/transform';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../lib/ooxml/zip';
 import { getUserById } from '../../lib/user';
+import {
+    cellAt,
+    formulaAt,
+    importedSheets,
+    lineAt,
+    linksOf,
+    placesOf,
+    ruleList,
+    rulesByCell,
+} from '../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { build, deflated } from '../fixtures/raw-zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
@@ -41,7 +51,6 @@ import {
     listVersions,
     setMaxUploadSizeMB,
 } from '../setup';
-import { cellAt, formulaAt, importedSheets, lineAt, linksOf, placesOf, ruleList, rulesByCell } from './sheets/imported';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 

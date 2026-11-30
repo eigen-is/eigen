@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Rect, SheetContent, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
 import { cellsOf } from '@workspace/sheet/engine';
@@ -14,15 +14,23 @@ import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { exportDocument } from '../../lib/export/export-document';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { getHome } from '../../lib/home/get-home';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
 import { parseOoxml, SML_NS } from '../../lib/ooxml/ooxml';
 import { openZip } from '../../lib/ooxml/zip';
 import { cpuClock } from '../cpu-time';
-import { cellLinks } from '../fixtures/cell-links';
 import { seedDocumentMedia } from '../fixtures/golden-documents';
+import {
+    cellAt,
+    formulaAt,
+    importedSheets,
+    linksOf,
+    lookAt,
+    placesOf,
+    ruleList,
+    rulesByCell,
+} from '../fixtures/imported-sheets';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
-import { formatList, formatsOf, ruleAt, rulesByCell, validationsByCell } from '../fixtures/validations';
+import { formatsOf, validationsByCell } from '../fixtures/validations';
 import { exportXlsx, rowsXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
 
@@ -35,12 +43,25 @@ function readZipEntry(bytes: Uint8Array, path: string): string {
 
 // The committed regression net: every export feature must close the full loop back through the importer onto the
 // engine encoding.
-function roundTrip(book: Book) {
-    return xlsxToSheets(exportXlsx(book));
+function roundTrip(book: Book): SheetContent[] {
+    return importedSheets(exportXlsx(book));
 }
 
-function cellAt(sheet: ReturnType<typeof xlsxToSheets>[number], r: number, c: number) {
-    return sheet.celldata?.find((cell) => cell.r === r && cell.c === c)?.v;
+// The border sides each place of a sheet wears, keyed "r:c", the places without one left out.
+function bordersOf(sheet: SheetContent): Record<string, object> {
+    return Object.fromEntries(
+        [...placesOf(sheet)].flatMap(([key, { bdt, bdb, bdl, bdr, bdd }]) => {
+            const sides = Object.fromEntries(
+                Object.entries({ bdt, bdb, bdl, bdr, bdd }).filter(([, side]) => side !== undefined),
+            );
+            return Object.keys(sides).length === 0 ? [] : [[key, sides]];
+        }),
+    );
+}
+
+// The rows a sheet gives a height of their own.
+function sizedRows(sheet: SheetContent): SheetContent['rows'] {
+    return sheet.rows.filter(([, { size }]) => size !== undefined);
 }
 
 // A rule as the first sheet part writes it: its attributes, its formulas and, for a scale or a bar, its stops' types and
@@ -105,7 +126,7 @@ function rectOf(row: number[], column: number[]): Rect {
     return [row[0], column[0], row[1], column[1]];
 }
 
-type FormatList = ReturnType<typeof formatList>;
+type FormatList = Parameters<typeof formatsOf>[0];
 
 function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
     const ranges = rule.ranges.map(({ row, column }) => rectOf(row, column));
@@ -141,8 +162,8 @@ describe("Excel's future functions", () => {
         const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');
         expect(xml).toContain('<f>_xlfn.IFNA(B1,0)</f>');
         expect(xml).toContain('<f>_xlfn._xlws.SORT(C1:C2)+SUM(C1:C2)</f>');
-        const cells = xlsxToSheets(buffer)[0].celldata ?? [];
-        expect(cells.map((cell) => cell.v?.f)).toEqual(['=IFNA(B1,0)', '=SORT(C1:C2)+SUM(C1:C2)']);
+        const [sheet] = importedSheets(buffer);
+        expect([formulaAt(sheet, 'A1'), formulaAt(sheet, 'B1')]).toEqual(['=IFNA(B1,0)', '=SORT(C1:C2)+SUM(C1:C2)']);
     });
 });
 
@@ -170,8 +191,8 @@ describe('Sheets xlsx export', () => {
         const buffer = exportXlsx(book);
         const rotations = [...readZipEntry(buffer, 'xl/styles.xml').matchAll(/textRotation="(\d+)"/g)];
         expect(rotations.map(([, degrees]) => degrees)).toEqual(['45', '90', '135', '180', '255']);
-        const [sheet] = xlsxToSheets(buffer);
-        expect([0, 1, 2, 3, 4, 5, 6].map((r) => cellAt(sheet, r, 0)?.rt)).toEqual([
+        const [sheet] = importedSheets(buffer);
+        expect([1, 2, 3, 4, 5, 6, 7].map((row) => lookAt(sheet, `A${row}`).rt)).toEqual([
             45,
             90,
             -45,
@@ -212,13 +233,13 @@ describe('Sheets xlsx export', () => {
         // 0.00% is Excel's built-in 10.
         expect(styles).toMatch(/<xf numFmtId="10" /);
 
-        const [sheet] = xlsxToSheets(buffer);
-        expect(cellAt(sheet, 0, 0)?.ct).toEqual({ fa: '[$€]#,##0.00', t: 'n' });
-        expect(cellAt(sheet, 1, 0)?.ct).toEqual({ fa: '0.00%', t: 'n' });
+        const [sheet] = importedSheets(buffer);
+        expect(lookAt(sheet, 'A1').fa).toBe('[$€]#,##0.00');
+        expect(lookAt(sheet, 'A2').fa).toBe('0.00%');
         // The import recases a date's month to the Google convention, which numfmt renders identically (see
         // googleMonthMinute in import/sheets/styles.ts).
-        expect(cellAt(sheet, 2, 0)?.ct).toEqual({ fa: 'M/d/yyyy', t: 'd' });
-        expect(cellAt(sheet, 2, 0)?.v).toBe(45366);
+        expect(lookAt(sheet, 'A3').fa).toBe('M/d/yyyy');
+        expect(cellAt(sheet, 'A3')?.v).toBe(45366);
     });
 });
 
@@ -272,7 +293,10 @@ describe('Sheets xlsx export — fonts', () => {
         expect(readZipEntry(buffer, 'xl/worksheets/sheet1.xml')).toContain(
             '<cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="2" width="14.5546875" customWidth="1"/></cols>',
         );
-        expect(xlsxToSheets(buffer)[0].config?.columnlen).toEqual({ 0: 90, 1: 131 });
+        expect(importedSheets(buffer)[0].columns).toEqual([
+            [[0, 0], { size: 90 }],
+            [[1, 1], { size: 131 }],
+        ]);
     });
 
     test("the sheet's default column width and row height, its own or the app's, round-trip", async () => {
@@ -288,11 +312,11 @@ describe('Sheets xlsx export — fonts', () => {
         expect(readZipEntry(buffer, 'xl/worksheets/sheet1.xml')).toContain(
             '<sheetFormatPr defaultColWidth="8" defaultRowHeight="12.75" customHeight="1"/>',
         );
-        const [excel, eigen] = xlsxToSheets(buffer);
-        expect(excel).toMatchObject({ defaultColWidth: 72, defaultRowHeight: 17 });
+        const [excel, eigen] = importedSheets(buffer);
+        expect(excel.fields).toMatchObject({ defaultColWidth: 72, defaultRowHeight: 17 });
         // The hidden row is written without a height, so it reads back with none of its own.
-        expect(excel.config?.rowlen).toBeUndefined();
-        expect(eigen).toMatchObject({ defaultColWidth: 100, defaultRowHeight: 20 });
+        expect(excel.rows).toEqual([[[3, 3], { hidden: 1 }]]);
+        expect(eigen.fields).toMatchObject({ defaultColWidth: 100, defaultRowHeight: 20 });
     });
 });
 
@@ -300,7 +324,7 @@ describe('Sheets xlsx export — typed numbers', () => {
     test('a typed number exports as a numeric cell', async () => {
         const buffer = exportXlsx(bookOf({ cells: { A1: 28254 } }));
         expect(readZipEntry(buffer, 'xl/worksheets/sheet1.xml')).toContain('<c r="A1"><v>28254</v></c>');
-        expect(cellAt(xlsxToSheets(buffer)[0], 0, 0)).toMatchObject({ v: 28254, ct: { t: 'n' } });
+        expect(cellAt(importedSheets(buffer)[0], 'A1')).toEqual({ v: 28254 });
     });
 });
 
@@ -320,10 +344,12 @@ describe('Sheets xlsx export — hidden rows/cols', () => {
         expect(xml).toContain('<row r="5" hidden="1"></row>');
         expect(xml).toContain('<col min="3" max="4" hidden="1"/>');
 
-        const [sheet] = xlsxToSheets(buffer);
-        expect(sheet.config?.rowhidden).toEqual({ '1': 0, '4': 0 });
-        expect(sheet.config?.colhidden).toEqual({ '2': 0, '3': 0 });
-        expect(sheet.config?.rowlen).toBeUndefined();
+        const [sheet] = importedSheets(buffer);
+        expect(sheet.rows).toEqual([
+            [[1, 1], { hidden: 1 }],
+            [[4, 4], { hidden: 1 }],
+        ]);
+        expect(sheet.columns).toEqual([[[2, 3], { hidden: 1 }]]);
     });
 });
 
@@ -347,9 +373,9 @@ describe('Sheets xlsx export — a row Excel would refit', () => {
             ],
             { 1: 'ht="15" customHeight="1"', 2: 'ht="15"', 3: 'ht="15" customHeight="1"' },
         );
-        const [imported] = xlsxToSheets(xlsxFixture({ sheets: [{ data }], styles }));
+        const [imported] = importedSheets(xlsxFixture({ sheets: [{ data }], styles }));
         // Excel draws a custom row at its height. Row 2 is not custom, so it grows to its text, as a LibreOffice file's rows do.
-        expect(Object.keys(imported.config?.rowlen ?? {})).toEqual(['1']);
+        expect(sizedRows(imported).map(([span]) => span)).toEqual([[1, 1]]);
 
         // The sheet as the editor holds it: row 2 grown to its text, and the wrapped and large rows left at the default.
         const book = bookOf({
@@ -364,7 +390,7 @@ describe('Sheets xlsx export — a row Excel would refit', () => {
         const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');
         expect(xml).toContain('<row r="1" ht="15" customHeight="1">');
         expect(xml).toContain('<row r="3" ht="15" customHeight="1">');
-        expect(xlsxToSheets(buffer)[0].config?.rowlen).toEqual(imported.config?.rowlen);
+        expect(sizedRows(importedSheets(buffer)[0])).toEqual(sizedRows(imported));
     });
 
     test('a wrapped or large row the sheet leaves at the default is written custom at the default', () => {
@@ -392,7 +418,7 @@ describe('Sheets xlsx export — a row Excel would refit', () => {
         expect(xml).toContain('<row r="4" ht="15" customHeight="1">');
         expect(xml).toContain('<row r="5">');
         expect(xml).toContain('<row r="6">');
-        expect(xlsxToSheets(buffer)[0].config?.rowlen).toBeUndefined();
+        expect(sizedRows(importedSheets(buffer)[0])).toEqual([]);
     });
 });
 
@@ -412,12 +438,14 @@ describe('Sheets xlsx export — frozen panes', () => {
         );
         expect(readZipEntry(buffer, 'xl/worksheets/sheet5.xml')).not.toContain('<pane');
 
-        const rt = xlsxToSheets(buffer);
-        expect(rt[0].frozen).toEqual({ type: 'rangeRow', range: { row_focus: 1, column_focus: 0 } });
-        expect(rt[1].frozen).toEqual({ type: 'rangeRow', range: { row_focus: 0, column_focus: 0 } });
-        expect(rt[2].frozen).toEqual({ type: 'rangeBoth', range: { row_focus: 1, column_focus: 2 } });
-        expect(rt[3].frozen).toEqual({ type: 'rangeColumn', range: { row_focus: 0, column_focus: 0 } });
-        expect(rt[4].frozen).toBeUndefined();
+        const rt = importedSheets(buffer);
+        expect(rt.map(({ fields: { frozenRows, frozenColumns } }) => ({ frozenRows, frozenColumns }))).toEqual([
+            { frozenRows: 2, frozenColumns: undefined },
+            { frozenRows: 1, frozenColumns: undefined },
+            { frozenRows: 2, frozenColumns: 3 },
+            { frozenRows: undefined, frozenColumns: 1 },
+            { frozenRows: undefined, frozenColumns: undefined },
+        ]);
     });
 
     test('frozen state and showGridLines share a single view', async () => {
@@ -427,9 +455,9 @@ describe('Sheets xlsx export — frozen panes', () => {
         expect(xml.match(/<sheetView\b/g)).toHaveLength(1);
         expect(xml).toMatch(/<sheetView showGridLines="0"[^>]*><pane ySplit="1"/);
 
-        const [sheet] = xlsxToSheets(buffer);
-        expect(sheet.showGridLines).toBe(false);
-        expect(sheet.frozen).toEqual({ type: 'rangeRow', range: { row_focus: 0, column_focus: 0 } });
+        const [sheet] = importedSheets(buffer);
+        expect(sheet.fields).toMatchObject({ grid: 0, frozenRows: 1 });
+        expect(sheet.fields.frozenColumns).toBeUndefined();
     });
 });
 
@@ -450,9 +478,9 @@ describe('Sheets xlsx export — autofilter', () => {
             '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">&apos;Filtered&apos;!$B$2:$D$10</definedName>',
         );
 
-        const rt = xlsxToSheets(buffer);
-        expect(rt[0].filterRange).toEqual({ row: [1, 9], column: [1, 3] });
-        expect(rt[1].filterRange).toBeUndefined();
+        const rt = importedSheets(buffer);
+        expect(Object.values(rt[0].records.filter ?? {}).map(({ rect }) => rect)).toEqual([[1, 1, 9, 3]]);
+        expect(rt[1].records.filter).toBeUndefined();
     });
 
     test('exports an over-long filter range verbatim', async () => {
@@ -464,7 +492,9 @@ describe('Sheets xlsx export — autofilter', () => {
         });
         const buffer = exportXlsx(book);
         expect(readZipEntry(buffer, 'xl/worksheets/sheet1.xml')).toContain('<autoFilter ref="A5:NE438"/>');
-        expect(xlsxToSheets(buffer)[0].filterRange).toEqual({ row: [4, 437], column: [0, 368] });
+        expect(Object.values(importedSheets(buffer)[0].records.filter ?? {}).map(({ rect }) => rect)).toEqual([
+            [4, 0, 437, 368],
+        ]);
     });
 });
 
@@ -497,8 +527,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
             { type: 'cellIs', operator: 'greaterThan', priority: '1', dxfId: '1' },
         ]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     test('exports between/notBetween with two formulae and re-quotes text operands', async () => {
@@ -542,8 +572,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
             },
         ]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     // A number test that backtracks is quadratic in a run of digits: 100,000 of them took 9 s.
@@ -582,8 +612,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
             { attributes: { type: 'expression' }, formulas: ['LEN(B2)>2'] },
         ]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     test('exports a formula rule over several ranges as one rule with a multi-range sqref', async () => {
@@ -607,8 +637,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
             { attributes: { type: 'expression' }, formulas: ['LEN(B2)>2'] },
         ]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     test('exports the top10 family and above/below average', async () => {
@@ -640,8 +670,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
             { type: 'aboveAverage', aboveAverage: '0' },
         ]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     test('exports dataBar and colorScale with the stop order reversed back', async () => {
@@ -662,8 +692,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
         ]);
         expect(written.get('A1:A5')).toMatchObject([{ cfvos: ['min', 'max'], colors: ['FF638EC6'] }]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     test('skips an occurrenceDate rule without emitting an empty block', async () => {
@@ -694,8 +724,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
         ]);
         expect(warnings).toEqual([{ code: 'conditional-formats-dropped', count: 1 }]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual([rules[1]]);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords([rules[1]])));
     });
 
     test("exports duplicate and unique value rules as Excel's own, which re-import as themselves", async () => {
@@ -722,8 +752,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(written.get('A1:A5')).toMatchObject([{ attributes: { type: 'duplicateValues', priority: '2' } }]);
         expect(written.get('C2:C4')).toMatchObject([{ attributes: { type: 'uniqueValues', priority: '1' } }]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
     test('writes a multi-range duplicateValue rule as one block over its ranges', async () => {
@@ -747,8 +777,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
         const written = writtenFormats(exportXlsx(book));
         expect(written.get('A1:A5 C1:C10 E1')).toMatchObject([{ attributes: { type: 'duplicateValues' } }]);
 
-        const rt = await roundTrip(book);
-        expect(formatList(rt[0].conditionalFormats)).toEqual(rules);
+        const rt = roundTrip(book);
+        expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 });
 
@@ -781,12 +811,11 @@ describe('Sheets xlsx export — data validation', () => {
         );
         const buffer = exportXlsx(bookOfDoc(doc));
         expect([...writtenValidations(buffer).keys()]).toEqual(['B1:B1048576', 'D3:D5']);
-        const [again] = xlsxToSheets(buffer);
-        expect(Object.values(again.dataValidations ?? {}).map(({ ranges }) => ranges)).toEqual([
-            [{ row: [0, 1048575], column: [1, 1] }],
-            [{ row: [2, 4], column: [3, 3] }],
-        ]);
-        expect(ruleAt(again.dataValidations, 4999, 1)).toMatchObject({ value1: 'Yes,No' });
+        const [again] = importedSheets(buffer);
+        const validations = ruleList(again.records.validation);
+        expect(validations.map(({ ranges }) => ranges)).toEqual([[[0, 1, 1048575, 1]], [[2, 3, 4, 3]]]);
+        const covers = ([top, left, bottom, right]: Rect) => top <= 4999 && 4999 <= bottom && left <= 1 && 1 <= right;
+        expect(validations.findLast(({ ranges }) => ranges.some(covers))?.rule).toMatchObject({ value1: 'Yes,No' });
     });
 
     test('exports dropdown rules with quoted literals and verbatim range refs', async () => {
@@ -815,7 +844,7 @@ describe('Sheets xlsx export — data validation', () => {
         expect(written.get('B5')?.formulas).toEqual(["'Other Sheet'!$B$1:$B$5"]);
 
         const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].dataValidations)).toEqual({
+        expect(rulesByCell(rt[0].records.validation)).toEqual({
             '1_1': literal,
             '2_1': literal,
             '3_1': quoted,
@@ -855,7 +884,7 @@ describe('Sheets xlsx export — data validation', () => {
         expect(written.get('A7')?.attributes).toMatchObject({ type: 'date', operator: 'lessThan' });
 
         const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].dataValidations)).toEqual(rules);
+        expect(rulesByCell(rt[0].records.validation)).toEqual(rules);
     });
 
     test('re-imports number_decimal as number (accepted drift) and drops NaN operands', async () => {
@@ -879,7 +908,7 @@ describe('Sheets xlsx export — data validation', () => {
         expect(warnings).toEqual([{ code: 'validations-dropped', count: 2 }]);
 
         const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].dataValidations)).toEqual({
+        expect(rulesByCell(rt[0].records.validation)).toEqual({
             '0_0': dvRule({ type: 'number', type2: 'between', value1: '1', value2: '10' }),
         });
     });
@@ -908,7 +937,7 @@ describe('Sheets xlsx export — data validation', () => {
 
         // Custom rules have no engine equivalent — accepted one-way drift (D4).
         const rt = roundTrip(book);
-        expect(rt[0].dataValidations).toBeUndefined();
+        expect(rt[0].records.validation).toBeUndefined();
     });
 
     test('skips checkbox rules while keeping cell values', async () => {
@@ -926,9 +955,9 @@ describe('Sheets xlsx export — data validation', () => {
         const buffer = exportXlsx(book);
         expect(writtenValidations(buffer).size).toBe(0);
 
-        const [sheet] = xlsxToSheets(buffer);
-        expect(sheet.dataValidations).toBeUndefined();
-        expect(cellAt(sheet, 0, 0)?.v).toBe('done');
+        const [sheet] = importedSheets(buffer);
+        expect(sheet.records.validation).toBeUndefined();
+        expect(cellAt(sheet, 'A1')?.v).toBe('done');
     });
 
     test('exports hint prompts and prohibit-input error style', async () => {
@@ -953,7 +982,7 @@ describe('Sheets xlsx export — data validation', () => {
         expect(written.get('A2')?.attributes['errorStyle']).toBeUndefined();
 
         const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].dataValidations)).toEqual({ '0_0': hinted, '1_0': blocking });
+        expect(rulesByCell(rt[0].records.validation)).toEqual({ '0_0': hinted, '1_0': blocking });
     });
 });
 
@@ -961,13 +990,6 @@ describe('Sheets xlsx export — cell borders', () => {
     test('writes each cell its own sides, the slash as diagonalDown, and the import reads them back', async () => {
         const medium = { style: 8, color: '#FF0000' };
         const thin = { style: 1, color: '#000000' };
-        const borderInfo = {
-            '1_1': { l: medium, r: medium, t: medium, b: medium },
-            '1_2': { t: thin, r: thin },
-            '2_1': { b: thin },
-            '3_3': { s: thin },
-            '4_4': { l: thin, s: thin },
-        };
         const book = bookOf({
             cells: { B2: 'x' },
             looks: [
@@ -982,7 +1004,13 @@ describe('Sheets xlsx export — cell borders', () => {
         expect(readZipEntry(buffer, 'xl/styles.xml')).toContain(
             '<border diagonalDown="1"><left/><right/><top/><bottom/><diagonal style="thin"><color rgb="FF000000"/></diagonal></border>',
         );
-        expect(xlsxToSheets(buffer)[0].config?.borderInfo).toEqual(borderInfo);
+        expect(bordersOf(importedSheets(buffer)[0])).toEqual({
+            '1:1': { bdl: medium, bdr: medium, bdt: medium, bdb: medium },
+            '1:2': { bdt: thin, bdr: thin },
+            '2:1': { bdb: thin },
+            '3:3': { bdd: thin },
+            '4:4': { bdl: thin, bdd: thin },
+        });
     });
 });
 
@@ -994,12 +1022,6 @@ describe('Sheets xlsx export — merged-cell borders', () => {
     test('each constituent writes its own stored sides, which import back as they were', async () => {
         const red = thin('#FF0000');
         const blue = thin('#0000FF');
-        const borderInfo = {
-            '0_0': { l: red, t: red },
-            '0_1': { l: thin('#00FF00'), t: blue, r: blue },
-            '1_0': { l: blue, b: red },
-            '1_1': { r: red, b: blue },
-        };
         const book = bookOf({
             name: 'Box',
             cells: { A1: 'anchor' },
@@ -1013,10 +1035,15 @@ describe('Sheets xlsx export — merged-cell borders', () => {
         });
         const buffer = exportXlsx(book);
         expect(readZipEntry(buffer, 'xl/worksheets/sheet1.xml')).toContain('<mergeCell ref="A1:B2"/>');
-        const [sheet] = xlsxToSheets(buffer);
-        expect(sheet.config?.merge).toEqual({ '0_0': { r: 0, c: 0, rs: 2, cs: 2 } });
-        expect(sheet.config?.borderInfo).toEqual(borderInfo);
-        expect(cellAt(sheet, 0, 0)).toMatchObject({ v: 'anchor', mc: { r: 0, c: 0, rs: 2, cs: 2 } });
+        const [sheet] = importedSheets(buffer);
+        expect(Object.values(sheet.records.merge ?? {}).map(({ rect }) => rect)).toEqual([[0, 0, 1, 1]]);
+        expect(bordersOf(sheet)).toEqual({
+            '0:0': { bdl: red, bdt: red },
+            '0:1': { bdl: thin('#00FF00'), bdt: blue, bdr: blue },
+            '1:0': { bdl: blue, bdb: red },
+            '1:1': { bdr: red, bdb: blue },
+        });
+        expect(cellAt(sheet, 'A1')).toEqual({ v: 'anchor' });
     });
 });
 
@@ -1035,8 +1062,8 @@ describe('Sheets xlsx export — the tabs', () => {
             '<sheetPr><tabColor rgb="FFFF0000"/></sheetPr>',
         );
         expect(readZipEntry(buffer, 'xl/worksheets/sheet3.xml')).not.toContain('<sheetPr');
-        const back = xlsxToSheets(buffer);
-        expect(back.map(({ hide, color }) => ({ hide, color }))).toEqual([
+        const back = importedSheets(buffer);
+        expect(back.map(({ fields: { hide, color } }) => ({ hide, color }))).toEqual([
             { hide: undefined, color: '#FF0000' },
             { hide: 1, color: '#0080FF' },
             { hide: undefined, color: undefined },
@@ -1050,7 +1077,7 @@ describe('Sheets xlsx export — the active tab', () => {
         const book = bookOf({ name: 'Hidden', fields: { hide: 1 } }, { name: 'Shown' }, { name: 'Later' });
         const buffer = exportXlsx(book);
         expect(readZipEntry(buffer, 'xl/workbook.xml')).toMatch(/<workbookView\b[^>]*\bactiveTab="1"/);
-        expect(xlsxToSheets(buffer)[0].hide).toBe(1);
+        expect(importedSheets(buffer)[0].fields.hide).toBe(1);
         expect(readZipEntry(buffer, 'xl/worksheets/sheet2.xml')).toMatch(/<sheetView\b[^>]*\btabSelected="1"/);
         expect(readZipEntry(buffer, 'xl/worksheets/sheet1.xml')).not.toMatch(/tabSelected="1"/);
     });
@@ -1058,7 +1085,7 @@ describe('Sheets xlsx export — the active tab', () => {
     // Excel refuses a workbook with every sheet hidden; the import shows the first, and so does the export.
     test('is the first sheet, shown, when every sheet is hidden', async () => {
         const back = roundTrip(bookOf({ name: 'One', fields: { hide: 1 } }, { name: 'Two', fields: { hide: 1 } }));
-        expect(back.map((sheet) => sheet.hide)).toEqual([undefined, 1]);
+        expect(back.map(({ fields }) => fields.hide)).toEqual([undefined, 1]);
     });
 });
 
@@ -1081,10 +1108,9 @@ describe('Sheets xlsx export — inline rich text', () => {
         );
 
         // The runs come back with their looks, holding the text alone.
-        const a1 = cellAt(xlsxToSheets(buffer)[0], 0, 0);
+        const a1 = cellAt(importedSheets(buffer)[0], 'A1');
         expect(a1?.v).toBeUndefined();
-        expect(a1?.ct).toMatchObject({
-            t: 'inlineStr',
+        expect(a1).toMatchObject({
             s: [
                 { v: 'Hello ', bl: 1, fc: '#FF0000' },
                 { v: 'world', it: 1, un: 1, cl: 1, fs: 14, fc: '#0080FF' },
@@ -1095,8 +1121,8 @@ describe('Sheets xlsx export — inline rich text', () => {
     // The book holds a rich cell as its runs, so runs without text show an empty cell, as the editor draws it.
     test('a cell of runs without text is written as they show it, empty', async () => {
         const [sheet] = roundTrip(bookOf({ cells: { A1: 'plain', A2: { s: [{ v: '', bl: 1 }] } } }));
-        expect(cellAt(sheet, 0, 0)?.v).toBe('plain');
-        expect(cellAt(sheet, 1, 0)?.v).toBe('');
+        expect(cellAt(sheet, 'A1')?.v).toBe('plain');
+        expect(cellAt(sheet, 'A2')?.v).toBe('');
     });
 });
 
@@ -1118,13 +1144,13 @@ describe('Sheets xlsx export — hyperlinks', () => {
 
         // Full importer round-trip: the links restored on their cells. Scheme-less addresses export the
         // resolved form FE navigation would open.
-        const rt = xlsxToSheets(buffer);
-        expect(cellLinks(rt[0])).toEqual({
+        const rt = importedSheets(buffer);
+        expect(linksOf(rt[0])).toEqual({
             '0_0': { type: 'webpage', address: 'https://jira.example.com/browse/PLATFORMS-1452' },
             '1_0': { type: 'webpage', address: 'mailto:erikjan@example.com' },
             '2_0': { type: 'webpage', address: 'https://example.com/page' },
         });
-        expect(cellAt(rt[0], 0, 0)).toMatchObject({
+        expect(cellAt(rt[0], 'A1')).toMatchObject({
             v: 'Jira ticket',
             link: { type: 'webpage', address: 'https://jira.example.com/browse/PLATFORMS-1452' },
         });
@@ -1139,9 +1165,9 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(xml).not.toContain('<hyperlink');
         expect(openZip(buffer).names()).not.toContain('xl/worksheets/_rels/sheet1.xml.rels');
 
-        const rt = xlsxToSheets(buffer);
-        expect(cellLinks(rt[0])).toEqual({});
-        expect(cellAt(rt[0], 0, 0)?.v).toBe('click me');
+        const rt = importedSheets(buffer);
+        expect(linksOf(rt[0])).toEqual({});
+        expect(cellAt(rt[0], 'A1')?.v).toBe('click me');
     });
 
     test("exports sheet links in Excel's location form anchored at A1, labelled by the cell's text", async () => {
@@ -1166,13 +1192,13 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(openZip(buffer).names()).not.toContain('xl/worksheets/_rels/sheet1.xml.rels');
 
         // Sheet links re-import as cellrange@A1, a documented drift.
-        const rt = xlsxToSheets(buffer);
-        expect(cellLinks(rt[0])).toEqual({
+        const rt = importedSheets(buffer);
+        expect(linksOf(rt[0])).toEqual({
             '0_0': { type: 'cellrange', address: "'My Sheet'!A1" },
             '1_0': { type: 'cellrange', address: "'It''s'!A1" },
             '2_0': { type: 'cellrange', address: "'My Sheet'!A1" },
         });
-        expect(cellAt(rt[0], 0, 0)).toMatchObject({
+        expect(cellAt(rt[0], 'A1')).toMatchObject({
             v: 'go to data',
             link: { type: 'cellrange', address: "'My Sheet'!A1" },
         });
@@ -1210,7 +1236,7 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(xml).toContain('location="&apos;Sheet1&apos;!D4"');
         expect(xml).toContain('location="&apos;Sheet 2&apos;!A1"');
 
-        expect(cellLinks(xlsxToSheets(buffer)[0])).toEqual({
+        expect(linksOf(importedSheets(buffer)[0])).toEqual({
             '0_0': { type: 'cellrange', address: 'Sheet2!B2:C3' },
             '1_0': { type: 'cellrange', address: "'Sheet1'!D4" },
             '2_0': { type: 'cellrange', address: "'Sheet 2'!A1" },
@@ -1227,7 +1253,7 @@ describe('Sheets xlsx export — hyperlinks', () => {
             },
             { name: 'History' },
         );
-        expect(cellLinks(roundTrip(book)[0])).toEqual({
+        expect(linksOf(roundTrip(book)[0])).toEqual({
             '0_0': { type: 'cellrange', address: "'History (2)'!A1" },
             '1_0': { type: 'cellrange', address: "'History (2)'!B2" },
         });
@@ -1247,15 +1273,16 @@ describe('Sheets xlsx export — hyperlinks', () => {
             ],
         });
         const [sheet] = roundTrip(bookOfDoc(doc));
-        expect(cellAt(sheet, 0, 0)).toMatchObject({ f: '=SUM(B1:B3)', v: 6 });
-        expect(cellLinks(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com' } });
+        expect(formulaAt(sheet, 'A1')).toBe('=SUM(B1:B3)');
+        expect(cellAt(sheet, 'A1')?.v).toBe(6);
+        expect(linksOf(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com' } });
     });
 
     test('a link on a cell without a value is written on the empty cell', async () => {
         const book = bookOf({ cells: { B2: { link: { type: 'webpage', address: 'https://example.com/docs' } } } });
         const [sheet] = roundTrip(book);
-        expect(cellLinks(sheet)).toEqual({ '1_1': { type: 'webpage', address: 'https://example.com/docs' } });
-        expect(cellAt(sheet, 1, 1)).toEqual({ link: { type: 'webpage', address: 'https://example.com/docs' } });
+        expect(linksOf(sheet)).toEqual({ '1_1': { type: 'webpage', address: 'https://example.com/docs' } });
+        expect(cellAt(sheet, 'B2')).toEqual({ link: { type: 'webpage', address: 'https://example.com/docs' } });
     });
 
     test('keeps ct.s rich text runs on a linked cell', async () => {
@@ -1271,10 +1298,10 @@ describe('Sheets xlsx export — hyperlinks', () => {
             },
         });
         const [sheet] = roundTrip(book);
-        expect(cellLinks(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com/docs' } });
-        const a1 = cellAt(sheet, 0, 0);
-        expect(a1?.ct?.s?.map((run) => run.v).join('')).toBe('Eigen docs');
-        expect(a1?.ct?.s?.[1]).toMatchObject({ fc: '#0000FF' });
+        expect(linksOf(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com/docs' } });
+        const a1 = cellAt(sheet, 'A1');
+        expect(a1?.s?.map((run) => run.v).join('')).toBe('Eigen docs');
+        expect(a1?.s?.[1]).toMatchObject({ fc: '#0000FF' });
         expect(a1?.link).toEqual({ type: 'webpage', address: 'https://example.com/docs' });
     });
 });
@@ -1293,11 +1320,11 @@ describe('Sheets xlsx export — colors', () => {
             ([, argb]) => argb,
         );
         expect(argbs).toEqual(['FFFF0000', 'FF0080FF', 'FF0000FF']);
-        const [sheet] = xlsxToSheets(buffer);
-        expect(cellAt(sheet, 0, 0)).toMatchObject({ fc: '#FF0000', bg: '#0080FF' });
-        expect(sheet.config?.borderInfo?.['0_0']).toEqual({ l: { style: 1, color: '#0000FF' } });
-        expect(cellAt(sheet, 0, 1)?.fc).toBeUndefined();
-        expect(cellAt(sheet, 0, 1)?.bg).toBeUndefined();
+        const [sheet] = importedSheets(buffer);
+        expect(lookAt(sheet, 'A1')).toMatchObject({ fc: '#FF0000', bg: '#0080FF' });
+        expect(bordersOf(sheet)).toEqual({ '0:0': { bdl: { style: 1, color: '#0000FF' } } });
+        expect(lookAt(sheet, 'B1').fc).toBeUndefined();
+        expect(lookAt(sheet, 'B1').bg).toBeUndefined();
     });
 
     test('and in the rules', async () => {
@@ -1344,17 +1371,19 @@ describe('Sheets xlsx export — the stored workbook', () => {
         });
         const { data, warnings } = await exported(doc);
         expect(warnings).toEqual([]);
-        const [sheet] = xlsxToSheets(new Uint8Array(data));
-        expect(cellAt(sheet, 0, 0)?.v).toBe('edited');
-        expect(cellAt(sheet, 0, 1)?.v).toBe(2);
-        expect(cellAt(sheet, 1, 0)?.v).toBe('added');
+        const [sheet] = importedSheets(new Uint8Array(data));
+        expect(cellAt(sheet, 'A1')?.v).toBe('edited');
+        expect(cellAt(sheet, 'B1')?.v).toBe(2);
+        expect(cellAt(sheet, 'A2')?.v).toBe('added');
     });
 
     test('an uncomputed workbook exports computed values', async () => {
         const doc = sheetsDocOf([{ cells: { A1: 4, B1: '=A1*2' } }], { uncomputed: true });
         const { data, warnings } = await exported(doc);
         expect(warnings).toEqual([]);
-        expect(cellAt(xlsxToSheets(new Uint8Array(data))[0], 0, 1)).toMatchObject({ f: '=A1*2', v: 8 });
+        const [sheet] = importedSheets(new Uint8Array(data));
+        expect(formulaAt(sheet, 'B1')).toBe('=A1*2');
+        expect(cellAt(sheet, 'B1')?.v).toBe(8);
     });
 });
 

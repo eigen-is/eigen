@@ -7,9 +7,17 @@ import { ApiError } from '../../../lib/core/errors';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_INLINED_TEXT, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
+import {
+    formulaAt,
+    importedSheets,
+    linksOf,
+    lookAt,
+    placesOf,
+    ruleList,
+    rulesByCell,
+} from '../../fixtures/imported-sheets';
 import { OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../../fixtures/zip-bomb';
-import { formulaAt, importedSheets, linksOf, lookAt, placesOf, ruleList, rulesByCell } from './imported';
 
 // The reader end to end, on workbooks that each hold one family of what it reads: values, types, dates, formulas,
 // looks, borders, row heights, hidden rows, the sheets, columns, merges, views, the filter, hyperlinks and the rules.

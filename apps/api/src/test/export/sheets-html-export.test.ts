@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Cell } from '@workspace/lib/sheets';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_FONT_SIZE, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, ConditionalFormatRecord, ImageRecord, Scalar, SheetContent } from '@workspace/lib/sheets/ops';
 import { generateNKeysBetween } from '@workspace/lib/vector';
@@ -11,9 +10,9 @@ import type { ExportMedia, HtmlExportMode } from '../../lib/document/transform/p
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
 import { renderSheetsHtml, renderSheetsPreviewHtml, sheetsHtmlDocument } from '../../lib/export/sheets/render';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
 import { embeddedSliceFiles } from '../fixtures/font-slices';
 import { buildGoldenSheets } from '../fixtures/heavy-sheets';
+import { cellAt, importedSheets, lookAt } from '../fixtures/imported-sheets';
 import type { SheetSpec } from '../fixtures/sheets-book';
 import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import { rowsXml, xlsxFixture } from '../fixtures/xlsx';
@@ -620,7 +619,7 @@ describe('Sheets HTML export — cell styling', () => {
     });
 
     test('an imported number without an alignment, horizontal="general" too, renders right; imported text keeps none', () => {
-        const [sheet] = xlsxToSheets(
+        const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [
                     {
@@ -634,13 +633,17 @@ describe('Sheets HTML export — cell styling', () => {
                 styles: '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment horizontal="general"/></xf></cellXfs>',
             }),
         );
-        const css = (v: Cell | null | undefined) =>
-            v ? renderSheetsHtml(bookOf({ cells: { A1: v.v ?? '' } }), NO_MEDIA, 'screen').css : '';
-        const [number, general, text] = (sheet?.celldata ?? []).map(({ v }) => v);
-        expect([number?.ht, general?.ht]).toEqual([undefined, undefined]);
-        expect(css(number)).toContain('text-align:right');
-        expect(css(general)).toContain('text-align:right');
-        expect(css(text)).not.toContain('text-align');
+        // Each cell as the import read it, its value and its look.
+        const css = (ref: string) =>
+            renderSheetsHtml(
+                bookOf({ cells: { A1: cellAt(sheet, ref)?.v ?? '' }, looks: [['A1', lookAt(sheet, ref)]] }),
+                NO_MEDIA,
+                'screen',
+            ).css;
+        expect([lookAt(sheet, 'A1').ht, lookAt(sheet, 'B1').ht]).toEqual([undefined, undefined]);
+        expect(css('A1')).toContain('text-align:right');
+        expect(css('B1')).toContain('text-align:right');
+        expect(css('C1')).not.toContain('text-align');
     });
 
     test('rt = "vertical" produces vertical writing-mode', () => {

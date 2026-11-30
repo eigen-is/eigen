@@ -6,8 +6,9 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
-import type { Sheet, SheetChart, SheetFloatingObject, SheetImage } from '@workspace/lib/sheets';
-import { floatingItems, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { SheetChart, SheetImage } from '@workspace/lib/sheets';
+import { floatingOf, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { hasXmlName, xmlElements, xmlTrimmedText } from '../../../../lib/core/xml';
@@ -16,7 +17,7 @@ import { toTransferableBuffer, toTransferableText } from '../../../../lib/docume
 import type { OfficeImages, OfficeMedia } from '../../../../lib/export/export-image';
 import { officeImages } from '../../../../lib/export/export-image';
 import { drawingOf } from '../../../../lib/export/sheets/xlsx/drawing';
-import { readXlsx, xlsxToSheets } from '../../../../lib/import/sheets/from-xlsx';
+import { readXlsx } from '../../../../lib/import/sheets/from-xlsx';
 import { A_NS, EMU_PER_PX, parseOoxml, XDR_NS } from '../../../../lib/ooxml/ooxml';
 import { CHART_CONTENT_TYPE } from '../../../../lib/ooxml/ooxml-chart';
 import type { PackagePart } from '../../../../lib/ooxml/opc';
@@ -24,6 +25,7 @@ import { DRAWING_CONTENT_TYPE, pxToColumnWidth } from '../../../../lib/ooxml/spr
 import { MAX_DECOMPRESSED_BYTES, openZip } from '../../../../lib/ooxml/zip';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { withDataLabels } from '../../../fixtures/chart-parts';
+import { importedSheets } from '../../../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../../../fixtures/pptx';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
@@ -119,7 +121,11 @@ function xml([, body]: PackagePart): string {
 }
 
 // The workbook with Summary's drawing, read back.
-function roundTrip(specs: SheetSpec[]): { sheets: Sheet[]; warnings: TransformWarning[]; lost: CountedWarningCode[] } {
+function roundTrip(specs: SheetSpec[]): {
+    sheets: SheetContent[];
+    warnings: TransformWarning[];
+    lost: CountedWarningCode[];
+} {
     const lost: CountedWarningCode[] = [];
     const drawing = drawingIn(specs, 1, noPictures(), (code) => lost.push(code));
     if (!drawing) throw new Error('no drawing');
@@ -139,11 +145,20 @@ function roundTrip(specs: SheetSpec[]): { sheets: Sheet[]; warnings: TransformWa
             ...drawing.parts.map((part) => ({ name: part[0], data: xml(part) })),
         ],
     });
-    const read = readXlsx(bytes, { maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+    const read = readXlsx(bytes, {
+        maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+        reserved: [],
+        sheetId: (index) => `sheet-${index}`,
+    });
     return { sheets: read.sheets, warnings: read.warnings, lost };
 }
 
-const boxOf = ({ x, y, width, height }: SheetFloatingObject) => ({ x, y, width, height });
+const boxOf = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({
+    x,
+    y,
+    width,
+    height,
+});
 
 function noPictures(): OfficeImages {
     return officeImages([], 'xl/media');
@@ -174,8 +189,8 @@ describe('drawingOf', () => {
         const { sheets, warnings, lost } = roundTrip([summary(), MY_DATA_SPEC]);
         expect(warnings).toEqual([]);
         expect(lost).toEqual([]);
-        expect(sheets[0].defaultColWidth).toBe(100);
-        const charts = Object.values(sheets[0].charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        expect(sheets[0].fields.defaultColWidth).toBe(100);
+        const charts = Object.values(sheets[0].records.chart ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         const written = [INLINE, RANGED];
         expect(charts.map(boxOf)).toEqual(written.map(boxOf));
         expect(charts.map((chart) => readChartSpec(chart).spec).map((spec) => spec && seriesIdsByPlace(spec))).toEqual(
@@ -194,7 +209,7 @@ describe('drawingOf', () => {
             MY_DATA_SPEC,
         ]);
         expect(lost).toEqual([]);
-        const [back] = Object.values(sheets[0].charts ?? {});
+        const [back] = Object.values(sheets[0].records.chart ?? {});
         const read = readChartSpec(back).spec;
         expect(read && seriesIdsByPlace(read)).toEqual(labelled);
     });
@@ -202,7 +217,9 @@ describe('drawingOf', () => {
     test("a chart's background, label color and stroke read back as they were; one without a look reads flat", () => {
         const look = { fill: solidFill('#fafaf0'), color: '#112233', strokeColor: '#44556680', strokeWidth: 3 };
         const { sheets } = roundTrip([summary({ charts: [INLINE, { ...RANGED, ...look }] }), MY_DATA_SPEC]);
-        const [inline, ranged] = Object.values(sheets[0].charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        const [inline, ranged] = Object.values(sheets[0].records.chart ?? {}).sort((a, b) =>
+            a.index.localeCompare(b.index),
+        );
         expect(ranged).toMatchObject(look);
         const { fill, color, strokeColor, strokeWidth } = FLAT_CHART_LOOK;
         expect(inline).toMatchObject({ fill, color, strokeColor, strokeWidth });
@@ -211,7 +228,7 @@ describe('drawingOf', () => {
     test("a line series' own width reads back as it was, the axes keeping theirs", () => {
         const look = { strokeWidth: 1, seriesStrokeWidth: 3 };
         const { sheets } = roundTrip([summary({ charts: [{ ...INLINE, ...look }] }), MY_DATA_SPEC]);
-        expect(Object.values(sheets[0].charts ?? {})).toEqual([expect.objectContaining(look)]);
+        expect(Object.values(sheets[0].records.chart ?? {})).toEqual([expect.objectContaining(look)]);
     });
 
     test('a two-cell anchor names the cells its corners land in, past hidden tracks', () => {
@@ -322,7 +339,7 @@ describe('drawingOf', () => {
 
     test("a chart naming a sheet the workbook doesn't hold keeps its other refs", () => {
         const { sheets } = roundTrip([summary()]);
-        const ranged = Object.values(sheets[0].charts ?? {}).find((chart) => chart.y === 30);
+        const ranged = Object.values(sheets[0].records.chart ?? {}).find((chart) => chart.y === 30);
         expect((ranged && readChartSpec(ranged).spec)?.data).toMatchObject({ source: 'range', categories: null });
     });
 });
@@ -443,8 +460,8 @@ describe('the workbook', () => {
         // Its labels and axes in the stored look's colors.
         expect(part('xl/charts/chart1_2.xml')).toContain('<a:srgbClr val="AA0000">');
         expect(part('xl/charts/chart1_2.xml')).toContain('<a:srgbClr val="00AA00">');
-        const [read] = xlsxToSheets(bytes);
-        const charts = Object.values(read.charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        const [read] = importedSheets(bytes);
+        const charts = Object.values(read.records.chart ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         expect(charts.map(boxOf)).toEqual([INLINE, turned].map(boxOf));
         expect(charts.map((chart) => chart.angle ?? 0)).toEqual([0, 0]);
         expect(charts.map((chart) => readChartSpec(chart).spec).map((spec) => spec && seriesIdsByPlace(spec))).toEqual(
@@ -462,10 +479,10 @@ describe('the workbook', () => {
             height: 10,
             mediaName: 'a.png',
         };
-        const [read] = xlsxToSheets(
+        const [read] = importedSheets(
             exportXlsx(bookOf(summary({ images: [image] }), { ...MY_DATA_SPEC, name: 'History' })),
         );
-        const charts = Object.values(read.charts ?? {}).sort((a, b) => a.index.localeCompare(b.index));
+        const charts = Object.values(read.records.chart ?? {}).sort((a, b) => a.index.localeCompare(b.index));
         expect(charts.map(boxOf)).toEqual([INLINE, RANGED].map(boxOf));
         expect(readChartSpec(charts[1]).spec?.data).toMatchObject({
             source: 'range',
@@ -493,8 +510,13 @@ describe('pictures read back by the import', () => {
             warnings,
         });
         expect(warnings).toEqual([]);
-        const { sheets, media } = readXlsx(bytes, { maxMediaBytes: 1024 * 1024 });
-        const items = floatingItems(sheets[0]);
+        const { sheets, media } = readXlsx(bytes, {
+            maxMediaBytes: 1024 * 1024,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        const { image = {}, chart = {} } = sheets[0].records;
+        const items = floatingOf(new Map(Object.entries(image)), new Map(Object.entries(chart)));
         expect(items.map(({ kind, object }) => [kind, boxOf(object), object.angle ?? 0])).toEqual([
             ['chart', boxOf(INLINE), 0],
             ['image', boxOf(BELOW), 0],
@@ -504,11 +526,8 @@ describe('pictures read back by the import', () => {
             ['image', boxOf(drawn), 200],
         ]);
         const named = new Map(media.map((item) => [item.name, item]));
-        const bytesOf = (object: SheetFloatingObject) =>
-            'mediaName' in object && typeof object.mediaName === 'string'
-                ? [...(named.get(object.mediaName)?.data ?? [])]
-                : [];
-        expect(items.filter(({ kind }) => kind === 'image').map(({ object }) => bytesOf(object))).toEqual([
+        const bytesOf = (object: ImageRecord) => [...(named.get(object.mediaName)?.data ?? [])];
+        expect(items.flatMap((item) => (item.kind === 'image' ? [bytesOf(item.object)] : []))).toEqual([
             [...PIXEL_PNG],
             [...PIXEL_PNG],
             [...PIXEL_PNG],

@@ -4,8 +4,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
 import { getHome } from '../../lib/home/get-home';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
+import { cellAt, formulaAt, importedSheets } from '../fixtures/imported-sheets';
 import { weasyPrintPython } from '../pdf-test-helpers';
 import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
@@ -84,13 +84,13 @@ describe('Sheets export route — response contract', () => {
 
         const buffer = Buffer.from(await res.arrayBuffer());
         expect(buffer.subarray(0, 2).toString()).toBe('PK');
-        const sheets = xlsxToSheets(buffer);
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['Dashboard', 'Data', 'Empty']);
-        const cell = (r: number, c: number) => sheets[0].celldata?.find((entry) => entry.r === r && entry.c === c)?.v;
-        expect(cell(1, 0)?.v).toBe('Region 1');
-        expect(cell(1, 1)?.v).toBe(48);
+        const sheets = importedSheets(buffer);
+        expect(sheets.map(({ fields }) => fields.name)).toEqual(['Dashboard', 'Data', 'Empty']);
+        expect(cellAt(sheets[0], 'A2')?.v).toBe('Region 1');
+        expect(cellAt(sheets[0], 'B2')?.v).toBe(48);
         // The server-side recalc ran before the workbook was built.
-        expect(cell(1, 5)).toMatchObject({ f: '=SUM(B2:E2)', v: GOLDEN_ROW1_TOTAL });
+        expect(formulaAt(sheets[0], 'F2')).toBe('=SUM(B2:E2)');
+        expect(cellAt(sheets[0], 'F2')?.v).toBe(GOLDEN_ROW1_TOTAL);
     }, 60_000);
 
     test('an unsupported format is rejected with 400', async () => {

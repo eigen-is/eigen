@@ -6,8 +6,8 @@ import { cellKey } from '../../../lib/import/sheets/cells';
 import { readRules } from '../../../lib/import/sheets/rules';
 import { readDxfs } from '../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
+import { ruleList, rulesByCell } from '../../fixtures/imported-sheets';
 import { SML, sheetXml } from '../../fixtures/xlsx';
-import { ruleList, rulesByCell } from './imported';
 
 // A worksheet's conditional formats and data validations, Excel 2010's extensions besides, and each rule's output
 // charged before it is built.

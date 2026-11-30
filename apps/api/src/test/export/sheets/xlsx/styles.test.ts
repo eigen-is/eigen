@@ -87,15 +87,23 @@ describe('the style registry', () => {
         const looks = readLooks(styleSheet(styles.xml()), []);
         // The import gives every cell of a format its font whole.
         const font = { fs: 10, ff: 'Inter' };
-        expect(looks[ids[0]].cell).toEqual({ bl: 1, it: 1, un: 1, cl: 1, fs: 14, fc: '#FF0000', ff: 'Source Serif 4' });
-        expect(looks[ids[1]].cell).toEqual({ ...font, bg: '#0080FF', ht: 0, vt: 0, tb: '2' });
-        expect(looks[ids[2]].cell).toEqual({ ...font, rt: 45, ht: 2, vt: 1 });
-        expect(looks[ids[3]].cell).toEqual({ ...font, rt: -45 });
-        expect(looks[ids[4]].cell).toEqual({ ...font, rt: 'vertical' });
-        expect(looks[bordered].border).toEqual({
-            l: { style: 8, color: '#FF0000' },
-            t: { style: 1, color: '#000000' },
-            s: { style: 2, color: '#00FF00' },
+        expect(looks[ids[0]].attrs).toEqual({
+            bl: 1,
+            it: 1,
+            un: 1,
+            cl: 1,
+            fs: 14,
+            fc: '#FF0000',
+            ff: 'Source Serif 4',
+        });
+        expect(looks[ids[1]].attrs).toEqual({ ...font, bg: '#0080FF', ht: 0, vt: 0, tb: '2' });
+        expect(looks[ids[2]].attrs).toEqual({ ...font, rt: 45, ht: 2, vt: 1 });
+        expect(looks[ids[3]].attrs).toEqual({ ...font, rt: -45 });
+        expect(looks[ids[4]].attrs).toEqual({ ...font, rt: 'vertical' });
+        expect(looks[bordered].attrs).toMatchObject({
+            bdl: { style: 8, color: '#FF0000' },
+            bdt: { style: 1, color: '#000000' },
+            bdd: { style: 2, color: '#00FF00' },
         });
     });
 
@@ -127,17 +135,18 @@ describe('the style registry', () => {
         expect(xml).toContain('<numFmt numFmtId="168" formatCode="mm-dd-yy"/>');
         const looks = readLooks(styleSheet(xml), []);
         expect(ids[0]).toBe(0);
-        // The import draws a format numfmt can't parse as General.
-        expect(ids.slice(1).map((id) => looks[id].numFmt)).toEqual([
+        // Each comes back in Eigen's convention, month as M; one numfmt can't parse is kept, drawn as General.
+        expect(ids.slice(1).map((id) => looks[id].attrs.fa)).toEqual([
             '0.00%',
             '#,##0.00',
             '@',
-            'm/d/yyyy',
-            'yyyy-mm-dd hh:mm:ss',
+            'M/d/yyyy',
+            'yyyy-MM-dd hh:mm:ss',
             '[$€]#,##0.00',
-            undefined,
-            'mm-dd-yy',
+            'h:mm AM/PM "Mon" \\M [Magenta]0',
+            'MM-dd-yy',
         ]);
+        expect(looks[ids[7]].isDate).toBe(false);
         expect(xml).toMatch(/<xf numFmtId="10" /);
         expect(xml).toMatch(/<xf numFmtId="4" /);
         expect(xml).toMatch(/<xf numFmtId="49" /);

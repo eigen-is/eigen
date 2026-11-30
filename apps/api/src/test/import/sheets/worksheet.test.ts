@@ -3,8 +3,8 @@ import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
 import { readWorksheet } from '../../../lib/import/sheets/worksheet';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import type { Relationship } from '../../../lib/ooxml/opc';
+import { cellAt, formulaAt, importedSheets, lineAt } from '../../fixtures/imported-sheets';
 import { sheetXml, xlsxFixture } from '../../fixtures/xlsx';
-import { cellAt, formulaAt, importedSheets, lineAt } from './imported';
 
 // A worksheet past its grid: columns, merges, views, the filter's span and the hyperlinks, which land on cells of
 // their own where the grid holds none.

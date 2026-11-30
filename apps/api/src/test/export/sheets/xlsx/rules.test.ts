@@ -25,11 +25,23 @@ import { gridContext, sheetXml } from '../../../fixtures/xlsx';
 
 const rectOf = ({ row, column }: SingleRange): Rect => [row[0], column[0], row[1], column[1]];
 
+const rangeOf = ([top, left, bottom, right]: Rect): SingleRange => ({ row: [top, bottom], column: [left, right] });
+
 function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
     const ranges = rule.ranges.map(rectOf);
     if (rule.type !== 'default') return { ...rule, ranges };
     const { conditionRange: _, ...kept } = rule;
     return { ...kept, ranges };
+}
+
+// The reader's record as the rule it was written from, so a read compares with what the book held.
+function formatRule(record: ConditionalFormatRecord): ConditionalFormatRule {
+    const ranges = record.ranges.map(rangeOf);
+    return record.type === 'default' ? { ...record, ranges, conditionRange: [] } : { ...record, ranges };
+}
+
+function entriesOf<R, T>(records: Readonly<Record<string, R>> | undefined, rule: (record: R) => T) {
+    return records && Object.fromEntries(Object.entries(records).map(([id, record]) => [id, rule(record)]));
 }
 
 // The write counts the overlap checks of its cut, the innermost step of every lookup the cut's fixes made fast. The
@@ -67,16 +79,29 @@ async function roundTrip(
     expect(checks).toBeLessThanOrEqual(maxChecks);
     const looks = readDxfs(parseOoxml(context.styles.xml()) ?? undefined, []);
     const read = readRules(parseOoxml(sheetXml({ after: xml })) ?? undefined, {
+        id: 'sheet-0',
         dxfs: looks,
         palette: [],
         date1904: false,
         charge: () => {},
         chargeElements: () => {},
         lost: () => {},
-        inline: (formula) => formula,
+        formula: (text) => text,
         dates: new Set(),
     });
-    return { xml, lost, looks, ...read, formats: formatList(read.conditionalFormats) };
+    const formats = entriesOf(read.conditionalFormat, formatRule);
+    const validations = entriesOf(
+        read.validation,
+        ({ ranges, order, rule }): SheetValidation => ({ ranges: ranges.map(rangeOf), order, rule }),
+    );
+    return {
+        xml,
+        lost,
+        looks,
+        conditionalFormats: formats,
+        dataValidations: validations,
+        formats: formatList(formats),
+    };
 }
 
 type FormatList = ReturnType<typeof formatList>;
@@ -231,9 +256,9 @@ describe('a conditional format', () => {
         expect(
             orderedRules(conditionalFormats).map(([id, rule]) => [id, rule.type === 'default' && rule.conditionName]),
         ).toEqual([
-            ['format-1', 'greaterThan'],
-            ['format-2', 'lessThan'],
-            ['format-3', 'equal'],
+            ['sheet-0/format-1', 'greaterThan'],
+            ['sheet-0/format-2', 'lessThan'],
+            ['sheet-0/format-3', 'equal'],
         ]);
     });
 

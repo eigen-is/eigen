@@ -1,21 +1,21 @@
 // A chart part's refs read against the sheet its workbook holds: for each c:f, the points its cache holds and the cells
 // it names, both as text by index, so a test pins that every cell a ref points at holds what the cache does.
 
-import type { Sheet } from '@workspace/lib/sheets';
+import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { parseA1Range } from '@workspace/sheet/engine/a1-notation';
 import type { XmlElement } from '../../lib/core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText, xmlTrimmedText } from '../../lib/core/xml';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
 import { C_NS, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
 import { relationshipsOf, relsPathOf, relTarget } from '../../lib/ooxml/opc';
 import type { ZipReader } from '../../lib/ooxml/zip';
+import { importedSheets } from './imported-sheets';
 
 // A docx's or pptx's chart part and the first sheet of the workbook its c:externalData names, as the xlsx import reads
 // it, and that workbook's path.
 export function embeddedWorkbookOf(
     zip: ZipReader,
     chartPath: string,
-): { chart: XmlElement; sheet: Sheet; path: string } {
+): { chart: XmlElement; sheet: SheetContent; path: string } {
     const parse = (path: string) => {
         const bytes = zip.read(path);
         const root = bytes && parseOoxml(bytes);
@@ -28,16 +28,16 @@ export function embeddedWorkbookOf(
     const path = relTarget(rels, external && xmlAttr(external, R_NS, 'id'), 'package');
     const bytes = path && zip.read(path);
     if (!path || !bytes) throw new Error(`${chartPath} names no workbook`);
-    const [sheet] = xlsxToSheets(bytes);
+    const [sheet] = importedSheets(bytes);
     if (!sheet) throw new Error(`${path} holds no sheet`);
     return { chart, sheet, path };
 }
 
 export type RefAgainstCells = { formula: string; cache: (string | undefined)[]; cells: (string | undefined)[] };
 
-export function refsAgainstCells(chart: XmlElement, sheet: Sheet): RefAgainstCells[] {
+export function refsAgainstCells(chart: XmlElement, sheet: SheetContent): RefAgainstCells[] {
     return refsAgainst(chart, (r, c) => {
-        const value = sheet.celldata?.find((entry) => entry.r === r && entry.c === c)?.v?.v;
+        const value = sheet.cells.find(([row, column]) => row === r && column === c)?.[2].v;
         return value === undefined ? undefined : String(value);
     });
 }

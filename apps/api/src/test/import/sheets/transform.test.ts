@@ -7,10 +7,10 @@ import type { SheetsImportJob, SheetsInsertJob } from '../../../lib/document/tra
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
 import { importXlsxBook, insertXlsxBatch } from '../../../lib/import/sheets/transform';
 import { ZipReader } from '../../../lib/ooxml/zip';
+import { lookAt } from '../../fixtures/imported-sheets';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import { build, stored } from '../../fixtures/raw-zip';
 import { exportXlsx, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
-import { lookAt } from './imported';
 
 const JOB: SheetsImportJob = {
     kind: 'import',

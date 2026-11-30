@@ -1,5 +1,5 @@
-// Reads of what the xlsx reader made, for the import's tests: the sheets of a file, and a cell, its look, its formula
-// as the formula bar shows it and a line's keys, read straight from a sheet's content.
+// Reads of what the xlsx reader made, for the import's tests and the export's round trips: the sheets of a file, and a
+// cell, its look, its formula as the formula bar shows it and a line's keys, read straight from a sheet's content.
 
 import { columnLabel, parseStored, printA1 } from '@workspace/formula/text';
 import type { CellLink, DataValidationRule } from '@workspace/lib/sheets';
@@ -11,8 +11,8 @@ import type {
     SheetContent,
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
-import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
-import { MAX_DECOMPRESSED_BYTES } from '../../../lib/ooxml/zip';
+import { readXlsx } from '../../lib/import/sheets/from-xlsx';
+import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 
 export function importedSheets(bytes: Uint8Array): SheetContent[] {
     return readXlsx(bytes, {
