@@ -10,7 +10,7 @@ import { isHexColor, parseRgb } from '../constants/colors';
 import { isRecord } from '../core/guards';
 import { isSafeFileName } from '../validation/text';
 import { isValidFractionalIndex } from '../vector/fractional-index';
-import { STROKE_STYLES } from '../vector/types';
+import { CORNERS, SERIES_FILL_STYLES, STROKE_STYLES } from '../vector/types';
 import { BORDER_STYLES } from './borders';
 import {
     MAX_BATCH_JSON,
@@ -398,6 +398,10 @@ function isListOf(value: unknown, check: Check): boolean {
     return Array.isArray(value) && value.every(check);
 }
 
+function isOneOf(values: readonly string[]): Check {
+    return (value) => values.some((item) => item === value);
+}
+
 const ERRORS: ReadonlySet<string> = new Set(ERROR_LITERALS);
 
 const RUN_STYLE: Fields<RunStyle> = {
@@ -613,13 +617,18 @@ const FLOATING: Fields<Omit<ImageRecord, 'mediaName'>> = {
 const CHART = table<ChartRecord>({
     ...FLOATING,
     fill: [isLongText, false],
-    color: [isShort, false],
     strokeColor: [isShort, false],
     strokeWidth: [isFiniteNumber, false],
-    seriesStrokeWidth: [isFiniteNumber, false],
-    strokeStyle: [(value) => STROKE_STYLES.some((style) => style === value), false],
+    strokeStyle: [isOneOf(STROKE_STYLES), false],
+    corners: [isOneOf(CORNERS), false],
     roughness: [isFiniteNumber, false],
     seed: [isFiniteNumber, false],
+    color: [isShort, false],
+    axisColor: [isShort, false],
+    axisWidth: [isFiniteNumber, false],
+    axisStyle: [isOneOf(STROKE_STYLES), false],
+    seriesFillStyle: [isOneOf(SERIES_FILL_STYLES), false],
+    seriesStrokeWidth: [isFiniteNumber, false],
     specChart: [isText, true],
     specTitle: [isText, true],
     specLegend: [isText, true],

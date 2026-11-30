@@ -19,7 +19,6 @@ import type {
     TextAlign,
     VerticalAlign,
 } from '@workspace/lib/vector';
-import { solidFill } from '@workspace/lib/vector';
 import { readLatex, writeMathml } from '@workspace/math';
 
 export type LeadRole =
@@ -2587,7 +2586,7 @@ export const NOTES: PersonalDoc = {
 // the hand-drawn font. The fixed seed draws the same wobble on every rebuild.
 const sketchedChart = () => {
     const parts = newChartSpecParts(sampleChartSpec('column', 'Excalifont'));
-    const look = { ...FLAT_CHART_LOOK, fill: solidFill('transparent', 'cross-hatch'), roughness: 1, seed: 7 };
+    const look = { ...FLAT_CHART_LOOK, seriesFillStyle: 'cross-hatch', roughness: 1, seed: 7 };
     const { width, height } = CHART_DEFAULT_SIZE;
     return `<p><span class="chart" data-chart="${escapeHtml(JSON.stringify(parts))}" data-look="${escapeHtml(JSON.stringify(look))}" data-width="${width}" data-height="${height}"></span></p>`;
 };

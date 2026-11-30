@@ -21,9 +21,11 @@ export type VectorElementType =
 // The hatch style is part of the fill and not a field of its own: it rides the stored `fill` JSON beside the paint, so
 // a kind that fills carries one field.
 export const FILL_STYLES = ['hachure', 'cross-hatch', 'solid', 'zigzag'] as const;
+// A chart's bars, slices and legend swatches take a fill style, or none, which draws each one as its outline alone.
+export const SERIES_FILL_STYLES = ['none', ...FILL_STYLES] as const;
 export const STROKE_STYLES = ['solid', 'dashed', 'dotted'] as const;
 export const ROUNDNESS = ['sharp', 'round'] as const;
-// Corner treatment for the box kinds: the rectangle, the diamond and the image. Lines and arrows keep `roundness`
+// Corner treatment for the box kinds, such as the rectangle and the image. Lines and arrows keep `roundness`
 // (sharp vs curved polyline), which is a different question.
 export const CORNERS = ['straight', 'curved', 'round'] as const;
 export const OBJECT_FITS = ['fill', 'contain', 'cover'] as const;
@@ -40,6 +42,7 @@ export const ARROWHEADS = ['none', 'arrow', 'triangle', 'bar', 'circle'] as cons
 export const ARROW_SHAPES = ['sharp', 'curved', 'elbow'] as const;
 
 export type FillStyle = (typeof FILL_STYLES)[number];
+export type SeriesFillStyle = (typeof SERIES_FILL_STYLES)[number];
 export type StrokeStyle = (typeof STROKE_STYLES)[number];
 export type Roundness = (typeof ROUNDNESS)[number];
 export type Corners = (typeof CORNERS)[number];
@@ -159,13 +162,19 @@ export type TextLine = {
 };
 
 // A chart's ChartSpec rides as one JSON string per part, so two peers who edit two parts both keep their edit. On a
-// canvas a chart holds inline data only.
+// canvas a chart holds inline data only. The fill, the stroke and the corners are its chart area's, as on a
+// rectangle; the axes and the series have fields of their own, and color is the labels'.
 export type VectorChartElement = VectorElementBase &
     Fillable &
     Record<ChartSpecPartKey, string> & {
         type: 'chart';
+        corners: Corners;
         color: string;
-        seriesStrokeWidth?: number;
+        axisColor: string;
+        axisWidth: number;
+        axisStyle: StrokeStyle;
+        seriesFillStyle: SeriesFillStyle;
+        seriesStrokeWidth: number;
     };
 
 // What an arrow endpoint may dock to. At run time the answer is the registry's `bindable` capability, and the registry

@@ -27,13 +27,18 @@ const PARTS = newChartSpecParts(sampleChartSpec('column'));
 const UNSET_PARTS = Object.fromEntries(CHART_SPEC_PART_KEYS.map((key) => [key, null]));
 const LOOK: ChartLook = {
     fill: serializeFill({ type: 'gradient', from: '#ffeeaa', to: 'transparent', angle: 90, style: 'hachure' }),
-    color: '#334455',
     strokeColor: '#556677',
     strokeWidth: 4,
-    seriesStrokeWidth: 3,
     strokeStyle: 'dashed',
+    corners: 'round',
     roughness: 2,
     seed: 4242,
+    color: '#334455',
+    axisColor: '#778899',
+    axisWidth: 1.5,
+    axisStyle: 'dotted',
+    seriesFillStyle: 'none',
+    seriesStrokeWidth: 3,
 };
 const chartDoc = (attrs: Record<string, unknown>): JSONContent => ({
     type: 'doc',

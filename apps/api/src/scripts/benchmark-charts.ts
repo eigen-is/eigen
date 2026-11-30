@@ -38,12 +38,18 @@ const INK = '#1e1e1e';
 // Excalidraw's architect sketch, roughness 0, with solid bars on a white background.
 const LOOK: ChartLook = {
     fill: serializeFill({ type: 'solid', color: '#ffffff', style: 'solid' }),
-    color: INK,
-    strokeColor: INK,
+    strokeColor: 'transparent',
     strokeWidth: 1,
     strokeStyle: 'solid',
+    corners: 'straight',
     roughness: 0,
     seed: 7,
+    color: INK,
+    axisColor: INK,
+    axisWidth: 1,
+    axisStyle: 'solid',
+    seriesFillStyle: 'solid',
+    seriesStrokeWidth: 1,
 };
 
 // A bar is its ratio's logarithm to base STEP, plus 1, so 1× sits one gridline above the bottom edge. The chart code

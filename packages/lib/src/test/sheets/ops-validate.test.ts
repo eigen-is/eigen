@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL, MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { FLAT_CHART_LOOK } from '../../charts';
 import { MAX_CHART_SPEC_BYTES } from '../../charts/limits';
 import { isRecord } from '../../core/guards';
 import {
@@ -828,6 +829,21 @@ describe('8. record', () => {
         expect(acceptsText('{"kind":"record","sheet":"s1","type":"image","id":"i1","set":{"x":1e400}}')).toBe(false);
         expect(accepts(record('chart', { set: { strokeStyle: 'wavy' } }))).toBe(false);
         expect(accepts(record('chart', { set: { index: '' } }))).toBe(false);
+    });
+
+    test('a chart takes every look field, each of its own type', () => {
+        expect(accepts(record('chart', { set: FLAT_CHART_LOOK }))).toBe(true);
+        expect(accepts(record('chart', { set: { ...FLAT_CHART_LOOK, seriesFillStyle: 'none' } }))).toBe(true);
+        for (const set of [
+            { corners: 'square' },
+            { axisColor: 7 },
+            { axisWidth: '2' },
+            { axisStyle: 'wavy' },
+            { seriesFillStyle: 'dots' },
+            { seriesStrokeWidth: 'wide' },
+        ]) {
+            expect([set, accepts(record('chart', { set }))]).toEqual([set, false]);
+        }
     });
 
     test('a chart spec holds at most MAX_CHART_SPEC_BYTES over all its parts, made or changed', () => {
