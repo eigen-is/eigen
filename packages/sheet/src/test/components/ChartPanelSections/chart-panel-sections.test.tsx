@@ -1,6 +1,5 @@
 // The selected chart's sections over a mounted Workbook, wired the way the Sheets app wires its panel: a click
-// selects the chart and shows them, the data range reads the chart's block back from its refs and rewrites them,
-// the Customise rows write the spec, each change one undo step.
+// selects the chart and shows them, and the data range reads the chart's block back from its refs.
 import { afterEach, expect, test } from 'bun:test';
 import {
     DEFAULT_CHART_SERIES_STYLE,
@@ -10,8 +9,7 @@ import {
     sampleChartSpec,
 } from '@workspace/lib/charts';
 import type { SheetChart } from '@workspace/lib/sheets';
-import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
-import { type as typeText } from '@workspace/ui/test/form-contract';
+import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { stored } from '../../state/factories/stored';
 
@@ -113,26 +111,10 @@ async function mount(chart: SheetChart) {
     await act(async () => box.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
     await act(async () => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })));
 
-    const spec = (): ChartSpec | null => {
-        const chart = workbook.current?.getAllSheets()[0].charts?.c1;
-        return chart ? readChartSpec(chart).spec : null;
-    };
     const field = (selector: string) => {
         const found = container.querySelector<HTMLInputElement>(selector);
         if (!found) throw new Error(`no ${selector}`);
         return found;
-    };
-    const type = async (selector: string, value: string, end: 'Enter' | 'blur') => {
-        const input = field(selector);
-        await act(async () => {
-            input.focus();
-            input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-        });
-        await typeText(input, value);
-        await act(async () => {
-            if (end === 'Enter') input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-            else input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-        });
     };
     const toggle = (label: string) => {
         const found = [...container.querySelectorAll('label')].find((el) => el.textContent?.trim() === label);
@@ -142,32 +124,7 @@ async function mount(chart: SheetChart) {
             );
         return found.querySelector<HTMLButtonElement>('button[role="checkbox"]');
     };
-    const undo = () => act(async () => workbook.current?.undo());
-    const stored = () => workbook.current?.getAllSheets()[0].charts?.c1;
-    const drawn = () => container.querySelector('[data-floating-id="c1"] svg')?.innerHTML;
-    // A section's select, beside its label.
-    const choose = async (section: string, label: string, option: string) => {
-        const heading = [...container.querySelectorAll('h4')].find((h) => h.textContent === section);
-        const span = [...(heading?.parentElement?.querySelectorAll('span.w-14') ?? [])].find(
-            (el) => el.textContent?.trim() === label,
-        );
-        const trigger = span?.nextElementSibling?.querySelector('[data-slot="select-trigger"]');
-        if (!trigger) throw new Error(`no ${section} › ${label} row`);
-        await act(async () => {
-            trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-            trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        });
-        const list = [...document.querySelectorAll('[data-slot="select-content"]')].at(-1);
-        const item = [...(list?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find(
-            (el) => el.textContent?.trim() === option,
-        );
-        if (!item) throw new Error(`no "${option}" under ${section} › ${label}`);
-        await act(async () => {
-            item.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-            item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        });
-    };
-    return { container, workbook, spec, field, type, toggle, undo, stored, drawn, choose };
+    return { container, field, toggle };
 }
 
 test('a selected chart shows the shared sections, its data range rows inside the Chart section', async () => {

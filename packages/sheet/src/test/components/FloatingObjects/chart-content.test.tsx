@@ -1,6 +1,5 @@
-// A chart's own part of the floating frame on a mounted Workbook: it draws its range as SVG, redrawn only when a
-// sheet it reads changes, selecting it reports its panel, and its menu downloads it as an image. What every floating
-// object does is in floating-objects.test.tsx.
+// A chart's own part of the floating frame on a mounted Workbook: it draws its range as SVG at its box, and its menu
+// downloads it as an image. What every floating object does is in floating-objects.test.tsx.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, FLAT_CHART_LOOK, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { SheetChart } from '@workspace/lib/sheets';
@@ -13,14 +12,12 @@ import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
-const { act, createElement, createRef } = await import('react');
+const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const download = await import('@workspace/lib/download');
 const fonts = stubCanvasImageFonts();
 type Sheet = import('../../../state').Sheet;
-type ChartPanelState = import('../../../state').ChartPanelState;
-type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 const ref = (row: [number, number], column: [number, number]): CellRangeRef => ({ sheetId: 's1', row, column });
 
@@ -55,8 +52,6 @@ async function mount(allowEdit = true, look: Partial<ChartLook> = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const workbook = createRef<WorkbookInstance>();
-    const panels: (ChartPanelState | null)[] = [];
     const data: Sheet[] = [
         {
             id: 's1',
@@ -78,27 +73,13 @@ async function mount(allowEdit = true, look: Partial<ChartLook> = {}) {
         { id: 's2', name: 'Two', order: 1, row: 20, column: 10, celldata: [cell(0, 0, 'x')], config: {} },
     ];
     await act(async () => {
-        root.render(
-            createElement(Workbook, {
-                ref: workbook,
-                ...stored(data),
-                allowEdit,
-                hooks: { onChartPanelChange: (panel) => panels.push(panel) },
-            }),
-        );
+        root.render(createElement(Workbook, { ...stored(data), allowEdit }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
         container.remove();
     };
-    const box = () => container.querySelector<HTMLElement>('[data-floating-id="c1"]');
-    const step = (run: (w: WorkbookInstance) => void) =>
-        act(async () => {
-            if (!workbook.current) throw new Error('workbook did not mount');
-            run(workbook.current);
-        });
-    const charts = () => workbook.current?.getAllSheets()[0].charts;
-    return { container, box, step, charts, panels };
+    return { box: () => container.querySelector<HTMLElement>('[data-floating-id="c1"]') };
 }
 
 test('a range chart draws as SVG at its box, labelled from its cells', async () => {
