@@ -131,12 +131,6 @@ mock.module('@workspace/lib/public', () => ({
         avatarSrc: '',
         isLoading: false,
     }),
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
 }));
 afterAll(() => {
     fetchSpy.mockRestore();

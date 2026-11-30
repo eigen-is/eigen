@@ -6,6 +6,7 @@
 import { formatDate, formatTimeAgo } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { referenceOf } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
@@ -272,7 +273,10 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                         )}
                     >
                         <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
-                            <UserAvatar name={u.name} email={u.email} userId={u.id} size="sm" />
+                            <UserAvatar
+                                reference={referenceOf({ id: u.id, email: u.email, isGuest: !!guests })}
+                                size="sm"
+                            />
                             <div className="min-w-0">
                                 <div className="truncate font-medium text-foreground">{u.name}</div>
                                 <div className="truncate text-xs text-muted-foreground @[550px]:hidden">{u.email}</div>

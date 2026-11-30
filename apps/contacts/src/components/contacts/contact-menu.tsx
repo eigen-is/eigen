@@ -54,8 +54,8 @@ export function useContactMenu(): {
     const { user } = useAuth();
     const chatWizard = useDialogValue<{ email: string; name: string }[]>();
 
-    const startChat = async (emails: string[], name: string) => {
-        const result = await startChatWith(emails);
+    const startChat = async (email: string, name: string) => {
+        const result = await startChatWith(email);
         if (result !== 'opened') chatWizard.openDialog([{ email: result.email, name }]);
     };
 
@@ -101,12 +101,8 @@ export function useContactMenu(): {
                             )}
                             <DropdownMenuItem
                                 onClick={() => {
-                                    // The whole address list lets startChatWith prefer the registered account.
-                                    if (eligible.length === 1) {
-                                        void startChat(
-                                            eligible[0].email.filter((email) => email.trim().length > 0),
-                                            eligiblePeople[0].name,
-                                        );
+                                    if (eligiblePeople.length === 1) {
+                                        void startChat(eligiblePeople[0].email, eligiblePeople[0].name);
                                     } else {
                                         chatWizard.openDialog(eligiblePeople);
                                     }

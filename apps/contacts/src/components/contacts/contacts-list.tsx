@@ -137,13 +137,14 @@ export function ContactsList({
                 emptyState={isLoading ? <LoadingState /> : <EmptyState message="No contacts found" />}
                 renderPerson={(contact) => (
                     <UserItem
-                        name={
-                            sortBy === 'firstName'
-                                ? contactFullName(contact)
-                                : `${contact.lastName}, ${contact.firstName}`
-                        }
-                        email={contact.email.length > 0 ? contact.email[0] : undefined}
-                        imageUrl={contact.avatar}
+                        plain={{
+                            name:
+                                sortBy === 'firstName'
+                                    ? contactFullName(contact)
+                                    : `${contact.lastName}, ${contact.firstName}`,
+                            email: contact.email[0] ?? '',
+                            imageUrl: contact.avatar,
+                        }}
                         className="flex-1"
                     />
                 )}

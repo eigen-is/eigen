@@ -508,11 +508,11 @@ async function main(): Promise<void> {
     };
 
     // --- Volunteer roster: a doc in volunteers/ that links each name to its team contact card. It is built here,
-    // because the links carry this run's team id and emails. They have no host, so any domain serves them. ---
+    // because the links carry this run's team id and user ids. They have no host, so any domain serves them. ---
     {
         const author = userForRole('volunteers');
         const rosterItems = PERSONAS.map((persona) => {
-            const url = `/contacts/team/${teamId}?contactId=${encodeURIComponent(emailFor(persona.key, MAIL_DOMAIN))}`;
+            const url = `/contacts/team/${teamId}?contactId=${lookup(userByKey, persona.key).id}`;
             return `<li><a href="${url}">${persona.name}</a> - ${persona.title}</li>`;
         }).join('');
         const rosterHtml = [

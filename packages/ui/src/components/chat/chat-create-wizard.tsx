@@ -316,7 +316,16 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
                                                         key={person.email}
                                                         className="group flex items-center justify-between rounded-md pr-1 hover:bg-muted/50"
                                                     >
-                                                        <UserItem email={person.email} />
+                                                        {person.ref ? (
+                                                            <UserItem reference={person.ref} />
+                                                        ) : (
+                                                            <UserItem
+                                                                plain={{
+                                                                    name: person.displayName,
+                                                                    email: person.email,
+                                                                }}
+                                                            />
+                                                        )}
                                                         <div className={HOVER_REVEAL_CLASS}>
                                                             <TooltipButton
                                                                 icon={X}

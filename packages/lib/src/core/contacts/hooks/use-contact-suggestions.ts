@@ -100,6 +100,7 @@ export function useContactSuggestions(
                     id: contact.id,
                     displayName: fullName,
                     email: bestEmail,
+                    avatar: contact.avatar,
                 });
             }
         }

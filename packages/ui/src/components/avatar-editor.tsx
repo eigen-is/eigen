@@ -1,3 +1,8 @@
+// A picture that can be changed: the photo being edited with a camera button that uploads a new one or removes it,
+// such as on a contact card, the user's profile or a team's settings. It draws the photo the form holds, never one
+// looked up.
+
+import type { PlainPerson } from '@workspace/lib/types/public';
 import { cn } from '@workspace/ui/lib/utils';
 import { Camera } from 'lucide-react';
 import { useRef } from 'react';
@@ -12,21 +17,18 @@ import {
 import { UserAvatar } from './user/user-avatar';
 
 export type AvatarEditorProps = {
-    name?: string;
-    email?: string;
-    userId?: string;
-    imageUrl?: string;
+    plain: PlainPerson;
     onUpload: (file: File) => void | Promise<void>;
     onRemove?: () => void | Promise<void>;
     className?: string;
 };
 
-export function AvatarEditor({ name, email, userId, imageUrl, onUpload, onRemove, className }: AvatarEditorProps) {
+export function AvatarEditor({ plain, onUpload, onRemove, className }: AvatarEditorProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     return (
         <div className={cn('group relative h-32 w-32', className)}>
-            <UserAvatar name={name} email={email} userId={userId} imageUrl={imageUrl} className="h-full w-full" />
+            <UserAvatar plain={plain} className="h-full w-full" />
 
             <input
                 ref={fileInputRef}

@@ -76,9 +76,11 @@ export function ProfileEditor() {
             <PageForm changed={typing} onSubmit={handleSubmit} submitLabel="Save">
                 <div className="flex justify-center mb-8">
                     <AvatarEditor
-                        name={contact ? contactFullName(contact) : ''}
-                        email={contact?.email[0]}
-                        imageUrl={avatar || ''}
+                        plain={{
+                            name: contact ? contactFullName(contact) : '',
+                            email: contact?.email[0] ?? '',
+                            imageUrl: avatar || '',
+                        }}
                         onRemove={avatar ? () => setAvatar(null) : undefined}
                         onUpload={uploadAvatar}
                     />

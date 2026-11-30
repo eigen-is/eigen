@@ -26,6 +26,7 @@ import type {
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
+import { parseReference } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { EventDetailCard } from '@workspace/ui/components/calendar';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -77,6 +78,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
     const isGuest = useIsGuest();
     const sharedCalendars = useMemo(() => (sharedCalendar ? [sharedCalendar] : []), [sharedCalendar]);
     const sharedCalendarLabel = useSharedCalendarLabel(sharedCalendars);
+    const creator = parseReference(event.createByUserId ?? '')?.ref;
 
     const isException = !!event.parentEventId;
     const isPartOfSeries = isSeriesOccurrence(event);
@@ -235,10 +237,10 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                                 <Calendar className="h-3 w-3 shrink-0" />
                                 <span className="min-w-0 truncate">
                                     {calendarName}
-                                    {sharedCalendar && !event.invitation && (
+                                    {sharedCalendar && !event.invitation && creator && (
                                         <>
                                             {' '}
-                                            · Created by <UserName userId={event.createByUserId || undefined} />
+                                            · Created by <UserName reference={creator} />
                                         </>
                                     )}
                                 </span>

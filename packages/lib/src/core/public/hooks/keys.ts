@@ -1,5 +1,5 @@
-// The query keys of who people are and what the server is: its public config, a user's public profile by address or
-// id, and who a reference is. publicKeys stays out of the domain barrel, since only lib's own hooks read the config.
+// The query keys of who people are and what the server is: its public config and who a reference is. publicKeys
+// stays out of the domain barrel, since only lib's own hooks read the config.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -15,10 +15,7 @@ export function invalidatePublicConfig(queryClient: QueryClient): Promise<void> 
 
 export const publicUserKeys = {
     all: ['publicUser'] as const,
-    details: () => [...publicUserKeys.all, 'detail'] as const,
-    detail: (id: string) => [...publicUserKeys.details(), id] as const,
-    // Beside detail, not in it: the same id holds a public profile there and the lookup's answer here. A login keeps
-    // the cache, and a visitor's answer knows less, such as nothing of a former member.
+    // A login keeps the cache, and a visitor's answer knows less, such as nothing of a former member.
     person: (ref: Reference | undefined, signedIn: boolean) =>
         [...publicUserKeys.all, 'person', ref, signedIn] as const,
 };

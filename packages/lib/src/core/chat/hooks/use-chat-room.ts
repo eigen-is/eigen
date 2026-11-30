@@ -192,7 +192,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                     return false;
                 }
                 case 'whoami': {
-                    if (user?.email) addLocalMessage(`inspect:${user.email}`);
+                    if (viewer) addLocalMessage(`inspect:${viewer}`);
                     return false;
                 }
                 case 'invite': {
@@ -245,7 +245,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             inviteToChat.mutateAsync,
             addLocalMessage,
             findLastWhisperFrom,
-            user?.email,
+            viewer,
         ],
     );
 

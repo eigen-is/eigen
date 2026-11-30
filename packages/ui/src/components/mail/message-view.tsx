@@ -1,11 +1,13 @@
 // One mail message, drawn the same way wherever its fields came from, such as the mail reader's stored message or the
 // `.eml` quick look's served payload: the subject, the sender line with a popover of every address, the chips the host
-// passes in and the body, whose remote images wait until the viewer loads them. It takes data in and fetches nothing.
+// passes in and the body, whose remote images wait until the viewer loads them. It takes data in, and asks only for
+// the picture of a sender the server named as a member.
 
 import { getMailComposeUrl } from '@workspace/lib/api';
 import { formatDateTime } from '@workspace/lib/date';
 import { flattenAddresses, NO_SUBJECT, stripRemoteContent } from '@workspace/lib/mail';
 import type { AddressObject } from '@workspace/lib/types/mail';
+import type { Reference } from '@workspace/lib/types/owner';
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
@@ -21,6 +23,8 @@ type AddressField = AddressObject | AddressObject[] | null | undefined;
 type MessageViewProps = {
     subject?: string | undefined;
     from?: AddressField;
+    // The member the server says sent it. Without one the sender shows the plain picture.
+    senderRef?: Reference;
     replyTo?: AddressField;
     to?: AddressField;
     cc?: AddressField;
@@ -47,6 +51,7 @@ type MessageViewProps = {
 export function MessageView({
     subject,
     from,
+    senderRef,
     replyTo,
     to,
     cc,
@@ -76,7 +81,7 @@ export function MessageView({
             <div>
                 <h1 className="text-xl font-medium mb-4">{subject || NO_SUBJECT}</h1>
 
-                <MailHeader header={header} isSent={isSent} />
+                <MailHeader header={header} senderRef={isSent ? undefined : senderRef} isSent={isSent} />
             </div>
 
             <Separator />
@@ -190,7 +195,15 @@ function MailHeaderDetails({ header }: { header: HeaderFields }) {
     );
 }
 
-function MailHeader({ header, isSent }: { header: HeaderFields; isSent?: boolean }) {
+function MailHeader({
+    header,
+    senderRef,
+    isSent,
+}: {
+    header: HeaderFields;
+    senderRef: Reference | undefined;
+    isSent?: boolean;
+}) {
     const toAndCc = [...collectAddresses(header.to), ...collectAddresses(header.cc)];
     // A message sent only to Bcc has no To line, and this line is the way to its details.
     const summaryLabel = toAndCc.length ? 'To' : 'Bcc';
@@ -203,7 +216,11 @@ function MailHeader({ header, isSent }: { header: HeaderFields; isSent?: boolean
 
     return (
         <div className="flex items-center">
-            <UserAvatar name={primaryName} email={primaryEmail} />
+            {senderRef ? (
+                <UserAvatar reference={senderRef} />
+            ) : (
+                <UserAvatar plain={{ name: primaryName, email: primaryEmail }} />
+            )}
             <div className="ml-3 flex-1 min-w-0">
                 <div className="flex items-baseline gap-2 min-w-0">
                     <span className="text-sm font-medium text-foreground truncate">{primaryName}</span>

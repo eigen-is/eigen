@@ -1,9 +1,10 @@
 // The round picture of a person or a team, with their name as its tooltip or a popover of who they are. Given a
-// reference it shows what usePerson says, such as a Drive item's owner; given an address or an id it still resolves
-// through the older lookup, for the callers that hold an address.
+// reference it shows what usePerson says, such as a Drive item's owner. Given plain values, such as a contact card or
+// a typed address, it draws them as they are and asks no one.
 
-import { usePerson, useResolvedUser } from '@workspace/lib/public';
+import { shownPlainPerson, usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
+import type { PlainPerson } from '@workspace/lib/types/public';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes } from 'react';
 import { Avatar, AvatarImage } from '../avatar';
@@ -18,10 +19,7 @@ const SIZE_CLASSES = {
 
 export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
     reference?: Reference;
-    name?: string;
-    email?: string;
-    imageUrl?: string;
-    userId?: string;
+    plain?: PlainPerson;
     className?: string;
     size?: 'sm' | 'md' | 'lg';
     tooltip?: boolean;
@@ -30,10 +28,7 @@ export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & 
 
 export function UserAvatar({
     reference,
-    name,
-    email,
-    imageUrl,
-    userId,
+    plain,
     className,
     size = 'md',
     tooltip = false,
@@ -41,8 +36,7 @@ export function UserAvatar({
     ...props
 }: UserAvatarProps) {
     const person = usePerson(reference);
-    const resolved = useResolvedUser(reference ? {} : { userId, email, name, imageUrl });
-    const { displayName, avatarSrc } = reference ? person : resolved;
+    const { displayName, avatarSrc } = plain ? shownPlainPerson(plain) : person;
 
     const avatar = (
         <Avatar className={cn(SIZE_CLASSES[size], className, 'print-exact select-none')} {...props}>
@@ -54,9 +48,7 @@ export function UserAvatar({
         return (
             <OwnerInfoPopover
                 reference={reference}
-                userId={userId}
-                email={email}
-                name={name}
+                plain={plain}
                 tooltipText={tooltip ? displayName : undefined}
                 triggerClassName="rounded-full"
             >

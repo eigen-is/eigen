@@ -188,3 +188,23 @@ describe('usePerson, a visitor on a public link', () => {
         expect(asked).toContain('/users/lookup');
     });
 });
+
+describe('shownPlainPerson', () => {
+    const photo = async (imageUrl?: string) => {
+        const { shownPlainPerson } = await import('../../../../core/public/hooks/use-person');
+        return shownPlainPerson({ name: 'Ada', email: 'ada@example.com', imageUrl }).avatarSrc;
+    };
+
+    test('a relative cache path is served by the API', async () => {
+        expect(await photo('contacts/avatars/abc.webp')).toBe(`${API_HOST}/contacts/avatars/abc.webp`);
+    });
+
+    test('an absolute URL and an inline data: photo are the image itself', async () => {
+        expect(await photo('https://cdn.example.com/ada.png')).toBe('https://cdn.example.com/ada.png');
+        expect(await photo('data:image/jpeg;base64,AAAA')).toBe('data:image/jpeg;base64,AAAA');
+    });
+
+    test('no photo is the generic picture, never one asked by address', async () => {
+        expect(await photo()).toBe(`${API_HOST}/p/avatar/`);
+    });
+});

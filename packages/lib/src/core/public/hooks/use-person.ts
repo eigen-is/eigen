@@ -12,7 +12,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
-import type { Person } from '@workspace/lib/types/public';
+import type { Person, PlainPerson } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { useCallback } from 'react';
 import { fetchPerson, fetchPublicUser } from '../user-batcher';
@@ -24,9 +24,9 @@ type ShownPerson = {
     avatarSrc: string;
 };
 
-export function usePerson(
-    ref: Reference | undefined,
-): ShownPerson & { kind: Person['kind'] | undefined; isLoading: boolean } {
+type ShownKind = { kind: Person['kind'] | undefined };
+
+export function usePerson(ref: Reference | undefined): ShownPerson & ShownKind & { isLoading: boolean } {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
     const isEmail = parseReference(ref ?? '')?.kind === 'email';
@@ -49,7 +49,7 @@ export function usePerson(
 
 // Many references at once, such as the people a history row names, each as usePerson shows it. A reference whose
 // answer has not come yet is not in the record.
-export function usePeople(refs: readonly Reference[]): Record<string, ShownPerson> {
+export function usePeople(refs: readonly Reference[]): Record<string, ShownPerson & ShownKind> {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
     const { data: contacts } = useContacts();
@@ -58,7 +58,9 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownPerso
             Object.fromEntries(
                 refs.flatMap((ref, i) => {
                     const person = results[i]?.data;
-                    return person === undefined ? [] : [[ref, shownPerson(ref, person, contacts ?? [])]];
+                    return person === undefined
+                        ? []
+                        : [[ref, { kind: person?.kind, ...shownPerson(ref, person, contacts ?? []) }]];
                 }),
             ),
         [refs, contacts],
@@ -101,6 +103,17 @@ export function shownPerson(ref: string, person: Person | null, contacts: readon
                 avatarSrc: getPublicAvatarUrl(''),
             };
     }
+}
+
+// A person the caller holds as plain values, as usePerson shows one. A card's photo is a path the API serves, or
+// already the image, such as the inline photo a vCard preview builds from a card.
+export function shownPlainPerson({ name, email, imageUrl }: PlainPerson): ShownPerson {
+    const avatarSrc = !imageUrl
+        ? getPublicAvatarUrl('')
+        : /^(https?|data):/i.test(imageUrl)
+          ? imageUrl
+          : `${API_HOST}/${imageUrl}`;
+    return { displayName: name || email, resolvedEmail: email, avatarSrc };
 }
 
 // The public route answers a current member or a team by id, and leaves out everyone else.

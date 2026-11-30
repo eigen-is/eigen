@@ -139,7 +139,7 @@ function WaitlistRoute() {
                                 )}
                                 onClick={() => detail.open(entry.id)}
                             >
-                                <UserItem email={entry.email} />
+                                <UserItem plain={{ name: '', email: entry.email }} />
                                 {entry.notes && (
                                     <span className="text-xs text-muted-foreground truncate">{entry.notes}</span>
                                 )}

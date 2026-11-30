@@ -38,7 +38,17 @@ export function ContactSuggestList({ items, selectedIndex, onSelect, className }
                         onSelect(suggestion);
                     }}
                 >
-                    <UserItem name={suggestion.displayName} email={suggestion.email} userId={suggestion.id} />
+                    {suggestion.ref ? (
+                        <UserItem reference={suggestion.ref} />
+                    ) : (
+                        <UserItem
+                            plain={{
+                                name: suggestion.displayName,
+                                email: suggestion.email,
+                                imageUrl: suggestion.avatar,
+                            }}
+                        />
+                    )}
                 </li>
             ))}
         </ul>

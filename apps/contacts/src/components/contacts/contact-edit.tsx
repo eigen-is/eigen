@@ -133,9 +133,11 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                         >
                             <div className="flex justify-center mb-8">
                                 <AvatarEditor
-                                    name={contactFullName(contact)}
-                                    email={contact.email[0]}
-                                    imageUrl={avatar ?? ''}
+                                    plain={{
+                                        name: contactFullName(contact),
+                                        email: contact.email[0] ?? '',
+                                        imageUrl: avatar ?? '',
+                                    }}
                                     onRemove={avatar ? () => setAvatar(null) : undefined}
                                     onUpload={uploadAvatar}
                                 />

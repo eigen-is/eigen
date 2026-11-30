@@ -164,7 +164,7 @@ function EmlHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; col
     return (
         <HeroBody>
             <div className="flex min-w-0 items-center gap-3">
-                <UserAvatar name={senderName} email={sender?.address ?? ''} />
+                <UserAvatar plain={{ name: senderName, email: sender?.address ?? '' }} />
                 <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">{senderName}</p>
                     {data.date && <p className="truncate text-xs text-muted-foreground">{formatDateTime(data.date)}</p>}
@@ -210,14 +210,14 @@ function IcsHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; col
     );
 }
 
-// The card's own name and email, not the address book's: this previews a file.
+// The card's own name, email and photo, not the address book's: this previews a file.
 function VCardRow({ contact }: { contact: Contact }) {
-    const email = contact.email[0];
+    const email = contact.email[0] ?? '';
     const title = contactFullName(contact) || email;
 
     return (
         <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar name={title} email={email} imageUrl={contact.avatar} />
+            <UserAvatar plain={{ name: title, email, imageUrl: contact.avatar }} />
             <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{title}</p>
                 {email && email !== title && <p className="truncate text-xs text-muted-foreground">{email}</p>}

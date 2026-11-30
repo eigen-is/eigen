@@ -1,36 +1,26 @@
+// The big picture and name at the top of one person's page, such as a user in Admin or a contact card. It shows the
+// picture of a reference as usePerson says, or a card's own photo, and the name the page passes.
+
+import type { Reference } from '@workspace/lib/types/owner';
+import type { PlainPerson } from '@workspace/lib/types/public';
 import type { ReactNode } from 'react';
 import { UserAvatar } from './user-avatar';
 
 export type UserDetailHeroProps = {
     name: string;
-    email?: string;
-    imageUrl?: string | null;
-    userId?: string;
+    reference?: Reference;
+    plain?: PlainPerson;
     subtitle?: ReactNode;
     badges?: ReactNode;
     layout?: 'inline' | 'profile';
 };
 
-export function UserDetailHero({
-    name,
-    email,
-    imageUrl,
-    userId,
-    subtitle,
-    badges,
-    layout = 'inline',
-}: UserDetailHeroProps) {
+export function UserDetailHero({ name, reference, plain, subtitle, badges, layout = 'inline' }: UserDetailHeroProps) {
     if (layout === 'profile') {
         return (
             <div className="flex flex-col items-center gap-4 w-50">
                 <div className="h-40 w-40">
-                    <UserAvatar
-                        name={name}
-                        email={email}
-                        imageUrl={imageUrl ?? undefined}
-                        userId={userId}
-                        className="h-full w-full"
-                    />
+                    <UserAvatar reference={reference} plain={plain} className="h-full w-full" />
                 </div>
                 <div className="text-center">
                     <h2 className="text-2xl font-medium">{name}</h2>
@@ -43,7 +33,7 @@ export function UserDetailHero({
 
     return (
         <div className="flex items-start gap-4">
-            <UserAvatar name={name} email={email} imageUrl={imageUrl ?? undefined} userId={userId} size="lg" />
+            <UserAvatar reference={reference} plain={plain} size="lg" />
             <div className="min-w-0 flex-1">
                 <h2 className="text-xl font-medium truncate">{name}</h2>
                 {subtitle && <p className="text-muted-foreground truncate">{subtitle}</p>}

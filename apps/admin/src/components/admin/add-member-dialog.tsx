@@ -4,6 +4,7 @@
 
 import { useAddTeamMembers } from '@workspace/lib/admin';
 import type { OrgMember } from '@workspace/lib/types/admin';
+import { referenceOf } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
@@ -74,7 +75,10 @@ function MemberPicker({ teamId, availableMembers }: { teamId: string; availableM
                                     setSearch('');
                                 }}
                             >
-                                <UserItem name={m.name} email={m.email} userId={m.userId} className="flex-1 min-w-0" />
+                                <UserItem
+                                    reference={referenceOf({ id: m.userId, email: m.email, isGuest: false })}
+                                    className="flex-1 min-w-0"
+                                />
                                 {!adding && <Plus className="text-muted-foreground" />}
                             </Button>
                         );

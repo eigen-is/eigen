@@ -8,7 +8,6 @@ import type { QueryClient } from '@tanstack/react-query';
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import { parseOwnerId } from '@workspace/lib/types';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -22,10 +21,11 @@ import type {
     UpdateEventInput,
     UpdateSharedCalendarInput,
 } from '@workspace/lib/types/calendar';
+import { parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
-import { usePublicUsers } from '../../public';
+import { usePeople } from '../../public';
 import { formatFreeBusyTitle, occurrenceDateToString, writableShares } from '../calendar-utils';
 import {
     calendarKeys,
@@ -299,24 +299,23 @@ export function useSharedCalendars(ownerId: string, enabled = true) {
 
 // A team the viewer is not in still resolves to a name; an unresolved one keeps the calendar's name, never `team_<id>`.
 export function useSharedCalendarLabel(sharedCalendars: readonly SharedCalendar[]): (sc: SharedCalendar) => string {
-    const teamOwnerIds = useMemo(
+    const teamRefs = useMemo(
         () => [
             ...new Set(
-                sharedCalendars
-                    .filter((sc) => parseOwnerId(sc.ownerUserId).type === 'team')
-                    .map((sc) => sc.ownerUserId),
+                sharedCalendars.flatMap((sc) => {
+                    const owner = parseReference(sc.ownerUserId);
+                    return owner?.kind === 'team' ? [owner.ref] : [];
+                }),
             ),
         ],
         [sharedCalendars],
     );
-    const teams = usePublicUsers(teamOwnerIds);
+    const teams = usePeople(teamRefs);
 
     return useCallback(
         (sc: SharedCalendar) => {
-            if (parseOwnerId(sc.ownerUserId).type === 'team') {
-                return teams[sc.ownerUserId]?.name?.trim() || sc.calendarName;
-            }
-            return sc.calendarName;
+            const team = teams[sc.ownerUserId];
+            return team?.kind === 'team' ? team.displayName : sc.calendarName;
         },
         [teams],
     );

@@ -19,6 +19,10 @@ export type Person =
     | { kind: 'email'; email: string; memberDomain: boolean }
     | { kind: 'nobody' };
 
+// A person the caller already holds as plain values, such as a contact card or a typed address. It is drawn as it is
+// and never looked up, so an address in it never takes the name or photo of whoever holds it now.
+export type PlainPerson = { name: string; email: string; imageUrl?: string };
+
 const DELETED_ACCOUNT_LABEL = 'Deleted account';
 
 // A person in words, such as in a history row or a notification's text.

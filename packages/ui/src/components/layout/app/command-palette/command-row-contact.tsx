@@ -1,4 +1,7 @@
-import { useResolvedUser } from '@workspace/lib/public';
+// A person in the command palette's results, at palette density: a small picture that matches the icons of the other
+// rows, the name and the address. A team member shows as usePerson says; a personal contact shows its own card.
+
+import { shownPlainPerson, usePerson } from '@workspace/lib/public';
 import type { PaletteResult } from '@workspace/lib/types/command-palette';
 import { Avatar, AvatarImage } from '@workspace/ui/components/avatar';
 import { CommandItem } from '@workspace/ui/components/command';
@@ -8,15 +11,12 @@ type Props = {
     onSelect: () => void;
 };
 
-// Use the same name/email/avatar resolver as UserItem (so the avatar matches the
-// rest of the app), but render at palette density — a small avatar that visually
-// matches the h-4 w-4 lucide icons every other row uses.
 export function CommandRowContact({ result, onSelect }: Props) {
-    const { displayName, resolvedEmail, avatarSrc } = useResolvedUser({
-        userId: result.payload.id,
-        email: result.payload.email,
-        name: result.payload.displayName,
-    });
+    const { payload } = result;
+    const person = usePerson(payload.ref);
+    const { displayName, resolvedEmail, avatarSrc } = payload.ref
+        ? person
+        : shownPlainPerson({ name: payload.displayName, email: payload.email, imageUrl: payload.avatar });
     return (
         <CommandItem onSelect={onSelect} value={result.id}>
             <Avatar className="h-5 w-5 print-exact select-none shrink-0">

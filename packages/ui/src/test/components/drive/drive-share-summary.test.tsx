@@ -32,12 +32,6 @@ mock.module('@workspace/lib/drive', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
     usePerson: () => ({ displayName: '', resolvedEmail: '', avatarSrc: '', isLoading: false }),
 }));
 afterAll(() => {
