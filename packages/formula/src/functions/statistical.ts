@@ -3,12 +3,14 @@
 // or two ranges paired place by place. The arithmetic several of them share is the statistics kernel's.
 
 import { DIV0, NA, NUM, VALUE } from '../values/errors';
+import { normalCumulative, normalDensity, normalInverse } from '../values/normal';
 import { rootOfProduct } from '../values/powers';
 import { coDeviations, interpolated, mean, squaredDeviations } from '../values/statistics';
 import { isError } from '../values/value';
 import type { Numbers, Pairs } from './registry';
 import {
     BLANKS,
+    BOOLEAN,
     COUNTED,
     cells,
     FILLED,
@@ -126,6 +128,18 @@ function squares({ xs, ys }: Pairs, sign: number) {
     return sum;
 }
 
+// Of the normal distribution with its mean and spread: the area left of x, or the height of the curve at x.
+function normal(x: number, middle: number, spread: number, cumulative: boolean) {
+    if (spread <= 0) return NUM;
+    const z = (x - middle) / spread;
+    return cumulative ? normalCumulative(z) : normalDensity(z) / spread;
+}
+
+// The x left of which the area under the normal curve is p.
+function normalAt(p: number, middle: number, spread: number) {
+    return p <= 0 || p >= 1 || spread <= 0 ? NUM : middle + spread * normalInverse(p);
+}
+
 export const STATISTICAL = [
     fn('AVERAGE', [rest(NUMBERS)], average),
     fn('AVERAGEA', [rest(NUMBERS_A)], average),
@@ -229,6 +243,14 @@ export const STATISTICAL = [
     fn('AVERAGEIFS', [MATCHED, rest(WHERE)], average),
     fn('MAXIFS', [MATCHED, rest(WHERE)], largest),
     fn('MINIFS', [MATCHED, rest(WHERE)], smallest),
+    fn('NORM.DIST', [NUMBER, NUMBER, NUMBER, BOOLEAN], normal),
+    fn('NORMDIST', [NUMBER, NUMBER, NUMBER, BOOLEAN], normal),
+    fn('NORM.S.DIST', [NUMBER, BOOLEAN], (z, cumulative) => normal(z, 0, 1, cumulative)),
+    fn('NORMSDIST', [NUMBER], normalCumulative),
+    fn('NORM.INV', [NUMBER, NUMBER, NUMBER], normalAt),
+    fn('NORMINV', [NUMBER, NUMBER, NUMBER], normalAt),
+    fn('NORM.S.INV', [NUMBER], (p) => normalAt(p, 0, 1)),
+    fn('NORMSINV', [NUMBER], (p) => normalAt(p, 0, 1)),
     fn('MODE', [rest(MODES)], mode),
     fn('MODE.SNGL', [rest(MODES)], mode),
 ];

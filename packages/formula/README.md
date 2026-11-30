@@ -10,7 +10,7 @@ Excel is the reference: every function it computes is listed in [FUNCTIONS.md](F
 
 The engine is built and proven on its own: its tests, Excel's recorded answers and timing gates against today's engine. The product does not run it yet. Three parts are in use: number display through `@workspace/formula/format` (cells, charts, the xlsx importer and exporter), Excel's function inventory through `@workspace/formula/names`, and the row and column index maps of `@workspace/formula/text` (`mapIndex`, `mapSpan`, `GONE`), which today's sheet engine shifts its ranges with.
 
-It computes 219 of Excel's 524 functions. Not built yet: spilled results and the dynamic-array functions (`FILTER`, `SORT`, `SEQUENCE` and their kin), evaluating `LET` and `LAMBDA`, defined names, tables as a live feature (a file's table references are read as the plain ranges they name), 3-D references such as `Sheet1:Sheet3!A1`, and iterative calculation of circular references.
+It computes 227 of Excel's 524 functions. Not built yet: spilled results and the dynamic-array functions (`FILTER`, `SORT`, `SEQUENCE` and their kin), evaluating `LET` and `LAMBDA`, defined names, tables as a live feature (a file's table references are read as the plain ranges they name), 3-D references such as `Sheet1:Sheet3!A1`, and iterative calculation of circular references.
 
 ## Entries
 

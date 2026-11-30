@@ -386,8 +386,8 @@ describe('text/xlsx: which mark a typed formula is written with', () => {
 
     test('a function the engine lacks takes its arguments as they stand: the accepted loss', () => {
         expect(mark('NPV(A1,B1:B9)')).toBe('plain');
-        expect(mark('NORM.S.DIST(A1:A10,TRUE)')).toBe('plain');
-        expect(bar('NORM.S.DIST(A1:A10,TRUE)')).toBe('=NORM.S.DIST(A1:A10,TRUE)');
+        expect(mark('LOGNORM.DIST(A1:A10,0,1,TRUE)')).toBe('plain');
+        expect(bar('LOGNORM.DIST(A1:A10,0,1,TRUE)')).toBe('=LOGNORM.DIST(A1:A10,0,1,TRUE)');
     });
 
     test('a typed @ that old Excel would add is dropped, and any other is written as SINGLE', () => {

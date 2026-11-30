@@ -1,6 +1,6 @@
 # Functions
 
-The engine computes 219 of the 524 functions Excel lists. Every one of them is below, by family, with how its answers compare to Excel's. A name that is not here answers `#NAME?`.
+The engine computes 227 of the 524 functions Excel lists. Every one of them is below, by family, with how its answers compare to Excel's. A name that is not here answers `#NAME?`.
 
 Each row has one of three words. `as Excel`: the function agrees with every Excel answer recorded for it (see [How the list was checked](#how-the-list-was-checked)). `differs`: it answers differently on some input, by a decided choice or a known defect, and the note says on what input. `partial`: an argument form or mode that Excel documents is not built, and the note says which.
 
@@ -125,6 +125,14 @@ These are decided, and each is said once. A row repeats a choice only where it i
 | `MINIFS` | differs | No 255-character limit on a criterion. No Excel row is recorded for this function; it runs on `COUNTIF`'s criteria code. |
 | `MODE` | as Excel | |
 | `MODE.SNGL` | as Excel | |
+| `NORM.DIST` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
+| `NORM.INV` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
+| `NORM.S.DIST` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
+| `NORM.S.INV` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
+| `NORMDIST` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
+| `NORMINV` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
+| `NORMSDIST` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
+| `NORMSINV` | as Excel | No Excel row is recorded; checked against Microsoft's documented examples and against values worked out to 20 digits, which it matches to 14. |
 | `PEARSON` | as Excel | |
 | `PERCENTILE` | as Excel | |
 | `PERCENTILE.EXC` | as Excel | |
@@ -288,7 +296,7 @@ Every function of this family that reads a date follows the day line, so in Janu
 
 ## Not built
 
-305 of Excel's functions are not built, and each answers `#NAME?`. Most of them are whole families: the dynamic-array functions (`FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`, `TRANSPOSE` and their kin), `LET` and `LAMBDA` with their helpers, and the financial, engineering, distribution, database and cube functions. The rest are single functions of the built families, such as `ROMAN`, `TEXTSPLIT`, `LENB` and the other byte forms, `FREQUENCY`, `PERCENTRANK`, `MMULT`, the regular-expression functions and the web functions. Excel's full list is `EXCEL_2007_FUNCTIONS` and `EXCEL_FUTURE_FUNCTIONS` in `src/functions/excel-names.ts`.
+297 of Excel's functions are not built, and each answers `#NAME?`. Most of them are whole families: the dynamic-array functions (`FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`, `TRANSPOSE` and their kin), `LET` and `LAMBDA` with their helpers, and the financial, engineering, database and cube functions and the distributions but the normal one. The rest are single functions of the built families, such as `ROMAN`, `TEXTSPLIT`, `LENB` and the other byte forms, `FREQUENCY`, `PERCENTRANK`, `MMULT`, the regular-expression functions and the web functions. Excel's full list is `EXCEL_2007_FUNCTIONS` and `EXCEL_FUTURE_FUNCTIONS` in `src/functions/excel-names.ts`.
 
 ## How the list was checked
 

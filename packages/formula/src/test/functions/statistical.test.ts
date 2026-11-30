@@ -701,3 +701,99 @@ describe('SUBTOTAL picks the deviation and the variance by 7, 8, 10 and 11', () 
         ['=SUBTOTAL(10,E1:E8)', DIV0],
     ]);
 });
+
+// The values of the standard normal distribution worked out in 500-digit decimals, by Marsaglia's series for the
+// cumulative and by bisection for the inverse of the double each p is: ours match them to 14 digits, tails too.
+describe('the normal distribution', () => {
+    const relative = (value: unknown, expected: number) =>
+        typeof value === 'number' ? Math.abs(value - expected) / Math.abs(expected) : Number.POSITIVE_INFINITY;
+
+    test.each([
+        [-37, 5.725571222524577e-300, 2.1200065515246056e-298],
+        [-20, 2.7536241186062337e-89, 5.520948362159764e-88],
+        [-8, 6.220960574271784e-16, 5.052271083536892e-15],
+        [-5, 2.866515718791939e-7, 1.4867195147342977e-6],
+        [-3, 0.0013498980316300946, 0.0044318484119380075],
+        [-2.5, 0.006209665325776135, 0.017528300493568537],
+        [-2, 0.02275013194817921, 0.05399096651318805],
+        [-1.5, 0.06680720126885807, 0.12951759566589172],
+        [-1, 0.15865525393145705, 0.24197072451914334],
+        [-0.5, 0.3085375387259869, 0.35206532676429947],
+        [-0.1, 0.460172162722971, 0.39695254747701175],
+        [0.3, 0.6179114221889527, 0.3813878154605241],
+        [1, 0.8413447460685429, 0.24197072451914334],
+        [2, 0.9772498680518208, 0.05399096651318805],
+        [3, 0.9986501019683699, 0.0044318484119380075],
+        [6, 0.9999999990134123, 6.075882849823285e-9],
+    ])('NORM.S.DIST(%p) is the cumulative %p and the density %p', (z, cumulative, density) => {
+        expect(relative(evaluate(`=NORM.S.DIST(${z},TRUE)`), cumulative)).toBeLessThan(1e-14);
+        expect(relative(evaluate(`=NORM.S.DIST(${z},FALSE)`), density)).toBeLessThan(1e-14);
+    });
+
+    test.each([
+        ['1E-300', -37.0470962993612],
+        ['1E-100', -21.273453560965326],
+        ['1E-20', -9.262340089798407],
+        ['1E-10', -6.361340902404057],
+        ['0.00001', -4.264890793922825],
+        ['0.02', -2.053748910631823],
+        ['0.02425', -1.972961051311885],
+        ['0.1', -1.2815515655446004],
+        ['0.3', -0.5244005127080408],
+        ['0.7', 0.5244005127080407],
+        ['0.97575', 1.972961051311885],
+        ['0.99', 2.3263478740408408],
+        ['0.999999', 4.753424308817087],
+    ])('NORM.S.INV(%s) is %p', (p, expected) => {
+        expect(relative(evaluate(`=NORM.S.INV(${p})`), expected)).toBeLessThan(1e-14);
+        expect(relative(evaluate(`=NORMSINV(${p})`), expected)).toBeLessThan(1e-14);
+    });
+
+    // Microsoft's documented examples, in the digits the page prints.
+    test.each([
+        ['=NORM.DIST(42,40,1.5,TRUE)', 0.9087888, 7],
+        ['=NORM.DIST(42,40,1.5,FALSE)', 0.10934, 5],
+        ['=NORMDIST(42,40,1.5,TRUE)', 0.9087888, 7],
+        ['=NORM.INV(0.908789,40,1.5)', 42.000002, 6],
+        ['=NORMINV(0.908789,40,1.5)', 42.000002, 6],
+        ['=NORM.S.DIST(1.333333,TRUE)', 0.908788726, 9],
+        ['=NORM.S.DIST(1.333333,FALSE)', 0.164010148, 9],
+        ['=NORMSDIST(1.333333)', 0.908788726, 9],
+        ['=NORM.S.INV(0.908789)', 1.3333347, 7],
+        ['=NORMSINV(0.908789)', 1.3333347, 7],
+    ])('%s is %p', (formula, expected, digits) => {
+        expect(evaluate(formula)).toBeCloseTo(expected, digits);
+    });
+
+    test.each([
+        ['=NORM.S.INV(0.5)', 0],
+        ['=NORM.INV(0.5,3,2)', 3],
+        ['=NORM.DIST(3,3,2,TRUE)', 0.5],
+        ['=NORM.S.DIST(40,TRUE)', 1],
+        ['=NORM.S.DIST(-40,TRUE)', 0],
+        ['=NORM.S.DIST(40,FALSE)', 0],
+        ['=NORM.DIST(1,0,0,TRUE)', NUM],
+        ['=NORM.DIST(1,0,-1,FALSE)', NUM],
+        ['=NORMDIST(1,0,0,TRUE)', NUM],
+        ['=NORM.INV(0.5,0,0)', NUM],
+        ['=NORMINV(0.5,0,-1)', NUM],
+        ['=NORM.INV(0,0,1)', NUM],
+        ['=NORM.INV(1,0,1)', NUM],
+        ['=NORM.S.INV(0)', NUM],
+        ['=NORM.S.INV(1)', NUM],
+        ['=NORM.S.INV(-0.1)', NUM],
+        ['=NORMSINV(1.5)', NUM],
+        ['=NORM.S.DIST("a",TRUE)', VALUE],
+        ['=NORM.S.DIST(1,"x")', VALUE],
+        ['=NORM.S.DIST(1)', VALUE],
+        ['=NORMSDIST(1,TRUE)', VALUE],
+        ['=NORM.DIST(1,0,1)', VALUE],
+        ['=NORM.S.DIST(1/0,TRUE)', DIV0],
+        ['=NORM.S.DIST("1",1)', 0.841344746068543],
+        ['=NORM.S.DIST(TRUE,"TRUE")', 0.841344746068543],
+        ['=SUM(NORM.S.DIST({-1,1},TRUE))', 1],
+    ])('%s is %p', (formula, expected) => {
+        const value = evaluate(formula);
+        expect(typeof value === 'number' ? Number(value.toPrecision(15)) : value).toBe(expected);
+    });
+});
