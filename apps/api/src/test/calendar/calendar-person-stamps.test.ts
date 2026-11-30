@@ -182,8 +182,9 @@ describe('a web save that races another write', () => {
 });
 
 describe('the organizer whose address changed', () => {
-    test('is named by the address they hold today in the mail and the invitation a save sends', async () => {
-        const sam = await createTestUser(`stamp-sam-${slug}@test.eigen.is`, 'testpassword123', 'Sam Stamp');
+    // Sam saves an event with an outside guest, then his address moves.
+    async function movedOrganizer(name: string) {
+        const sam = await createTestUser(`stamp-${name}-${slug}@test.eigen.is`, 'testpassword123', 'Sam Stamp');
         const calendars = await assertJson<CalendarItem[]>(
             await authedRequest(sam.sessionToken, `/calendar/${sam.id}/calendars`),
         );
@@ -201,9 +202,14 @@ describe('the organizer whose address changed', () => {
                 }),
             }),
         );
-        const moved = `stamp-sam-moved-${slug}@test.eigen.is`;
+        const moved = `stamp-${name}-moved-${slug}@test.eigen.is`;
         getAuthDrizzleDb().update(userSchema).set({ email: moved }).where(eq(userSchema.id, sam.id)).run();
         await evictHome(sam.id);
+        return { sam, samsUrl, event, moved };
+    }
+
+    test('is named by the address they hold today in the mail and the invitation a save sends', async () => {
+        const { sam, samsUrl, event, moved } = await movedOrganizer('sam');
 
         const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         try {
@@ -233,5 +239,23 @@ describe('the organizer whose address changed', () => {
             "the invitation to reach Mira's calendar",
         );
         expect(copy.data?.organizer?.email).toBe(moved);
+    });
+
+    test('is named by the address they hold today in the cancellation a delete sends', async () => {
+        const { sam, samsUrl, event, moved } = await movedOrganizer('sam-cancel');
+
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        try {
+            const res = await authedRequest(sam.sessionToken, `${samsUrl}/${event.id}`, { method: 'DELETE' });
+            expect(res.ok).toBe(true);
+            const [mail] = await eventually(
+                async () => sent.mock.calls.find(([m]) => m.subject === 'Canceled: Before the move'),
+                'the cancellation to the outside guest',
+            );
+            expect(mail.from?.address).toBe(moved);
+            expect(unfold(mail.icalEvent?.content ?? '')).toContain(`:mailto:${moved}`);
+        } finally {
+            sent.mockRestore();
+        }
     });
 });
