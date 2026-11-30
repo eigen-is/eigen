@@ -11,7 +11,7 @@ import type { Registry } from '../functions/registry';
 import type { Column } from '../store/column';
 import { DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
-import type { Change, Draft, Literal, Workbook } from '../store/workbook';
+import type { Change, Literal, SheetSource, Workbook } from '../store/workbook';
 import { ChangeKind } from '../store/workbook';
 import { parseStored } from '../text/parser';
 import { ERROR, REF } from '../values/errors';
@@ -189,11 +189,12 @@ export class Recalc {
         }
     }
 
-    // Adds a sheet that was read from its description. The index is brought up to date before the tables take the
-    // sheet's texts and shapes, as that forgets the shapes no cell of the workbook holds, and these are not yet.
-    public addSheet(draft: Draft, place: number): EditResult {
+    // Adds a sheet read from its description. Whatever values its formulas came with were computed against another
+    // workbook. The index is brought up to date before the tables take the sheet's texts and shapes, as that forgets
+    // the shapes no cell of the workbook holds, and these are not yet: nothing up to the edit's apply rebuilds it.
+    public addSheet(source: SheetSource, place: number): EditResult {
         this.reach();
-        const sheet = this.workbook.adopt(draft);
+        const sheet = this.workbook.read(source, false);
         const result = this.edit({ kind: ChangeKind.AddSheet, sheet, place });
         this.hold(sheet, false);
         return result;

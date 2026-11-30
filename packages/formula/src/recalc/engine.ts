@@ -21,7 +21,7 @@ import { Recalc } from './recalc';
 export class Engine {
     private readonly workbook: Pick<
         Workbook,
-        'known' | 'sheets' | 'value' | 'shapes' | 'read' | 'checkId' | 'checkName' | 'slots'
+        'known' | 'sheets' | 'value' | 'shapes' | 'checkId' | 'checkName' | 'slots'
     >;
     private readonly calc: Recalc;
 
@@ -113,12 +113,9 @@ export class Engine {
     // Adds a sheet at a place among the tabs, from 0, read as a load that is not computed reads it. The result lists
     // the formulas of the other sheets that were typed with its name.
     public addSheet(source: SheetSource, place: number): EditResult {
-        // The source is the host's code, so what is refused is checked once it has run. Whatever values its formulas
-        // came with were computed against another workbook than this one.
-        const draft = this.workbook.read(source, false);
         this.workbook.checkId(source.id);
         this.workbook.checkName(source.name, null);
-        return this.calc.addSheet(draft, place);
+        return this.calc.addSheet(source, place);
     }
 
     // A formula that names the sheet keeps naming it, reads #REF!, and reads it again when the id comes back.

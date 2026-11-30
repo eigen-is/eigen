@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Engine, errorOf, NA } from '../../index';
-import type { SheetSource } from '../../store/workbook';
 import { Workbook } from '../../store/workbook';
 import { GRID_ROWS } from '../../text';
-import { ERRORS } from '../../values/errors';
 import { pendingAt, stored } from '../recalc/support';
 import type { TestCell } from './support';
 import { source } from './support';
@@ -136,29 +134,7 @@ describe('load', () => {
         }
     });
 
-    test('a sheet that is read and not taken leaves no text, formula or error in the tables', () => {
-        const workbook = new Workbook([source('s1', [[0, 0, 'one', '=1+1']])], false);
-        const tables = () => [workbook.strings.size, workbook.shapes.size, workbook.error(ERRORS.length + 1)];
-        const before = tables();
-        let walks = 0;
-        const stops: SheetSource = {
-            id: 's2',
-            name: 's2',
-            cells: (cell) => {
-                walks += 1;
-                cell(0, 0, 'fresh', '=2+2');
-                cell(1, 0, errorOf('#BUSY!'), null);
-                if (walks === 2) throw new Error('stopped');
-            },
-        };
-        expect(() => workbook.read(stops, false)).toThrow('stopped');
-        expect(tables()).toEqual(before);
-        workbook.read(source('s3', [[0, 0, errorOf('#FIELD!'), '=3+3']]), false);
-        expect(tables()).toEqual(before);
-        expect(before[2]).toBeUndefined();
-    });
-
-    test('a sheet whose cells lie far apart takes its ids by reading those cells, and no row between them', () => {
+    test('a sheet whose cells lie far apart holds each where it was reported', () => {
         const far = GRID_ROWS - 1;
         const cells: TestCell[] = [
             [0, 0, 'top'],
@@ -169,25 +145,7 @@ describe('load', () => {
             [far, 4, 'far'],
         ];
         const workbook = new Workbook([source('s0', [[0, 0, 'other', '=1+1']])], false);
-        const draft = workbook.read(source('s1', cells), false);
-        let reads = 0;
-        const counted = <Plane extends object>(plane: Plane): Plane =>
-            new Proxy(plane, {
-                get: (target, key) => {
-                    reads += 1;
-                    return Reflect.get(target, key);
-                },
-                set: (target, key, value) => Reflect.set(target, key, value),
-            });
-        for (const column of draft.sheet.columns) {
-            column.kind = counted(column.kind);
-            column.ref = counted(column.ref);
-            column.shape = counted(column.shape);
-        }
-        const sheet = workbook.adopt(draft);
-        // Three planes of six cells at most, where the columns hold over five million rows.
-        expect(reads).toBeLessThanOrEqual(3 * cells.length);
-        expect(reads).toBeGreaterThan(0);
+        const sheet = workbook.read(source('s1', cells), false);
         const held = sheet.columns.map((column) => workbook.value(column, far));
         expect(held.map((value) => (typeof value === 'object' ? (value?.text ?? 'blank') : value))).toEqual([
             'far',
