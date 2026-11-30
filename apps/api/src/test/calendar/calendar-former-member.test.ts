@@ -1,22 +1,8 @@
 // New Anna gets nothing. A member who was on an event is deleted and someone new gets the address: the organizer's
 // edits, cancellations and answers follow the stamp on the line, so none of them reaches the new holder, by copy or by
-// mail. An own-domain address that never had a stamp gets nothing on a server that hosts its mailbox, the invitation
-// by mail and nothing else on one that sends through a relay, and no invitation waits for an account. A member still on the event answers by mail for their own line.
-import type { Mock } from 'bun:test';
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
-import { PERSON_REFUSALS } from '@workspace/lib/validation';
-import { processInboundImip } from '../../lib/calendar/imip';
-import { getHome } from '../../lib/home';
-import { pushToHomes } from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
-import { getEntriesForTarget } from '../../lib/share';
-import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { restoreEnvAfterEach } from '../env-test-helpers';
-import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
-import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+// mail. An own-domain address that never had a stamp gets nothing on a server that hosts its mailbox, and the
+// invitation by mail and nothing else on one that sends through a relay. No invitation waits for an account. A member
+// still on the event answers by mail for their own line.
 
 const PASSWORD = 'testpassword123';
 

@@ -1,8 +1,8 @@
-// The sending side of an invitation. When the organizer of an event invites, changes or cancels, this tells each
-// guest as the stamp on their line says: a member gets the change in their own Home, a REQUEST taking the decision a
-// mailed one takes, and a line with no stamp gets an email, unless this server hosts its mailbox. A stamp whose account
-// is gone reaches nobody. Every message about a repeating event carries its moved and removed occurrences. The event writes call it once they commit, such
-// as a save or a delete, and a guest's answer goes back to the organizer as their copy's link says.
+// The sending side of an invitation. When the organizer invites, changes or cancels, this tells each guest as the
+// stamp on their line says: a member gets the change in their own Home, a REQUEST taking the decision a mailed one
+// takes, and a line with no stamp gets an email, unless this server hosts its mailbox. A stamp whose account is gone
+// reaches nobody. A message about a repeating event carries its moved and removed occurrences. The event writes call
+// this once they commit, and a guest's answer goes back to the organizer as their copy's link says.
 
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
