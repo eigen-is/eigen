@@ -9,32 +9,14 @@ import { MAX_INLINED_TEXT, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
 import { OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../../fixtures/zip-bomb';
-import { formulaAt, importedSheets, lookAt, ruleList, rulesByCell } from './imported';
+import { formulaAt, importedSheets, linksOf, lookAt, placesOf, ruleList, rulesByCell } from './imported';
 
 // The reader end to end, on workbooks that each hold one family of what it reads: values, types, dates, formulas,
 // looks, borders, row heights, hidden rows, the sheets, columns, merges, views, the filter, hyperlinks and the rules.
 
-// Each place a sheet holds, a cell or a look alone, as its look's keys and its content's, keyed "r_c".
+// Each place a sheet holds, keyed "r_c".
 function cellsOf(sheet: SheetContent): Record<string, CellAttrs & CellRecord> {
-    const places = new Map(sheet.cells.map(([row, column, cell]) => [`${row}_${column}`, cell]));
-    for (let at = 0; at < sheet.bands.length; at += 2 + 2 * sheet.bands[at + 1])
-        for (let pair = 0; pair < sheet.bands[at + 1]; pair += 1) {
-            const key = `${sheet.bands[at + 2 + 2 * pair]}_${sheet.bands[at]}`;
-            if (sheet.bands[at + 3 + 2 * pair] !== 0 && !places.has(key)) places.set(key, {});
-        }
-    return Object.fromEntries(
-        [...places].map(([key, cell]) => {
-            const [row, column] = key.split('_').map(Number);
-            return [key, { ...lookAt(sheet, `${String.fromCharCode(65 + column)}${row + 1}`), ...cell }];
-        }),
-    );
-}
-
-// A sheet's links, keyed "r_c".
-function linksOf(sheet: SheetContent): Record<string, unknown> {
-    return Object.fromEntries(
-        sheet.cells.flatMap(([row, column, { link }]) => (link ? [[`${row}_${column}`, link]] : [])),
-    );
+    return Object.fromEntries([...placesOf(sheet)].map(([key, place]) => [key.replace(':', '_'), place]));
 }
 
 // The validation rule over one cell, the last in order winning where rules overlap, as the editor reads it.
