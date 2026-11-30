@@ -129,9 +129,8 @@ export function calAddress(raw: unknown): string {
     return (typeof raw === 'string' ? raw : String(raw ?? '')).trim().replace(/^mailto:\s*/i, '');
 }
 
-// A valid IANA TZID resolves through Intl, the path the builder takes, so identical bytes name one instant and a
-// repeated hour takes its first pass. A zone only the file defines is read by Eigen, never by ical.js, and a floating
-// time maps via Date.UTC, never the server's zone.
+// An IANA TZID resolves through Intl as the builder's does, so identical bytes name one instant, a repeated hour its
+// first pass. A zone only the file defines is Eigen's to read, not ical.js's; a floating time maps via Date.UTC.
 export function icalTimeToInstant(t: ICAL.Time, tzid: string | null, fallbackTz: string | null): Date {
     if (t.zone === ICAL.Timezone.utcTimezone) return t.toJSDate();
     const zone = tzid ?? (t.zone === ICAL.Timezone.localTimezone ? fallbackTz : null);
@@ -301,8 +300,7 @@ export type ParsedEvent = {
 };
 
 // A row of a STORED resource: what any reader gets, plus the facts only a file Eigen wrote can state.
-type StoredEvent = ParsedEvent &
-    Pick<EventStamps, 'eventId' | 'createByUserId' | 'importedOrganizer' | 'createdAt' | 'updatedAt'>;
+type StoredEvent = ParsedEvent & Pick<EventStamps, 'eventId' | 'createByUserId' | 'createdAt' | 'updatedAt'>;
 
 export type IcsParseResult = {
     method?: ImipMethod;
@@ -323,7 +321,6 @@ type ProjectedResource = {
 type EventStamps = {
     eventId: string | null;
     createByUserId: string | null;
-    importedOrganizer: string | null;
     createdAt: Date | null;
     updatedAt: Date | null;
     organizerUserId: string | null;
@@ -339,7 +336,6 @@ type EventStamps = {
 const NO_STAMPS: EventStamps = {
     eventId: null,
     createByUserId: null,
-    importedOrganizer: null,
     createdAt: null,
     updatedAt: null,
     organizerUserId: null,
@@ -388,7 +384,6 @@ function stamped({ event, stamps }: ReadEvent): StoredEvent {
         data,
         eventId: stamps.eventId,
         createByUserId: stamps.createByUserId,
-        importedOrganizer: stamps.importedOrganizer,
         createdAt: stamps.createdAt,
         updatedAt: stamps.updatedAt,
     };
@@ -514,7 +509,6 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                     ...NO_STAMPS,
                     eventId: readStamp(vevent, EIGEN.eventId),
                     createByUserId: readStamp(vevent, EIGEN.createdBy),
-                    importedOrganizer: readStamp(vevent, EIGEN.importedOrganizer),
                     createdAt: readTimestamp(vevent, 'created'),
                     updatedAt: readTimestamp(vevent, 'last-modified'),
                     organizerUserId: readStamp(vevent, EIGEN.organizerUser),

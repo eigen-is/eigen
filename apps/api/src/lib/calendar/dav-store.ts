@@ -10,9 +10,9 @@ import type ICAL from 'ical.js';
 import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { adoptAlarms, parseResource, restampResource, userStampsOf } from '../ical';
-import type { ImportedOrganizer } from '../ical/ical-component';
+import type { StoredOrganizer } from '../ical/ical-component';
 import { EIGEN, readStamp, uidOf } from '../ical/ical-parse';
-import { acceptStamp, personForAddress } from '../user/references';
+import { acceptStamp, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import {
     EVENT_MAX_BYTES,
@@ -153,7 +153,7 @@ export async function getResource(
 export type PutResourceOptions = ResourcePreconditions & {
     actor?: string | null;
     // Set by a whole-file import alone: it files one UID once per Home, where a device owns only the calendar it syncs.
-    import?: { organizer: ImportedOrganizer | null };
+    import?: { organizer: StoredOrganizer | null };
 };
 
 export async function putResource(
@@ -203,7 +203,7 @@ export async function putResource(
         const found = new Map<string, Reference>();
         for (const [address, stamp] of linked ? [] : userStampsOf(incoming)) {
             if (held.has(address)) continue;
-            const person = (stamp ? await acceptStamp(stamp, address) : null) ?? (await personForAddress(address));
+            const person = (stamp ? await acceptStamp(stamp, address) : null) ?? (await stampForAddress(address));
             if (person) found.set(address, person);
         }
         // Keying the body's RECURRENCE-ID or EXDATE throws on a date no key can name, refused as an unreadable body is.

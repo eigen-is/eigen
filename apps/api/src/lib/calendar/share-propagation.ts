@@ -15,11 +15,7 @@ import type { User } from '../user';
 import { getMemberships } from '../user';
 import { referenceOfUser, resolveReference } from '../user/references';
 
-export async function notifySharedCalendarUsers(
-    ownerHome: Home,
-    calendar: CalendarItem,
-    event: SSEvent,
-): Promise<void> {
+export function notifySharedCalendarUsers(ownerHome: Home, calendar: CalendarItem, event: SSEvent): void {
     // Only the people it is shared with by name hear it. A team's members refetch a team calendar themselves, and
     // looking up every member on every change would cost more. A Home that is not open has no tab to tell.
     const userIds = new Set<string>();

@@ -92,7 +92,7 @@ export async function propagateCancellation(
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:invitation-removal',
                     orgEventId: series?.id ?? event.id,
-                    orgUserId: organizerHome.user.id,
+                    orgUserId: referenceOfUser(organizerHome.user),
                     occurrence,
                 });
             }
@@ -102,9 +102,8 @@ export async function propagateCancellation(
     }
 }
 
-// The link a guest's copy carries decides who hears the answer: a sender by mail hears by mail, a Home on this server
-// through it. A copy with no link, such as an invitation a phone stored, tells nobody: its ORGANIZER is only text.
-// `recurrenceDate` names the one occurrence answered; a copy of one date answers for it over the relay anyway.
+// The copy's link decides who hears the answer: a sender by mail by mail, a Home on this server through it, and nobody
+// for a copy with none, such as a phone's. A copy of one date answers for that date, an exception through its master.
 export function answerOrganizer(
     event: EventToBuild,
     user: User,
@@ -124,7 +123,7 @@ export function answerOrganizer(
         eventId: organizerEventId,
         attendee: referenceOfUser(user),
         status,
-        recurrenceDate: recurrenceDate ?? answeredOccurrence(event),
+        recurrenceDate: recurrenceDate ?? (event.parentEventId ? undefined : (event.recurrenceDate ?? undefined)),
     });
 }
 
@@ -223,12 +222,6 @@ function requestedEvent(
         recurrenceId,
         data: { organizer, attendees: event.data?.attendees },
     };
-}
-
-// Set only for a copy that is one occurrence of a series the guest does not hold. An exception answers through the
-// master it hangs on.
-function answeredOccurrence(event: EventToBuild): string | undefined {
-    return event.parentEventId ? undefined : (event.recurrenceDate ?? undefined);
 }
 
 // The revision its receiver orders the removal against; undefined for a message about the whole series.

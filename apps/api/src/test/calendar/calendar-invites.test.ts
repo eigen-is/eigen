@@ -276,7 +276,7 @@ describe('Calendar Invites', () => {
 
         const sse = await collectSSE(ctx.charlie.user.id);
         try {
-            await home.calendar.cancelInvitationOccurrence(orgEventId, orgUserId, {
+            await home.calendar.cancelInvitationOccurrence(orgEventId, testRef(orgUserId), {
                 recurrenceDate: '2026-07-13',
                 recurrenceId: { instant: new Date('2026-07-13T09:00:00Z'), timezone: null },
                 sequence: 1,
@@ -386,7 +386,7 @@ describe('Calendar Invites', () => {
             try {
                 await cal.receiveRequest([nameless('Nameless Invite', 0)], link);
                 await cal.receiveRequest([nameless('Nameless Invite Moved', 1)], link);
-                await cal.removeInvitation(orgEventId, ctx.alice.user.id);
+                await cal.removeInvitation(orgEventId, testRef(ctx.alice.user.id));
                 const notices = persist.mock.calls.map((call) => call[0]).filter((n) => n.tag?.includes(orgEventId));
                 expect(notices.map((n) => n.title)).toEqual([
                     'New invitation',

@@ -83,7 +83,7 @@ export async function receiveRequest(
 export async function cancelInvitationOccurrence(
     calendar: Calendar,
     organizerEventId: string,
-    organizerUserId: string,
+    organizerUserId: Reference,
     occurrence: OccurrenceRef & Revision,
 ): Promise<void> {
     // The write returns the occurrence's start, so the notice after the lock names the occurrence that went.
@@ -120,7 +120,7 @@ export async function cancelInvitationOccurrence(
 export async function removeInvitation(
     calendar: Calendar,
     organizerEventId: string,
-    organizerUserId: string,
+    organizerUserId: Reference,
 ): Promise<void> {
     const linked = await calendar.writeLock.run(async () => {
         const linked = findLinkedEvents(calendar, organizerEventId, organizerUserId).at(0);
@@ -261,9 +261,8 @@ async function decideInboundRequest(
 
     let claim: Organizer | undefined;
     if (!series.data?.organizerEventId) {
-        // The organizer may claim an event nobody linked, but only the one it names: the person its stamp names, whom
-        // only the relay can vouch for as the sending Home or the member who saved, else the verified sender's address.
-        // A team event's link names the team and the saver, a delegate's names the calendar's owner and the delegate.
+        // The organizer may claim an event nobody linked only as the one it names: by stamp, the sending Home or the
+        // saver the relay vouches for, such as a team and its member, else by the verified sender's address.
         const named = storedOrganizer(component);
         const vouched = [link.organizerUserId, link.createByUserId];
         if (!named || (named.ref ? !vouched.includes(named.ref) : named.address !== link.organizerEmail)) {
@@ -481,9 +480,8 @@ function invitationPatch(
 }
 
 // The Home that sent the invitation names who acted, when it is a member's. A team and a sender by mail are no actor.
-function organizerActor(organizerUserId: string): Reference | undefined {
-    const parsed = parseReference(organizerUserId);
-    return parsed?.kind === 'person' ? parsed.ref : undefined;
+function organizerActor(organizerUserId: Reference): Reference | undefined {
+    return parseReference(organizerUserId)?.kind === 'person' ? organizerUserId : undefined;
 }
 
 function notifyInvitationReceived(calendar: Calendar, parsed: ParsedEvent, link: InvitationLink): void {
@@ -516,7 +514,7 @@ function notifyInvitationUpdated(calendar: Calendar, parsed: ParsedEvent, link: 
 
 // The copy's master, or each date of a copy of single dates, never an exception: it inherits the link and would
 // answer for its series.
-function findLinkedEvents(calendar: Calendar, organizerEventId: string, organizerUserId: string): CalendarEvent[] {
+function findLinkedEvents(calendar: Calendar, organizerEventId: string, organizerUserId: Reference): CalendarEvent[] {
     return calendar
         .joinedEvents()
         .where(
@@ -551,7 +549,7 @@ function notifyInvitationCancelled(
     linked: CalendarEvent,
     startTime: Date,
     organizerEventId: string,
-    organizerUserId: string,
+    organizerUserId: Reference,
 ): void {
     const organizer = linked.data?.organizer;
     const actor = actorDisplayName(organizer?.name, organizer?.email);

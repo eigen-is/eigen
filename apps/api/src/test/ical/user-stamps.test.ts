@@ -147,7 +147,7 @@ const OCCURRENCE: CalendarEvent = {
 describe('a CalDAV PUT', () => {
     test('a moved occurrence the phone sent without stamps inherits every stamp, and so does every block', () => {
         const incoming = parseResource(vcal(master(...people(false)), moved(...people(false))));
-        restampResource(incoming, parseResource(STORED));
+        restampResource(incoming, parseResource(STORED), {}, new Map());
 
         expect(stampsOf(incoming)).toEqual([EVERY_STAMP, EVERY_STAMP]);
     });
@@ -157,7 +157,7 @@ describe('a CalDAV PUT', () => {
             line.replace('mailto:anna@eigen.example', 'MAILTO:Anna@Eigen.example'),
         );
         const incoming = parseResource(vcal(master(...bare)));
-        restampResource(incoming, parseResource(STORED));
+        restampResource(incoming, parseResource(STORED), {}, new Map());
 
         expect(stampsOf(incoming)).toEqual([EVERY_STAMP]);
     });
@@ -169,56 +169,63 @@ describe('a CalDAV PUT', () => {
         const incoming = parseResource(
             vcal(master(...forged, `ATTENDEE;X-EIGEN-USER=${NEW_ANNA}:mailto:new@eigen.example`)),
         );
-        restampResource(incoming, parseResource(STORED));
+        restampResource(incoming, parseResource(STORED), {}, new Map());
 
         expect(stampsOf(incoming)).toStrictEqual([{ ...EVERY_STAMP, 'attendee mailto:new@eigen.example': undefined }]);
         expect(serializeResource(incoming)).not.toContain(NEW_ANNA);
     });
 
-    test('it names exactly the addresses the stored event does not have, and stamps none of them', () => {
+    test('a person found stamps only an address the stored event does not list, in every block', () => {
         const incoming = parseResource(
             vcal(
                 master(...people(false), 'ATTENDEE:mailto:Carol@eigen.example'),
                 moved(...people(false), 'ATTENDEE:mailto:dave@outside.org', 'ATTENDEE:mailto:carol@eigen.example'),
             ),
         );
-        const added = restampResource(incoming, parseResource(STORED));
+        const found = new Map([
+            ['carol@eigen.example', NEW_ANNA],
+            ['anna@eigen.example', NEW_ANNA],
+            ['olga@outside.org', BOB],
+        ]);
+        restampResource(incoming, parseResource(STORED), {}, found);
 
-        expect(added.toSorted()).toEqual(['carol@eigen.example', 'dave@outside.org']);
         const [series, occurrence] = stampsOf(incoming);
-        expect(Object.entries(series)).toContainEqual(['attendee mailto:carol@eigen.example', undefined]);
-        expect(Object.entries(occurrence)).toContainEqual(['attendee mailto:carol@eigen.example', undefined]);
-        expect(Object.entries(occurrence)).toContainEqual(['attendee mailto:dave@outside.org', undefined]);
+        expect(series).toEqual({ ...EVERY_STAMP, 'attendee mailto:carol@eigen.example': NEW_ANNA });
+        expect(occurrence).toEqual({
+            ...EVERY_STAMP,
+            'attendee mailto:carol@eigen.example': NEW_ANNA,
+            'attendee mailto:dave@outside.org': undefined,
+        });
     });
 
     test('an address the stored event lists twice in one block gives its stamp to both lines', () => {
         const anna = 'ATTENDEE:mailto:anna@eigen.example';
         const stored = parseResource(vcal(master(anna, `ATTENDEE;X-EIGEN-USER=${ANNA}:mailto:anna@eigen.example`)));
         const incoming = parseResource(vcal(master(anna, anna)));
-        restampResource(incoming, stored);
+        restampResource(incoming, stored, {}, new Map());
 
         expect(serializeResource(incoming).split(`X-EIGEN-USER=${ANNA}`)).toHaveLength(3);
     });
 
     test('an organizer who joins as a guest takes the stamp the event holds for the address', () => {
         const incoming = parseResource(vcal(master(...people(false), 'ATTENDEE:mailto:alice@eigen.example')));
-        const added = restampResource(incoming, parseResource(STORED));
+        restampResource(incoming, parseResource(STORED), {}, new Map([['alice@eigen.example', NEW_ANNA]]));
 
-        expect(added).toEqual([]);
         expect(stampsOf(incoming)[0]['attendee mailto:alice@eigen.example']).toBe(ALICE);
     });
 
-    test('a new resource has no stored event, so every address is new', () => {
+    test('a new resource has no stored event, so only the people found are stamped', () => {
         const incoming = parseResource(vcal(master(...people(true))));
-        const added = restampResource(incoming, null);
+        restampResource(incoming, null, {}, new Map([['anna@eigen.example', ANNA]]));
 
-        expect(added.toSorted()).toEqual([
-            'alice@eigen.example',
-            'anna@eigen.example',
-            'bob@eigen.example',
-            'olga@outside.org',
+        expect(stampsOf(incoming)).toEqual([
+            {
+                'organizer mailto:alice@eigen.example': undefined,
+                'attendee mailto:anna@eigen.example': ANNA,
+                'attendee mailto:bob@eigen.example': undefined,
+                'attendee mailto:olga@outside.org': undefined,
+            },
         ]);
-        expect(serializeResource(incoming)).not.toContain('X-EIGEN-USER');
     });
 });
 
