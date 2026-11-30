@@ -1,14 +1,12 @@
 // One team's members as the contacts page's list, by name and address. A member is the person the team holds, not a
 // contact card, so the rows have no menu and can't be dragged. A click opens the member's detail, by reference.
 
-import type { MyTeam } from '@workspace/lib/types/settings';
+import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
 
-export type TeamMember = MyTeam['members'][number];
-
 type TeamMemberListProps = {
-    members: readonly TeamMember[];
+    members: readonly MyTeamMember[];
     activeMemberRef?: string;
     searchQuery: string;
     onRowClick: (ref: string) => void;

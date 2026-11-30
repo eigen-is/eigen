@@ -8,11 +8,11 @@ import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName, isOnMailDomain } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
-import type { MyTeam } from '@workspace/lib/types/settings';
+import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
-type TeamMemberSuggestion = MyTeam['members'][number] & { teamId: string };
+type TeamMemberSuggestion = MyTeamMember & { teamId: string };
 
 export function useContactSuggestions(
     query: string,

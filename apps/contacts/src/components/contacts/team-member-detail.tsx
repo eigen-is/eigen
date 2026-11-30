@@ -4,19 +4,22 @@
 
 import { usePerson } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
+import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { ContactDetail } from './contact-detail';
 import { PersonDetailToolbar } from './person-detail-toolbar';
-import type { TeamMember } from './team-member-list';
 
-export function TeamMemberDetailToolbar({ member }: { member: TeamMember }) {
+export function TeamMemberDetailToolbar({ member }: { member: MyTeamMember }) {
     return <PersonDetailToolbar contact={memberCard(member, usePerson(member.ref))} />;
 }
 
-export function TeamMemberDetail({ member }: { member: TeamMember }) {
+export function TeamMemberDetail({ member }: { member: MyTeamMember }) {
     return <ContactDetail contact={memberCard(member, usePerson(member.ref))} />;
 }
 
-function memberCard(member: TeamMember, { resolvedEmail, avatarSrc }: ReturnType<typeof usePerson>): Contact {
+function memberCard(
+    member: MyTeamMember,
+    { resolvedEmail, avatarSrc }: { resolvedEmail: string; avatarSrc: string },
+): Contact {
     return {
         id: member.ref,
         etag: '',
