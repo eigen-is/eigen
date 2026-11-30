@@ -500,6 +500,103 @@ describe('the reader', () => {
     });
 });
 
+// A column's style and a custom-format row's dress the cells with no style of their own, as Excel shows them: the
+// cell's own wins, then the row's, then the column's. They land as bands, never cell by cell.
+describe("the reader's row and column looks", () => {
+    // A style past 0 spells out the fixture's Calibri 11.
+    const FONT = { ff: 'Inter', fs: 11 };
+    const RED = { ...FONT, bg: '#FF0000' };
+    const BLUE = { ...FONT, bg: '#0000FF' };
+    const GREEN = { ...FONT, bg: '#00FF00' };
+    const styles = styleSheet({
+        fills: ['FFFF0000', 'FF0000FF', 'FF00FF00'].map(
+            (rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/></patternFill></fill>`,
+        ),
+        xfs: [2, 3, 4].map((fill) => `<xf numFmtId="0" fontId="0" fillId="${fill}" borderId="0" applyFill="1"/>`),
+    });
+    const sheetOf = (before: string, data: string) =>
+        importedSheets(xlsxFixture({ sheets: [{ data, before }], styles }))[0];
+
+    test('a column style dresses every cell of its columns that has none of its own', () => {
+        const sheet = sheetOf(
+            '<cols><col min="2" max="3" style="1"/><col min="5" max="5" width="20" customWidth="1" style="2"/></cols>',
+            '<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1" s="3"><v>3</v></c><c r="E1"><v>4</v></c></row>',
+        );
+        expect([lookAt(sheet, 'A1'), lookAt(sheet, 'B1'), lookAt(sheet, 'C1'), lookAt(sheet, 'C2')]).toEqual([
+            {},
+            RED,
+            GREEN,
+            RED,
+        ]);
+        expect([lookAt(sheet, 'B1048576'), lookAt(sheet, 'D1'), lookAt(sheet, 'E9'), lookAt(sheet, 'F1')]).toEqual([
+            RED,
+            {},
+            BLUE,
+            {},
+        ]);
+        expect(sheet.bands).toEqual([1, 1, 0, 1, 2, 2, 0, 2, 1, 1, 3, 0, 4, 1, 0, 3, 5, 0]);
+        expect(sheet.columns).toEqual([[[4, 4], { size: 140 }]]);
+    });
+
+    test('a row style dresses its row only when the row marks it custom', () => {
+        const sheet = sheetOf(
+            '',
+            '<row r="3" s="2" customFormat="1"><c r="A3"><v>1</v></c><c r="C3" s="3"/></row><row r="4" s="1"><c r="A4"><v>2</v></c></row><row r="5" s="1" customFormat="1"/><row r="6" s="1" customFormat="1"/>',
+        );
+        expect([lookAt(sheet, 'A2'), lookAt(sheet, 'A3'), lookAt(sheet, 'C3'), lookAt(sheet, 'XFD3')]).toEqual([
+            {},
+            BLUE,
+            GREEN,
+            BLUE,
+        ]);
+        expect([lookAt(sheet, 'A4'), lookAt(sheet, 'B5'), lookAt(sheet, 'XFD6'), lookAt(sheet, 'B7')]).toEqual([
+            {},
+            RED,
+            RED,
+            {},
+        ]);
+        expect(sheet.cells).toEqual([
+            [2, 0, { v: 1 }],
+            [3, 0, { v: 2 }],
+        ]);
+    });
+
+    test("where a row style crosses a column style the row's wins, and a cell's own style wins over both", () => {
+        const sheet = sheetOf(
+            '<cols><col min="2" max="2" style="1"/></cols>',
+            '<row r="3" s="2" customFormat="1"><c r="A3" s="0"><v>1</v></c><c r="B3"><v>2</v></c></row><row r="4"><c r="B4"><v>3</v></c></row><row r="5"><c r="B5" s="0"/><c r="C5" s="3"/></row>',
+        );
+        expect([lookAt(sheet, 'A3'), lookAt(sheet, 'B3'), lookAt(sheet, 'C3'), lookAt(sheet, 'B2')]).toEqual([
+            {},
+            BLUE,
+            BLUE,
+            RED,
+        ]);
+        expect([lookAt(sheet, 'B4'), lookAt(sheet, 'B5'), lookAt(sheet, 'B6'), lookAt(sheet, 'C5')]).toEqual([
+            RED,
+            {},
+            RED,
+            GREEN,
+        ]);
+    });
+
+    test("a number under a date column's style is a date", () => {
+        const [sheet] = importedSheets(
+            xlsxFixture({
+                sheets: [
+                    {
+                        data: '<row r="1"><c r="A1"><v>45000</v></c></row>',
+                        before: '<cols><col min="1" max="1" style="1"/></cols>',
+                    },
+                ],
+                styles: styleSheet({ xfs: ['<xf numFmtId="14" fontId="0" fillId="0" borderId="0"/>'] }),
+            }),
+        );
+        expect(lookAt(sheet, 'A1').fa).toBeDefined();
+        expect(lookAt(sheet, 'A2')).toEqual(lookAt(sheet, 'A1'));
+    });
+});
+
 describe("the reader's rules", () => {
     // Every row holds A to D, so the span the clamp counts from is the same for both: rows and cells as written.
     const data = Array.from(

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { columnIndexToLabel, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { MAX_CELLS, MAX_TEXT } from '../../../lib/import/sheets/limits';
 import { build, deflated } from '../../fixtures/raw-zip';
 
@@ -91,8 +91,15 @@ const rowsOf = (count: number, cell: (r: number) => string) =>
 
 const MB = 1024 * 1024;
 
+// Styles 1 and 2 fill a cell red and blue.
+const FILLS = {
+    name: 'xl/styles.xml',
+    xml: `<styleSheet xmlns="${SML}"><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0000FF"/></patternFill></fill></fills><cellXfs count="3"><xf/><xf fillId="2"/><xf fillId="3"/></cellXfs></styleSheet>`,
+};
+
 type Measured = {
     cells?: number[];
+    bands?: number[];
     merges?: number[];
     status?: number;
     message?: string;
@@ -114,6 +121,7 @@ function measuredImport(file: Buffer): Measured {
             const { sheets } = readXlsx(data, { maxMediaBytes: 1e9, reserved: [], sheetId: (index) => 'sheet-' + index });
             result = {
                 cells: sheets.map((sheet) => sheet.cells.length),
+                bands: sheets.map((sheet) => sheet.bands.length),
                 merges: sheets.map((sheet) => Object.keys(sheet.records.merge ?? {}).length),
             };
         } catch (error) {
@@ -359,6 +367,35 @@ describe('what a file holds costs its parse', () => {
             expect(result.rssGrowth).toBeLessThan(256 * MB);
             expect(result.cpuMs).toBeLessThan(2_000);
         }
+    }, 30_000);
+
+    // A column's style and a row's are bands, never a look per cell they cover.
+    test('a style over every column and one over the last row cost what the file holds', () => {
+        const result = measuredImport(
+            xlsx(
+                {
+                    before: `<cols><col min="1" max="${REFERENCE_COLUMN_COUNT}" style="1"/></cols>`,
+                    data: `<row r="1"><c r="A1"><v>1</v></c></row><row r="${REFERENCE_ROW_COUNT}" s="2" customFormat="1"/>`,
+                },
+                [FILLS],
+            ),
+        );
+        expect(result).toMatchObject({ cells: [1], bands: [6] });
+        expect(result.rssGrowth).toBeLessThan(64 * MB);
+        expect(result.cpuMs).toBeLessThan(2_000);
+    }, 30_000);
+
+    // Each column a cell cuts holds every row style's run: 2,000 columns under 4,000 alternating rows would be 8 million.
+    test("the row styles' runs across the columns the cells cut count as cells", () => {
+        const cells = Array.from({ length: 2_000 }, (_, i) => `<c r="${columnIndexToLabel(i)}1"><v>1</v></c>`).join('');
+        const rows = Array.from(
+            { length: 4_000 },
+            (_, i) => `<row r="${i + 2}" s="${1 + (i % 2)}" customFormat="1"/>`,
+        ).join('');
+        const result = measuredImport(xlsx({ data: `<row r="1">${cells}</row>${rows}` }, [FILLS]));
+        expect(result).toMatchObject(TOO_MANY_CELLS);
+        expect(result.rssGrowth).toBeLessThan(256 * MB);
+        expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
 
     test('a 1 MB number format on 1,000 cells shows them as General', () => {

@@ -15,6 +15,9 @@ const RELS = new Map<string, Relationship>([
     ['rId3', { type: 'hyperlink', target: 'xl/worksheets/elsewhere.xml', external: false }],
 ]);
 
+// Three looks a column's style may name, by their cellXfs index.
+const LOOKS = [0, 1, 2].map((index) => ({ attrs: { fs: 10 + index }, font: {}, isDate: false }));
+
 function read(before: string, after = '', options: { digitWidth?: number; budget?: number } = {}) {
     const charged: [number, number][] = [];
     let cells = 0;
@@ -22,6 +25,7 @@ function read(before: string, after = '', options: { digitWidth?: number; budget
         digitWidth: options.digitWidth ?? 8,
         rels: RELS,
         palette: [],
+        looks: LOOKS,
         charge: (count, text) => {
             charged.push([count, text]);
             cells += count;
@@ -63,10 +67,22 @@ describe('columns', () => {
         ]);
     });
 
+    test('a style is a look over its columns, by the first <col> that reaches each, and style 0 or none is none', () => {
+        const { columns, looks } = read(
+            '<cols><col min="4" max="6" style="2"/><col min="2" max="4" width="10" style="1"/><col min="7" max="7" style="0"/><col min="8" max="8" style="9"/><col min="9" max="16384" style="2"/></cols>',
+        );
+        expect(looks).toEqual([
+            [[1, 3], LOOKS[1]],
+            [[4, 5], LOOKS[2]],
+            [[8, REFERENCE_COLUMN_COUNT - 1], LOOKS[2]],
+        ]);
+        expect(columns).toEqual([[[1, 3], { size: 80 }]]);
+    });
+
     test("a sheet without sheetFormatPr takes Excel's default: 8.43 characters, 64 px at Calibri 11's 7 px digit, and 15 pt rows", () => {
         expect(read('', '', { digitWidth: 7 }).fields).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
         expect(
-            readWorksheet(undefined, { digitWidth: 7, rels: RELS, palette: [], charge: () => {} }).fields,
+            readWorksheet(undefined, { digitWidth: 7, rels: RELS, palette: [], looks: [], charge: () => {} }).fields,
         ).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
     });
 

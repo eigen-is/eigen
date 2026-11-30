@@ -97,7 +97,7 @@ export function readXlsx(
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
             // A damaged rels part costs the external links, not the workbook.
             const rels = optional(() => book.pkg.relationships(path)) ?? new Map();
-            const worksheet = readWorksheet(rest, { digitWidth, rels, palette, charge });
+            const worksheet = readWorksheet(rest, { digitWidth, rels, palette, looks, charge });
             for (const [key, link] of repaired ? worksheet.links : []) {
                 const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
                 if (target) worksheet.links.set(key, { ...link, address: nameOf.get(target.id) ?? link.address });
@@ -106,6 +106,7 @@ export function readXlsx(
             }
             const grid = readGrid(children, {
                 looks,
+                columns: worksheet.looks,
                 strings,
                 date1904: book.date1904,
                 palette,
@@ -123,7 +124,7 @@ export function readXlsx(
             const sheet: SheetContent = {
                 id,
                 fields: { name: names[index], order, ...(hidden && { hide: 1 }), ...worksheet.fields },
-                ...cellsAndBands(grid.cells),
+                ...cellsAndBands(grid, worksheet.looks, charge),
                 rows: rowLines(grid, worksheet),
                 columns: worksheet.columns,
                 records: {
@@ -166,11 +167,16 @@ export function readXlsx(
     }
 }
 
-// The grid's places in column order, each wearing its look: a look is listed once per sheet, and a column's bands
-// cover the rows it holds, plain between them.
-function cellsAndBands(places: readonly GridCell[]): Pick<SheetContent, 'cells' | 'looks' | 'bands'> {
+// The grid's places in column order, each wearing its look over the looks of its column and of the custom-format rows,
+// which cross every column. A look is listed once per sheet. The columns are cut where a column's look changes and
+// around each column the grid holds, so the work grows with the cuts times the rows' runs, which are charged as cells.
+function cellsAndBands(
+    grid: Grid,
+    columnLooks: readonly [Span, Look][],
+    charge: (cells: number, text: number) => void,
+): Pick<SheetContent, 'cells' | 'looks' | 'bands'> {
     const byColumn = new Map<number, GridCell[]>();
-    for (const place of places) {
+    for (const place of grid.cells) {
         const column = byColumn.get(place.column);
         if (column) column.push(place);
         else byColumn.set(place.column, [place]);
@@ -190,31 +196,60 @@ function cellsAndBands(places: readonly GridCell[]): Pick<SheetContent, 'cells' 
         }
         return id;
     };
-    const bands: number[] = [];
-    // The last column a band styles, so the column after it is plain again.
-    let styled = -1;
-    for (const column of [...byColumn.keys()].sort((a, b) => a - b)) {
-        const runs: number[] = [];
-        let last = 0;
-        let next = 0;
-        for (const { row, look, cell } of (byColumn.get(column) ?? []).sort((a, b) => a.row - b.row)) {
-            if (row > next && last !== 0) {
-                runs.push(next, 0);
-                last = 0;
-            }
-            next = row + 1;
-            const id = lookId(look);
-            if (id !== last) runs.push(row, id);
-            last = id;
-            if (cell) cells.push([row, column, cell]);
-        }
-        if (last !== 0 && next < REFERENCE_ROW_COUNT) runs.push(next, 0);
-        if (runs.length === 0) continue;
-        if (styled + 1 < column) bands.push(styled + 1, 0);
-        bands.push(column, runs.length / 2, ...runs);
-        styled = column;
+    // The custom-format rows as runs, [first, last, id], neighbouring rows of one look joined.
+    const rowRuns: [number, number, number][] = [];
+    for (const [row, look] of [...grid.looks].sort(([a], [b]) => a - b)) {
+        const id = lookId(look);
+        const previous = rowRuns.at(-1);
+        if (previous && previous[1] === row - 1 && previous[2] === id) previous[1] = row;
+        else rowRuns.push([row, row, id]);
     }
-    if (styled >= 0 && styled + 1 < REFERENCE_COLUMN_COUNT) bands.push(styled + 1, 0);
+    const cuts = new Set([0]);
+    for (const [[first, last]] of columnLooks) cuts.add(first).add(last + 1);
+    for (const column of byColumn.keys()) cuts.add(column).add(column + 1);
+    const bands: number[] = [];
+    // The runs of the last band, which go on until a band of other runs: the grid starts plain.
+    let previous: number[] = [];
+    let at = 0;
+    for (const first of [...cuts].filter((cut) => cut < REFERENCE_COLUMN_COUNT).sort((a, b) => a - b)) {
+        charge(rowRuns.length, 0);
+        while (at < columnLooks.length && columnLooks[at][0][1] < first) at += 1;
+        const columnId = at < columnLooks.length && columnLooks[at][0][0] <= first ? lookId(columnLooks[at][1]) : 0;
+        // What the column wears below its cells, from row 0: its own look, crossed by the rows'.
+        const below = [0, columnId];
+        const lay = (row: number, id: number) => {
+            if (below[below.length - 1] !== id) below.push(row, id);
+        };
+        for (const [top, bottom, id] of rowRuns) {
+            lay(top, id);
+            if (bottom + 1 < REFERENCE_ROW_COUNT) lay(bottom + 1, columnId);
+        }
+        const runs: number[] = [];
+        const push = (row: number, id: number) => {
+            if (runs.length === 0 ? id !== 0 : runs[runs.length - 1] !== id) runs.push(row, id);
+        };
+        // The runs below over the rows from `from` up to `to`.
+        let b = 0;
+        const fill = (from: number, to: number) => {
+            if (from >= to) return;
+            while (b + 2 < below.length && below[b + 2] <= from) b += 2;
+            push(from, below[b + 1]);
+            for (let pair = b + 2; pair < below.length && below[pair] < to; pair += 2)
+                push(below[pair], below[pair + 1]);
+        };
+        let next = 0;
+        for (const { row, look, cell } of (byColumn.get(first) ?? []).sort((x, y) => x.row - y.row)) {
+            fill(next, row);
+            push(row, lookId(look));
+            next = row + 1;
+            if (cell) cells.push([row, first, cell]);
+        }
+        fill(next, REFERENCE_ROW_COUNT);
+        if (runs.length === previous.length && runs.every((value, index) => value === previous[index])) continue;
+        bands.push(first, runs.length / 2);
+        for (const value of runs) bands.push(value);
+        previous = runs;
+    }
     return { cells, looks, bands };
 }
 

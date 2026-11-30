@@ -1,5 +1,5 @@
-// A worksheet past its grid: the default column width and row height, the tab color, the column widths and hidden
-// columns, the merges, the frozen panes and gridlines, the filter's span and the hyperlinks. A link lands on its cell
+// A worksheet past its grid: the default column width and row height, the tab color, the columns' widths, hidden flags
+// and looks, the merges, the frozen panes and gridlines, the filter's span and the hyperlinks. A link lands on its cell
 // whether the grid holds one there or not, so the links are read before the grid, which takes each into its cell.
 // Only what the file holds is walked: a merge's cells after its area is charged.
 
@@ -14,7 +14,7 @@ import { isOn, R_NS, SML_NS } from '../../ooxml/ooxml';
 import type { Relationship } from '../../ooxml/opc';
 import { columnWidthToPx, DEFAULT_BASE_COL_WIDTH, DEFAULT_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
-import type { ThemePalette } from './styles';
+import type { Look, ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
 export type WorksheetContext = {
@@ -23,6 +23,8 @@ export type WorksheetContext = {
     // The sheet part's own.
     rels: ReadonlyMap<string, Relationship>;
     palette: ThemePalette;
+    // By cellXfs index, which a column's style names.
+    looks: readonly Look[];
     // Called with the cells and the characters each part emits; throws past the budget.
     charge(cells: number, text: number): void;
 };
@@ -31,6 +33,8 @@ export type Worksheet = {
     fields: Omit<SheetFields, 'name' | 'order' | 'hide'> & { defaultColWidth: number; defaultRowHeight: number };
     // Ascending, each column once.
     columns: [Span, LineAttrs][];
+    // The looks of the columns that name a style, ascending, each column once.
+    looks: [Span, Look][];
     merges: Rect[];
     filter?: Rect;
     // By cellKey, already charged.
@@ -41,6 +45,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     const worksheet: Worksheet = {
         fields: readDefaults(rest && xmlChild(rest, SML_NS, 'sheetFormatPr'), context.digitWidth),
         columns: [],
+        looks: [],
         merges: [],
         links: new Map(),
     };
@@ -49,7 +54,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     const properties = xmlChild(rest, SML_NS, 'sheetPr');
     const color = resolveColor(properties && xmlChild(properties, SML_NS, 'tabColor'), context.palette);
     if (color) fields.color = color;
-    worksheet.columns = readColumns(rest, context);
+    readColumns(rest, context, worksheet);
     worksheet.merges = readMerges(rest, context);
     readHyperlinks(rest, context, worksheet.links);
     const views = xmlChild(rest, SML_NS, 'sheetViews');
@@ -100,13 +105,12 @@ function readDefaults(format: XmlElement | undefined, digitWidth: number): Works
 }
 
 // By min, each column takes the first <col> that reaches it. A <col> without a width keeps the sheet's default width.
-function readColumns(rest: XmlElement, context: WorksheetContext): [Span, LineAttrs][] {
+function readColumns(rest: XmlElement, context: WorksheetContext, { columns, looks }: Worksheet): void {
     const bound = (col: XmlElement, name: string) => Number.parseInt(xmlAttr(col, '', name) ?? '', 10);
     const cols = xmlChildren(rest, SML_NS, 'cols')
         .flatMap((group) => xmlChildren(group, SML_NS, 'col'))
         .filter((col) => Number.isInteger(bound(col, 'min')) && Number.isInteger(bound(col, 'max')))
         .sort((a, b) => bound(a, 'min') - bound(b, 'min'));
-    const columns: [Span, LineAttrs][] = [];
     let next = 1;
     for (const col of cols) {
         const from = Math.max(bound(col, 'min'), next);
@@ -117,10 +121,14 @@ function readColumns(rest: XmlElement, context: WorksheetContext): [Span, LineAt
         // A custom width that draws no pixel is a column Excel draws as none, as the editor draws a hidden one.
         const none = drawn === 0 && (width > 0 || isOn(xmlAttr(col, '', 'customWidth')) === true);
         const hidden = isOn(xmlAttr(col, '', 'hidden')) === true || none;
-        if (from > to || (drawn <= 0 && !hidden)) continue;
-        columns.push([[from - 1, to - 1], { ...(drawn > 0 && { size: drawn }), ...(hidden && { hidden: 1 }) }]);
+        if (from > to) continue;
+        // Style 0 is the sheet's default, which a cell without a look wears already.
+        const style = bound(col, 'style');
+        const look = style > 0 ? context.looks[style] : undefined;
+        if (look) looks.push([[from - 1, to - 1], look]);
+        if (drawn > 0 || hidden)
+            columns.push([[from - 1, to - 1], { ...(drawn > 0 && { size: drawn }), ...(hidden && { hidden: 1 }) }]);
     }
-    return columns;
 }
 
 // A merge's cells are charged from its area before any is visited. One over a cell an earlier merge holds is dropped,

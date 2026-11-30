@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parseStored, printA1, storedText } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
+import type { Span } from '@workspace/lib/sheets/ops';
 import { cellKey, readGrid } from '../../../lib/import/sheets/cells';
 import { readBudget, readInBatches } from '../../../lib/import/sheets/package';
 import { readSharedStrings } from '../../../lib/import/sheets/strings';
@@ -21,6 +22,8 @@ function read(
         date1904?: boolean;
         links?: [row: number, column: number, link: CellLink][];
         inline?: (formula: string) => string;
+        // Column spans and the cellXfs index each names.
+        columns?: [Span, number][];
     } = {},
 ) {
     const charged: [number, number][] = [];
@@ -30,8 +33,10 @@ function read(
     );
     const part = new TextEncoder().encode(sheetXml({ data }));
     const budget = readBudget();
+    const looks = readLooks(parseOoxml(`<styleSheet xmlns="${SML}">${STYLES}</styleSheet>`) ?? undefined, PALETTE);
     const grid = readGrid(readInBatches(part, 'sheetData', 'row', budget).children, {
-        looks: readLooks(parseOoxml(`<styleSheet xmlns="${SML}">${STYLES}</styleSheet>`) ?? undefined, PALETTE),
+        looks,
+        columns: (options.columns ?? []).map(([span, index]) => [span, looks[index]]),
         strings: readSharedStrings(sst, PALETTE, budget),
         date1904: options.date1904 ?? false,
         palette: PALETTE,
@@ -215,6 +220,29 @@ describe('a formula', () => {
 });
 
 describe('a look', () => {
+    test("a cell without its own wears its custom-format row's over its column's; an empty one stays only where it shows otherwise", () => {
+        const { grid, look } = read(
+            `<row r="1" s="${BOLD_FILLED}" customFormat="1"><c r="A1"><v>1</v></c><c r="B1"/></row><row r="2" s="${LEFT}"><c r="B2"><v>2</v></c><c r="C2" s="${BORDERED}"/><c r="D2" s="0"/></row>`,
+            {
+                columns: [[[1, 3], BORDERED]],
+                links: [
+                    [0, 5, { type: 'webpage', address: 'https://example.com/' }],
+                    [4, 1, { type: 'webpage', address: 'https://example.com/' }],
+                ],
+            },
+        );
+        expect([look('A1'), look('B1'), look('B2'), look('C2'), look('D2')]).toEqual([
+            { bl: 1, bg: '#FFFF00' },
+            undefined,
+            { bdb: { style: 1, color: '#000000' } },
+            undefined,
+            {},
+        ]);
+        // A link the grid holds no cell for wears what its place does.
+        expect([look('F1'), look('B5')]).toEqual([{ bl: 1, bg: '#FFFF00' }, { bdb: { style: 1, color: '#000000' } }]);
+        expect([...grid.looks].map(([row, { attrs }]) => [row, attrs])).toEqual([[0, { bl: 1, bg: '#FFFF00' }]]);
+    });
+
     test("a cell wears its format's keys; an aligned number keeps its alignment; format 0 is none", () => {
         const { look } = read(
             `<row r="1"><c r="A1" s="${BOLD_FILLED}" t="s"><v>0</v></c><c r="B1" s="${LEFT}"><v>3</v></c><c r="C1" s="0"><v>4</v></c></row>`,

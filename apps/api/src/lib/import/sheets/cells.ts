@@ -1,12 +1,12 @@
-// A worksheet's grid, read a batch of rows at a time: each cell's value, formula, look and rich text, the row heights
-// and the hidden rows. Only what the file holds is walked, never the row or column numbers. The xlsx reader calls it
-// for each worksheet, after the links, which land on a cell the grid may not hold.
+// A worksheet's grid, read a batch of rows at a time: each cell's value, formula, look and rich text, the row heights,
+// the hidden rows and the rows' own looks. Only what the file holds is walked, never the row or column numbers. The
+// xlsx reader calls it for each worksheet, after the links, which land on a cell the grid may not hold.
 
 import { ERROR_LITERALS } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { columnLabelToIndex, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import type { CellRecord, Run, RunStyle, Scalar } from '@workspace/lib/sheets/ops';
+import type { CellRecord, Run, RunStyle, Scalar, Span } from '@workspace/lib/sheets/ops';
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
@@ -20,6 +20,8 @@ import { DATE_LOOK, NO_LOOK } from './styles';
 
 export type GridContext = {
     looks: Look[];
+    // The columns' own looks, ascending, which a cell without a look of its own wears below its row's.
+    columns: readonly [Span, Look][];
     strings: SharedString[];
     date1904: boolean;
     palette: ThemePalette;
@@ -42,6 +44,8 @@ export type Grid = {
     // The rows of a height the file marks customHeight, which Excel draws at that height and never fits to their content.
     custom: Set<number>;
     hidden: Set<number>;
+    // The rows the file marks customFormat, each with its look, which every cell of the row without its own wears.
+    looks: Map<number, Look>;
     // A 1904 workbook's date cells, by cellKey, whose serials the reader moved to the 1900 system.
     dates: Set<number>;
 };
@@ -53,7 +57,25 @@ export function cellKey(r: number, c: number): number {
 
 // `rows` are the <row> elements of <sheetData>, in the file's order.
 export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid {
-    const grid: Grid = { cells: [], heights: new Map(), custom: new Set(), hidden: new Set(), dates: new Set() };
+    const grid: Grid = {
+        cells: [],
+        heights: new Map(),
+        custom: new Set(),
+        hidden: new Set(),
+        looks: new Map(),
+        dates: new Set(),
+    };
+    const { columns } = context;
+    const columnLook = (column: number) => {
+        let low = 0;
+        let high = columns.length;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (columns[middle][0][1] < column) low = middle + 1;
+            else high = middle;
+        }
+        return low < columns.length && columns[low][0][0] <= column ? columns[low][1] : NO_LOOK;
+    };
     // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so from
     // then on the places emitted are kept by key.
     let last = -1;
@@ -82,6 +104,13 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             if (custom) grid.custom.add(r);
             else grid.custom.delete(r);
         }
+        // A row's style counts only when the row marks it custom, and then style 0 too, plain over its columns' looks.
+        const style = Number(xmlAttr(row, '', 's'));
+        const rowLook =
+            isOn(xmlAttr(row, '', 'customFormat')) === true
+                ? (style > 0 && context.looks[style]) || NO_LOOK
+                : undefined;
+        if (rowLook && !grid.looks.has(r)) grid.looks.set(r, rowLook);
         let c = -1;
         for (const element of xmlChildren(row, SML_NS, 'c')) {
             const cellReference = xmlAttr(element, '', 'r');
@@ -93,7 +122,10 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             if (key <= last) emitted ??= new Set(grid.cells.map((entry) => cellKey(entry.row, entry.column)));
             last = Math.max(last, key);
             if (emitted?.has(key)) continue;
-            const look = context.looks[Number(xmlAttr(element, '', 's'))] ?? NO_LOOK;
+            // A cell's own look wins over its row's, and its row's over its column's, as Excel shows them.
+            const under = rowLook ?? columnLook(c);
+            const own = xmlAttr(element, '', 's');
+            const look = own === undefined ? under : (context.looks[Number(own)] ?? NO_LOOK);
             const read = readCell(
                 element,
                 look,
@@ -101,9 +133,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
                 formulaOf(xmlChild(element, SML_NS, 'f'), r, c, shared, context),
             );
             const link = context.links.get(key);
-            const { bg, fc, bdt, bdb, bdl, bdr, bdd } = look.attrs;
-            const shows = bg !== undefined || fc !== undefined || (bdt ?? bdb ?? bdl ?? bdr ?? bdd) !== undefined;
-            if (!read && !link && !shows) continue;
+            // An empty cell is kept only where it shows otherwise than the bands below it.
+            if (!read && !link && (look === under || (!showsEmpty(look) && !showsEmpty(under)))) continue;
             context.charge(link ? 0 : 1, read ? textLength(read.cell.v) + textLength(read.cell.f) : 0);
             context.links.delete(key);
             const cell = read || link ? { ...read?.cell, ...(link && { link }) } : undefined;
@@ -119,15 +150,17 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         }
     }
     for (const [key, link] of context.links) {
-        emit(grid, emitted, {
-            row: Math.floor(key / REFERENCE_COLUMN_COUNT),
-            column: key % REFERENCE_COLUMN_COUNT,
-            look: NO_LOOK,
-            cell: { link },
-        });
+        const row = Math.floor(key / REFERENCE_COLUMN_COUNT);
+        const column = key % REFERENCE_COLUMN_COUNT;
+        emit(grid, emitted, { row, column, look: grid.looks.get(row) ?? columnLook(column), cell: { link } });
     }
     context.links.clear();
     return grid;
+}
+
+// Whether a look shows on a cell with nothing in it: a fill, a font color or a border.
+function showsEmpty({ attrs: { bg, fc, bdt, bdb, bdl, bdr, bdd } }: Look): boolean {
+    return bg !== undefined || fc !== undefined || (bdt ?? bdb ?? bdl ?? bdr ?? bdd) !== undefined;
 }
 
 function emit(grid: Grid, emitted: Set<number> | undefined, entry: GridCell): void {
