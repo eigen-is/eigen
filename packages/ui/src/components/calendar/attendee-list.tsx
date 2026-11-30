@@ -4,15 +4,18 @@
 // stamp names, a former member included, and a bare one only what the line says. It shows wherever someone reads an
 // event's guests, such as its detail card.
 
+import { getPublicAvatarUrl } from '@workspace/lib/api';
 import { isAttendee } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
+import { usePeople } from '@workspace/lib/public';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
-import { parseReference } from '@workspace/lib/types/owner';
+import { cn } from '@workspace/ui/lib/utils';
 import { Check, CircleDashed, ClipboardCopy, HelpCircle, X as XIcon } from 'lucide-react';
+import { Avatar, AvatarImage } from '../avatar';
 import { Badge } from '../badge';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { CollapsibleUserList } from '../user/collapsible-user-list';
-import { UserItem } from '../user/user-item';
+import { USER_ITEM_AVATAR_SIZE, UserItem } from '../user/user-item';
 
 export const ATTENDEE_STATUS_ICON: Record<Attendee['status'], typeof Check> = {
     accepted: Check,
@@ -48,9 +51,11 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     if (organizer) statuses.push(organizerReply);
     const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count} guests`;
 
+    // A stamp with no address today names a deleted account, and the address on its line may be someone else's now.
+    const listed = organizer ? [organizer, ...filteredAttendees] : filteredAttendees;
+    const people = usePeople(listed.flatMap((line) => (line.ref ? [line.ref] : [])));
     const handleCopyEmails = () => {
-        const emails = filteredAttendees.map((a) => a.email);
-        if (organizer) emails.unshift(organizer.email);
+        const emails = listed.filter((line) => !line.ref || people[line.ref]?.resolvedEmail).map((line) => line.email);
         copyToClipboard(emails.join(', '), 'Emails copied to clipboard');
     };
 
@@ -96,7 +101,18 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
 // A bare line asks no lookup, which would show whoever holds its address now.
 export function AttendeeItem({ person }: { person: Attendee | Organizer }) {
     if (person.ref) return <UserItem reference={person.ref} />;
-    return <UserItem reference={parseReference(person.email.toLowerCase())?.ref} name={person.name || person.email} />;
+    const name = person.name || person.email;
+    return (
+        <div className="flex min-w-0 items-center">
+            <Avatar className={cn(USER_ITEM_AVATAR_SIZE, 'print-exact select-none')}>
+                <AvatarImage src={getPublicAvatarUrl('')} alt={name} />
+            </Avatar>
+            <div className="ml-3 min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">{name}</p>
+                {person.name && <p className="truncate text-xs text-muted-foreground">{person.email}</p>}
+            </div>
+        </div>
+    );
 }
 
 function buildAttendeeSummary(statuses: readonly Attendee['status'][]): string {

@@ -6,6 +6,7 @@
 
 import { useAuth } from '@workspace/lib/auth';
 import {
+    isAttendee,
     isSeriesOccurrence,
     occurrenceScopes,
     toLocalDateString,
@@ -107,25 +108,24 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const description = typed.description ?? event.description ?? '';
     const location = typed.location ?? event.location ?? '';
     const { allDay, startDate, startTime, endDate, endTime, rrule: rruleString } = times;
-    // A list the user edited says who is on it, and each guest's reply and stamp stay the server's. A picked member is
-    // the stored guest only when the stamp is theirs, so picking someone new for a deleted guest's address replaces her.
+    // A list the user edited says who is on it, and each guest's reply and stamp stay the server's. The listed guest is
+    // the line a stored guest is asked against, so a typed address finds a stamped guest, and a pick only its stamp.
     const serverAttendees = event.data?.attendees ?? [];
-    const isStored = (guest: Attendee) => (stored: Attendee) =>
-        guest.ref ? stored.ref === guest.ref : stored.email.toLowerCase() === guest.email.toLowerCase();
+    const storedAs = (stored: readonly Attendee[], guest: Attendee) => stored.find((line) => isAttendee(guest, line));
     const withReplies = (typedGuests: readonly Attendee[] | undefined) =>
-        typedGuests?.map((guest) => serverAttendees.find(isStored(guest)) ?? guest) ?? serverAttendees;
+        typedGuests?.map((guest) => storedAs(serverAttendees, guest) ?? guest) ?? serverAttendees;
     const attendees = withReplies(typed.attendees);
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
     const isRecurring = !!event.rrule;
     const isPartOfSeries = isSeriesOccurrence(event);
-    const isLinkedEvent = event.invitation;
     // An invitation from someone else is read-only except for which calendar holds the copy.
-    const canSave = !isLinkedEvent || calendarChanged;
+    const canSave = !event.invitation || calendarChanged;
 
     // A cross-Home move fires deleteEvent's iMIP side effects and leaves the exception children behind, so warn first.
     const crossHomeMove = calendarChanged && !!selectedCal && selectedCal.ownerId !== ownerId;
     const moveLossReasons: string[] = [];
-    if (isLinkedEvent) moveLossReasons.push('the invitation link will be removed (the organizer will see a decline)');
+    if (event.invitation)
+        moveLossReasons.push('the invitation link will be removed (the organizer will see a decline)');
     else if (attendees.length) moveLossReasons.push('guests will be notified it was canceled and re-invited');
     if (isRecurring) moveLossReasons.push("modified occurrences of the series won't move");
 
@@ -145,12 +145,9 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         const savedGuests = withReplies(typedGuests);
 
         const seriesGuests = (own: readonly Attendee[]) => {
-            const keys = (guests: readonly Attendee[]) => new Set(guests.map(guestKey));
-            const shown = keys(serverAttendees);
-            const listed = keys(savedGuests);
-            const owned = keys(own);
-            const kept = own.filter((guest) => !shown.has(guestKey(guest)) || listed.has(guestKey(guest)));
-            const joined = savedGuests.filter((guest) => !shown.has(guestKey(guest)) && !owned.has(guestKey(guest)));
+            const listed = (guest: Attendee) => savedGuests.some((line) => isAttendee(line, guest));
+            const kept = own.filter((guest) => !storedAs(serverAttendees, guest) || listed(guest));
+            const joined = savedGuests.filter((guest) => !storedAs(serverAttendees, guest) && !storedAs(own, guest));
             return [...kept, ...joined];
         };
         const edited = {
@@ -233,7 +230,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         onSubmit={async () => {
                             const guests = guestInput.commitGuests();
                             // An invitation's title is the organizer's, so its copy moves whatever the title holds.
-                            if ((!isLinkedEvent && !title.trim()) || guests === false) return false;
+                            if ((!event.invitation && !title.trim()) || guests === false) return false;
                             if (crossHomeMove && moveLossReasons.length > 0) {
                                 setShowMoveConfirm(true);
                                 return false;
@@ -245,7 +242,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                             return save('all', guests);
                         }}
                     >
-                        {isLinkedEvent && (
+                        {event.invitation && (
                             <p className="text-xs text-muted-foreground">
                                 You were invited to this event. Only the organizer can change its details.
                             </p>
@@ -275,9 +272,9 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                             calendarOptions={calendarOptions}
                             recurrenceStartDate={new Date(`${startDate}T00:00:00`)}
                             timezone={event.timezone || viewerTimeZone()}
-                            detailsDisabled={isLinkedEvent}
+                            detailsDisabled={event.invitation}
                             attendeesSection={
-                                isLinkedEvent ? (
+                                event.invitation ? (
                                     attendees.length ? (
                                         <div className="flex items-start gap-3">
                                             <UsersRound className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
@@ -322,11 +319,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             />
         </>
     );
-}
-
-// A guest is the person their stamp names, else their address.
-function guestKey(guest: Attendee): string {
-    return guest.ref ?? guest.email.toLowerCase();
 }
 
 // An all-day event runs from UTC midnight to the UTC midnight after its last day.

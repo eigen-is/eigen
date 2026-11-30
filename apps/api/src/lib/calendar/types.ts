@@ -15,10 +15,6 @@ export type InvitationLink = {
     createByUserId: Reference;
 };
 
-// Who answers an invitation: the person, matched against a stamped line, and the address, matched against a line with
-// none. A sender by mail is the person their address names today.
-export type Answerer = { ref?: Reference; email?: string };
-
 // A REQUEST from one Home to another: one series' events, or one occurrence's, and the link its envelope vouches for.
 export type InvitationRequest = { events: readonly ParsedEvent[]; link: InvitationLink };
 

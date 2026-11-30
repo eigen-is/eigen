@@ -101,6 +101,10 @@ describe('getInviteStatus', () => {
         expect(getInviteStatus(on(true, [line('Me@Acme.com', 'declined')]), me)).toBe('declined');
     });
 
+    test('a stamped line is not a viewer with no stamp, though the address is the same', () => {
+        expect(getInviteStatus(on(true, [line('me@acme.com', 'pending', ME)]), { email: 'me@acme.com' })).toBeNull();
+    });
+
     test('an event that is not an invitation has no answer of mine to show', () => {
         expect(getInviteStatus(on(false, [line('me@acme.com', 'pending', ME)]), me)).toBeNull();
     });

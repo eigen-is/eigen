@@ -5,10 +5,11 @@
 // field's text, so its Save counts typed text as a change and adds it first.
 
 import { useAuth } from '@workspace/lib/auth';
+import { isAttendee } from '@workspace/lib/calendar';
 import type { Attendee } from '@workspace/lib/types/calendar';
-import type { Reference } from '@workspace/lib/types/owner';
 import { Badge } from '@workspace/ui/components/badge';
 import { ATTENDEE_STATUS_ICON, ATTENDEE_STATUS_LABEL, AttendeeItem } from '@workspace/ui/components/calendar';
+import type { AddedPerson } from '@workspace/ui/components/contacts';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
 import { Label } from '@workspace/ui/components/label';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
@@ -28,7 +29,7 @@ type GuestInput = ReturnType<typeof useContactInput> & {
 
 export function useGuestInput({ attendees, onChange }: GuestList): GuestInput {
     const { user } = useAuth();
-    const withGuest = (guest: { email: string; displayName?: string; ref?: Reference }): Attendee[] => [
+    const withGuest = (guest: AddedPerson): Attendee[] => [
         ...attendees,
         { email: guest.email, name: guest.displayName, status: 'pending', role: 'required', ref: guest.ref },
     ];
@@ -70,7 +71,10 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                     {attendees.map((attendee) => {
                         const StatusIcon = ATTENDEE_STATUS_ICON[attendee.status];
                         return (
-                            <div key={attendee.email} className="flex items-center justify-between group">
+                            <div
+                                key={attendee.ref ?? attendee.email}
+                                className="flex items-center justify-between group"
+                            >
                                 <AttendeeItem person={attendee} />
                                 <div className="flex items-center gap-1">
                                     <Badge variant="outline" className="text-xs gap-1">
@@ -81,7 +85,7 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                                         icon={XIcon}
                                         tooltipText={`Remove ${attendee.email}`}
                                         className={cn(HOVER_REVEAL_CLASS, 'h-6 w-6')}
-                                        onClick={() => onChange(attendees.filter((a) => a.email !== attendee.email))}
+                                        onClick={() => onChange(attendees.filter((a) => !isAttendee(a, attendee)))}
                                     />
                                 </div>
                             </div>

@@ -2,6 +2,7 @@
 // other side: guests hear about an invitation or a cancellation, and the organizer hears about an answer. Calendar
 // hands its event changes to it, so the routes and the invitation code share one path.
 
+import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -24,17 +25,11 @@ import {
 import type { EventPatch, EventToBuild, Revision, VEventEdit, WriteContext } from '../ical/ical-component';
 import { computeOccurrenceTimes, parseRecurrenceKey } from '../ical/wall-clock';
 import type { User } from '../user';
-import { referenceOfUser } from '../user/references';
+import { calendarPersonOf } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import { eventForResource, stampPeople, validateEventInput } from './event-input';
-import {
-    answerOrganizer,
-    isAttendee,
-    organizerOf,
-    propagateCancellation,
-    propagateInvitation,
-} from './invite-propagation';
+import { answerOrganizer, organizerOf, propagateCancellation, propagateInvitation } from './invite-propagation';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
 import type { CreateEventArgs, CreateEventRequest, EventPatchRequest } from './types';
@@ -130,7 +125,7 @@ export async function deleteEvent(
     const { invitation } = existing;
     // A cancelled master cancels nothing more: the web save that cancelled it already told its guests.
     const { held, stored } = heldGuests(existing, dates);
-    const declining = user && held.some((a) => isAttendee(a, { ref: referenceOfUser(user), email: user.email }));
+    const declining = user && held.some((a) => isAttendee(a, calendarPersonOf(user)));
     if (declining && invitation) {
         answerOrganizer(existing, user, 'declined');
     } else if (!invitation) {

@@ -3,6 +3,7 @@
 // becomes one. Code that stores, mails or names a person calls these, such as a share or a chat notification. A member
 // is only ever their id, so an address on a member domain is never stored.
 
+import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
@@ -84,6 +85,11 @@ async function translateAddress(address: string): Promise<Reference> {
 export async function referenceForAddress(address: string): Promise<Reference | null> {
     const parsed = parseReference(address.trim().toLowerCase());
     return parsed?.kind === 'email' ? referenceForEmail(parsed.ref) : null;
+}
+
+// An account as an event line names it: by its stamp, and by its address on a line with none.
+export function calendarPersonOf(user: User): CalendarPerson {
+    return { ref: referenceOfUser(user), email: user.email };
 }
 
 // An account the server holds, as it is stored: a member's id, a guest's address.

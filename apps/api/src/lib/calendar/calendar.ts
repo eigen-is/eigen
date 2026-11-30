@@ -9,6 +9,7 @@ import type {
     CalendarEvent,
     CalendarEventOccurrence,
     CalendarItem,
+    CalendarPerson,
     CalendarShare,
     CalendarShareInput,
     RecurrenceScope,
@@ -47,7 +48,7 @@ import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propa
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
-import type { Answerer, CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef } from './types';
+import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef } from './types';
 
 export class Calendar {
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -540,13 +541,17 @@ export class Calendar {
         return invitations.removeInvitation(this, orgEventId, orgUserId);
     }
 
-    public async receiveAttendeeStatus(eventId: string, who: Answerer, status: Attendee['status']): Promise<void> {
+    public async receiveAttendeeStatus(
+        eventId: string,
+        who: CalendarPerson,
+        status: Attendee['status'],
+    ): Promise<void> {
         return invitations.receiveAttendeeStatus(this, eventId, who, status);
     }
 
     public async receiveRsvpForOccurrence(
         eventId: string,
-        who: Answerer,
+        who: CalendarPerson,
         status: Attendee['status'],
         occurrence: OccurrenceRef,
     ): Promise<void> {

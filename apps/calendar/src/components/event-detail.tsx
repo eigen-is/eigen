@@ -4,7 +4,7 @@
 // to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
 // the event its URL names.
 
-import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
+import { useAuth, useIsGuest, useMyCalendarPerson } from '@workspace/lib/auth';
 import {
     isAttendee,
     isSeriesOccurrence,
@@ -59,7 +59,7 @@ type EventDetailProps = {
 
 export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose, onSaved }: EventDetailProps) {
     const { user } = useAuth();
-    const myRef = useMyReference();
+    const me = useMyCalendarPerson();
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showRecurringDeleteDialog, setShowRecurringDeleteDialog] = useState(false);
     const [showRsvpScopeDialog, setShowRsvpScopeDialog] = useState(false);
@@ -83,12 +83,11 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
-    const isLinkedEvent = event.invitation;
     const attendees = event.data?.attendees ?? [];
-    const myAttendeeStatus = attendees.find((a) => isAttendee(a, { ref: myRef, email: user?.email }))?.status;
+    const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
 
     const handleRecurringDelete = async (scope: RecurrenceScope) => {
-        if (isLinkedEvent && isPartOfSeries) {
+        if (event.invitation && isPartOfSeries) {
             const eventId = event.parentEventId || event.id;
             if (scope === 'all') {
                 await deleteEvent.mutateAsync({ id: eventId, calendarId: event.calendarId, etag: event.etag });
@@ -236,7 +235,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                                 <Calendar className="h-3 w-3 shrink-0" />
                                 <span className="min-w-0 truncate">
                                     {calendarName}
-                                    {sharedCalendar && !isLinkedEvent && (
+                                    {sharedCalendar && !event.invitation && (
                                         <>
                                             {' '}
                                             · Created by <UserName userId={event.createByUserId || undefined} />
@@ -247,7 +246,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                         )
                     }
                 >
-                    {isLinkedEvent && myAttendeeStatus && (
+                    {event.invitation && myAttendeeStatus && (
                         <DetailSection label="RSVP">
                             <div className="flex gap-2">
                                 {RSVP_CHOICES.map(({ status, icon: Icon, label }) => (
@@ -289,7 +288,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                 title="Delete recurring event"
                 onConfirm={handleRecurringDelete}
                 // An invitation's this and following goes to the series on the server, so even a changed date offers it.
-                options={isLinkedEvent ? RECURRENCE_SCOPES : occurrenceScopes(event)}
+                options={event.invitation ? RECURRENCE_SCOPES : occurrenceScopes(event)}
             />
 
             <RecurringActionDialog

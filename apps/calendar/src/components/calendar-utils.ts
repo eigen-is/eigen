@@ -1,17 +1,14 @@
-// Small helpers the Calendar app's views and event dialogs share, such as the color and state an event draws in and
-// the classes that state lays over its color surface, which occurrence a refetched list holds for one on screen and the
-// key its buttons carry, whose
-// Home an event is saved in, the day cell under a dragging pointer, an event's start and end from the form's fields,
-// and the key a picker names a calendar by.
+// Small helpers the Calendar app's views and event dialogs share, such as how an event looks in every view, which
+// occurrence a refetched list holds for one on screen, and the day cell under a dragging pointer.
 
 import { getCalendarColor, getInviteStatus, isFreeBusyEvent, isSeriesOccurrence } from '@workspace/lib/calendar';
 import type {
     CalendarEventOccurrence,
     CalendarItem,
     CalendarOption,
+    CalendarPerson,
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
-import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 
 type EventPillVariant = 'block' | 'dot';
@@ -28,7 +25,7 @@ export function eventState(
     event: CalendarEventOccurrence,
     calendars: readonly CalendarItem[],
     sharedCalendars: readonly SharedCalendar[],
-    viewer: { ref?: Reference; email?: string },
+    viewer: CalendarPerson,
 ): EventSurfaceState & { color: string } {
     const freeBusy = isFreeBusyEvent(event);
     return {

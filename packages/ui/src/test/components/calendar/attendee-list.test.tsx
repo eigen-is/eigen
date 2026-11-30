@@ -101,3 +101,24 @@ test('the organizer is matched by their stamp, so their own line under another a
     expect(text).toContain('Ada Lovelace');
     expect(asked).not.toContain('ada@else.test');
 });
+
+test('Copy emails leaves out a guest whose stamp names a deleted account, as her address may be someone else now', async () => {
+    const copied: string[] = [];
+    spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text: string) => {
+        copied.push(text);
+    });
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, {
+            attendees: [
+                { ...guest('olga@example.com', 'accepted'), ref: OLGA },
+                { ...guest('anna@example.com', 'accepted'), ref: OLD_ANNA },
+                guest('ada@else.test', 'pending'),
+            ],
+        }),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Copy emails"]')?.click());
+    await unmount();
+
+    expect(copied).toEqual(['olga@example.com, ada@else.test']);
+});

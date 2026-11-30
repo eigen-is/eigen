@@ -4,13 +4,15 @@
 // typed address as typed, for the server to resolve. The dialog owns the field's text through useShareInput, so its
 // Save counts typed text as a change and adds it first.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
 import { useMyTeams } from '@workspace/lib/home';
-import type { CalendarShareInput } from '@workspace/lib/types/calendar';
+import type { CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import type { AddedPerson } from '@workspace/ui/components/contacts';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
 import {
     DropdownMenu,
@@ -31,28 +33,28 @@ import { UserItem } from '@workspace/ui/components/user';
 import { Users } from 'lucide-react';
 
 type CalendarShareEditorProps = {
-    shares: CalendarShareInput[] | null;
-    onChange: (shares: CalendarShareInput[] | null) => void;
+    shares: CalendarShare[] | null;
+    onChange: (shares: CalendarShare[] | null) => void;
 };
 
 type ShareInput = ReturnType<typeof useContactInput> & {
     // The shares with the typed person added, nothing when nothing was typed, or false when the field refuses it and
     // says why.
-    commitShares: () => CalendarShareInput[] | undefined | false;
+    commitShares: () => CalendarShare[] | undefined | false;
 };
 
 export function useShareInput({ shares, onChange }: CalendarShareEditorProps): ShareInput {
     const { user } = useAuth();
     const currentShares = shares ?? [];
-    const withShare = (person: { email: string; ref?: Reference }): CalendarShareInput[] => [
-        ...currentShares,
-        { targetId: person.ref ?? person.email, permission: 'read' },
-    ];
+    const targetOf = (person: AddedPerson) => person.ref ?? parseReference(person.email)?.ref;
+    const withShare = (targetId: Reference): CalendarShare[] => [...currentShares, { targetId, permission: 'read' }];
     const input = useContactInput({
         listed: currentShares.map((s) => s.targetId),
         onAdd: (person) => {
             if (person.email === user?.email?.toLowerCase()) return 'You cannot share a calendar with yourself';
-            onChange(withShare(person));
+            const targetId = targetOf(person);
+            if (!targetId) return FIELD_MESSAGES.invalidEmail;
+            onChange(withShare(targetId));
         },
     });
     return {
@@ -60,17 +62,17 @@ export function useShareInput({ shares, onChange }: CalendarShareEditorProps): S
         commitShares: () => {
             const typed = input.commitTyped();
             if ('refused' in typed) return false;
-            return typed.added && withShare(typed.added);
+            const targetId = typed.added && targetOf(typed.added);
+            return targetId && withShare(targetId);
         },
     };
 }
 
 export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEditorProps & { input: ShareInput }) {
     const currentShares = shares ?? [];
-    const { user } = useAuth();
-
+    const myRef = useMyReference();
     const excludeIds = currentShares.map((s) => s.targetId);
-    if (user?.email) excludeIds.push(user.email);
+    if (myRef) excludeIds.push(myRef);
 
     const handlePermissionChange = (targetId: string, permission: string) => {
         const next = CALENDAR_SHARE_PERMISSIONS.find((p) => p === permission);
@@ -100,7 +102,7 @@ export function CalendarShareEditor({ shares, onChange, input }: CalendarShareEd
                     <h4 className="text-sm font-medium text-muted-foreground">People with access</h4>
                     {currentShares.map((share) => (
                         <div key={share.targetId} className="flex items-center justify-between">
-                            <UserItem reference={parseReference(share.targetId)?.ref} />
+                            <UserItem reference={share.targetId} />
                             <Select
                                 defaultValue={share.permission}
                                 onValueChange={(value) => handlePermissionChange(share.targetId, value)}

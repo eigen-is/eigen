@@ -8,11 +8,11 @@ import type {
     Attendee,
     CalendarEventOccurrence,
     CalendarItem,
+    CalendarPerson,
     RecurrenceScope,
     SharedCalendar,
 } from '../../types/calendar';
 import { RECURRENCE_SCOPES } from '../../types/calendar';
-import type { Reference } from '../../types/owner';
 import { dateFormatter, formatDayMonth, formatTime } from '../date';
 import { WINDOWS_ZONES } from './windows-zones';
 
@@ -180,17 +180,13 @@ export function writableShares(sharedCalendars: readonly SharedCalendar[]): Shar
     return sharedCalendars.filter((sc) => sc.permission === 'write');
 }
 
-// Whether an attendee line is `who`: by its stamp when both have one, else by its address. A stamped line is never
-// someone else who holds its address now.
-export function isAttendee(attendee: Attendee, who: { ref?: Reference; email?: string }): boolean {
-    if (attendee.ref && who.ref) return attendee.ref === who.ref;
+// A stamped line is its stamp's person alone, never whoever holds its address now. A line with no stamp is a mailbox.
+export function isAttendee(attendee: Attendee, who: CalendarPerson): boolean {
+    if (attendee.ref) return attendee.ref === who.ref;
     return !!who.email && attendee.email.toLowerCase() === who.email.toLowerCase();
 }
 
-export function getInviteStatus(
-    event: CalendarEventOccurrence,
-    me: { ref?: Reference; email?: string },
-): 'pending' | 'declined' | null {
+export function getInviteStatus(event: CalendarEventOccurrence, me: CalendarPerson): 'pending' | 'declined' | null {
     if (!event.invitation) return null;
     const status = event.data?.attendees?.find((attendee) => isAttendee(attendee, me))?.status;
     return status === 'pending' || status === 'declined' ? status : null;

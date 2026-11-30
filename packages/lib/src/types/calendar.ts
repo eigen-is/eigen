@@ -24,6 +24,9 @@ export type Attendee = {
     ref?: Reference;
 };
 
+// Who someone is to an event line: the person a stamped line must name, and the address a line with no stamp holds.
+export type CalendarPerson = { ref?: Reference; email?: string };
+
 // A guest's reply to an invitation: every status but the pending one before it.
 export type RsvpStatus = Exclude<Attendee['status'], 'pending'>;
 
