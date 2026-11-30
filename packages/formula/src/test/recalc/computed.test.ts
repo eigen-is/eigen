@@ -239,6 +239,28 @@ describe('the open', () => {
         expect(shown(reloaded, 3)).toEqual([4, '#NAME?', 'kept']);
     });
 
+    // A defined name the importer could not write in, such as one into another workbook, is a name this build lacks.
+    test('of one that is not computed keeps the value a name it cannot resolve came with, until it computes', () => {
+        const engine = opened(
+            [
+                [0, 0, 3],
+                [0, 1, 42, '=Prices*RC[-1]'],
+                [0, 2, 0, '=RC[-1]+1'],
+                [0, 3, 5, '=IFERROR(Rate,5)'],
+                [0, 4, null, '=Rate'],
+            ],
+            false,
+        );
+        engine.recalc();
+        expect([shown(engine, 5), engine.settled()]).toEqual([[3, 42, 43, 5, '#NAME?'], true]);
+        const walk: unknown[] = [];
+        engine.cells('s', (_row, _column, value) => walk.push(value));
+        expect(walk.slice(0, 4)).toEqual([3, 42, 43, 5]);
+        engine.setValue('s', 0, 0, 4);
+        engine.recalc();
+        expect(shown(engine, 4)).toEqual([4, '#NAME?', '#NAME?', 5]);
+    });
+
     test('of a computed snapshot computes no formula this build cannot evaluate that holds #REF!', () => {
         const { count, recalc } = counted(
             [

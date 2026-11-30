@@ -1,8 +1,8 @@
 // What a shape's tree says about every cell that holds it, worked out from the tree and the function list alone,
-// without evaluating: whether this build can evaluate it at all or lacks a function it calls, whether it reads the
-// clock, what the workbook itself says or a reference it works out as it runs, whether a structural edit can change
-// its answer through a place or a size, whether a sum or count of it can go on from the cell above, and how much of
-// the stack its evaluation can take. They are packed into one number, the depth above the flags.
+// without evaluating: whether this build can evaluate it at all or lacks a function or a name it uses, whether it
+// reads the clock, what the workbook itself says or a reference it works out as it runs, whether a structural edit
+// can change its answer through a place or a size, whether a sum or count of it can go on from the cell above, and
+// how much of the stack its evaluation can take. They are packed into one number, the depth above the flags.
 
 import type { Registry } from '../functions/registry';
 import { CellKind } from '../store/column';
@@ -35,8 +35,8 @@ export const Fact = {
     // A function that takes every value reads a range whose top row stays put, as each formula of a running total
     // does: the calls below it go on from what it found (`Carries`).
     Anchored: 128,
-    // A call of a function this build lacks: a load that is not computed keeps the value the cell came with, as the
-    // file cached it, until the formula is computed for another reason.
+    // A call of a function this build lacks, or a name it cannot resolve: a load that is not computed keeps the value
+    // the cell came with, as the file cached it, until the formula is computed for another reason.
     Lacking: 256,
 } as const;
 
@@ -86,7 +86,7 @@ export function shapeFacts(node: FormulaNode, functions: Registry): number {
         depth = Math.max(depth, facts >> FACT_BITS);
         flags |= facts & FLAGS;
     }
-    if (node.kind === NodeKind.Call && entry === undefined) flags |= Fact.Lacking;
+    if ((node.kind === NodeKind.Call && entry === undefined) || node.kind === NodeKind.Name) flags |= Fact.Lacking;
     if (entry?.slots.some((slot) => slot.read === Read.Here)) flags |= Fact.Positional;
     if (node.kind === NodeKind.Prefix && node.op === Token.At) flags |= Fact.Positional;
     if (entry !== undefined && entry.chosen !== null) flags |= Fact.Chosen;
