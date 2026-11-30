@@ -3,8 +3,8 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import type { DressPost } from '../../../engine/book/dress';
-import { blankSheet, DRESS_PARTS, Dress } from '../../../engine/book/dress';
+import type { Dress, DressPost } from '../../../engine/book/dress';
+import { blankSheet, DRESS_PARTS, DressCopy } from '../../../engine/book/dress';
 import { workbookOf } from '../../book';
 
 const BOLD: CellAttrs = { bl: 1 };
@@ -29,7 +29,7 @@ const read = (dress: Dress) => [...dress.sheets.keys()].map((id) => dress.worn(i
 describe('Dress', () => {
     test('a copy that takes every part of every sheet reads as the workbook', () => {
         const source = book();
-        const copy = new Dress([]);
+        const copy = new DressCopy([]);
         copy.wear(whole(source));
         expect(read(copy)).toEqual(read(source));
         expect(copy.looks.look(copy.sheets.get('a')?.bands.look(0, 0) ?? -1)).toEqual(BOLD);
@@ -39,7 +39,7 @@ describe('Dress', () => {
 
     test('a part a post names replaces the one held, and the other parts stay the same objects', () => {
         const source = book();
-        const copy = new Dress([]);
+        const copy = new DressCopy([]);
         copy.wear(whole(source));
         const before = copy.sheets.get('a');
         for (const part of DRESS_PARTS) {
@@ -56,7 +56,7 @@ describe('Dress', () => {
     });
 
     test('a records post replaces the sheet records and its fields', () => {
-        const copy = new Dress([]);
+        const copy = new DressCopy([]);
         copy.wear(whole(book()));
         copy.wear({
             order: ['a', 'b'],
@@ -68,7 +68,7 @@ describe('Dress', () => {
     });
 
     test('the sheets stand in the order the post names, and a sheet it leaves out is gone with its records', () => {
-        const copy = new Dress([]);
+        const copy = new DressCopy([]);
         copy.wear(whole(book()));
         copy.wear({ order: ['b', 'a'], sheets: [] });
         expect([...copy.sheets.keys()]).toEqual(['b', 'a']);
@@ -79,7 +79,7 @@ describe('Dress', () => {
     });
 
     test('the looks no band wears any more are swept once the table holds twice the looks in use', () => {
-        const copy = new Dress([blankSheet()]);
+        const copy = new DressCopy([blankSheet()]);
         const bands = (count: number, first: number) => {
             const looks = Array.from({ length: count }, (_, at): CellAttrs => ({ fs: first + at }));
             return { looks, flat: Int32Array.from([0, count, ...looks.flatMap((_, at) => [at, at + 1])]) };
@@ -94,7 +94,7 @@ describe('Dress', () => {
     });
 
     test('the blank sheet is the one a document with no snapshot starts from', () => {
-        const dress = new Dress([blankSheet()]);
+        const dress = new DressCopy([blankSheet()]);
         expect([...dress.sheets.keys()]).toEqual(['sheet-1']);
         expect(dress.records.fields('sheet-1').name).toBe('Sheet1');
     });

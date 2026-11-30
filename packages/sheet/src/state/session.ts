@@ -8,7 +8,7 @@ import type { Batch, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { produce } from 'immer';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
-import { blankSheet, Dress } from '../engine/book/dress';
+import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
 import { ValueView } from '../engine/book/value-view';
 import type { Context } from './context';
@@ -45,7 +45,7 @@ export class Session {
     private worker: Worker | undefined;
     private view = new ValueView();
     // Until the load lands: the blank book.
-    private dress = new Dress([blankSheet()]);
+    private dress = new DressCopy([blankSheet()]);
     private ctx: Context;
     private refusal: RefusalKey | undefined;
     private settled = false;
@@ -119,7 +119,7 @@ export class Session {
         }
         this.worker = undefined;
         this.view = new ValueView();
-        this.dress = new Dress([blankSheet()]);
+        this.dress = new DressCopy([blankSheet()]);
         this.refusal = 'unreadable';
         this.settled = true;
         this.note('all');
@@ -139,7 +139,7 @@ export class Session {
         const { fresh, dress, values } = message;
         if (fresh) {
             this.view = new ValueView();
-            this.dress = new Dress([]);
+            this.dress = new DressCopy([]);
             this.refusal = message.refusal;
         }
         if (dress) this.dress.wear(dress);

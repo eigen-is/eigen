@@ -89,44 +89,6 @@ export class Dress {
         return dress;
     }
 
-    // Takes a post: each part it names replaces the one held, and the sheets stand in its order.
-    public wear({ order, sheets }: DressPost): void {
-        const { held } = this;
-        for (const { id, records, bands, rows, columns, extras } of sheets) {
-            const old = this.parts.get(id);
-            if (records) {
-                if (old) this.records.remove(id);
-                this.records.add(id, records.fields, records.records);
-            }
-            if (old && bands) {
-                const weight = old.bands.weight();
-                held.runs -= weight.runs;
-                held.bands -= weight.bands;
-            }
-            if (old && extras) held.extras -= old.extras.weight();
-            let marks = old?.extras;
-            if (extras || !marks) {
-                marks = new Extras(held);
-                for (const [row, column, extra] of extras ?? []) marks.write(row, column, extra);
-            }
-            const looks = bands?.looks.map((look) => this.looks.intern(look)) ?? [];
-            this.parts.set(id, {
-                bands: bands || !old ? new Bands(bands?.flat ?? [], looks, held) : old.bands,
-                rows: rows || !old ? new LineRuns(rows ?? []) : old.rows,
-                columns: columns || !old ? new LineRuns(columns ?? []) : old.columns,
-                extras: marks,
-            });
-        }
-        const kept = new Map<string, BookSheet>();
-        for (const id of order) {
-            const part = this.parts.get(id);
-            if (part) kept.set(id, part);
-        }
-        for (const [id, part] of this.parts) if (!kept.has(id)) this.forget(id, part);
-        this.parts = kept;
-        this.sweepLooks();
-    }
-
     // Forgets the looks no cell wears once the table holds twice the looks its last sweep left, renumbering the rest in
     // every sheet's bands: an applier calls it once a batch is done, with no look id in hand.
     public sweepLooks(): void {
@@ -171,5 +133,47 @@ export class Dress {
             bands.write([WHOLE_GRID], (id) => moved[id]);
         }
         this.swept = this.looks.size;
+    }
+}
+
+// The dress of an editor's painting thread, which takes what the thread holding the workbook posts. A workbook has
+// no `wear`: a part it took whole would bypass its engine.
+export class DressCopy extends Dress {
+    // Takes a post: each part it names replaces the one held, and the sheets stand in its order.
+    public wear({ order, sheets }: DressPost): void {
+        const { held } = this;
+        for (const { id, records, bands, rows, columns, extras } of sheets) {
+            const old = this.parts.get(id);
+            if (records) {
+                if (old) this.records.remove(id);
+                this.records.add(id, records.fields, records.records);
+            }
+            if (old && bands) {
+                const weight = old.bands.weight();
+                held.runs -= weight.runs;
+                held.bands -= weight.bands;
+            }
+            if (old && extras) held.extras -= old.extras.weight();
+            let marks = old?.extras;
+            if (extras || !marks) {
+                marks = new Extras(held);
+                for (const [row, column, extra] of extras ?? []) marks.write(row, column, extra);
+            }
+            const looks = bands?.looks.map((look) => this.looks.intern(look)) ?? [];
+            this.parts.set(id, {
+                bands: bands || !old ? new Bands(bands?.flat ?? [], looks, held) : old.bands,
+                rows: rows || !old ? new LineRuns(rows ?? []) : old.rows,
+                columns: columns || !old ? new LineRuns(columns ?? []) : old.columns,
+                extras: marks,
+            });
+        }
+        const kept = new Map<string, BookSheet>();
+        for (const id of order) {
+            const part = this.parts.get(id);
+            if (part) kept.set(id, part);
+        }
+        for (const [id, part] of this.parts) if (!kept.has(id)) this.forget(id, part);
+        this.parts = kept;
+        this.sweepLooks();
     }
 }

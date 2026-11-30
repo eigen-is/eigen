@@ -13,7 +13,8 @@ import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { FromWorker } from '../../../engine/book/book-worker';
 import { BookWorker } from '../../../engine/book/book-worker';
-import { DRESS_PARTS, Dress } from '../../../engine/book/dress';
+import type { Dress } from '../../../engine/book/dress';
+import { DRESS_PARTS, DressCopy } from '../../../engine/book/dress';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
@@ -29,14 +30,14 @@ const STEPS = 14;
 
 // The painting thread's side, as the Session keeps it.
 function copyOf() {
-    const copy = { view: new ValueView(), dress: new Dress([]), posts: [] as FromWorker[] };
+    const copy = { view: new ValueView(), dress: new DressCopy([]), posts: [] as FromWorker[] };
     const take = (message: FromWorker, transfer: Transferable[]) => {
         const posted = structuredClone(message, { transfer });
         copy.posts.push(posted);
         if (posted.t !== 'book') return;
         if (posted.fresh) {
             copy.view = new ValueView();
-            copy.dress = new Dress([]);
+            copy.dress = new DressCopy([]);
         }
         if (posted.dress) copy.dress.wear(posted.dress);
         copy.view.land(posted.values);
