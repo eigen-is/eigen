@@ -1,7 +1,6 @@
-// A cell's value as text: what the grid shows, how General aligns it, the type and format that typed input infers,
-// such as "25%" read as 0.25 in a percent format, and the type and display a formula's result writes. Its callers
-// include the grid, recalc and the xlsx import. The number format itself is the formula package's numberDisplay, which
-// a chart's ticks share.
+// A cell's value as text: what the grid shows, how General aligns it, and the type and format that typed input infers,
+// such as "25%" read as 0.25 in a percent format. Its callers include the grid, the clipboard and the xlsx import. The
+// number format itself is the formula package's numberDisplay, which a chart's ticks share.
 
 import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';

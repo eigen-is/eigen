@@ -1,5 +1,5 @@
 // The formula bar above the grid: the name box and the fx box. The fx box shows the focus cell's formula as
-// colored references, its rich text or its value, and editing in it edits that cell: Enter commits, Escape
+// colored references, its rich text or its value, and editing in it edits that cell: Enter ends the edit, Escape
 // cancels, F4 cycles the reference at the caret, and a typed key reruns handleFormulaInput so the cell
 // editor and the reference highlights follow.
 

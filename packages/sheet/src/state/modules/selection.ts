@@ -1,6 +1,5 @@
-// The grid's cell selection: normalizing a range around its merges, moving the highlight with the keyboard,
-// select all, clearing the selected cells' contents, the status bar's sum and count, and the format painter's
-// paste. The keyboard and mouse handlers call it on the context they are changing.
+// The grid's cell selection: normalizing a range around its merges, moving the highlight with the keyboard, select
+// all and the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { isNil, isNumber } from 'es-toolkit/compat';

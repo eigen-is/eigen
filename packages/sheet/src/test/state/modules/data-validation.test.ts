@@ -21,7 +21,6 @@ import {
     validationRange,
     validationValueProblem,
 } from '../../../state/modules/data-validation';
-import { validationAt } from '../../../state/modules/validation-rules';
 import type { Cell, DataValidationDraft, DataValidationRule } from '../../../state/types';
 import { reader, workbookOf } from '../../book';
 import type { SheetsContext } from '../factories/context';
@@ -149,20 +148,6 @@ describe('the rule over a cell', () => {
         loaded(ctx);
         expect(getCellDataValidation(ctx, 4999, 1)).toEqual(LIST_RULE);
         expect(getCellDataValidation(ctx, 4999, 0)).toBeUndefined();
-    });
-
-    test('where two rules overlap, the last in order wins on every tab, whatever order the map holds them in', () => {
-        const a = { ranges: [{ row: [0, 1], column: [0, 0] }], order: 'a0', rule: LIST_RULE };
-        const b = { ranges: [{ row: [1, 2], column: [0, 0] }], order: 'a1', rule: TICK_BOX };
-        for (const validations of [
-            { a, b },
-            { b, a },
-        ]) {
-            expect(validationAt(validations, 1, 0)).toEqual(TICK_BOX);
-        }
-        // The order key decides, not the id: here the ids sort the other way.
-        const reversed = { z: a, y: b };
-        expect(validationAt(reversed, 1, 0)).toEqual(TICK_BOX);
     });
 });
 

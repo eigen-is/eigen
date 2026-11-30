@@ -1,6 +1,5 @@
-// The editor's own types: the context's parts, such as the sheet with its editor-only fields, an undo entry and the
-// caches beside the context. The sheet's stored shapes are lib's and the engine's, re-exported here so state code
-// imports from one place.
+// The editor's own types: the context's parts, such as a selection, a presence and the caches beside the context.
+// The sheet's stored shapes are lib's and the engine's, re-exported here so state code imports from one place.
 
 import type {
     CellLinkType,

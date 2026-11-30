@@ -1,6 +1,6 @@
-// The list a drop-down validation rule offers, opened from the chevron the grid paints on the focus cell. Picking an
-// item writes it into the cell, and a rule that allows several values toggles each one in a comma-separated list. The
-// menu hangs off a hidden anchor the hit test moves to the cell, and the selection overlay mounts it.
+// The list a drop-down validation rule offers, opened from the chevron the grid paints on the focus cell, with the
+// items the cell holds ticked. No writer of a pick is built yet, so a pick says so. The menu hangs off a hidden anchor
+// the hit test moves to the cell, and the selection overlay mounts it.
 
 import {
     DropdownMenu,

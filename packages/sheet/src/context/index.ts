@@ -1,5 +1,5 @@
 // The React context the Workbook provides to every part of the grid: the workbook it renders, the way to write it, the
-// DOM refs and the host's hooks, undo and redo, and the paste a menu row runs. `context` is the workbook as it was last
+// DOM refs and the host's hooks, undo and redo, which take nothing back yet, and the paste a menu row runs. `context` is the workbook as it was last
 // rendered. A read that must see a write made since that render, such as one right after an edit, goes through
 // `getContext()`. A host render changes none of this, so the parts behind a memo stay as they are.
 
