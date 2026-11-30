@@ -149,3 +149,29 @@ describe('the copy an attendee on this server gets', () => {
         expect(stampOn(text, 'ATTENDEE', mira.email)).toBe(mira.id);
     });
 });
+
+describe('a web save that races another write', () => {
+    test('keeps the stamp it read for a guest the other write took off', async () => {
+        const event = await assertJson<CalendarEvent>(await createEvent('Raced', { attendees: [guest(mira.email)] }));
+        const { calendar } = await getHome(olivia.id);
+        const saving = calendar.updateEvent(calendarId, event.id, {
+            title: 'Raced, renamed',
+            data: { attendees: [{ email: mira.email, status: 'pending', role: 'required' }] },
+        });
+        // A PUT takes the lock at once, so the save writes over a file that no longer lists Mira.
+        const without = vcal([
+            'BEGIN:VEVENT',
+            `UID:${event.uid}`,
+            'DTSTART:20261201T090000Z',
+            'DTEND:20261201T100000Z',
+            'SUMMARY:Raced, without Mira',
+            `ORGANIZER:mailto:${olivia.email}`,
+            'END:VEVENT',
+        ]);
+        const put = calendar.putResource(calendarId, event.uri, without, { ifMatch: null, ifNoneMatch: null });
+        expect((await put).ok).toBe(true);
+        await saving;
+
+        expect(stampOn(await storedText(olivia.id, event.uid), 'ATTENDEE', mira.email)).toBe(mira.id);
+    });
+});

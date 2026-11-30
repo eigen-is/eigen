@@ -72,7 +72,7 @@ export function eventForResource(args: {
 // The people of a save, each line with the person behind its address. `held` is every address the event lists now,
 // with its stamp. A reference that is not the one held for its address is a person picked for the line, so it must be
 // the member at that address today. An address the event does not list yet names whoever a lookup finds now, and one
-// it lists keeps its stamp, which the write copies over from the stored lines.
+// it lists keeps the stamp read here, so a write that lands between this read and the lock cannot drop it.
 export async function stampPeople(
     data: EventDataInput | null | undefined,
     held: ReadonlyMap<string, Reference | undefined>,
@@ -82,7 +82,7 @@ export async function stampPeople(
         const address = row.email.trim().toLowerCase();
         const stored = held.get(address);
         if (ref) return { ...row, ref: ref === stored ? stored : await checkStamp(ref, address) };
-        if (held.has(address)) return row;
+        if (held.has(address)) return { ...row, ref: stored };
         return { ...row, ref: (await personForAddress(address)) ?? undefined };
     };
     const [organizer, attendees] = await Promise.all([
