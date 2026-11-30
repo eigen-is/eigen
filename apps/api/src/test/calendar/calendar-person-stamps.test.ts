@@ -62,8 +62,8 @@ describe('a web save', () => {
     test("stamps a member's address it adds, and the organizer it writes", async () => {
         const event = await assertJson<CalendarEvent>(await createEvent('Stamped', { attendees: [guest(mira.email)] }));
 
-        expect(event.data?.attendees?.[0].ref).toBe(mira.id);
-        expect(event.data?.organizer?.ref).toBe(olivia.id);
+        expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(mira.id);
+        expect<string | undefined>(event.data?.organizer?.ref).toBe(olivia.id);
         const text = await storedText(olivia.id, event.uid);
         expect(stampOn(text, 'ATTENDEE', mira.email)).toBe(mira.id);
         expect(stampOn(text, 'ORGANIZER', olivia.email)).toBe(olivia.id);
@@ -106,7 +106,7 @@ describe('a web save', () => {
         const event = await assertJson<CalendarEvent>(
             await createEvent('Picked', { attendees: [guest(mira.email, mira.id)] }),
         );
-        expect(event.data?.attendees?.[0].ref).toBe(mira.id);
+        expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(mira.id);
     });
 });
 
