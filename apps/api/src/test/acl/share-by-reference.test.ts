@@ -249,7 +249,7 @@ describe('A share entry names its person by reference', () => {
         expect(doc2.acl).toBeNull();
     });
 
-    test('effective members and my teams answer references', async () => {
+    test("effective members answer references, and my teams add today's address", async () => {
         const doc = await createDoc();
         const outsider = `eff-${crypto.randomUUID()}@other.org`;
         await assertJson(
@@ -270,11 +270,15 @@ describe('A share entry names its person by reference', () => {
         expect(members).toContainEqual({ ref: outsider, read: true, write: true });
         expect(members).toContainEqual({ ref: ctx.alice.user.id, read: true, write: true });
 
-        const teams = await assertJson<{ id: string; members: { ref: string; name: string }[] }[]>(
+        const teams = await assertJson<{ id: string; members: { ref: string; email: string; name: string }[] }[]>(
             await authedRequest(ctx.alice.user.sessionToken, `/home/${ctx.alice.user.id}/my-teams`),
         );
         const everyone = teams.find((team) => team.id === getServerConfig()?.defaultTeamId);
-        expect(everyone?.members).toContainEqual({ ref: ctx.bob.user.id, name: ctx.bob.user.name });
+        expect(everyone?.members).toContainEqual({
+            ref: ctx.bob.user.id,
+            email: ctx.bob.user.email,
+            name: ctx.bob.user.name,
+        });
     });
 
     test('a share with a team writes a registry row with the team id in its true case', async () => {
