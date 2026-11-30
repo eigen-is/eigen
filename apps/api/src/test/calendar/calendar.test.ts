@@ -1064,7 +1064,7 @@ describe('Calendar', () => {
                 },
             );
             const event = await assertJson<CalendarEvent>(createRes);
-            expect(event.createByUserId).toBe(ctx.bob.user.id);
+            expect(event.createByUserId).toBe(testRef(ctx.bob.user.id));
         });
 
         test('free-busy permission returns only time blocks', async () => {

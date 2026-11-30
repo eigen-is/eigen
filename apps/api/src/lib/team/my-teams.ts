@@ -1,7 +1,7 @@
-// The teams the signed-in user belongs to, each with its members by reference, its enabled mounts and its calendars,
-// for the apps' team lists and pickers. It reads the teams from the auth database and asks each team's home for the
-// rest, so a team whose home fails to answer still lists, without what that home would have added. The my-teams route
-// calls it.
+// The teams the signed-in user belongs to, each with its members by reference and today's address, its enabled
+// mounts and its calendars, for the apps' team lists and pickers. It reads the teams from the auth database and asks
+// each team's home for the rest, so a team whose home fails to answer still lists, without what that home would have
+// added. The my-teams route calls it.
 
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { MyTeam } from '@workspace/lib/types/settings';

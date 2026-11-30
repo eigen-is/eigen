@@ -97,7 +97,7 @@ async function inviteFromAlice(user: TestUser, uid: string): Promise<CalendarEve
                 recurrenceDate: null,
                 recurrenceId: null,
                 data: {
-                    organizer: { userId: ctx.alice.user.id, email: ctx.alice.user.email, name: 'Alice' },
+                    organizer: { userId: testRef(ctx.alice.user.id), email: ctx.alice.user.email, name: 'Alice' },
                     attendees: [{ email: user.email, status: 'pending', role: 'required' }],
                 },
             },
@@ -593,7 +593,11 @@ describe('Calendar storage quota', () => {
                         recurrenceDate: null,
                         recurrenceId: null,
                         data: {
-                            organizer: { userId: ctx.alice.user.id, email: ctx.alice.user.email, name: 'Alice' },
+                            organizer: {
+                                userId: testRef(ctx.alice.user.id),
+                                email: ctx.alice.user.email,
+                                name: 'Alice',
+                            },
                             attendees: [{ email: user.email, status: 'pending', role: 'required' }],
                         },
                     },

@@ -27,7 +27,9 @@ export function ChatPlayerSuggest({
     onItemsChange,
     includeContacts,
 }: ChatPlayerSuggestProps) {
-    const { suggestions: contactSuggestions } = useContactSuggestions(query, true);
+    // Who is in the room already is offered once, as a member, and never again from the user's contacts or teams.
+    const memberRefs = useMemo(() => roomMembers.map((m) => m.ref), [roomMembers]);
+    const { suggestions: contactSuggestions } = useContactSuggestions(query, true, memberRefs);
 
     const items = useMemo(() => {
         if (!visible) return [];
@@ -47,7 +49,7 @@ export function ChatPlayerSuggest({
                 ref: m.ref,
             }));
         const merged = includeContacts ? [...memberSuggestions, ...contactSuggestions] : memberSuggestions;
-        // A query that is already a whole address needs no list.
+        // A query that is already a whole typed address needs no list.
         if (q && merged.some((s) => s.email.toLowerCase() === q)) return [];
         return merged;
     }, [visible, query, roomMembers, contactSuggestions, includeContacts]);

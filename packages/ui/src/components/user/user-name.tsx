@@ -1,30 +1,23 @@
-import { useResolvedUser } from '@workspace/lib/public';
-import type { HTMLAttributes, ReactNode } from 'react';
-import { MailComposeLink } from './mail-compose-link';
+// A person's name in a line of text with their address after it, such as the creator of an event on a shared
+// calendar, as usePerson shows the reference.
 
-export type UserNameProps = HTMLAttributes<HTMLDivElement> & {
-    name?: string;
-    email?: string;
-    userId?: string;
-    label?: ReactNode;
-    className?: string;
-    mailLink?: boolean;
+import { usePerson } from '@workspace/lib/public';
+import type { Reference } from '@workspace/lib/types/owner';
+import type { HTMLAttributes } from 'react';
+
+export type UserNameProps = HTMLAttributes<HTMLSpanElement> & {
+    reference: Reference;
 };
 
-export function UserName({ name, email, userId, label, className, mailLink = false, ...props }: UserNameProps) {
-    const { displayName, resolvedEmail, isLoading } = useResolvedUser({ userId, email, name });
+export function UserName({ reference, ...props }: UserNameProps) {
+    const { displayName, resolvedEmail, isLoading } = usePerson(reference);
 
     if (isLoading) return <span />;
 
     return (
-        <span className={className} {...props}>
+        <span {...props}>
             {displayName}
-            {resolvedEmail && (resolvedEmail !== displayName || mailLink) && (
-                <>
-                    {' '}
-                    (<MailComposeLink email={resolvedEmail} mailLink={mailLink} />)
-                </>
-            )}
+            {resolvedEmail && resolvedEmail !== displayName && ` (${resolvedEmail})`}
         </span>
     );
 }

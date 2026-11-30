@@ -20,10 +20,12 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import { useEmlPreview, useIcsPreview, useTextPreview, useVCardPreview } from '@workspace/lib/drive';
 import { NO_SUBJECT } from '@workspace/lib/mail';
+import { usePerson } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile, isIcsFile, isVCardFile } from '@workspace/lib/types/file-kinds';
+import { emailReference } from '@workspace/lib/types/owner';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -153,18 +155,18 @@ function VCardHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; c
 // The quick look shows the whole message, and the hero what a row of the mail list shows, from the same query.
 function EmlHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; color: string }) {
     const { data, isLoading } = useEmlPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
+    const sender = data?.from?.value[0];
+    const senderRef = emailReference(sender?.address ?? '');
+    const senderName = usePerson(senderRef, { name: sender?.name }).displayName || 'Unknown';
 
     // Loading reads as the empty tinted box, the same as a text hero with no body yet.
     if (isLoading) return null;
     if (!data) return <IconFallback icon={icon} color={color} />;
 
-    const sender = data.from?.value[0];
-    const senderName = sender?.name || sender?.address || 'Unknown';
-
     return (
         <HeroBody>
             <div className="flex min-w-0 items-center gap-3">
-                <UserAvatar name={senderName} email={sender?.address ?? ''} />
+                <UserAvatar reference={senderRef} name={sender?.name} />
                 <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">{senderName}</p>
                     {data.date && <p className="truncate text-xs text-muted-foreground">{formatDateTime(data.date)}</p>}
@@ -210,14 +212,14 @@ function IcsHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; col
     );
 }
 
-// The card's own name and email, not the address book's: this previews a file.
+// The card's own name, email and photo, not the address book's: this previews a file.
 function VCardRow({ contact }: { contact: Contact }) {
-    const email = contact.email[0];
+    const email = contact.email[0] ?? '';
     const title = contactFullName(contact) || email;
 
     return (
         <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar name={title} email={email} imageUrl={contact.avatar} />
+            <UserAvatar name={title} avatar={contact.avatar} />
             <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{title}</p>
                 {email && email !== title && <p className="truncate text-xs text-muted-foreground">{email}</p>}

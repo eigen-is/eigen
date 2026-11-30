@@ -15,7 +15,7 @@ import {
     useUpdateACL,
 } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
-import { usePublicConfig } from '@workspace/lib/public';
+import { usePeople, usePublicConfig } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
@@ -81,15 +81,20 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
     const { data: members } = useEffectiveMembers(path.ownerId, path.mountId, path.id);
     // Today's address of each person the item or the user's teams know, to the reference a share entry holds for them.
+    // A teammate comes with theirs; for the others the lookup gives it.
+    const people = usePeople(useMemo(() => (members ?? []).map((member) => member.ref), [members]));
     const refByAddress = useMemo(
         () =>
-            new Map<string, Reference>(
-                [...(myTeams ?? []).flatMap((team) => team.members), ...(members ?? [])].map((member) => [
-                    member.email.toLowerCase(),
-                    member.ref,
-                ]),
-            ),
-        [myTeams, members],
+            new Map<string, Reference>([
+                ...(members ?? []).flatMap((member): [string, Reference][] => {
+                    const email = people[member.ref]?.resolvedEmail;
+                    return email ? [[email.toLowerCase(), member.ref]] : [];
+                }),
+                ...(myTeams ?? []).flatMap((team) =>
+                    team.members.map((member): [string, Reference] => [member.email.toLowerCase(), member.ref]),
+                ),
+            ]),
+        [members, people, myTeams],
     );
 
     const contactFieldId = useId();
@@ -274,7 +279,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             variant="ghost"
                             className="h-7 w-7"
                             onClick={() => {
-                                const emails = (members ?? []).map((member) => member.email).join(', ');
+                                const emails = (members ?? [])
+                                    .flatMap((member) => people[member.ref]?.resolvedEmail || [])
+                                    .join(', ');
                                 copyToClipboard(emails, 'Emails copied to clipboard');
                             }}
                         />

@@ -12,6 +12,7 @@ import { parseCollectionPath } from '../dav/href';
 import { parsePropfind, wantsBrief } from '../dav/propfind';
 import { davError } from '../dav/xml';
 import { getHome } from '../home';
+import { referenceOfUser } from '../user/references';
 import { handleCalendarHomePropfind, handlePrincipalPropfind, handleRootPropfind } from './discovery';
 import { handleCalendarPropfind, handleEventPropfind } from './propfind';
 import { handleDeleteCalendar, handleMkcalendar, handleProppatch } from './proppatch';
@@ -130,7 +131,7 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
             body,
             ifMatch,
             ifNoneMatch,
-            user.id,
+            referenceOfUser(user),
         );
     })
 

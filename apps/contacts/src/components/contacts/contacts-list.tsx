@@ -5,9 +5,11 @@
 
 import { useAuth } from '@workspace/lib/auth';
 import { useContacts, useExportContacts } from '@workspace/lib/contacts';
+import { usePublicConfig } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
+import { emailReference } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { EXPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
 import { ProgressDialog } from '@workspace/ui/components/drive';
@@ -110,6 +112,7 @@ export function ContactsList({
     const { data: contacts = [], isLoading, error } = useContacts();
     const contactMenu = useContactMenu();
     const { user } = useAuth();
+    const mailDomain = usePublicConfig().data?.mailDomain;
 
     const filteredContacts = useMemo(() => {
         if (filterType === 'label' && filterId !== 'all') {
@@ -137,13 +140,14 @@ export function ContactsList({
                 emptyState={isLoading ? <LoadingState /> : <EmptyState message="No contacts found" />}
                 renderPerson={(contact) => (
                     <UserItem
+                        reference={emailReference(contactAddress(contact, mailDomain))}
                         name={
                             sortBy === 'firstName'
                                 ? contactFullName(contact)
                                 : `${contact.lastName}, ${contact.firstName}`
                         }
-                        email={contact.email.length > 0 ? contact.email[0] : undefined}
-                        imageUrl={contact.avatar}
+                        avatar={contact.avatar}
+                        email={contactAddress(contact, mailDomain)}
                         className="flex-1"
                     />
                 )}

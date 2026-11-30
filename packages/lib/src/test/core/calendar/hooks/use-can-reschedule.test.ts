@@ -9,7 +9,6 @@ import { renderHook } from '../../../render-hook';
 
 installHappyDom();
 
-const VIEWER = 'v1ewer0000000000000000000000000a';
 const OWNER = '0wner00000000000000000000000000b';
 const TEAM = 'team_7eam000000000000000000000000000c';
 
@@ -69,7 +68,7 @@ const event = (
     sequence: 0,
     etag: 'v1',
     data,
-    createByUserId: VIEWER,
+    createByUserId: null,
     invitation,
     createdAt: at,
     updatedAt: at,

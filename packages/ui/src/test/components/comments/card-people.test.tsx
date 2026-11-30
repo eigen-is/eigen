@@ -27,7 +27,7 @@ const LOOKUP: Record<string, Person> = {
     [ANNA_ADDRESS]: { kind: 'email', email: ANNA_ADDRESS, memberDomain: true },
 };
 const TODAYS_HOLDER: Record<string, PublicUser> = {
-    [ANNA_ADDRESS]: { name: 'Anna Bakker', email: ANNA_ADDRESS, avatar: 'p/avatar/newanna' },
+    [ANNA_ADDRESS]: { name: 'Anna Bakker', avatar: 'p/avatar/newanna' },
 };
 beforeEach(() => {
     spyOn(globalThis, 'fetch').mockImplementation(

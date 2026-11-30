@@ -70,12 +70,13 @@ export async function getSessionUser(sessionId: string): Promise<User | null> {
     return row?.user ?? null;
 }
 
-// Whether the user or team an owner id names still has its row. No other kind of owner is ever deleted.
+// Whether the user or team an owner id names still has its row. The org is never deleted, and what is no owner id,
+// such as an address, names no owner.
 export async function getOwnerExists(ownerId: string): Promise<boolean> {
     const owner = parseOwnerId(ownerId);
     if (owner.type === 'user') return (await getUserById(owner.id)) !== null;
     if (owner.type === 'team') return getTeamExists(owner.id);
-    return true;
+    return owner.type === 'org';
 }
 
 export async function updateUser(userId: string, name: string, image: string): Promise<void> {
@@ -111,8 +112,8 @@ export async function getMemberships(userId: string): Promise<Memberships> {
     const teamMembers = await db.select().from(teamMember).where(eq(teamMember.userId, userId)).all();
 
     return {
-        orgIds: orgMembers.map((m) => m.organizationId),
-        teamIds: teamMembers.map((m) => m.teamId),
+        orgIds: orgMembers.map((row) => row.organizationId),
+        teamIds: teamMembers.map((row) => row.teamId),
     };
 }
 

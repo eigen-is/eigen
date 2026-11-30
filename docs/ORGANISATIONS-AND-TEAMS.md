@@ -66,11 +66,11 @@ Every drive route is `/drive/:ownerId/:mountId/...`, and `ownerId` encodes the t
 
 | Type | Format          | Home |
 |------|-----------------|------|
-| User | 32-character auth id (an email also parses as a user) | `UserHome`, or `GuestHome` for a guest |
+| User | 32-character auth id | `UserHome`, or `GuestHome` for a guest |
 | Team | `team_{teamId}` | `TeamHome` |
 | Org  | `org_{orgId}`   | `OrgHome` |
 
-It also knows `external_` (a calendar organizer outside Eigen) and flags anything else `invalid`, which `getHome` answers with 400. A user's owner id is the user id itself. Build the others with `teamOwnerId` and `orgOwnerId`.
+Anything else, an address included, is `invalid`, which `getHome` answers with 400: an address names a mailbox, never a Home. A user's owner id is the user id itself. Build the others with `teamOwnerId` and `orgOwnerId`.
 
 `getHome(ownerId)` (`apps/api/src/lib/home/get-home.ts`) dispatches on the type and checks that the user, team or org exists. `getSharedDrive(ownerId, user)` (`apps/api/src/lib/drive/get-drive.ts`) hands the owner their own `Drive` and wraps any other home in a `SharedDrive`.
 

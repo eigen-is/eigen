@@ -117,7 +117,7 @@ describe('Cross-Domain Integration', () => {
 
     describe('Public API', () => {
         test('public avatar is accessible', async () => {
-            const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.email}`));
+            const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.id}`));
             expect(avatarRes.status).toBe(200);
             expect(avatarRes.headers.get('content-type')).toMatch(/image\//);
         });

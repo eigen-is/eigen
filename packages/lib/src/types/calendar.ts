@@ -32,7 +32,7 @@ export type RsvpStatus = Exclude<Attendee['status'], 'pending'>;
 
 // `userId` is the organizer's Home, known only from the invitation link a guest's copy carries, and `ref` the person,
 // as on an attendee.
-export type Organizer = { userId?: string; email: string; name?: string; ref?: Reference };
+export type Organizer = { userId?: Reference; email: string; name?: string; ref?: Reference };
 
 export type EventData = {
     reminders?: Reminder[];
@@ -107,7 +107,7 @@ export type CalendarEvent = {
     sequence: number;
     etag: string;
     data: EventData | null;
-    createByUserId: string | null;
+    createByUserId: Reference | null;
     // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
     // the series for an override.
     invitation: boolean;

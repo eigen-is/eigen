@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ReferenceKind } from '../../types/owner';
-import { orgOwnerId, parseOwnerId, parseReference, referenceOf, teamOwnerId } from '../../types/owner';
+import { emailReference, orgOwnerId, parseOwnerId, parseReference, referenceOf, teamOwnerId } from '../../types/owner';
 
 const ALNUM_32 = 'abcdef0123456789ABCDEFghijklmnop';
 
@@ -13,8 +13,10 @@ describe('parseOwnerId', () => {
         expect(parseOwnerId(ALNUM_32)).toEqual({ type: 'user', id: ALNUM_32 });
     });
 
-    test('email → user with lowercased email id', () => {
-        expect(parseOwnerId('Reinder@INFI.nl')).toEqual({ type: 'user', id: 'reinder@infi.nl' });
+    // A Home is owned by an id, so an address names no owner, whoever holds it.
+    test('an address is no owner id', () => {
+        expect(parseOwnerId('Reinder@INFI.nl')).toEqual({ type: 'invalid', id: '' });
+        expect(parseOwnerId('reinder@infi.nl')).toEqual({ type: 'invalid', id: '' });
     });
 
     test('team_<32-alnum> → team', () => {
@@ -25,11 +27,8 @@ describe('parseOwnerId', () => {
         expect(parseOwnerId(`org_${ALNUM_32}`)).toEqual({ type: 'org', id: ALNUM_32 });
     });
 
-    test('external_<email> → external (prefix wins over email regex)', () => {
-        expect(parseOwnerId('external_alice@example.com')).toEqual({
-            type: 'external',
-            id: 'alice@example.com',
-        });
+    test('external_<email> is no owner id', () => {
+        expect(parseOwnerId('external_alice@example.com')).toEqual({ type: 'invalid', id: '' });
     });
 
     test('invalid input returns type:"invalid", id:"" silently (no throw)', () => {
@@ -46,7 +45,6 @@ describe('parseOwnerId', () => {
         expect(parseOwnerId(userId)).toEqual({ type: 'user', id: userId });
         expect(parseOwnerId(teamOwnerId(userId))).toEqual({ type: 'team', id: userId });
         expect(parseOwnerId(orgOwnerId(userId))).toEqual({ type: 'org', id: userId });
-        expect(parseOwnerId('external_a@b.com')).toEqual({ type: 'external', id: 'a@b.com' });
     });
 });
 
@@ -73,6 +71,18 @@ describe('parseReference', () => {
             expect(parsed).toEqual(kind ? { kind, ref: value } : null);
         });
     }
+});
+
+describe('emailReference', () => {
+    test('a written address is its reference in lower case, without the space around it', () => {
+        expect(emailReference(' Jan@Other.org ')).toBe(parseReference('jan@other.org')?.ref);
+    });
+
+    test("what is no address is no reference, an id's shape included", () => {
+        expect(emailReference('')).toBeUndefined();
+        expect(emailReference('a'.repeat(32))).toBeUndefined();
+        expect(emailReference('team_lead')).toBeUndefined();
+    });
 });
 
 describe('referenceOf', () => {

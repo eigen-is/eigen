@@ -16,7 +16,7 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
-import { teamOwnerId } from '@workspace/lib/types/owner';
+import { emailReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
@@ -316,7 +316,11 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
                                                         key={person.email}
                                                         className="group flex items-center justify-between rounded-md pr-1 hover:bg-muted/50"
                                                     >
-                                                        <UserItem email={person.email} />
+                                                        <UserItem
+                                                            reference={person.ref ?? emailReference(person.email)}
+                                                            name={person.displayName}
+                                                            email={person.email}
+                                                        />
                                                         <div className={HOVER_REVEAL_CLASS}>
                                                             <TooltipButton
                                                                 icon={X}

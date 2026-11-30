@@ -1,8 +1,8 @@
 // One row for a person or a team: the picture, the name and the address or label under it, optionally a mail link
-// and a popover of who they are. Lists such as a team's members and a share dialog draw it. Given a reference it
-// shows what usePerson says; given an address or an id it still resolves through the older lookup.
+// and a popover of who they are. Lists such as a team's members, a share dialog and the contacts list draw it. It shows
+// what usePerson says of the reference, with the name, photo and address the caller holds, such as a contact card's.
 
-import { usePerson, useResolvedUser } from '@workspace/lib/public';
+import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes, ReactNode } from 'react';
@@ -17,9 +17,8 @@ export const USER_ITEM_AVATAR_SIZE = 'size-8';
 export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
     reference?: Reference;
     name?: string;
+    avatar?: string;
     email?: string;
-    imageUrl?: string;
-    userId?: string;
     label?: ReactNode;
     className?: string;
     mailLink?: boolean;
@@ -29,18 +28,15 @@ export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
 export function UserItem({
     reference,
     name,
+    avatar,
     email,
-    imageUrl,
-    userId,
     label,
     className,
     mailLink = false,
     popover = false,
     ...props
 }: UserItemProps) {
-    const person = usePerson(reference);
-    const resolved = useResolvedUser(reference ? {} : { userId, email, name, imageUrl });
-    const { displayName, resolvedEmail, avatarSrc, isLoading } = reference ? person : resolved;
+    const { displayName, resolvedEmail, avatarSrc, isLoading } = usePerson(reference, { name, avatar, email });
 
     if (isLoading) return <EigenLoader />;
 
@@ -68,9 +64,9 @@ export function UserItem({
         return (
             <OwnerInfoPopover
                 reference={reference}
-                userId={userId}
-                email={email}
                 name={name}
+                avatar={avatar}
+                email={email}
                 triggerClassName="w-full text-left rounded"
             >
                 {row}

@@ -210,7 +210,7 @@ export type HomeSizeResponse = {
 };
 
 // A team the signed-in user belongs to, with its enabled mounts and the calendars its home has. A member is named by
-// reference, which a picker hands on, and their address is only shown.
+// reference, which a picker hands on, with today's address, which is only shown and matched.
 export type MyTeam = {
     id: string;
     name: string;

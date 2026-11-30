@@ -77,8 +77,7 @@ export function ProfileEditor() {
                 <div className="flex justify-center mb-8">
                     <AvatarEditor
                         name={contact ? contactFullName(contact) : ''}
-                        email={contact?.email[0]}
-                        imageUrl={avatar || ''}
+                        avatar={avatar || ''}
                         onRemove={avatar ? () => setAvatar(null) : undefined}
                         onUpload={uploadAvatar}
                     />

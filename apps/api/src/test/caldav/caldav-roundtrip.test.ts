@@ -11,6 +11,7 @@ import { getHome } from '../../lib/home';
 import { parseIcs, parseResource, serializeEventForImip } from '../../lib/ical';
 import { storedEvents } from '../calendar-test-helpers';
 import { basicAuth, davRequest } from '../dav-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { app, assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 const VTZ_NY = [
@@ -820,7 +821,7 @@ describe('CalDAV round-trip fidelity', () => {
                 rrule: 'FREQ=DAILY;COUNT=5',
                 timezone: 'America/New_York',
                 uid: 'legacy-garbage@eigen',
-                createByUserId: userId,
+                createByUserId: testRef(userId),
             });
 
             // A RECURRENCE-ID and an EXDATE are both written from this key, so a series can never hold
@@ -835,7 +836,7 @@ describe('CalDAV round-trip fidelity', () => {
                     recurrenceDate: 'not-a-date',
                     status: 'cancelled',
                     uid: master.uid,
-                    createByUserId: userId,
+                    createByUserId: testRef(userId),
                 }),
             ).rejects.toThrow('Invalid occurrence date');
 
@@ -857,7 +858,7 @@ describe('CalDAV round-trip fidelity', () => {
                 rrule: 'FREQ=WEEKLY;COUNT=4',
                 timezone: 'Europe/Amsterdam',
                 uid: 'rt-rid-allday@eigen',
-                createByUserId: userId,
+                createByUserId: testRef(userId),
             });
             await calendar.createEvent(calendarId, {
                 title: 'Late series (all day)',
@@ -868,7 +869,7 @@ describe('CalDAV round-trip fidelity', () => {
                 parentEventId: master.id,
                 recurrenceDate: '2026-10-05',
                 uid: master.uid,
-                createByUserId: userId,
+                createByUserId: testRef(userId),
             });
 
             const ics = await getIcs(master.uri);
@@ -894,7 +895,7 @@ describe('CalDAV round-trip fidelity', () => {
                 rrule: 'FREQ=WEEKLY;COUNT=4',
                 timezone: 'Europe/Amsterdam',
                 uid: 'rt-rid-timed@eigen',
-                createByUserId: userId,
+                createByUserId: testRef(userId),
             });
             await calendar.createEvent(calendarId, {
                 title: 'Day series (timed)',
@@ -905,7 +906,7 @@ describe('CalDAV round-trip fidelity', () => {
                 parentEventId: master.id,
                 recurrenceDate: '2026-10-05',
                 uid: master.uid,
-                createByUserId: userId,
+                createByUserId: testRef(userId),
             });
 
             const ics = await getIcs(master.uri);
@@ -1310,8 +1311,8 @@ describe('CalDAV round-trip fidelity', () => {
                 status: 'confirmed',
                 sequence: 0,
                 etag: 'x',
-                data: { organizer: { userId: 'u1', email: 'alice@a.example' } },
-                createByUserId: 'u1',
+                data: { organizer: { userId: testRef('u1'.padEnd(32, '0')), email: 'alice@a.example' } },
+                createByUserId: testRef('u1'.padEnd(32, '0')),
                 invitation: false,
                 createdAt: new Date('2026-01-01T00:00:00Z'),
                 updatedAt: new Date('2026-01-01T00:00:00Z'),

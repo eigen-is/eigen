@@ -7,7 +7,7 @@ import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import type { Person, PublicUser } from '@workspace/lib/types/public';
 import { AppError } from '../api-error';
 
-// The public route leaves out an id or address without an account, which resolves null so the miss is cached.
+// The public route leaves out an id with no member or team behind it, which resolves null so the miss is cached.
 export const fetchPublicUser = batched<PublicUser>(async (ids) => (await publicApi.users.post({ ids })).data ?? {});
 
 export const fetchPerson = batched<Person>(async (ids) => {

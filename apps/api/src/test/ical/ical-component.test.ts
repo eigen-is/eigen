@@ -24,6 +24,12 @@ import {
 import type { WriteContext } from '../../lib/ical/ical-component';
 import * as icalParse from '../../lib/ical/ical-parse';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
+
+// Stamps as Eigen writes them: a member's id, and one a client forged.
+const ALICE = testRef('alice0123456789abcdefghijklmnopq');
+const MALLORY = testRef('mallory0123456789abcdefghijklmno');
+const CAROL = testRef('carol0123456789abcdefghijklmnopq');
 
 // Each turn works on fresh parses, since the work changes its resource; several copies lift a small one over the
 // floor a ratio needs.
@@ -178,13 +184,13 @@ const MASTER: CalendarEvent = {
     etag: 'e',
     data: {
         attendees: [{ email: 'bob@x.com', name: 'Bob', status: 'pending', role: 'required' }],
-        organizer: { userId: 'alice-id', email: 'alice@eigen.example', name: 'Alice' },
+        organizer: { userId: ALICE, email: 'alice@eigen.example', name: 'Alice' },
         organizerEventId: 'org-evt-1',
         color: '#ff8800',
         reminders: [{ type: 'notification', minutes: 15 }],
         url: 'https://example.com/meeting',
     },
-    createByUserId: 'alice-id',
+    createByUserId: ALICE,
     invitation: false,
     createdAt: new Date('2026-01-02T03:04:05Z'),
     updatedAt: new Date('2026-02-03T04:05:06Z'),
@@ -514,9 +520,9 @@ describe('stamp trust', () => {
         'EXDATE:20260429T100000Z',
         'ORGANIZER;CN=Alice:mailto:alice@eigen.example',
         'X-EIGEN-EVENT-ID:forged-id',
-        'X-EIGEN-CREATED-BY:mallory',
+        `X-EIGEN-CREATED-BY:${MALLORY}`,
         'X-EIGEN-ORGANIZER-EVENT:forged-org-event',
-        'X-EIGEN-ORGANIZER-USER:mallory',
+        `X-EIGEN-ORGANIZER-USER:${MALLORY}`,
         'X-EIGEN-COLOR:#000000',
         'X-EIGEN-IMPORTED-ORGANIZER:mallory@evil.example',
         'X-EIGEN-EXDATE;X-EIGEN-EVENT-ID=forged-exc;X-EIGEN-SEQ=99:2026-04-29',
@@ -559,8 +565,8 @@ describe('stamp trust', () => {
         const [master, exclusion] = events;
 
         expect(master.eventId).toBe('forged-id');
-        expect(master.createByUserId).toBe('mallory');
-        expect(master.data?.organizer?.userId).toBe('mallory');
+        expect(master.createByUserId).toBe(MALLORY);
+        expect(master.data?.organizer?.userId).toBe(MALLORY);
         expect(master.data?.organizerEventId).toBe('forged-org-event');
         expect(master.data?.color).toBe('#000000');
         expect(storedOrganizer(parseResource(vcal(VTZ_AMS, forged)))?.address).toBe('mallory@evil.example');
@@ -574,9 +580,9 @@ describe('stamp trust', () => {
 
         const master = masterOf(incoming);
         expect(master.getFirstPropertyValue('x-eigen-event-id')).toBe('evt-master');
-        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe('alice-id');
+        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe(ALICE);
         expect(master.getFirstPropertyValue('x-eigen-organizer-event')).toBe('org-evt-1');
-        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe('alice-id');
+        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe(ALICE);
         expect(master.getFirstPropertyValue('x-eigen-color')).toBe('#ff8800');
         const stamp = master.getAllProperties('x-eigen-exdate')[0];
         expect(stamp.getFirstValue()).toBe('2026-04-29');
@@ -885,18 +891,18 @@ describe('stamp trust', () => {
             incoming,
             null,
             {
-                createByUserId: 'carol-id',
+                createByUserId: CAROL,
                 organizerEventId: 'evt-x',
-                organizerUserId: 'carol-id',
+                organizerUserId: CAROL,
             },
             new Map(),
         );
 
         const master = masterOf(incoming);
         expect(master.getFirstPropertyValue('x-eigen-event-id')).toMatch(/^[0-9a-f-]{36}$/);
-        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe('carol-id');
+        expect(master.getFirstPropertyValue('x-eigen-created-by')).toBe(CAROL);
         expect(master.getFirstPropertyValue('x-eigen-organizer-event')).toBe('evt-x');
-        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe('carol-id');
+        expect(master.getFirstPropertyValue('x-eigen-organizer-user')).toBe(CAROL);
         expect(master.getFirstPropertyValue('x-eigen-color')).toBeNull();
     });
 
@@ -933,8 +939,8 @@ describe('round trip build → serialize → project', () => {
 
             const back = events.find((e) => !e.recurrenceDate)!;
             expect(back.eventId).toBe('evt-master');
-            expect(back.createByUserId).toBe('alice-id');
-            expect(back.data?.organizer?.userId).toBe('alice-id');
+            expect(back.createByUserId).toBe(ALICE);
+            expect(back.data?.organizer?.userId).toBe(ALICE);
             expect(back.data?.organizerEventId).toBe('org-evt-1');
             expect(back.data?.color).toBe('#ff8800');
             expect(back.createdAt?.toISOString()).toBe('2026-01-02T03:04:05.000Z');

@@ -70,6 +70,12 @@ const PEOPLE: Record<string, string> = {
     [MARK]: 'Mark de Vries',
     [ANNA]: 'Anna Jansen (deleted)',
 };
+// Today's address of each member, as the lookup gives it.
+const ADDRESSES: Record<string, string> = {
+    [ME]: MY_EMAIL,
+    [MARK]: 'mark@test.eigen.is',
+    [testRef('jan@other.org')]: 'jan@other.org',
+};
 const team = (id: string): MyTeam => ({ id, name: 'Design', members: [], mounts: [], calendars: [] });
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
@@ -78,7 +84,7 @@ let baseDirectList: DirectAccessItem[] = [];
 let isGuest = false;
 let isEffectiveOwner = true;
 let myTeams: MyTeam[] = [];
-// Who the server says can reach the item, by reference with today's address.
+// Who the server says can reach the item, by reference.
 let effectiveMembers: EffectiveMember[] = [];
 let publicLinks = true;
 let suggestions: ContactSuggestion[] = [];
@@ -131,12 +137,13 @@ mock.module('@workspace/lib/public', () => ({
         avatarSrc: '',
         isLoading: false,
     }),
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
+    usePeople: (refs: readonly Reference[]) =>
+        Object.fromEntries(
+            refs.map((ref) => [
+                ref,
+                { kind: 'member', displayName: PEOPLE[ref] ?? ref, resolvedEmail: ADDRESSES[ref] ?? '', avatarSrc: '' },
+            ]),
+        ),
 }));
 afterAll(() => {
     fetchSpy.mockRestore();
@@ -465,6 +472,20 @@ test('a team member picked from the suggestions is sent by their reference, neve
     expect(JSON.stringify(updateACL.mock.calls)).not.toContain(email);
 });
 
+test("a teammate's address typed in is sent by the reference their team gives, with no lookup", async () => {
+    const tom = testRef('Tom00123456789abcdefABCDEFghijkl');
+    const email = 'tom@test.eigen.is';
+    baseDirectList = [OWNER];
+    myTeams = [{ ...team('design'.padEnd(32, '0')), members: [{ ref: tom, email, name: 'Tom Visser' }] }];
+    await open();
+    await type('Add people', email);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: tom, read: true, write: true }], remove: [] })],
+    ]);
+});
+
 test('a typed address the server has no account for stays in the list, refused under the field', async () => {
     updateACL.mockImplementationOnce(async () => {
         throw new AppError({ status: 400, error: { status: 400, value: NO_ACCOUNT } });
@@ -505,7 +526,7 @@ test('an access request opens with the requester waiting by name, and a deleted 
 test("a listed member's address, typed or picked from a personal contact, is refused and sends nothing", async () => {
     const email = 'mark@test.eigen.is';
     baseDirectList = [OWNER, MARK_EDITOR];
-    effectiveMembers = [{ ref: MARK, email, read: true, write: true }];
+    effectiveMembers = [{ ref: MARK, read: true, write: true }];
     await open();
     expect(excludedFromSuggestions).toContain(email);
     await addByEnter(email);
@@ -529,7 +550,7 @@ test("a listed member's address, typed or picked from a personal contact, is ref
 
 test('a member set to Remove and typed again by address comes back as their own entry', async () => {
     baseDirectList = [OWNER, MARK_EDITOR];
-    effectiveMembers = [{ ref: MARK, email: 'mark@test.eigen.is', read: true, write: true }];
+    effectiveMembers = [{ ref: MARK, read: true, write: true }];
     await open();
     await chooseAccess('Mark de Vries', 'Remove');
     await addByEnter('mark@test.eigen.is');
@@ -545,7 +566,7 @@ test("the owner's address typed by an editor is refused as already in the list",
         { ...MARK_EDITOR, owner: true },
         { ...ADA, id: ME },
     ];
-    effectiveMembers = [{ ref: MARK, email, read: true, write: true }];
+    effectiveMembers = [{ ref: MARK, read: true, write: true }];
     isEffectiveOwner = false;
     sharedPath = sharedNotes(MY_EDITOR_ENTRY);
     await open();
@@ -559,9 +580,9 @@ test("the owner's address typed by an editor is refused as already in the list",
 test('Copy emails copies the address each person has today, never an id', async () => {
     baseDirectList = [OWNER, MARK_EDITOR, ANNA_VIEWER];
     effectiveMembers = [
-        { ref: ME, email: MY_EMAIL, read: true, write: true },
-        { ref: MARK, email: 'mark@test.eigen.is', read: true, write: true },
-        { ref: testRef('jan@other.org'), email: 'jan@other.org', read: true, write: false },
+        { ref: ME, read: true, write: true },
+        { ref: MARK, read: true, write: true },
+        { ref: testRef('jan@other.org'), read: true, write: false },
     ];
     const written = spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     await open();

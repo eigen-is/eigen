@@ -14,9 +14,10 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom();
 
 const created = new Date('2026-10-01T00:00:00Z');
+const OWNER = testRef('owner'.padEnd(32, '0'));
 const shared = (p: Partial<SharedCalendar>): SharedCalendar => ({
     id: 'sc1',
-    ownerUserId: 'u2',
+    ownerUserId: OWNER,
     calendarId: 'team-cal',
     calendarName: 'Team',
     calendarColor: '#22c55e',
@@ -42,13 +43,13 @@ const access = {
     },
 };
 const LOOKUP: Record<string, Person> = {
+    [OWNER]: { kind: 'member', name: 'Olga Owner', email: 'olga@test.eigen.is', avatar: `p/avatar/${OWNER}` },
     [ADA]: { kind: 'member', name: 'Ada Lovelace', email: 'ada@test.eigen.is', avatar: `p/avatar/${ADA}` },
     [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
 };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
-const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
@@ -56,20 +57,10 @@ mock.module('@workspace/lib/calendar', () => ({
     useDeleteSharedCalendar: () => deleteShared,
     useCalendarAccess: () => access,
 }));
-// The owner's row, which names them by id, shows the id without looking up who they are.
-mock.module('@workspace/lib/public', () => ({
-    ...realPublic,
-    useResolvedUser: ({ email, userId }: { email?: string; userId?: string }) => ({
-        displayName: email ?? userId ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
-}));
+
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
-    mock.module('@workspace/lib/public', () => realPublic);
 });
 
 // A rejected save the dialog leaves unhandled would surface here, after the toast the hook already showed.
@@ -174,6 +165,7 @@ test('it names the calendar and the access in the share words, and lists the own
     expect(settings()?.querySelector('[data-slot="dialog-description"]')?.textContent).toBe('Team — Can view');
     expect(settings()?.textContent).toContain('People with access');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(settings()?.textContent).toContain('Olga Owner');
     expect(settings()?.textContent).toContain('Ada Lovelace');
     expect(settings()?.textContent).toContain('Can edit');
     expect(settings()?.textContent).toContain('Anna Jansen (deleted)');

@@ -6,12 +6,12 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
-import type { Reference } from '@workspace/lib/types/owner';
+import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
+import type { MyTeam } from '@workspace/lib/types/settings';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
-type TeamMemberSuggestion = { ref: Reference; email: string; name: string; teamId: string };
+type TeamMemberSuggestion = MyTeam['members'][number] & { teamId: string };
 
 export function useContactSuggestions(
     query: string,
@@ -35,7 +35,7 @@ export function useContactSuggestions(
             for (const member of team.members) {
                 const key = member.email.toLowerCase();
                 if (members.has(key)) continue;
-                members.set(key, { ref: member.ref, email: member.email, name: member.name, teamId: team.id });
+                members.set(key, { ...member, teamId: team.id });
             }
         }
         return members;
@@ -84,9 +84,7 @@ export function useContactSuggestions(
 
                 if (!nameMatch && !emailMatch) continue;
 
-                let bestEmail = emailMatch || contact.email[0] || '';
-                const eigenIsMail = contact.email.find((e) => e.endsWith(`@${domain}`));
-                if (eigenIsMail && !emailMatch) bestEmail = eigenIsMail;
+                const bestEmail = emailMatch || contactAddress(contact, domain);
                 if (onlyInternalMails && !bestEmail.endsWith(`@${domain}`)) continue;
                 const emailKey = bestEmail.toLowerCase();
                 const ref = refOf(emailKey);
@@ -100,6 +98,7 @@ export function useContactSuggestions(
                     id: contact.id,
                     displayName: fullName,
                     email: bestEmail,
+                    avatar: contact.avatar,
                 });
             }
         }

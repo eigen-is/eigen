@@ -10,6 +10,10 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
+// User ids as the server makes them, since the page asks who its user is by reference.
+const OWNER = 'owner'.padEnd(32, '0');
+const USER = 'user'.padEnd(32, '0');
+
 // The signed-in account is the test's to pick. The delete's navigate is a spy, and the sections load
 // data of their own, so they render as their names. Copies, because mock.module rewrites a loaded module's exports
 // in place, and afterAll puts the originals back.
@@ -68,7 +72,7 @@ async function renderDetail(user: AdminUserRow) {
 
 test("an admin sees no Backup section on the owner's account", async () => {
     me = { id: 'admin-1' };
-    const detail = await renderDetail(account('owner-1', 'owner'));
+    const detail = await renderDetail(account(OWNER, 'owner'));
     expect(detail.textContent).toContain('UserTeamsSection');
     expect(detail.textContent).not.toContain('BackupSection');
 });
@@ -76,15 +80,15 @@ test("an admin sees no Backup section on the owner's account", async () => {
 test('an admin sees the Backup section on any other account', async () => {
     me = { id: 'admin-1' };
     for (const role of ['admin', 'member'] as const) {
-        const detail = await renderDetail(account('user-1', role));
+        const detail = await renderDetail(account(USER, role));
         expect(detail.textContent).toContain('BackupSection');
         await unmount();
     }
 });
 
 test('the owner sees the Backup section on their own account', async () => {
-    me = { id: 'owner-1' };
-    const detail = await renderDetail(account('owner-1', 'owner'));
+    me = { id: OWNER };
+    const detail = await renderDetail(account(OWNER, 'owner'));
     expect(detail.textContent).toContain('BackupSection');
 });
 
@@ -92,13 +96,13 @@ test('Delete user keeps its question busy until the page has left for the users 
     me = { id: 'admin-1' };
     const { promise: left, resolve: leave } = Promise.withResolvers<void>();
     navigate.mockImplementation(() => left);
-    const detail = await renderDetail(account('user-1', 'member'));
+    const detail = await renderDetail(account(USER, 'member'));
     const button = (scope: ParentNode, label: string) =>
         [...scope.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
     await act(async () => button(detail, 'Delete user')?.click());
     const confirm = () => button(document.querySelector('[role="dialog"]') ?? document, 'Delete');
     await act(async () => confirm()?.click());
-    expect(deleteUser.mock.calls).toEqual([['user-1']]);
+    expect(deleteUser.mock.calls).toEqual([[USER]]);
     expect(navigate.mock.calls).toEqual([[{ to: '/users', search: {} }]]);
     expect(confirm()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => leave());
@@ -109,7 +113,7 @@ test('Save sends a role change once and spins while it saves', async () => {
     me = { id: 'admin-1' };
     const { promise: saved, resolve: save } = Promise.withResolvers<void>();
     updateRole.mockImplementation(() => saved);
-    const detail = await renderDetail(account('user-1', 'member'));
+    const detail = await renderDetail(account(USER, 'member'));
     const click = (element: Element | null | undefined) =>
         act(async () => {
             if (!element) throw new Error('nothing to click');
@@ -123,7 +127,7 @@ test('Save sends a role change once and spins while it saves', async () => {
     const saveButton = () => [...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save'));
     await click(saveButton());
     await click(saveButton());
-    expect(updateRole.mock.calls).toEqual([[{ memberId: 'm-user-1', userId: 'user-1', role: 'admin' }]]);
+    expect(updateRole.mock.calls).toEqual([[{ memberId: `m-${USER}`, userId: USER, role: 'admin' }]]);
     expect(saveButton()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => save());
     expect(saveButton()?.getAttribute('aria-busy')).toBeNull();

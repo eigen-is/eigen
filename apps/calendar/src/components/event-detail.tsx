@@ -235,10 +235,10 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                                 <Calendar className="h-3 w-3 shrink-0" />
                                 <span className="min-w-0 truncate">
                                     {calendarName}
-                                    {sharedCalendar && !event.invitation && (
+                                    {sharedCalendar && !event.invitation && event.createByUserId && (
                                         <>
                                             {' '}
-                                            · Created by <UserName userId={event.createByUserId || undefined} />
+                                            · Created by <UserName reference={event.createByUserId} />
                                         </>
                                     )}
                                 </span>

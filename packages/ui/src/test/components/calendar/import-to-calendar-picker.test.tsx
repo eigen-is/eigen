@@ -103,7 +103,7 @@ mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session 
 const realPublic = await import('@workspace/lib/public');
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicUsers: () => ({ [TEAM]: { name: 'Marketing' } }),
+    usePeople: () => ({ [TEAM]: { kind: 'team', displayName: 'Marketing', resolvedEmail: 'Team', avatarSrc: '' } }),
 }));
 
 const { onMutationError } = await import('@workspace/lib/api-error');

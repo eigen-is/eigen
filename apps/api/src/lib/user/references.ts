@@ -5,7 +5,7 @@
 
 import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
-import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { emailReference, parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
@@ -68,12 +68,12 @@ export async function checkReference(value: string, allowed: readonly ReferenceK
 
 // The border: a member's address becomes their id, and an outside address stays an address.
 async function translateAddress(address: string): Promise<Reference> {
-    const parsed = parseReference(address.trim().toLowerCase());
-    if (parsed?.kind !== 'email') throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
-    if (isMemberDomainAddress(parsed.ref) && isRoleAddress(parsed.ref)) {
+    const email = emailReference(address);
+    if (!email) throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
+    if (isMemberDomainAddress(email) && isRoleAddress(email)) {
         throw new ApiError(400, PERSON_REFUSALS.roleAddress);
     }
-    const ref = await referenceForEmail(parsed.ref);
+    const ref = await referenceForEmail(email);
     if (!ref) {
         throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
     }
@@ -83,8 +83,8 @@ async function translateAddress(address: string): Promise<Reference> {
 // The border where an address can't be refused, such as a mail recipient: an own-domain address no member holds is
 // nobody, and so is a value that is no address.
 export async function referenceForAddress(address: string): Promise<Reference | null> {
-    const parsed = parseReference(address.trim().toLowerCase());
-    return parsed?.kind === 'email' ? referenceForEmail(parsed.ref) : null;
+    const email = emailReference(address);
+    return email ? referenceForEmail(email) : null;
 }
 
 // An account as an event line names it: by its stamp, and by its address on a line with none.

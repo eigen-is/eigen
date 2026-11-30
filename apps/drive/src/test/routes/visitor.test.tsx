@@ -66,7 +66,7 @@ function serve(pathname: string): Response {
         const path = paths.get(at[2]);
         return path ? Response.json(path) : Response.json({ message: 'Forbidden' }, { status: 403 });
     }
-    if (pathname === '/p/users') return Response.json({ [OWNER]: { id: OWNER, name: 'Alice', email: 'alice@x.is' } });
+    if (pathname === '/p/users') return Response.json({ [OWNER]: { name: 'Alice', avatar: `p/avatar/${OWNER}` } });
     if (pathname.endsWith('/watch')) return Response.json({ direct: false, viaAncestor: null });
     if (pathname.endsWith('/history') || pathname.endsWith('/my-teams')) return Response.json([]);
     if (pathname.endsWith('/shared/with-me')) return Response.json([report]);

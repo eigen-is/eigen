@@ -29,7 +29,7 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.
     dtstamp?: Date | null;
     recurrenceId?: RecurrenceId | null;
-    createByUserId?: string | null;
+    createByUserId?: Reference | null;
     uid?: string | null;
 };
 

@@ -108,7 +108,7 @@ describe('the files of data/server/', () => {
             if (!share.ok) throw new Error(`share failed (${share.status}): ${await share.text()}`);
             // Open waitlist.db and make avatars/, which nothing does at boot.
             await fetch(`${base}/p/invite/none`);
-            await fetch(`${base}/p/avatar/alice@test.eigen.is`);
+            await fetch(`${base}/p/avatar/${aliceId}`);
             collect();
 
             proc.kill('SIGTERM');

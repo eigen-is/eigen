@@ -85,7 +85,7 @@ describe('Calendar Invites', () => {
             expect(inviteEvent.sequence).toBe(0);
 
             const linked = await bobEvent((e) => e.title === 'Team Standup');
-            expect(linked.data!.organizer!.userId).toBe(ctx.alice.user.id);
+            expect(linked.data!.organizer!.userId).toBe(testRef(ctx.alice.user.id));
             expect(linked.data!.organizer!.email).toBe(ctx.alice.user.email);
             expect(linked.data!.organizerEventId).toBe(inviteEvent.id);
             // Unlike a mailed file, the relayed REQUEST lists the guests alone, never the organizer.
@@ -310,7 +310,7 @@ describe('Calendar Invites', () => {
             dtstamp: null,
             recurrenceDate: null,
             recurrenceId: null,
-            data: { organizer: { userId: ctx.alice.user.id, email: organizerEmail, name: 'Alice' } },
+            data: { organizer: { userId: testRef(ctx.alice.user.id), email: organizerEmail, name: 'Alice' } },
         });
         const linkOf = (organizerEventId: string, organizerUserId = ctx.alice.user.id) => ({
             organizerEmail: ctx.alice.user.email,
@@ -379,7 +379,7 @@ describe('Calendar Invites', () => {
             const orgEventId = `org-${uid}`;
             const nameless = (title: string, sequence: number): ParsedEvent => {
                 const event = relayed(uid, title, '', sequence);
-                return { ...event, data: { organizer: { userId: ctx.alice.user.id, email: '' } } };
+                return { ...event, data: { organizer: { userId: testRef(ctx.alice.user.id), email: '' } } };
             };
             const link = { ...linkOf(orgEventId), organizerEmail: '' };
             const persist = spyOn(bobHome.notifications, 'persist');

@@ -57,9 +57,9 @@ export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
 export type StoredOrganizer = { address: string; ref?: Reference };
 
 type TrustedStamps = {
-    createByUserId?: string | null;
+    createByUserId?: Reference | null;
     organizerEventId?: string | null;
-    organizerUserId?: string | null;
+    organizerUserId?: Reference | null;
     importedOrganizer?: StoredOrganizer | null;
 };
 
@@ -364,8 +364,11 @@ export function restampResource(
     const storedStarts = seriesStarts(storedVEvents);
     const storedByKey = new Map<
         string,
-        Omit<TrustedStamps, 'importedOrganizer'> & {
+        {
             eventId: string | null;
+            createByUserId: string | null;
+            organizerEventId: string | null;
+            organizerUserId: string | null;
             color: string | null;
             guestCut: string | null;
             imported: ICAL.Property | null;

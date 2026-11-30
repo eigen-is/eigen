@@ -17,8 +17,6 @@ import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateItemCreated } from '../../drive/hooks/keys';
 import { mountMimeContentQueryConfig, useAggregateMimeContent } from '../../drive/hooks/reads';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../../drive/reconcile-create';
-import { publicUserKeys } from '../../public/hooks/keys';
-import { fetchPublicUser } from '../../public/user-batcher';
 import { chatKeys, invalidateChatMatches, invalidateMessages } from './keys';
 
 const MESSAGE_PAGE_SIZE = 50;
@@ -184,33 +182,19 @@ export function useCreateChatRoom(ownerId: string, mountId: string) {
     });
 }
 
-// It prefers the address of a registered account, as the first one may be an alias and rooms match on the account's.
-// One writable match opens; otherwise the caller opens the wizard with that address.
-export function useStartChatWith(): (emails: readonly string[]) => Promise<'opened' | { email: string }> {
+// One writable chat with exactly this person opens; otherwise the caller opens the wizard with the address. The
+// by-members route turns a member's address into their id, so nothing here asks who holds it.
+export function useStartChatWith(): (email: string) => Promise<'opened' | { email: string }> {
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const ownerId = user?.id || '';
     const myEmail = (user?.email ?? '').toLowerCase();
 
-    return async (emails) => {
-        const list = emails.map((e) => e.trim().toLowerCase()).filter((e) => e.length > 0);
-        // The lookups batch into one request, and an address with no account stays cached as null.
-        const resolved = await Promise.all(
-            list.map((e) =>
-                queryClient
-                    .fetchQuery({
-                        queryKey: publicUserKeys.detail(e),
-                        queryFn: () => fetchPublicUser(e),
-                        staleTime: Infinity,
-                    })
-                    .catch(() => null),
-            ),
-        );
-        const account = resolved.find((u) => u);
-        const email = account ? account.email.toLowerCase() : (list[0] ?? '');
+    return async (typed) => {
+        const email = typed.trim().toLowerCase();
         // The user is never their own counterpart, and a target of only themselves would match every unshared chat.
         if (!ownerId || !email || email === myEmail) return { email };
-        // A failed lookup degrades to "no matches" so the caller falls through to opening the wizard.
+        // A failed lookup, such as an own-domain address no member holds, falls through to opening the wizard.
         const matches = await queryClient
             .fetchQuery(byMembersQueryConfig(ownerId, [email]))
             .catch((): ChatMatch[] => []);

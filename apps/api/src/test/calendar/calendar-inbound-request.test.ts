@@ -85,7 +85,7 @@ describe('inbound iMIP REQUEST', () => {
         expect(rows[0].id).toBe(before.id);
         expect(rows[0].uri).toBe('mine.ics');
         expect(rows[0].data?.organizerEventId).toBe(UID);
-        expect(rows[0].data?.organizer?.userId).toBe(ORG);
+        expect(rows[0].data?.organizer?.userId).toBe(testRef(ORG));
         expect(rows[0].data?.attendees?.[0].email).toBe('owner@test.local');
         expect(rows[0].title).toBe('Quarterly review');
         expect(rows[0].sequence).toBe(2);
@@ -123,7 +123,7 @@ describe('inbound iMIP REQUEST', () => {
         expect(rows).toHaveLength(2);
         for (const row of rows) {
             expect(row.data?.organizerEventId).toBe(UID);
-            expect(row.data?.organizer?.userId).toBe(ORG);
+            expect(row.data?.organizer?.userId).toBe(testRef(ORG));
         }
     });
 
@@ -302,7 +302,7 @@ describe('relayed invitation', () => {
         recurrenceDate: null,
         recurrenceId: null,
         data: {
-            organizer: { userId: ORG_HOME, email, name: 'Ext Org' },
+            organizer: { userId: testRef(ORG_HOME), email, name: 'Ext Org' },
             attendees: [{ email: 'owner@test.local', status: 'pending', role: 'required' }],
         },
     });
@@ -440,7 +440,7 @@ describe('relayed invitation', () => {
         expect(rows).toHaveLength(1);
         expect(rows[0].calendarId).toBe(other.id);
         expect(rows[0].data?.organizerEventId).toBe(ORG_EVENT);
-        expect(rows[0].data?.organizer?.userId).toBe(ORG_HOME);
+        expect(rows[0].data?.organizer?.userId).toBe(testRef(ORG_HOME));
     });
 });
 

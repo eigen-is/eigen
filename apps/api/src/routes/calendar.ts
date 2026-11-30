@@ -33,6 +33,7 @@ import { readImportSourceBytes } from '../lib/drive';
 import { callerOf } from '../lib/drive/acl';
 import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
+import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
 import { importFromDriveSchema, optionalEnum } from './shared-schemas';
 
@@ -239,7 +240,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission !== 'write') throw new ApiError(403, 'Write permission required');
-            return calendar.createEvent(params.calId, { ...body, createByUserId: user.id }, user);
+            return calendar.createEvent(params.calId, { ...body, createByUserId: referenceOfUser(user) }, user);
         },
         { body: CreateEventSchema, auth: true },
     )

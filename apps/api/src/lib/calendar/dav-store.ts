@@ -151,7 +151,7 @@ export async function getResource(
 // --- Writes ---
 
 export type PutResourceOptions = ResourcePreconditions & {
-    actor?: string | null;
+    actor?: Reference | null;
     // Set by a whole-file import alone: it files one UID once per Home, where a device owns only the calendar it syncs.
     import?: { organizer: StoredOrganizer | null };
 };
