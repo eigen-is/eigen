@@ -847,7 +847,7 @@ async function main(): Promise<void> {
         await teamHome.calendar.createEvent(defaultCalendar.id, {
             ...eventSlot(event),
             data,
-            createByUserId: organizer.id,
+            createByUserId: referenceOfUser(organizer),
         });
     }
 
@@ -859,7 +859,7 @@ async function main(): Promise<void> {
         if (!personal) throw new Error(`Default calendar missing for ${owner.email}`);
         const lines = [...SHIFTS.filter((shift) => shift.persona === persona.key), ...PERSONAL_EVENTS];
         for (const line of lines) {
-            await calendar.createEvent(personal.id, { ...eventSlot(line), createByUserId: owner.id });
+            await calendar.createEvent(personal.id, { ...eventSlot(line), createByUserId: referenceOfUser(owner) });
         }
     }
 

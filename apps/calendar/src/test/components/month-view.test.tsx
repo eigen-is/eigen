@@ -40,7 +40,7 @@ const occurrence = (
     sequence: 0,
     etag: '1',
     data: null,
-    createByUserId: 'u1',
+    createByUserId: null,
     invitation: false,
     createdAt: created,
     updatedAt: created,

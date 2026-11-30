@@ -243,6 +243,11 @@ export function readStamp(vevent: ICAL.Component, name: EigenName): string | nul
     return typeof value === 'string' && value ? value : null;
 }
 
+// A stamp that names a person, a team or a mailbox, such as who created the event. One that names none reads as absent.
+function readReferenceStamp(vevent: ICAL.Component, name: EigenName): Reference | null {
+    return parseReference(readStamp(vevent, name) ?? '')?.ref ?? null;
+}
+
 export function readTimestamp(vevent: ICAL.Component, name: string): Date | null {
     const prop = vevent.getFirstProperty(name);
     const value = prop?.getFirstValue();
@@ -320,10 +325,10 @@ type ProjectedResource = {
 // Read on every pass and kept only by the trusted projection, so the parser stays one body.
 type EventStamps = {
     eventId: string | null;
-    createByUserId: string | null;
+    createByUserId: Reference | null;
     createdAt: Date | null;
     updatedAt: Date | null;
-    organizerUserId: string | null;
+    organizerUserId: Reference | null;
     organizerEventId: string | null;
     color: string | null;
     // An exclusion's own SEQUENCE, which its stamp carries; null on every other row.
@@ -508,10 +513,10 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                 stamps: {
                     ...NO_STAMPS,
                     eventId: readStamp(vevent, EIGEN.eventId),
-                    createByUserId: readStamp(vevent, EIGEN.createdBy),
+                    createByUserId: readReferenceStamp(vevent, EIGEN.createdBy),
                     createdAt: readTimestamp(vevent, 'created'),
                     updatedAt: readTimestamp(vevent, 'last-modified'),
-                    organizerUserId: readStamp(vevent, EIGEN.organizerUser),
+                    organizerUserId: readReferenceStamp(vevent, EIGEN.organizerUser),
                     organizerEventId: readStamp(vevent, EIGEN.organizerEvent),
                     color: readStamp(vevent, EIGEN.color),
                     attendeeRefs: attendeeProps.map(readUserStamp),

@@ -62,7 +62,7 @@ const event = (p: Partial<CalendarEventOccurrence> & { title: string; startTime:
     sequence: 0,
     etag: 'e1',
     data: null,
-    createByUserId: ME,
+    createByUserId: null,
     invitation: false,
     createdAt: created,
     updatedAt: created,

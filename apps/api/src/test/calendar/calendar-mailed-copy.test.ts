@@ -9,6 +9,7 @@ import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
+import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail, rejectionOf } from '../setup';
 
@@ -78,8 +79,8 @@ describe('a copy that came by mail', () => {
     for (const sender of ['jan@other.org', 'colleague-by-mail@test.eigen.is']) {
         test(`links to its sender ${sender} as an email reference`, async () => {
             const { copy } = await mailedCopy(sender);
-            expect(copy.data?.organizer?.userId).toBe(sender);
-            expect(copy.createByUserId).toBe(sender);
+            expect(copy.data?.organizer?.userId).toBe(testRef(sender));
+            expect(copy.createByUserId).toBe(testRef(sender));
             expect(copy.invitation).toBe(true);
         });
     }

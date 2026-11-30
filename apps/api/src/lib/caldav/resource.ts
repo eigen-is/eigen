@@ -1,4 +1,5 @@
 import { ICS_CONTENT_TYPE } from '@workspace/lib/types/file-kinds';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { Calendar } from '../calendar/calendar';
 import { davDeleteResponse, davPutResponse, davResourceResponse } from '../dav/write-result';
 import { calendarHref } from './discovery';
@@ -21,9 +22,9 @@ export async function handlePut(
     body: string,
     ifMatch: string | null,
     ifNoneMatch: string | null,
-    userId: string,
+    actor: Reference,
 ): Promise<Response> {
-    const result = await calendar.putResource(calendarId, uri, body, { ifMatch, ifNoneMatch, actor: userId });
+    const result = await calendar.putResource(calendarId, uri, body, { ifMatch, ifNoneMatch, actor });
     return davPutResponse(result, 'C', calendarHref(ownerId, calendarId), uri);
 }
 

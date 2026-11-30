@@ -647,7 +647,7 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
             sequence,
             dtstamp: new Date(dtstamp),
             data: {
-                organizer: { userId: 'OrganizerHome0123456789abcdefghi', email: IMIP_ORG, name: 'Ext Org' },
+                organizer: { userId: testRef('OrganizerHome0123456789abcdefghi'), email: IMIP_ORG, name: 'Ext Org' },
                 attendees: [{ email: 'guest@test.local', status: 'pending' as const, role: 'required' as const }],
             },
         });

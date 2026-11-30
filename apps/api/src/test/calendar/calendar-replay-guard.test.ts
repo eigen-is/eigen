@@ -106,7 +106,7 @@ const relayed = (title: string, sequence: number, dtstamp: string): ParsedEvent 
     recurrenceDate: null,
     recurrenceId: null,
     data: {
-        organizer: { userId: 'OrganizerHome0123456789abcdefghi', email: ORG, name: 'Ext Org' },
+        organizer: { userId: testRef('OrganizerHome0123456789abcdefghi'), email: ORG, name: 'Ext Org' },
         attendees: [{ email: GUEST, status: 'pending', role: 'required' }],
     },
 });

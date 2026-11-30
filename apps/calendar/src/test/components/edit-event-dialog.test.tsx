@@ -51,7 +51,7 @@ const dentist: CalendarEventOccurrence = {
     sequence: 0,
     etag: '1',
     data: null,
-    createByUserId: 'u1',
+    createByUserId: null,
     invitation: false,
     createdAt: created,
     updatedAt: created,
@@ -72,7 +72,7 @@ const invitation: CalendarEventOccurrence = {
     id: 'i1',
     calendarId: 'inbox',
     invitation: true,
-    data: { ...guests, organizer: { userId: 'u2', email: 'bob@example.org' } },
+    data: { ...guests, organizer: { email: 'bob@example.org' } },
 };
 // A guest whose account was deleted, stamped on the line with the address she held, and a member the field suggests.
 const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));

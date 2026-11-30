@@ -19,7 +19,7 @@ import {
 } from '../core';
 import { keepProperties, newVCalendar, PRODID, parseCalendarStream, serializeResource, spliceBlocks } from '../ical';
 import { bareName, calAddress, uidOf } from '../ical/ical-parse';
-import { stampForAddress } from '../user/references';
+import { referenceOfUser, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import * as schema from './schema';
@@ -80,7 +80,7 @@ export async function importEvents(
     // Every VEVENT is a row: one master with 37 000 RECURRENCE-IDs is the write volume of 37 000 masters.
     if (vevents > ICS_IMPORT_MAX_EVENTS) throw new ApiError(413, 'Too many events');
 
-    const actor = calendar.home.user.id;
+    const actor = referenceOfUser(calendar.home.user);
     const result: ImportCountsResult = { imported: 0, skipped: 0, failed: 0 };
     const held = new Set(
         calendar.db

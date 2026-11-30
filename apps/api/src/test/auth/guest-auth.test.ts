@@ -247,6 +247,21 @@ describe('Guest Auth', () => {
             expect(res.status).toBe(403);
         });
 
+        // So no event ever names a guest's account as its creator: an event's creator is the member who saved it.
+        test("guest cannot save an event, not even in a member's calendar", async () => {
+            const res = await authedRequest(guestToken, `/calendar/${ctx.alice.user.id}/calendars/default/events`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: 'From a guest',
+                    startTime: new Date('2026-12-01T10:00:00Z'),
+                    endTime: new Date('2026-12-01T11:00:00Z'),
+                    allDay: false,
+                }),
+            });
+            expect(res.status).toBe(403);
+        });
+
         test('guest cannot access space routes', async () => {
             const res = await authedRequest(guestToken, `/space/${guestUserId}/settings`);
             expect(res.status).toBe(403);
