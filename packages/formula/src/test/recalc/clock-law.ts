@@ -3,6 +3,7 @@ import { Engine } from '../../index';
 import { sheetFinder } from '../../text';
 import { random } from '../store/support';
 import { keyOf } from '../text/support';
+import { pendingAt } from './support';
 
 // The law of the clock: whoever reads one log of batches ends with the same values, whenever its passes ran and
 // wherever they stopped. A log is random batches over two sheets, each with a clock of its own: values, formulas
@@ -137,7 +138,7 @@ class Reader {
     public dump(): string {
         const sheets = this.sheets().map((id) => [
             id,
-            this.cells(id).map((cell) => [...cell, this.engine.isPending(id, cell[0], cell[1])]),
+            this.cells(id).map((cell) => [...cell, pendingAt(this.engine, id, cell[0], cell[1])]),
         ]);
         return JSON.stringify(sheets);
     }

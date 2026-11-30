@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
 import { Engine, REF } from '../../index';
 import { runClockLaw } from './clock-law';
-import { at, stored, valueAt } from './support';
+import { at, pendingAt, stored, valueAt } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 
@@ -82,7 +82,7 @@ describe('the clock of a batch', () => {
             1,
         );
         engine.setClock(200.25, 2);
-        expect(engine.isPending('s1', 0, 0)).toBe(false);
+        expect(pendingAt(engine, 's1', 0, 0)).toBe(false);
         expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 0, 1]);
         expect(values(engine, 'A1', 'A2', 'A3', 'A4', 'A5')).toEqual([200.25, 201.25, 0, 77, 'kept']);
     });
@@ -370,7 +370,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
         engine.setFormula('s1', 0, 0, KEPT, 42);
         engine.setFormula('s1', 1, 0, SPAN, 'text');
         expect(values(engine, 'A1', 'A2')).toEqual([42, 'text']);
-        expect([engine.isPending('s1', 0, 0), engine.isPending('s1', 1, 0)]).toEqual([false, false]);
+        expect([pendingAt(engine, 's1', 0, 0), pendingAt(engine, 's1', 1, 0)]).toEqual([false, false]);
         expect(engine.recalc(NO_CAP).changed).toEqual([0, 1, 0, 1]);
         expect(values(engine, 'A1', 'A2', 'B1')).toEqual([42, 'text', 43]);
         expect(engine.formulaOf('s1', 0, 0)).toBe(KEPT);
@@ -386,7 +386,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
                 value,
                 formula,
                 engine.isGiven(sheet, row, column),
-                engine.isPending(sheet, row, column),
+                pendingAt(engine, sheet, row, column),
             ]),
         );
         return cells;
@@ -431,7 +431,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
         engine.setFormula('s1', 0, 1, stored('=A1+1', 'B1'), 99);
         engine.fillFormula('s1', 1, 1, 2, 2, '=R1C1+2', 99);
         expect(values(engine, 'B1', 'B2', 'C3')).toEqual([null, null, null]);
-        expect(engine.isPending('s1', 0, 1)).toBe(true);
+        expect(pendingAt(engine, 's1', 0, 1)).toBe(true);
         engine.recalc(NO_CAP);
         expect(values(engine, 'B1', 'B2', 'C3')).toEqual([2, 3, 3]);
     });
@@ -460,9 +460,10 @@ describe('a value given with a formula this build cannot evaluate', () => {
 
     test('a cell that was on a loop is on none once it holds a given value', () => {
         const engine = loaded({ A1: ['=B1', null], B1: ['=A1', null] });
-        expect(engine.recalc(NO_CAP).loops).toHaveLength(2);
+        engine.recalc(NO_CAP);
+        expect(values(engine, 'A1', 'B1')).toEqual([REF, REF]);
         engine.setFormula('s1', 0, 0, KEPT, 42);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc(NO_CAP);
         expect(values(engine, 'A1', 'B1')).toEqual([42, 42]);
     });
 

@@ -1,6 +1,6 @@
 // The cell store of one workbook: its sheets in tab order, by id and by name, the string table and the shape table.
 // It is built by one load from a description of the sheets and holds nothing a second load would not rebuild; a
-// sheet is read from its source to the end before a table holds any of it. A host writes a literal, a formula in its
+// sheet's texts and formulas are interned as its source reports them. A host writes a literal, a formula in its
 // stored text, or a clear; the recalc writes each result into the same planes, so a reader never sees where a value
 // came from. `apply` is the one way cells move and sheets come and go.
 
@@ -22,8 +22,9 @@ export type Literal = number | string | boolean | FormulaError;
 // A formula comes as its stored text with its value, or null for a blank result or one that was never computed.
 export type CellSink = (row: number, column: number, value: Literal | null, formula: string | null) => void;
 
-// One sheet as a load takes it. `cells` reports every cell that holds something, in any order, and is called
-// twice with the same cells, to size the columns and then to fill them: a host walks its own and builds no list.
+// One sheet as a load takes it. `cells` is the host's own walk of every cell that holds something, in any order,
+// called twice, to size the columns and then to fill them, and trusted to report the same cells both times and to
+// call no engine.
 export type SheetSource = {
     readonly id: string;
     readonly name: string;
@@ -34,18 +35,7 @@ export type SheetSource = {
     readonly filtered?: readonly number[];
 };
 
-// A sheet as `read` leaves it: a text cell, a formula and an error only a file knows hold the complement of their
-// number in these lists, below 0 where no id or code is, which `adopt` turns into ids and codes of the tables.
-export type Draft = {
-    readonly sheet: Sheet;
-    readonly texts: ReadonlyMap<string, number>;
-    readonly formulas: ReadonlyMap<string, number>;
-    readonly errors: ReadonlyMap<string, number>;
-    // The column and the row of each cell that may hold such a number, as the source reported them.
-    readonly numbered: readonly number[];
-};
-
-// A structural edit. A sheet is added as `adopt` made it, at a place among the tabs, and moved to one; both count
+// A structural edit. A sheet is added as `read` made it, at a place among the tabs, and moved to one; both count
 // from 0.
 export const ChangeKind = { Lines: 0, Move: 1, AddSheet: 2, RemoveSheet: 3, RenameSheet: 4, MoveSheet: 5 } as const;
 
@@ -103,14 +93,14 @@ export class Workbook {
     // result; else no formula's value is trusted and every formula is to be computed.
     public constructor(sources: readonly SheetSource[], computed: boolean) {
         // Every sheet has its place before a formula is read, so one may name a sheet that comes after its own.
-        const drafts = sources.map((source) => {
+        const sheets = sources.map((source) => {
             this.checkId(source.id);
             this.checkName(source.name, null);
-            const draft = this.read(source, computed);
-            this.insert(draft.sheet, this.held.length);
-            return draft;
+            const sheet = sized(source);
+            this.insert(sheet, this.held.length);
+            return sheet;
         });
-        for (const draft of drafts) this.adopt(draft);
+        for (let s = 0; s < sources.length; s += 1) this.fill(sheets[s], sources[s], computed);
         this.limit = Math.max(SWEEP_FLOOR, 2 * this.strings.weight);
     }
 
@@ -154,65 +144,11 @@ export class Workbook {
         if (named !== undefined && named !== holder) throw new Error(`Sheet name ${name} is in use`);
     }
 
-    // Reads one sheet from its description to the end, the tables untouched, so what the source does meanwhile, such
-    // as a call of the engine, meets the workbook as it was. Unless `computed`, its formulas are to be computed.
-    public read(source: SheetSource, computed: boolean): Draft {
-        const lengths: number[] = [];
-        walk(source, (row, column) => {
-            while (lengths.length <= column) lengths.push(0);
-            if (row >= lengths[column]) lengths[column] = row + 1;
-        });
-        const sheet = new Sheet(source.id, source.name, lengths);
-        const { hidden = [], filtered = [] } = source;
-        admitRows(hidden);
-        admitRows(filtered);
-        sheet.leaveOut(hidden, filtered);
-        const texts = new Map<string, number>();
-        const formulas = new Map<string, number>();
-        const errors = new Map<string, number>();
-        const numbered: number[] = [];
-        walk(source, (row, column, value, formula) => {
-            const held = sheet.columns[column];
-            if (held === undefined || row >= held.length) {
-                throw new Error(`Sheet ${source.id} reported cell ${row},${column} only when it was read again`);
-            }
-            if (formula !== null) held.shape[row] = ~listed(formulas, formula);
-            if (typeof value === 'string') held.put(row, CellKind.Text, 0, ~listed(texts, value));
-            else if (typeof value === 'object' && value !== null) {
-                held.put(row, CellKind.Error, 0, value.code || ~listed(errors, value.text));
-            } else if (value !== null) this.put(held, row, value);
-            // A number or a boolean with no formula is stored as it stays.
-            if (formula !== null || (typeof value !== 'number' && typeof value !== 'boolean')) {
-                numbered.push(column, row);
-            }
-            if (formula !== null && !computed) held.flagRows(row, row);
-        });
-        // The first walk sized the columns, and a source may not report its last cells again.
-        for (let c = 0; c < lengths.length; c += 1) sheet.trim(c);
-        return { sheet, texts, formulas, errors, numbered };
-    }
-
-    // Makes a sheet that was read one whose cells hold ids and codes of the tables. A sheet to add is in no place
-    // yet: nothing may forget a text or a shape before `apply` adds it, as no cell of the workbook holds them yet.
-    public adopt({ sheet, texts, formulas, errors, numbered }: Draft): Sheet {
-        const textIds = Array.from(texts.keys(), (text) => this.strings.intern(text));
-        // A formula may name its own sheet, which the workbook does not hold yet when it is added.
-        const own = sheetNameKey(sheet.name);
-        const named = (name: string): string | undefined =>
-            sheetNameKey(name) === own ? sheet.id : this.named(name)?.id;
-        const shapeIds = Array.from(formulas.keys(), (text) => this.shapes.intern(text, named));
-        const errorCodes = Array.from(errors.keys(), (text) => this.carry(errorOf(text)));
-        // Only the listed cells are read, so a column costs its cells here, however far apart they lie. A cell
-        // reported twice is listed twice, and holds an id once it was met.
-        for (let at = 0; at < numbered.length; at += 2) {
-            const { kind, ref, shape } = sheet.columns[numbered[at]];
-            const row = numbered[at + 1];
-            const number = ~ref[row];
-            if (number >= 0) {
-                ref[row] = (kind[row] & KIND_MASK) === CellKind.Text ? textIds[number] : errorCodes[number];
-            }
-            if (shape[row] < 0) shape[row] = shapeIds[~shape[row]];
-        }
+    // Reads a sheet to add from its description, its texts and formulas interned and its formulas to compute.
+    // Nothing may forget a text or a shape before `apply` adds the sheet, as no cell of the workbook holds them yet.
+    public read(source: SheetSource): Sheet {
+        const sheet = sized(source);
+        this.fill(sheet, source, false);
         return sheet;
     }
 
@@ -347,6 +283,24 @@ export class Workbook {
         sheet.trim(column);
     }
 
+    // Fills a sheet that was sized from the same source. A formula may name its own sheet, which the workbook does
+    // not hold yet when it is added.
+    private fill(sheet: Sheet, source: SheetSource, computed: boolean): void {
+        const own = sheetNameKey(sheet.name);
+        const named = (name: string): string | undefined =>
+            sheetNameKey(name) === own ? sheet.id : this.named(name)?.id;
+        walk(source, (row, column, value, formula) => {
+            const held = sheet.columns[column];
+            if (formula !== null) held.shape[row] = this.shapes.intern(formula, named);
+            // An error only a file knows is carried from here on, even for an added sheet the edit then refuses: the
+            // list has no sweep, a small leak accepted for that one path.
+            if (typeof value === 'object' && value !== null) {
+                held.put(row, CellKind.Error, 0, value.code || this.carry(errorOf(value.text)));
+            } else if (value !== null) this.put(held, row, value);
+            if (formula !== null && !computed) held.flagRows(row, row);
+        });
+    }
+
     // Puts a sheet at a place among the tabs, the last one when the place is past it.
     private insert(sheet: Sheet, place: number): void {
         this.held.splice(Math.max(0, Math.min(place, this.held.length)), 0, sheet);
@@ -366,19 +320,26 @@ export class Workbook {
     }
 }
 
-// Reports the cells of a source that hold something, each through the store's door: both walks of a load meet
-// the same refusals, as a source may report other cells the second time.
+// A sheet with columns of the rows its source reports, and the rows it leaves out.
+function sized(source: SheetSource): Sheet {
+    const lengths: number[] = [];
+    walk(source, (row, column) => {
+        while (lengths.length <= column) lengths.push(0);
+        if (row >= lengths[column]) lengths[column] = row + 1;
+    });
+    const sheet = new Sheet(source.id, source.name, lengths);
+    const { hidden = [], filtered = [] } = source;
+    admitRows(hidden);
+    admitRows(filtered);
+    sheet.leaveOut(hidden, filtered);
+    return sheet;
+}
+
+// Reports the cells of a source that hold something, each through the store's door.
 function walk(source: SheetSource, cell: CellSink): void {
     source.cells((row, column, value, formula) => {
         if (value === null && formula === null) return;
         admit(row, column, value);
         cell(row, column, value, formula);
     });
-}
-
-// The number of a text in a list of distinct texts in the order they came, from 0.
-function listed(list: Map<string, number>, text: string): number {
-    let number = list.get(text);
-    if (number === undefined) list.set(text, (number = list.size));
-    return number;
 }

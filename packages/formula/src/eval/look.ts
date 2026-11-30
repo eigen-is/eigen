@@ -4,7 +4,7 @@
 
 import { toText } from '../values/coerce';
 import type { FormulaError } from '../values/errors';
-import { CALC, VALUE } from '../values/errors';
+import { VALUE } from '../values/errors';
 import { parseNumber } from '../values/parse-number';
 import type { Reference, Value } from '../values/value';
 import { elementAt, heightOf, isArray, isError, isReference, widthOf } from '../values/value';
@@ -89,6 +89,45 @@ export function look(ctx: Evaluator, entry: Entry, frame: Frame, count: number, 
     return null;
 }
 
+// The criteria of a call, walked: the count for its Matches, and the numbers beside the matching cells for its
+// Numbers. Ranges of unequal size are #VALUE!, and so the first error is the one beside a cell that matched.
+function weigh(ctx: Evaluator, entry: Entry, frame: Frame, count: number): FormulaError | null {
+    const { held, tally } = frame;
+    const { ranges, criteria } = tally;
+    const { where, matched } = entry;
+    // Written after the criteria, the range of the numbers takes its size from the first criteria range.
+    const trailing = matched > where;
+    const to = trailing ? matched : count;
+    let pairs = 0;
+    for (let i = where; i < to; i += 2) {
+        const range = held[i];
+        if (!isReference(range)) return VALUE;
+        ranges[pairs] = range;
+        // A range with no criterion is asked for its cells that show nothing, which the criterion "" accepts.
+        criteria[pairs] = i + 1 < to ? held[i + 1] : '';
+        pairs += 1;
+    }
+    const rows = ranges[0].bottom - ranges[0].top;
+    const columns = ranges[0].right - ranges[0].left;
+    for (let i = 1; i < pairs; i += 1) {
+        if (ranges[i].bottom - ranges[i].top !== rows || ranges[i].right - ranges[i].left !== columns) return VALUE;
+    }
+    const given = matched < 0 ? undefined : held[matched];
+    let values = isReference(given) ? given : null;
+    if (trailing && values === null) values = ranges[0];
+    else if (values !== null && (values.bottom - values.top !== rows || values.right - values.left !== columns)) {
+        if (!trailing) return VALUE;
+        values = { ...values, bottom: values.top + rows, right: values.left + columns };
+        ctx.recalc.record(values);
+    }
+    // Every cell is computed before a criterion is read: a text is known by its id only once a cell holds it.
+    for (let i = 0; i < pairs; i += 1) ctx.recalc.settleArea(ranges[i]);
+    if (values !== null) ctx.recalc.settleArea(values);
+    tally.walk(ctx, pairs, values);
+    frame.matches.count = tally.count;
+    return tally.error;
+}
+
 // The one range `one`, argument `at`, of parameter `p` in a formula whose ranges keep their top down a block: its
 // cells are computed and looked at but for the rows the pass carries from a call that read it down to a row above.
 // The error that ends the call, or null with the parameter bound to numbers that go on from the carry.
@@ -103,14 +142,14 @@ function lookPastCarry(
     const { recalc } = ctx;
     const carry = ctx.carries.of(one, family, frame.skips, recalc.era);
     // Read before the rows below are computed, which may take the carry for another range.
-    const { settled, mark, error } = carry;
+    const { settled, error } = carry;
     const below = settled > one.bottom ? null : settled === one.top ? one : { ...one, top: settled };
     if (below !== null) recalc.settleArea(below);
     const checks = family.errors === OnError.Result;
     const found = checks && below !== null ? (error ?? firstError(ctx, below, frame.skips)) : error;
     // Nothing is carried on when a formula computed meanwhile took the carry for another range, or carried it
     // past this one's last row, as a loop through this range can.
-    const live = carry.mark === mark && carry.settled <= one.bottom + 1;
+    const live = carry.isOf(one, family, frame.skips, recalc.era) && carry.settled <= one.bottom + 1;
     if (live) {
         carry.settled = one.bottom + 1;
         carry.error = found;
@@ -164,7 +203,7 @@ function spell(
         if (!written(value)) continue;
         let error: FormulaError | null = null;
         for (let area = isReference(value) ? value : null; area !== null && error === null; area = area.next) {
-            if (!recalc.room(heightOf(area) * widthOf(area))) return CALC;
+            recalc.room(heightOf(area) * widthOf(area));
             recalc.settleArea(area);
             const { columns } = workbook.sheets[area.sheet];
             for (let row = area.top; row <= area.bottom && error === null; row += 1) {
@@ -175,7 +214,7 @@ function spell(
             }
         }
         if (isArray(value)) {
-            if (!recalc.room(value.rows * value.columns)) return CALC;
+            recalc.room(value.rows * value.columns);
             for (let row = 0; row < value.rows && error === null; row += 1) {
                 for (let c = 0; c < value.columns && error === null; c += 1) {
                     const item = elementAt(value, row, c);
@@ -223,43 +262,4 @@ function sized(ctx: Evaluator, held: readonly Held[], from: number, to: number):
         alike &&= heightOf(value) === heightOf(first) && widthOf(value) === widthOf(first);
     }
     return alike ? null : VALUE;
-}
-
-// The criteria of a call, walked: the count for its Matches, and the numbers beside the matching cells for its
-// Numbers. Ranges of unequal size are #VALUE!, and so the first error is the one beside a cell that matched.
-function weigh(ctx: Evaluator, entry: Entry, frame: Frame, count: number): FormulaError | null {
-    const { held, tally } = frame;
-    const { ranges, criteria } = tally;
-    const { where, matched } = entry;
-    // Written after the criteria, the range of the numbers takes its size from the first criteria range.
-    const trailing = matched > where;
-    const to = trailing ? matched : count;
-    let pairs = 0;
-    for (let i = where; i < to; i += 2) {
-        const range = held[i];
-        if (!isReference(range)) return VALUE;
-        ranges[pairs] = range;
-        // A range with no criterion is asked for its cells that show nothing, which the criterion "" accepts.
-        criteria[pairs] = i + 1 < to ? held[i + 1] : '';
-        pairs += 1;
-    }
-    const rows = ranges[0].bottom - ranges[0].top;
-    const columns = ranges[0].right - ranges[0].left;
-    for (let i = 1; i < pairs; i += 1) {
-        if (ranges[i].bottom - ranges[i].top !== rows || ranges[i].right - ranges[i].left !== columns) return VALUE;
-    }
-    const given = matched < 0 ? undefined : held[matched];
-    let values = isReference(given) ? given : null;
-    if (trailing && values === null) values = ranges[0];
-    else if (values !== null && (values.bottom - values.top !== rows || values.right - values.left !== columns)) {
-        if (!trailing) return VALUE;
-        values = { ...values, bottom: values.top + rows, right: values.left + columns };
-        ctx.recalc.record(values);
-    }
-    // Every cell is computed before a criterion is read: a text is known by its id only once a cell holds it.
-    for (let i = 0; i < pairs; i += 1) ctx.recalc.settleArea(ranges[i]);
-    if (values !== null) ctx.recalc.settleArea(values);
-    tally.walk(ctx, pairs, values);
-    frame.matches.count = tally.count;
-    return tally.error;
 }

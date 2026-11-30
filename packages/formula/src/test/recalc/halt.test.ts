@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Literal } from '../../index';
 import { Engine } from '../../index';
 import { random } from '../store/support';
+import { pendingAt } from './support';
 
 // A host with a deadline halts a pass: it is asked as bodies run and ranges are read, inside a formula too, and the
 // next pass goes on from where the halted one stopped. Every value after halted passes is what one whole pass gives.
@@ -139,7 +140,12 @@ describe('a halted pass', () => {
             asked += 1;
             return true;
         });
-        expect([result.stopped, asked, engine.settled(), engine.isPending('s1', 0, 2)]).toEqual([true, 1, false, true]);
+        expect([result.stopped, asked, engine.settled(), pendingAt(engine, 's1', 0, 2)]).toEqual([
+            true,
+            1,
+            false,
+            true,
+        ]);
         expect(engine.valueOf('s1', 0, 2)).toBe(null);
         expect(engine.recalc(ALL).stopped).toBe(false);
         expect(engine.settled()).toBe(true);
@@ -176,7 +182,7 @@ describe('a halted pass', () => {
             asked += 1;
             return true;
         });
-        expect([result.stopped, asked, engine.isPending('s1', 0, 0)]).toEqual([true, 1, true]);
+        expect([result.stopped, asked, pendingAt(engine, 's1', 0, 0)]).toEqual([true, 1, true]);
         expect(engine.recalc(ALL).stopped).toBe(false);
         expect(engine.valueOf('s1', 0, 0)).toBe(1_000_002_000_000);
     });

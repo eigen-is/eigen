@@ -6,6 +6,7 @@ import { Recalc } from '../../recalc/recalc';
 import { ChangeKind, Workbook } from '../../store/workbook';
 import { MAX_STORED_LENGTH, sheetEdit } from '../../text';
 import { random } from '../store/support';
+import { pendingAt } from './support';
 
 // Engine.compile: a formula's stored text compiled once and asked at cells, each computed as if it sat there, against
 // the values the cells hold, with nothing stored. The value law: on a settled book it is the value the cell gets when
@@ -135,11 +136,11 @@ describe('the value law', () => {
                 const value = engine.compile(id, text)(row, column);
                 const copy = new Engine(sources(model), now, draw, false);
                 copy.setFormula(id, row, column, text);
-                const { loops } = copy.recalc(NO_CAP);
-                // Written there, a text that reads its own cell, or one that reads it, is on a loop. Asked whether
-                // its own cell holds a formula, it is asked of the cell it does not replace.
+                copy.recalc(NO_CAP);
+                // Written there, a text that reads its own cell, or one that reads it, is on a loop and holds #REF!.
+                // Asked whether its own cell holds a formula, it is asked of the cell it does not replace.
                 const own = text === `=ISFORMULA(R${row + 1}C${column + 1})`;
-                if (own || loops.some((cell) => cell.sheet === id && cell.row === row && cell.column === column)) {
+                if (own || (copy.valueOf(id, row, column) === REF && value !== REF)) {
                     looped += 1;
                     continue;
                 }
@@ -448,7 +449,7 @@ describe('nothing is computed or stored', () => {
         );
         expect(engine.compile('s1', '=R1C2+1')(5, 5)).toBe(10);
         expect(engine.compile('s1', '=SUM(R1C1:R1C3)')(5, 5)).toBe(13);
-        expect([engine.isPending('s1', 0, 1), engine.isPending('s1', 0, 2), engine.settled()]).toEqual([
+        expect([pendingAt(engine, 's1', 0, 1), pendingAt(engine, 's1', 0, 2), engine.settled()]).toEqual([
             true,
             true,
             false,
@@ -494,7 +495,7 @@ describe('nothing is computed or stored', () => {
         }
         expect({ planes: planes(used.workbook), tables: tables(used.workbook) }).toEqual(before);
         expect(used.recalc.settled()).toBe(true);
-        expect(used.recalc.pass(NO_CAP, null)).toEqual({ loops: [], stopped: false, changed: [] });
+        expect(used.recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
         // The same writes and edit meet both alike: no record or mark of the texts is left to follow.
         for (const { recalc, sheet } of [used, twin]) {
             recalc.setValue(sheet, 3, 0, 40);

@@ -3,7 +3,7 @@ import { EditRefusal, Engine } from '../../index';
 import { Column } from '../../store/column';
 import { GRID_COLUMNS, GRID_ROWS } from '../../text';
 import { oneSpan } from '../edit/support';
-import { engineOf } from './support';
+import { engineOf, pendingAt } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 const INDEX = 1;
@@ -31,7 +31,7 @@ function read(engine: Engine): string[] {
             for (let row = 0; row < engine.columnLength(sheet, column); row += 1) {
                 const text = engine.formulaOf(sheet, row, column);
                 const value = show(engine.valueOf(sheet, row, column));
-                const waits = engine.isPending(sheet, row, column);
+                const waits = pendingAt(engine, sheet, row, column);
                 if (text !== null || value !== '') cells.push(`${sheet} ${row},${column} ${text} ${value} ${waits}`);
             }
         }

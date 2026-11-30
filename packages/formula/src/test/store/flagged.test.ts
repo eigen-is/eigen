@@ -10,7 +10,7 @@ import { random, spanFault } from './support';
 const SPANS = 128;
 
 function columnOf(rows: number, pending: readonly number[]): Column {
-    const column = new Column(rows, { pending: 0, loops: 0 });
+    const column = new Column(rows, { pending: 0 });
     column.fillShape(0, rows - 1, 1);
     for (const row of pending) column.flagRows(row, row);
     return column;
@@ -224,7 +224,7 @@ describe('through any flags, walks, line edits and taken rows', () => {
         for (let run = 0; run < 300; run += 1) {
             // A long column meets the most spans, a short one meets every edge of a span.
             const rows = run % 3 === 0 ? 8 * SPANS : 24;
-            const sheet = { pending: 0, loops: 0 };
+            const sheet = { pending: 0 };
             const column = new Column(rows, sheet);
             const other = new Column(rows, sheet);
             for (const held of [column, other]) held.fillShape(0, rows - 1, 1);

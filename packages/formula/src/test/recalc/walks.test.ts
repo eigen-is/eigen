@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SheetSource } from '../../index';
-import { Engine } from '../../index';
+import { Engine, REF } from '../../index';
 import { Sheet } from '../../store/sheet';
 import { GRID_COLUMNS, sheetFinder } from '../../text';
 import { keyOf } from '../text/support';
@@ -48,6 +48,8 @@ function book(wide: number): { engine: Engine; source: (id: string, cells: reado
                 [0, 1, null, '=A1*2'],
                 [0, 2, null, '=E!D1+B1'],
                 [1, 2, null, '=C1+C1'],
+                // Apart from the others, so a pass that read the columns between the blocks it reshaped shows.
+                [0, 100, null, '=E!D1'],
             ]),
         );
     }
@@ -132,20 +134,22 @@ function visits(wide: number): Record<string, number> {
             engine.moveCells({ ...block, toSheet: 'e', toRow: 0, toColumn: 4 });
         });
         count('the pass of that move', () => engine.recalc(NO_CAP));
-        // Two cells on a loop are listed by every pass while they stand, and cost nothing once they went.
+        // Two cells on a loop cost nothing while they stand, and nothing once they went.
         engine.setFormula('e', 6, 0, '=R[1]C');
         engine.setFormula('e', 7, 0, '=R[-1]C');
-        expect(engine.recalc(NO_CAP).loops).toHaveLength(2);
-        count('a pass that lists a loop', () => expect(engine.recalc(NO_CAP).loops).toHaveLength(2));
+        engine.recalc(NO_CAP);
+        expect(engine.valueOf('e', 6, 0)).toBe(REF);
+        count('an empty pass after a loop', () => engine.recalc(NO_CAP));
         engine.clear('e', 6, 0);
         engine.clear('e', 7, 0);
         engine.recalc(NO_CAP);
         count('an empty pass after a loop went', () => engine.recalc(NO_CAP));
         engine.setFormula('e', 0, 8, '=R[1]C');
         engine.setFormula('e', 1, 8, '=R[-1]C');
-        expect(engine.recalc(NO_CAP).loops).toHaveLength(2);
+        engine.recalc(NO_CAP);
+        expect(engine.valueOf('e', 0, 8)).toBe(REF);
         engine.editLines({ sheet: 'e', insert: false, rows: false, spans: [[8, 8]] });
-        expect(engine.recalc(NO_CAP).loops).toHaveLength(0);
+        engine.recalc(NO_CAP);
         count('an empty pass after the column of a loop went', () => engine.recalc(NO_CAP));
     } finally {
         Object.defineProperty(Sheet.prototype, 'columns', columnsOf);

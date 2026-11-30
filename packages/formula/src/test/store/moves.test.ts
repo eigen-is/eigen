@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Column } from '../../store/column';
-import { CellKind, KIND_MASK, LOOP, SETTLED } from '../../store/column';
+import { CellKind, KIND_MASK, SETTLED } from '../../store/column';
 import { ColumnIndex } from '../../store/column-index';
 import type { Sheet } from '../../store/sheet';
 import { ChangeKind, Workbook } from '../../store/workbook';
@@ -34,16 +34,14 @@ function cellsOf(sheet: Sheet): Map<string, Held> {
 function audit(column: Column): string {
     let errors = 0;
     let pending = 0;
-    let loops = 0;
     let last = -1;
     for (let row = 0; row < column.kind.length; row += 1) {
         const kind = column.kind[row];
         if (kind !== 0 || column.shape[row] !== 0 || column.num[row] !== 0 || column.ref[row] !== 0) last = row;
         if ((kind & KIND_MASK) === CellKind.Error) errors += 1;
         if (kind > SETTLED) pending += 1;
-        if (kind & LOOP) loops += 1;
     }
-    return `length ${last + 1} errors ${errors} pending ${pending} loops ${loops}`;
+    return `length ${last + 1} errors ${errors} pending ${pending}`;
 }
 
 describe('a block moved in the store', () => {
@@ -61,7 +59,6 @@ describe('a block moved in the store', () => {
                     else workbook.setValue(sheet, row, c, what === 1 ? DIV0 : what === 2 ? 'text' : pick(50));
                     const column = sheet.columns[c];
                     if (what === 0 && pick(2) === 0) column.computed(row);
-                    if (what === 0 && pick(3) === 0) column.setLoop(row, true);
                 }
             }
             const from = workbook.sheets[pick(2)];
@@ -101,8 +98,8 @@ describe('a block moved in the store', () => {
                     [...(expected.get(sheet.id) ?? [])].sort(),
                 ]);
                 sheet.columns.forEach((column, c) => {
-                    const { length, errors, pending, loops } = column;
-                    expect([run, c, `length ${length} errors ${errors} pending ${pending} loops ${loops}`]).toEqual([
+                    const { length, errors, pending } = column;
+                    expect([run, c, `length ${length} errors ${errors} pending ${pending}`]).toEqual([
                         run,
                         c,
                         audit(column),
@@ -193,10 +190,7 @@ describe('the sheets of a workbook', () => {
         expect(places()).toBe('b0 c1 a2');
         workbook.apply({ kind: ChangeKind.RemoveSheet, sheet: 'b' }, []);
         expect([places(), workbook.sheet('b')]).toEqual(['c0 a1', undefined]);
-        workbook.apply(
-            { kind: ChangeKind.AddSheet, sheet: workbook.adopt(workbook.read(source('d'), false)), place: 1 },
-            [],
-        );
+        workbook.apply({ kind: ChangeKind.AddSheet, sheet: workbook.read(source('d')), place: 1 }, []);
         workbook.apply({ kind: ChangeKind.RenameSheet, sheet: 'd', name: 'Dee' }, []);
         expect([places(), workbook.known('d').name]).toEqual(['c0 d1 a2', 'Dee']);
         expect(() => workbook.known('b')).toThrow('No sheet b');

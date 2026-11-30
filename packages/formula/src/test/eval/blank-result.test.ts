@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { RecalcResult } from '../../index';
 import { Engine, NA } from '../../index';
 import type { Cells } from '../recalc/support';
-import { at, engineOf, evaluate, stored, valueAt } from '../recalc/support';
+import { at, engineOf, evaluate, pendingAt, stored, valueAt } from '../recalc/support';
 
 // Excel batch 21, recorded in Google Sheets and Excel side by side: A1, C4 and E1 were never written, D1 = 1 and
 // C1:C3 = 5, 6, 7. The engine follows Google here: a formula whose result is blank leaves its cell blank, where
@@ -63,7 +63,7 @@ describe('a formula whose result is blank leaves its cell blank', () => {
         engine.recalc(NO_CAP);
         expect(['G1', 'H1', 'I1'].map((cell) => valueAt(engine, cell))).toEqual([null, true, 'x']);
         expect(engine.formulaOf('s1', ...at('G1'))).toBe(stored(formula, 'G1'));
-        expect(engine.isPending('s1', ...at('G1'))).toBe(false);
+        expect(pendingAt(engine, 's1', ...at('G1'))).toBe(false);
     });
 });
 

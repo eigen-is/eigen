@@ -1,15 +1,14 @@
-// The engine as a host holds it: one workbook loaded from a description of its sheets, the writes of a cell, the
-// structural edits, the clock of each batch, the rows a sheet hides or filters, a recalc of what they reach, and reads
-// such as a cell's value, a walk of a sheet and a formula compiled to be asked at cells it is not in. A sheet is named
-// by its id and a cell by its row and column from 0. It changes the store only through the recalc. What a host can
-// get wrong, such as a cell off the grid, is checked here once, so a call that throws leaves the workbook as it was.
+// The engine as a host holds it: one workbook loaded from a description of its sheets, which the host writes,
+// edits, clocks and recalcs, and reads, such as a cell's value, a walk of a sheet or a formula compiled to be asked
+// at cells it is not in. A sheet is named by its id and a cell by its row and column from 0. It changes the store
+// only through the recalc. What a host can get wrong, such as a cell off the grid, is checked here once, so a call
+// that throws leaves the workbook as it was.
 
 import type { Move } from '../edit/move';
 import type { LineEdit } from '../edit/transform';
 import { sheetEdit } from '../edit/transform';
 import { Fact } from '../eval/facts';
 import { FUNCTIONS } from '../functions/library';
-import { SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { CellSink, Literal, SheetSource } from '../store/workbook';
 import { admit, admitRows, ChangeKind, Workbook } from '../store/workbook';
@@ -20,10 +19,7 @@ import type { EditResult, RecalcResult } from './recalc';
 import { Recalc } from './recalc';
 
 export class Engine {
-    private readonly workbook: Pick<
-        Workbook,
-        'known' | 'sheets' | 'value' | 'shapes' | 'read' | 'checkId' | 'checkName' | 'slots'
-    >;
+    private readonly workbook: Pick<Workbook, 'known' | 'value' | 'shapes' | 'checkId' | 'checkName' | 'slots'>;
     private readonly calc: Recalc;
 
     // A load, with the clock its values were computed with and whether a full pass computed them all, as `settled`
@@ -114,12 +110,9 @@ export class Engine {
     // Adds a sheet at a place among the tabs, from 0, read as a load that is not computed reads it. The result lists
     // the formulas of the other sheets that were typed with its name.
     public addSheet(source: SheetSource, place: number): EditResult {
-        // The source is the host's code, so what is refused is checked once it has run. Whatever values its formulas
-        // came with were computed against another workbook than this one.
-        const draft = this.workbook.read(source, false);
         this.workbook.checkId(source.id);
         this.workbook.checkName(source.name, null);
-        return this.calc.addSheet(draft, place);
+        return this.calc.addSheet(source, place);
     }
 
     // A formula that names the sheet keeps naming it, reads #REF!, and reads it again when the id comes back.
@@ -174,12 +167,6 @@ export class Engine {
     public isGiven(sheet: string, row: number, column: number): boolean {
         const shape = this.shapeAt(sheet, row, column);
         return shape > 0 && (this.calc.factsOf(shape) & Fact.Kept) !== 0;
-    }
-
-    // Whether a cell holds a formula that is still to be computed.
-    public isPending(sheet: string, row: number, column: number): boolean {
-        const cells = this.workbook.known(sheet).columns[column];
-        return cells !== undefined && row < cells.length && cells.kind[row] > SETTLED;
     }
 
     // Reports the cells of a block that hold a value or a formula, a column at a time and down its rows, as a load

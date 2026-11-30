@@ -7,6 +7,7 @@ import { Recalc } from '../../recalc/recalc';
 import { Workbook } from '../../store/workbook';
 import type { TestCell } from '../store/support';
 import { source } from '../store/support';
+import { pendingAt } from './support';
 
 // A load says once whether its values are what a full pass computed. Then every one is trusted, a formula with no
 // value is a blank result and the open computes nothing; else no value of a formula is, and every formula is
@@ -37,10 +38,10 @@ describe('the five cases', () => {
             [0, 1, 'x', '=RC[-1]&"x"'],
         ];
         const fresh = opened(cells, false);
-        expect(fresh.recalc(NO_CAP).loops).toHaveLength(2);
+        fresh.recalc(NO_CAP);
         expect(shown(fresh, 2)).toEqual(['#REF!', '#REF!']);
         const trusted = opened(cells, true);
-        expect(trusted.recalc(NO_CAP)).toEqual({ loops: [], stopped: false, changed: [] });
+        expect(trusted.recalc(NO_CAP)).toEqual({ stopped: false, changed: [] });
         expect(shown(trusted, 2)).toEqual([null, 'x']);
     });
 
@@ -125,11 +126,11 @@ describe('the open', () => {
 
     test('of a computed snapshot reads no formula and changes nothing', () => {
         const { count, recalc } = counted(cells, true);
-        expect(recalc.pass(NO_CAP, null)).toEqual({ loops: [], stopped: false, changed: [] });
+        expect(recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
         expect(count.ran).toBe(0);
     });
 
-    test('of a computed snapshot computes a formula that came with #REF! again, and its readers, and no other', () => {
+    test('of a computed snapshot trusts a formula that came with #REF!, on a loop or not, and computes nothing', () => {
         const { count, recalc } = counted(
             [
                 [0, 0, REF, '=RC'],
@@ -143,39 +144,15 @@ describe('the open', () => {
             ],
             true,
         );
-        expect(recalc.pass(NO_CAP, null)).toEqual({
-            loops: [{ sheet: 's', row: 0, column: 0 }],
-            stopped: false,
-            changed: [],
-        });
-        expect(count.ran).toBe(3);
+        expect(recalc.settled()).toBe(true);
+        expect(recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
+        expect(count.ran).toBe(0);
     });
 
     test('of one that is not computed computes every formula once', () => {
         const { count, recalc } = counted(cells, false);
         expect(recalc.pass(NO_CAP, null).stopped).toBe(false);
         expect(count.ran).toBe(400);
-    });
-
-    test('of a computed snapshot computes a formula that came with #REF! again, so its loop is found', () => {
-        const engine = opened(
-            [
-                [0, 0, REF, '=RC[1]'],
-                [0, 1, REF, '=RC[-1]'],
-                [0, 2, 'loop', '=IFERROR(RC[-2],"loop")'],
-            ],
-            true,
-        );
-        expect(engine.settled()).toBe(false);
-        expect(engine.recalc(NO_CAP)).toEqual({
-            loops: [
-                { sheet: 's', row: 0, column: 0 },
-                { sheet: 's', row: 0, column: 1 },
-            ],
-            stopped: false,
-            changed: [],
-        });
-        expect(engine.settled()).toBe(true);
     });
 
     test('of a computed snapshot, then a write: a reader of a formula that came with #REF! is computed again', () => {
@@ -185,7 +162,7 @@ describe('the open', () => {
         ];
         const engine = opened(cells, true);
         engine.setValue('s', 0, 3, true);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc(NO_CAP);
         expect(shown(engine, 2)).toEqual([5, 5]);
     });
 
@@ -197,7 +174,7 @@ describe('the open', () => {
         ];
         const engine = opened(cells, true);
         engine.setFormula('s', 0, 3, '=RC[-1]');
-        expect(engine.recalc(NO_CAP).loops).toHaveLength(4);
+        engine.recalc(NO_CAP);
         expect(shown(engine, 4)).toEqual(['#REF!', '#REF!', '#REF!', '#REF!']);
     });
 
@@ -233,7 +210,7 @@ describe('the open', () => {
             true,
         );
         expect(recalc.settled()).toBe(true);
-        expect(recalc.pass(NO_CAP, null)).toEqual({ loops: [], stopped: false, changed: [] });
+        expect(recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
         expect(count.ran).toBe(0);
     });
 
@@ -245,7 +222,11 @@ describe('the open', () => {
             ],
             true,
         );
-        expect([engine.valueOf('s', 0, 0), engine.isPending('s', 0, 0), engine.settled()]).toEqual([REF, false, false]);
+        expect([engine.valueOf('s', 0, 0), pendingAt(engine, 's', 0, 0), engine.settled()]).toEqual([
+            REF,
+            false,
+            false,
+        ]);
         expect(engine.recalc(NO_CAP).changed).toEqual([0, 1, 0, 0]);
         expect(shown(engine, 2)).toEqual(['#REF!', 2]);
         expect(engine.settled()).toBe(true);

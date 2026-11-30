@@ -107,7 +107,7 @@ describe('what a body can do wrong is caught by the wrapper', () => {
         const { recalc, value } = passOf(thrower, cells);
         expect(() => recalc.pass(Number.POSITIVE_INFINITY, null)).toThrow('a body that throws');
         fail = false;
-        expect(recalc.pass(Number.POSITIVE_INFINITY, null)).toMatchObject({ loops: [], stopped: false });
+        expect(recalc.pass(Number.POSITIVE_INFINITY, null)).toMatchObject({ stopped: false });
         expect([value('B1'), value('B2'), value('B3')]).toEqual([2, 4, 8]);
     });
 });

@@ -7,7 +7,7 @@
 import { CellKind, KIND_MASK } from '../store/column';
 import { ColumnIndex, numbersBefore } from '../store/column-index';
 import type { FormulaError } from '../values/errors';
-import { CALC, NA, NUM, VALUE } from '../values/errors';
+import { NA, NUM, VALUE } from '../values/errors';
 import { snapSum } from '../values/precision';
 import { rankAmong } from '../values/statistics';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
@@ -107,8 +107,6 @@ export class Numbers {
     // carried: its value, the cells counted and, of a sum, the sum before its last addition.
     private range: Reference | null = null;
     private carry: Carry | null = null;
-    // The carry's mark when it was taken, which moves when a formula computed meanwhile takes it for another range.
-    private mark = 0;
     private prior = 0;
     private priorCount = 0;
     private priorBefore = 0;
@@ -143,7 +141,6 @@ export class Numbers {
     public static fromCarry(numbers: Numbers, range: Reference, carry: Carry): Numbers {
         numbers.range = range;
         numbers.carry = carry;
-        numbers.mark = carry.mark;
         return numbers;
     }
 
@@ -189,10 +186,7 @@ export class Numbers {
     // Every number in written order, one that is written many times over as often: a list of the body's own.
     public list(): Float64Array {
         const size = this.count();
-        if (!this.ctx.recalc.room(size)) {
-            this.frame.failed = CALC;
-            return new Float64Array(0);
-        }
+        this.ctx.recalc.room(size);
         const list = new Float64Array(size);
         const { walk } = this.start();
         let at = 0;
@@ -225,6 +219,15 @@ export class Numbers {
         return shared ? ahead + (ties + 1) / 2 : ahead + 1;
     }
 
+    // Whether `value` is one of the numbers.
+    public holds(value: number): boolean {
+        const { walk } = this.start();
+        let found = false;
+        while (walk.next()) for (let i = walk.from; i < walk.to; i += 1) found ||= walk.num[i] === value;
+        this.done();
+        return found;
+    }
+
     // The order of the column when the numbers are every number of one column, spent as the list is. Null for
     // several arguments, a union, cells passed over, and a range that is the lesser part or leaves a number out.
     private order(): Float64Array | null {
@@ -245,18 +248,8 @@ export class Numbers {
             if ((kind[row] & KIND_MASK) === CellKind.Number) return null;
         }
         const order = ColumnIndex.numbers(column);
-        if (ctx.recalc.room(order.length)) return order;
-        frame.failed = CALC;
-        return new Float64Array(0);
-    }
-
-    // Whether `value` is one of the numbers.
-    public holds(value: number): boolean {
-        const { walk } = this.start();
-        let found = false;
-        while (walk.next()) for (let i = walk.from; i < walk.to; i += 1) found ||= walk.num[i] === value;
-        this.done();
-        return found;
+        ctx.recalc.room(order.length);
+        return order;
     }
 
     private start(): Evaluator {
@@ -270,10 +263,14 @@ export class Numbers {
     // The walk of an answer from where the carry of the range knows it to: the whole range when it knows none, the
     // rows below when it knows some, and nothing when it knows them all.
     private resume(answer: Answer): Evaluator {
-        const { carry, range, ctx } = this;
+        const { carry, range, ctx, family, frame } = this;
         // A formula computed between the look and the body may have taken the carry for another range or carried it
         // past this one's last row: then the walk goes from the top and carries nothing.
-        const kept = carry !== null && range !== null && carry.mark === this.mark && carry.settled === range.bottom + 1;
+        const kept =
+            carry !== null &&
+            range !== null &&
+            carry.isOf(range, family, frame.skips, ctx.recalc.era) &&
+            carry.settled === range.bottom + 1;
         if (!kept) this.carry = null;
         const end = kept ? carry.ends[answer] : -1;
         if (!kept || end <= range.top) {
@@ -286,8 +283,8 @@ export class Numbers {
         this.priorCount = carry.counts[answer];
         this.priorBefore = carry.before;
         const { walk } = ctx;
-        if (end > range.bottom) walk.start(this.frame.held, 0, 0, this.family, this.frame.skips);
-        else walk.below({ ...range, top: end }, this.family, this.frame.skips);
+        if (end > range.bottom) walk.start(frame.held, 0, 0, family, frame.skips);
+        else walk.below({ ...range, top: end }, family, frame.skips);
         return ctx;
     }
 
@@ -334,7 +331,7 @@ export class Pairs {
         // Past the last cell of both ranges every place is a blank, which pairs with nothing.
         const used = Math.max(placesOf(ctx, first), placesOf(ctx, second));
         // Two lists are made, and each may be as long as an array is.
-        if (!ctx.recalc.room(used)) return CALC;
+        ctx.recalc.room(used);
         ctx.recalc.spend(used);
         if (pairs.first.length < used) {
             pairs.first = new Float64Array(used);
@@ -482,7 +479,7 @@ export class Table {
     }
 }
 
-// Where a body that builds an array gets it: asked of the pass before the array exists, and #CALC! over its bound.
+// Where a body that builds an array gets it: asked of the pass before the array exists, the formula #CALC! past it.
 export class Room {
     private readonly ctx: Evaluator;
 
@@ -494,7 +491,7 @@ export class Room {
     public series(first: number, rows: number, columns: number): Scalar | ArrayValue {
         const count = rows * columns;
         if (count === 1) return first;
-        if (!this.ctx.recalc.room(count)) return CALC;
+        this.ctx.recalc.room(count);
         const numbers = new Float64Array(count);
         for (let i = 0; i < count; i += 1) numbers[i] = first + i;
         return arrayOf(rows, columns, numbers);

@@ -9,9 +9,9 @@ import { Evaluator, SPENT } from '../eval/evaluator';
 import { FACT_BITS, Fact, shapeFacts } from '../eval/facts';
 import type { Registry } from '../functions/registry';
 import type { Column } from '../store/column';
-import { CellKind, DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
+import { DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
-import type { Change, Draft, Literal, Workbook } from '../store/workbook';
+import type { Change, Literal, SheetSource, Workbook } from '../store/workbook';
 import { ChangeKind } from '../store/workbook';
 import { parseStored } from '../text/parser';
 import { ERROR, REF } from '../values/errors';
@@ -21,12 +21,7 @@ import { planEdit } from './edit-plan';
 import { Records } from './records';
 import { ReverseIndex, TABS } from './reverse-index';
 
-type CellAddress = { readonly sheet: string; readonly row: number; readonly column: number };
-
 export type RecalcResult = {
-    // Every cell of the workbook that is on a circular reference, in sheet, column, row order. Final only when
-    // `stopped` is false. Only computing finds a loop, so one loaded with other values than #REF! shows once computed.
-    readonly loops: readonly CellAddress[];
     // True when the pass met its cap or its host halted it, with formulas still to compute. What it computed stays,
     // and the next goes on.
     readonly stopped: boolean;
@@ -42,8 +37,8 @@ export type EditResult = { readonly rewrites: readonly Rewrite[] };
 const BUDGET = 640;
 const CELL = 6;
 
-// The most elements one array stores, which bounds memory: an array past it is #CALC!, alone. And the most work one
-// formula does (elements, characters of texts made, numbers added), which bounds time: past it the formula is #CALC!.
+// The most elements one array stores, which bounds memory, and the most work one formula does (elements, characters
+// of texts made, numbers added), which bounds time: past either the formula is #CALC!.
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 
@@ -97,8 +92,8 @@ export class Recalc {
     private readonly drew: number[] = [];
     // The area each cell in progress is having computed, which a throw for depth leaves for the pass, or null.
     private readonly areas: (Reference | null)[] = [];
-    // Moves with every write or edit, a new clock, other rows left out and every loop that closes, and not with a
-    // pass: a pass changes no cell a carry has passed, so the passes of one settle go on from the same carries.
+    // The era of the carries: whatever can change a cell a carry has passed moves it, and a pass never does, so
+    // the passes of one settle go on from the same carries.
     private moves = 0;
     // An ask reads a formula still to be computed as it is, so what it carries holds until the next pass at most.
     private passes = 0;
@@ -194,11 +189,11 @@ export class Recalc {
         }
     }
 
-    // Adds a sheet that was read from its description. The index is brought up to date before the tables take the
-    // sheet's texts and shapes, as that forgets the shapes no cell of the workbook holds, and these are not yet.
-    public addSheet(draft: Draft, place: number): EditResult {
+    // Adds a sheet read from its description, whose values were computed against another workbook. The index is
+    // brought up to date first: a rebuild between the read and the edit's apply would forget the sheet's shapes.
+    public addSheet(source: SheetSource, place: number): EditResult {
         this.reach();
-        const sheet = this.workbook.adopt(draft);
+        const sheet = this.workbook.read(source);
         const result = this.edit({ kind: ChangeKind.AddSheet, sheet, place });
         this.hold(sheet, false);
         return result;
@@ -335,7 +330,6 @@ export class Recalc {
                 const column = this.columns[i];
                 const kind = column.kind[this.rows[i]];
                 if (kind <= SETTLED) continue;
-                column.setLoop(this.rows[i], false);
                 column.kind[this.rows[i]] = (kind & KIND_MASK) | DIRTY;
             }
             this.size = 0;
@@ -344,18 +338,7 @@ export class Recalc {
             if (thrown !== STOP) throw thrown;
             stopped = true;
         }
-        const loops: CellAddress[] = [];
-        for (const sheet of workbook.sheets) {
-            const { columns } = sheet;
-            const listed = loops.length + sheet.loops;
-            for (let c = 0; loops.length < listed && c < columns.length; c += 1) {
-                const { kind, length } = columns[c];
-                for (let row = 0; columns[c].loops > 0 && row < length; row += 1) {
-                    if (kind[row] & LOOP) loops.push({ sheet: sheet.id, row, column: c });
-                }
-            }
-        }
-        return { loops, stopped, changed: this.changed };
+        return { stopped, changed: this.changed };
     }
 
     // The value of a cell that a formula in progress reads, its own formula computed first when it is still to be.
@@ -433,16 +416,14 @@ export class Recalc {
         return this.evaluator.here(this.sheets[at], this.rows[at], this.places[at]);
     }
 
-    // Asks for an array of so many stored elements before the running formula makes it, and spends them: false
-    // when one array may not store that many.
-    public room(elements: number): boolean {
-        if (elements > MOST_STORED) return false;
+    // Asks for an array of so many stored elements before the running formula makes it, and spends them.
+    public room(elements: number): void {
+        if (elements > MOST_STORED) throw SPENT;
         this.spend(elements);
-        return true;
     }
 
     // Spends work the running formula is about to do, such as the characters of a text, before it does it, on the
-    // pass's cost and its stride. Past what one formula may do, the formula stops (`Evaluator.result`).
+    // pass's cost and its stride.
     public spend(units: number): void {
         const made = this.made[this.current] + units;
         if (made > MOST_WORK) throw SPENT;
@@ -481,11 +462,11 @@ export class Recalc {
     }
 
     // Holds the formulas of a loaded or added sheet this build cannot evaluate, a seed where that changed a computed
-    // load. A load carries no loops, so any other formula that came with #REF! is a seed, to be computed again.
+    // load.
     private hold(sheet: Sheet, computed: boolean): void {
         for (let c = 0; c < sheet.columns.length; c += 1) {
             const column = sheet.columns[c];
-            const { kind, ref, shape, length } = column;
+            const { shape, length } = column;
             // Whether the shape of the row before is one this build cannot evaluate: most rows share it.
             let last = 0;
             let kept = false;
@@ -499,9 +480,6 @@ export class Recalc {
                 if (kept) {
                     const changed = this.keep(column, row, this.workbook.value(column, row));
                     if (changed && computed) extend(this.seeds, sheet.place, c, row);
-                } else if (kind[row] === CellKind.Error && ref[row] === REF.code) {
-                    column.flagRows(row, row);
-                    extend(this.seeds, sheet.place, c, row);
                 }
             }
         }
@@ -563,8 +541,6 @@ export class Recalc {
 
     private enter(sheet: Sheet, column: Column, c: number, row: number): void {
         const at = this.size;
-        // Whether the cell is on a loop is found out again.
-        column.setLoop(row, false);
         column.kind[row] |= RUNNING;
         this.sheets[at] = sheet;
         this.columns[at] = column;
@@ -602,7 +578,7 @@ export class Recalc {
                 continue;
             }
             if (!known) {
-                joined.setLoop(this.rows[at], true);
+                joined.kind[this.rows[at]] |= LOOP;
                 if (this.workbook.put(joined, this.rows[at], REF)) {
                     extend(this.changed, this.sheets[at].place, this.places[at], this.rows[at]);
                 }

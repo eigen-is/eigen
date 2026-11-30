@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { REF } from '../../index';
 import { at, engineOf } from '../recalc/support';
 import type { Model } from './operator-model';
 import { dataOf, diceOf, operationOf, placesOf } from './operator-model';
@@ -33,8 +34,11 @@ test('every operator over every kind and shape of operand equals the scalar oper
         }
         // The probes sit on the first sheet, so the first of them meets the data's formulas still to be computed.
         const engine = engineOf({ s1: probes, data });
-        const { loops } = engine.recalc(ALL);
-        covered.set('cells on a loop', (covered.get('cells on a loop') ?? 0) + loops.length);
+        engine.recalc(ALL);
+        // A loop holds #REF!.
+        engine.cells('data', (_row, _column, value) => {
+            if (value === REF) covered.set('data that holds #REF!', (covered.get('data that holds #REF!') ?? 0) + 1);
+        });
         const read = (row: number, column: number) => engine.valueOf('data', row, column);
         for (let index = 0; index < expected.length; index += 1) {
             const { model, row, column } = expected[index];
@@ -56,7 +60,7 @@ test('every operator over every kind and shape of operand equals the scalar oper
         ...['constant', 'array of one', 'references', 'union'],
         ...['value with array', 'equal shapes', 'repeating shapes', 'mismatched shapes'],
         ...['+', '-', '*', '/', '^', '&', '=', '<>', '<', '<=', '>', '>=', 'unary -', 'unary +', 'unary %'],
-        'cells on a loop',
+        'data that holds #REF!',
     ]) {
         if ((covered.get(mark) ?? 0) <= (COUNT >= 8000 ? 100 : 0)) throw new Error(`${mark} came up too seldom`);
     }

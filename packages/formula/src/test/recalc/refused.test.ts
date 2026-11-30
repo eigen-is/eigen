@@ -3,7 +3,7 @@ import type { LineEdit, Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '../../text';
 import { oneSpan } from '../edit/support';
-import { engineOf, stored } from './support';
+import { engineOf, pendingAt, stored } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 
@@ -43,7 +43,7 @@ function read(engine: Engine): string[] {
         for (let row = 0; row < 8; row += 1) {
             for (let column = 0; column < 8; column += 1) {
                 const text = engine.formulaOf(sheet, row, column);
-                const waits = engine.isPending(sheet, row, column);
+                const waits = pendingAt(engine, sheet, row, column);
                 cells.push(`${sheet} ${row},${column} ${text} ${show(engine.valueOf(sheet, row, column))} ${waits}`);
             }
         }
@@ -81,29 +81,6 @@ function sheetWith(row: number, column: number, value: Literal | null, formula: 
         },
     };
 }
-
-// A sheet whose source reports one more cell the second time it is walked, when the columns are sized.
-function sheetThatDiffers(row: number, column: number, value: Literal): SheetSource {
-    let walks = 0;
-    return {
-        id: 's9',
-        name: 'Later',
-        cells: (cell) => {
-            walks += 1;
-            cell(0, 0, 'kept', '=1+1');
-            cell(1, 0, 1, null);
-            if (walks === 2) cell(row, column, value, null);
-        },
-    };
-}
-
-const DIFFERS: [string, number, number, Literal, string][] = [
-    ['a number that is not one', 0, 0, Number.NaN, 'No number NaN'],
-    ['a row that is a fraction', 0.5, 0, 3, 'No cell 0.5,0'],
-    ['a column that is negative', 0, -1, 3, 'No cell 0,-1'],
-    ['a column it did not report', 0, 5, 2, 'Sheet s9 reported cell 0,5 only when it was read again'],
-    ['a row past the last it reported', 7, 0, 2, 'Sheet s9 reported cell 7,0 only when it was read again'],
-];
 
 const REFUSED: [string, (engine: Engine) => unknown][] = [
     ['a value on a sheet that is gone', (engine) => engine.setValue('nope', 0, 0, 1)],
@@ -173,10 +150,6 @@ const REFUSED: [string, (engine: Engine) => unknown][] = [
         [`a sheet with a value that is ${what}`, (engine) => engine.addSheet(sheetWith(1, 1, value, null), 0)],
         [`a sheet with a formula whose value is ${what}`, (engine) => engine.addSheet(sheetWith(1, 1, value, '=1'), 0)],
     ]),
-    ...DIFFERS.map(([what, row, column, value]): [string, (engine: Engine) => unknown] => [
-        `a sheet that reports ${what} when it is read again`,
-        (engine) => engine.addSheet(sheetThatDiffers(row, column, value), 0),
-    ]),
     ...counts.flatMap(([what, count]): [string, (engine: Engine) => unknown][] => [
         [`rows inserted, their count ${what}`, (engine) => engine.editLines({ ...lines, spans: oneSpan(1, count) })],
         [
@@ -214,12 +187,6 @@ describe('a write or an edit the engine refuses changes nothing', () => {
     ])('a workbook is not loaded from a sheet with %s', (_, sheet) => {
         expect(() => new Engine([sheet], 0, 0, false)).toThrow(RangeError);
     });
-    test.each(DIFFERS)(
-        'a workbook is not loaded from a sheet that reports %s when it is read again',
-        (_, row, column, value, error) => {
-            expect(() => new Engine([sheetThatDiffers(row, column, value)], 0, 0, false)).toThrow(error);
-        },
-    );
     test.each([
         ['the same', 'Data', 'Data'],
         ['the same but for their case', 'Data', 'dATA'],
@@ -282,7 +249,7 @@ function held(engine: Engine, sheets: readonly string[]): string[] {
     const all: string[] = [];
     for (const sheet of sheets) {
         engine.cells(sheet, (row, column, value, formula) => {
-            const waits = engine.isPending(sheet, row, column);
+            const waits = pendingAt(engine, sheet, row, column);
             all.push(`${sheet} ${row},${column} ${formula?.length} ${formula?.slice(0, 40)} ${show(value)} ${waits}`);
         });
         for (let column = 0; column <= engine.lastColumn(sheet) + 1; column += 1) {

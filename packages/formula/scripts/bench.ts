@@ -137,12 +137,6 @@ function editOf(reps: number, setup: () => Engine, edit: (engine: Engine) => str
     return { ms: best, check };
 }
 
-function pendingIn(engine: Engine, sheet: string, column: number, count: number): number {
-    let waiting = 0;
-    for (let row = 0; row < count; row += 1) if (engine.isPending(sheet, row, column)) waiting += 1;
-    return waiting;
-}
-
 function sheetOf(id: string, cells: (sink: CellSink) => void): SheetSource {
     return { id, name: id, cells };
 }
@@ -303,8 +297,8 @@ function readers(formula: string, insert: boolean) {
                 return engine;
             },
             (engine) => {
-                engine.editLines({ insert, spans: [[100, 100]], sheet: 'd', rows: true });
-                return `${pendingIn(engine, 'a', 2, 4000)} of 4000 to compute`;
+                const { rewrites } = engine.editLines({ insert, spans: [[100, 100]], sheet: 'd', rows: true });
+                return `${rewrites.length} rewrites`;
             },
         );
 }
@@ -430,7 +424,7 @@ const ROWS: Row[] = [
                     return engine;
                 },
                 (engine) => {
-                    const move = {
+                    const { rewrites } = engine.moveCells({
                         fromSheet: 'a',
                         row: 0,
                         column: 0,
@@ -439,9 +433,8 @@ const ROWS: Row[] = [
                         toSheet: 'a',
                         toRow: 5,
                         toColumn: 6,
-                    };
-                    const { rewrites } = engine.moveCells(move);
-                    return `${rewrites.length} classes rewritten, ${pendingIn(engine, 'a', 2, 100_000)} pending`;
+                    });
+                    return `${rewrites.length} classes rewritten`;
                 },
             ),
     },
@@ -468,7 +461,7 @@ const ROWS: Row[] = [
                 },
                 (engine) => {
                     const { rewrites } = engine.editLines({ insert: true, spans: [[1, 1]], sheet: 'a', rows: true });
-                    return `${rewrites.length} rewrites, ${pendingIn(engine, 'a', 1, 1_000_000)} pending`;
+                    return `${rewrites.length} rewrites`;
                 },
             ),
     },
@@ -606,8 +599,13 @@ const ROWS: Row[] = [
                     return engine;
                 },
                 (engine) => {
-                    engine.editLines({ insert: true, spans: [[60_000, 60_000]], sheet: 'a', rows: true });
-                    return `${pendingIn(engine, 'a', 2, 4001)} of 4000 readers to compute`;
+                    const { rewrites } = engine.editLines({
+                        insert: true,
+                        spans: [[60_000, 60_000]],
+                        sheet: 'a',
+                        rows: true,
+                    });
+                    return `${rewrites.length} rewrites`;
                 },
             ),
     },

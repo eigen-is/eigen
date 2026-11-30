@@ -6,6 +6,7 @@ import { Recalc } from '../../recalc/recalc';
 import type { Reference } from '../../values/value';
 import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
+import { pendingAt } from './support';
 
 // An ask of a formula that aggregates a fixed range goes on from what the last ask or pass found in it, as a stored
 // formula does within a pass, and is never stale: whatever was written, edited or half computed in between, it
@@ -165,7 +166,7 @@ describe('an ask is never stale', () => {
         const ask = engine.compile('s1', SUM);
         expect(ask(4, 3)).toBe(11_000);
         engine.setFormula('s1', 9, 0, '=1000+10');
-        expect(engine.isPending('s1', 9, 0)).toBe(true);
+        expect(pendingAt(engine, 's1', 9, 0)).toBe(true);
         expect(ask(4, 3)).toBe(10_990);
         engine.recalc(ALL);
         expect(ask(4, 3)).toBe(12_000);
