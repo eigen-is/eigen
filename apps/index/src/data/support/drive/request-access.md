@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, access]
 related: [drive/share-a-file]
 order: 100
-updated: 2026-11-26
+updated: 2026-11-30
 ---
 
 When you follow a link to a file you do not have access to, Eigen shows a "You need access" screen instead of the file. From there you can send the owner a request, and they can grant you access without you needing to contact them separately.
@@ -26,7 +26,7 @@ The button changes to **Access requested**, confirming the request was sent. You
 
 ## What happens next
 
-The owner receives a notification in Eigen. Clicking it opens the Share dialog for the file, with your email address already filled in, so they can add you with a few clicks.
+The owner receives a notification in Eigen. Clicking it opens the Share dialog for the file, with you already added under **People with access**, so they only need to click **Save**.
 
 Depending on how the server is set up, they may also receive an email about the request.
 

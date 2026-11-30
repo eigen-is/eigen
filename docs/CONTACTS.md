@@ -2,11 +2,11 @@
 
 > **TLDR:** Contacts is one personal address book per user. A contact is kept as the vCard text that was written for it, converted to 3.0 if it came as 4.0, and that text is the truth. The domain is `apps/api/src/lib/contacts/`, the vCard reading and writing is `apps/api/src/lib/vcard/` and the web app is `apps/contacts/`. Label membership lives in each card's `CATEGORIES`, so a rename rewrites every member card. Every write, from the web app, a device or an import, goes through one function under one lock. The protocol side is [CARDDAV.md](CARDDAV.md).
 
-Each user has exactly one book, and no team or guest has one. A card gets in and out in three ways. The web app talks to the REST routes in `apps/api/src/routes/contacts.ts`. A contacts app on a phone or a desktop syncs over CardDAV. And a whole `.vcf` file can be imported or exported. Mail compose, the share dialogs and chat also suggest people from the book (`useContactSuggestions`).
+Each user has exactly one book, and no team or guest has one. A card gets in and out in three ways. The web app talks to the REST routes in `apps/api/src/routes/contacts.ts`. A contacts app on a phone or a desktop syncs over CardDAV. And a whole `.vcf` file can be imported or exported. Mail compose, the share dialogs, chat and the command palette also suggest people from the book (`useContactSuggestions`). The members of the user's teams come first, and an address that both hold shows once.
 
 The book is one database per user, `eigen.contacts/contacts.db` in their home folder, with the photos the web app serves in `eigen.contacts/avatars/`. A card is vCard text (RFC 6350, the `.vcf` format), stored as it was written so that nothing a device sent is lost. A 4.0 card is converted to 3.0 first, the version every client reads. Listing and searching a book by parsing every card would be slow, so each write also fills columns with the names, the emails and the rest. Those columns are the projection: none of them is truth, because all of them can be computed again from the stored text. The calendar works the same way ([CALENDAR.md](CALENDAR.md)).
 
-The sections cover how a card is stored and written, the events a write sends, labels, photos, the book's size, import and export, the web app's writes, and the user's own card, the one that links the book to an Eigen account.
+The sections cover how a card is stored and written, the events a write sends, labels, photos, the book's size, import and export, the web app's writes, how a card names a person, and the user's own card, the one that links the book to an Eigen account.
 
 ## A contact is its vCard bytes
 
@@ -76,11 +76,17 @@ A REST field bound is never tighter than what a CardDAV PUT may store (`routes/c
 
 A REST save is a full replacement, but `mergeVCard` (`vcard/serialize.ts`) diffs by value, so unchanged lines keep their bytes. Changing one email, phone or address is a dropped line plus an appended one. When one save drops exactly one line of a property and appends exactly one value, the new line inherits the old one's params and group, like `TYPE=WORK` or an `item1.X-ABLabel`. Any other shape has no unambiguous pairing, so the new values append bare.
 
+## A card gives only a name, and only to an outside address
+
+A card is not a person: Eigen stores a person as a reference ([ARCHITECTURE.md](ARCHITECTURE.md), the row References). A card meets a person in one place, `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`). There, a stored outside address takes the name on the user's card for it (`findContactByEmail`). The address it matches is the one the server's lookup answers. The card gives no photo, and a member, a team or a former member always shows the lookup's name and photo. An own-domain address takes no card's name, because old data may hold an address that someone else holds now.
+
+A team member in the Contacts app is no card either. The team's list and detail draw who the member is today through `usePerson`, so nothing edits, labels or deletes them.
+
 ## Your own card is linked by X-EIGEN-ID
 
 Init adds the user's own card and, once, the org owner's. The `ownerSeeded` latch stops a deleted owner card from coming back. The user's card carries `X-EIGEN-ID` with their user id, and the server-owned `eigenId` column holds the link. At most one row holds it.
 
-An update keeps the row's link and writes `X-EIGEN-ID` back when a client strips it. A create claims the link only when no row holds it yet, by carrying the user's `X-EIGEN-ID`, or their email on a card with no `X-EIGEN-ID` at all. A foreign id never claims (`claimsSelf`, `dav-store.ts`). The own card names nobody else: `findContactByEmail`, which gives an outside address the name on the user's card for it, skips the card with the self-link, so an extra address on it, such as a boss's, never shows the boss under the user's name. Editing their own card renames the user across the org and sets their avatar (`writeUserProfile`). Deleting it is refused: REST answers 400, CardDAV 403 ([CARDDAV.md](CARDDAV.md#a-refused-self-delete-lists-the-card-again)).
+An update keeps the row's link and writes `X-EIGEN-ID` back when a client strips it. A create claims the link only when no row holds it yet, by carrying the user's `X-EIGEN-ID`, or their email on a card with no `X-EIGEN-ID` at all. A foreign id never claims (`claimsSelf`, `dav-store.ts`). The own card names nobody else: `findContactByEmail` skips the card with the self-link, so an extra address on it, such as a boss's, never shows the boss under the user's name. Editing their own card renames the user across the org and sets their avatar (`writeUserProfile`). Deleting it is refused: REST answers 400, CardDAV 403 ([CARDDAV.md](CARDDAV.md#a-refused-self-delete-lists-the-card-again)).
 
 ## See also
 

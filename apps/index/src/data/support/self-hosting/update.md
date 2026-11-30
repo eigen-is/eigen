@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, update, rollback, release, breaking]
 related: [self-hosting/back-up-and-restore, self-hosting/commands-and-files]
 order: 80
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had. The update to 0.5.0 is the exception: read [The update to 0.5.0](#the-update-to-050) before you run it.
@@ -82,7 +82,7 @@ The update removes some data for good:
 - **A share with an address on your own mail domain that has no account is removed**, and so is a share with an address that isn't a valid email address. Every other share stays.
 - **A backup of one account or team from before 0.5.0 cannot be restored** on 0.5.0.
 
-Chats keep every message, under the address it was sent from. For someone with an account, those old messages are no longer theirs: they can't edit or delete them, an old whisper to or from them can't be read by anyone, and an old emote aimed at them no longer says "you". A mention in an old message shows as the plain email address and notifies nobody. A guest's old messages stay theirs.
+Chats keep every message, under the address it was sent from. For someone with an account, those old messages are no longer theirs: they can't edit or delete them, an old whisper to or from them can't be read by anyone, and an old emote aimed at them no longer says "you". A mention in an old message shows as the plain email address and notifies nobody. A guest's old messages stay theirs. Comments keep their addresses the same way, also on Stickies cards: an old comment or card assigned to someone with an account no longer counts as assigned to them.
 
 ### When Eigen does not start after the update
 

@@ -5,7 +5,7 @@ type: how-to
 tags: [contacts, email, chat, mail]
 related: [contacts/get-started, contacts/work-with-several-contacts, chat/create-room]
 order: 70
-updated: 2026-09-13
+updated: 2026-11-30
 ---
 
 Contacts can open Mail or Chat for you, so you never have to copy an address across by hand. Both actions work on a single contact or on a whole selection.
@@ -20,7 +20,7 @@ Mail opens a new message with the contact already filled in as the recipient.
 
 You can do the same from a contact's own page. Click the contact to open their details, then use the **⋮** button in the toolbar.
 
-Contacts uses the first email address on the card. If a contact has no email address at all, **Send email** is not shown.
+Contacts uses the card's address on your organization's own domain, if it has one, and otherwise the first email address on the card. If a contact has no email address at all, **Send email** is not shown.
 
 ## Start a chat
 

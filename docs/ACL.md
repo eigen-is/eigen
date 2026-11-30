@@ -1,6 +1,6 @@
 # ACL System
 
-> **TLDR:** Sharing in Drive works with access lists (ACLs). Any file or folder can carry a list of who may read it and who may write it, and a folder's list also counts for everything inside it. An entry names a user by email or a team by its `team_` id. Every access check runs on the owner's side, against the owner's data. A recipient only gets a pointer in their own database, so the item shows under **Shared with me**. The check is `apps/api/src/lib/drive/acl.ts`, and the push to recipients is `apps/api/src/lib/drive/acl-propagation.ts`.
+> **TLDR:** Sharing in Drive works with access lists (ACLs). Any file or folder can carry a list of who may read it and who may write it, and a folder's list also counts for everything inside it. An entry names a person or a team by a reference: a member's id, a guest's lower-case address, or `team_` and the team's id. Every access check runs on the owner's side, against the owner's data. A recipient only gets a pointer in their own database, so the item shows under **Shared with me**. The check is `apps/api/src/lib/drive/acl.ts`, and the push to recipients is `apps/api/src/lib/drive/acl-propagation.ts`.
 
 Everything a user stores lives in their Home, the data folder of one user or one team ([STORAGE.md](STORAGE.md)). Drive keeps files in mounts, and each file or folder is a path: a row in the mount's database. A path's owner always has full access. Everyone else gets in through one of three things: an entry in the path's own ACL, an entry on any folder above it, or the visibility of the path or any folder above it, which can open it to every signed-in user for reading or for writing, or to anyone with its link for reading, with no login at all. A team drive adds one rule: every member of the team counts as an owner.
 
@@ -8,7 +8,7 @@ Access only adds up. A child can grant more than its parent and can never take a
 
 When a user opens someone else's file, the route hands them the owner's drive wrapped in `SharedDrive`, which asks "may this user read or write this path" before every operation. The owner gets their own drive with no wrapper. A visitor, someone with no login who opens a public link, is no user at all and gets `LinkDrive`, which serves only the reads a link opens ([§ A public link opens a path to anyone without a login](#a-public-link-opens-a-path-to-anyone-without-a-login)).
 
-The recipient still needs to find what was shared. So when an ACL changes, the owner's side pushes a small record into each recipient's own `shared.db`. This push is called propagation, and it is asynchronous: the save answers before every record has landed. The record never grants anything. A recipient who has no account yet, or a team whose members change, is covered by the share registry: a server-wide list of "this owner shared something with this address". It is read when the account or the membership appears, which is called reconciliation.
+The recipient still needs to find what was shared. So when an ACL changes, the owner's side pushes a small record into each recipient's own `shared.db`. This push is called propagation, and it is asynchronous: the save answers before every record has landed. The record never grants anything. A guest who has no account yet, or a team whose members change, is covered by the share registry: a server-wide list of "this owner shared something with this address or team". It is read when the guest signs in or someone joins the team, which is called reconciliation. A member needs no entry, because a share names a member by id, which only an account has.
 
 Three rules sit on top. A client never sends a whole ACL: the route takes a delta, the entries to add and the ids to remove, and the server merges it, so two people sharing at once can't undo each other ([ACL Route](#acl-route)). An editor by name, someone whose write comes from ownership, a team or an ACL entry, can share onward and move the item, unless the path has `sharingRestricted` set, which keeps both to the owner. Write that comes only from `public-write` edits the content: it never changes who has access, moves the item to another folder or mails the people who have it ([Re-Share Prevention](#re-share-prevention)). And a chat inside a document has no list of its own, so inviting someone to it shares the document ([Chat Invite Bubbling](#chat-invite-bubbling)).
 
@@ -17,25 +17,27 @@ The sections run in this order: the types and the check, the rules, visibility a
 ## Types
 
 ```typescript
-type DriveACL = { id: string; read: boolean; write: boolean }  // id = email or team_{id}
+type DriveACL = { id: Reference; read: boolean; write: boolean }  // a member's id, a guest's address or team_{id}
 type DriveVisibility = 'private' | 'public-read' | 'public-write' | 'link'
 ```
 
 Defined in `packages/lib/src/types/drive-access.ts`.
 
+A share entry from before 0.5.0 names a person by address. The update pass converts each one with the accounts as they are at the update (`metadata.db` v11 in `apps/api/src/lib/mount/db-config.ts`, [DATABASE.md](DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)): a member's address becomes the member's id, an outside address stays as the guest's entry, and an address on a member domain that nobody holds is a deleted user's, so its entry goes, with a line in the log.
+
 ## Core Logic
 
 **Files**: `packages/lib/src/types/drive-access.ts` and `apps/api/src/lib/drive/acl.ts`
 
-Access held by name, from ownership, a team or an ACL entry, is one pure rule in lib, `holdsByName(chain, person, teamIds, permission)` with `aclGrants` beside it, so the API's checks and the browser's Move and Share answer it alike. `acl.ts` builds the rest on it and reads no settings: its caller says whether public links are on.
+Access held by name, from ownership, a team or an ACL entry, is one pure rule in lib, `holdsByName(chain, caller, permission)` with `aclGrants` beside it, so the API's checks and the browser's Move and Share answer it alike. `acl.ts` builds the rest on it and reads no settings: its caller says whether public links are on.
 
-### canReadFromAncestors(ancestors, user, memberships, publicLinks)
+### canReadFromAncestors(chain, caller, publicLinks)
 
 Walks a pre-fetched breadcrumb (root-first, ending at the path itself) and returns `true` on the first ancestor that grants access:
 
 1. Owner → true
 2. Team member (path owned by user's team) → true
-3. User in a path's `acl` with `read: true` (by email or team membership) → true
+3. An entry in a path's `acl` with `read: true` names the caller or a team they are in → true
 4. Visibility `public-read` or `public-write`, or `link` while `publicLinks` is true (`grantsPublicRead`) → true
 5. Default → false
 
@@ -47,17 +49,13 @@ The `Drive.canRead(mountId, pathId, user, memberships?)` method fetches the brea
 
 The same walk, checking `write` and `public-write`.
 
-### aclGrants(acl, person, teamIds, permission)
+### aclGrants(acl, caller, permission)
 
-Iterates ACL entries for the given permission. Uses `parseOwnerId(entry.id)`: user type matches email (case-insensitive), team type checks `teamIds`. No other entry type ever matches.
+Iterates ACL entries for the given permission and asks `isReference(entry.id, caller)` of each. A member's id matches only that member, a team's reference every member of the team, and an address only a guest signed in with that address. So a member's own address and a guest's account id match nothing, and an address left in old data never lets in today's holder of an own-domain mailbox. No other reference ever matches. The `Caller` is built once per check by `callerOf` (`lib/drive/acl.ts`).
 
-### readerAccess(chain, user, memberships, publicLinks)
+### readerAccess(chain, caller, publicLinks)
 
 What a signed-in reader may do with a path is one answer: `canRead`, `canWrite`, `live` (who gets the collab socket) and `priority` (the transform queue they wait in). `Drive.readerAccess` and the `SharedDrive` pass-through call it, and `getReaderAccess` (`lib/drive/get-drive.ts`) gives the visitor's answer when there is no user. The permissions route, the collab info route and the transform priority all read this one answer, so they can't disagree.
-
-### normalizeACL(acl)
-
-Lowercases email ACL entry IDs through `canonicalACLId`. Team IDs and every other form stay as they are, because lowercasing them would resolve to nothing. Returns `null` for empty arrays. Called by `Drive.updateACLDelta()` before saving.
 
 ### filterRedundantACL
 
@@ -67,9 +65,9 @@ Strips entries an ancestor's ACL already grants to the same id, and a team entry
 
 - **Purely additive**: Read-only on child does NOT downgrade inherited write from parent
 - **No deny**: No `{read: false}` mechanism
-- **External emails**: Any valid email can be in ACLs
+- **An address becomes a reference at the border**: a typed address is a member's id when a member holds it, and stays the address otherwise, as a guest's entry. An address on a member domain that no member holds is refused (`acceptReference`, `apps/api/src/lib/user/references.ts`), so no entry names an own-domain address
 - **Team ACL**: Additive with user ACL
-- **No org-level ACL**: `parseOwnerId` recognizes the `org_` prefix but `aclGrants` only checks `user` and `team` entries. Org-wide sharing is not implemented; use teams instead
+- **No org-level ACL**: `parseReference` reads an `org_` reference, but the ACL route refuses one and `isReference` matches nobody to it. Org-wide sharing is not implemented; use teams instead
 - **The root folder has no ACL**: `Drive.updateACLDelta` refuses a mount's root with 403
 - **A move needs write on the item, on the folder it leaves and on the folder it lands in** (`SharedDrive.movePath`), as a rename needs write on the folder. Otherwise an editor of one file could pull it out of a folder they can't change, into one where more people see it. The write on the item must be held by name (`requireMove`), because in a folder the mover holds by name the item would be theirs to share, and on an item with `sharingRestricted` only an owner may move it, as only an owner may share it ([Re-Share Prevention](#re-share-prevention)). A WebDAV MOVE that keeps the item's folder is a rename and asks only write on that folder ([WEBDAV.md](WEBDAV.md#move-and-copy-stay-inside-one-mount))
 
@@ -100,7 +98,7 @@ Accepted: someone who reads a plain file through a link can copy it into their o
 
 **`LinkDrive` (`apps/api/src/lib/drive/link-drive.ts`) is the third drive a route can hold, beside the owner's `Drive` and `SharedDrive`.** It runs the rule before each read and refuses every path alike, with a 403 or `canRead`'s false, so a visitor can't tell a private path from a missing one. It hands out every path with `acl: null`, starts a breadcrumb at the public path and filters a listing by the rule. So Drive's list draws a visitor no Shared with column, while Owner stays, as the public `/p/users` route names the owner by id to anyone, with no address. A route opts in with the `linkAuth` macro (`routes/auth.ts`) and gets its drive from `getReadDrive`; [ARCHITECTURE.md § Drive Architecture](ARCHITECTURE.md#drive-architecture) has all three. Accepted: while public links are on, an unknown owner or mount answers 404 before the rule runs, so a visitor can tell an owner id that exists from one that doesn't. Owner ids are random better-auth ids and a personal mount is always `default`, so the answer says nothing about any path. Reopen if owner ids become guessable.
 
-Accepted: every signed-in reader gets the access lists of what they can read, with email addresses, in a folder's listing and from the `effective-members` route, also someone who reads only through a link. Only a visitor without a login gets none. The Share dialog shows that list to everyone who can open the item, and [PROPOSAL_ACCOUNT_IDENTITY.md](proposals/PROPOSAL_ACCOUNT_IDENTITY.md) turns its entries into references. Reopen when that work lands.
+Accepted: every signed-in reader gets the access lists of what they can read, in a folder's listing and from the `effective-members` route, also someone who reads only through a link. Only a visitor without a login gets none. An entry is a reference, but a guest's reference is their address, and the signed-in lookup (`POST /users/lookup`) gives a member's name and address, so the reader learns who has access. The Share dialog shows that list to everyone who can open the item. Reopen if an access list must be hidden from some of its readers.
 
 **The server switch closes every link for everyone.** `sharing.publicLinks` is on by default and never on a demo server: `arePublicLinksEnabled()` in `lib/config/server-settings.ts` ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)). `LinkDrive` refuses every path while it is off, before it opens the owner's Home, so with links off a request with no login opens no Home and an unknown owner answers 403, and `grantsPublicRead` counts `link` only while it is on, so a signed-in non-member or a guest loses the read too. People with an ACL entry, the owner and the team keep theirs. The stored value stays, so turning the switch on opens the same URLs again.
 
@@ -121,9 +119,9 @@ Used by:
 
 ## Share Propagation
 
-Push-based sharing for Drive and Calendar. On share: resolve targets, write to recipient's DB. If the target doesn't exist yet, write to the share registry. On account/team join: pull from registry to reconcile missed shares.
+Push-based sharing for Drive and Calendar. On share: resolve each reference to the accounts behind it now, and write to each recipient's DB. An address or a team also gets a share registry entry, for a guest who signs in later and for whoever joins the team. On a guest's sign-in or a team join: pull from the registry to reconcile missed shares.
 
-`Drive.updateACLDelta` awaits the target resolution and its registry writes, because they are the durable record for targets without an account. The pushes to recipient homes run after the request (`pushToHomes` in `home-relay.ts`). `propagateSharedPathChange` keeps them in order per path, since an out-of-order add and revoke would bring a removed share back. Only a change to the ACL pushes: a rename, a move, a content write, a trash and a restore send nothing, because the recipient's row only names the path ([§ Shared with me reads each path from its owner](#shared-with-me-reads-each-path-from-its-owner)). Two changes to one path's ACL run in turn in a per-path chain, which comes before every mount lock ([STORAGE.md](STORAGE.md#on-local-a-key-is-a-name-path-so-renames-lock-the-whole-tree)). A trash runs in its item's chain too. A fan-out delivers to one home at a time, and no fan-out waits for another except the one before it on the same path. An open is synchronous, so opening many together costs the same CPU and ends in the same file descriptors, but it stops the event loop for the whole fan-out: in the API image, 500 closed user Homes took about 1.5 s and 9,000 fds either way, with a longest gap of about 1.2 s opened together and about 15 ms one at a time. A delivery that hangs holds only the rest of its own fan-out, and the later changes to its path. Nothing retries a delivery, so a crash loses those still in flight ([SCALABILITY.md](SCALABILITY.md#a-relay-message-in-flight-is-lost-on-a-crash)).
+`Drive.updateACLDelta` awaits the target resolution and its registry writes, because they are the durable record for a guest without an account yet and for a team's later members. The pushes to recipient homes run after the request (`pushToHomes` in `home-relay.ts`). `propagateSharedPathChange` keeps them in order per path, since an out-of-order add and revoke would bring a removed share back. Only a change to the ACL pushes: a rename, a move, a content write, a trash and a restore send nothing, because the recipient's row only names the path ([§ Shared with me reads each path from its owner](#shared-with-me-reads-each-path-from-its-owner)). Two changes to one path's ACL run in turn in a per-path chain, which comes before every mount lock ([STORAGE.md](STORAGE.md#on-local-a-key-is-a-name-path-so-renames-lock-the-whole-tree)). A trash runs in its item's chain too. A fan-out delivers to one home at a time, and no fan-out waits for another except the one before it on the same path. An open is synchronous, so opening many together costs the same CPU and ends in the same file descriptors, but it stops the event loop for the whole fan-out: in the API image, 500 closed user Homes took about 1.5 s and 9,000 fds either way, with a longest gap of about 1.2 s opened together and about 15 ms one at a time. A delivery that hangs holds only the rest of its own fan-out, and the later changes to its path. Nothing retries a delivery, so a crash loses those still in flight ([SCALABILITY.md](SCALABILITY.md#a-relay-message-in-flight-is-lost-on-a-crash)).
 
 Only a live reader holds a collab socket: someone signed in who reads the document by name or may write it (`readerAccess`'s `live`). The socket re-checks that every 15 s and closes when it is gone, so a revoke reaches an open document within 15 s, not at the next reconnect, and write goes with the next frame: [COLLAB.md](COLLAB.md#live-reading-and-the-session-are-checked-at-open-and-every-15-s-write-on-every-message). Anyone else who reads a document loads its stored state over HTTP and meets a revoke at their next fetch ([COLLAB.md § A reader who is not live](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)).
 
@@ -133,14 +131,13 @@ A change that keeps read but moves write, a writer made a viewer or the reverse,
 
 **Direct push (on share):**
 
-1. Resolve targets (email → user, team → members), from both the old and the new ACL so a removed user hears about it
+1. Resolve each reference through `resolveReference` (a member's id → that member, a team → its members, an address → its guest, if one exists), from both the old and the new ACL so a removed user hears about it. A former member and an own-domain address resolve to nobody
 2. For each resolved user: the [home relay](SCALABILITY.md#every-cross-home-call-goes-through-the-relay) pushes the change into the recipient's `shared.db` (`receiveSharedPathChange`)
-3. For unresolved targets: write to share registry
-4. For team targets: push to current members AND write registry (for future members)
+3. For every address and every team, resolved or not: write to the share registry, for a guest who signs in later and for future team members
 
 **Pull (on account/team join):**
 
-1. Query share registry for entries targeting the new user/team member
+1. Query the share registry for entries targeting the guest's address, or the team that was joined
 2. For each `fromUserId`: read the shared resources from that owner's home through the home relay's `getFromHomes`
 3. Write to own DB. Registry entries are never consumed: they stay for future team members and for a guest who signs in again
 
@@ -151,33 +148,32 @@ A change that keeps read but moves write, a writer made a viewer or the reverse,
 | Column             | Type | Description                                     |
 |--------------------|------|-------------------------------------------------|
 | `fromUserId`       | TEXT | Resource owner (Home that owns the file/calendar) |
-| `targetIdentifier` | TEXT | Email or `team_{id}`                            |
+| `targetIdentifier` | TEXT | A guest's lower-case address or `team_{id}`     |
 
-PK: `(fromUserId, targetIdentifier)`. No share data, just the pair. Reconciliation handles domain resolution.
+PK: `(fromUserId, targetIdentifier)`. No share data, just the pair. The update pass builds the registry again from the shares in every Home ([DATABASE.md](DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)), and that write marks the pass as done.
 
 **Write rules:**
 
-- User exists → push directly, no registry
-- User doesn't exist → write to registry
-- Team → push to members + always write to registry
+- A member's id → push directly, no registry
+- An address → always write to the registry, and push to its guest when one exists
+- A team → push to members + always write to the registry
 - A revoke leaves the entry. Reconciliation re-reads the owner's current shares, so a stale entry delivers nothing. What it still admits is in [GUEST-ACCESS.md](GUEST-ACCESS.md#a-revoked-share-leaves-its-registry-entry)
 
 ### Reconciliation
 
 **Triggers:**
 
-- **Account created**: `databaseHooks.user.create.after` in `apps/api/src/lib/auth/auth.ts` (not for guests)
 - **Guest signs in**: every successful OTP verification ([GUEST-ACCESS.md](GUEST-ACCESS.md))
 - **Team member added**: `organizationHooks.afterAddTeamMember` on the `organization()` plugin in `apps/api/src/lib/auth/auth.ts`, and the org join itself for the default team, since `addMember` skips that hook ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#every-new-user-joins-the-default-team))
 
-Each trigger calls `reconcileShares(user, teamId?)` (`apps/api/src/lib/share/reconciliation.ts`), which reads the registry for the user's own address, or for the `team_<id>` they joined when it gets a `teamId`. Per source it asks the owner's home, through the home relay's `getFromHomes`:
+Each trigger calls `reconcileShares(user, teamId?)` (`apps/api/src/lib/share/reconciliation.ts`), which reads the registry for the user's own reference, or for the `team_<id>` they joined when it gets a `teamId`. The registry holds a user's own reference only for a guest, whose reference is their address. A new member's account waits for no share, since a share names a member by an id that exists only once the account does. Per source it asks the owner's home, through the home relay's `getFromHomes`:
 
 1. `'drive:shared-with'`: shared drive paths
 2. `'calendar:shared-with'`: shared calendar entries, with the strongest permission the user holds by their id or through any of their teams. A member who joins a team may hold a share by name already, so asking for the team alone would store a weaker permission. A calendar share names a member or a team and never an address ([CALENDAR.md](CALENDAR.md#sharing-is-pushed-and-team-calendars-are-off-by-default)), so only a team join pulls calendars.
 
 The drive read (`Drive.getAllSharedWith`) includes paths in the trash, because a restore pushes nothing: a newcomer who arrives while a shared path or a folder above it is in the trash gets the row and the notice then, and the path shows in **Shared with me** from the restore on. Every other reader of the owner's shared paths, such as `/shared/by-me` and `Drive.getSharedWith`, leaves trashed paths out.
 
-Every delivery goes through `pushToHomes`, which opens the user's home for that one message, and one that fails is logged while the run goes on with the rest. So a home that goes idle and closes during a slow read reopens for the next delivery, and the run holds no Home of its own. A source that fails or does not open within the relay's deadline is left out of that run, which is accepted: a guest reconciles again at each sign-in, while a full account reconciles its address only once, when it is created. A guest's home has no calendar, so a guest runs no calendar read: it scans the owner's calendar, and the relay would drop the result.
+Every delivery goes through `pushToHomes`, which opens the user's home for that one message, and one that fails is logged while the run goes on with the rest. So a home that goes idle and closes during a slow read reopens for the next delivery, and the run holds no Home of its own. A source that fails or does not open within the relay's deadline is left out of that run, which is accepted: a guest reconciles again at each sign-in, while a member reconciles a team only when they join it. A guest's home has no calendar, so a guest runs no calendar read: it scans the owner's calendar, and the relay would drop the result.
 
 A source can be a team: a share on a team drive path records `team_<id>` as `fromUserId`. Reconciliation resolves it through the team (`getTeam`), not as a user id, and delivers drive paths only, attributed to the team name. Without this, a guest granted a team-owned document gets in but never sees it in **Shared with me**, and neither does a user who joins a granted team later.
 
@@ -197,11 +193,11 @@ Accepted: a part of a document shared on its own, which only the API can do, doe
 
 ### An ACL entry naming a deleted person stays
 
-A deletion leaves the entries naming that person on other owners' paths on purpose, so a restored user gets their shares back. The cost is that a new account taking that address inherits those entries for now. It is a known open gap, tracked in the "A new account can take a deleted user's email address" row of [ROADMAP.md](ROADMAP.md).
+A deletion leaves the entries naming that person on other owners' paths on purpose, so a user restored from a backup, who keeps their id, gets their shares back. An entry names a member by id, so a new account with the same address gets a new id and inherits nothing. The Share dialog shows the old entry as the former member's name with "(deleted)", and Email collaborators and share mail skip it, since `resolveReference` finds no account. A deleted guest's entries name the address, so whoever signs in with that address as a guest gets them, which is what a guest is.
 
 ### Share Emails
 
-`propagateSharedPathChange` (`apps/api/src/lib/drive/acl-propagation.ts`) mails every email address newly added to an ACL, when the change has an actor. The gate is per recipient: `notifications.email.guestOnAclAdd` when the address has no account or belongs to a guest, `notifications.email.userOnAclAdd` when it is a registered user. Callers that send their own invite pass `suppressShareEmail`. `'registered'` suppresses mail to registered users only: an account-less address still gets the invite, because that mail is the only way in. `'all'` suppresses both, for a grant whose own message carries the invite link (a mail send). Both settings live in [SERVER-SETTINGS.md](SERVER-SETTINGS.md).
+`propagateSharedPathChange` (`apps/api/src/lib/drive/acl-propagation.ts`) mails every reference newly added to an ACL, when the change has an actor: a member at today's address, an outside address as it is. A team, a former member and an address on a member domain get no mail, because the last would reach whoever holds the mailbox now. The gate is per recipient: `notifications.email.guestOnAclAdd` for an address, `notifications.email.userOnAclAdd` for a member. Callers that send their own invite pass `suppressShareEmail`. `'registered'` suppresses mail to everyone with an account, a guest included: an address with no account still gets the invite, because that mail is the only way in. `'all'` suppresses both, for a grant whose own message carries the invite link (a mail send). Both settings live in [SERVER-SETTINGS.md](SERVER-SETTINGS.md).
 
 ### Pull Routes
 
@@ -219,11 +215,11 @@ Inviting someone to an embedded chat (one living inside a doc, stickies, slides,
 
 ```
 POST /chat/:ownerId/:mountId/:chatId/invite
-Body: { email: string }
+Body: { member: string }
 Returns: { alreadyHasAccess: boolean, targetPathId: string }
 ```
 
-Route in `apps/api/src/routes/chat.ts`, delegating to `drive.inviteToChat(mountId, chatId, email, user)`. The actor is passed through so propagation can attribute the share and send the invite mail.
+Route in `apps/api/src/routes/chat.ts`, delegating to `drive.inviteToChat(mountId, chatId, member, user)`. The actor is passed through so propagation can attribute the share and send the invite mail.
 
 ### Why Not Set ACL on the Chat Directly
 
@@ -239,7 +235,7 @@ In `apps/api/src/lib/drive/acl.ts`. Walks a pre-fetched breadcrumb (root-first) 
 - The invitee gets read and write
 - Target already named in the target path's own ACL → `alreadyHasAccess: true`, no ACL write. Access inherited from a folder above does not count
 - The route refuses a guest (`requireNonGuest`), and `SharedDrive.inviteToChat()` requires write on the chat **and** the right to share the container, or the chat itself when it stands alone (`requireShare`, [Re-Share Prevention](#re-share-prevention)), otherwise 403. So someone who edits the document only through `public-write` can't invite. It hands the container it checked to `Drive.inviteToChat()`, so a move that lands in between can't make the invite share a document nobody checked
-- Emails are lowercased before comparison and storage; invalid email → 400; self-invite is allowed
+- `member` is a member's id, a guest's address or a typed address, which `acceptReference` turns into a reference as the ACL route does. A team, an own-domain address no member holds and anything that is no address → 400. The comparison with the ACL is on the reference. Self-invite is allowed
 
 ### Frontend
 
@@ -265,15 +261,15 @@ For an editor by name, "can edit content" and "can manage access" are one permis
 { add?: DriveACL[]; remove?: string[]; visibility?: DriveVisibility; sharingRestricted?: boolean }
 ```
 
-The server merges onto the path's current ACL (`mergeACLDelta` in `acl.ts`): removals first, then upserts. A removed id must be a reference and matches only the entry that stores it exactly, so removing one that isn't there does nothing. An added id the list holds already, a former member's included, replaces its entry as it is, which is how a permission changes. Any other added id is someone to let in, checked as every share is: a reference that must name someone now, or a typed address the border turns into one. An address that turns into an id the list holds already is refused, so it can't change that person's rights. `Drive.updateACLDelta` serializes the read-merge-write per path, then validates, saves and propagates the merged ACL. Full-array replace is deliberately not accepted from clients: a dialog built from a stale cache would silently revert entries a concurrent sharer just added. The FE share dialog (`DriveAccessListEdit`) diffs its edited list against the initial one and sends only the delta, and sends `visibility` only when the person picked a general access in that dialog and `sharingRestricted` only when the owner changed **Editors can share** there, so a Save that only adds someone cannot undo a change someone else made to it meanwhile. Defined in `apps/api/src/routes/drive-sharing.ts`. Each `add[].id` is bounded by `MAX_EMAIL_LENGTH` at the schema (an id is an email or a `team_` id, the same bound the chat invite route uses); `add` holds at most `MAX_SEND_RECIPIENTS` (100) entries, the cap the access-check route puts on its email list.
+The server merges onto the path's current ACL (`mergeACLDelta` in `acl.ts`): removals first, then upserts. A removed id must be a reference and matches only the entry that stores it exactly, so removing one that isn't there does nothing. An added id the list holds already, a former member's included, replaces its entry as it is, which is how a permission changes. Any other added id is someone to let in, checked as every share is: a reference that must name someone now, or a typed address the border turns into one. An address that turns into an id the list holds already is refused, so it can't change that person's rights. `Drive.updateACLDelta` serializes the read-merge-write per path, then validates, saves and propagates the merged ACL. Full-array replace is deliberately not accepted from clients: a dialog built from a stale cache would silently revert entries a concurrent sharer just added. The FE share dialog (`DriveAccessListEdit`) diffs its edited list against the initial one and sends only the delta, and sends `visibility` only when the person picked a general access in that dialog and `sharingRestricted` only when the owner changed **Editors can share** there, so a Save that only adds someone cannot undo a change someone else made to it meanwhile. Defined in `apps/api/src/routes/drive-sharing.ts`. Each `add[].id` is bounded by `MAX_EMAIL_LENGTH` at the schema (an id is a reference or a typed address, the same bound the chat invite route uses); `add` holds at most `MAX_SEND_RECIPIENTS` (100) entries, the cap the access-check route puts on its email list.
 
 `GET /drive/:ownerId/:mountId/path/:pathId/permissions` answers `{ canRead, canWrite }` for any caller, never 403, a visitor without a login included, from `getReaderAccess` (`lib/drive/get-drive.ts`). A stranger gets `{ false, false }`, which is what the request-access view keys off, and a visitor gets `canWrite: false` with the link rule's read.
 
-Leaving a share is a delete: `SharedDrive.deletePath` checks whether the path's own ACL names the caller by email (and the caller isn't an effective owner) and, if so, removes only that entry through `Drive.updateACLDelta`. There is no write check: a read-only recipient can always leave, restricted or not. The owner's file and every other recipient are untouched, and the recipient's own home skips the "removed your access" notification for it. Access through a shared folder, a team drive or a team ACL entry is not a direct share: a delete there trashes the owner's copy like any delete, write-gated. The FE mirrors the same test with `useIsSharedWithMe()` so `DriveDeleteItem` can say **Remove shared item** instead of **Move to trash**, and the Drive action runner (`useDriveActionRunner`) confirms every delete in a drive the caller doesn't own (`useIsEffectiveOwnerOf()`).
+Leaving a share is a delete: `SharedDrive.deletePath` checks whether the path's own ACL holds the caller's own reference (`referenceOfUser`: a member's id, a guest's address), the caller isn't an effective owner, and the path is not in the trash. If so, it removes only that entry through `Drive.updateACLDelta`. There is no write check: a read-only recipient can leave, restricted or not, unless the owner trashed the item. `useIsSharedWithMe()` does not look at the trash, so for a trashed item the two sides differ (a known gap). The owner's file and every other recipient are untouched, and the recipient's own home skips the "removed your access" notification for it. Access through a shared folder, a team drive or a team ACL entry is not a direct share: a delete there trashes the owner's copy like any delete, write-gated. The FE mirrors the same test with `useIsSharedWithMe()` so `DriveDeleteItem` can say **Remove shared item** instead of **Move to trash**, and the Drive action runner (`useDriveActionRunner`) confirms every delete in a drive the caller doesn't own (`useIsEffectiveOwnerOf()`).
 
 ### Frontend
 
-`useWritesByName(ownerId, mountId, folderId)` (`packages/lib/src/core/drive/hooks/use-drive-access.ts`) is the server's write by name on the client. It answers a check for each item in or at that folder: an effective owner, or someone a write entry on the item or a folder above it names by email or team, and in the trash only an effective owner. It reads the folders above from the folder's breadcrumb, and until those load only the item's own entries count. `useCanShare(path)` builds on it and decides what the share dialog renders: write by name, unless sharing is restricted for a non-owner, gets `DriveAccessListEdit`. Everyone else gets the read-only `DriveAccessList`: a guest, a viewer, a link-only editor, a restricted non-owner, and anyone, the owner included, on an item in the trash, whose access stays as it is until the restore. Only effective owners see the dialog's **Editors can share** checkbox (checked = not restricted), and a save sends the flag only when they changed it. Both components sit in `packages/ui/src/components/drive/`.
+`useWritesByName(ownerId, mountId, folderId)` (`packages/lib/src/core/drive/hooks/use-drive-access.ts`) is the server's write by name on the client. It answers a check for each item in or at that folder: an effective owner, or someone a write entry on the item or a folder above it names by reference, as the caller or a team they are in, and in the trash only an effective owner. It reads the folders above from the folder's breadcrumb, and until those load only the item's own entries count. `useCanShare(path)` builds on it and decides what the share dialog renders: write by name, unless sharing is restricted for a non-owner, gets `DriveAccessListEdit`. Everyone else gets the read-only `DriveAccessList`: a guest, a viewer, a link-only editor, a restricted non-owner, and anyone, the owner included, on an item in the trash, whose access stays as it is until the restore. Only effective owners see the dialog's **Editors can share** checkbox (checked = not restricted), and a save sends the flag only when they changed it. Both components sit in `packages/ui/src/components/drive/`.
 
 Drive's folder browser and a document's File menu pass that check to `browseCapabilities(canWrite, writesByName)` ([LAYOUT.md](LAYOUT.md#one-drivecapabilities-value-gates-every-drive-action)), and **Move to…**, **Share** and **Email collaborators** ask it of each item. So a link-only editor is offered none of the three, while an item whose own ACL names them, inside a folder they edit only through the link, is offered all three, as the server allows. **Move to…** also asks the item's own `sharingRestricted` against `useIsEffectiveOwnerOf`, which needs no chain, so every view that offers it, a flat one included, hides it from a restricted non-owner. A selection offers **Move to…** only when every item passes, and a drag onto a folder goes only where **Move to…** would. A flat view, such as a filter or an app's document list, has no folder chain and attaches no by-name check, so the server decides that there.
 
