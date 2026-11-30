@@ -59,7 +59,6 @@ export function CustomCurrencies() {
     return (
         <FormatDialog
             title="Custom currencies"
-            pattern={buildCurrencyPattern(symbol, variantId)}
             changed={symbol !== MENU_CURRENCY || variantId !== 'symbolFirst'}
             missing={symbol ? undefined : 'Enter a currency symbol'}
         >

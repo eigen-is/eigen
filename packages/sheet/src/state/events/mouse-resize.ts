@@ -1,12 +1,10 @@
 // The grid's resize and freeze handles: a mousedown on a row or column header's edge starts a resize, one on
 // the freeze bars starts freezing rows or columns, and the overlay's mousemove and mouseup handlers finish the
-// drag. A double-click on a column edge fits the column to its widest text (autoFitColumnWidth).
+// drag.
 
 import type { Context } from '../context';
 import { caretTakesRange, deselectFloatingObject } from '../modules';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { getFontSet, measuringContext } from '../modules/text';
-import { getSheetIndex } from '../utils';
 
 export function handleColSizeHandleMouseDown(
     ctx: Context,
@@ -44,9 +42,9 @@ export function handleRowSizeHandleMouseDown(
     deselectFloatingObject(ctx);
 
     if (
-        ctx.formulaCache.rangestart ||
-        ctx.formulaCache.rangedrag_column_start ||
-        ctx.formulaCache.rangedrag_row_start ||
+        ctx.picker.rangestart ||
+        ctx.picker.rangedrag_column_start ||
+        ctx.picker.rangedrag_row_start ||
         caretTakesRange(ctx)
     )
         return;
@@ -137,36 +135,4 @@ export function handleRowFreezeHandleMouseDown(
         changeSizeLine.style.height = '1px';
     }
     e.stopPropagation();
-}
-
-export function autoFitColumnWidth(ctx: Context, colIndex: number) {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const measuring = measuringContext();
-    if (!sheet || !measuring) return;
-
-    const padding = 14;
-    let maxWidth = 10;
-
-    for (const { r } of sheet.values([0, colIndex, ctx.visibledatarow.length - 1, colIndex])) {
-        // A merge across columns lays its text over all of them, so it fits none.
-        const merge = sheet.merge(r, colIndex);
-        if (merge && merge[3] > merge[1]) continue;
-
-        const text = sheet.display(r, colIndex);
-        if (!text) continue;
-
-        measuring.font = getFontSet(sheet.look(r, colIndex));
-        const width = measuring.measureText(text).width + padding;
-        if (width > maxWidth) maxWidth = width;
-    }
-
-    maxWidth = Math.ceil(maxWidth);
-
-    const idx = getSheetIndex(ctx, ctx.currentSheetId);
-    if (idx == null) return;
-    const cfg = (ctx.sheets[idx].config ??= {});
-    cfg.columnlen ||= {};
-    cfg.customWidth ||= {};
-    cfg.columnlen[colIndex] = maxWidth;
-    cfg.customWidth[colIndex] = 1;
 }

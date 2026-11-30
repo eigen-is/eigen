@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { REF } from '@workspace/formula';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
-import { loadBook } from '@workspace/sheet/engine';
+import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_INLINED_TEXT } from '../../../lib/import/sheets/limits';
@@ -17,7 +18,7 @@ import {
     ruleList,
     rulesByCell,
 } from '../../fixtures/imported-sheets';
-import { OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
+import { exportXlsx, OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
 import { buildDeclaredSizeBombZip } from '../../fixtures/zip-bomb';
 
 // The reader end to end, on workbooks that each hold one family of what it reads: values, types, dates, formulas,
@@ -700,7 +701,7 @@ describe("the reader's rules", () => {
             ranges: [[0, 2, 9, 2]],
             format: { textColor: null, cellColor: null },
             conditionName: 'formula',
-            conditionValue: ['=C1>0'],
+            conditionValue: ['=RC>0'],
         });
         expect(rules.slice(1, 4)).toEqual([
             { type: 'dataBar', ranges: [[0, 2, 9, 2]], format: ['#638EC6'] },
@@ -719,7 +720,7 @@ describe("the reader's rules", () => {
                 [6, 0, 7, 0],
             ],
             format: { textColor: '#000000', cellColor: null },
-            conditionValue: ['=LEN(TRIM(B2))=0'],
+            conditionValue: ['=LEN(TRIM(RC))=0'],
         });
         expect(rules[8]).toMatchObject({
             format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
@@ -812,7 +813,7 @@ describe("the reader's rules", () => {
             }),
         );
         expect(ruleList(sheet.records.conditionalFormat)).toMatchObject([
-            { ranges: [[0, 2, 9, 2]], conditionValue: ['=MOD(C1,2)=0'] },
+            { ranges: [[0, 2, 9, 2]], conditionValue: ['=MOD(RC,2)=0'] },
             { ranges: [[0, 0, 9, 3]], conditionName: 'greaterThan', conditionValue: ['20'] },
         ]);
         expect(linksOf(sheet)).toEqual({ '1_2': { type: 'cellrange', address: "'Second sheet'!A1" } });
@@ -889,6 +890,140 @@ describe("the reader's defined names", () => {
     });
 });
 
+// A table reference names rows of a table by #All, #Data, #Headers, #Totals or #This Row and its columns by name, on
+// its own sheet or another; the reader reads each sheet's tables first and stores the plain range it names.
+describe("the reader's tables", () => {
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const book = () =>
+        readXlsx(
+            xlsxFixture({
+                sheets: [
+                    {
+                        name: 'Data',
+                        data: rowsXml([
+                            ['A1', 'Item'],
+                            ['B1', 'Qty'],
+                            ['C1', 'Unit price'],
+                            ['A2', 'a'],
+                            ['B2', 1],
+                            ['C2', 10],
+                            ['A3', 'b'],
+                            ['B3', 2],
+                            ['C3', 20],
+                            ['A4', 'c'],
+                            ['B4', 3],
+                            ['C4', 30],
+                            ['A5', 'Total'],
+                            ['B5', { formula: 'SUBTOTAL(109,Sales[Qty])', result: 6 }],
+                            ['D3', { formula: 'Sales[[#This Row],[Unit price]]*2', result: 40 }],
+                            ['D7', { formula: 'Sales[[#This Row],[Unit price]]*2', result: 0 }],
+                        ]),
+                        after: '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>',
+                    },
+                    {
+                        name: 'Report',
+                        data: rowsXml([
+                            ['A1', { formula: 'ROWS(Sales[#All])', result: 5 }],
+                            ['A2', { formula: 'ROWS(sales[#Data])', result: 3 }],
+                            ['A3', { formula: 'Sales[[#Headers],[Unit price]]', result: 'Unit price' }],
+                            ['A4', { formula: 'Sales[[#Totals],[Qty]]', result: 6 }],
+                            ['A5', { formula: 'VLOOKUP("b",Sales[#All],3,FALSE)', result: 20 }],
+                            ['A6', { formula: 'SUM(Sales[[Qty]:[Unit price]])', result: 66 }],
+                            ['A7', { formula: 'COLUMNS(Sales[[#Headers],[#Data]])', result: 3 }],
+                            ['A8', { formula: 'SUM(Gone[Qty])+SUM(Sales[Missing])', result: 0 }],
+                        ]),
+                    },
+                ],
+                parts: [
+                    {
+                        name: 'xl/worksheets/_rels/sheet1.xml.rels',
+                        data: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/table" Target="../tables/table1.xml"/></Relationships>`,
+                    },
+                    {
+                        name: 'xl/tables/table1.xml',
+                        data: `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Table1" displayName="Sales" ref="A1:C5" totalsRowCount="1"><autoFilter ref="A1:C4"/><tableColumns count="3"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Qty" totalsRowFunction="sum"/><tableColumn id="3" name="Unit price"/></tableColumns></table>`,
+                    },
+                ],
+            }),
+            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
+        );
+
+    test('each item and column computes the range Excel read, on its own sheet and another', () => {
+        const { sheets } = book();
+        const workbook = computed(sheets);
+        const value = (sheet: number, row: number, column: number) =>
+            workbook.engine.valueOf(`sheet-${sheet}`, row, column);
+        expect([1, 2, 3, 4, 5, 6, 7].map((row) => value(1, row - 1, 0))).toEqual([5, 3, 'Unit price', 6, 20, 66, 3]);
+        expect(value(0, 4, 1)).toBe(6);
+        expect(value(0, 2, 3)).toBe(40);
+        expect(formulaAt(sheets[1], 'A1', sheets)).toBe('=ROWS(Data!$A$1:$C$5)');
+        expect(formulaAt(sheets[0], 'D3', sheets)).toBe('=$C3*2');
+    });
+
+    test('a table, a column or a row the file does not have stays as written', () => {
+        const { sheets } = book();
+        expect(formulaAt(sheets[1], 'A8', sheets)).toBe('=SUM(Gone[Qty])+SUM(Sales[Missing])');
+        expect(formulaAt(sheets[0], 'D7', sheets)).toBe('=Sales[[#This Row],[Unit price]]*2');
+    });
+
+    // The tables of the second sheet, read from the first: a headerless one named apart from its display name, a
+    // later one with that display name and two equal column names, one an external relationship points at and one
+    // wider than its rectangle.
+    const table = (name: string, display: string, ref: string, columns: string[], extra = '') =>
+        `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="${name}" displayName="${display}" ref="${ref}"${extra}><tableColumns count="${columns.length}">${columns.map((column, index) => `<tableColumn id="${index + 1}" name="${column}"/>`).join('')}</tableColumns></table>`;
+    const rel = (id: number, target: string, mode = '') =>
+        `<Relationship Id="rId${id}" Type="${R}/table" Target="${target}"${mode}/>`;
+    const columns = (count: number) => Array.from({ length: count }, (_, index) => `c${index}`);
+    const forged = () =>
+        readXlsx(
+            xlsxFixture({
+                sheets: [
+                    {
+                        name: 'Report',
+                        data: rowsXml([
+                            ['A1', { formula: 'SUM(Sales[c1])', result: 0 }],
+                            ['A2', { formula: 'SUM(Table1[C0])', result: 0 }],
+                            ['A3', { formula: 'SUM(Ext[c0])', result: 0 }],
+                            ['A4', { formula: 'Edge[c1]+Edge[c6]', result: 0 }],
+                            ['A5', { formula: 'SUM(Sales[c2])', result: 0 }],
+                            ['A6', { formula: 'SUM(Later[C1])', result: 0 }],
+                        ]),
+                    },
+                    { name: 'Facts', data: '' },
+                ],
+                parts: [
+                    {
+                        name: 'xl/worksheets/_rels/sheet2.xml.rels',
+                        data: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rel(1, '../tables/table1.xml')}${rel(2, '../tables/table2.xml')}${rel(3, 'xl/tables/table3.xml', ' TargetMode="External"')}${rel(4, '../tables/table4.xml')}</Relationships>`,
+                    },
+                    {
+                        name: 'xl/tables/table1.xml',
+                        data: table('Table1', 'Sales', 'A1:B3', columns(3), ' headerRowCount="0"'),
+                    },
+                    { name: 'xl/tables/table2.xml', data: table('Later', 'sales', 'D1:F4', ['c0', 'c1', 'C1']) },
+                    { name: 'xl/tables/table3.xml', data: table('Ext', 'Ext', 'H1:H4', columns(1)) },
+                    { name: 'xl/tables/table4.xml', data: table('Edge', 'Edge', 'XFC1:XFD5', columns(8)) },
+                ],
+            }),
+            { maxMediaBytes: MAX_DECOMPRESSED_BYTES, reserved: [], sheetId: (index) => `sheet-${index}` },
+        ).sheets;
+
+    test('a headerless table reads from its top row, by its name or its display name, the first of equal names', () => {
+        const sheets = forged();
+        expect(formulaAt(sheets[0], 'A1', sheets)).toBe('=SUM(Facts!$B$1:$B$3)');
+        expect(formulaAt(sheets[0], 'A2', sheets)).toBe('=SUM(Facts!$A$1:$A$3)');
+        expect(formulaAt(sheets[0], 'A6', sheets)).toBe('=SUM(Facts!$E$2:$E$4)');
+        // Sales is two columns wide: its third column is none, though the later table named sales has one.
+        expect(formulaAt(sheets[0], 'A5', sheets)).toBe('=SUM(Sales[c2])');
+    });
+
+    test('an external relationship is no table, and a column past the rectangle is no column', () => {
+        const sheets = forged();
+        expect(formulaAt(sheets[0], 'A3', sheets)).toBe('=SUM(Ext[c0])');
+        expect(formulaAt(sheets[0], 'A4', sheets)).toBe('=Facts!$XFD$2:$XFD$5+Edge[c6]');
+    });
+});
+
 // Excel saves each formula's result, an error too, and a formula reading an error cell sees an error, as in Excel.
 describe("the reader's errors", () => {
     const sheet1 = [
@@ -934,6 +1069,18 @@ describe("the reader's errors", () => {
             false,
         ]);
         expect(shown(book, 'sheet-1', 0, 0)).toBe(true);
+    });
+
+    test('a call of a function the engine lacks shows the value Excel cached and writes it back', () => {
+        const data = [
+            '<row r="1"><c r="A1"><v>3</v></c><c r="B1"><f>GETPIVOTDATA("URN",$A$1)</f><v>42</v></c>',
+            '<c r="C1"><f>B1+1</f><v>43</v></c><c r="D1" t="e"><f>D6(21)</f><v>#REF!</v></c></row>',
+        ].join('');
+        const workbook = computed(importedSheets(xlsxFixture({ sheets: [{ data }] })));
+        expect([1, 2, 3].map((column) => workbook.engine.valueOf('sheet-0', 0, column))).toEqual([42, 43, REF]);
+        const [again] = importedSheets(exportXlsx(engineBook(workbook)));
+        expect(cellsOf(again)['0_1']?.v).toBe(42);
+        expect(cellsOf(again)['0_3']).toMatchObject({ v: '#REF!', e: 1 });
     });
 
     test('a formula whose cached result is empty text keeps it, and one with no result has none', () => {
@@ -1062,12 +1209,14 @@ describe("the reader's output budget", () => {
         expect(formulaAt(sheets[0], 'A1', sheets)).toBe(
             "='a_b (2)'!B1+'Quarterly revenue by region and'!A1+'a_b (2) (2)'!A1",
         );
-        // A link and a rule's formula name a sheet by its name, so they follow its repair.
+        // A link names a sheet by its name, so it follows the repair; a rule's key names the sheet by its id.
         expect(linksOf(sheets[0])).toEqual({
             '0_1': { type: 'cellrange', address: "'Quarterly revenue by region and'!A1" },
             '0_2': { type: 'sheet', address: 'a_b (2) (2)' },
         });
-        expect(ruleList(sheets[0].records.conditionalFormat)[0]).toMatchObject({ conditionValue: ["='a_b (2)'!A1>0"] });
+        expect(ruleList(sheets[0].records.conditionalFormat)[0]).toMatchObject({
+            conditionValue: [`=[${sheets[0].id}]!RC>0`],
+        });
     });
 
     test('a Greek name clashes in any case, its final sigma too, and ß never clashes with ss', () => {

@@ -12,7 +12,10 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { ResizeDialog } = await import('../../../components/ResizeDialog');
-const { getSheetConfig } = await import('../../../state');
+type SheetsContext = import('../../state/factories/context').SheetsContext;
+
+const getSheetConfig = (ctx: SheetsContext | undefined) =>
+    ctx?.sheets.find(({ id }) => id === ctx.currentSheetId)?.config;
 
 const ROW_HEIGHT = 'Row height in pixels';
 
@@ -38,20 +41,6 @@ test('Row height keeps the dialog contract', async () => {
     });
 });
 
-test('it opens on the shared size, sets every selected row on Apply and closes', async () => {
-    const dialog = await openRowHeight();
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Row height');
-    expect(dialog.field(ROW_HEIGHT).value).toBe('30');
-    expect(document.activeElement).toBe(dialog.field(ROW_HEIGHT));
-    expect(dialog.button('Cancel')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    await dialog.type(ROW_HEIGHT, '48');
-    await dialog.click('Apply');
-    expect(getSheetConfig(dialog.context())?.rowlen).toEqual({ 0: 48, 1: 48 });
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
 test('a size past the limit says why, refuses Apply, and keeps the typed value', async () => {
     const dialog = await openRowHeight();
     await dialog.type(ROW_HEIGHT, '600');
@@ -64,14 +53,4 @@ test('a size past the limit says why, refuses Apply, and keeps the typed value',
     expect(getSheetConfig(dialog.context())?.rowlen).toEqual({ 0: 30, 1: 30 });
     expect(dialog.field(ROW_HEIGHT).value).toBe('600');
     expect(dialog.dialogs()).toHaveLength(1);
-});
-
-test('a column takes a width past the row limit', async () => {
-    const dialog = await renderSheetDialog((d) => d.showDialog(createElement(ResizeDialog, { mode: 'column' })), {
-        selections: [{ row: [0, 3], column: [2, 2], row_focus: 0, column_focus: 2, column_select: true }],
-    });
-    expect(dialog.title()).toBe('Column width');
-    await dialog.type('Column width in pixels', '1200');
-    await dialog.click('Apply');
-    expect(getSheetConfig(dialog.context())?.columnlen).toEqual({ 2: 1200 });
 });

@@ -8,23 +8,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { readEigenClipboard } from '@workspace/lib/clipboard';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
-import type { FloatingRecordItem, SheetChart, SheetImage } from '@workspace/lib/sheets';
+import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../state/factories/stored';
+import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
-const image: SheetImage = { id: 'i1', index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
-const chart: SheetChart = {
-    id: 'c1',
+const image: ImageRecord = { index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
+const chart: ChartRecord = {
     index: 'a1',
     x: 400,
     y: 30,
@@ -54,26 +53,19 @@ async function mount({
 }: {
     allowEdit?: boolean;
     aspectLocked?: boolean;
-    images?: Record<string, SheetImage>;
+    images?: Record<string, ImageRecord>;
 } = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
     const reported: (FloatingRecordItem | null)[] = [];
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 40,
-            column: 20,
-            celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x' } }],
-            config: {},
-            images,
-            charts: { c1: chart },
-        },
-    ];
+    const data = stored({
+        id: 's1',
+        name: 'One',
+        cells: { A1: 'x' },
+        records: { image: images, chart: { c1: chart } },
+    });
     // The media folder's listing already holds the image, so nothing is fetched.
     const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } } });
     queryClient.setQueryData(driveKeys.folder(PATH.ownerId, PATH.mountId, 'media'), [PATH]);
@@ -88,7 +80,7 @@ async function mount({
                 >
                     <Workbook
                         ref={workbook}
-                        {...stored(data)}
+                        {...data}
                         allowEdit={allowEdit}
                         aspectLocked={aspectLocked}
                         hooks={{ onActiveObjectChange: (item) => reported.push(item) }}
@@ -164,18 +156,23 @@ function fakeExecCommand() {
     return written;
 }
 
-const KINDS: (({ kind: 'image'; object: SheetImage } | { kind: 'chart'; object: SheetChart }) & {
+const KINDS: ((
+    | { kind: 'image'; id: string; object: ImageRecord }
+    | { kind: 'chart'; id: string; object: ChartRecord }
+) & {
     rows: string[];
     download: string;
 })[] = [
     {
         kind: 'image',
+        id: 'i1',
         object: image,
         rows: ['Cut', 'Copy', '—', 'Duplicate', '—', 'Order', '—', 'Download original image', '—', 'Delete'],
         download: 'Download original image',
     },
     {
         kind: 'chart',
+        id: 'c1',
         object: chart,
         rows: ['Cut', 'Copy', '—', 'Duplicate', '—', 'Order', '—', 'Download image', '—', 'Delete'],
         download: 'Download image',
@@ -183,15 +180,14 @@ const KINDS: (({ kind: 'image'; object: SheetImage } | { kind: 'chart'; object: 
 ];
 
 describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
-    const { kind, object } = item;
-    const { id } = object;
+    const { kind, id } = item;
 
     test('a click selects it, takes the focus and reports it', async () => {
         const { frame, content, reported } = await mount();
         await click(content(id));
         expect(frame(id)?.getAttribute('data-active')).toBe('true');
         expect(document.activeElement).toBe(frame(id));
-        expect(reported.at(-1)).toEqual({ ...item, id });
+        expect(reported.at(-1)).toEqual(item);
     });
 
     test('Escape lets go of it', async () => {

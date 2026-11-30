@@ -10,13 +10,10 @@ const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const { MAX_SHEET_ROW_COUNT } = await import('../../../engine/defaults');
 const { toast } = await import('sonner');
-const { stored } = await import('../../state/factories/stored');
-type Sheet = import('../../../state').Sheet;
+const { stored } = await import('../../document');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 const toastError = spyOn(toast, 'error');
-const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata: [], config: {} }];
-
 let cleanup = async () => {};
 afterEach(() => cleanup());
 
@@ -26,7 +23,7 @@ async function mount() {
     document.body.append(container);
     const root = createRoot(container);
     const ref = createRef<WorkbookInstance>();
-    await act(async () => root.render(createElement(Workbook, { ref, ...stored(data) })));
+    await act(async () => root.render(createElement(Workbook, { ref, ...stored({ id: 's1', name: 'One' }) })));
     cleanup = async () => {
         await act(async () => root.unmount());
         container.remove();

@@ -283,9 +283,7 @@ export function SheetEditor({
             if (!addTargetCell || !workbookRef.current) return;
             const cell = addTargetCell;
             const card = await createCard({ title: addInitialTitle, ...patch, attachments }, (created) => {
-                const grid = workbookRef.current?.getFlowdata();
-                const existing = grid?.[cell.r]?.[cell.c]?.commentCardIds ?? [];
-                workbookRef.current?.setCellFormat(cell.r, cell.c, 'commentCardIds', [...existing, created.id]);
+                workbookRef.current?.anchorComment(cell.r, cell.c, created.id);
             });
             if (assignee !== undefined && card) {
                 assignComment.mutate({ chatName: card.chatName, assignee, title: card.title });
@@ -305,7 +303,8 @@ export function SheetEditor({
         },
         [activeObject],
     );
-    const beginObjectGesture = useCallback(() => workbookRef.current?.beginGesture() ?? (() => {}), []);
+    // Nothing is edited yet, so a panel edit opens no undo step.
+    const beginObjectGesture = useCallback(() => () => {}, []);
     const objectHistory = useMemo(
         () => ({ undo: () => workbookRef.current?.undo(), redo: () => workbookRef.current?.redo() }),
         [],

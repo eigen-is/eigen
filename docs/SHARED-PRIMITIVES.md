@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2517 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2512 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1221,7 +1221,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1332)
+## Utilities & constants (1327)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1266,6 +1266,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_ARGUMENTS` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `MAX_NESTING` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `MAX_STORED_LENGTH` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
+| `MOST_TEXT` | `@workspace/formula/text` | packages/formula/src/store/workbook.ts |
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
@@ -1926,7 +1927,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `batchLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `BORDER_LOOK_KEYS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
-| `BORDER_SIDE_CSS` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `BORDER_STYLES` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `borderSidesToCss` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `cellFontName` | `@workspace/lib/sheets` | packages/lib/src/sheets/fonts.ts |
@@ -1937,7 +1937,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `columnLabelToIndex` | `@workspace/lib/sheets` | packages/lib/src/sheets/labels.ts |
 | `compareRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `decodeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
-| `decodeSheetsWorkbook` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
 | `encodeSheetsSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
 | `floatingItems` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `floatingOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
@@ -1949,10 +1948,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isOpBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isPatchOp` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
-| `isStructuralBatch` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `MAX_CONDITIONAL_FORMATS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `MAX_GRID_SLOTS` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `MAX_RULE_RANGES` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `MAX_SHEET_NAME_LENGTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `MAX_VALIDATIONS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
@@ -1978,14 +1975,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SHEET_KEYED_MAPS` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SHEET_NAME_END_QUOTES` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `SHEET_NAME_FORBIDDEN` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
-| `SHEET_NAME_RULE` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `SHEET_ROW_HEADER_WIDTH` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetColumnsWidth` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetDefaultColWidth` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetDefaultRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFitsGrid` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
-| `sheetKeyedMaps` | `@workspace/lib/sheets` | packages/lib/src/sheets/snapshot-codec.ts |
 | `sheetRowsHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetsOpLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |

@@ -6,7 +6,6 @@
 // re-introduced string shows up as a failing test rather than an empty tab.
 
 import { describe, expect, test } from 'bun:test';
-import formulaFunction from '../../../engine/parser/evaluate-by-operator/operator/formula-function';
 import { FUNCTION_CATEGORIES, FUNCTION_LIST } from '../../../state/modules/function-list';
 
 // Categories the dialog has no tab for, so their functions are search-only.
@@ -30,25 +29,5 @@ describe('FUNCTION_LIST categories', () => {
         // The dialog's own predicate: an entry is listed under a category when its `t` is that category's.
         const names = FUNCTION_LIST.filter((fn) => fn.t === array?.id).map((fn) => fn.n);
         expect(names).toContain('UNIQUE');
-    });
-});
-
-describe('FUNCTION_LIST names', () => {
-    test('every function offered is one the engine evaluates', () => {
-        const registered = new Set(formulaFunction.SYMBOL.map((name) => name.toUpperCase()));
-        expect(FUNCTION_LIST.filter((fn) => !registered.has(fn.n)).map((fn) => fn.n)).toEqual([]);
-    });
-
-    // formulajs registers some names only as a stub that throws "<NAME> is not implemented", whatever the arguments.
-    test('no function offered is a formulajs stub', () => {
-        const stubs = FUNCTION_LIST.filter((fn) => {
-            try {
-                formulaFunction(fn.n)(1, 1, 1);
-                return false;
-            } catch (error) {
-                return error instanceof Error && error.message.endsWith('is not implemented');
-            }
-        });
-        expect(stubs.map((fn) => fn.n)).toEqual([]);
     });
 });

@@ -13,8 +13,6 @@
     "packages/lib/src/core/deep-merge.ts": 1,
     "packages/lib/src/core/search/pagefind.ts": 1,
     "packages/lib/src/sheets/snapshot-codec.ts": 4,
-    "packages/sheet/src/components/SheetOverlay/FormulaHint/index.tsx": 1,
-    "packages/sheet/src/engine/parser/evaluate-by-operator/operator/formula-function.ts": 1,
     "packages/ui/src/components/collab/use-awareness-peers.ts": 1,
     "packages/ui/src/components/search/prosemirror-search-highlight.ts": 1
   },
@@ -30,7 +28,7 @@
     "packages/ui/src/lib/eigenAppRouter.tsx": 1
   },
   "interface-decls": 1,
-  "biome-ignore": 26,
+  "biome-ignore": 22,
   "jsdoc-blocks": 0,
   "raw-colors": 0,
   "unused-primitive-types": 0,
@@ -90,16 +88,7 @@
     "packages/sheet/src/test/engine/book/apply-input.test.ts": 2,
     "packages/sheet/src/test/engine/book/extras.test.ts": 4,
     "packages/sheet/src/test/engine/book/workbook.test.ts": 2,
-    "packages/sheet/src/test/engine/dependency-index.test.ts": 4,
-    "packages/sheet/src/test/engine/formulajs-flatten.test.ts": 2,
-    "packages/sheet/src/test/engine/held-graph-budget.test.ts": 2,
-    "packages/sheet/src/test/engine/recalc.test.ts": 4,
-    "packages/sheet/src/test/engine/rowcol.test.ts": 2,
     "packages/sheet/src/test/engine/sheet-name.test.ts": 2,
-    "packages/sheet/src/test/state/hidden-carry.test.ts": 2,
-    "packages/sheet/src/test/state/modules/drop-cell.test.ts": 2,
-    "packages/sheet/src/test/state/modules/sort.test.ts": 2,
-    "packages/sheet/src/test/state/modules/structural-recompute.test.ts": 4,
     "packages/ui/src/test/components/charts/chart-data-grid.test.ts": 2,
     "packages/ui/src/test/hooks/use-keyboard-list-navigation.test.ts": 1
   }

@@ -1,194 +1,20 @@
-// Reads and writes of single cells in the open sheet, such as a cell's value, its display text and the
-// CSS the editor box shows it in. updateCell commits the cell editor or the formula bar into the matrix:
-// it runs the formula engine, data validation and the row's auto height. Range helpers such as getRangeByTxt
-// and selectionName live here too. The writers are old writers: the book the editor shows does not follow the old matrix.
+// Reads of single cells and ranges in the open sheet: a cell's value as text, the merge around it, the CSS the editor
+// box shows it in, and range text such as getRangeByTxt and selectionName. cancelNormalSelected ends the open edit.
 
-import { numberDisplay } from '@workspace/formula/format';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import { cloneDeep, isNil, isPlainObject, isString } from 'es-toolkit/compat';
-import { sheetRefName } from '../../engine/a1-notation';
+import { findSheetByName, sheetRefName } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
+import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
-import {
-    booleanDisplay,
-    cellWrapsText,
-    dropRuns,
-    parseCellInput,
-    richText,
-    writeFormulaResult,
-} from '../../engine/format';
-import { iscelldata, isFormula } from '../../engine/formula-utils';
-import type { CellMatrix, FormulaDependency } from '../../engine/types';
-import { getSheet } from '../api/common';
+import { iscelldata, LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
+import type { FormulaDependency } from '../../engine/types';
 import type { Context } from '../context';
-import { getFlowdata } from '../context';
 import type { RangeOrWholeAxis } from '../types';
+import { shownGrid } from '../view';
 import { checkCF, conditionalStyles } from './condition-format';
-import { describeValidationRule, inputPassesRule } from './data-validation';
-import { computeFormula, getcellrange } from './formula-exec';
-import type { RunStyleKey } from './inline-string';
-import {
-    committedRuns,
-    DEFAULT_TEXT_COLOR,
-    hexColor,
-    isInlineStringCell,
-    runStyleOf,
-    sameRunStyle,
-} from './inline-string';
-import { recomputeCells } from './refresh';
-import { growRowToFit } from './text';
-import { ID_CARD_NUMBER, isPlainNumber, isRealNull, isRealNum, valueIsError } from './validation';
-import { validationAt } from './validation-rules';
-
-// A cell's formula, or the value or display text a reader takes as text: a date reads as the date it shows, and a rich
-// cell as its runs. Null when the cell has none.
-export function getCellValue(r: number, c: number, data: CellMatrix, attr: 'v' | 'm' | 'f' = 'v') {
-    const cell = data[r][c];
-    if (!cell) return null;
-    if (attr === 'f') return cell.f ?? null;
-    return (cell.ct?.t === 'd' ? cell.m : (richText(cell) ?? cell[attr])) ?? null;
-}
-
-// `v` is a scalar, a Cell-like patch ({v, f, ct, …}) or null.
-// biome-ignore lint/suspicious/noExplicitAny: cross-cutting setter, callers pass scalars and Cell-like patches indistinguishably
-export function setCellValue(ctx: Context, r: number, c: number, d: CellMatrix | null | undefined, v: any) {
-    if (isNil(d)) {
-        d = getFlowdata(ctx);
-    }
-    if (!d) return;
-
-    let cell = d[r][c];
-
-    // biome-ignore lint/suspicious/noExplicitAny: tracks v's shape (scalar or cell.v from a patch)
-    let value: any;
-
-    if (isPlainObject(v)) {
-        if (isNil(cell)) {
-            cell = v;
-        } else {
-            if (!isNil(v.f)) {
-                cell.f = v.f;
-            } else if ('f' in cell) {
-                delete cell.f;
-            }
-
-            if (!isNil(v.ct)) {
-                cell.ct = v.ct;
-            }
-        }
-
-        if (isPlainObject(v.v)) {
-            value = v.v.v;
-        } else {
-            value = v.v;
-        }
-    } else {
-        value = v;
-    }
-
-    // A rich write, runs with no value or formula, brings its runs; any other write drops the cell's.
-    if (cell != null && !(isPlainObject(v) && isNil(v.f) && isRealNull(value) && richText(v) !== undefined)) {
-        dropRuns(cell);
-    }
-
-    if (cell?.f != null) {
-        writeFormulaResult(cell, value);
-        d[r][c] = cell;
-        return;
-    }
-
-    if (isRealNull(value)) {
-        if (cell != null && isPlainObject(cell)) {
-            delete cell.m;
-            delete cell.v;
-        } else {
-            cell = null;
-        }
-
-        d[r][c] = cell;
-
-        return;
-    }
-
-    cell ??= {};
-
-    const text = value.toString();
-
-    if (text.startsWith("'")) {
-        cell.m = text.slice(1);
-        cell.ct = { fa: '@', t: 's' };
-        cell.v = text.slice(1);
-        cell.qp = 1;
-    } else if (cell.qp === 1) {
-        cell.m = text;
-        cell.ct = { fa: '@', t: 's' };
-        cell.v = text;
-    } else if (text.toUpperCase() === 'TRUE' && cell.ct?.fa !== '@') {
-        cell.m = booleanDisplay(true);
-        cell.ct = { fa: 'General', t: 'b' };
-        cell.v = true;
-    } else if (text.toUpperCase() === 'FALSE' && cell.ct?.fa !== '@') {
-        cell.m = booleanDisplay(false);
-        cell.ct = { fa: 'General', t: 'b' };
-        cell.v = false;
-    } else if (text.endsWith('%') && isRealNum(text.substring(0, text.length - 1)) && cell.ct?.fa !== '@') {
-        cell.ct = { fa: '0%', t: 'n' };
-        cell.v = text.substring(0, text.length - 1) / 100;
-        cell.m = value;
-    } else if (valueIsError(value) && cell.ct?.fa !== '@') {
-        // An error typed into a text-formatted cell stays text, as in Excel, so only other cells get here.
-        cell.m = text;
-        if (!isNil(cell.ct)) {
-            cell.ct.t = 'e';
-        } else {
-            cell.ct = { fa: 'General', t: 'e' };
-        }
-        cell.v = value;
-    } else {
-        if (!isNil(cell.ct) && cell.ct.fa === '@') {
-            cell.m = text;
-            cell.v = value;
-        } else if (cell.ct != null && cell.ct.t === 'd' && isString(value)) {
-            const mask = parseCellInput(value);
-            if (mask[1].t !== 'd' || mask[1].fa === cell.ct.fa) {
-                [cell.m, cell.ct, cell.v] = mask;
-            } else {
-                [, , cell.v] = mask;
-                cell.m = numberDisplay(cell.v, cell.ct.fa);
-            }
-        } else if (!isNil(cell.ct) && !isNil(cell.ct.fa) && cell.ct.fa !== 'General') {
-            if (isPlainNumber(value)) {
-                value = Number(value);
-            }
-
-            const mask = numberDisplay(value, cell.ct.fa);
-
-            if (mask === value) {
-                // A format the updated value can't take is replaced by the value's own.
-                [cell.m, cell.ct, cell.v] = parseCellInput(value);
-            } else {
-                cell.m = mask;
-                cell.v = value;
-            }
-        } else {
-            if (isPlainNumber(value) && !ID_CARD_NUMBER.test(text)) {
-                cell.v = Number(value);
-                cell.ct = { fa: 'General', t: 'n' };
-                cell.m = numberDisplay(cell.v);
-            } else {
-                [cell.m, cell.ct, cell.v] = parseCellInput(value);
-            }
-        }
-    }
-
-    d[r][c] = cell;
-}
-
-export function getRealCellValue(r: number, c: number, data: CellMatrix) {
-    return getCellValue(r, c, data, 'm') ?? getCellValue(r, c, data);
-}
+import { DEFAULT_TEXT_COLOR, hexColor, runStyleOf } from './inline-string';
 
 // A cell's value as text, an error as its own text and an empty cell as empty.
 export function scalarText(sheet: Sheet, r: number, c: number): string {
@@ -312,12 +138,12 @@ export function mergeMoveMain(
 }
 
 export function cancelFunctionrangeSelected(ctx: Context) {
-    if (ctx.formulaCache.selectingRangeIndex === -1) {
+    if (ctx.picker.selectingRangeIndex === -1) {
         ctx.formulaRangeSelect = undefined;
     }
 }
 
-// Ends the open edit, committed or not, and closes the formula popups. updateCell runs it after the write.
+// Ends the open edit, committed or not, and closes the formula popups.
 export function cancelNormalSelected(ctx: Context) {
     cancelFunctionrangeSelected(ctx);
 
@@ -326,121 +152,9 @@ export function cancelNormalSelected(ctx: Context) {
     ctx.functionHint = null;
     ctx.functionCandidates = [];
 
-    ctx.formulaCache.rangestart = false;
-    ctx.formulaCache.rangedrag_column_start = false;
-    ctx.formulaCache.rangedrag_row_start = false;
-}
-
-export function updateCell(
-    ctx: Context,
-    r: number,
-    c: number,
-    $input?: HTMLDivElement | null,
-    // biome-ignore lint/suspicious/noExplicitAny: forwarded straight to setCellValue, same scalar/Cell-patch union
-    value?: any,
-) {
-    const inputText = $input?.innerText;
-    const flowdata = getFlowdata(ctx);
-    if (!flowdata) return;
-
-    const sheet = getSheet(ctx);
-    const rule = validationAt(sheet.dataValidations, r, c);
-    if (rule?.prohibitInput && !inputPassesRule(ctx, rule, flowdata[r][c], inputText)) {
-        cancelNormalSelected(ctx);
-        ctx.warning = describeValidationRule(rule, 'invalid');
-        return;
-    }
-
-    let curv = flowdata[r][c];
-
-    const isPrevInline = isInlineStringCell(curv);
-    // Typed text is rich when its runs differ from the cell's own style or break the line. Text that is
-    // all in the cell's style commits plain, as a formula always does.
-    const runs = $input && !value && inputText?.slice(0, 1) !== '=' ? committedRuns($input, curv) : [];
-    const isCurInline =
-        runs.length > 1 ||
-        runs.some((run) => run.v.includes('\n')) ||
-        (runs.length === 1 && !sameRunStyle(runs[0], runStyleOf(curv)));
-
-    if (curv?.ct && !value && !isCurInline && isPrevInline) {
-        delete curv.ct.s;
-        curv.ct.t = 'g';
-        curv.ct.fa = 'General';
-        value = '';
-    } else if (isCurInline) {
-        curv = isPlainObject(curv) && curv ? curv : {};
-        curv.ct = { ...curv.ct, fa: curv.ct?.fa ?? 'General', t: 'inlineStr', s: runs };
-        delete curv.f;
-        delete curv.v;
-        delete curv.m;
-        curv.fs ||= SHEET_DEFAULT_FONT_SIZE;
-    }
-
-    value = value || (runs.length === 1 && !isCurInline ? runs[0].v : $input?.innerText);
-
-    if (!isCurInline) {
-        if (isRealNull(value) && !isPrevInline) {
-            if (!curv || (isRealNull(curv.v) && !curv.f)) {
-                cancelNormalSelected(ctx);
-                return;
-            }
-        } else if (curv && curv.qp !== 1) {
-            if (isPlainObject(curv) && (value === curv.f || value === curv.v || value === curv.m)) {
-                cancelNormalSelected(ctx);
-                return;
-            }
-        }
-
-        const typesFormula = isString(value) && value.slice(0, 1) === '=' && value.length > 1;
-        if (!typesFormula && isPlainObject(curv) && curv?.ct?.fa && curv.ct.fa !== '@' && !isRealNull(value)) {
-            delete curv.m;
-            delete curv.f;
-        }
-    }
-
-    if (curv && isPlainObject(curv)) {
-        if (!isCurInline) {
-            if (isFormula(value)) {
-                const computed = computeFormula(ctx, value);
-                curv = cloneDeep(flowdata[r][c] || {});
-                [curv.v, curv.f] = computed;
-            } else {
-                curv = cloneDeep(flowdata[r][c] || {});
-                curv.v = value;
-
-                delete curv.f;
-
-                if (curv.qp === 1 && `${value}`.substring(0, 1) !== "'") {
-                    // Editing a forced-string cell clears its quote prefix.
-                    curv.qp = 0;
-                    if (curv.ct) {
-                        curv.ct.fa = 'General';
-                        curv.ct.t = 'n';
-                    }
-                }
-            }
-        }
-        value = curv;
-    } else if (isFormula(value)) {
-        const [v, f] = computeFormula(ctx, value);
-        value = { v, f };
-    }
-
-    setCellValue(ctx, r, c, flowdata, value);
-    cancelNormalSelected(ctx);
-
-    const written = flowdata[r][c];
-    if (written && ((cellWrapsText(written) && written.v) || isInlineStringCell(written))) {
-        growRowToFit(ctx, (sheet.config ??= {}), written, r, c);
-    }
-
-    recomputeCells(ctx, [{ r, c, id: ctx.currentSheetId }]);
-}
-
-export function getcellFormula(ctx: Context, r: number, c: number, i: string, data?: CellMatrix) {
-    // `data` is a fast path for the current sheet. A cell of another sheet may name a row it lacks.
-    const row = data?.[r] ?? getFlowdata(ctx, i)?.[r];
-    return row?.[c]?.f ?? null;
+    ctx.picker.rangestart = false;
+    ctx.picker.rangedrag_column_start = false;
+    ctx.picker.rangedrag_row_start = false;
 }
 
 function isWholeColumnRef(range: RangeOrWholeAxis): range is { row: [null, null]; column: number[] } {
@@ -490,6 +204,20 @@ export function selectionName(context: Context): string {
     return getRangetxt(context, context.currentSheetId, named);
 }
 
+// The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
+// sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
+export function getcellrange(ctx: Context, txt: string): FormulaDependency | null {
+    const named = sheetNames(ctx.book);
+    const range = resolveCellRange((name) => findSheetByName(named, name), txt, ctx.currentSheetId);
+    const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+    if (!range || !sheet) return null;
+    const { rows, columns } = shownGrid(sheet);
+    const lastRow = range.row[1] >= LAST_ROW ? rows - 1 : range.row[1];
+    const lastColumn = range.column[1] >= LAST_COLUMN ? columns - 1 : range.column[1];
+    if (lastRow < range.row[0] || lastColumn < range.column[0]) return null;
+    return { row: [range.row[0], lastRow], column: [range.column[0], lastColumn], sheetId: range.sheetId };
+}
+
 export function getRangeByTxt(ctx: Context, txt: string) {
     let range: (FormulaDependency | null)[] = [];
     if (txt.indexOf(',') !== -1) {
@@ -508,21 +236,6 @@ export function getRangeByTxt(ctx: Context, txt: string) {
         }
     }
     return range;
-}
-
-// Whether every selected cell has `status` for a style key, which decides if a toolbar toggle such as Bold turns it on
-// or off.
-export function isAllSelectedCellsInStatus(ctx: Context, attr: RunStyleKey, status: unknown) {
-    const flowdata = getFlowdata(ctx);
-    return (ctx.selections ?? []).every(({ row, column }) => {
-        for (let r = row[0]; r <= row[1]; r += 1) {
-            for (let c = column[0]; c <= column[1]; c += 1) {
-                const cell = flowdata?.[r]?.[c];
-                if (isNil(cell) || cell[attr] !== status) return false;
-            }
-        }
-        return true;
-    });
 }
 
 // The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.

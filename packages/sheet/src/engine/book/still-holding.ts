@@ -8,7 +8,8 @@ import type { CellContent, FormatOp, InputOp, Op, RecordOp, Rect, Span } from '@
 import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, intersect, outsideOf } from '@workspace/lib/sheets/rect';
 import { Areas, keyOf, names, restyled } from './apply-format';
-import { cellAt, entryAt, inputOf, sameJson } from './apply-input';
+import type { Gathered } from './apply-input';
+import { cellAt, entryAt, inputOf, named, sameJson } from './apply-input';
 import type { BookSheet } from './dress';
 import { joinedSpans, LINE_KEYS } from './line-runs';
 import type { Workbook } from './workbook';
@@ -119,11 +120,14 @@ function holding([top, left, bottom, right]: Rect, holds: Holds): Rect[] {
 }
 
 function inputHolding(op: InputOp, holds: Holds): InputOp | undefined {
-    const runs = (op.runs ?? []).flatMap(([rect, before]) =>
-        holding(rect, holds).map((piece) => [piece, before] as const),
-    );
-    const cells = (op.cells ?? []).filter(([row, column]) => holds(row, column));
-    return inputOf(op.sheet, { runs, cells });
+    const gathered: Gathered = { texts: new Map(), runs: [], cells: [] };
+    for (const [rect, before] of op.runs ?? []) {
+        for (const piece of holding(rect, holds)) gathered.runs.push([piece, named(gathered.texts, op, before)]);
+    }
+    for (const [row, column, before] of op.cells ?? []) {
+        if (holds(row, column)) gathered.cells.push([row, column, named(gathered.texts, op, before)]);
+    }
+    return inputOf(op.sheet, gathered);
 }
 
 // What still holds of the ranges of one key, undefined when all does. Of each part a write of the edit covers, newest

@@ -1,44 +1,21 @@
+// A context for a test of a reader, its cells described as the old sheets: the book is the book of those sheets, read
+// through the old bridge, so a test that writes its sheets afterwards loads the book again. The sheets ride beside the
+// context, as no product code reads them.
+
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import { produce } from 'immer';
 import { BookWorker } from '../../../engine/book/book-worker';
-import type { FormulaGraph } from '../../../engine/formula-graph';
-import type { Context, SheetConfig } from '../../../state/index';
-import { defaultContext, FormulaCache } from '../../../state/index';
-import { execFunctionGroup } from '../../../state/modules/formula-exec';
+import type { Context, Sheet, SheetConfig } from '../../../state/index';
+import { defaultContext, RangePicker } from '../../../state/index';
 import { RuleAnswers } from '../../../state/rule-answers';
-import { settleView } from '../../../state/view';
 import { bookContentOf, bookOf } from './old-book';
 
-// The formula graph the editor holds, built as the first recompute builds it.
-export function heldGraph(ctx: Context): FormulaGraph {
-    execFunctionGroup(ctx, []);
-    const { graph } = ctx.formulaCache;
-    if (graph == null) throw new Error('no formula graph');
-    return graph;
-}
+export type SheetsContext = Context & { sheets: Sheet[] };
 
 // The book of the sheets as they stand, as the editor loads it: a test that sets its sheets up in place loads it
 // before it reads them through the book.
-export function loaded<T extends Partial<Context>>(ctx: T): T {
+export function loaded<T extends Partial<SheetsContext>>(ctx: T): T {
     ctx.book = bookOf(ctx.sheets ?? []);
     return ctx;
-}
-
-// What the old Workbook committed after a recipe: the old sheets a writer changed, read as a book again through the
-// bridge, with the view settled on it. The old writers' tests still run on it until those writers are deleted.
-export function committed(base: Context, next: Context): Context {
-    if (next.sheets === base.sheets && next.allowEdit === base.allowEdit) return next;
-    return produce(next, (draft: Context) => {
-        draft.book = bookOf(next.sheets);
-        settleView(draft, 'all', true);
-    });
-}
-
-// Runs an edit as the app runs it, in a recipe and its commit, and leaves the next state in ctx for the test to read.
-export function editInPlace(ctx: Context, recipe: (draft: Context) => void) {
-    const next = committed(ctx, produce(ctx, recipe));
-    // A recipe that changes nothing hands back ctx itself, which immer has frozen.
-    if (next !== ctx) Object.assign(ctx, next);
 }
 
 export function selectionFactory(row: number[], column: number[], row_focus: number, column_focus: number) {
@@ -55,8 +32,6 @@ export function selectionFactory(row: number[], column: number[], row_focus: num
 function refsFactory() {
     return {
         globalCache: {
-            undoList: [],
-            redoList: [],
             scrollLeft: 0,
             scrollTop: 0,
             scrollListeners: new Set<() => void>(),
@@ -75,7 +50,7 @@ function refsFactory() {
 export function contextFactory({
     config = {},
     ...params
-}: Partial<Context> & { config?: SheetConfig } = {}): Partial<Context> {
+}: Partial<SheetsContext> & { config?: SheetConfig } = {}): Partial<Context> & { sheets: Sheet[] } {
     const refs = refsFactory();
     const {
         sheets = [
@@ -113,7 +88,7 @@ export function contextFactory({
         body.take({ t: 'load', snapshot: encodeBook(bookContentOf(ctx.sheets ?? [])), entries: [] });
         body.take({ t: 'ask', ...ask });
     });
-    const ctx: Partial<Context> = {
+    const ctx: Partial<Context> & { sheets: Sheet[] } = {
         getRefs: () => refs,
         sheets,
         book: bookOf(sheets),
@@ -134,14 +109,14 @@ export function contextFactory({
         scrollLeft: 0,
         scrollTop: 0,
         sheetViewRecord: {},
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
         ...rest,
     };
     return ctx;
 }
 
 // A whole context, for code typed to take one: the editor's defaults under contextFactory's fields.
-export function workbookContextFactory(params: Partial<Context> & { config?: SheetConfig } = {}): Context {
+export function workbookContextFactory(params: Partial<SheetsContext> & { config?: SheetConfig } = {}): SheetsContext {
     const refs = refsFactory();
     return { ...defaultContext(refs), ...contextFactory({ getRefs: () => refs, ...params }) };
 }

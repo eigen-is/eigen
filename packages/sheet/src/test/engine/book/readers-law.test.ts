@@ -6,6 +6,7 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import {
     batchOf,
     LATER,
@@ -43,11 +44,9 @@ const LOOP = /^=R\[1\]C\+R\d+C\d+$/;
 const SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 200);
 const LAW_7_SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 100);
 // Four cells on the grid's last row hold more slots than the limit, as each column then holds every row.
-const PAST_SLOTS: Op = {
-    kind: 'input',
-    sheet: 's0',
+const PAST_SLOTS: Op = inputOp('s0', {
     cells: [1, 2, 3, 4].map((column) => [GRID_ROWS - 1, column, { v: 1 }] as const),
-};
+});
 
 type Landed = { refused: RefusalKey; inverse?: undefined } | { refused?: undefined; inverse: Op[] };
 
@@ -110,7 +109,7 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
             null,
             { f: '=RAND()>0.5' },
         ]);
-        return tagged('switch', { kind: 'input', sheet: id, cells: [[row, column, content]] });
+        return tagged('switch', inputOp(id, { cells: [[row, column, content]] }));
     };
     const loopOp = (): Op => {
         const { id } = someSheet(random, model);
@@ -118,7 +117,7 @@ function afterLoadBatch(random: Random, model: Model, tags: Map<Op, string>): Ba
         if (loops.length === 0) return randomInputOp(random, model);
         const [row, column] = pick(random, loops);
         const content = pick<CellContent>(random, [{ v: 1 }, { f: '=R[-1]C' }, { f: '=R[-1]C*2' }]);
-        return tagged('loop', { kind: 'input', sheet: id, cells: [[row + 1, column, content]] });
+        return tagged('loop', inputOp(id, { cells: [[row + 1, column, content]] }));
     };
     const chooser: (() => Op)[] = [
         switchOp,
@@ -359,13 +358,11 @@ describe('engine/book — a kept formula typed with no value', () => {
                 records: {},
             };
             const book = new Workbook({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheet] });
-            applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 0, { f: "='[b.xlsx]S'!R1C1" }]] }]);
+            applyOps(book, [inputOp('a', { cells: [[0, 0, { f: "='[b.xlsx]S'!R1C1" }]] })]);
             if (pass) bytes(book);
-            return applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 0, { v: 1 }]] }]);
+            return applyOps(book, [inputOp('a', { cells: [[0, 0, { v: 1 }]] })]);
         });
         expect(inverses[1]).toEqual(inverses[0]);
-        expect(inverses[0]).toEqual([
-            { kind: 'input', sheet: 'a', cells: [[0, 0, { v: '#REF!', e: 1, f: "='[b.xlsx]S'!R1C1" }]] },
-        ]);
+        expect(inverses[0]).toEqual([inputOp('a', { cells: [[0, 0, { v: '#REF!', e: 1, f: "='[b.xlsx]S'!R1C1" }]] })]);
     });
 });

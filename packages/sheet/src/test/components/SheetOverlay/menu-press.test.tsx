@@ -14,8 +14,6 @@ const { defaultContext } = await import('../../../state');
 type GlobalCache = import('../../../state').GlobalCache;
 
 const globalCache: GlobalCache = {
-    undoList: [],
-    redoList: [],
     scrollLeft: 0,
     scrollTop: 0,
     scrollListeners: new Set<() => void>(),

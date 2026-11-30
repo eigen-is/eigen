@@ -11,10 +11,10 @@
 
 import { describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { Context } from '../../../state/context';
 import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
 import { cellTextBox, checkboxRect } from '../../../state/modules/data-validation';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
@@ -31,8 +31,8 @@ g.Text = win.Text;
 const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
 
 // A2 carries a tick box holding FALSE; A1 is the cell a formula is composed in.
-function tickBoxContext(): Context {
-    const ctx = contextFactory() as Context;
+function tickBoxContext(): SheetsContext {
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].data = [
         [null, null, null, null],
         [{ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } }, null, null, null],
@@ -50,8 +50,6 @@ const PAINTED_BOX = checkboxRect(cellTextBox(1, 20, 75, 41), {});
 
 function quietCache(state: Partial<GlobalCache> = {}): GlobalCache {
     return {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set(),
@@ -60,7 +58,7 @@ function quietCache(state: Partial<GlobalCache> = {}): GlobalCache {
 }
 
 // Returns whether the handler kept the browser from acting on the press, such as moving the focus out of the editor.
-function mouseDownAt(ctx: Context, x: number, y: number, cacheState: Partial<GlobalCache> = {}): boolean {
+function mouseDownAt(ctx: SheetsContext, x: number, y: number, cacheState: Partial<GlobalCache> = {}): boolean {
     const globalCache = quietCache(cacheState);
     const container = win.document.createElement('div') as unknown as HTMLDivElement;
     container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -74,21 +72,16 @@ function mouseDownAt(ctx: Context, x: number, y: number, cacheState: Partial<Glo
     return prevented;
 }
 
-function mouseDownOnTickBox(ctx: Context) {
+function mouseDownOnTickBox(ctx: SheetsContext) {
     mouseDownAt(ctx, PAINTED_BOX.x + PAINTED_BOX.size / 2, PAINTED_BOX.y + PAINTED_BOX.size / 2);
 }
 
 describe('handleCellAreaMouseDown — tick box', () => {
-    test('toggles the box when nothing is being edited', () => {
-        const ctx = tickBoxContext();
-        mouseDownOnTickBox(ctx);
-        expect(ctx.sheets[0].data![1][0]).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
-    });
-
     test("answers a click on the painted box's last pixel, not one a pixel past it or above it", () => {
         const ctx = tickBoxContext();
         mouseDownAt(ctx, PAINTED_BOX.x + PAINTED_BOX.size - 1, PAINTED_BOX.y + PAINTED_BOX.size - 1);
-        expect(ctx.sheets[0].data![1][0]).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
+        expect(ctx.warning).toBe('Ticking a box is not available yet.');
+        expect(ctx.sheets[0].data![1][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
 
         for (const [x, y] of [
             [PAINTED_BOX.x + PAINTED_BOX.size, PAINTED_BOX.y],
@@ -96,22 +89,22 @@ describe('handleCellAreaMouseDown — tick box', () => {
         ]) {
             const beside = tickBoxContext();
             mouseDownAt(beside, x, y);
-            expect(beside.sheets[0].data![1][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
+            expect(beside.warning).toBeUndefined();
         }
     });
 
     test('leaves the box alone while a formula is being composed, and still takes the reference', () => {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.formulaCache.rangestart = true;
+        ctx.picker.rangestart = true;
         ctx.formulaRangeHighlight = [];
 
         mouseDownOnTickBox(ctx);
 
         expect(ctx.sheets[0].data![1][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
         // The click did its editing job: A2 is the range the formula picked up.
-        expect(ctx.formulaCache.func_selectedrange?.row).toEqual([1, 1]);
-        expect(ctx.formulaCache.func_selectedrange?.column).toEqual([0, 0]);
+        expect(ctx.picker.func_selectedrange?.row).toEqual([1, 1]);
+        expect(ctx.picker.func_selectedrange?.column).toEqual([0, 0]);
     });
 });
 
@@ -121,7 +114,7 @@ describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', (
     function ctrlClickA2(text: string): string {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.formulaCache.rangestart = true;
+        ctx.picker.rangestart = true;
         ctx.formulaRangeHighlight = [];
         const container = win.document.createElement('div') as unknown as HTMLDivElement;
         container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -155,13 +148,13 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
     test('puts no reference into the formula being composed, and leaves the caret where it was', () => {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.formulaCache.rangestart = true;
+        ctx.picker.rangestart = true;
         ctx.formulaRangeHighlight = [];
         expect(mouseDownAt(ctx, 30, 30, { pressClosedMenu: true })).toBe(true);
-        expect(ctx.formulaCache.func_selectedrange).toBeUndefined();
+        expect(ctx.picker.func_selectedrange).toBeUndefined();
 
         mouseDownAt(ctx, 30, 30, { pressClosedMenu: false });
-        expect(ctx.formulaCache.func_selectedrange?.row).toEqual([1, 1]);
+        expect(ctx.picker.func_selectedrange?.row).toEqual([1, 1]);
     });
 
     test('still moves the selection when no formula waits for a reference', () => {
@@ -178,8 +171,8 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
 describe('cell glyphs over the selection drag handles', () => {
     const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
 
-    function selectedA1(): Context {
-        const ctx = contextFactory() as Context;
+    function selectedA1(): SheetsContext {
+        const ctx = contextFactory() as SheetsContext;
         ctx.editingCellPosition = [];
         ctx.selections = [
             {
@@ -200,7 +193,7 @@ describe('cell glyphs over the selection drag handles', () => {
         return ctx;
     }
 
-    function glyphAt(ctx: Context, x: number, y: number) {
+    function glyphAt(ctx: SheetsContext, x: number, y: number) {
         const scrollEl = win.document.createElement('div') as unknown as HTMLDivElement;
         scrollEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
         const event = { clientX: x, clientY: y } as MouseEvent;

@@ -14,7 +14,7 @@ import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
-import { workbookOf } from '../../../../../packages/sheet/src/test/book';
+import { inputOp, workbookOf } from '../../../../../packages/sheet/src/test/book';
 import { CLOSE_LINGER_MS, CollabDocument } from '../../lib/collab/collab-document';
 import { readYjsStateFromFile } from '../../lib/collab/yjs-loader';
 import { ApiError } from '../../lib/core/errors';
@@ -60,11 +60,8 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const SNAPSHOT = encodeBook({ ...workbookOf({ id: 'sheet-1' }).content(), g: 1 });
 // A log entry: one batch's text, written on the stored book's generation.
 const entry = (...ops: Op[]): string => JSON.stringify({ g: 1, now: 45_000, seed: 1, ops });
-const typed = (r: number, c: number, v: string | number): Op => ({
-    kind: 'input',
-    sheet: 'sheet-1',
-    cells: [[r, c, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]],
-});
+const typed = (r: number, c: number, v: string | number): Op =>
+    inputOp('sheet-1', { cells: [[r, c, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]] });
 const edit = (r: number, c: number, v: string | number): string => entry(typed(r, c, v));
 // The book refuses the delete of its last sheet, and with it the whole batch.
 const POISON = entry(typed(5, 5, 'lost'), { kind: 'sheet', delete: ['sheet-1'] });

@@ -1,8 +1,11 @@
 // The host's document a Session loads, for a test that has no Yjs: a snapshot's text and a log, which the test reads
-// and writes as a peer would, and what the Session asked of its host.
+// and writes as a peer would, and what the Session asked of its host. A mounted grid's document from sheet specs.
 
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch } from '@workspace/lib/sheets/ops';
 import type { BookDocument } from '../state/session';
+import type { SheetSpec } from './book';
+import { workbookOf } from './book';
 
 type TestDocument = {
     stored: BookDocument;
@@ -43,4 +46,10 @@ export function documentOf(
             take(at, texts);
         },
     };
+}
+
+// The document a mounted grid loads from: the specs' snapshot and an empty log. A test that renders the grid again hands
+// it the same document, as a host does, since a new one is a document to load again.
+export function stored(...specs: SheetSpec[]): { stored: BookDocument } {
+    return { stored: documentOf(encodeBook(workbookOf(...specs).content())).stored };
 }

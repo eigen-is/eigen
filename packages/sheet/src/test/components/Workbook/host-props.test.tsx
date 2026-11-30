@@ -4,7 +4,8 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../state/factories/stored';
+import type { SheetSpec } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 
@@ -13,7 +14,6 @@ const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const frame = await import('../../../state/render/frame');
 const overlay = await import('../../../state/modules/freeze');
-type Sheet = import('../../../state').Sheet;
 type Settings = import('../../../state').Settings;
 type Selection = import('../../../state').Selection;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
@@ -30,9 +30,9 @@ afterEach(async () => {
     cleanup = undefined;
 });
 
-const twoSheets = (): Sheet[] => [
-    { id: 's1', name: 'One', order: 0, row: 20, column: 5, celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x' } }] },
-    { id: 's2', name: 'Two', order: 1, row: 20, column: 5, celldata: [] },
+const twoSheets = (): SheetSpec[] => [
+    { id: 's1', name: 'One', cells: { A1: 'x' } },
+    { id: 's2', name: 'Two' },
 ];
 
 async function mountHost(props: Partial<Settings> = {}) {
@@ -40,7 +40,7 @@ async function mountHost(props: Partial<Settings> = {}) {
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const data = twoSheets();
+    const data = stored(...twoSheets());
     const selections: Selection[] = [];
     const seen = { commits: 0, selections };
     const draws = spyOn(frame, 'drawFrame').mockImplementation(() => {});
@@ -58,7 +58,7 @@ async function mountHost(props: Partial<Settings> = {}) {
                     },
                     createElement(Workbook, {
                         ref: workbook,
-                        ...stored(data),
+                        ...data,
                         hooks: { afterSelectionChange: (_id, selection) => seen.selections.push(selection) },
                         ...next,
                     }),

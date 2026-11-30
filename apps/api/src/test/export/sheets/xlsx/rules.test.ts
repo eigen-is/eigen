@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { storedText } from '@workspace/formula/text';
 import type {
     ConditionalFormatRule,
     DataValidationRule,
@@ -87,6 +88,7 @@ async function roundTrip(
         chargeElements: () => {},
         lost: () => {},
         formula: (text) => text,
+        key: (text, row, column) => keyAt(`=${text}`, row, column),
         dates: new Set(),
     });
     const formats = entriesOf(read.conditionalFormat, formatRule);
@@ -107,6 +109,13 @@ async function roundTrip(
 type FormatList = ReturnType<typeof formatList>;
 
 const RANGE: SingleRange[] = [{ row: [0, 4], column: [1, 1] }];
+
+// A formula as typed at a cell, B1 where RANGE starts unless given, as the key a rule holds.
+function keyAt(typed: string, row = 0, column = 1): string {
+    const key = storedText(typed, row, column, () => undefined);
+    if (typeof key !== 'string') throw new Error(key.reason);
+    return key;
+}
 const RED = { textColor: '#9C0006', cellColor: '#FFC7CE' };
 
 const condition = (
@@ -135,7 +144,7 @@ describe('a conditional format', () => {
             condition('between', ['1', '5']),
             condition('notBetween', ['2', 'b']),
             condition('textContains', ['a "b" & <c>']),
-            condition('formula', ['=AND(B1>2,$A$1<>"")']),
+            condition('formula', [keyAt('=AND(B1>2,$A$1<>"")')]),
             condition('top10', ['3']),
             condition('top10_percent', ['20']),
             condition('last10', ['4']),
@@ -184,7 +193,7 @@ describe('a conditional format', () => {
     });
 
     test('a formula is written without its = and with the prefix Excel stores a newer function under', async () => {
-        const rules = [condition('formula', ['=XLOOKUP(B1,A:A,C:C)>0'])];
+        const rules = [condition('formula', [keyAt('=XLOOKUP(B1,A:A,C:C)>0')])];
         const { xml, formats } = await roundTrip({ conditionalFormats: formatsOf(rules) });
         expect(xml).toContain(
             '<cfRule type="expression" dxfId="0" priority="1"><formula>_xlfn.XLOOKUP(B1,A:A,C:C)&gt;0</formula>',
@@ -222,10 +231,13 @@ describe('a conditional format', () => {
                 { type: 'colorGradation', ranges: RANGE, format: ['#FFFFFF', 'hsl(0, 50%, 50%)'] },
                 { type: 'colorGradation', ranges: RANGE, format: ['#FFFFFF'] },
                 { type: 'dataBar', ranges: RANGE, format: ['transparent'] },
-                condition('formula', [`=LEN(B1)>${'1+'.repeat(4096)}1`]),
+                // A key within its bound that reads far down the grid as more text than Excel holds.
+                condition('formula', [`=${Array(2700).fill('RC').join('+')}`], RED, [
+                    { row: [999_999, 999_999], column: [1, 1] },
+                ]),
                 condition('equal', ['x'.repeat(256)]),
                 condition('textContains', ['x'.repeat(256)]),
-                condition('formula', [`=B1=${long}`]),
+                condition('formula', [keyAt(`=B1=${long}`)]),
                 condition('equal', ['3']),
             ]),
         });

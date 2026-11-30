@@ -8822,3 +8822,8 @@ export const FUNCTION_LIST: FormulaFunctionEntry[] = [
         ],
     },
 ];
+
+// Each function by its name, for the hint under a typed function and the check whether a typed name is one.
+export const FUNCTIONS_BY_NAME: ReadonlyMap<string, FormulaFunctionEntry> = new Map(
+    FUNCTION_LIST.map((fn) => [fn.n, fn]),
+);

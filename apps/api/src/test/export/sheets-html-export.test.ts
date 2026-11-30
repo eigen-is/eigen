@@ -482,9 +482,9 @@ describe('Sheets HTML export — conditional formatting', () => {
         expect(out.css).toContain('#638ec6');
     });
 
-    test('formula rule with relative refs fires per-cell after anchor-relative shifting', () => {
-        // 2x2 grid; CF formula `A1>10` is anchor-relative — each target cell evaluates the formula with refs shifted
-        // from the anchor (0,0). Cells (0,1) and (1,0) hold values > 10 so the rule fires; (0,0) and (1,1) do not.
+    test('formula rule with relative refs fires per-cell, each reading from its own cell', () => {
+        // 2x2 grid; the key `=RC>10`, typed `A1>10` at A1, reads each target cell itself. Cells (0,1) and (1,0) hold
+        // values > 10 so the rule fires; (0,0) and (1,1) do not.
         const out = renderSheetsHtml(
             bookOf({
                 cells: { A1: 5, B1: 50, A2: 25, B2: 3 },
@@ -493,7 +493,7 @@ describe('Sheets HTML export — conditional formatting', () => {
                     ranges: [[0, 0, 1, 1]],
                     format: { textColor: '#ffffff', cellColor: '#00aa00' },
                     conditionName: 'formula',
-                    conditionValue: ['A1>10'],
+                    conditionValue: ['=RC>10'],
                 }),
             }),
             NO_MEDIA,
@@ -507,7 +507,7 @@ describe('Sheets HTML export — conditional formatting', () => {
     });
 
     test('formula rule with absolute refs uses the anchor value for every target cell', () => {
-        // `$A$1>10` — A1 is frozen, so all four cells evaluate the same condition (A1=15 > 10).
+        // `$A$1>10`: A1 is fixed, so all four cells evaluate the same condition (A1=15 > 10).
         const out = renderSheetsHtml(
             bookOf({
                 cells: { A1: 15, B1: 1, A2: 1, B2: 1 },
@@ -516,7 +516,7 @@ describe('Sheets HTML export — conditional formatting', () => {
                     ranges: [[0, 0, 1, 1]],
                     format: { textColor: '#000000', cellColor: '#ffaa00' },
                     conditionName: 'formula',
-                    conditionValue: ['$A$1>10'],
+                    conditionValue: ['=R1C1>10'],
                 }),
             }),
             NO_MEDIA,
@@ -537,7 +537,7 @@ describe('Sheets HTML export — conditional formatting', () => {
                     ranges: [[0, 0, 1, 0]],
                     format: { textColor: '#000000', cellColor: '#88ccff' },
                     conditionName: 'formula',
-                    conditionValue: ['AND(A1>0, B1>0)'],
+                    conditionValue: ['=AND(RC>0, RC[1]>0)'],
                 }),
             }),
             NO_MEDIA,
@@ -1045,6 +1045,26 @@ describe('Sheets HTML export — what the book holds', () => {
         expect(out.css).not.toContain('color:#ff0000');
     });
 
+    test('two formula rules on one sheet each compile and ask their own key', () => {
+        const rule = (key: string, column: number, cellColor: string): Unordered<ConditionalFormatRecord> => ({
+            type: 'default',
+            ranges: [[0, column, 1, column]],
+            format: { cellColor },
+            conditionName: 'formula',
+            conditionValue: [key],
+        });
+        const out = renderSheetsHtml(
+            bookOf({
+                cells: { A1: 50, A2: 1, B1: -1, B2: 1 },
+                records: rulesOf(rule('=RC>10', 0, '#00aa00'), rule('=RC<0', 1, '#aa0000')),
+            }),
+            NO_MEDIA,
+            'screen',
+        );
+        expect(useCount(out, classesFor(out, 'background:#00aa00')[0])).toBe(1);
+        expect(useCount(out, classesFor(out, 'background:#aa0000')[0])).toBe(1);
+    });
+
     test('a formula rule on a later sheet reads that sheet', () => {
         const out = renderSheetsHtml(
             bookOf(
@@ -1056,7 +1076,7 @@ describe('Sheets HTML export — what the book holds', () => {
                         ranges: [[0, 0, 0, 0]],
                         format: { cellColor: '#00aa00' },
                         conditionName: 'formula',
-                        conditionValue: ['A1>1'],
+                        conditionValue: ['=RC>1'],
                     }),
                 },
             ),

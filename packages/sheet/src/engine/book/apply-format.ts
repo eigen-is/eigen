@@ -9,8 +9,8 @@ import { MAX_STYLE_RUNS } from '@workspace/lib/sheets/limits';
 import type {
     CellAttrKey,
     CellAttrs,
-    CellContent,
     FormatOp,
+    InputContent,
     InputOp,
     LineAttrs,
     Placed,
@@ -151,7 +151,7 @@ export function applyFormat(book: Workbook, op: FormatOp, checked: boolean): (Fo
             inverse.push({ kind: 'format', sheet, ranges: areas.joined().reverse(), ...named });
         }
     }
-    const restored: Placed<CellContent>[] = [];
+    const restored: Placed<InputContent>[] = [];
     for (const [row, column, extra, runs, look] of rich) {
         // Runs that all wear the look's value of every named key take it back with the look; others are put back whole,
         // also by a format that stopped before it restyled them: the looks it takes back restyle the cells they cross.

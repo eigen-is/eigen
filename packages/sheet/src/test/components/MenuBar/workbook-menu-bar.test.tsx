@@ -6,7 +6,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { collapseSeparators, openSubmenu } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../state/factories/stored';
+import { stored } from '../../document';
 
 installHappyDom();
 
@@ -15,8 +15,6 @@ const { createRoot } = await import('react-dom/client');
 const { AppBarMenu } = await import('@workspace/ui/components/layout/toolbar');
 const { DropdownMenuItem } = await import('@workspace/ui/components/dropdown-menu');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
-type CellWithRowAndCol = import('@workspace/lib/sheets').CellWithRowAndCol;
 type Hooks = import('../../../state').Hooks;
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -26,23 +24,14 @@ afterEach(async () => {
 });
 
 // A workbook with the host's items at the bar's ends, as the Sheets app passes its File menu and share buttons.
-async function mountWorkbook({
-    celldata = [],
-    allowEdit = true,
-    hooks = {},
-}: {
-    celldata?: CellWithRowAndCol[];
-    allowEdit?: boolean;
-    hooks?: Hooks;
-} = {}) {
+async function mountWorkbook({ allowEdit = true, hooks = {} }: { allowEdit?: boolean; hooks?: Hooks } = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata, config: {} }];
     await act(async () => {
         root.render(
             createElement(Workbook, {
-                ...stored(data),
+                ...stored({ id: 's1', name: 'One' }),
                 allowEdit,
                 hooks,
                 toolbarLeftItems: createElement(AppBarMenu, {

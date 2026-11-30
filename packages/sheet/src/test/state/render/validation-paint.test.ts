@@ -6,12 +6,11 @@ import { INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import { REFERENCE_ROW_COUNT, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { Canvas } from '../../../state/canvas';
-import type { Context } from '../../../state/context';
 import { cellGlyphAt } from '../../../state/modules/cell-glyph';
-import { checkboxChange } from '../../../state/modules/data-validation';
 import type { Cell, DataValidationRule } from '../../../state/types';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
@@ -53,19 +52,19 @@ function recordingCanvas() {
 }
 
 // The context's own sheet, as the book the painter reads holds it, with one rule over `ranges`.
-function bookOf(ctx: Context, rule: DataValidationRule, ranges: Rect[], spec: SheetSpec = {}) {
+function bookOf(ctx: SheetsContext, rule: DataValidationRule, ranges: Rect[], spec: SheetSpec = {}) {
     const validation = { ticks: { ranges, order: 'a0', rule } };
     return reader(workbookOf({ id: ctx.currentSheetId, ...spec, records: { validation } }));
 }
 
-function sheetContext(): Context {
+function sheetContext(): SheetsContext {
     const data: (Cell | null)[][] = Array.from({ length: ROWS }, () => [null, null, null]);
     data[5000][1] = { v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } };
     const ctx = contextFactory({
         visibledatarow: Array.from({ length: ROWS }, (_, r) => (r + 1) * ROW_HEIGHT),
         visibledatacolumn: [74, 148, 222],
         devicePixelRatio: 1,
-    }) as Context;
+    }) as SheetsContext;
     ctx.sheets[0].data = data;
     ctx.sheets[0].dataValidations = {
         ticks: { ranges: [{ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }], order: 'a0', rule: TICK_BOX },
@@ -75,7 +74,7 @@ function sheetContext(): Context {
 }
 
 // Rows 4995 to 5004 of the sheet, ten rows of twenty pixels.
-function paintAround5000(ctx: Context) {
+function paintAround5000(ctx: SheetsContext) {
     const canvas = recordingCanvas();
     new Canvas(canvas.element, ctx).drawMain({
         scrollWidth: 0,
@@ -110,15 +109,6 @@ describe('the painter and a whole-column tick box', () => {
         ctx.book = bookOf(ctx, TICK_BOX, [[0, 1, 999, 1]], { cells: { B5001: true } });
         expect(tickBoxes(paintAround5000(ctx))).toHaveLength(0);
     });
-
-    test('a click on the box at row 5000 toggles it', () => {
-        const ctx = sheetContext();
-        expect(checkboxChange(ctx, 5000, 1)).toBe(true);
-        expect(ctx.sheets[0].data?.[5000][1]?.v).toBe(false);
-        expect(checkboxChange(ctx, 5001, 1)).toBe(true);
-        expect(ctx.sheets[0].data?.[5001][1]?.v).toBe(true);
-        expect(checkboxChange(ctx, 5001, 0)).toBe(false);
-    });
 });
 
 // Column B spans x 74..148 and its text box 74..146, so a centred 10px box starts at 105, a left one at 76 and a right
@@ -131,7 +121,7 @@ describe('the painter and a tick box with its own values', () => {
             visibledatarow: cells.map((_, r) => (r + 1) * ROW_HEIGHT),
             visibledatacolumn: [74, 148, 222],
             devicePixelRatio: 1,
-        }) as Context;
+        }) as SheetsContext;
         ctx.sheets[0].data = cells.map((cell) => [null, cell, null]);
         ctx.sheets[0].dataValidations = {
             ticks: { ranges: [{ row: [0, cells.length - 1], column: [1, 1] }], order: 'a0', rule: YES_NO },
@@ -149,7 +139,7 @@ describe('the painter and a tick box with its own values', () => {
         ctx.book = bookOf(ctx, YES_NO, [[0, 1, cells.length - 1, 1]], spec);
         return ctx;
     }
-    function paintSheet(ctx: Context, offsetLeft: number, offsetTop: number) {
+    function paintSheet(ctx: SheetsContext, offsetLeft: number, offsetTop: number) {
         const canvas = recordingCanvas();
         new Canvas(canvas.element, ctx).drawMain({
             scrollWidth: 0,
@@ -244,7 +234,7 @@ describe('the painter and a list rule', () => {
             visibledatarow: [ROW_HEIGHT, 2 * ROW_HEIGHT],
             visibledatacolumn: [74, 148, 222],
             devicePixelRatio: 1,
-        }) as Context;
+        }) as SheetsContext;
         ctx.book = bookOf(ctx, LIST, [[0, 1, 1, 1]], { cells: { B1: 1, B2: 3 }, looks: [['B1:B2', { fa: '0.00' }]] });
         const canvas = recordingCanvas();
         new Canvas(canvas.element, ctx).drawMain({

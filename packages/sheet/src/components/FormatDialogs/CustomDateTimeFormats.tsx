@@ -87,7 +87,6 @@ export function CustomDateTimeFormats() {
     return (
         <FormatDialog
             title="Custom date and time formats"
-            pattern={pattern}
             changed={pattern !== opened}
             error={preview.ok ? undefined : preview.error}
             missing={pattern ? undefined : 'Add a date or time part'}

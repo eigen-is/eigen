@@ -1,6 +1,5 @@
 export {
     BORDER_LOOK_KEYS,
-    BORDER_SIDE_CSS,
     BORDER_STYLES,
     borderSidesToCss,
     cloneSides,
@@ -11,7 +10,6 @@ export {
 } from './borders';
 export {
     isMerge,
-    MAX_GRID_SLOTS,
     mergesOnGrid,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
@@ -53,13 +51,10 @@ export {
     MAX_SHEET_NAME_LENGTH,
     SHEET_NAME_END_QUOTES,
     SHEET_NAME_FORBIDDEN,
-    SHEET_NAME_RULE,
 } from './sheet-name';
 export {
     decodeSheetsSnapshot,
-    decodeSheetsWorkbook,
     encodeSheetsSnapshot,
-    sheetKeyedMaps,
 } from './snapshot-codec';
 export * from './types';
 export {

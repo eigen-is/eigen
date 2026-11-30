@@ -3,9 +3,7 @@
 // so the next keys type there and Enter commits.
 
 import { afterEach, expect, test } from 'bun:test';
-import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
 
 installHappyDom();
 
@@ -17,13 +15,11 @@ const { useCellEditorRefocus } = await import('../../../hooks/useCellEditorRefoc
 const { useEditorSelectionStyle } = await import('../../../hooks/useEditorSelectionStyle');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { WorkbookMenuBar } = await import('../../../components/MenuBar');
-const { committedRuns, defaultContext, FormulaCache } = await import('../../../state');
+const { defaultContext, RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
 
 const refs = {
     globalCache: {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set<() => void>(),
@@ -66,12 +62,11 @@ const BIG =
 async function openEditor(html: string) {
     let context: Context = {
         ...defaultContext(refs),
-        sheets: [{ id: 'id_1', name: 'sheet', order: 0, config: {}, data: [[null, null]] }],
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
         editingCellPosition: [0, 0],
-        formulaCache: new FormulaCache(),
+        picker: new RangePicker(),
     };
     const container = document.createElement('div');
     document.body.append(container);
@@ -181,58 +176,6 @@ test('a caret moved inside one run keeps the style it had', async () => {
     expect(style).toMatchObject({ bl: 0, fs: 10 });
     await select(input, 3);
     expect(caretStyles.at(-1)).toBe(style);
-});
-
-test('a font picked from the toolbar leaves the focus and the selection in the editor', async () => {
-    const { container, input } = await openEditor('hello big world');
-    await select(input, 6, 9);
-    await openMenu(container, 'Inter');
-    await clickRow('JetBrains Mono');
-    await settle();
-    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
-    expect(selectedText()).toBe('big');
-    expect(committedRuns(input, null).map(({ v, ff }) => [v, ff])).toEqual([
-        ['hello ', 'Inter'],
-        ['big', 'JetBrains Mono'],
-        [' world', 'Inter'],
-    ]);
-});
-
-test('Format › Text › Strikethrough leaves the focus and the selection in the editor', async () => {
-    const { container, input } = await openEditor('hello big world');
-    await select(input, 6, 9);
-    await openMenu(container, 'Format');
-    await openSubmenu('Text');
-    await clickRow('Strikethrough');
-    await settle();
-    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
-    expect(selectedText()).toBe('big');
-    expect(committedRuns(input, null).map(({ v, cl }) => [v, cl])).toEqual([
-        ['hello ', 0],
-        ['big', 1],
-        [' world', 0],
-    ]);
-});
-
-test('a size typed in the box applies on Enter and hands the focus back to the editor', async () => {
-    const { container, input } = await openEditor('hello big world');
-    await select(input, 6, 9);
-    const box = sizeBox(container);
-    if (!box) throw new Error('no size box');
-    await act(async () => box.focus());
-    await type(box, '18');
-    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-    await act(async () => {
-        box.dispatchEvent(enter);
-    });
-    expect(enter.defaultPrevented).toBe(true);
-    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
-    expect(selectedText()).toBe('big');
-    expect(committedRuns(input, null).map(({ v, fs }) => [v, fs])).toEqual([
-        ['hello ', 10],
-        ['big', 18],
-        [' world', 10],
-    ]);
 });
 
 test('Enter on an unchanged size still hands the focus back to the editor', async () => {

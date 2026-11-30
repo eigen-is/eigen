@@ -1,44 +1,17 @@
-// A sheet's autofilter: one range whose header row has a button on every column. This module
-// builds the buttons' rects, which the canvas paints and the mousedown hit test reads, creates and
-// clears the filter, and sorts its rows. It also gives the filter menu what it shows, such as a
-// column's values, dates and colors and the conditions it offers, and saves the rows a choice hides.
+// A sheet's autofilter: one range whose header row has a button on every column. This module builds the buttons'
+// rects, which the canvas paints and the mousedown hit test reads, and gives the filter menu what it shows, such as a
+// column's values, dates and colors and the conditions it offers.
 
 import { numberDisplay } from '@workspace/formula/format';
 import type { Sheet } from '../../engine/book/handle';
-import { parseCellInput } from '../../engine/format';
-import { regionAround } from '../../engine/region';
-import { showFilterRows } from '../../engine/rowcol';
 import type { Cell } from '../../engine/types';
-import { getSheet } from '../api/common';
 import type { Context } from '../context';
-import type { FilterCondition, FilterConditionName, FilterOptions, SingleRange } from '../types';
+import type { FilterConditionName, FilterOptions } from '../types';
 import { rgbToHex } from '../utils';
 import { scalarText } from './cell';
 import type { RuleRead } from './condition-format';
 import { checkCF, conditionalStyles } from './condition-format';
-import { normalizeSelection } from './selection';
-import { sortDataRange } from './sort';
-import { isRealNull, isRealNum } from './validation';
-
-// Sorts the rows below the header row by column col. Returns the message to show when a merge blocks it.
-export function sortFilterRange(
-    ctx: Context,
-    startRow: number,
-    startCol: number,
-    endRow: number,
-    endCol: number,
-    col: number,
-    asc: boolean,
-) {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return null;
-    if (sheet.touchesMerge([startRow + 1, startCol, endRow, endCol])) {
-        return 'There are merged cells in the filter selection, this operation cannot be performed!';
-    }
-
-    sortDataRange(ctx, { row: [startRow + 1, endRow], column: [startCol, endCol] }, col - startCol, asc);
-    return null;
-}
+import { isRealNull } from './validation';
 
 // A column narrower than the button gets one as wide as the column, so it never reaches over its neighbor's.
 const FILTER_BUTTON_WIDTH = 20;
@@ -93,42 +66,6 @@ export function createFilterOptions(ctx: Context) {
     }
 
     ctx.filterOptions = options;
-}
-
-export function clearFilter(ctx: Context) {
-    if (!ctx.allowEdit) return;
-    const sheet = getSheet(ctx);
-    ctx.filterContextMenu = undefined;
-    // Delete in place: a fresh object would replace the whole rowhidden map on the wire.
-    const rowhidden = sheet.config?.rowhidden;
-    if (rowhidden) showFilterRows(rowhidden, Object.values(sheet.filter ?? {}));
-    sheet.filter = undefined;
-    sheet.filterRange = undefined;
-}
-
-// Toggles the filter: clears the one there is, else filters the selection grown to its data, as Google Sheets does. A
-// single cell takes the table around it, and one row is a header that takes the rows of its table below it.
-export function createFilter(ctx: Context) {
-    if (!ctx.allowEdit) return;
-    if ((ctx.selections?.length ?? 0) > 1) return;
-    const sheet = getSheet(ctx);
-    if (sheet.filterRange) {
-        clearFilter(ctx);
-        return;
-    }
-
-    const last = ctx.selections?.[0];
-    const bookSheet = ctx.book.sheet(ctx.currentSheetId);
-    if (last == null || bookSheet == null) return;
-    const [r1, r2] = last.row;
-    const [c1, c2] = last.column;
-    let range: SingleRange = { row: [r1, r2], column: [c1, c2] };
-    if (r1 === r2) {
-        const [top, left, bottom, right] = regionAround(bookSheet, [r1, c1, r2, c2]);
-        range = c1 === c2 ? { row: [top, bottom], column: [left, right] } : { row: [r1, bottom], column: [c1, c2] };
-    }
-    ctx.selections = normalizeSelection(ctx, [{ ...last, ...range }]);
-    sheet.filterRange = range;
 }
 
 export type FilterDate = {
@@ -191,119 +128,6 @@ export const FILTER_CONDITION_ITEMS: {
 // Unknown names (a snapshot written by a newer client) report arity 0.
 export function filterConditionArity(name: FilterConditionName): 0 | 1 | 2 {
     return FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.arity ?? 0;
-}
-
-// Numeric when both sides parse as numbers, a case-insensitive string compare otherwise.
-function compareFilterValues(cellValue: string, input: string): number {
-    if (isRealNum(cellValue) && isRealNum(input)) {
-        const a = Number(cellValue);
-        const b = Number(input);
-        return a < b ? -1 : a > b ? 1 : 0;
-    }
-    const a = cellValue.toLowerCase();
-    const b = input.toLowerCase();
-    return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function toIsoDay(input: string): string | null {
-    const [, ct, v] = parseCellInput(input);
-    if (ct.t !== 'd') return null;
-    return numberDisplay(v, 'YYYY-MM-DD');
-}
-
-// A blank cell matches only isEmpty and the negative conditions, as each negative is its positive's complement.
-// An incomplete condition, such as a blank operand or an unparseable date, filters nothing.
-export function buildFilterConditionMatcher(
-    condition: FilterCondition,
-): (sheet: Sheet, r: number, c: number) => boolean {
-    const { conditionName, values } = condition;
-    const arity = filterConditionArity(conditionName);
-    for (let i = 0; i < arity; i += 1) {
-        if (isRealNull(values[i])) return () => true;
-    }
-
-    const needle = arity > 0 ? values[0].toLowerCase() : '';
-
-    if (conditionName === 'dateEqual' || conditionName === 'dateBefore' || conditionName === 'dateAfter') {
-        const day = toIsoDay(values[0]);
-        if (day == null) return () => true;
-        return (sheet, r, c) => {
-            const value = sheet.date(r, c);
-            if (value == null) return false;
-            const cellDay = numberDisplay(value, 'YYYY-MM-DD');
-            if (conditionName === 'dateEqual') return cellDay === day;
-            if (conditionName === 'dateBefore') return cellDay < day;
-            return cellDay > day;
-        };
-    }
-
-    return (sheet, r, c) => {
-        const raw = scalarText(sheet, r, c);
-        const blank = isRealNull(raw);
-        const display = blank ? '' : sheet.display(r, c).toLowerCase();
-
-        switch (conditionName) {
-            case 'isEmpty':
-                return blank;
-            case 'isNotEmpty':
-                return !blank;
-            case 'textContains':
-                return !blank && display.includes(needle);
-            case 'textNotContains':
-                return blank || !display.includes(needle);
-            case 'textStartsWith':
-                return !blank && display.startsWith(needle);
-            case 'textEndsWith':
-                return !blank && display.endsWith(needle);
-            case 'textEquals':
-                return !blank && display === needle;
-            case 'greaterThan':
-                return !blank && compareFilterValues(raw, values[0]) > 0;
-            case 'greaterThanOrEqual':
-                return !blank && compareFilterValues(raw, values[0]) >= 0;
-            case 'lessThan':
-                return !blank && compareFilterValues(raw, values[0]) < 0;
-            case 'lessThanOrEqual':
-                return !blank && compareFilterValues(raw, values[0]) <= 0;
-            case 'equal':
-                return !blank && compareFilterValues(raw, values[0]) === 0;
-            case 'notEqual':
-                return blank || compareFilterValues(raw, values[0]) !== 0;
-            case 'between':
-            case 'notBetween': {
-                if (blank) return conditionName === 'notBetween';
-                // Both orientations, so reversed bounds work without a min and max on mixed numbers and strings.
-                const lo = compareFilterValues(raw, values[0]);
-                const hi = compareFilterValues(raw, values[1]);
-                const within = (lo >= 0 && hi <= 0) || (hi >= 0 && lo <= 0);
-                return conditionName === 'between' ? within : !within;
-            }
-            default:
-                // A stored condition this version doesn't know: matching everything beats hiding every row.
-                return true;
-        }
-    };
-}
-
-// The rows in the filter range a condition on one column hides. A row another column's filter hides already is skipped,
-// as the by-values list offers only visible rows.
-export function getFilterConditionHiddenRows(
-    ctx: Context,
-    col: number,
-    startRow: number,
-    endRow: number,
-    condition: FilterCondition,
-): Record<string, number> {
-    const rowhidden: Record<string, number> = {};
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (sheet == null) return rowhidden;
-    const { otherHiddenRows } = getFilterHiddenRows(sheet, col);
-    const matches = buildFilterConditionMatcher(condition);
-    for (let r = startRow + 1; r <= endRow; r += 1) {
-        if (otherHiddenRows.has(r)) continue;
-        if (!matches(sheet, r, col)) rowhidden[r] = 0;
-    }
-    return rowhidden;
 }
 
 export function getFilterColumnValues(ctx: Context, col: number, startRow: number, endRow: number) {
@@ -502,46 +326,4 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
 function toHexColor(color: string) {
     const hex = rgbToHex(color);
     return hex.length === 4 ? hex[0] + hex[1].repeat(2) + hex[2].repeat(2) + hex[3].repeat(2) : hex;
-}
-
-// Applies the menu's choice for one column. The rows this column's filter hid before show again, unless another
-// column's filter hides them too, and the rows it hides now are hidden.
-export function saveFilter(
-    ctx: Context,
-    optionState: boolean,
-    hiddenRows: Record<string, number>,
-    byCondition: FilterCondition | undefined,
-    startRow: number,
-    endRow: number,
-    col: number,
-    startCol: number,
-    endCol: number,
-) {
-    const bookSheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!bookSheet) return;
-    const { otherHiddenRows, hiddenRows: hiddenBefore } = getFilterHiddenRows(bookSheet, col);
-    const sheet = getSheet(ctx);
-    sheet.filter ??= {};
-    if (optionState) {
-        sheet.filter[col - startCol] = {
-            byCondition,
-            rowhidden: hiddenRows,
-            optionstate: optionState,
-            str: startRow,
-            edr: endRow,
-            cindex: col,
-            stc: startCol,
-            edc: endCol,
-        };
-    } else {
-        delete sheet.filter[col - startCol];
-    }
-
-    // Reconcile in place and write only this column's rows. A fresh object or another column's rows on the wire would
-    // undo a row a peer hid or showed by hand.
-    const rowhidden = ((sheet.config ??= {}).rowhidden ??= {});
-    for (const r of hiddenBefore) {
-        if (!otherHiddenRows.has(r) && !(r in hiddenRows)) delete rowhidden[r];
-    }
-    Object.assign(rowhidden, hiddenRows);
 }

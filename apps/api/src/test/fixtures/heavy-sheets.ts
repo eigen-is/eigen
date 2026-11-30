@@ -82,7 +82,7 @@ export function buildGoldenSheets(): SheetSpec[] {
                     order: ORDERS[2],
                     format: { cellColor: '#d1f0d1' },
                     conditionName: 'formula',
-                    conditionValue: ['=Data!A1>10'],
+                    conditionValue: ['=[sheet-2]!R[-1]C[-2]>10'],
                 },
             },
         },

@@ -5,7 +5,7 @@
 
 import type { EditResult, Literal, SheetSource } from '@workspace/formula';
 import { Engine } from '@workspace/formula';
-import { GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
+import { GRID_COLUMNS } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
@@ -134,32 +134,22 @@ export class Workbook extends Dress {
         before(0, GRID_COLUMNS);
     }
 
-    // A formula as a person types it at a cell of `sheet`, compiled once. An ask is its value as if it sat in the asked
-    // cell, its relative references reading from there; a formula too long to store has no value anywhere.
-    public ask(
-        sheet: string,
-        typed: string,
-        row: number,
-        column: number,
-    ): (row: number, column: number) => Literal | null {
-        const named = [...this.sheets.keys()].map((id) => ({ id, name: this.records.fields(id).name }));
-        const stored = storedText(typed, row, column, sheetFinder(named));
-        return typeof stored === 'string' && this.sheets.has(sheet) ? this.engine.compile(sheet, stored) : () => null;
+    // A formula rule's stored key at `sheet`, compiled once. An ask is its value as if it sat in the asked cell, its
+    // relative references reading from there.
+    public ask(sheet: string, key: string): (row: number, column: number) => Literal | null {
+        return this.sheets.has(sheet) ? this.engine.compile(sheet, key) : () => null;
     }
 
-    // Adds a sheet as the load builds one, in its place among the tabs, and hands back the formulas its name bound.
-    // `checked`, its parts and cells are weighed before the engine takes it; a refusal, the engine's too, leaves none.
+    // Adds a sheet as the load builds one, after the last tab until orderSheets places it, and hands back the formulas
+    // its name bound. `checked`, its parts and cells are weighed before the engine takes it; a refusal, the engine's
+    // too, leaves none.
     public addSheet(sheet: SheetContent, checked: boolean): EditResult {
-        let place = 0;
-        for (const id of this.parts.keys()) {
-            if (compareRules(this.records.fields(id).order, id, sheet.fields.order, sheet.id) < 0) place += 1;
-        }
         const part = this.partsOf(sheet);
         try {
             const over = checked ? this.over({ slots: slotsOf(sheet) }) : null;
             if (over) throw new Refusal(over);
-            const result = this.engine.addSheet(sourceOf(sheet), place);
-            this.place(sheet.id, part, place);
+            const result = this.engine.addSheet(sourceOf(sheet), this.parts.size);
+            this.parts.set(sheet.id, part);
             return result;
         } catch (error) {
             this.forget(sheet.id, part);
@@ -167,11 +157,21 @@ export class Workbook extends Dress {
         }
     }
 
-    // A sheet's new place among the tabs, from 0, once its order says so: the engine reads a sheet by its place.
-    public moveSheet(id: string, place: number): void {
-        this.engine.moveSheet(id, place);
-        const part = this.parts.get(id);
-        if (part) this.place(id, part, place);
+    // Puts these sheets where their order says among the tabs, here and in the engine, which reads a sheet by its
+    // place: the frame calls it once a batch has set orders and added sheets. The other sheets kept their order, so
+    // each of these, in tab order, goes right after the sheet before it, in one move.
+    public orderSheets(moved: ReadonlySet<string>): void {
+        const order = (id: string) => this.records.fields(id).order;
+        const sorted = [...this.parts.keys()].sort((a, b) => compareRules(order(a), a, order(b), b));
+        for (const [at, id] of sorted.entries()) {
+            const part = this.parts.get(id);
+            if (!part || !moved.has(id)) continue;
+            const others = [...this.parts].filter(([other]) => other !== id);
+            const place = at === 0 ? 0 : others.findIndex(([other]) => other === sorted[at - 1]) + 1;
+            if ([...this.parts.keys()].indexOf(id) === place) continue;
+            this.engine.moveSheet(id, place);
+            this.parts = new Map([...others.slice(0, place), [id, part], ...others.slice(place)]);
+        }
     }
 
     // Its looks stay in the table until the next sweep.
@@ -243,15 +243,10 @@ export class Workbook extends Dress {
         if (filtered.length > 0) filtered.push(...hidden);
         return { hidden: joinedSpans(hidden).flat(), filtered: joinedSpans(filtered).flat() };
     }
-
-    private place(id: string, part: BookSheet, place: number): void {
-        const others = [...this.parts].filter(([other]) => other !== id);
-        this.parts = new Map([...others.slice(0, place), [id, part], ...others.slice(place)]);
-    }
 }
 
 // A cell with a value, a formula or a rich text is the engine's; one with only a link or a mark is not.
-export function reachesEngine({ v, f, s }: CellContent): boolean {
+export function reachesEngine({ v, f, s }: CellContent<string | number>): boolean {
     return v !== undefined || f !== undefined || s !== undefined;
 }
 

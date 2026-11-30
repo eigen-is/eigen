@@ -12,8 +12,7 @@ installHappyDom({ onResizeObserver: (resize) => resizes.push(resize) });
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-const { stored } = await import('../../state/factories/stored');
-type Sheet = import('../../../state').Sheet;
+const { stored } = await import('../../document');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -27,19 +26,9 @@ async function mount() {
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const chart = { id: 'c1', index: 'a0', x: 300, y: 10, width: 200, height: 100 };
+    const chart = { index: 'a0', x: 300, y: 10, width: 200, height: 100 };
     const charts = { c1: { ...chart, ...newChartSpecParts(sampleChartSpec('column')) } };
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 10,
-            column: 5,
-            celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x' } }],
-            charts,
-        },
-    ];
+    const data = stored({ id: 's1', name: 'One', cells: { A1: 'x' }, records: { chart: charts } });
     const pane = createElement(
         'aside',
         { 'data-testid': 'pane' },
@@ -49,7 +38,7 @@ async function mount() {
     const selections: unknown[] = [];
     const hooks = { afterSelectionChange: (_id: string, selection: unknown) => selections.push(selection) };
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, ...stored(data), hooks, rightSlot: pane }));
+        root.render(createElement(Workbook, { ref: workbook, ...data, hooks, rightSlot: pane }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());

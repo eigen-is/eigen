@@ -23,17 +23,8 @@ import {
 } from 'lucide-react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
-import { CHART_RANGE_REFUSALS } from '../../engine/chart-range';
 import { useDialog } from '../../hooks/useDialog';
-import {
-    addSheet,
-    autoSelectionFormula,
-    handleLink,
-    hasComment,
-    insertChartFromSelection,
-    insertCheckbox,
-    tryInsertRowCol,
-} from '../../state';
+import { handleLink, hasComment, notYet } from '../../state';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [
@@ -45,7 +36,7 @@ const AUTO_SUM_FUNCTIONS = [
 ] as const;
 
 export function InsertMenu() {
-    const { context, getContext, setContext, refs } = useContext(WorkbookContext);
+    const { context, setContext, refs } = useContext(WorkbookContext);
     const { onInsertImage, onAddComment, commentLifecycle, getCommentInfo } = refs.hooks.current;
     const { showDialog } = useDialog();
 
@@ -58,14 +49,8 @@ export function InsertMenu() {
     const commentCol = last?.column_focus ?? last?.column[0] ?? 0;
     const commented = hasComment(context, commentRow, commentCol);
 
-    const insertHandler = (type: 'row' | 'column', direction: 'lefttop' | 'rightbottom') => {
-        const { selections, currentSheetId } = getContext();
-        const focus = type === 'row' ? selections?.[0]?.row_focus : selections?.[0]?.column_focus;
-        if (focus == null) return;
-        setContext((draftCtx) =>
-            tryInsertRowCol(draftCtx, { type, index: focus, count: 1, direction, id: currentSheetId }),
-        );
-    };
+    const insertRows = () => setContext((ctx) => notYet(ctx, 'Inserting rows'));
+    const insertColumns = () => setContext((ctx) => notYet(ctx, 'Inserting columns'));
 
     return (
         <>
@@ -74,10 +59,10 @@ export function InsertMenu() {
                     <Rows3 className="h-4 w-4" /> Row
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem disabled={rowFocus == null} onClick={() => insertHandler('row', 'lefttop')}>
+                    <DropdownMenuItem disabled={rowFocus == null} onClick={insertRows}>
                         Insert 1 row above
                     </DropdownMenuItem>
-                    <DropdownMenuItem disabled={rowFocus == null} onClick={() => insertHandler('row', 'rightbottom')}>
+                    <DropdownMenuItem disabled={rowFocus == null} onClick={insertRows}>
                         Insert 1 row below
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
@@ -88,19 +73,16 @@ export function InsertMenu() {
                     <Columns3 className="h-4 w-4" /> Column
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem disabled={columnFocus == null} onClick={() => insertHandler('column', 'lefttop')}>
+                    <DropdownMenuItem disabled={columnFocus == null} onClick={insertColumns}>
                         Insert 1 column left
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                        disabled={columnFocus == null}
-                        onClick={() => insertHandler('column', 'rightbottom')}
-                    >
+                    <DropdownMenuItem disabled={columnFocus == null} onClick={insertColumns}>
                         Insert 1 column right
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => setContext((draftCtx) => addSheet(draftCtx))}>
+            <DropdownMenuItem onClick={() => setContext((ctx) => notYet(ctx, 'Adding a sheet'))}>
                 <Sheet className="h-4 w-4" /> Sheet
             </DropdownMenuItem>
 
@@ -108,12 +90,7 @@ export function InsertMenu() {
 
             <DropdownMenuItem
                 disabled={selection == null}
-                onClick={() =>
-                    setContext((draftCtx) => {
-                        const refusal = insertChartFromSelection(draftCtx, crypto.randomUUID());
-                        if (refusal) draftCtx.warning = CHART_RANGE_REFUSALS[refusal];
-                    })
-                }
+                onClick={() => setContext((ctx) => notYet(ctx, 'Inserting a chart'))}
             >
                 <ChartColumn className="h-4 w-4" /> Chart
             </DropdownMenuItem>
@@ -132,16 +109,7 @@ export function InsertMenu() {
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
                     {AUTO_SUM_FUNCTIONS.map(({ formula, label }) => (
-                        <DropdownMenuItem
-                            key={formula}
-                            onClick={() => {
-                                setContext((ctx) => {
-                                    const cellInput = refs.cellInput.current;
-                                    if (!cellInput) return;
-                                    autoSelectionFormula(ctx, cellInput, refs.fxInput.current, formula);
-                                });
-                            }}
-                        >
+                        <DropdownMenuItem key={formula} onClick={() => setContext((ctx) => notYet(ctx, 'Auto SUM'))}>
                             {label}
                         </DropdownMenuItem>
                     ))}
@@ -156,7 +124,10 @@ export function InsertMenu() {
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem disabled={selection == null} onClick={() => setContext(insertCheckbox)}>
+            <DropdownMenuItem
+                disabled={selection == null}
+                onClick={() => setContext((ctx) => notYet(ctx, 'Inserting a tick box'))}
+            >
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 

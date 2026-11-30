@@ -3,14 +3,13 @@
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { openSubmenu } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../state/factories/stored';
+import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 type Hooks = import('../../../state').Hooks;
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -23,9 +22,8 @@ async function mountWorkbook(hooks: Hooks = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const data: Sheet[] = [{ id: 's1', name: 'One', order: 0, row: 10, column: 5, celldata: [], config: {} }];
     await act(async () => {
-        root.render(createElement(Workbook, { ...stored(data), hooks }));
+        root.render(createElement(Workbook, { ...stored({ id: 's1', name: 'One' }), hooks }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());

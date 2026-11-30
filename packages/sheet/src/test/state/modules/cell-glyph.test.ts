@@ -3,10 +3,10 @@
 // the glyph. A corner mark claims nothing, as in Google Sheets: a press on it is a press on the cell or the band.
 
 import { describe, expect, test } from 'bun:test';
-import type { Context } from '../../../state/context';
 import { cellGlyphAt } from '../../../state/modules/cell-glyph';
 import { cellTextBox, dropdownChevronRect } from '../../../state/modules/data-validation';
 import type { DataValidationRule } from '../../../state/types';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
@@ -19,7 +19,7 @@ const A1_BOX = cellTextBox(0, 0, 74, 20);
 
 describe('cellGlyphAt', () => {
     test('the list chevron, on the same rect the painter uses', () => {
-        const ctx = contextFactory({ selections: [] }) as Context;
+        const ctx = contextFactory({ selections: [] }) as SheetsContext;
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': LIST_RULE });
         loaded(ctx);
         const glyph = dropdownChevronRect(A1_BOX)!;
@@ -29,7 +29,7 @@ describe('cellGlyphAt', () => {
     });
 
     test('the tick box', () => {
-        const ctx = contextFactory({ selections: [] }) as Context;
+        const ctx = contextFactory({ selections: [] }) as SheetsContext;
         ctx.sheets[0].data![0][0] = { v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } };
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': TICK_BOX });
         loaded(ctx);
@@ -38,7 +38,7 @@ describe('cellGlyphAt', () => {
     });
 
     test('a tick box holding a value its rule does not name paints no box, so it answers none', () => {
-        const ctx = contextFactory({ selections: [] }) as Context;
+        const ctx = contextFactory({ selections: [] }) as SheetsContext;
         ctx.sheets[0].data![0][0] = { v: 'Maybe', m: 'Maybe' };
         ctx.sheets[0].dataValidations = validationsByCell({ '0_0': TICK_BOX });
         loaded(ctx);
@@ -46,7 +46,7 @@ describe('cellGlyphAt', () => {
     });
 
     test('a corner mark is no glyph: a comment, an invalid value and a number stored as text', () => {
-        const ctx = contextFactory({ selections: [] }) as Context;
+        const ctx = contextFactory({ selections: [] }) as SheetsContext;
         ctx.sheets[0].data![0][0] = { v: 'hi', m: 'hi', commentCardIds: ['card'] };
         loaded(ctx);
         expect(cellGlyphAt(ctx, 72, 1)).toBeUndefined();

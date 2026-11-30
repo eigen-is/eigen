@@ -8,19 +8,18 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
-import type { SheetChart } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../state/factories/stored';
+import type { SheetSpec } from '../../book';
+import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createElement, createRef, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-const { PropertyGestureContext } = await import('@workspace/ui/components/properties-panel');
 const { ChartPanelSections } = await import('../../../components/ChartPanelSections');
-type Sheet = import('../../../state').Sheet;
 type ChartPanelState = import('../../../state').ChartPanelState;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 type RefObject<T> = import('react').RefObject<T>;
@@ -31,8 +30,7 @@ const ref = (row: [number, number], column: [number, number], sheetId = 's1'): C
     column,
 });
 
-const rangeChart = (): SheetChart => ({
-    id: 'c1',
+const rangeChart = (): ChartRecord => ({
     index: 'a0',
     x: 300,
     y: 10,
@@ -50,28 +48,21 @@ const rangeChart = (): SheetChart => ({
     }),
 });
 
-const inlineChart = (): SheetChart => ({ ...rangeChart(), ...newChartSpecParts(sampleChartSpec('column')) });
+const inlineChart = (): ChartRecord => ({ ...rangeChart(), ...newChartSpecParts(sampleChartSpec('column')) });
 
-const cell = (r: number, c: number, v: string | number) => ({ r, c, v: { v, m: String(v) } });
-const table = [cell(0, 0, 'Team'), cell(0, 1, 'Points'), cell(1, 0, 'Ajax'), cell(1, 1, 42)];
-const rows = [cell(2, 0, 'PSV'), cell(2, 1, 65), cell(3, 0, 'AZ'), cell(3, 1, 30)];
+const cells = { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: 65, A4: 'AZ', B4: 30 };
 
-function Host({ data, workbook }: { data: Sheet[]; workbook: RefObject<WorkbookInstance | null> }) {
+function Host({ data, workbook }: { data: ReturnType<typeof stored>; workbook: RefObject<WorkbookInstance | null> }) {
     const [panel, setPanel] = useState<ChartPanelState | null>(null);
     return createElement(
         'div',
         null,
         createElement(Workbook, {
             ref: workbook,
-            ...stored(data),
+            ...data,
             hooks: { onChartPanelChange: setPanel },
         }),
-        panel &&
-            createElement(
-                PropertyGestureContext.Provider,
-                { value: () => workbook.current?.beginGesture() ?? (() => {}) },
-                createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
-            ),
+        panel && createElement(ChartPanelSections, { key: panel.id, panel, workbook }),
     );
 }
 
@@ -81,25 +72,16 @@ afterEach(async () => {
     cleanup = undefined;
 });
 
-async function mount(chart: SheetChart) {
+async function mount(chart: ChartRecord) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 20,
-            column: 10,
-            celldata: [...table, ...rows],
-            config: {},
-            charts: { c1: chart },
-        },
-        { id: 's2', name: 'Two', order: 1, row: 20, column: 10, celldata: [...table, ...rows], config: {} },
+    const data: SheetSpec[] = [
+        { id: 's1', name: 'One', cells, records: { chart: { c1: chart } } },
+        { id: 's2', name: 'Two', cells },
     ];
-    await act(async () => root.render(createElement(Host, { data, workbook })));
+    await act(async () => root.render(createElement(Host, { data: stored(...data), workbook })));
     cleanup = async () => {
         await act(async () => root.unmount());
         container.remove();

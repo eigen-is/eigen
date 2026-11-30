@@ -21,15 +21,16 @@ export function textOf(runs: readonly Run[]): string {
 }
 
 // What an op would say a cell holds, null for an empty cell: its rich runs in place of its value, which stands beside
-// no formula or beside one whose value is given, an error as its text.
-export function contentOf(
+// no formula or beside one whose value is given, an error as its text. The formula is its text, or an input op's index
+// of it.
+export function contentOf<F extends string | number>(
     value: Literal | null,
-    formula: string | null,
+    formula: F | null,
     given: boolean,
     extra: Extra | undefined,
-): CellContent | null {
+): CellContent<F> | null {
     if (value === null && formula === null && extra === undefined) return null;
-    const content: CellContent = {};
+    const content: CellContent<F> = {};
     if (extra?.s) content.s = extra.s;
     else if (formula === null || given) {
         if (isError(value)) {
@@ -45,7 +46,7 @@ export function contentOf(
 
 // The value a cell of this content holds, or null for none: the joined text of rich runs, an error literal, or the
 // value as it is. Beside a formula it is the value given with it.
-export function literalOf({ v, e, s }: CellContent): Literal | null {
+export function literalOf({ v, e, s }: Pick<CellContent, 'v' | 'e' | 's'>): Literal | null {
     if (s) return textOf(s);
     if (v === undefined) return null;
     return e && typeof v === 'string' ? errorOf(v) : v;

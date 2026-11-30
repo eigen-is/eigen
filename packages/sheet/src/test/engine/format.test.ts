@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
-import { cellWrapsText, is_date, numberText, parseCellInput, valueShowEs, wrapsText } from '../../engine/format';
-import type { CellMatrix } from '../../engine/types';
+import { is_date, numberText, parseCellInput, wrapsText } from '../../engine/format';
 
 describe('engine/format — date serials', () => {
     test('converts a date string to an Excel serial number', () => {
@@ -187,34 +186,6 @@ describe('engine/format — is_date', () => {
     });
 });
 
-describe('engine/format — valueShowEs', () => {
-    test('returns the v value when m is null', () => {
-        const d: CellMatrix = [[{ v: 42, ct: { t: 'n', fa: 'General' } }]];
-        expect(valueShowEs(0, 0, d)).toBe(42);
-    });
-
-    test('returns v value when m is numeric (not a percentage)', () => {
-        const d: CellMatrix = [[{ v: 100, m: '100', ct: { t: 'n', fa: 'General' } }]];
-        expect(valueShowEs(0, 0, d)).toBe(100);
-    });
-
-    test('returns m value when cell is a date type', () => {
-        // For date cells the formatted display string (m) should be returned
-        const d: CellMatrix = [[{ v: 44927, m: '2023-01-01', ct: { t: 'd', fa: 'yyyy-MM-dd' } }]];
-        expect(valueShowEs(0, 0, d)).toBe('2023-01-01');
-    });
-
-    test('returns m value when cell is a boolean type', () => {
-        const d: CellMatrix = [[{ v: true, m: 'TRUE', ct: { t: 'b', fa: 'General' } }]];
-        expect(valueShowEs(0, 0, d)).toBe('TRUE');
-    });
-
-    test('returns null for empty cell', () => {
-        const d: CellMatrix = [[null]];
-        expect(valueShowEs(0, 0, d)).toBeNull();
-    });
-});
-
 // The painter reads a value with no type beside it. An old cell wraps by the same rule, and its type marks a number
 // it holds as a string.
 describe('engine/format — wrapsText', () => {
@@ -225,12 +196,5 @@ describe('engine/format — wrapsText', () => {
             false,
             false,
         ]);
-    });
-
-    test('an old cell wraps by its value, and a number held as a string under a number type does not', () => {
-        expect(cellWrapsText({ v: 'a b', m: 'a b', ct: { fa: 'General', t: 'g' }, f: '="a b"', tb: '2' })).toBe(true);
-        expect(cellWrapsText({ v: 28_254.75, ct: { fa: 'General', t: 'g' }, f: '=A2*3', tb: '2' })).toBe(false);
-        expect(cellWrapsText({ v: '28254.75', ct: { fa: 'General', t: 'n' }, tb: '2' })).toBe(false);
-        expect(cellWrapsText({ v: 'a b', tb: '1' })).toBe(false);
     });
 });

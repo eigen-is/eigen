@@ -1,5 +1,5 @@
 // One image or chart on the grid: select, move, resize, rotate, Escape and the menu, the same for both kinds. The kind
-// draws only its content. Each gesture previews locally and writes once at its end, only the fields it changed.
+// draws only its content. Each gesture previews locally, and its end shows that no writer moves an object yet.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WorkbookContext } from '../../context';
-import { deselectFloatingObject, FLOATING_BOX_FIELDS, selectFloatingObject, updateFloatingBox } from '../../state';
+import { deselectFloatingObject, notYet, selectFloatingObject } from '../../state';
 
 // Resize floors (scene px === screen px; the grid is unzoomed).
 const MIN_SIZE = { image: 20, chart: 40 };
@@ -77,7 +77,7 @@ export function FloatingObjectFrame({
                 controller.abort();
                 setPreview(null);
                 const { x, y } = moved(ev);
-                if (x !== stored.x || y !== stored.y) setContext((ctx) => updateFloatingBox(ctx, ref, { x, y }));
+                if (x !== stored.x || y !== stored.y) setContext((ctx) => notYet(ctx, 'Moving an object'));
             },
             { signal },
         );
@@ -150,13 +150,7 @@ export function FloatingObjectFrame({
                         minSize={MIN_SIZE[kind]}
                         onTransform={setPreview}
                         onGestureEnd={() => setPreview(null)}
-                        onCommit={(next, start) => {
-                            const fields: Partial<Box> = {};
-                            for (const field of FLOATING_BOX_FIELDS) {
-                                if (next[field] !== start[field]) fields[field] = next[field];
-                            }
-                            setContext((ctx) => updateFloatingBox(ctx, ref, fields));
-                        }}
+                        onCommit={() => setContext((ctx) => notYet(ctx, 'Moving an object'))}
                     />,
                     ringLayer,
                 )}

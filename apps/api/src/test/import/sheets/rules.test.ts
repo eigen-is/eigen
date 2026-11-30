@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { parseStored, printA1, storedText } from '@workspace/formula/text';
 import { MAX_RULE_RANGES, MAX_VALIDATIONS } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../lib/document/transform/protocol';
@@ -38,8 +39,23 @@ type Options = {
     inline?: (formula: string) => string;
 };
 
+// A sheet is named by its id here, so a key reads back with the names it was typed with.
+const named = (name: string) => ({ id: name });
+
+function keyAt(typed: string, row: number, column: number): string | undefined {
+    const key = storedText(typed, row, column, named);
+    return typeof key === 'string' ? key : undefined;
+}
+
+// A formula rule's key as it reads at its first range's top-left, where the reader made it.
+function typedOf(rule: { ranges: readonly Rect[]; conditionValue?: readonly (string | number)[] }): string | false {
+    const tree = parseStored(String(rule.conditionValue?.[0]));
+    return 'reason' in tree ? false : printA1(tree, rule.ranges[0][0], rule.ranges[0][1], (id) => id);
+}
+
 function read(after: string, options: Options = {}) {
     const charged: { cells: number; text: number }[] = [];
+    const inline = options.inline ?? ((formula: string) => formula);
     const rules = readRules(parseOoxml(sheetXml({ after })) ?? undefined, {
         id: 'sheet-0',
         dxfs: DXFS,
@@ -48,7 +64,8 @@ function read(after: string, options: Options = {}) {
         charge: options.charge ?? ((cells, text) => charged.push({ cells, text })),
         chargeElements: options.chargeElements ?? (() => {}),
         lost: options.lost ?? (() => {}),
-        formula: options.inline ?? ((formula) => formula),
+        formula: inline,
+        key: (text, row, column) => keyAt(`=${inline(text)}`, row, column),
         dates: new Set((options.dates ?? []).map(([r, c]) => cellKey(r, c))),
     });
     return { ...rules, charged };
@@ -133,10 +150,7 @@ describe('a conditional format', () => {
                 '<cfRule type="cellIs" dxfId="9" priority="2" operator="notBetween"><formula>$A$1</formula><formula>5</formula></cfRule>',
             ),
         );
-        expect(ruleList(conditionalFormat).map((rule) => rule.type === 'default' && rule.conditionValue)).toEqual([
-            ['=NOT(AND(C3>=$A$1,C3<=5))'],
-            ['=C3<>$A$1'],
-        ]);
+        expect(ruleList(conditionalFormat).map(typedOf)).toEqual(['=NOT(AND(C3>=$A$1,C3<=5))', '=C3<>$A$1']);
         expect(ruleList(conditionalFormat)[0]).toMatchObject({
             conditionName: 'formula',
             format: { textColor: null, cellColor: null },
@@ -145,6 +159,23 @@ describe('a conditional format', () => {
                 [0, 0, 0, 0],
             ],
         });
+    });
+
+    test("a formula rule holds its stored key, made at the first range's top-left; one past a key's bound goes", () => {
+        const lost: CountedWarningCode[] = [];
+        const long = Array.from({ length: 2000 }, () => 'A1048576').join('+');
+        const { conditionalFormat } = read(
+            cf(
+                'A1:A3 C5',
+                '<cfRule type="expression" priority="1"><formula>$B1&gt;5</formula></cfRule>',
+                `<cfRule type="expression" priority="2"><formula>${long}</formula></cfRule>`,
+            ),
+            { lost: (code) => lost.push(code) },
+        );
+        expect(ruleList(conditionalFormat).map((rule) => rule.type === 'default' && rule.conditionValue)).toEqual([
+            ['=RC2>5'],
+        ]);
+        expect(lost).toEqual(['conditional-formats-dropped']);
     });
 
     test('an expression, and the text and date rules Excel stores a formula for, are formula rules', () => {
@@ -162,7 +193,7 @@ describe('a conditional format', () => {
                 formula('containsErrors', 'ISERROR(B2)', 1),
             ),
         );
-        expect(ruleList(conditionalFormat).map((rule) => rule.type === 'default' && rule.conditionValue[0])).toEqual([
+        expect(ruleList(conditionalFormat).map(typedOf)).toEqual([
             '=SUM(B2:$C$3)>2',
             '=NOT(ISERROR(SEARCH(LEFT($A$1),B2)))',
             '=ISERROR(SEARCH("x",B2))',
@@ -307,7 +338,7 @@ describe('a conditional format', () => {
                 ranges,
                 format: { textColor: null, cellColor: null },
                 conditionName: 'formula',
-                conditionValue: ['=Other!$A$1>G3'],
+                conditionValue: ['=[Other]!R1C1>RC'],
             },
             {
                 type: 'default',
@@ -457,9 +488,7 @@ describe('a data validation', () => {
         expect(Object.keys(rules)).toEqual(['0_0', '2_0']);
         expect(rules?.['0_0'].value1).toBe('Lists!$A$1:$A$3');
         expect(rules?.['2_0'].value1).toBe('10');
-        expect(ruleList(conditionalFormat).map((rule) => rule.type === 'default' && rule.conditionValue)).toEqual([
-            ['=A1>10'],
-        ]);
+        expect(ruleList(conditionalFormat).map(typedOf)).toEqual(['=A1>10']);
     });
 
     test('each validation the engine has no rule for is counted; one that allows any value holds no rule', () => {
@@ -646,6 +675,7 @@ test('a sheet without rules has none', () => {
             chargeElements: () => {},
             lost: () => {},
             formula: (formula) => formula,
+            key: () => undefined,
             dates: new Set(),
         }),
     ).toEqual({});

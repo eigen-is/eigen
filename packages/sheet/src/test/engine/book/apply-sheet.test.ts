@@ -9,6 +9,7 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
 import { canonical, engineTabs, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
@@ -225,7 +226,7 @@ describe('engine/book/apply-sheet — an add', () => {
         expect(book.engine.formulaOf('a', 0, 0)).toBe('=[b]!R1C1+1');
         bytes(book);
         expect(book.engine.valueOf('a', 0, 0)).toBe(42);
-        const lost: InputOp = { kind: 'input', sheet: 'a', cells: [[0, 0, { f: typed, link: LINK }]] };
+        const lost: InputOp = inputOp('a', { cells: [[0, 0, { f: typed, link: LINK }]] });
         expect(inverse).toEqual([{ kind: 'sheet', delete: ['b'] }, lost]);
         expectModel(base, book, [addOf(added)]);
         expectLaw2(base, [addOf(added)]);
@@ -393,7 +394,7 @@ describe('engine/book/apply-sheet — the limit on sheets', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         const before = bytes(book);
         const built = spyOn(book, 'addSheet');
-        const typed: Op = { kind: 'input', sheet: 'a', cells: [[0, 0, { v: 1 }]] };
+        const typed: Op = inputOp('a', { cells: [[0, 0, { v: 1 }]] });
         const ops = [typed, ...Array.from({ length: MAX_SHEETS }, (_, at) => add(`s${at}`))];
         expect(refusalOf(() => applyOps(book, ops))).toBe('too-many-sheets');
         expect(built).toHaveBeenCalledTimes(0);
