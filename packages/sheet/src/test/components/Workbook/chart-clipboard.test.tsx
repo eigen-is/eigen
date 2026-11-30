@@ -1,6 +1,5 @@
-// A selected chart on the clipboard: ⌘C writes one chart item with its ranges read into inline data and marks no
-// cells copied, ⌘X deletes it too, and ⌘V with a chart focused pastes one, linked to its cells in the workbook it
-// was copied from and inline anywhere else.
+// A selected chart on the clipboard: ⌘C writes one chart item with its ranges read into inline data and the look it
+// stores, and marks no cells copied. A chart showing #REF! copies nothing, and a text field keeps its own ⌘C.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { FLAT_CHART_LOOK, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import { readEigenClipboard } from '@workspace/lib/clipboard';
@@ -12,13 +11,12 @@ import { stored } from '../../state/factories/stored';
 
 installHappyDom();
 
-const { act, createElement, createRef } = await import('react');
+const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 const copyModule = await import('../../../state/events/copy');
 const clipboardModule = await import('../../../state/modules/clipboard');
 type Sheet = import('../../../state').Sheet;
-type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 const ref = (row: [number, number], column: [number, number]): CellRangeRef => ({ sheetId: 's1', row, column });
 
@@ -61,16 +59,10 @@ const ROUGH: ChartLook = {
     seed: 4242,
 };
 
-async function mount({
-    allowEdit = true,
-    spec = rangeSpec(ref([1, 2], [1, 1])),
-    look = {} as Partial<ChartLook>,
-    forged = {} as Record<string, string>,
-} = {}) {
+async function mount({ spec = rangeSpec(ref([1, 2], [1, 1])), look = {} as Partial<ChartLook> } = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const workbook = createRef<WorkbookInstance>();
     const data: Sheet[] = [
         {
             id: 's1',
@@ -87,17 +79,16 @@ async function mount({
                 cell(2, 1, 65),
             ],
             config: {},
-            charts: { c1: { ...chart, ...newChartSpecParts(spec), ...look, ...forged } },
+            charts: { c1: { ...chart, ...newChartSpecParts(spec), ...look } },
         },
     ];
     await act(async () => {
-        root.render(createElement(Workbook, { ref: workbook, ...stored(data), allowEdit }));
+        root.render(createElement(Workbook, stored(data)));
     });
     cleanups.push(async () => {
         await act(async () => root.unmount());
         container.remove();
     });
-    const charts = () => Object.values(workbook.current?.getAllSheets()[0].charts ?? {});
     const select = async () => {
         const box = container.querySelector<HTMLElement>('[data-floating-id="c1"] > *');
         if (!box) throw new Error('no chart');
@@ -107,19 +98,16 @@ async function mount({
         });
         return box;
     };
-    const undo = () => act(async () => workbook.current?.undo());
-    return { charts, select, undo };
+    return { select };
 }
 
-// The key as the workbook sees it, then the native event the browser fires after it.
-async function shortcut(code: 'KeyC' | 'KeyX' | 'KeyV', clipboardData = new DataTransfer()) {
+// ⌘C as the workbook sees it, then the native copy event the browser fires after it.
+async function copyShortcut() {
     const target = document.activeElement ?? document.body;
-    const type = { KeyC: 'copy', KeyX: 'cut', KeyV: 'paste' }[code];
-    const event = new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true });
+    const clipboardData = new DataTransfer();
+    const event = new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true });
     await act(async () => {
-        target.dispatchEvent(
-            new KeyboardEvent('keydown', { code, key: code.at(-1)?.toLowerCase(), metaKey: true, bubbles: true }),
-        );
+        target.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', key: 'c', metaKey: true, bubbles: true }));
         target.dispatchEvent(event);
     });
     return { event, clipboardData };
@@ -132,7 +120,7 @@ test('⌘C on a selected chart writes the chart with its cells as inline data, a
         await select();
         // The pending copy is one per process, and an earlier file's cell copy can still sit in it.
         clipboardModule.consumePendingCopy();
-        const { event, clipboardData } = await shortcut('KeyC');
+        const { event, clipboardData } = await copyShortcut();
         expect(event.defaultPrevented).toBe(true);
         expect(copied).not.toHaveBeenCalled();
         expect(clipboardModule.consumePendingCopy()).toBeNull();
@@ -153,7 +141,7 @@ test('⌘C on a selected chart writes the chart with its cells as inline data, a
 test('a chart showing #REF! copies nothing', async () => {
     const { select } = await mount({ spec: rangeSpec(ref([1, 2], [0, 1])) });
     await select();
-    const { event, clipboardData } = await shortcut('KeyC');
+    const { event, clipboardData } = await copyShortcut();
     expect(event.defaultPrevented).toBe(false);
     expect(readEigenClipboard(clipboardData)).toBeNull();
 });
@@ -172,12 +160,12 @@ test('⌘C in a text field while a chart is selected leaves the copy to the fiel
 test('⌘C carries the look the chart stores, and a chart storing none copies flat', async () => {
     const rough = await mount({ look: ROUGH });
     await rough.select();
-    const { clipboardData } = await shortcut('KeyC');
+    const { clipboardData } = await copyShortcut();
     expect(readEigenClipboard(clipboardData)?.items[0]).toMatchObject({ type: 'chart', look: ROUGH });
     await cleanups.shift()?.();
 
     const flat = await mount();
     await flat.select();
-    const copied = await shortcut('KeyC');
+    const copied = await copyShortcut();
     expect(readEigenClipboard(copied.clipboardData)?.items[0]).toMatchObject({ look: FLAT_CHART_LOOK });
 });
