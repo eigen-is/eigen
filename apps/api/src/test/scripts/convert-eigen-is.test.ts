@@ -175,6 +175,11 @@ async function creators(path: DrivePath, mapName: 'comments' | 'tasks'): Promise
     return found;
 }
 
+async function updatedAt(path: DrivePath): Promise<Date | undefined> {
+    const { drive } = await getHome(alice.id);
+    return (await drive.getPath(mine.mountId, path.id))?.updatedAt;
+}
+
 // Through the run's own entry for one home, which opens it, converts it and closes it again.
 async function convert(dryRun = false, ownerId = alice.id) {
     const run = startRun(dryRun);
@@ -279,6 +284,22 @@ describe('A card', () => {
         expect(await creators(outside, 'tasks')).toEqual([guest.email, guest.email]);
         expect(await creators(empty, 'tasks')).toEqual(['', '']);
     });
+
+    test('a converted document and board keep their Modified time', async () => {
+        const doc = await create('doc');
+        const board = await create('stickies');
+        await writeCard(doc, 'comments', bob.email);
+        await writeCard(board, 'tasks', bob.email);
+        const modified = new Date('2025-03-04T05:06:07Z');
+        const { drive } = await getHome(alice.id);
+        for (const path of [doc, board]) await drive.touchUpdatedAt(mine.mountId, path.id, modified);
+
+        await convert();
+
+        expect(await creators(doc, 'comments')).toEqual([bob.id]);
+        expect(await updatedAt(doc)).toEqual(modified);
+        expect(await updatedAt(board)).toEqual(modified);
+    });
 });
 
 describe('The walk', () => {
@@ -343,5 +364,20 @@ describe('A run', () => {
             rows: 0,
             cards: 0,
         });
+    });
+
+    test('a document whose Y.Doc fails to open still counts the comment rows it converted', async () => {
+        const { doc, thread } = await docWithCard();
+        await writeOldCommentRow(doc.id, thread.name, bob.email);
+        const { drive } = await getHome(alice.id);
+        const mount = findOrFail(drive.getMounts(), (each) => each.id === mine.mountId);
+        await mount.deletePath((await childOf(doc.id, CONTAINER_DATA_DB)).id);
+
+        const report = await convert();
+
+        expect(report.rows).toBe(1);
+        expect(report.containers).toBe(1);
+        expect(report.skipped.some((line) => line.includes(doc.name))).toBe(true);
+        expect((await commentRow(doc.id, thread.name)).assignee).toBe(testRef(bob.id));
     });
 });
