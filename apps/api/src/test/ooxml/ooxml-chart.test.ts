@@ -1016,6 +1016,17 @@ describe("the chart area's look, as Office draws it", () => {
         }
     });
 
+    test('an unfilled line series with a drawn line reads solid, since its line is its look; an unfilled bar reads none', () => {
+        const unfilled =
+            '<c:spPr><a:noFill/><a:ln w="28575"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>';
+        const series = ser({ idx: 0, name: 'Trend', values: [1, 2, 3], extra: unfilled });
+        const line = `<c:lineChart><c:grouping val="standard"/>${series}<c:axId val="1"/><c:axId val="2"/></c:lineChart>`;
+        expect(look(space(line + AXES)).seriesFillStyle).toBe('solid');
+        expect(look(space(bar([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra: unfilled }]))).seriesFillStyle).toBe(
+            'none',
+        );
+    });
+
     test("a bar chart whose series state no line width reads its series width as its axes'", () => {
         const axis = '<c:spPr><a:ln w="28575"/></c:spPr>';
         const plot = `${bar()}${AXES.replace('<c:crossAx val="2"/>', `${axis}<c:crossAx val="2"/>`)}`;

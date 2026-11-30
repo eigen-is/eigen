@@ -162,8 +162,7 @@ export type TextLine = {
 };
 
 // A chart's ChartSpec rides as one JSON string per part, so two peers who edit two parts both keep their edit. On a
-// canvas a chart holds inline data only. The fill, the stroke and the corners are its chart area's, as on a
-// rectangle; the axes and the series have fields of their own, and color is the labels'.
+// canvas a chart holds inline data only.
 export type VectorChartElement = VectorElementBase &
     Fillable &
     Record<ChartSpecPartKey, string> & {

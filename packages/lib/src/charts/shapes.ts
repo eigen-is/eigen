@@ -19,12 +19,10 @@ import type {
 import { DEFAULT_SHAPE_TEXT_PROPS } from '../vector/types';
 import type { Context } from './context';
 
-// A filled shape's fill and outline.
 export type ShapePaint = Pick<VectorRectangleElement, 'fill' | 'strokeColor' | 'strokeWidth' | 'strokeStyle'>;
 
-// A bar's, a slice's or a legend swatch's paint in its series or slice color. A solid mark draws no outline, as
-// Google's. A hatch is strokes inside an outline and reads as unfinished without one, and an unfilled mark is only its
-// outline. An outline straddles the mark's edge, so it is held to half the mark's short side.
+// A hatch reads as unfinished without an outline. An outline straddles the mark's edge, so it is held to half the
+// mark's short side.
 export function markPaint(ctx: Context, color: string, side: number): ShapePaint {
     const style = ctx.look.seriesFillStyle;
     if (style === 'solid') {

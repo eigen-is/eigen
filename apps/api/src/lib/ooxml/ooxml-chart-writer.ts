@@ -117,7 +117,7 @@ export function writeChart(
         `<c:plotArea><c:layout/>${plot}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>${legend}`,
         // Eigen plots a hidden row's cells like any other, so Office should too.
         `<c:plotVisOnly val="0"/><c:dispBlanksAs val="${spec.chart.blanks}"/></c:chart>`,
-        `<c:spPr>${solidFillXml(color, opacity)}<a:ln w="${emu(look.strokeWidth)}">${solidFillXml(look.strokeColor)}</a:ln></c:spPr>`,
+        `<c:spPr>${solidFillXml(color, opacity)}${lineXml(emu(look.strokeWidth), look.strokeColor)}</c:spPr>`,
         text,
         // The workbook is the part's own, not a linked file, so Office has nothing to refresh the caches from.
         embedded ? `<c:externalData r:id="${workbook}"><c:autoUpdate val="0"/></c:externalData>` : '',
@@ -372,7 +372,7 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
     const { type } = spec.chart;
     const sideways = type === 'bar';
     const maxMin = sideways !== categoryAxis.scale.reversed;
-    const stroke = (opacity = 1) => `<a:ln w="${width}">${solidFillXml(look.axisColor, opacity)}</a:ln>`;
+    const stroke = (opacity = 1) => lineXml(width, look.axisColor, opacity);
     const deleted = (visible: boolean) => `<c:delete val="${visible ? 0 : 1}"/>`;
     const noTicks = '<c:majorTickMark val="none"/><c:minorTickMark val="none"/>';
     const scaling = (orientation: string, bounds = '') =>
@@ -400,6 +400,12 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
         `<c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:crossAx val="${CATEGORY_AXIS}"/>`,
         `<c:crosses val="${maxMin ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`,
     ].join('');
+}
+
+// Office draws a line of width 0 as a hairline where Eigen draws none, so such a line is unfilled. It keeps its width,
+// so the width reads back.
+function lineXml(width: number, color: string, opacity = 1): string {
+    return `<a:ln w="${width}">${width > 0 ? solidFillXml(color, opacity) : '<a:noFill/>'}</a:ln>`;
 }
 
 // An axis title is drawn at the labels' size, as Eigen draws it.
