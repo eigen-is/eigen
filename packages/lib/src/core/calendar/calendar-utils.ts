@@ -337,13 +337,18 @@ function seriesDay({ startTime, allDay, timezone }: SeriesStart): Date {
     return new Date(Date.UTC(year, month - 1, day));
 }
 
-// Counts from the end of the month the old prefix counted from, and a fifth weekday repeats as the last, as the
-// Repeat picker writes it.
+// Counts from the end of the month the old prefix counted from.
 function nthInMonth(n: number, day: Date): number {
     if (n < 0) {
         const daysInMonth = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
         return -Math.ceil((daysInMonth - day.getUTCDate() + 1) / 7);
     }
-    const week = Math.ceil(day.getUTCDate() / 7);
+    return nthWeekdayOfMonth(day.getUTCDate());
+}
+
+// Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since
+// not every month has one.
+export function nthWeekdayOfMonth(dayOfMonth: number): number {
+    const week = Math.ceil(dayOfMonth / 7);
     return week === 5 ? -1 : week;
 }
