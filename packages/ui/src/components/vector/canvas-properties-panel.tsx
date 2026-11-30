@@ -1,8 +1,9 @@
 // The canvas's properties panel, mounted whenever the user can edit: with nothing selected it edits the canvas
 // background, otherwise every selected element at once, showing a mixed value as '—'. Each row gates on a capability,
-// never on a type list, and a kind adds what no capability expresses through its own PanelSection. Charts alone are
-// the exception: their look rows merge across several of them beside the paint they extend. A control change is one
-// undo step, and a control the user drags or types into holds one gesture open over the whole edit.
+// never on a type list, and a kind adds what no capability expresses through its own PanelSection. The one chart
+// exception: a selection of only charts titles Fill and Stroke as Background and Border, and its Sketch says when the
+// data draws without it. A control change is one undo step, and a control the user drags or types into holds one
+// gesture open over the whole edit.
 
 import { isInlineSketchCapped, readChartSpec } from '@workspace/lib/charts';
 import type { Fill } from '@workspace/lib/types/background';
@@ -25,10 +26,9 @@ import {
     resizeLinear,
     serializeFill,
 } from '@workspace/lib/vector';
-import { ChartLookSections } from '@workspace/ui/components/charts';
 import {
     AlignSection,
-    CORNERS_OPTIONS,
+    CornersRow,
     getMergedValue,
     holdCapture,
     MergedSelect,
@@ -205,7 +205,7 @@ export function CanvasPropertiesPanel({
     // The fill merges as the stored string and is parsed once, so a gradient survives the merge whole.
     const fill = getMergedValue(selectedElements, (el) => ('fill' in el ? el.fill : undefined));
     const fillStyle = getMergedValue(selectedElements, (el) => ('fill' in el ? parseFill(el.fill).style : undefined));
-    // A selection of charts only: their fill and stroke paint their chart areas, and their own look fields have rows.
+    // A selection of charts only: their fill and stroke paint their chart areas.
     const charts = soleKind === 'chart' ? selectedElements.filter((el) => el.type === 'chart') : [];
     const sketchCapped = charts.some((el) => {
         const { spec } = readChartSpec(el);
@@ -282,13 +282,7 @@ export function CanvasPropertiesPanel({
                         {showShape && (
                             <PropertySection title="Shape">
                                 {showCorners && (
-                                    <PropertyRow label="Corners">
-                                        <MergedSelect
-                                            value={corners}
-                                            onChange={(v) => applyToAll({ corners: v })}
-                                            options={CORNERS_OPTIONS}
-                                        />
-                                    </PropertyRow>
+                                    <CornersRow value={corners} onChange={(v) => applyToAll({ corners: v })} />
                                 )}
                                 {showEdges && (
                                     <PropertyRow label="Edges">
@@ -301,7 +295,6 @@ export function CanvasPropertiesPanel({
                                 )}
                             </PropertySection>
                         )}
-                        {charts.length > 0 && <ChartLookSections charts={charts} onChange={applyToAll} />}
                     </PaintSections>
                 )}
 

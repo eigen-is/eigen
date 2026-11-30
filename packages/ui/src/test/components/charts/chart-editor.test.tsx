@@ -56,6 +56,7 @@ async function mount(
         const editor = createElement(ChartEditor, {
             spec: current,
             stored,
+            seriesLook: null,
             ...host,
             onChange: (change: ChartSpecChange) => {
                 stored = applyChartSpecChange(stored, change);

@@ -510,9 +510,15 @@ test("the look rows write the chart's own attributes, each one undo step, and th
     const { editor, undoManager, spec } = await mount();
     const attrs = () => editor.state.doc.nodeAt(1)?.attrs ?? {};
     const sections = [...document.querySelectorAll('h4')].map((h) => h.textContent);
-    expect(sections).toEqual(
-        expect.arrayContaining(['Background', 'Border', 'Shape', 'Axes and gridlines', 'Labels', 'Sketch']),
-    );
+    expect(sections.slice(sections.indexOf('Series'))).toEqual([
+        'Series',
+        'Axes and gridlines',
+        'Labels',
+        'Background',
+        'Border',
+        'Shape',
+        'Sketch',
+    ]);
     // Opacity is a canvas layer's.
     expect(sections).not.toContain('Appearance');
     const before = spec();

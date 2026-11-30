@@ -1,6 +1,7 @@
-// The paint rows every drawn object shares: the fill and its hatch, the stroke and the sketch. The canvas panel shows
-// them for any selection, merging each across it, and ChartSections for one chart in Docs and Sheets, where they
-// paint its chart area. Each host titles the fill and the stroke and writes what a row hands back to its own store.
+// The paint rows every drawn object shares: the fill and its hatch, the stroke and the sketch, and the width and
+// corners rows other sections reuse. A host such as the canvas panel merges each row across its selection, and one
+// such as a doc's chart panel shows them for one chart, where they paint its chart area. Each host titles the fill and
+// the stroke and writes what a row hands back to its own store.
 
 import { MAX_SKETCH_POINTS } from '@workspace/lib/charts';
 import type { Fill, FillPaint } from '@workspace/lib/types/background';
@@ -34,7 +35,7 @@ export const FILL_STYLE_OPTIONS: { value: FillStyle; label: string }[] = [
     { value: 'zigzag', label: 'Zigzag' },
 ];
 // The box kinds' corners. A shaft's curvature is a different question, so it has a row of its own.
-export const CORNERS_OPTIONS: { value: Corners; label: string }[] = [
+const CORNERS_OPTIONS: { value: Corners; label: string }[] = [
     { value: 'straight', label: 'Straight' },
     { value: 'curved', label: 'Curved' },
     { value: 'round', label: 'Round' },
@@ -59,7 +60,7 @@ type PaintSectionsProps = {
     // The two halves of the fill are written apart, so each write keeps the other half of each fill.
     onFill: (next: (fill: Fill) => Fill) => void;
     onChange: (patch: Partial<ChartLook>) => void;
-    // The host's rows between Stroke and Sketch, such as the canvas's Shape section and a chart's own look.
+    // The host's rows between Stroke and Sketch, such as a Shape section.
     children?: ReactNode;
 };
 
@@ -140,7 +141,6 @@ export function PaintSections({
 
 type StrokeRowsProps = {
     color: MergedValue<string>;
-    // Any px, as a pptx's 1 pt line stores 2.67 on a 10 in deck: shown to the hundredth, stored as typed.
     width: MergedValue<number>;
     // undefined leaves the dash row out.
     style?: MergedValue<StrokeStyle>;
@@ -151,25 +151,51 @@ type StrokeRowsProps = {
     onStyle: (style: StrokeStyle) => void;
 };
 
-// A line's color, width and dash, the rows of the Stroke section and of a chart's axes.
+// A line's color, width and dash.
 export function StrokeRows({ color, width, style, allowNone = false, onColor, onWidth, onStyle }: StrokeRowsProps) {
     return (
         <>
             <ColorRow label="Color" value={color} onChange={onColor} allowNone={allowNone} />
-            <PropertyRow label="Width">
-                <MergedNumberInput
-                    value={typeof width === 'number' ? round(width) : width}
-                    onChange={onWidth}
-                    step={1}
-                    min={0}
-                    max={100}
-                />
-            </PropertyRow>
+            <WidthRow label="Width" value={width} onChange={onWidth} />
             {style !== undefined && (
                 <PropertyRow label="Style">
                     <MergedSelect value={style} onChange={onStyle} options={STROKE_STYLE_OPTIONS} />
                 </PropertyRow>
             )}
         </>
+    );
+}
+
+type WidthRowProps = {
+    label: string;
+    // Any px, as a pptx's 1 pt line stores 2.67 on a 10 in deck: shown to the hundredth, stored as typed.
+    value: MergedValue<number>;
+    onChange: (width: number) => void;
+};
+
+export function WidthRow({ label, value, onChange }: WidthRowProps) {
+    return (
+        <PropertyRow label={label}>
+            <MergedNumberInput
+                value={typeof value === 'number' ? round(value) : value}
+                onChange={onChange}
+                step={1}
+                min={0}
+                max={100}
+            />
+        </PropertyRow>
+    );
+}
+
+type CornersRowProps = {
+    value: MergedValue<Corners>;
+    onChange: (corners: Corners) => void;
+};
+
+export function CornersRow({ value, onChange }: CornersRowProps) {
+    return (
+        <PropertyRow label="Corners">
+            <MergedSelect value={value} onChange={onChange} options={CORNERS_OPTIONS} />
+        </PropertyRow>
     );
 }
