@@ -267,6 +267,12 @@ describe('an xlsx export read back by the import', () => {
         expect(sheetXml(bytes, 1)).toContain('<f>A1:A2+_xlfn.SINGLE(B1:B2)</f>');
     });
 
+    test("a legacy formula's top-level @ is written bare, as Excel's implicit intersection reads it", () => {
+        const bytes = exportXlsx(bookOf({ name: 'Q1', cells: { A1: 1, A2: 2, B1: '=@Q1!A1:A3', B2: '=@A1:A2*2' } }));
+        expect(sheetXml(bytes, 1)).toContain('<c r="B1"><f>&apos;Q1&apos;!A1:A3</f>');
+        expect(sheetXml(bytes, 1)).toContain('<c r="B2"><f>A1:A2*2</f>');
+    });
+
     test('a name Excel reads bare keeps how the file spells it, a dot in it too', () => {
         const bytes = exportXlsx(
             bookOf(
