@@ -1,7 +1,6 @@
-// A sheet's name: the one it takes when the workbook already holds its own, such as a copy the tab menu's Duplicate
-// makes or a tab Import… brings, the one it takes in a file that breaks the rule, a rename, which every text naming
-// the sheet follows, and a delete, which breaks every text naming it. It is DOM-free, so the editor names copies as
-// the API does, and a live tab renames and deletes as the op replay does.
+// The names a file's sheets take: each kept where it follows Excel's rule and is unique in any case, else repaired and
+// numbered as Excel numbers a copy. The xlsx import and export both name sheets through legalSheetNames, so a name
+// that breaks the rule is repaired the same way in and out.
 
 import { MAX_SHEET_NAME_LENGTH, SHEET_NAME_END_QUOTES, SHEET_NAME_FORBIDDEN } from '@workspace/lib/sheets';
 import { stripNonXmlChars } from '@workspace/lib/xml';
