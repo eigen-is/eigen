@@ -214,7 +214,7 @@ export type HomeSizeResponse = {
 export type MyTeam = {
     id: string;
     name: string;
-    members: { ref: Reference; email: string; name: string }[];
+    members: { ref: Reference; name: string }[];
     mounts: { id: string; name: string; rootPathId: string | null }[];
     calendars: Pick<CalendarItem, 'id' | 'name' | 'color'>[];
 };

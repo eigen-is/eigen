@@ -54,9 +54,9 @@ const BOB = ref('bob00000000000000000000000000000');
 const JAN = ref('jan@other.org');
 const WREN = ref('wren0000000000000000000000000000');
 const MEMBERS: EffectiveMember[] = [
-    { ref: BOB, email: 'bob@acme.com', read: true, write: true },
-    { ref: JAN, email: JAN, read: true, write: true },
-    { ref: WREN, email: 'wren@acme.com', read: false, write: true },
+    { ref: BOB, read: true, write: true },
+    { ref: JAN, read: true, write: true },
+    { ref: WREN, read: false, write: true },
 ];
 const LOOKUP: Record<string, Person> = {
     [BOB]: { kind: 'member', name: 'Bob Jansen', email: 'Bob@acme.com', avatar: `p/avatar/${BOB}` },

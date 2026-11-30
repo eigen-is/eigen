@@ -8,6 +8,7 @@ import { getPublicConfig, getServerConfig } from '../../lib/config/server-config
 import { ApiError } from '../../lib/core';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
 import type { HomeSettings } from '../../lib/home/home';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -111,9 +112,9 @@ describe('home: my-teams', () => {
 
         const team = findOrFail(teams, (t) => t.id === teamId, 'Test team not found');
         expect(team.name).toBe('Test Team');
-        const memberEmails = team.members.map((m) => m.email);
-        expect(memberEmails).toContain(ctx.alice.user.email);
-        expect(memberEmails).toContain(ctx.bob.user.email);
+        const memberRefs = team.members.map((m) => m.ref);
+        expect(memberRefs).toContain(testRef(ctx.alice.user.id));
+        expect(memberRefs).toContain(testRef(ctx.bob.user.id));
         expect(team.members[0]).toHaveProperty('name');
         expect(Array.isArray(team.mounts)).toBe(true);
         expect(Array.isArray(team.calendars)).toBe(true);

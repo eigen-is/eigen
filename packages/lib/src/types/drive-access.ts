@@ -63,8 +63,7 @@ export type InviteResult = {
     targetPathId: string;
 };
 
-// The address is today's address of the person the reference names, for those who still mail or match by it.
-export type EffectiveMember = { ref: Reference; email: string; read: boolean; write: boolean };
+export type EffectiveMember = { ref: Reference; read: boolean; write: boolean };
 
 // What the caller may do with one path.
 export type DrivePathPermissions = { canRead: boolean; canWrite: boolean };

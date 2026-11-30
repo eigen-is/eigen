@@ -35,22 +35,22 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
     const ownerRef = parseReference(owner.id);
     if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
 
-    // A team counts as its members and a member by id with today's address. An outside address counts before it has
-    // an account, as its guest can sign in, and an own-domain address is nobody.
+    // A team counts as its members and a member by id. An outside address counts before it has an account, as its guest
+    // can sign in, and an own-domain address is nobody.
     const members = new Map<Reference, EffectiveMember>();
     for (const acl of allACL) {
         if (parseReference(acl.id)?.kind === 'email') {
             if (!isMemberDomainAddress(acl.id)) {
-                addEffectiveMember(members, { ref: acl.id, email: acl.id }, acl.read, acl.write);
+                addEffectiveMember(members, acl.id, acl.read, acl.write);
             }
             continue;
         }
         for (const user of await resolveReference(acl.id)) {
-            addEffectiveMember(members, { ref: referenceOfUser(user), email: user.email }, acl.read, acl.write);
+            addEffectiveMember(members, referenceOfUser(user), acl.read, acl.write);
         }
     }
     if (ownerRef?.kind !== 'team') {
-        addEffectiveMember(members, { ref: referenceOfUser(owner), email: owner.email }, true, true);
+        addEffectiveMember(members, referenceOfUser(owner), true, true);
     }
     return [...members.values()];
 }
@@ -114,8 +114,16 @@ export async function emailCollaborators(
     const self = referenceOfUser(sender);
     const recipients = members.filter((m) => sendCopyToSelf || m.ref !== self);
 
+    // A member is mailed at today's address and an outside address as it is; a former member has no account.
+    const addresses = await Promise.all(
+        recipients.map(async ({ ref }) =>
+            parseReference(ref)?.kind === 'email' ? ref : (await resolveReference(ref))[0]?.email,
+        ),
+    );
     const results = await Promise.allSettled(
-        recipients.map((member) => sendMail(composeCollaboratorsEmail(path, subject, message, sender, member.email))),
+        addresses.flatMap((address) =>
+            address ? [sendMail(composeCollaboratorsEmail(path, subject, message, sender, address))] : [],
+        ),
     );
     return { sent: results.filter((r) => r.status === 'fulfilled' && r.value).length };
 }
@@ -157,15 +165,15 @@ export async function inviteToChat(
 // The map is keyed by reference, and the most permissive entry wins.
 function addEffectiveMember(
     members: Map<Reference, EffectiveMember>,
-    person: Omit<EffectiveMember, 'read' | 'write'>,
+    ref: Reference,
     read: boolean,
     write: boolean,
 ): void {
-    const existing = members.get(person.ref);
+    const existing = members.get(ref);
     if (existing) {
         existing.read = existing.read || read;
         existing.write = existing.write || write;
     } else {
-        members.set(person.ref, { ...person, read, write });
+        members.set(ref, { ref, read, write });
     }
 }

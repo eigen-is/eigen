@@ -27,7 +27,6 @@ const grace: Contact = {
     etag: 'e2',
 };
 const ME = 'u1'.padEnd(32, '0');
-// No email on any card: a row with one resolves its account, which a test without a server leaves loading.
 const me: Contact = { id: 'c3', firstName: 'Me', lastName: 'Myself', email: [], phone: [], eigenId: ME, etag: 'e3' };
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
@@ -37,9 +36,7 @@ const contacts: { data: Contact[]; isLoading: boolean; error: Error | null } = {
 };
 const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
 const teams = {
-    data: [
-        { id: DESIGN, name: 'Design', members: [{ userId: 'u2', name: 'Grace Hopper', email: 'grace@test.eigen.is' }] },
-    ],
+    data: [{ id: DESIGN, name: 'Design', members: [{ ref: 'u2'.padEnd(32, '0'), name: 'Grace Hopper' }] }],
     isLoading: false,
 };
 const deleteContact = { mutateAsync: mock(async (_input: { id: string; etag: string }) => {}), isPending: false };

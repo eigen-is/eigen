@@ -23,7 +23,7 @@ export async function listMyTeams(userId: string): Promise<MyTeam[]> {
     return teams.map(([teamId, team, members]) => ({
         id: teamId,
         name: team?.name ?? teamId,
-        members: members.map(({ user }) => ({ ref: referenceOfUser(user), email: user.email, name: user.name })),
+        members: members.map(({ user }) => ({ ref: referenceOfUser(user), name: user.name })),
         mounts: mountsOf.get(teamOwnerId(teamId)) ?? [],
         calendars: (calendarsOf.get(teamOwnerId(teamId)) ?? []).map(({ id, name, color }) => ({ id, name, color })),
     }));

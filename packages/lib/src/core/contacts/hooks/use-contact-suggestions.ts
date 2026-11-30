@@ -4,7 +4,7 @@
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
-import { usePublicConfig } from '@workspace/lib/public';
+import { usePeople, usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -28,18 +28,23 @@ export function useContactSuggestions(
     const domain = config?.mailDomain;
 
     // A member of several teams keeps the first team they are found in, since the palette needs only one team page
-    // to open them on.
+    // to open them on. A member is matched and shown by today's address, which the lookup gives.
+    const memberRefs = useMemo(
+        () => [...new Set((myTeams ?? []).flatMap((team) => team.members.map((member) => member.ref)))],
+        [myTeams],
+    );
+    const people = usePeople(memberRefs);
     const teamMembers = useMemo(() => {
         const members = new Map<string, TeamMemberSuggestion>();
         for (const team of myTeams ?? []) {
             for (const member of team.members) {
-                const key = member.email.toLowerCase();
-                if (members.has(key)) continue;
-                members.set(key, { ref: member.ref, email: member.email, name: member.name, teamId: team.id });
+                const email = people[member.ref]?.resolvedEmail;
+                if (!email || members.has(email.toLowerCase())) continue;
+                members.set(email.toLowerCase(), { ref: member.ref, email, name: member.name, teamId: team.id });
             }
         }
         return members;
-    }, [myTeams]);
+    }, [myTeams, people]);
 
     const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
     // An address matches in any case; an id keeps its case.

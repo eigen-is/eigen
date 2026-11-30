@@ -110,9 +110,13 @@ export function MemberCommandList({ members, selected, onSelect, header }: Membe
                 {/* The pinned rows sit in the header, so an empty list is normal: only a search miss gets the message. */}
                 {listed.length > 0 && <CommandEmpty>No people found.</CommandEmpty>}
                 {listed.map((m) => {
-                    const displayName = people[m.ref]?.displayName ?? '';
+                    const { displayName = '', resolvedEmail = '' } = people[m.ref] ?? {};
                     return (
-                        <CommandItem key={m.ref} value={`${displayName} ${m.email}`} onSelect={() => onSelect(m.ref)}>
+                        <CommandItem
+                            key={m.ref}
+                            value={`${displayName} ${resolvedEmail}`}
+                            onSelect={() => onSelect(m.ref)}
+                        >
                             <MemberAvatar reference={m.ref} />
                             <span className="flex-1 truncate">{displayName}</span>
                             {selected === m.ref && <Check className="h-4 w-4 shrink-0" />}

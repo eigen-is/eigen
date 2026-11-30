@@ -260,30 +260,21 @@ describe('A share entry names its person by reference', () => {
                 ],
             }),
         );
-        const members = await assertJson<{ ref: string; email: string; read: boolean; write: boolean }[]>(
+        const members = await assertJson<{ ref: string; read: boolean; write: boolean }[]>(
             await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${mountId}/path/${doc.id}/effective-members`,
             ),
         );
-        expect(members).toContainEqual({ ref: ctx.bob.user.id, email: ctx.bob.user.email, read: true, write: false });
-        expect(members).toContainEqual({ ref: outsider, email: outsider, read: true, write: true });
-        expect(members).toContainEqual({
-            ref: ctx.alice.user.id,
-            email: ctx.alice.user.email,
-            read: true,
-            write: true,
-        });
+        expect(members).toContainEqual({ ref: ctx.bob.user.id, read: true, write: false });
+        expect(members).toContainEqual({ ref: outsider, read: true, write: true });
+        expect(members).toContainEqual({ ref: ctx.alice.user.id, read: true, write: true });
 
-        const teams = await assertJson<{ id: string; members: { ref: string; email: string; name: string }[] }[]>(
+        const teams = await assertJson<{ id: string; members: { ref: string; name: string }[] }[]>(
             await authedRequest(ctx.alice.user.sessionToken, `/home/${ctx.alice.user.id}/my-teams`),
         );
         const everyone = teams.find((team) => team.id === getServerConfig()?.defaultTeamId);
-        expect(everyone?.members).toContainEqual({
-            ref: ctx.bob.user.id,
-            email: ctx.bob.user.email,
-            name: ctx.bob.user.name,
-        });
+        expect(everyone?.members).toContainEqual({ ref: ctx.bob.user.id, name: ctx.bob.user.name });
     });
 
     test('a share with a team writes a registry row with the team id in its true case', async () => {
@@ -378,6 +369,44 @@ describe('Old Anna, new Anna', () => {
         expect(mail.to()).toEqual([]);
         expect(await canRead(anna, doc.id)).toBe(false);
         expect(await sharedWithMe(anna)).not.toContain(doc.id);
+    });
+});
+
+describe('Email collaborators', () => {
+    test("mails each person at today's address, and nobody for a former member or an own-domain address", async () => {
+        const { oldAnna, newAnna } = await annaAndHerSuccessor();
+        const doc = await createDoc();
+        await assertJson(
+            await putAcl(doc.id, {
+                add: [
+                    { id: oldAnna.email, read: true, write: false },
+                    { id: ctx.bob.user.email, read: true, write: false },
+                    { id: 'jan@other.example', read: true, write: false },
+                ],
+            }),
+        );
+        const anna = await newAnna();
+        const mount = await aliceMount();
+        const acl = (await aclOf(doc.id)) ?? [];
+        await mount.updatePath(doc.id, {
+            acl: [
+                ...acl.map((entry) => ({ ...entry, id: testRef(entry.id) })),
+                { id: testRef(anna.email), read: true, write: false },
+            ],
+        });
+
+        const mail = catchMail();
+        const res = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/drive/${ctx.alice.user.id}/${mountId}/path/${doc.id}/email-collaborators`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: 'have a look', sendCopyToSelf: false }),
+            },
+        );
+        expect(await assertJson<{ sent: number }>(res)).toEqual({ sent: 2 });
+        expect(mail.to().sort()).toEqual([ctx.bob.user.email, 'jan@other.example']);
     });
 });
 
