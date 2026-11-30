@@ -16,8 +16,6 @@ import { isArray, ValueType } from '../../values/value';
 import type { Cells } from '../recalc/support';
 import { engineOf, evaluate, valueAt } from '../recalc/support';
 
-const ALL = Number.POSITIVE_INFINITY;
-
 const T = true;
 const F = false;
 
@@ -27,7 +25,7 @@ function answers(comparison: string, cells: Cells, rows: number) {
     const probes: Record<string, string> = {};
     for (let r = 1; r <= rows; r += 1) probes[`N${r}`] = `=INDEX(${comparison},${r})`;
     const engine = engineOf({ s1: { ...cells, ...probes }, s2: { A1: 1, A2: 'x', A3: 1 } });
-    engine.recalc(ALL);
+    engine.recalc();
     return Object.keys(probes).map((label) => valueAt(engine, label));
 }
 
@@ -156,7 +154,7 @@ describe('a column compared with one value', () => {
 
     test('a comparison through the column of its own cell is a loop, as any read of it is', () => {
         const engine = engineOf({ s1: { A1: '=SUM(--(A1:A3=1))', A2: 1 } });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(REF);
     });
 
@@ -165,16 +163,16 @@ describe('a column compared with one value', () => {
             s1: { A1: 'a', A2: 'b', A3: 'a', B1: 1, B2: 1, B3: 2, D1: 'a', D2: 2 },
             s2: { A1: '=MATCH(1,(Sheet1!A1:A3=Sheet1!D1)*(Sheet1!B1:B3=Sheet1!D2),0)', A2: '=Sheet2!A1' },
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1', 's2')).toBe(3);
         engine.setValue('s1', 0, 1, 2);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1', 's2')).toBe(1);
         engine.setValue('s1', 0, 3, 'b');
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1', 's2')).toEqual(NA);
         engine.setValue('s1', 1, 1, 2);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A2', 's2')).toBe(2);
     });
 });
@@ -191,7 +189,7 @@ describe('the answers come from the index of the column', () => {
             D3: '=SUM(--(A1:A3<>1))',
         };
         const engine = engineOf({ s1: cells });
-        engine.recalc(ALL);
+        engine.recalc();
         expect([valueAt(engine, 'D1'), valueAt(engine, 'D2'), valueAt(engine, 'D3')]).toEqual([2, 1, 1]);
         expect(rows).toHaveBeenCalledTimes(3);
         expect(rows.mock.results.map((result) => result.value)).toEqual([null, [1], [0, 2]]);
@@ -350,7 +348,7 @@ describe('the answers come from the index of the column', () => {
             },
         };
         const engine = new Engine([long], 0, 0, false);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 2)).toBe(70 * 1048576);
         expect(engine.valueOf('s1', 0, 3)).toEqual(CALC);
     }, 120_000);
@@ -362,7 +360,7 @@ describe('the answers come from the index of the column', () => {
         for (let row = 21; row <= 40; row += 1) cells[`D${row}`] = '=SUM(--(7=A1:A20000))+F1';
         const engine = engineOf({ s1: cells });
         // The cap is below the rows of the column: the first ask, which reads the cells, is charged its runs too.
-        expect(engine.recalc(2000).stopped).toBe(false);
+        engine.recalc();
         for (let row = 1; row <= 40; row += 1) expect(valueAt(engine, `D${row}`)).toBe(2);
     });
 
@@ -370,7 +368,7 @@ describe('the answers come from the index of the column', () => {
         const engine = engineOf({ s1: { A1: 5, A2: 7, A3: 7, D1: '=SUM(--(A1:A3=7))', D2: '=MATCH(TRUE,A1:A3=7,0)' } });
         // An index that lists the first row for every key: the answer follows it, against the cells.
         const rows = spyOn(ColumnIndex, 'rows').mockReturnValue([0]);
-        engine.recalc(ALL);
+        engine.recalc();
         rows.mockRestore();
         expect([valueAt(engine, 'D1'), valueAt(engine, 'D2')]).toEqual([1, 1]);
     });
@@ -384,7 +382,7 @@ describe('the answers come from the index of the column', () => {
             s1: { A1: `=${texts}+ROWS(Sheet2!B1:B3+{1;2})`, A2: `=${texts}+ROWS({1;2}*1)` },
             s2: cells,
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect([valueAt(engine, 'A1'), valueAt(engine, 'A2')]).toEqual([CALC, 4096 * 32765]);
     });
 });
@@ -416,7 +414,7 @@ describe('every other comparison is read cell by cell', () => {
             0,
             false,
         );
-        engine.recalc(ALL);
+        engine.recalc();
         const values = formulas.map((_, row) => engine.valueOf('s1', row, 2));
         expect(values).toEqual(formulas.map(() => CALC));
     });

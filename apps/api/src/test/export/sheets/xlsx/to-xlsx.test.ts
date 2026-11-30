@@ -29,7 +29,7 @@ function entry(bytes: Uint8Array, path: string): string {
 function computed(sheets: SheetContent[]): SheetContent[] {
     const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
     if (typeof book === 'string') throw new Error(book);
-    book.engine.recalc(Number.POSITIVE_INFINITY);
+    book.engine.recalc();
     return book.content().sheets;
 }
 

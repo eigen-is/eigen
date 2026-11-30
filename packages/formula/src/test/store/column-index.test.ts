@@ -199,9 +199,9 @@ describe('the column index against a walk over the cells', () => {
                 else engine.setValue('s1', row, 3, key);
             }
             // Twice with nothing written in between, so the second pass reads what the first one built.
-            engine.recalc(Number.POSITIVE_INFINITY);
+            engine.recalc();
             model.verify(engine);
-            engine.recalc(Number.POSITIVE_INFINITY);
+            engine.recalc();
             model.verify(engine);
         }
     });
@@ -228,7 +228,7 @@ describe('the column index against a walk over the cells', () => {
             const side = pick(2);
             engine.setValue('s1', 0, 25, side + 1);
             for (let row = 0; row < ROWS; row += 1) model.keys[row] = choices[row][side].value;
-            engine.recalc(Number.POSITIVE_INFINITY);
+            engine.recalc();
             model.verify(engine);
         }
     });
@@ -245,7 +245,7 @@ describe('the column index against a walk over the cells', () => {
                 const label = `D${next}`;
                 next += 1;
                 engine.setFormula('s1', ...at(label), stored(formula, label));
-                engine.recalc(Number.POSITIVE_INFINITY);
+                engine.recalc();
                 return valueAt(engine, label);
             };
             const asks = {
@@ -282,7 +282,7 @@ describe('the column index against a walk over the cells', () => {
         const engine = engineOf({ s1: { A1: 'x', A2: 'y', A3: 'x', B1: 1, B2: 2, B3: 3 } });
         const ask = (label: string, formula: string) => {
             engine.setFormula('s1', ...at(label), stored(formula, label));
-            engine.recalc(Number.POSITIVE_INFINITY);
+            engine.recalc();
             return valueAt(engine, label);
         };
         expect(ask('D1', '=MATCH("y",A1:A3,0)')).toBe(2);

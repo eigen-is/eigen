@@ -89,18 +89,18 @@ describe('engine/book — a load says the rows a sheet hides and filters with it
         );
         const book = new Workbook({ ...bookOf(sheetOf('a', { ...HIDDEN_AND_FILTERED, cells })), computed: true });
         expect(book.engine.settled()).toBe(true);
-        expect(book.engine.recalc(Number.MAX_SAFE_INTEGER).changed).toEqual([]);
+        expect(book.engine.recalc().changed).toEqual([]);
         // A batch that types a cell, and one that changes a record but no row, leave the engine its rows.
         applyOps(book, [
             { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9, column: 9 }, whole: 1 },
         ]);
         expect([book.engine.settled(), book.content().computed]).toEqual([true, true]);
         applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[9, 9, { v: 1 }]] }]);
-        book.engine.recalc(Number.MAX_SAFE_INTEGER);
+        book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 2)).toBe('held');
         // The rows the load brought are the engine's: a formula typed now reads them.
         applyOps(book, [{ kind: 'input', sheet: 'a', cells: [[0, 4, { f: TOTALS[0] }]] }]);
-        book.engine.recalc(Number.MAX_SAFE_INTEGER);
+        book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 4)).toBe(53);
     });
 

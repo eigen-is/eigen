@@ -8,8 +8,6 @@ import { engineOf, stored, valueAt } from '../recalc/support';
 // A formula that has done the work it may stops there: its result is #CALC!, nothing it holds can catch that, and
 // none of its operations evaluates or charges after the one that was refused. A cell that reads it reads a value.
 
-const ALL = Number.POSITIVE_INFINITY;
-
 // Two of these are 127 million characters and a third is past the 2^27 one formula may make.
 const texts = 'SUM(LEN(Sheet2!A1:A2048&""))';
 const of = (count: number, part: string) => Array.from({ length: count }, () => part).join('+');
@@ -43,7 +41,7 @@ describe('a formula past its work stops', () => {
             return evaluate.apply(this, args);
         });
         const engine = engineOf({ s1: { A1: `=${over}+${of(200, 'SUM(ROW(B1:B1000))')}` }, s2: long });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(CALC);
         expect(refused).toBe(true);
         expect([charged, evaluated]).toEqual([0, 0]);
@@ -59,7 +57,7 @@ describe('a formula past its work stops', () => {
             },
             s2: long,
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(['A1', 'A2', 'A3'].map((label) => valueAt(engine, label))).toEqual([CALC, CALC, CALC]);
         expect(valueAt(engine, 'A4')).toBe(2 * 2048 * 31000);
     });
@@ -77,7 +75,7 @@ describe('a formula past its work stops', () => {
             },
             s2: { A1: 1 },
         });
-        engine.recalc(ALL);
+        engine.recalc();
         expect(['A1', 'A2', 'A3', 'A4'].map((label) => valueAt(engine, label))).toEqual([
             CALC,
             CALC,
@@ -95,31 +93,25 @@ describe('a formula past its work stops', () => {
         engine.setValue('s1', 0, 2, 1);
         engine.setValue('s1', 1, 2, 2);
         engine.setValue('s1', 2, 2, 3);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(['A1', 'A2', 'B1', 'B2'].map((label) => valueAt(engine, label))).toEqual([9, 3, CALC, CALC]);
     });
 
-    test('a formula past its work ends no pass, and a capped pass computes it as any other', () => {
+    test('a formula past its work ends no pass', () => {
         const cells = { A1: `=${over}`, A2: '=1+1', A3: '=IFERROR(A1,"caught")', A4: '=A2*3' };
-        const whole = engineOf({ s1: cells, s2: long });
-        expect(whole.recalc(ALL).stopped).toBe(false);
-        const capped = engineOf({ s1: cells, s2: long });
-        let passes = 1;
-        while (capped.recalc(2).stopped) passes += 1;
-        expect(passes).toBeGreaterThan(1);
-        for (const engine of [whole, capped]) {
-            expect(['A1', 'A2', 'A3', 'A4'].map((label) => valueAt(engine, label))).toEqual([CALC, 2, 'caught', 6]);
-        }
+        const engine = engineOf({ s1: cells, s2: long });
+        engine.recalc();
+        expect(['A1', 'A2', 'A3', 'A4'].map((label) => valueAt(engine, label))).toEqual([CALC, 2, 'caught', 6]);
     });
 
     test('a compiled ask past its work is #CALC! whole, per ask, and the engine goes on', () => {
         const engine = engineOf({ s1: { A1: 1, B1: '=A1+1' }, s2: long });
-        engine.recalc(ALL);
+        engine.recalc();
         const ask = engine.compile('s1', stored(`=IFERROR(${over},7)`, 'C1'));
         const fits = engine.compile('s1', stored(`=IFERROR(${of(2, texts)},7)+SUM(1,2)`, 'C1'));
         expect([ask(0, 2), ask(1, 2), fits(0, 2), ask(2, 2)]).toEqual([CALC, CALC, 2 * 2048 * 31000 + 3, CALC]);
         engine.setValue('s1', 0, 0, 5);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(valueAt(engine, 'B1')).toBe(6);
     });
 });

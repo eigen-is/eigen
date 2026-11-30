@@ -87,7 +87,7 @@ describe('the mirror law', () => {
             const { copy, take } = copyOf();
             const body = new BookWorker(take);
             const same = (at: string) => {
-                while (head.engine.recalc(Number.POSITIVE_INFINITY).stopped);
+                head.engine.recalc();
                 body.recalc();
                 const mine = read(cellsOf(copy.dress, copy.view), copy.dress);
                 const theirs = read(cellsOf(head, head.engine), head);
@@ -152,7 +152,7 @@ describe('the mirror law', () => {
                 ops: [{ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name } }],
             };
             applyOps(head, batch.ops);
-            head.engine.recalc(Number.POSITIVE_INFINITY);
+            head.engine.recalc();
             body.take({ t: 'batch', batch });
             body.recalc();
             const mine = read(cellsOf(copy.dress, copy.view), copy.dress);

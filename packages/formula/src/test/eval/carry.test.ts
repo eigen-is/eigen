@@ -15,8 +15,6 @@ import { valuesWith } from '../recalc/support';
 // A range that grows by a row per formula is worked out from what the formula above it found: the work of a block
 // follows its rows, not their square, and every value is the one each formula has on its own.
 
-const ALL = Number.POSITIVE_INFINITY;
-
 type Cell = readonly [row: number, column: number, value: Literal | null, formula: string | null];
 
 function sheetOf(cells: readonly Cell[]): SheetSource {
@@ -87,17 +85,17 @@ describe('the work of a block of a growing range follows its rows', () => {
     for (const shape of SHAPES) {
         test(`${shape} reads each row about once, in a full recalc and after an edit at the top`, () => {
             const engine = block(ROWS, shape);
-            expect(work(() => engine.recalc(ALL))).toBeLessThan(8 * ROWS);
+            expect(work(() => engine.recalc())).toBeLessThan(8 * ROWS);
             engine.setValue('s1', 0, 0, 5);
             engine.setValue('s1', 0, 1, 7);
-            expect(work(() => engine.recalc(ALL))).toBeLessThan(8 * ROWS);
+            expect(work(() => engine.recalc())).toBeLessThan(8 * ROWS);
         });
     }
 
     test('a range over formulas still to be computed settles each of them once', () => {
         const engine = block(ROWS, '=SUM(R1C3:RC3)');
         engine.fillFormula('s1', 0, 2, ROWS - 1, 2, '=RC1*2');
-        expect(work(() => engine.recalc(ALL))).toBeLessThan(8 * ROWS);
+        expect(work(() => engine.recalc())).toBeLessThan(8 * ROWS);
         expect(engine.valueOf('s1', ROWS - 1, 3)).toBe(2 * (ROWS / 10) * 55);
     });
 
@@ -105,7 +103,7 @@ describe('the work of a block of a growing range follows its rows', () => {
         // Column F comes after D in a pass, so each formula of F is computed inside the first call of the one in D.
         const engine = block(ROWS, '=SUM(R1C6:RC6)+SUM(R1C1:RC1)');
         engine.fillFormula('s1', 0, 5, ROWS - 1, 5, '=SUM(RC1:RC2)');
-        expect(work(() => engine.recalc(ALL))).toBeLessThan(10 * ROWS);
+        expect(work(() => engine.recalc())).toBeLessThan(10 * ROWS);
     });
 
     test('a range whose top moves with its row takes no carry', () => {
@@ -117,7 +115,7 @@ describe('the work of a block of a growing range follows its rows', () => {
             return of.apply(this, args);
         };
         try {
-            engine.recalc(ALL);
+            engine.recalc();
         } finally {
             Carries.prototype.of = of;
         }
@@ -127,28 +125,17 @@ describe('the work of a block of a growing range follows its rows', () => {
 
     test('an error near the top answers every formula below it without a walk down to it', () => {
         const engine = block(ROWS, '=SUM(R1C1:RC1)', (row) => (row === 4 ? NA : 1));
-        expect(work(() => engine.recalc(ALL))).toBeLessThan(8 * ROWS);
+        expect(work(() => engine.recalc())).toBeLessThan(8 * ROWS);
         expect(engine.valueOf('s1', 3, 3)).toBe(4);
         expect(engine.valueOf('s1', ROWS - 1, 3)).toBe(NA);
     });
 
     test('an edit in the middle walks the range of its first reader once', () => {
         const engine = block(ROWS, '=SUM(R1C1:RC1)');
-        engine.recalc(ALL);
+        engine.recalc();
         engine.setValue('s1', ROWS / 2, 0, 100);
-        expect(work(() => engine.recalc(ALL))).toBeLessThan(8 * ROWS);
+        expect(work(() => engine.recalc())).toBeLessThan(8 * ROWS);
         expect(engine.valueOf('s1', ROWS - 1, 3)).toBe((ROWS / 10) * 55 + 100 - 1);
-    });
-
-    test('passes cut by a cap each start over, and together still read each row about once per pass', () => {
-        const engine = block(ROWS, '=SUM(R1C1:RC1)');
-        let passes = 0;
-        const read = work(() => {
-            while (engine.recalc(ROWS / 4).stopped) passes += 1;
-        });
-        expect(passes).toBeGreaterThan(2);
-        expect(read).toBeLessThan(8 * ROWS + (passes + 1) * ROWS);
-        expect(engine.valueOf('s1', ROWS - 1, 3)).toBe((ROWS / 10) * 55);
     });
 });
 
@@ -262,7 +249,7 @@ function engineOf(law: Law, only: [number, number] | null): Engine {
 // The value each formula of the blocks has in a workbook that holds the same cells and that formula alone.
 function alone(law: Law, row: number, column: number): Scalar {
     const engine = engineOf(law, [row, column]);
-    engine.recalc(ALL);
+    engine.recalc();
     return engine.valueOf('s1', row, column);
 }
 
@@ -281,7 +268,7 @@ function same(engine: Engine, law: Law, what: string): void {
 describe('every value of a block that carries is the one its formula has alone', () => {
     const SEEDS = Number(process.env.CARRY_LAW_SEEDS ?? 120);
 
-    test(`random blocks of growing ranges, edits, rows out and capped passes over ${SEEDS} seeds`, () => {
+    test(`random blocks of growing ranges, edits and rows out over ${SEEDS} seeds`, () => {
         for (let seed = 1; seed <= SEEDS; seed += 1) {
             const next = random(seed * 7919 + 3);
             const pick = (n: number) => Math.floor(next() * n);
@@ -302,8 +289,7 @@ describe('every value of a block that carries is the one its formula has alone',
             if (pick(3) === 0) law.hidden.push(1, 2 + pick(3));
             if (pick(3) === 0) law.filtered.push(rows - 3, rows - 2);
             const engine = engineOf(law, null);
-            const cap = pick(2) === 0 ? ALL : 1 + pick(6);
-            while (engine.recalc(cap).stopped);
+            engine.recalc();
             same(engine, law, `seed ${seed}`);
             // A write anywhere in the data, then the same again.
             const row = pick(rows);
@@ -314,7 +300,7 @@ describe('every value of a block that carries is the one its formula has alone',
             if (value !== null) law.cells.push([row, column, value, null]);
             if (value === null) engine.clear('s1', row, column);
             else engine.setValue('s1', row, column, value);
-            while (engine.recalc(cap).stopped);
+            engine.recalc();
             same(engine, law, `seed ${seed} after a write at ${row},${column}`);
         }
     });
@@ -325,14 +311,14 @@ describe('the rows below the ones a carry knows', () => {
         // MODE refuses a blank cell that is an argument by itself, and passes one over inside a range.
         const engine = block(5, '=MODE(R1C1:RC1)', (row) => (row === 2 ? '' : 1));
         engine.clear('s1', 2, 0);
-        engine.recalc(ALL);
+        engine.recalc();
         expect([1, 2, 3, 4].map((row) => engine.valueOf('s1', row, 3))).toEqual([1, 1, 1, 1]);
     });
 
     test('that hold no number leave a sum that snaps to 0 at 0', () => {
         // 0.1 + 0.2 - 0.3 leaves 5.55e-17, next to nothing against the 0.3 before the last addition.
         const engine = block(5, '=SUM(R1C1:RC1)', (row) => [0.1, 0.2, -0.3, 'x', 'y'][row]);
-        engine.recalc(ALL);
+        engine.recalc();
         expect([2, 3, 4].map((row) => engine.valueOf('s1', row, 3))).toEqual([0, 0, 0]);
     });
 });
@@ -344,7 +330,7 @@ describe('a loop through a growing range', () => {
         for (let row = 1; row < 6; row += 1) cells.push([row, 0, row, null]);
         const engine = new Engine([sheetOf(cells)], 0, 0, false);
         engine.fillFormula('s1', 0, 3, 5, 3, '=SUM(R1C1:RC1)');
-        engine.recalc(ALL);
+        engine.recalc();
         for (let row = 0; row < 6; row += 1) expect(engine.valueOf('s1', row, 3)).toBe(REF);
         expect(engine.valueOf('s1', 0, 0)).toBe(REF);
     });
@@ -360,7 +346,7 @@ describe('a loop through a growing range', () => {
             [6, 4, null, '=COUNTA(R3C2:R9C6)'],
         ];
         const engine = new Engine([sheetOf(cells)], 0, 0, false);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(engine.valueOf('s1', 1, 2)).toBe(4);
         expect(engine.valueOf('s1', 2, 3)).toBe(REF);
     });

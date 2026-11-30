@@ -39,7 +39,7 @@ function rulesByCellAt(sheet: SheetContent, row: number, column: number) {
 function computed(sheets: SheetContent[]) {
     const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
     if (typeof book === 'string') throw new Error(book);
-    book.engine.recalc(Number.POSITIVE_INFINITY);
+    book.engine.recalc();
     return book;
 }
 
@@ -870,7 +870,7 @@ describe("the reader's defined names", () => {
         // An edit to A1, and the sum the engine computes again rather than the value Excel saved.
         const workbook = computed(sheets);
         workbook.engine.setValue('sheet-0', 0, 0, 10);
-        workbook.engine.recalc(Number.POSITIVE_INFINITY);
+        workbook.engine.recalc();
         expect(workbook.engine.valueOf('sheet-0', 0, 1)).toBe(30);
     });
 
@@ -956,7 +956,7 @@ describe("the reader's errors", () => {
         // An edit to A2, and the formulas the engine computes again rather than the values Excel saved.
         const book = computed(sheets());
         book.engine.setValue('sheet-0', 1, 0, 1);
-        book.engine.recalc(Number.POSITIVE_INFINITY);
+        book.engine.recalc();
         expect([1, 2, 3].map((column) => shown(book, 'sheet-0', 1, column))).toEqual(['#DIV/0!', 'none', true]);
     });
 });

@@ -13,7 +13,6 @@ import { pendingAt } from './support';
 // the text is written there and computed, wherever the cell is on no loop through it. The cell itself is not
 // replaced, so whatever reads it sees it as it is.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const SHEETS = ['s1', 's2'];
 const ROWS = 10;
 const COLUMNS = 5;
@@ -127,7 +126,7 @@ describe('the value law', () => {
             const now = 40000 + pick(1000);
             const draw = pick(1000);
             const engine = new Engine(sources(model), now, draw, false);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             for (let round = 0; round < 30; round += 1) {
                 const id = SHEETS[pick(2)];
                 const row = pick(ROWS + 2);
@@ -136,7 +135,7 @@ describe('the value law', () => {
                 const value = engine.compile(id, text)(row, column);
                 const copy = new Engine(sources(model), now, draw, false);
                 copy.setFormula(id, row, column, text);
-                copy.recalc(NO_CAP);
+                copy.recalc();
                 // Written there, a text that reads its own cell, or one that reads it, is on a loop and holds #REF!.
                 // Asked whether its own cell holds a formula, it is asked of the cell it does not replace.
                 const own = text === `=ISFORMULA(R${row + 1}C${column + 1})`;
@@ -173,7 +172,7 @@ describe('the value law', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.compile('s1', '=RC>10')(0, 0)).toBe(true);
         expect(engine.compile('s1', '=RC>10')(1, 0)).toBe(true);
         expect(engine.compile('s1', '=RC+1')(1, 0)).toBe(25);
@@ -198,7 +197,7 @@ describe('the value law', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const rule = engine.compile('s1', '=AND(RC1>7,R1C2="x")');
         expect([0, 1, 2, 3, 4].map((row) => rule(row, 3))).toEqual([false, false, true, true, true]);
         expect(engine.compile('s1', '=COUNTIF(R1C1:R5C1,RC1)>1')(2, 1)).toBe(false);
@@ -207,7 +206,7 @@ describe('the value law', () => {
 
     test('a text that does not parse is #ERROR!, one this build cannot evaluate #REF!, an array its top-left', () => {
         const engine = new Engine([{ id: 's1', name: 'Sheet1', cells: (cell) => cell(0, 0, 3, null) }], 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.compile('s1', '=SUM(')(0, 1)).toBe(ERROR);
         expect(engine.compile('s1', "='[1]Book'!R1C1")(0, 1)).toBe(REF);
         expect(engine.compile('s1', "=IFERROR('[1]Book'!R1C1,5)")(0, 1)).toBe(REF);
@@ -231,7 +230,7 @@ describe('the value law', () => {
         );
         const text = `=IFERROR('B'!R1C1,7)+0${'+1'.repeat((MAX_STORED_LENGTH - 30) / 2)}`;
         engine.setFormula('s1', 0, 0, text);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.formulaOf('s1', 0, 0)?.startsWith('=IFERROR(#REF!,7)')).toBe(true);
         expect(engine.compile('s1', text)(0, 0)).toBe(engine.valueOf('s1', 0, 0));
         expect(engine.compile('s1', "=IFERROR('B'!R1C1,7)")(0, 0)).toBe(5);
@@ -252,7 +251,7 @@ describe('the value law', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const total = engine.compile('s1', '=SUM(R1C1:RC1)');
         const totals = () => [0, 1, 2, 3].map((row) => total(row, 1));
         expect(totals()).toEqual([1, 3, 6, 10]);
@@ -274,7 +273,7 @@ describe('the value law', () => {
 
     test('the work a formula may do is counted per call', () => {
         const engine = new Engine([{ id: 's1', name: 'Sheet1', cells: (cell) => cell(0, 0, null, '=1') }], 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         // Eight million elements: sixteen calls of it would pass what one formula may make.
         const sum = engine.compile('s1', '=SUM(ROW(R1C1:R1048576C1)+COLUMN(R1C1:R1C8))');
         for (let i = 0; i < 20; i += 1) expect(sum(0, 9)).toBe(4_398_088_454_144);
@@ -287,7 +286,7 @@ describe('the value law', () => {
         expect(draws(4, 2)).toBe(drawn);
         expect(engine.compile('s1', '=RAND()+RAND()')(4, 2)).toBe(drawn);
         engine.setFormula('s1', 4, 2, '=RAND()+RAND()');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s1', 4, 2)).toBe(drawn);
         expect(draws(5, 2)).not.toBe(drawn);
     });
@@ -299,7 +298,7 @@ describe('compiled once, asked per cell', () => {
         for (let seed = 1; seed <= 30; seed += 1) {
             const { pick, formula, literal } = generator(random(seed));
             const engine = new Engine(sources(randomModel(pick, formula, literal)), 40000, pick(1000), false);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             for (let round = 0; round < 10; round += 1) {
                 const id = SHEETS[pick(2)];
                 const text = formula();
@@ -337,15 +336,15 @@ describe('compiled once, asked per cell', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const rule = engine.compile('s1', '=R1C1+R2C1');
         expect(rule(5, 5)).toBe(44);
         engine.setValue('s1', 0, 0, 6);
         expect(rule(5, 5)).toBe(46);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(rule(5, 5)).toBe(66);
         engine.clear('s1', 0, 0);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(rule(5, 5)).toBe(0);
     });
 
@@ -356,13 +355,13 @@ describe('compiled once, asked per cell', () => {
             cells: (cell: Parameters<SheetSource['cells']>[0]) => cell(0, 0, value, null),
         });
         const engine = new Engine([sheet('s1', 1), sheet('s2', 2)], 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const text = "=RC[-1]+'Name s2'!R1C1*10";
         const rule = engine.compile('s1', text);
         const fresh = (row: number, column: number) => engine.compile('s1', text)(row, column);
         expect(rule(0, 1)).toBe(21);
         engine.renameSheet('s2', 'Other');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(rule(0, 1)).toBe(21);
         // Typed with the name it had, the text now names no sheet, as a cell typed with it would.
         expect(fresh(0, 1)).toBe(REF);
@@ -377,13 +376,13 @@ describe('compiled once, asked per cell', () => {
             toRow: 3,
             toColumn: 0,
         });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([rule(1, 1), rule(3, 1), rule(4, 1)]).toEqual([20, 21, 20]);
         engine.removeSheet('s2');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(rule(3, 1)).toBe(REF);
         engine.addSheet(sheet('s2', 5), 1);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(rule(3, 1)).toBe(51);
     });
 
@@ -397,13 +396,13 @@ describe('compiled once, asked per cell', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const rule = engine.compile('s2', '=R1C1*2');
         expect(rule(4, 4)).toBe(6);
         engine.removeSheet('s2');
         expect(() => rule(4, 4)).toThrow('No sheet s2');
         engine.addSheet({ id: 's2', name: 'Sheet2', cells: (cell) => cell(0, 0, 8, null) }, 1);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(rule(4, 4)).toBe(16);
     });
 
@@ -414,15 +413,15 @@ describe('compiled once, asked per cell', () => {
         expect([later(0, 0), renamed(0, 0)]).toEqual([REF, REF]);
         engine.addSheet({ id: 's2', name: 'later', cells: (cell) => cell(0, 0, 41, null) }, 1);
         engine.addSheet({ id: 's3', name: 'Other', cells: (cell) => cell(1, 0, 6, null) }, 2);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([later(0, 0), renamed(0, 0)]).toEqual([42, REF]);
         engine.renameSheet('s3', 'Renamed');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([later(0, 0), renamed(0, 0)]).toEqual([42, 6]);
         // Looked up at each ask, the name follows the sheet that has it, where a cell keeps the sheet it was bound to.
         engine.renameSheet('s3', 'Moved');
         engine.addSheet({ id: 's4', name: 'Renamed', cells: (cell) => cell(0, 0, 2, null) }, 3);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(renamed(0, 0)).toBe(2);
         engine.removeSheet('s2');
         expect(later(0, 0)).toBe(REF);
@@ -454,7 +453,7 @@ describe('nothing is computed or stored', () => {
             true,
             false,
         ]);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.compile('s1', '=SUM(R1C1:R1C3)')(5, 5)).toBe(24);
     });
 
@@ -470,7 +469,7 @@ describe('nothing is computed or stored', () => {
         const build = () => {
             const workbook = new Workbook([{ id: 's1', name: 'Sheet1', cells }], false);
             const recalc = new Recalc(workbook, FUNCTIONS, 45000, 3, false);
-            recalc.pass(NO_CAP, null);
+            recalc.pass(null);
             return { workbook, recalc, sheet: workbook.sheets[0] };
         };
         const planes = (workbook: Workbook) =>
@@ -495,7 +494,7 @@ describe('nothing is computed or stored', () => {
         }
         expect({ planes: planes(used.workbook), tables: tables(used.workbook) }).toEqual(before);
         expect(used.recalc.settled()).toBe(true);
-        expect(used.recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
+        expect(used.recalc.pass(null)).toEqual({ changed: [] });
         // The same writes and edit meet both alike: no record or mark of the texts is left to follow.
         for (const { recalc, sheet } of [used, twin]) {
             recalc.setValue(sheet, 3, 0, 40);
@@ -505,7 +504,7 @@ describe('nothing is computed or stored', () => {
             });
             recalc.setValue(sheet, 0, 0, 7);
         }
-        expect(used.recalc.pass(NO_CAP, null)).toEqual(twin.recalc.pass(NO_CAP, null));
+        expect(used.recalc.pass(null)).toEqual(twin.recalc.pass(null));
         expect(planes(used.workbook)).toEqual(planes(twin.workbook));
     }, 120_000);
 });

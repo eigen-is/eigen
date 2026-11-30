@@ -269,7 +269,7 @@ function engineOn(formulas: readonly string[], ranges = RANGES): string[] {
         cells[`R${row + 1}`] = formula;
     });
     const engine = engineOf({ s1: cells });
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     return formulas.map((_, row) => shown(valueAt(engine, `R${row + 1}`)));
 }
 
@@ -809,7 +809,7 @@ describe("Excel's search order, the engine against the model", () => {
                 cells[`N${at + 1}`] = `=MATCH(${typed(key)},${range},${up ? 1 : -1})`;
             });
             const engine = engineOf({ s1: cells });
-            engine.recalc(Number.POSITIVE_INFINITY);
+            engine.recalc();
             const ours = ['N1', 'N2', 'N3'].map((cell) => shown(valueAt(engine, cell)));
             const law = [sparse, sparse, list.includes(null) ? sparse : list].map((items) => {
                 // The model of Excel's walk stops at a blank between equal cells, which no row records: there
@@ -873,7 +873,7 @@ function readsOf(rows: number, fill: (row: number) => Literal, formulas: readonl
         return value.call(this, column, row);
     };
     try {
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
     } finally {
         Workbook.prototype.value = value;
     }
@@ -998,7 +998,7 @@ describe('what a search of sorted values costs', () => {
             return value.call(this, column, row);
         };
         try {
-            engine.recalc(Number.POSITIVE_INFINITY);
+            engine.recalc();
         } finally {
             Workbook.prototype.value = value;
         }

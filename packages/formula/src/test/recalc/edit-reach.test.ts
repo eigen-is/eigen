@@ -4,7 +4,6 @@ import { Engine } from '../../index';
 import * as printer from '../../text/printer';
 
 const BLOCKS = 1000;
-const NO_CAP = Number.MAX_SAFE_INTEGER;
 // A sum of 4,000 terms with no reference, near the longest a formula may be, and one with a single reference far up
 // the sheet.
 const LONG = `=1${'+1'.repeat(4000)}`;
@@ -27,7 +26,7 @@ function engineOf(text: string, blocks = BLOCKS): Engine {
         1,
         false,
     );
-    engine.recalc(NO_CAP);
+    engine.recalc();
     return engine;
 }
 

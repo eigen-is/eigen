@@ -372,7 +372,7 @@ describe('engine/book/room — the rule over random books at the limits: a batch
             // The sheets that are no ballast, as content: what the book holds, and what a walk of them weighs with
             // the ballast as it was loaded.
             const lightOf = (of: Workbook): Book => {
-                while (of.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+                of.engine.recalc();
                 const sheets = [...of.sheets].filter(([id]) => !id.startsWith('zz'));
                 return { ...content, computed: true, sheets: sheets.map(([id, part]) => of.sheetContent(id, part)) };
             };

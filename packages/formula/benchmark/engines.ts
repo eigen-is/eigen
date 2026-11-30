@@ -74,7 +74,7 @@ export class OursEngine implements CellEngine {
 
     public recalc(): void {
         this.engine.setClock(ORACLE_CLOCK.now, ORACLE_CLOCK.seed);
-        this.engine.recalc(Number.POSITIVE_INFINITY);
+        this.engine.recalc();
     }
 
     public read(sheet: number, row: number, column: number): Value {

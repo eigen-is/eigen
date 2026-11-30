@@ -17,10 +17,11 @@ test('a recalc that threw leaves the engine as a recalc that never ran', () => {
             return dive();
         } catch {
             thrown += 1;
-            return engine.recalc(Number.POSITIVE_INFINITY);
+            return engine.recalc();
         }
     };
-    expect(dive()).toMatchObject({ stopped: false });
+    dive();
+    expect(engine.settled()).toBe(true);
     expect(thrown).toBeGreaterThan(3);
     expect(valueAt(engine, 'A1')).toBe(300);
     expect(valueAt(engine, 'B1')).toBe((300 * 301) / 2);
