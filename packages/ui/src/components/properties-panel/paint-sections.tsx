@@ -1,11 +1,11 @@
-// The paint rows every drawn object shares: a chart's label color, the fill and its hatch, the stroke and the
-// sketch. The canvas panel shows them for any selection, merging each across it, and ChartSections for one chart, in
-// Docs and Sheets; each host writes what a row hands back to its own store.
+// The paint rows every drawn object shares: the fill and its hatch, the stroke and the sketch. The canvas panel shows
+// them for any selection, merging each across it, and ChartSections for one chart in Docs and Sheets, where they
+// paint its chart area. Each host titles the fill and the stroke and writes what a row hands back to its own store.
 
 import { MAX_SKETCH_POINTS } from '@workspace/lib/charts';
 import type { Fill, FillPaint } from '@workspace/lib/types/background';
 import type { ChartLook } from '@workspace/lib/types/chart';
-import type { FillStyle, StrokeStyle } from '@workspace/lib/vector';
+import type { Corners, FillStyle, StrokeStyle } from '@workspace/lib/vector';
 import { isTransparentFill, parseFill, round, TRANSPARENT_FILL } from '@workspace/lib/vector';
 import type { ReactNode } from 'react';
 import { BackgroundFillBlock } from './background-fill-block';
@@ -27,11 +27,17 @@ const STROKE_STYLE_OPTIONS: { value: StrokeStyle; label: string }[] = [
     { value: 'dashed', label: 'Dashed' },
     { value: 'dotted', label: 'Dotted' },
 ];
-const FILL_STYLE_OPTIONS: { value: FillStyle; label: string }[] = [
+export const FILL_STYLE_OPTIONS: { value: FillStyle; label: string }[] = [
     { value: 'solid', label: 'Solid' },
     { value: 'hachure', label: 'Hachure' },
     { value: 'cross-hatch', label: 'Cross-hatch' },
     { value: 'zigzag', label: 'Zigzag' },
+];
+// The box kinds' corners. A shaft's curvature is a different question, so it has a row of its own.
+export const CORNERS_OPTIONS: { value: Corners; label: string }[] = [
+    { value: 'straight', label: 'Straight' },
+    { value: 'curved', label: 'Curved' },
+    { value: 'round', label: 'Round' },
 ];
 
 type PaintSectionsProps = {
@@ -39,36 +45,34 @@ type PaintSectionsProps = {
     fill?: MergedValue<string>;
     // The fill's hatch half; undefined leaves its row out.
     fillStyle?: MergedValue<FillStyle>;
-    // A chart's hatch is its bars' and slices', so its row shows with no background; a shape's fills its body.
-    marksHatch?: boolean;
+    // A chart's fill and stroke are its background and border.
+    fillTitle?: string;
+    strokeTitle?: string;
     strokeColor: MergedValue<string>;
-    // Any px, as a pptx's 1 pt line stores 2.67 on a 10 in deck: shown to the hundredth, stored as typed.
     strokeWidth: MergedValue<number>;
     // undefined leaves the dash row out.
     strokeStyle?: MergedValue<StrokeStyle>;
     strokeOptional: boolean;
     roughness: MergedValue<number>;
-    // A chart's label color; undefined leaves the Labels section out.
-    color?: MergedValue<string>;
     // The chart has more points than the sketch draws.
     sketchCapped?: boolean;
     // The two halves of the fill are written apart, so each write keeps the other half of each fill.
     onFill: (next: (fill: Fill) => Fill) => void;
     onChange: (patch: Partial<ChartLook>) => void;
-    // The host's rows between Stroke and Sketch, the canvas's Shape section.
+    // The host's rows between Stroke and Sketch, such as the canvas's Shape section and a chart's own look.
     children?: ReactNode;
 };
 
 export function PaintSections({
     fill,
     fillStyle,
-    marksHatch = false,
+    fillTitle = 'Fill',
+    strokeTitle = 'Stroke',
     strokeColor,
     strokeWidth,
     strokeStyle,
     strokeOptional,
     roughness,
-    color,
     sketchCapped = false,
     onFill,
     onChange,
@@ -79,15 +83,9 @@ export function PaintSections({
     const fillValue = parsedFill && !isTransparentFill(parsedFill) ? parsedFill : null;
     return (
         <>
-            {color !== undefined && (
-                <PropertySection title="Labels">
-                    <ColorRow label="Color" value={color} onChange={(c) => onChange({ color: c })} />
-                </PropertySection>
-            )}
-
             {fill !== undefined && (
                 <BackgroundFillBlock
-                    title="Fill"
+                    title={fillTitle}
                     value={fillValue}
                     mixed={isMixed(fill)}
                     onChange={(next) => {
@@ -95,7 +93,6 @@ export function PaintSections({
                         onFill((current) => ({ ...paint, style: current.style }));
                     }}
                     allowedTypes={['solid', 'gradient']}
-                    keepChildren={marksHatch}
                 >
                     {fillStyle !== undefined && (
                         <PropertyRow label="Style">
@@ -109,31 +106,16 @@ export function PaintSections({
                 </BackgroundFillBlock>
             )}
 
-            <PropertySection title="Stroke">
-                <ColorRow
-                    label="Color"
-                    value={strokeColor}
-                    onChange={(c) => onChange({ strokeColor: c })}
+            <PropertySection title={strokeTitle}>
+                <StrokeRows
+                    color={strokeColor}
+                    width={strokeWidth}
+                    style={strokeStyle}
                     allowNone={strokeOptional}
+                    onColor={(c) => onChange({ strokeColor: c })}
+                    onWidth={(v) => onChange({ strokeWidth: v })}
+                    onStyle={(v) => onChange({ strokeStyle: v })}
                 />
-                <PropertyRow label="Width">
-                    <MergedNumberInput
-                        value={typeof strokeWidth === 'number' ? round(strokeWidth) : strokeWidth}
-                        onChange={(v) => onChange({ strokeWidth: v })}
-                        step={1}
-                        min={0}
-                        max={100}
-                    />
-                </PropertyRow>
-                {strokeStyle !== undefined && (
-                    <PropertyRow label="Style">
-                        <MergedSelect
-                            value={strokeStyle}
-                            onChange={(v) => onChange({ strokeStyle: v })}
-                            options={STROKE_STYLE_OPTIONS}
-                        />
-                    </PropertyRow>
-                )}
             </PropertySection>
 
             {children}
@@ -152,6 +134,42 @@ export function PaintSections({
                     </p>
                 )}
             </PropertySection>
+        </>
+    );
+}
+
+type StrokeRowsProps = {
+    color: MergedValue<string>;
+    // Any px, as a pptx's 1 pt line stores 2.67 on a 10 in deck: shown to the hundredth, stored as typed.
+    width: MergedValue<number>;
+    // undefined leaves the dash row out.
+    style?: MergedValue<StrokeStyle>;
+    // Offer a None color, where the object keeps a body without the line.
+    allowNone?: boolean;
+    onColor: (color: string) => void;
+    onWidth: (width: number) => void;
+    onStyle: (style: StrokeStyle) => void;
+};
+
+// A line's color, width and dash, the rows of the Stroke section and of a chart's axes.
+export function StrokeRows({ color, width, style, allowNone = false, onColor, onWidth, onStyle }: StrokeRowsProps) {
+    return (
+        <>
+            <ColorRow label="Color" value={color} onChange={onColor} allowNone={allowNone} />
+            <PropertyRow label="Width">
+                <MergedNumberInput
+                    value={typeof width === 'number' ? round(width) : width}
+                    onChange={onWidth}
+                    step={1}
+                    min={0}
+                    max={100}
+                />
+            </PropertyRow>
+            {style !== undefined && (
+                <PropertyRow label="Style">
+                    <MergedSelect value={style} onChange={onStyle} options={STROKE_STYLE_OPTIONS} />
+                </PropertyRow>
+            )}
         </>
     );
 }
