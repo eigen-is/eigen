@@ -84,15 +84,16 @@ function run(seed: number, steps: number, counts: Counts): void {
         if (/![A-Z$]/.test(typed)) bump('cross-sheet formulas');
         return keyOf(typed, row, column, sheetFinder(tabs));
     };
+    // A source reports each place once, as a walk of the engine does: a later pick of a place replaces the earlier.
     const cellsOf = (count: number): Held[] => {
-        const cells: Held[] = [];
+        const cells = new Map<number, Held>();
         for (let i = 0; i < count; i += 1) {
             const row = pick(ROWS);
             const column = pick(COLUMNS);
-            if (pick(3) === 0) cells.push([row, column, pick(9), null]);
-            else cells.push([row, column, null, formula(row, column)]);
+            if (pick(3) === 0) cells.set(row * COLUMNS + column, [row, column, pick(9), null]);
+            else cells.set(row * COLUMNS + column, [row, column, null, formula(row, column)]);
         }
-        return cells;
+        return [...cells.values()];
     };
     const source = (tab: Tab, cells: readonly Held[]): SheetSource => ({
         id: tab.id,

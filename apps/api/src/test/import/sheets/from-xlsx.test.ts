@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { REF } from '@workspace/formula';
+import { NAME, REF } from '@workspace/formula';
 import { MOST_TEXT } from '@workspace/formula/text';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -879,6 +879,21 @@ describe("the reader's defined names", () => {
         const { sheets, warnings } = book();
         expect(formulaAt(sheets[0], 'B2', sheets)).toBe('=[1]Prices!Cost+External');
         expect(warnings).toContainEqual({ code: 'names-dropped', count: 1 });
+    });
+
+    test('a name that stays shows the value Excel cached and writes it back, until an edit reaches it', () => {
+        const data = rowsXml([
+            ['A1', 3],
+            ['B1', { formula: 'External*A1', result: 12 }],
+        ]);
+        const definedNames = '<definedName name="External">[1]Prices!$B$1</definedName>';
+        const workbook = computed(importedSheets(xlsxFixture({ sheets: [{ data }], definedNames })));
+        expect(workbook.engine.valueOf('sheet-0', 0, 1)).toBe(12);
+        const [again] = importedSheets(exportXlsx(engineBook(workbook)));
+        expect(cellsOf(again)['0_1']?.v).toBe(12);
+        workbook.engine.setValue('sheet-0', 0, 0, 4);
+        workbook.engine.recalc();
+        expect(workbook.engine.valueOf('sheet-0', 0, 1)).toBe(NAME);
     });
 
     test('40,000 of them import, and a formula still finds its own', () => {

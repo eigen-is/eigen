@@ -444,8 +444,8 @@ export class Recalc {
     }
 
     // Holds the formulas of a loaded or added sheet this build cannot evaluate, a seed where that changed a computed
-    // load, and settles a call of a function it lacks that came with a value: no pass computes it until a marking
-    // flags it.
+    // load, and settles one that uses a function or a name it lacks and came with a value: no pass computes it until
+    // a marking flags it.
     private hold(sheet: Sheet, computed: boolean): void {
         for (let c = 0; c < sheet.columns.length; c += 1) {
             const column = sheet.columns[c];

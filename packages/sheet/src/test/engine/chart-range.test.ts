@@ -188,6 +188,13 @@ describe('the data range as A1 text', () => {
         expect(parseChartRangeText("'Bob''s'!B2", sheets, 's1')).toEqual(ref([1, 1], [1, 1], 's3'));
     });
 
+    // As a formula reads a reference: a name the formula grammar takes bare needs no quotes here either.
+    test('reads a bare sheet name as a formula does', () => {
+        const named = [...sheets, { id: 's4', name: '数据' }, { id: 's5', name: 'Q1.final' }];
+        expect(parseChartRangeText('数据!A1:B2', named, 's1')).toEqual(ref([0, 1], [0, 1], 's4'));
+        expect(parseChartRangeText('q1.FINAL!$B$2', named, 's1')).toEqual(ref([1, 1], [1, 1], 's5'));
+    });
+
     test('refuses text that is no range, a missing sheet and a range past the grid', () => {
         expect(parseChartRangeText('', sheets, 's1')).toBeNull();
         expect(parseChartRangeText('North', sheets, 's1')).toBeNull();

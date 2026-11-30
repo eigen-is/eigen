@@ -496,4 +496,19 @@ export class Room {
         for (let i = 0; i < count; i += 1) numbers[i] = first + i;
         return arrayOf(rows, columns, numbers);
     }
+
+    // The rows of a table at `picks`, or its columns, in that order: each from 0 and inside the table. It reads the
+    // cells it keeps and no other, so a few columns of a wide range cost their own cells.
+    public pick(table: Table, picks: readonly number[], rows: boolean): Scalar | ArrayValue {
+        const across = rows ? table.columns : picks.length;
+        const down = rows ? picks.length : table.rows;
+        this.ctx.recalc.room(across * down);
+        const picked: Scalar[] = new Array(across * down);
+        for (let row = 0; row < down; row += 1) {
+            for (let column = 0; column < across; column += 1) {
+                picked[row * across + column] = rows ? table.at(picks[row], column) : table.at(row, picks[column]);
+            }
+        }
+        return arrayOf(down, across, picked);
+    }
 }

@@ -14,7 +14,7 @@ import {
     REFERENCE_ROW_COUNT,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
-import { parseA1Range } from '@workspace/sheet/engine';
+import { parseOffGridRange } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
@@ -215,7 +215,7 @@ function rectOf({ row, column }: SingleRange): Rect {
 function* rangesOf(sqref: string, context: RulesContext): Generator<SingleRange> {
     for (const [reference] of sqref.matchAll(/\S+/g)) {
         context.chargeElements(1);
-        const parsed = parseA1Range(reference);
+        const parsed = parseOffGridRange(reference);
         if (!parsed) continue;
         const { start, end } = parsed;
         const top = Math.min(start.row, end.row);
