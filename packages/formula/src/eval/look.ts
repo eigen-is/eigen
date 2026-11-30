@@ -4,7 +4,7 @@
 
 import { toText } from '../values/coerce';
 import type { FormulaError } from '../values/errors';
-import { CALC, VALUE } from '../values/errors';
+import { VALUE } from '../values/errors';
 import { parseNumber } from '../values/parse-number';
 import type { Reference, Value } from '../values/value';
 import { elementAt, heightOf, isArray, isError, isReference, widthOf } from '../values/value';
@@ -164,7 +164,7 @@ function spell(
         if (!written(value)) continue;
         let error: FormulaError | null = null;
         for (let area = isReference(value) ? value : null; area !== null && error === null; area = area.next) {
-            if (!recalc.room(heightOf(area) * widthOf(area))) return CALC;
+            recalc.room(heightOf(area) * widthOf(area));
             recalc.settleArea(area);
             const { columns } = workbook.sheets[area.sheet];
             for (let row = area.top; row <= area.bottom && error === null; row += 1) {
@@ -175,7 +175,7 @@ function spell(
             }
         }
         if (isArray(value)) {
-            if (!recalc.room(value.rows * value.columns)) return CALC;
+            recalc.room(value.rows * value.columns);
             for (let row = 0; row < value.rows && error === null; row += 1) {
                 for (let c = 0; c < value.columns && error === null; c += 1) {
                     const item = elementAt(value, row, c);

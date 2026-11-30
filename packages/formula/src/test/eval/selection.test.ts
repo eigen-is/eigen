@@ -390,7 +390,7 @@ describe('the answers come from the index of the column', () => {
 });
 
 describe('every other comparison is read cell by cell', () => {
-    test('a block with no room for its elements is #CALC! as one value, for an equality as for an order', () => {
+    test('a block with no room for its elements makes its formula #CALC! whole, for an equality as for an order', () => {
         // A diagonal of 4,097 cells stores 4,097 rows of 4,097 columns: more than one array may.
         const block = 'Sheet2!R1C1:R4097C4097';
         const shapes = (op: string) => [`=${block}${op}1`, `=#N/A${op}${block}`, `=ROWS(${block}${op}R1C1:R3C1)`];
@@ -418,7 +418,7 @@ describe('every other comparison is read cell by cell', () => {
         );
         engine.recalc(ALL);
         const values = formulas.map((_, row) => engine.valueOf('s1', row, 2));
-        expect(values).toEqual([CALC, NA, 3, CALC, NA, 3, CALC, NA, 3]);
+        expect(values).toEqual(formulas.map(() => CALC));
     });
 
     test('an order, a row, a block, two ranges and a range against an array take no selection', () => {

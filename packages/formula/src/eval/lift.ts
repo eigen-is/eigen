@@ -9,7 +9,7 @@ import type { Sheet } from '../store/sheet';
 import type { FormulaNode } from '../text/tree';
 import { NodeKind } from '../text/tree';
 import type { FormulaError } from '../values/errors';
-import { CALC, NA, VALUE } from '../values/errors';
+import { NA, VALUE } from '../values/errors';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
 import { arrayOf, isArray, isCell, isError, isReference } from '../values/value';
 import type { Axis, Bands } from './bands';
@@ -40,7 +40,6 @@ export function lift(
         isArray(value) && lifts(params[i], value) ? arrays.push(value) - 1 : -1,
     );
     const lined = lineUp(ctx, arrays, entry.volatile);
-    if (lined === null) return CALC;
     const { down, across } = lined;
     // Filled element by element and never made at its size, which would slow every call after it.
     const items: (Scalar | Reference)[] = [];
@@ -113,7 +112,6 @@ export function step(
             lifting[i] = isArray(value) ? arrays.push(value) - 1 : -1;
         }
         const lined = lineUp(ctx, arrays, false);
-        if (lined === null) return CALC;
         const { down, across } = lined;
         const items: (Scalar | Reference)[] = [];
         const next: (Lazy | undefined)[] = [];
@@ -180,9 +178,9 @@ export type Lined = { readonly rows: number; readonly columns: number; readonly 
 
 const ONE: Axis = { count: 1, ends: null, from: [] };
 
-// The shape of an operation over these arrays and how each of them runs along it, or null when the formula has
-// no room to store the result. `apiece` cuts every run into single elements.
-export function lineUp(ctx: Evaluator, arrays: readonly Bands[], apiece: boolean): Lined | null {
+// The shape of an operation over these arrays and how each of them runs along it, the room for its result spent.
+// `apiece` cuts every run into single elements.
+export function lineUp(ctx: Evaluator, arrays: readonly Bands[], apiece: boolean): Lined {
     let rows = 1;
     let columns = 1;
     for (const array of arrays) {
@@ -194,10 +192,12 @@ export function lineUp(ctx: Evaluator, arrays: readonly Bands[], apiece: boolean
     const down = align(arrays, rows, true);
     const across = align(arrays, columns, false);
     // A row that answers anew at every call makes each written element by a call of its own.
-    if (apiece && ctx.recalc.room(rows * columns)) {
+    if (apiece) {
+        ctx.recalc.room(rows * columns);
         return { rows, columns, down: apart(down, rows), across: apart(across, columns) };
     }
-    return !apiece && ctx.recalc.room(down.count * across.count) ? { rows, columns, down, across } : null;
+    ctx.recalc.room(down.count * across.count);
+    return { rows, columns, down, across };
 }
 
 // Where array `k` stores its element for a run of rows and a run of columns, or -1 past its end.
@@ -239,7 +239,6 @@ function fill(
         places[token.index] = isArray(value) ? arrays.push(value) - 1 : 0;
     }
     const lined = lineUp(ctx, arrays, false);
-    if (lined === null) return CALC;
     const { down, across } = lined;
     const width = across.count;
     const items: (Scalar | Reference)[] = [];

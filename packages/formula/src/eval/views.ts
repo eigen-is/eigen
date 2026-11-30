@@ -8,7 +8,6 @@ import type { Column } from '../store/column';
 import { CellKind, KIND_MASK } from '../store/column';
 import { GRID_ROWS } from '../text/a1';
 import type { FormulaError } from '../values/errors';
-import { CALC } from '../values/errors';
 import type { ArrayValue, Reference, Scalar } from '../values/value';
 import { arrayOf, heightOf, ValueType, widthOf } from '../values/value';
 import type { Evaluator } from './evaluator';
@@ -94,18 +93,17 @@ export class Banded {
     }
 }
 
-// One area of more than one cell, its formulas computed, banded as the array of its cells: `#CALC!` when the
-// formula has no room for that many elements.
-export function band(ctx: Evaluator, area: Reference): Banded | FormulaError {
+// One area of more than one cell, its formulas computed, banded as the array of its cells, its room spent.
+export function band(ctx: Evaluator, area: Reference): Banded {
     const banded = new Banded(ctx, area);
-    return ctx.recalc.room(banded.height * banded.width) ? banded : CALC;
+    ctx.recalc.room(banded.height * banded.width);
+    return banded;
 }
 
 // The cells of one area of more than one cell as an array of their values.
-export function toArray(ctx: Evaluator, area: Reference): ArrayValue | FormulaError {
+export function toArray(ctx: Evaluator, area: Reference): ArrayValue {
     ctx.recalc.settleArea(area);
     const banded = band(ctx, area);
-    if (!(banded instanceof Banded)) return banded;
     const { rows, columns, height, width, rowEnds, columnEnds } = banded;
     // Filled with blanks one by one and never made at its size, which would slow every reference read after it.
     const items: Scalar[] = [];
@@ -151,7 +149,7 @@ const REFERENCE_ROOM = 17;
 
 // The cells of the first area of a reference, each as a reference of its own, stored as `toArray` stores a range:
 // a stretch that holds no cell is one run, whose element is the reference to that whole stretch.
-export function cellsOf(ctx: Evaluator, area: Reference): Reference | ArrayValue | FormulaError {
+export function cellsOf(ctx: Evaluator, area: Reference): Reference | ArrayValue {
     const { type, sheet, top, left } = area;
     const rows = heightOf(area);
     const columns = widthOf(area);
@@ -175,7 +173,7 @@ export function cellsOf(ctx: Evaluator, area: Reference): Reference | ArrayValue
     const columnEnds = runs(filledColumns, across, columns);
     const height = rowEnds?.length ?? rows;
     const width = columnEnds?.length ?? columns;
-    if (!ctx.recalc.room(height * width * REFERENCE_ROOM)) return CALC;
+    ctx.recalc.room(height * width * REFERENCE_ROOM);
     const items: Reference[] = [];
     for (let i = 0; i < height; i += 1) {
         const first = top + (rowEnds === null || i === 0 ? i : rowEnds[i - 1]);

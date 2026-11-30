@@ -37,8 +37,8 @@ export type EditResult = { readonly rewrites: readonly Rewrite[] };
 const BUDGET = 640;
 const CELL = 6;
 
-// The most elements one array stores, which bounds memory: an array past it is #CALC!, alone. And the most work one
-// formula does (elements, characters of texts made, numbers added), which bounds time: past it the formula is #CALC!.
+// The most elements one array stores, which bounds memory, and the most work one formula does (elements, characters
+// of texts made, numbers added), which bounds time: past either the formula is #CALC!.
 const MOST_STORED = 2 ** 24;
 const MOST_WORK = 2 ** 27;
 
@@ -416,12 +416,11 @@ export class Recalc {
         return this.evaluator.here(this.sheets[at], this.rows[at], this.places[at]);
     }
 
-    // Asks for an array of so many stored elements before the running formula makes it, and spends them: false
-    // when one array may not store that many.
-    public room(elements: number): boolean {
-        if (elements > MOST_STORED) return false;
+    // Asks for an array of so many stored elements before the running formula makes it, and spends them. Past what
+    // one array may store, the formula stops as it does past its work (`Evaluator.result`).
+    public room(elements: number): void {
+        if (elements > MOST_STORED) throw SPENT;
         this.spend(elements);
-        return true;
     }
 
     // Spends work the running formula is about to do, such as the characters of a text, before it does it, on the

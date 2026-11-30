@@ -64,18 +64,27 @@ describe('a formula past its work stops', () => {
         expect(valueAt(engine, 'A4')).toBe(2 * 2048 * 31000);
     });
 
-    test('an array whose making passes the work stops the formula too, where one too large to store is caught', () => {
+    test('an array whose making passes the work, or one too large to store, stops the formula, under IFERROR too', () => {
         const rows = 'SUM(ROW(Sheet2!A1:A1048576)*1)';
+        // 2^20 rows by 17 columns is past the 2^24 elements one array stores, by 16 it is not.
+        const grid = (last: string) => `SUM(ROW(Sheet2!A1:A1048576)*COLUMN(Sheet2!A1:${last}1))`;
         const engine = engineOf({
             s1: {
                 A1: `=IFERROR(${of(140, rows)},7)`,
-                A2: '=IFERROR(SUM(ROW(Sheet2!A1:A1048576)*COLUMN(Sheet2!A1:Q1)),7)',
+                A2: `=IFERROR(${grid('Q')},7)`,
+                A3: `=ISERROR(${grid('Q')})`,
+                A4: `=IFERROR(${grid('P')},7)`,
             },
             s2: { A1: 1 },
         });
         engine.recalc(ALL);
-        expect([valueAt(engine, 'A1'), valueAt(engine, 'A2')]).toEqual([CALC, 7]);
-    });
+        expect(['A1', 'A2', 'A3', 'A4'].map((label) => valueAt(engine, label))).toEqual([
+            CALC,
+            CALC,
+            CALC,
+            ((2 ** 20 * (2 ** 20 + 1)) / 2) * 136,
+        ]);
+    }, 30_000);
 
     test('a cell that reads one past its work reads #CALC! as a value, also while that one runs inside it', () => {
         // A1 and A2 compute B1 and B2 while calls of their own are in progress, which go on after the stop.

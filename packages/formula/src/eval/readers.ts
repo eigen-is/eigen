@@ -7,7 +7,7 @@
 import { CellKind, KIND_MASK } from '../store/column';
 import { ColumnIndex, numbersBefore } from '../store/column-index';
 import type { FormulaError } from '../values/errors';
-import { CALC, NA, NUM, VALUE } from '../values/errors';
+import { NA, NUM, VALUE } from '../values/errors';
 import { snapSum } from '../values/precision';
 import { rankAmong } from '../values/statistics';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
@@ -189,10 +189,7 @@ export class Numbers {
     // Every number in written order, one that is written many times over as often: a list of the body's own.
     public list(): Float64Array {
         const size = this.count();
-        if (!this.ctx.recalc.room(size)) {
-            this.frame.failed = CALC;
-            return new Float64Array(0);
-        }
+        this.ctx.recalc.room(size);
         const list = new Float64Array(size);
         const { walk } = this.start();
         let at = 0;
@@ -245,9 +242,8 @@ export class Numbers {
             if ((kind[row] & KIND_MASK) === CellKind.Number) return null;
         }
         const order = ColumnIndex.numbers(column);
-        if (ctx.recalc.room(order.length)) return order;
-        frame.failed = CALC;
-        return new Float64Array(0);
+        ctx.recalc.room(order.length);
+        return order;
     }
 
     // Whether `value` is one of the numbers.
@@ -334,7 +330,7 @@ export class Pairs {
         // Past the last cell of both ranges every place is a blank, which pairs with nothing.
         const used = Math.max(placesOf(ctx, first), placesOf(ctx, second));
         // Two lists are made, and each may be as long as an array is.
-        if (!ctx.recalc.room(used)) return CALC;
+        ctx.recalc.room(used);
         ctx.recalc.spend(used);
         if (pairs.first.length < used) {
             pairs.first = new Float64Array(used);
@@ -482,7 +478,7 @@ export class Table {
     }
 }
 
-// Where a body that builds an array gets it: asked of the pass before the array exists, and #CALC! over its bound.
+// Where a body that builds an array gets it: asked of the pass before the array exists, the formula #CALC! past it.
 export class Room {
     private readonly ctx: Evaluator;
 
@@ -494,7 +490,7 @@ export class Room {
     public series(first: number, rows: number, columns: number): Scalar | ArrayValue {
         const count = rows * columns;
         if (count === 1) return first;
-        if (!this.ctx.recalc.room(count)) return CALC;
+        this.ctx.recalc.room(count);
         const numbers = new Float64Array(count);
         for (let i = 0; i < count; i += 1) numbers[i] = first + i;
         return arrayOf(rows, columns, numbers);

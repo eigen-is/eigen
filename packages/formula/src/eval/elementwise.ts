@@ -6,7 +6,7 @@
 
 import { CellKind, KIND_MASK } from '../store/column';
 import { Token } from '../text/lexer';
-import { CALC, NA, VALUE } from '../values/errors';
+import { NA, VALUE } from '../values/errors';
 import { textKey } from '../values/text-order';
 import type { ArrayValue, Reference, Scalar, Value } from '../values/value';
 import { arrayOf, isArray, isError, isReference, LONGEST_TEXT } from '../values/value';
@@ -37,7 +37,7 @@ function isUnread(term: Term): term is Reference {
 export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Value {
     const equality = op === Token.Equal || op === Token.NotEqual;
     // One column against one value under `=` or `<>` answers from the column's index. Any other range that came
-    // unread is banded: with no room for it, it is `#CALC!` as one value, as the range of any other operator is.
+    // unread is banded, as the range of any other operator is.
     if (equality && b !== undefined && isUnread(a) && a.left === a.right && !isSpread(b)) {
         return selection(ctx, a, b, op === Token.Equal, false);
     }
@@ -50,7 +50,6 @@ export function elementwise(ctx: Evaluator, op: number, a: Term, b?: Term): Valu
     const first = isSpread(a) ? arrays.push(a) - 1 : -1;
     const second = b !== undefined && isSpread(b) ? arrays.push(b) - 1 : -1;
     const lined = lineUp(ctx, arrays, false);
-    if (lined === null) return CALC;
     const count = lined.down.count * lined.across.count;
     const sign = b === undefined;
     const keyed = op >= Token.Equal;
