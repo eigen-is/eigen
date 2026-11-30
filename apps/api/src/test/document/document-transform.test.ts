@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, PAGE_ROOT, pageRecord, STYLE_ROOT } from '@workspace/lib/docs/eigendoc';
 import type { Sheet } from '@workspace/lib/sheets';
-import { decodeSheetsSnapshot } from '@workspace/lib/sheets';
+import { decodeSheetsSnapshot, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import {
     DRIVE_MIME_DOC,
@@ -291,6 +291,12 @@ describe('document transform (eigensheets preview)', () => {
         } finally {
             clock.mockRestore();
         }
+    });
+
+    test('a workbook no book loads from previews as nothing', () => {
+        const doc = new Y.Doc();
+        writeBookSnapshot(doc, '{"version":2,"computed":true,"sheets":[]}', undefined, null);
+        expect(renderEigensheetsPreviewBody(doc, NO_MEDIA)).toEqual({ body: '', warnings: [] });
     });
 
     test('byte guard replaces an oversized body with the truncated notice, never a sliced string', async () => {

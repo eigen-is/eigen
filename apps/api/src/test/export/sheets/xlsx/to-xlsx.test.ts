@@ -261,8 +261,10 @@ describe('an xlsx export read back by the import', () => {
     });
 
     test('a formula with an explicit intersect writes it as Excel stores it, SINGLE', () => {
-        const bytes = exportXlsx(bookOf({ cells: { A1: 1, A2: 2, B1: '=SUM(@A1:A2)' } }));
+        const bytes = exportXlsx(bookOf({ cells: { A1: 1, A2: 2, B1: '=SUM(@A1:A2)', C1: '=A1:A2+@B1:B2' } }));
         expect(sheetXml(bytes, 1)).toContain('<f>SUM(_xlfn.SINGLE(A1:A2))</f>');
+        // A dynamic formula keeps its @ as SINGLE, where a legacy one would leave it to Excel's implicit intersection.
+        expect(sheetXml(bytes, 1)).toContain('<f>A1:A2+_xlfn.SINGLE(B1:B2)</f>');
     });
 
     test('a name Excel reads bare keeps how the file spells it, a dot in it too', () => {
