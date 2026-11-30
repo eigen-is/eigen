@@ -749,6 +749,29 @@ describe('the log', () => {
         }
     });
 
+    test('a second press with an own edit still unanswered before it holds the retype until its own post', () => {
+        const { session, stop, value, logged } = open();
+        session.apply([typed(0, 'a')]);
+        session.undo(false);
+        frames.run();
+        expect(value(0)).toBe('old');
+        workers.keep(true);
+        try {
+            // The edit's post and the press's wait together: the retype waits for the press's.
+            session.apply([typed(0, 'typo')]);
+            session.undo(false);
+            session.apply([typed(0, 'right')]);
+            workers.keep(false);
+            workers.deliver();
+            frames.run();
+            expect(logged().slice(2)).toEqual([[typed(0, 'typo')], [typed(0, 'old')], [typed(0, 'right')]]);
+            expect(value(0)).toBe('right');
+        } finally {
+            workers.keep(false);
+            stop();
+        }
+    });
+
     test('a press while one waits for its post is ignored', () => {
         const { session, stop, value, worker } = open();
         session.apply([typed(0, 'a')]);
