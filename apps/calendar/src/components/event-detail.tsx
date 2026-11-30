@@ -4,7 +4,7 @@
 // to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
 // the event its URL names.
 
-import { useAuth, useIsGuest, useMyCalendarPerson } from '@workspace/lib/auth';
+import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import {
     isAttendee,
     isSeriesOccurrence,
@@ -14,6 +14,7 @@ import {
     useCreateEvent,
     useDeleteEvent,
     useExportCalendar,
+    useMyCalendarPerson,
     useRsvp,
     useSharedCalendarLabel,
     useUpdateEvent,

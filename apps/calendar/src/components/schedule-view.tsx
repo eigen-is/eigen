@@ -3,8 +3,7 @@
 // route to open the event's detail, as a chip in the month grid does; the route picks the days, fetches the events and
 // names the one it has open.
 
-import { useMyCalendarPerson } from '@workspace/lib/auth';
-import { dayEvents } from '@workspace/lib/calendar';
+import { dayEvents, useMyCalendarPerson } from '@workspace/lib/calendar';
 import { indicatorColor } from '@workspace/lib/constants/colors';
 import { dateFormatter, formatMonth, formatTime, isToday } from '@workspace/lib/date';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';

@@ -5,9 +5,8 @@
 // error path, and an open question stays for a retry.
 
 import { rethrowUntoasted } from '@workspace/lib/api-error';
-import { useMyCalendarPerson } from '@workspace/lib/auth';
 import type { EventTimes } from '@workspace/lib/calendar';
-import { isAttendee, occurrenceScopes, useSaveOccurrence } from '@workspace/lib/calendar';
+import { isAttendee, occurrenceScopes, useMyCalendarPerson, useSaveOccurrence } from '@workspace/lib/calendar';
 import type { CalendarEventOccurrence, RecurrenceScope } from '@workspace/lib/types/calendar';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
