@@ -6,6 +6,7 @@
 
 import { useAuth } from '@workspace/lib/auth';
 import {
+    isAttendee,
     isSeriesOccurrence,
     occurrenceScopes,
     toLocalDateString,
@@ -107,13 +108,12 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const description = typed.description ?? event.description ?? '';
     const location = typed.location ?? event.location ?? '';
     const { allDay, startDate, startTime, endDate, endTime, rrule: rruleString } = times;
-    // A list the user edited says who is on it, and each guest's reply and stamp stay the server's. A picked member is
-    // the stored guest only when the stamp is theirs, so picking someone new for a deleted guest's address replaces her.
+    // A list the user edited says who is on it, and each guest's reply and stamp stay the server's. The listed guest is
+    // the line a stored guest is asked against, so a typed address finds a stamped guest, and a pick only its stamp.
     const serverAttendees = event.data?.attendees ?? [];
-    const isStored = (guest: Attendee) => (stored: Attendee) =>
-        guest.ref ? stored.ref === guest.ref : stored.email.toLowerCase() === guest.email.toLowerCase();
+    const storedAs = (stored: readonly Attendee[], guest: Attendee) => stored.find((line) => isAttendee(guest, line));
     const withReplies = (typedGuests: readonly Attendee[] | undefined) =>
-        typedGuests?.map((guest) => serverAttendees.find(isStored(guest)) ?? guest) ?? serverAttendees;
+        typedGuests?.map((guest) => storedAs(serverAttendees, guest) ?? guest) ?? serverAttendees;
     const attendees = withReplies(typed.attendees);
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
     const isRecurring = !!event.rrule;
@@ -145,12 +145,9 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         const savedGuests = withReplies(typedGuests);
 
         const seriesGuests = (own: readonly Attendee[]) => {
-            const keys = (guests: readonly Attendee[]) => new Set(guests.map(guestKey));
-            const shown = keys(serverAttendees);
-            const listed = keys(savedGuests);
-            const owned = keys(own);
-            const kept = own.filter((guest) => !shown.has(guestKey(guest)) || listed.has(guestKey(guest)));
-            const joined = savedGuests.filter((guest) => !shown.has(guestKey(guest)) && !owned.has(guestKey(guest)));
+            const listed = (guest: Attendee) => savedGuests.some((line) => isAttendee(line, guest));
+            const kept = own.filter((guest) => !storedAs(serverAttendees, guest) || listed(guest));
+            const joined = savedGuests.filter((guest) => !storedAs(serverAttendees, guest) && !storedAs(own, guest));
             return [...kept, ...joined];
         };
         const edited = {
@@ -322,11 +319,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             />
         </>
     );
-}
-
-// A guest is the person their stamp names, else their address.
-function guestKey(guest: Attendee): string {
-    return guest.ref ?? guest.email.toLowerCase();
 }
 
 // An all-day event runs from UTC midnight to the UTC midnight after its last day.
