@@ -1,6 +1,6 @@
 # Identity: how Eigen names people
 
-**Status:** ruled from 27 to 30 November 2026, and built on the `identity` branch, all but the eigen.is scripts ([5.5](#55-eigenis)). [Section 9](#9-the-owners-rulings) lists the rulings. Raised in [issue #16](https://github.com/eigen-is/eigen/issues/16). Related: [PROPOSAL_SSO.md](PROPOSAL_SSO.md), [ACL.md](../ACL.md), [STORAGE.md](../STORAGE.md), [CALENDAR.md](../CALENDAR.md), [SERVER-SETTINGS.md](../SERVER-SETTINGS.md).
+**Status:** ruled from 27 to 30 November 2026, and built on `develop` since 30 November 2026, all but the eigen.is scripts ([5.5](#55-eigenis)). [Section 9](#9-the-owners-rulings) lists the rulings. Raised in [issue #16](https://github.com/eigen-is/eigen/issues/16). Related: [PROPOSAL_SSO.md](PROPOSAL_SSO.md), [ACL.md](../ACL.md), [STORAGE.md](../STORAGE.md), [CALENDAR.md](../CALENDAR.md), [SERVER-SETTINGS.md](../SERVER-SETTINGS.md).
 
 The document has two parts. **Part A** is the identity change, the work for 0.5.0. **Part B** shows what can be built on top later. Part B is not part of the 0.5.0 work.
 
