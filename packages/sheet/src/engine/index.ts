@@ -12,7 +12,7 @@ export {
 } from './a1-notation';
 export type { Book, Literal, Sheet } from './book/handle';
 export { cellsOf } from './book/handle';
-export { loadBook } from './book/load-book';
+export { BLANK_SHEET_ID, loadBook } from './book/load-book';
 export type { Workbook } from './book/workbook';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';
 export type {

@@ -29,7 +29,7 @@ import type {
 import { parseFill } from '@workspace/lib/vector';
 import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
-import { cellsOf, loadBook } from '@workspace/sheet/engine';
+import { BLANK_SHEET_ID, cellsOf, loadBook } from '@workspace/sheet/engine';
 import { rangeToA1, sheetRefName } from '@workspace/sheet/engine/a1-notation';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
@@ -158,12 +158,10 @@ function inlineSource(categories: string[], { name, values }: InlineChartSeries,
     };
 }
 
-// The layout of a chart's own workbook, as Office lays it out. The refs name its cells, and embeddedChartSheet fills
+// The layout of a chart's own workbook, as Office lays it out. The refs name its cells, and embeddedChartBook fills
 // them from the same data: the series names along row 1 from B, the categories down column A from row 2, and each
 // series' values down its own column. A1 stays empty.
 const EMBEDDED_SHEET = 'Sheet1';
-// The id of the blank book's one sheet, which a load starts from and names Sheet1.
-const EMBEDDED_SHEET_ID = 'sheet-1';
 
 function seriesColumn(index: number): number {
     return index + 1;
@@ -208,9 +206,9 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
             formatted.push([r + 1, seriesColumn(i), r + 1, seriesColumn(i)]);
         }
     }
-    const ops: Op[] = [{ kind: 'input', sheet: EMBEDDED_SHEET_ID, cells }];
+    const ops: Op[] = [{ kind: 'input', sheet: BLANK_SHEET_ID, cells }];
     if (format !== null && format !== 'General' && formatted.length > 0) {
-        ops.push({ kind: 'format', sheet: EMBEDDED_SHEET_ID, ranges: formatted, set: { fa: format } });
+        ops.push({ kind: 'format', sheet: BLANK_SHEET_ID, ranges: formatted, set: { fa: format } });
     }
     const book = loadBook(undefined, [{ g: 0, now: 0, seed: 0, ops }]);
     return typeof book === 'string' ? undefined : cellsOf(book);

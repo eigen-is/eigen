@@ -45,6 +45,7 @@ export function writeXlsx(
         const part = worksheetPart(sheet, {
             findSheet,
             sheetName,
+            name: names[index],
             selected: index === active,
             // The drawing's part name, as the sheet's relationship targets it from xl/worksheets/.
             drawing: drawing?.path.replace(/^xl\//, '../'),

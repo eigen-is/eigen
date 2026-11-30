@@ -9,8 +9,10 @@ import { gridContext } from '../../../fixtures/xlsx';
 function partOf(spec: SheetSpec, options: { selected?: boolean; drawing?: string; others?: SheetSpec[] } = {}) {
     const lost: CountedWarningCode[] = [];
     const book = bookOf(spec, ...(options.others ?? []));
-    const part = worksheetPart(book.sheets()[0], {
+    const [sheet] = book.sheets();
+    const part = worksheetPart(sheet, {
         ...gridContext(book, (code) => lost.push(code)),
+        name: sheet.fields.name,
         selected: options.selected ?? false,
         drawing: options.drawing,
     });

@@ -29,6 +29,8 @@ import type { StyleRegistry } from './styles';
 import { argbOf } from './styles';
 
 export type WorksheetContext = GridContext & {
+    // The name the workbook writes this sheet under, which a link to a bare range names.
+    name: string;
     selected: boolean;
     // The drawing relationship's target, when the sheet floats anything.
     drawing?: string;
@@ -155,7 +157,7 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
                     ? `${quoteSheetName(sheetName)}!A1`
                     : address
                 : type === 'cellrange'
-                  ? cellrangeLocation(address, sheet.id, context)
+                  ? cellrangeLocation(address, context)
                   : undefined;
         const target = type === 'webpage' ? resolveWebLink(address) : null;
         // An address no editor opens, a script's among them, or a range that is none.
@@ -178,12 +180,12 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
 
 // Stored as written in the editor or the file: a sheet's prefix, quoted or bare, and a cell or a range; a bare ref is the
 // sheet's own.
-function cellrangeLocation(address: string, own: string, context: GridContext): string | undefined {
+function cellrangeLocation(address: string, context: WorksheetContext): string | undefined {
     const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
     const bang = address.lastIndexOf('!');
     const ref = quoted ? quoted[2] : address.slice(bang + 1);
     const range = parseA1Range(ref);
     if (!range || range.sheet !== undefined) return undefined;
-    if (!quoted && bang < 0) return `${quoteSheetName(context.sheetName(own) ?? '')}!${ref}`;
+    if (!quoted && bang < 0) return `${quoteSheetName(context.name)}!${ref}`;
     return respelled(address, context);
 }
