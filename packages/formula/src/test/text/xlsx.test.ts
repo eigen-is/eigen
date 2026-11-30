@@ -789,6 +789,13 @@ describe('text/xlsx: the names of the functions that answer an array', () => {
         expect(isLegacy(treeA1('=SEQUENCE(3)+1'), FUNCTIONS)).toBe(false);
         expect(isLegacy(treeA1('=GETPIVOTDATA("Sales",$A$3)'), FUNCTIONS)).toBe(true);
     });
+
+    // A row that builds its array from no place, as CHOOSECOLS does, answers an array whatever its arguments.
+    test('a built function that answers an array is written as one', () => {
+        expect(isLegacy(treeA1('=CHOOSECOLS(A1:B9,1)'), FUNCTIONS)).toBe(false);
+        expect(isLegacy(treeA1('=SUM(CHOOSEROWS(A1:B9,1))'), FUNCTIONS)).toBe(true);
+        expect(bar('_xlfn.CHOOSECOLS(A1:B9,1)')).toBe('=@CHOOSECOLS(A1:B9,1)');
+    });
 });
 
 describe('text/xlsx: what the A1 reader makes of a file', () => {

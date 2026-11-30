@@ -16,7 +16,7 @@ import type { FormulaError } from '../values/errors';
 import { REF, VALUE } from '../values/errors';
 import type { ArrayValue, Plain, Reference, Scalar } from '../values/value';
 
-export type { Numbers, Pairs, Table } from '../eval/readers';
+export type { Numbers, Pairs, Room, Table } from '../eval/readers';
 export { ANYWHERE, ERRORS, FILTERED, Find, HIDDEN, NESTED, NEXT, PART } from '../eval/signature';
 
 export type Registry = ReadonlyMap<string, Entry>;

@@ -26,6 +26,8 @@ export const COMPUTED_FUNCTIONS: readonly string[] = [
     'CELL',
     'CHAR',
     'CHOOSE',
+    'CHOOSECOLS',
+    'CHOOSEROWS',
     'CLEAN',
     'CODE',
     'COLUMN',

@@ -27,8 +27,11 @@ const OWN = [
 ];
 const ROWS = [...FUNCTIONS.values(), ...OWN];
 
-// A row for which no call from the pools answers a value names one here.
+// A row for which no call from the pools answers a value names one here. A row that answers an array is given a
+// call that answers one column: a law that repeats the answer across columns then compares it with one value.
 const BASES: Readonly<Record<string, readonly string[]>> = {
+    CHOOSECOLS: ['A1:B5', '1'],
+    CHOOSEROWS: ['A1:A5', '1'],
     XMATCH: ['20', 'A1:A5', '0', '1'],
     LOOKUP: ['20', 'A1:A5', 'A1:A5'],
     AVERAGEIFS: ['A1:A5', 'A1:A5', '">5"'],

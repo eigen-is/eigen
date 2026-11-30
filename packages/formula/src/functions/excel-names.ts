@@ -545,8 +545,6 @@ export const EXCEL_WORKSHEET_FUNCTIONS: ReadonlySet<string> = new Set(['FILTER',
 export const EXCEL_ARRAY_FUNCTIONS: ReadonlySet<string> = new Set([
     'BYCOL',
     'BYROW',
-    'CHOOSECOLS',
-    'CHOOSEROWS',
     'DROP',
     'EXPAND',
     'FILTER',

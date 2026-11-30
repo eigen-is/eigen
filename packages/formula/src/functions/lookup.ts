@@ -7,7 +7,7 @@ import { quoteSheetName } from '../text/sheet-name';
 import { NA, REF, VALUE } from '../values/errors';
 import { rectangle } from '../values/rectangle';
 import type { Plain, Reference } from '../values/value';
-import type { Table } from './registry';
+import type { Room, Table } from './registry';
 import {
     ANYWHERE,
     apiece,
@@ -29,9 +29,11 @@ import {
     REFERENCE,
     ROOM,
     refusing,
+    rest,
     skippable,
     TABLE,
     TEXT,
+    WHOLES,
 } from './registry';
 
 // VLOOKUP when `down`, else HLOOKUP: the key is searched in the first column or row, a blank key as the number 0.
@@ -44,6 +46,19 @@ function tableLookup(key: Plain | null, table: Table, index: number, sorted: boo
     return down ? table.at(at, index - 1) : table.at(index - 1, at);
 }
 
+// CHOOSEROWS when `rows`, else CHOOSECOLS: each number counts from 1, or back from the end when it is negative, and
+// one that is 0 or past the table's size is #VALUE!, as is no number at all.
+function choose(table: Table, numbers: readonly number[], room: Room, rows: boolean) {
+    const size = rows ? table.rows : table.columns;
+    const picks: number[] = [];
+    for (const number of numbers) {
+        const at = Math.trunc(number);
+        if (at === 0 || Math.abs(at) > size) return VALUE;
+        picks.push(at > 0 ? at - 1 : size + at);
+    }
+    return picks.length === 0 ? VALUE : room.pick(table, picks, rows);
+}
+
 export const LOOKUP = [
     fn('ROW', [HERE, ROOM], (reference, room) =>
         room.series(reference.top + 1, reference.bottom - reference.top + 1, 1),
@@ -52,6 +67,8 @@ export const LOOKUP = [
         room.series(reference.left + 1, 1, reference.right - reference.left + 1),
     ),
     fn('ROWS', [refusing(TABLE, REF)], (table) => table.rows),
+    fn('CHOOSECOLS', [TABLE, rest(WHOLES), ROOM], (table, numbers, room) => choose(table, numbers, room, false)),
+    fn('CHOOSEROWS', [TABLE, rest(WHOLES), ROOM], (table, numbers, room) => choose(table, numbers, room, true)),
     fn('COLUMNS', [refusing(TABLE, REF)], (table) => table.columns),
     fn('AREAS', [areas(REFERENCE)], (reference) => {
         let count = 0;
