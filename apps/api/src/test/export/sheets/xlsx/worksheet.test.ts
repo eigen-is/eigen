@@ -4,7 +4,7 @@ import type { CountedWarningCode } from '../../../../lib/document/transform/prot
 import { worksheetPart } from '../../../../lib/export/sheets/xlsx/worksheet';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
-import { gridContext } from '../../../fixtures/xlsx';
+import { exportXlsx, gridContext, writtenSheet } from '../../../fixtures/xlsx';
 
 function partOf(spec: SheetSpec, options: { selected?: boolean; drawing?: string; others?: SheetSpec[] } = {}) {
     const lost: CountedWarningCode[] = [];
@@ -149,6 +149,13 @@ describe('a worksheet part', () => {
             { type: `${R}/hyperlink`, target: 'https://example.com/x!B2', external: true },
         ]);
         expect(lost).toEqual(['links-dropped', 'links-dropped']);
+    });
+
+    test("a bare range's link names the sheet that holds it, the second as well as the first", () => {
+        const bytes = exportXlsx(
+            bookOf({ cells: { A1: 'x' } }, { cells: { A1: linked('', { type: 'cellrange', address: 'D4' }) } }),
+        );
+        expect(writtenSheet(bytes, 2)).toContain('<hyperlink ref="A1" location="&apos;Sheet2&apos;!D4" display="D4"/>');
     });
 
     test('a drawing is the first relationship, the links after it', () => {
