@@ -648,6 +648,10 @@ describe('the look', () => {
         expect(lines('catAx')).toEqual([emu(3)]);
         expect(lines('majorGridlines')).toEqual([emu(3)]);
         expect(new Set(lines('ser'))).toEqual(new Set([emu(2.5)]));
+        for (const ser of find(chart, 'ser')) {
+            const rounded = find(ser, 'ln', A_NS).filter((line) => xmlAttr(line, '', 'cap') === 'rnd');
+            expect(rounded.map((line) => find(line, 'round', A_NS).length)).toEqual([1]);
+        }
         expect(
             find(chart, 'catAx')
                 .flatMap((axis) => find(axis, 'srgbClr', A_NS))
