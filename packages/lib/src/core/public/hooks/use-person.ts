@@ -1,8 +1,8 @@
 // How a stored reference is shown, such as a Drive item's owner or a team row, by reference for every kind: usePerson
 // for one, usePeople for many, such as the names in a history row or the members of a chat. Someone signed in asks the
 // lookup, which also knows a former member's name; a visitor on a public link can ask only the public route by id, so a
-// former member reads as "Deleted account" there. A caller may give the name and photo it holds itself, such as a mail
-// header's name or a contact card's photo: they count only for an address or no reference, after the viewer's card.
+// former member reads as "Deleted account" there. A caller may give the name, photo and address it holds itself, such
+// as a mail header's or a contact card's: they count only for an address or no reference, after the viewer's card.
 
 import { skipToken, useQueries, useQuery } from '@tanstack/react-query';
 import { API_HOST, getPublicAvatarUrl } from '@workspace/lib/api';
@@ -11,7 +11,7 @@ import { useContacts } from '@workspace/lib/contacts';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { emailReference, parseReference } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { useCallback } from 'react';
@@ -26,9 +26,9 @@ type ShownPerson = {
 
 type ShownKind = { kind: Person['kind'] | undefined };
 
-// What the caller holds of a person itself. A photo is a path the API serves, or already the image, such as the inline
-// photo a vCard preview builds from a card.
-type GivenPerson = { name?: string; avatar?: string };
+// What the caller holds of a person itself, such as a contact card or a mail header. A photo is a path the API serves,
+// or already the image, such as the inline photo a vCard preview builds from a card.
+type GivenPerson = { name?: string; avatar?: string; email?: string };
 
 export function usePerson(
     ref: Reference | undefined,
@@ -87,7 +87,8 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownPerso
 
 // How a person the lookup answered is shown, also outside a hook, such as in a toast. An address is named by the
 // viewer's card, else by the caller's name, and gets the caller's photo or the generic picture: asking for its photo
-// would show whoever holds the address now. An own-domain address never takes a card's name.
+// would show whoever holds the address now. A stored own-domain address takes no card's name and gives no address to
+// mail, which would reach today's holder of the mailbox; only an address the caller holds itself gives one.
 export function shownPerson(
     ref: string,
     person: Person | null,
@@ -106,7 +107,7 @@ export function shownPerson(
             const card = person.memberDomain ? undefined : findContactByEmail(contacts, person.email);
             return {
                 displayName: (card && contactFullName(card)) || given.name || person.email,
-                resolvedEmail: person.email,
+                resolvedEmail: person.memberDomain ? givenEmail(ref, given) : person.email,
                 avatarSrc: givenAvatar(given),
             };
         }
@@ -115,9 +116,17 @@ export function shownPerson(
             const kind = parseReference(ref)?.kind;
             if (ref && kind !== 'email')
                 return { displayName: '', resolvedEmail: '', avatarSrc: getPublicAvatarUrl('') };
-            return { displayName: given.name || ref, resolvedEmail: '', avatarSrc: givenAvatar(given) };
+            return {
+                displayName: given.name || ref,
+                resolvedEmail: givenEmail(ref, given),
+                avatarSrc: givenAvatar(given),
+            };
         }
     }
+}
+
+function givenEmail(ref: string, { email }: GivenPerson): string {
+    return emailReference(email ?? '') === ref ? ref : '';
 }
 
 function givenAvatar({ avatar }: GivenPerson): string {

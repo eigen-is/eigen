@@ -43,6 +43,7 @@ export function ContactSuggestList({ items, selectedIndex, onSelect, className }
                         reference={suggestion.ref ?? emailReference(suggestion.email)}
                         name={suggestion.displayName}
                         avatar={suggestion.avatar}
+                        email={suggestion.email}
                     />
                 </li>
             ))}

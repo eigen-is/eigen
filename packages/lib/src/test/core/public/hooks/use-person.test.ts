@@ -1,6 +1,6 @@
 // How usePerson shows each kind of reference, for a signed-in viewer and for a visitor on a public link, with the
-// lookup routes and the viewer's address book answered by a fake fetch, and when the caller's own name and photo for
-// the person count: for an address or no reference only, after the viewer's card.
+// lookup routes and the viewer's address book answered by a fake fetch, and when the caller's own name, photo and
+// address for the person count: for an address or no reference only, after the viewer's card.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { API_HOST } from '@workspace/lib/api';
@@ -99,7 +99,7 @@ afterEach(() => {
 // A client passed in carries its cache from one render to the next, as one page does.
 async function shown(
     reference: Reference | undefined,
-    given: { name?: string; avatar?: string } = {},
+    given: { name?: string; avatar?: string; email?: string } = {},
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
     const { act, createElement } = await import('react');
@@ -153,9 +153,9 @@ describe('usePerson, signed in', () => {
         expect(boss.avatarSrc).not.toContain('self.jpg');
     });
 
-    test('an own-domain address shows the plain address, never a card name or a photo by address', async () => {
+    test('a stored own-domain address shows the plain address and gives no address to mail, card or photo', async () => {
         const own = await shown(OWN_DOMAIN);
-        expect(own).toMatchObject({ displayName: OWN_DOMAIN, resolvedEmail: OWN_DOMAIN });
+        expect(own).toMatchObject({ displayName: OWN_DOMAIN, resolvedEmail: '' });
         expect(own.avatarSrc).not.toContain(encodeURIComponent(OWN_DOMAIN));
     });
 
@@ -218,10 +218,22 @@ describe("usePerson with the caller's own name and photo", () => {
         const own = await shown(OWN_DOMAIN, { name: 'Anna from the header' });
         expect(own).toEqual({
             displayName: 'Anna from the header',
-            resolvedEmail: OWN_DOMAIN,
+            resolvedEmail: '',
             avatarSrc: `${API_HOST}/p/avatar/`,
         });
         expect(asked).not.toContain('/p/users');
+    });
+
+    test('an own-domain address gives its address only when the caller holds that address itself', async () => {
+        expect(await shown(OWN_DOMAIN, { email: OWN_DOMAIN })).toMatchObject({ resolvedEmail: OWN_DOMAIN });
+        expect(await shown(OWN_DOMAIN, { email: 'Old-Anna@ACME.com' })).toMatchObject({ resolvedEmail: OWN_DOMAIN });
+        expect(await shown(OWN_DOMAIN, { email: 'other@acme.com' })).toMatchObject({ resolvedEmail: '' });
+    });
+
+    test("a visitor gets an address to mail only when the caller holds it, as a card's", async () => {
+        auth.user = null;
+        expect(await shown(OUTSIDER, { email: OUTSIDER })).toMatchObject({ resolvedEmail: OUTSIDER });
+        expect(await shown(OUTSIDER, { email: STRANGER })).toMatchObject({ resolvedEmail: '' });
     });
 
     test("a visitor sees an address by the caller's name", async () => {

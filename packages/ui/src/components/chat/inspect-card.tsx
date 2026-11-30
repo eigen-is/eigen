@@ -1,6 +1,6 @@
-// The card /inspect and /whoami leave in a chat: who a person is, with the photo, company and phone of the viewer's own
-// card for them. A typed address is drawn as usePerson shows an address, never as whoever holds it; /whoami names the
-// viewer.
+// The card /inspect and /whoami leave in a chat, for the viewer only: who a person is, with the photo, company and phone
+// of the viewer's own card for them. A typed address is drawn as usePerson shows an address, never as whoever holds it,
+// and is the viewer's own to mail; /whoami names the viewer.
 
 import { useContacts } from '@workspace/lib/contacts';
 import { findContactByEmail } from '@workspace/lib/types/contact';
@@ -17,7 +17,8 @@ export function InspectCard({ target }: { target: string }) {
                 <UserItem
                     reference={parseReference(target)?.ref ?? emailReference(target)}
                     avatar={contact?.avatar}
-                    mailLink={true}
+                    email={target}
+                    mailLink
                 />
             </div>
             <div className="flex-1 min-w-0 space-y-1">
@@ -27,9 +28,7 @@ export function InspectCard({ target }: { target: string }) {
                         {contact.company}
                     </p>
                 )}
-                {contact?.phone && contact.phone.length > 0 && contact.phone[0] && (
-                    <p className="text-xs text-muted-foreground">{contact.phone[0]}</p>
-                )}
+                {contact?.phone[0] && <p className="text-xs text-muted-foreground">{contact.phone[0]}</p>}
             </div>
         </div>
     );

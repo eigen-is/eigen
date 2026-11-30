@@ -147,6 +147,7 @@ export function ContactsList({
                                 : `${contact.lastName}, ${contact.firstName}`
                         }
                         avatar={contact.avatar}
+                        email={contactAddress(contact, mailDomain)}
                         className="flex-1"
                     />
                 )}

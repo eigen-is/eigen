@@ -1,6 +1,6 @@
 // One row for a person or a team: the picture, the name and the address or label under it, optionally a mail link
 // and a popover of who they are. Lists such as a team's members, a share dialog and the contacts list draw it. It shows
-// what usePerson says of the reference, with the name and photo the caller holds, such as a contact card's.
+// what usePerson says of the reference, with the name, photo and address the caller holds, such as a contact card's.
 
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -18,6 +18,7 @@ export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
     reference?: Reference;
     name?: string;
     avatar?: string;
+    email?: string;
     label?: ReactNode;
     className?: string;
     mailLink?: boolean;
@@ -28,13 +29,14 @@ export function UserItem({
     reference,
     name,
     avatar,
+    email,
     label,
     className,
     mailLink = false,
     popover = false,
     ...props
 }: UserItemProps) {
-    const { displayName, resolvedEmail, avatarSrc, isLoading } = usePerson(reference, { name, avatar });
+    const { displayName, resolvedEmail, avatarSrc, isLoading } = usePerson(reference, { name, avatar, email });
 
     if (isLoading) return <EigenLoader />;
 
@@ -64,6 +66,7 @@ export function UserItem({
                 reference={reference}
                 name={name}
                 avatar={avatar}
+                email={email}
                 triggerClassName="w-full text-left rounded"
             >
                 {row}

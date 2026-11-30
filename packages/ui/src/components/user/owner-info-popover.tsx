@@ -17,6 +17,7 @@ export type OwnerInfoPopoverProps = {
     reference?: Reference;
     name?: string;
     avatar?: string;
+    email?: string;
     tooltipText?: string;
     triggerClassName?: string;
     children: ReactNode;
@@ -26,6 +27,7 @@ export function OwnerInfoPopover({
     reference,
     name,
     avatar,
+    email,
     tooltipText,
     triggerClassName,
     children,
@@ -61,7 +63,14 @@ export function OwnerInfoPopover({
                 {team ? (
                     <TeamMembersContent teamId={team} />
                 ) : (
-                    <UserItem reference={reference} name={name} avatar={avatar} mailLink className="px-2 py-1.5" />
+                    <UserItem
+                        reference={reference}
+                        name={name}
+                        avatar={avatar}
+                        email={email}
+                        mailLink
+                        className="px-2 py-1.5"
+                    />
                 )}
             </PopoverContent>
         </Popover>

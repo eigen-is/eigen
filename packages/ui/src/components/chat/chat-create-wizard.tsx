@@ -319,6 +319,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
                                                         <UserItem
                                                             reference={person.ref ?? emailReference(person.email)}
                                                             name={person.displayName}
+                                                            email={person.email}
                                                         />
                                                         <div className={HOVER_REVEAL_CLASS}>
                                                             <TooltipButton

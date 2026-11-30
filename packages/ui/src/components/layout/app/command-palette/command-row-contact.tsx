@@ -1,6 +1,6 @@
 // A person in the command palette's results, at palette density: a small picture that matches the icons of the other
 // rows, the name and the address. A team member shows as usePerson says; a personal contact by its address, with its
-// card's name and photo.
+// card's name, photo and address.
 
 import { usePerson } from '@workspace/lib/public';
 import type { PaletteResult } from '@workspace/lib/types/command-palette';
@@ -18,6 +18,7 @@ export function CommandRowContact({ result, onSelect }: Props) {
     const { displayName, resolvedEmail, avatarSrc } = usePerson(payload.ref ?? emailReference(payload.email), {
         name: payload.displayName,
         avatar: payload.avatar,
+        email: payload.email,
     });
     return (
         <CommandItem onSelect={onSelect} value={result.id}>
