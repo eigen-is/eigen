@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { FUNCTIONS } from '../../functions/library';
+import { COMPUTED_FUNCTIONS } from '../../names';
 
 const STATUSES = ['as Excel', 'differs', 'partial'];
 
@@ -30,5 +31,11 @@ describe('FUNCTIONS.md', () => {
 
     test('gives each function one of the three statuses', () => {
         expect(ROWS.filter((row) => !STATUSES.includes(row.status))).toEqual([]);
+    });
+});
+
+describe('COMPUTED_FUNCTIONS', () => {
+    test('names every function the engine computes and no other, once, in order', () => {
+        expect(COMPUTED_FUNCTIONS).toEqual([...FUNCTIONS.keys()].sort());
     });
 });
