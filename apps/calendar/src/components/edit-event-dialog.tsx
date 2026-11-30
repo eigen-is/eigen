@@ -118,14 +118,14 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
     const isRecurring = !!event.rrule;
     const isPartOfSeries = isSeriesOccurrence(event);
-    const isLinkedEvent = event.invitation;
     // An invitation from someone else is read-only except for which calendar holds the copy.
-    const canSave = !isLinkedEvent || calendarChanged;
+    const canSave = !event.invitation || calendarChanged;
 
     // A cross-Home move fires deleteEvent's iMIP side effects and leaves the exception children behind, so warn first.
     const crossHomeMove = calendarChanged && !!selectedCal && selectedCal.ownerId !== ownerId;
     const moveLossReasons: string[] = [];
-    if (isLinkedEvent) moveLossReasons.push('the invitation link will be removed (the organizer will see a decline)');
+    if (event.invitation)
+        moveLossReasons.push('the invitation link will be removed (the organizer will see a decline)');
     else if (attendees.length) moveLossReasons.push('guests will be notified it was canceled and re-invited');
     if (isRecurring) moveLossReasons.push("modified occurrences of the series won't move");
 
@@ -230,7 +230,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         onSubmit={async () => {
                             const guests = guestInput.commitGuests();
                             // An invitation's title is the organizer's, so its copy moves whatever the title holds.
-                            if ((!isLinkedEvent && !title.trim()) || guests === false) return false;
+                            if ((!event.invitation && !title.trim()) || guests === false) return false;
                             if (crossHomeMove && moveLossReasons.length > 0) {
                                 setShowMoveConfirm(true);
                                 return false;
@@ -242,7 +242,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                             return save('all', guests);
                         }}
                     >
-                        {isLinkedEvent && (
+                        {event.invitation && (
                             <p className="text-xs text-muted-foreground">
                                 You were invited to this event. Only the organizer can change its details.
                             </p>
@@ -272,9 +272,9 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                             calendarOptions={calendarOptions}
                             recurrenceStartDate={new Date(`${startDate}T00:00:00`)}
                             timezone={event.timezone || viewerTimeZone()}
-                            detailsDisabled={isLinkedEvent}
+                            detailsDisabled={event.invitation}
                             attendeesSection={
-                                isLinkedEvent ? (
+                                event.invitation ? (
                                     attendees.length ? (
                                         <div className="flex items-start gap-3">
                                             <UsersRound className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
