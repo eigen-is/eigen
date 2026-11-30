@@ -1,6 +1,5 @@
 export { spliceBlocks } from './blocks';
 export {
-    addedAddresses,
     adoptAlarms,
     applyEdits,
     buildResource,
@@ -21,5 +20,6 @@ export {
     storedOrganizer,
     storedRecurrenceIds,
     storedRevisions,
+    userStampsOf,
 } from './ical-component';
 export { parseCalendarStream, parseIcs, parseResource, projectResource } from './ical-parse';

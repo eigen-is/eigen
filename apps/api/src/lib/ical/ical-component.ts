@@ -420,10 +420,14 @@ export function restampResource(
     return inheritStamps(incoming, new Map([...found, ...userStampsOf(stored)]));
 }
 
-// The addresses `next` lists and `stored` does not, which a write looks up before it stamps them.
-export function addedAddresses(next: ICAL.Component, stored: ICAL.Component | null): string[] {
-    const held = userStampsOf(stored);
-    return [...new Set(personLines(next).map(addressOf))].filter((address) => !held.has(address));
+// Each address of the event with its person stamp from any block, undefined for one listed with none.
+export function userStampsOf(resource: ICAL.Component | null): ReadonlyMap<string, Reference | undefined> {
+    const stamps = new Map<string, Reference | undefined>();
+    for (const prop of personLines(resource)) {
+        const address = addressOf(prop);
+        if (!stamps.get(address)) stamps.set(address, readUserStamp(prop));
+    }
+    return stamps;
 }
 
 // A PUT to a linked copy keeps the stored file, which is the organizer's, and takes only the client's alarms.
@@ -745,16 +749,6 @@ function scheduleOf(vevent: ICAL.Component, start?: Date | null): string {
 
 function addressOf(prop: ICAL.Property): string {
     return calAddress(prop.getFirstValue()).toLowerCase();
-}
-
-// Each address of the event with its person stamp from any block, undefined for one listed with none.
-function userStampsOf(resource: ICAL.Component | null): ReadonlyMap<string, Reference | undefined> {
-    const stamps = new Map<string, Reference | undefined>();
-    for (const prop of personLines(resource)) {
-        const address = addressOf(prop);
-        if (!stamps.get(address)) stamps.set(address, readUserStamp(prop));
-    }
-    return stamps;
 }
 
 // A stamp belongs to its address in the whole event, so every line takes its address's stamp from `stored`, and a

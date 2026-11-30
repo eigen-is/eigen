@@ -13,7 +13,7 @@ import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMembers } from '../team/team';
 import { isGuest } from './guest';
 import type { User } from './user';
-import { getFormerMemberIdByEmail, getFormerMemberName, getUserByEmail, getUserById } from './user';
+import { getFormerMemberIdByEmail, getFormerMemberName, getUserByEmail, getUserById, isFormerHolder } from './user';
 
 // A former member and an unknown id have no account, and an address is only ever a guest's, never the member who
 // holds it today, so none of them is mailed. An org owns a Home and stands for nobody.
@@ -100,11 +100,21 @@ export async function personForAddress(address: string): Promise<Reference | nul
     return former === null ? null : (parseReference(former)?.ref ?? null);
 }
 
-// A person a request picks for an event line: a member who exists now and holds the line's address today.
+// A person stamp an event line may carry: the member who holds its address today, or a deleted member who held it, so
+// a write that copies an event's people, such as a split or a move, keeps them. Null for any other value.
+export async function acceptStamp(value: string, address: string): Promise<Reference | null> {
+    const parsed = parseReference(value);
+    if (parsed?.kind !== 'person') return null;
+    const email = address.trim().toLowerCase();
+    const member = await getUserById(parsed.ref);
+    if (member) return !isGuest(member) && member.email === email ? parsed.ref : null;
+    return (await isFormerHolder(parsed.ref, email)) ? parsed.ref : null;
+}
+
+// A person a request picks for an event line, refused unless the line may carry them.
 export async function checkStamp(value: string, address: string): Promise<Reference> {
-    const ref = await checkReference(value, ['person']);
-    const member = await getUserById(ref);
-    if (member?.email !== address.trim().toLowerCase()) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
+    const ref = await acceptStamp(value, address);
+    if (!ref) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
     return ref;
 }
 

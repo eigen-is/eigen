@@ -46,6 +46,17 @@ export async function getFormerMemberIdByEmail(email: string): Promise<string | 
     return row?.id ?? null;
 }
 
+// Whether a deleted member held this address when their account was deleted.
+export async function isFormerHolder(id: string, email: string): Promise<boolean> {
+    const db = getAuthDrizzleDb();
+    const row = await db
+        .select({ id: formerMember.id })
+        .from(formerMember)
+        .where(and(eq(formerMember.id, id), eq(formerMember.email, email.toLowerCase())))
+        .get();
+    return row !== undefined;
+}
+
 // A session's user as the row is now, or null once the session is gone or past its expiry.
 export async function getSessionUser(sessionId: string): Promise<User | null> {
     const db = getAuthDrizzleDb();

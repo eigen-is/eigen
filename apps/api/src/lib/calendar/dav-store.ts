@@ -9,10 +9,10 @@ import { and, eq, gt, inArray, or } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
-import { addedAddresses, adoptAlarms, parseResource, restampResource } from '../ical';
+import { adoptAlarms, parseResource, restampResource, userStampsOf } from '../ical';
 import type { ImportedOrganizer } from '../ical/ical-component';
 import { EIGEN, readStamp, uidOf } from '../ical/ical-parse';
-import { personForAddress } from '../user/references';
+import { acceptStamp, personForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import {
     EVENT_MAX_BYTES,
@@ -197,10 +197,13 @@ export async function putResource(
             return { ok: false, error: 'invalid', reason: 'data', message: 'invalid iCalendar data' };
         }
         const linked = !!stored && isLinkedCopy(stored);
-        // A stamp is kept, never looked up again, so only an address the stored event does not list names someone new.
+        // A stamp is kept, never looked up again, so only an address the stored event does not list names someone new,
+        // unless the body carries a stamp the line may keep, as a phone's move to another calendar does.
+        const held = userStampsOf(stored);
         const found = new Map<string, Reference>();
-        for (const address of linked ? [] : addedAddresses(incoming, stored)) {
-            const person = await personForAddress(address);
+        for (const [address, stamp] of linked ? [] : userStampsOf(incoming)) {
+            if (held.has(address)) continue;
+            const person = (stamp ? await acceptStamp(stamp, address) : null) ?? (await personForAddress(address));
             if (person) found.set(address, person);
         }
         // Keying the body's RECURRENCE-ID or EXDATE throws on a date no key can name, refused as an unreadable body is.

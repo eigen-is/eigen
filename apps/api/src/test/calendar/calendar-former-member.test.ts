@@ -202,3 +202,95 @@ describe('an own-domain address', () => {
         expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(rehired.id);
     });
 });
+
+describe('a write that copies the people of an event with a deleted guest', () => {
+    let anna: TestUser;
+    let newAnna: TestUser;
+    let event: CalendarEvent;
+
+    beforeAll(async () => {
+        anna = await createTestUser(`former-copied-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna Copied');
+        event = await createEvent('Weekly with Anna', [anna.email]);
+        newAnna = await replaceAnna(anna);
+    });
+
+    // The rows as the browser holds them, her stamp included, with an outside guest last.
+    const copiedPeople = (watcher: string) => ({
+        attendees: [...(event.data?.attendees ?? []), guest(watcher)],
+    });
+
+    async function expectNothingForNewAnna(saved: CalendarEvent, watcher: string): Promise<void> {
+        expect<string | undefined>(saved.data?.attendees?.[0].ref).toBe(anna.id);
+        await controlMailed(watcher);
+        expect(mailsTo(anna.email)).toBe(0);
+        expect((await eventsOf(newAnna)).filter((e) => e.uid === saved.uid)).toEqual([]);
+    }
+
+    test('keeps her on the second half of a split, and the new holder gets nothing', async () => {
+        const watcher = control();
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: 'Weekly with Anna, from June',
+                startTime: new Date('2027-06-08T09:00:00Z'),
+                endTime: new Date('2027-06-08T10:00:00Z'),
+                allDay: false,
+                rrule: 'FREQ=WEEKLY;COUNT=4',
+                data: copiedPeople(watcher),
+            }),
+        });
+        await expectNothingForNewAnna(await assertJson<CalendarEvent>(res), watcher);
+    });
+
+    test("keeps her on a move to another owner's calendar, and the new holder gets nothing", async () => {
+        const bob = await createTestUser(`former-bob-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bob');
+        const calendars = await assertJson<CalendarItem[]>(
+            await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars`),
+        );
+        const bobsCalendar = findOrFail(calendars, (c) => c.isDefault).id;
+        const watcher = control();
+        const res = await authedRequest(bob.sessionToken, `/calendar/${bob.id}/calendars/${bobsCalendar}/events`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: event.title,
+                startTime: event.startTime,
+                endTime: event.endTime,
+                allDay: false,
+                data: copiedPeople(watcher),
+            }),
+        });
+        await expectNothingForNewAnna(await assertJson<CalendarEvent>(res), watcher);
+    });
+
+    test('keeps her stamp on a phone that moves the event and keeps the parameter', async () => {
+        const { calendar } = await getHome(olivia.id);
+        const other = await calendar.createCalendar({ name: `Other ${crypto.randomUUID()}` });
+        const resource = await calendar.getResource(calendarId, event.uri);
+        if (!resource) throw new Error('no stored event');
+        const body = new TextDecoder().decode(resource.bytes);
+        const uri = `${crypto.randomUUID()}.ics`;
+        expect((await calendar.putResource(other.id, uri, body, { ifMatch: null, ifNoneMatch: '*' })).ok).toBe(true);
+
+        const moved = findOrFail(await calendar.getEventsByUid(event.uid), (e) => e.calendarId === other.id);
+        expect<string | undefined>(moved.data?.attendees?.[0].ref).toBe(anna.id);
+    });
+
+    test('refuses a former member a browser picks for an address that was never theirs', async () => {
+        const leaver = await createTestUser(`former-leaver-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Leo');
+        await deleteUserCompletely(leaver.id, null);
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: 'Picked a leaver',
+                startTime: new Date('2027-06-01T09:00:00Z'),
+                endTime: new Date('2027-06-01T10:00:00Z'),
+                allDay: false,
+                data: { attendees: [{ ...guest(anna.email), ref: leaver.id }] },
+            }),
+        });
+        expect(res.status).toBe(400);
+    });
+});
