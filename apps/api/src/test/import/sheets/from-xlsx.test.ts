@@ -573,7 +573,7 @@ describe("the reader's row and column looks", () => {
     test("where a row style crosses a column style the row's wins, and a cell's own style wins over both", () => {
         const sheet = sheetOf(
             '<cols><col min="2" max="2" style="1"/></cols>',
-            '<row r="3" s="2" customFormat="1"><c r="A3" s="0"><v>1</v></c><c r="B3"><v>2</v></c></row><row r="4"><c r="B4"><v>3</v></c></row><row r="5"><c r="B5" s="0"/><c r="C5" s="3"/></row>',
+            '<row r="3" s="2" customFormat="1"><c r="A3" s="0"><v>1</v></c><c r="B3"><v>2</v></c></row><row r="4"><c r="B4"><v>3</v></c></row><row r="5"><c r="B5" s="0"/><c r="C5" s="3"/></row><row r="7" customFormat="1"><c r="B7"><v>4</v></c></row>',
         );
         expect([lookAt(sheet, 'A3'), lookAt(sheet, 'B3'), lookAt(sheet, 'C3'), lookAt(sheet, 'B2')]).toEqual([
             {},
@@ -587,6 +587,8 @@ describe("the reader's row and column looks", () => {
             RED,
             GREEN,
         ]);
+        // A custom-format row of style 0 is plain over the column's look.
+        expect([lookAt(sheet, 'B7'), lookAt(sheet, 'C7'), lookAt(sheet, 'B8')]).toEqual([{}, {}, RED]);
     });
 
     test("a number under a date column's style is a date", () => {

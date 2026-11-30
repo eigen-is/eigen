@@ -105,10 +105,9 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             else grid.custom.delete(r);
         }
         // A row's style counts only when the row marks it custom, and then style 0 too, plain over its columns' looks.
-        const style = Number(xmlAttr(row, '', 's'));
         const rowLook =
             isOn(xmlAttr(row, '', 'customFormat')) === true
-                ? (style > 0 && context.looks[style]) || NO_LOOK
+                ? (context.looks[Number(xmlAttr(row, '', 's'))] ?? NO_LOOK)
                 : undefined;
         if (rowLook && !grid.looks.has(r)) grid.looks.set(r, rowLook);
         let c = -1;
