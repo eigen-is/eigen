@@ -115,6 +115,22 @@ describe('a load', () => {
         expect([post.fresh, post.dress?.order, post.values.all]).toEqual([true, ['z'], ['z']]);
         expect(post.values.news.texts.map(({ text }) => text)).toEqual(['newold']);
     });
+
+    test('a second load of the same document tells its texts and formulas again, for the copy that starts over', () => {
+        const { body, books } = bodyOf({ id: 'a', cells: { A1: 'same', B1: '=A1&"!"' } });
+        const snapshot = encodeBook(workbookOf({ id: 'a', cells: { A1: 'same', B1: '=A1&"!"' } }).content());
+        body.take({ t: 'load', snapshot, batches: [] });
+        const [first, second] = books();
+        const told = (post: BookPost) => [post.values.news.texts, post.values.news.shapes].map((tells) => tells.length);
+        expect(told(second)).toEqual(told(first));
+        const view = new ValueView();
+        view.land(second.values);
+        expect([view.valueOf('a', 0, 0), view.valueOf('a', 0, 1), view.formulaOf('a', 0, 1)]).toEqual([
+            'same',
+            'same!',
+            '=RC[-1]&"!"',
+        ]);
+    });
 });
 
 describe('a batch', () => {

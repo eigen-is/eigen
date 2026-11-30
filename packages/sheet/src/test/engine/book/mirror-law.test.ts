@@ -1,7 +1,8 @@
 // THE MIRROR LAW. The copy an editor's painting thread keeps, a value view and a dress fed only by what the worker's
 // body posts, reads the same as a workbook that took the same batches on its own: every sheet, part, cell, value and
 // formula, after the load and after every burst of batches, refused ones and ones of another generation among them.
-// Each post crosses as a real one does, its typed arrays transferred, so the body keeps none it handed over.
+// Each post crosses as a real one does, its typed arrays transferred, so the body keeps none it handed over. A sheet
+// renamed to the name a formula already reads binds that formula, which the copy must show too.
 
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -17,6 +18,7 @@ import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
 import { ValueView } from '../../../engine/book/value-view';
+import { workbookOf } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import { below, randomOf } from './book-fixtures';
 import { modelAfter, modelOf } from './model';
@@ -130,4 +132,33 @@ describe('the mirror law', () => {
         expect(refused).toBeGreaterThan(0);
         expect(cells).toBeGreaterThan(0);
     }, 600_000);
+
+    test('holds for a sheet renamed to the name a formula already reads, and renamed again', () => {
+        const snapshot = encodeBook(
+            workbookOf({ id: 'a', cells: { A1: '=IFERROR(Foo!A1,7)' } }, { id: 'b', cells: { A1: 7 } }).content(),
+        );
+        const head = loadBook(snapshot, []);
+        if (typeof head === 'string') throw new Error(head);
+        const { copy, take } = copyOf();
+        const body = new BookWorker(take);
+        body.take({ t: 'load', snapshot, batches: [] });
+        const formulas: string[] = [];
+        for (const name of ['Foo', 'Bar']) {
+            const batch: Batch = {
+                g: 0,
+                now: 45_000,
+                seed: 1,
+                ops: [{ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name } }],
+            };
+            applyOps(head, batch.ops);
+            head.engine.recalc(Number.POSITIVE_INFINITY);
+            body.take({ t: 'batch', batch });
+            body.recalc();
+            const mine = read(cellsOf(copy.dress, copy.view), copy.dress);
+            expect(mine).toEqual(read(cellsOf(head, head.engine), head));
+            formulas.push(String(mine[0].cells[0][5]));
+        }
+        // The value never changed: only the post of the rename tells the copy the formula now reads the sheet.
+        expect(formulas).toEqual(['=IFERROR(Foo!A1,7)', '=IFERROR(Bar!A1,7)']);
+    });
 });
