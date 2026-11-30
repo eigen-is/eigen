@@ -195,6 +195,22 @@ describe('a batch', () => {
         expect(books()).toHaveLength(count + 1);
     });
 
+    test('the book refuses still gives the values its ops named, as taking it back can give a formula another id', () => {
+        const { batch } = bodyOf(spec, { id: 't', cells: { A1: '=1+1' } });
+        // The delete lands and the last-sheet refusal takes it back: the sheet's formulas were interned again.
+        const refused = batch({ kind: 'sheet', delete: ['t'] }, { kind: 'sheet', delete: ['s'] });
+        expect(refused.refusal).toBe('last-sheet');
+        expect(refused.values.all).toEqual(['s', 't']);
+        expect(runs(refused).length).toBeGreaterThan(0);
+        const cells = batch(
+            { kind: 'input', sheet: 's', cells: [[9, 9, { v: 1 }]] },
+            { kind: 'record', sheet: 's', type: 'merge', id: 'm', set: { rect: [0, 0, 1, 1] }, whole: 1 },
+            { kind: 'record', sheet: 's', type: 'merge', id: 'n', set: { rect: [1, 1, 2, 2] }, whole: 1 },
+        );
+        expect(cells.refusal).toBe('merge-overlap');
+        expect(runs(cells)).toEqual([['s', 9, 9, 0]]);
+    });
+
     test('of another generation is skipped whole and still answered', () => {
         const { body, books } = bodyOf(spec);
         body.take({
