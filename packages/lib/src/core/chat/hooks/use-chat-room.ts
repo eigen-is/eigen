@@ -27,8 +27,6 @@ import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
 
-let localIdCounter = 0;
-
 export type ChatRoomState = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
@@ -103,7 +101,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         (content: string) => {
             if (!viewer) return;
             const msg: ChatMessage = {
-                id: `local-${++localIdCounter}`,
+                id: `local-${crypto.randomUUID()}`,
                 author: viewer,
                 type: 'system',
                 content,
