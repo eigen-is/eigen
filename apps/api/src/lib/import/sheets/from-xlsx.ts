@@ -2,7 +2,15 @@
 // warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
 // file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
-import { MOST_TEXT, parseA1, printA1, sheetNameKey, storedText } from '@workspace/formula/text';
+import {
+    MOST_TEXT,
+    parseA1,
+    printA1,
+    resolveTables,
+    sheetNameKey,
+    storedKey,
+    storedText,
+} from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
@@ -29,6 +37,7 @@ import { readRules } from './rules';
 import { readSharedStrings } from './strings';
 import type { Look } from './styles';
 import { defaultFontDigitWidth, readDxfs, readLooks, themePalette } from './styles';
+import { tableFinder } from './tables';
 import type { Worksheet } from './worksheet';
 import { readWorksheet } from './worksheet';
 
@@ -87,6 +96,12 @@ export function readXlsx(
             const tree = parseA1(typed, 0, 0, findWritten);
             return 'reason' in tree ? typed : printA1(tree, 0, 0, (id) => nameOf.get(id));
         };
+        // A damaged rels part costs the sheet's external links and tables, not the workbook.
+        const relsOf = read.map(({ path }) => optional(() => book.pkg.relationships(path)) ?? new Map());
+        const findTable = tableFinder(
+            book.pkg,
+            ids.map((id, index) => ({ id, rels: relsOf[index] })),
+        );
         const sheets: SheetContent[] = [];
         const drawings: Drawing[] = [];
         let order: string | null = null;
@@ -96,8 +111,7 @@ export function readXlsx(
             const id = ids[index];
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
-            // A damaged rels part costs the external links, not the workbook.
-            const rels = optional(() => book.pkg.relationships(path)) ?? new Map();
+            const rels = relsOf[index];
             const worksheet = readWorksheet(rest, { digitWidth, rels, palette, looks, charge });
             for (const [key, link] of repaired ? worksheet.links : []) {
                 const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
@@ -115,7 +129,12 @@ export function readXlsx(
                 chargeValue: emitted.values.charge,
                 links: worksheet.links,
                 stored: (formula, row, column) => {
-                    const key = storedText(`=${inline(formula, written)}`, row, column, findWritten);
+                    const typed = `=${inline(formula, written)}`;
+                    const tree = parseA1(typed, row, column, findWritten);
+                    const key =
+                        'reason' in tree
+                            ? storedText(typed, row, column, findWritten)
+                            : storedKey(resolveTables(tree, id, row, findTable));
                     if (typeof key === 'string') return key;
                     losses.lost('formulas-dropped');
                     return undefined;

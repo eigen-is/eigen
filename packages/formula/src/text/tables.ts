@@ -18,12 +18,13 @@ export type Table = {
     readonly right: number;
     readonly headerRows: number;
     readonly totalsRows: number;
-    // The names of its columns from the left, as the file's table part has them, decoded.
-    readonly columns: readonly string[];
+    // Each column's place from the left by its decoded name in lower case: the first of equal names, and no
+    // column past the rectangle's width.
+    readonly columns: ReadonlyMap<string, number>;
 };
 
-// The table a reference at a cell names, or with no name the table that cell lies in.
-export type TableFinder = (name: string, sheet: string, row: number, column: number) => Table | undefined;
+// The table a name names, in any case.
+export type TableFinder = (name: string) => Table | undefined;
 
 const HEADERS = 1;
 const DATA = 2;
@@ -42,23 +43,17 @@ const ESCAPED = /'([\s\S])/g;
 // The rows as the bits above, and the first and last column in lower case, both empty for every column.
 type Picked = { readonly rows: number; readonly first: string; readonly last: string };
 
-// The tree with every table reference that `findTable` knows replaced by its range, for a formula at a cell of
+// The tree with every table reference that `findTable` knows replaced by its range, for a formula in `row` of
 // `sheet`. A table's cells do not move with the formula, so the range is absolute, but for the row of this row.
-export function resolveTables(
-    tree: FormulaNode,
-    sheet: string,
-    row: number,
-    column: number,
-    findTable: TableFinder,
-): FormulaNode {
+export function resolveTables(tree: FormulaNode, sheet: string, row: number, findTable: TableFinder): FormulaNode {
     return mapLeaves(tree, (node) => {
         if (node.kind !== NodeKind.Table || node.sheetKind !== SheetKind.Host) return node;
         const picked = pick(node.text);
-        const table = picked && findTable(node.text.slice(0, node.text.indexOf('[')), sheet, row, column);
+        const table = picked && findTable(node.text.slice(0, node.text.indexOf('[')));
         if (!picked || !table) return node;
         const { rows } = picked;
-        const first = picked.first === '' ? 0 : columnOf(table, picked.first);
-        const last = picked.first === '' ? table.right - table.left : columnOf(table, picked.last);
+        const first = picked.first === '' ? 0 : (table.columns.get(picked.first) ?? -1);
+        const last = picked.first === '' ? table.right - table.left : (table.columns.get(picked.last) ?? -1);
         const dataTop = table.top + table.headerRows;
         const dataBottom = table.bottom - table.totalsRows;
         let top = rows & HEADERS ? table.top : rows & DATA ? dataTop : table.bottom;
@@ -152,11 +147,4 @@ function pick(text: string): Picked | null {
     }
     if (rows === (HEADERS | TOTALS) || rows > THIS_ROW) return null;
     return { rows: rows === 0 ? DATA : rows, first, last };
-}
-
-function columnOf(table: Table, name: string): number {
-    for (let i = 0; i < table.columns.length; i += 1) {
-        if (table.columns[i].toLowerCase() === name) return i;
-    }
-    return -1;
 }
