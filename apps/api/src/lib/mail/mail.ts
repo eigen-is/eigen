@@ -6,6 +6,7 @@ import { MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftAttachmentUpload, Email } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import type { Reference } from '@workspace/lib/types/owner';
 import { getMailUploadMaxSize, getUploadMaxSize } from '../config/enforcement';
 import { isRoleAddress } from '../config/server-config';
 import { ApiError, payloadTooLarge } from '../core/errors';
@@ -13,7 +14,8 @@ import { getSharedDrive } from '../drive';
 import { downloadName } from '../drive/serve-file';
 import { getHome } from '../home';
 import type { User } from '../user';
-import { getOrgAdmins, getUserByEmail } from '../user';
+import { getOrgAdmins, getUserByEmail, isGuest } from '../user';
+import { referenceOfUser } from '../user/references';
 import type { Mail } from './mail-domain';
 
 export async function getMailClient(user: User): Promise<Mail> {
@@ -42,7 +44,16 @@ export async function messageGet(user: User, messageId: string): Promise<Email> 
     if (!message) {
         throw new ApiError(404, `Message '${messageId}' not found`);
     }
-    return message;
+    return { ...message, senderRef: await senderReference(message) };
+}
+
+// The one place an address becomes a person for display: the member who holds a message's From address, only when
+// the message arrived once their account existed. The arrival is the server's stamp, so old mail from a deleted member
+// never shows the next holder of the address. A forged From on our own domain still names the member.
+async function senderReference(message: Email): Promise<Reference | undefined> {
+    const address = message.from?.value[0]?.address;
+    const member = address ? await getUserByEmail(address) : null;
+    return member && !isGuest(member) && message.receivedAt >= member.createdAt ? referenceOfUser(member) : undefined;
 }
 
 export async function messageMoveToTrash(user: User, messageId: string): Promise<void> {
