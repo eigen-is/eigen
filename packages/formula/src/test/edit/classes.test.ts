@@ -299,12 +299,13 @@ describe('the fast path against the slow version', () => {
         expect(seen.union).toBeGreaterThan(500);
     });
 
-    test('the classes give every host of a run what the transform gives it', () => {
+    test('the classes give every host of a run, or of stretches of it, what the transform gives it', () => {
         const pick = random(7);
         const table = new ShapeTable();
         let split = 0;
         let single = 0;
         let stretches = 0;
+        let gapped = 0;
         for (let run = 0; run < 12000; run += 1) {
             const { edit, real, base, first, last, hostSheet, tree: parsed } = sample(pick, anywhere(pick));
             const axis = axisAfter(edit);
@@ -314,15 +315,30 @@ describe('the fast path against the slow version', () => {
             const to = pick(3) === 0 ? from + pick(base + last + 1 - from) : base + last;
             const { tree } = shape;
             const shaped = (next: FormulaNode) => `${printStored(next)} ${next === tree}`;
-            const classes = hostClasses(tree, shape.refs, sheetEdit(real), hostSheet, from, to, shaped);
+            // Now and then the run is cut into stretches, as an inserted row cuts a filled column into blocks.
+            const hosts = [from, to];
+            for (let cuts = pick(4) === 0 ? 1 + pick(3) : 0; cuts > 0; cuts -= 1) {
+                const at = hosts.length - 1;
+                const gapFrom = hosts[at - 1] + 1 + pick(3);
+                const gapTo = gapFrom + pick(3);
+                if (gapTo >= to) break;
+                hosts.splice(at, 0, gapFrom - 1, gapTo + 1);
+            }
+            if (hosts.length > 2) gapped += 1;
+            const inGap = (host: number) => {
+                for (let at = 0; at < hosts.length; at += 2)
+                    if (host >= hosts[at] && host <= hosts[at + 1]) return false;
+                return true;
+            };
+            const classes = hostClasses(tree, shape.refs, sheetEdit(real), hostSheet, hosts, shaped);
             if (classes.length > 1) split += 1;
-            const where = `${shape.text} on ${hostSheet} over ${from} to ${to}, ${JSON.stringify(real)}`;
+            const where = `${shape.text} on ${hostSheet} over ${hosts}, ${JSON.stringify(real)}`;
             let next = 0;
             for (let host = from; host <= to; host += 1) {
                 while (next < classes.length && classes[next].end < host) next += 1;
                 const found = next < classes.length && classes[next].start <= host ? classes[next] : undefined;
-                // A class may reach over deleted lines, and never starts or ends on one.
-                if (hostSheet === edit.sheet && !axis.includes(host - base)) {
+                // A class may reach over deleted lines and the lines between stretches, and never starts or ends on one.
+                if ((hostSheet === edit.sheet && !axis.includes(host - base)) || inGap(host)) {
                     const edge = found !== undefined && (found.start === host || found.end === host);
                     expect(`${where}: line ${host} ${edge}`).toBe(`${where}: line ${host} false`);
                     continue;
@@ -356,6 +372,7 @@ describe('the fast path against the slow version', () => {
         expect(split).toBeGreaterThan(2500);
         expect(single).toBeGreaterThan(2000);
         expect(stretches).toBeGreaterThan(8000);
+        expect(gapped).toBeGreaterThan(1500);
     });
 });
 
@@ -364,7 +381,7 @@ describe('a column filled down splits into few classes, not one per cell', () =>
         const table = new ShapeTable();
         const shape = table.shape(table.internTree(tree(text, host)));
         if (shape.tree === null) throw new Error('unparsed');
-        const classes = hostClasses(shape.tree, shape.refs, edit, 's1', from, to, printStored);
+        const classes = hostClasses(shape.tree, shape.refs, edit, 's1', [from, to], printStored);
         // The whole run for a short one, and for a long one both ends of every class.
         for (const { start, end, shape: mapped, lossy, recompute, resized } of classes) {
             const step = Math.max(1, end - start);
@@ -414,7 +431,7 @@ describe('a column filled down splits into few classes, not one per cell', () =>
         const table = new ShapeTable();
         const shape = table.shape(table.intern('=[s1]!#REF!+SUM([s1]!#REF!:[s1]!#REF!)+[s1]!#REF!#', NO_SHEET));
         if (shape.tree === null) throw new Error('unparsed');
-        expect(hostClasses(shape.tree, shape.refs, insertRows(50), 's2', 0, 99, (next) => next)).toEqual([
+        expect(hostClasses(shape.tree, shape.refs, insertRows(50), 's2', [0, 99], (next) => next)).toEqual([
             { start: 0, end: 99, shape: shape.tree, lossy: false, recompute: false, resized: false, slid: false },
         ]);
     });

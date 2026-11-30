@@ -97,8 +97,7 @@ function inputAfter(op: InputOp, { edit, rows, axis, forward }: LineMap): InputO
             referencesOf(tree),
             forward,
             op.sheet,
-            first,
-            last,
+            [first, last],
             stored,
         )) {
             if (typeof f !== 'string') return null;

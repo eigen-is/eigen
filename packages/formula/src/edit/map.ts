@@ -59,11 +59,34 @@ export function firstPushed({ lines, at, before }: Edit): number {
     return lines - before[at.length];
 }
 
+// spansUpTo for a caller whose lines ascend, as the ends of a reference do from host to host: `hint` is its answer
+// for a line at or before `i`, and the next one lies at it or just past it, so a walk down a block costs a step per
+// span, and a jump a search from there.
+export function spansFrom(edit: Edit, i: number, hint: number): number {
+    const { at } = edit;
+    let low = hint;
+    for (let step = 0; step < 4; step += 1) {
+        if (low === at.length || at[low] > i) return low;
+        low += 1;
+    }
+    let high = at.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (at[middle] <= i) low = middle + 1;
+        else high = middle;
+    }
+    return low;
+}
+
 // GONE for a deleted line and for one an insert pushes past the last line.
 export function mapIndex(edit: Edit, i: number): number {
-    const { at, before } = edit;
-    if (i < at[0]) return i;
-    const spans = spansUpTo(edit, i);
+    return i < edit.at[0] ? i : mapIndexAt(edit, i, spansUpTo(edit, i));
+}
+
+// mapIndex given the spans up to the line.
+export function mapIndexAt(edit: Edit, i: number, spans: number): number {
+    const { before } = edit;
+    if (spans === 0) return i;
     if (edit.insert) return i + before[spans] < edit.lines ? i + before[spans] : GONE;
     return i < spanEnd(edit, spans - 1) ? GONE : i - before[spans];
 }
@@ -71,14 +94,17 @@ export function mapIndex(edit: Edit, i: number): number {
 // Writes where the lines `start` to `end` are after the edit into `into`, or returns false when none is left. An end
 // stops where a lone index would be gone: at the last line of the axis, or at the edge of the deleted lines.
 export function mapSpan(edit: Edit, start: number, end: number, into: Span): boolean {
-    const { at, before } = edit;
-    if (end < at[0]) {
+    if (end < edit.at[0]) {
         into.start = start;
         into.end = end;
         return true;
     }
-    const first = spansUpTo(edit, start);
-    const last = spansUpTo(edit, end);
+    return mapSpanAt(edit, start, end, spansUpTo(edit, start), spansUpTo(edit, end), into);
+}
+
+// mapSpan given the spans up to each end.
+export function mapSpanAt(edit: Edit, start: number, end: number, first: number, last: number, into: Span): boolean {
+    const { at, before } = edit;
     if (edit.insert) {
         if (start + before[first] >= edit.lines) return false;
         into.start = start + before[first];
