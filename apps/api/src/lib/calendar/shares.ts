@@ -30,12 +30,12 @@ import { buildCalendarEvent } from './sse-events';
 const PERMISSION_RANK = { 'free-busy': 0, read: 1, write: 2 };
 
 // A save sends the whole list back: a stored share stays, a former member's included, and an added one must name a
-// member or a team that exists now. A guest has no calendar, so an outside address is never shared with.
+// member or a team that exists now, once. A guest has no calendar, so an outside address is never shared with.
 export async function acceptShares(
     sent: readonly CalendarShareInput[],
     stored: readonly CalendarShare[],
 ): Promise<CalendarShare[]> {
-    return Promise.all(
+    const shares = await Promise.all(
         sent.map(async ({ targetId, permission }) => {
             const kept = stored.find((share) => share.targetId === targetId);
             if (kept) return { targetId: kept.targetId, permission };
@@ -45,6 +45,11 @@ export async function acceptShares(
             return { targetId: await acceptReference(targetId, ['person', 'team']), permission };
         }),
     );
+    // A member typed by address becomes their id, which the list may hold already.
+    if (new Set(shares.map((share) => share.targetId)).size < shares.length) {
+        throw new ApiError(400, PERSON_REFUSALS.alreadyHasAccess);
+    }
+    return shares;
 }
 
 export function getSharedCalendars(calendar: Calendar): SharedCalendar[] {
