@@ -222,17 +222,17 @@ function lastAtMost(sorted: readonly number[], at: number): number {
     return high;
 }
 
-function lookIn(sheet: SheetContent, blocks: readonly Block[], firsts: readonly number[], row: number, column: number) {
+// The look a sheet's bands give a place, `firsts` its blocks' first columns.
+function lookIn(
+    sheet: SheetContent,
+    blocks: readonly Block[],
+    firsts: readonly number[],
+    row: number,
+    column: number,
+): CellAttrs {
     const block = blocks[lastAtMost(firsts, column)];
     const id = block ? (block.looks[lastAtMost(block.starts, row)] ?? 0) : 0;
     return id === 0 ? {} : (sheet.looks[id - 1] ?? {});
-}
-
-// The look a sheet's bands give each place.
-function looksOf(sheet: SheetContent): (row: number, column: number) => CellAttrs {
-    const blocks = blocksOf(sheet);
-    const firsts = blocks.map(({ first }) => first);
-    return (row, column) => lookIn(sheet, blocks, firsts, row, column);
 }
 
 function facetsOf(cell: CellRecord, look: CellAttrs): [string, string, string] {
@@ -243,12 +243,6 @@ function facetsOf(cell: CellRecord, look: CellAttrs): [string, string, string] {
 const linesWith = (lines: SheetContent['rows'], has: (attrs: LineAttrs) => boolean) =>
     lines.reduce((sum, [[first, last], attrs]) => sum + (has(attrs) ? last - first + 1 : 0), 0);
 
-// A sheet's records of one type, whatever ids an import gave them.
-const recordsOf = (sheet: SheetContent, type: (typeof RECORD_TYPES)[number]) =>
-    Object.values(sheet.records[type] ?? {})
-        .map((record) => canonical(record))
-        .sort();
-
 // ── Imported: what the sheets hold ──────────────────────────────────────────────────────────────────────────────
 
 export function tallySheets(sheets: readonly SheetContent[]): Snapshot {
@@ -257,14 +251,15 @@ export function tallySheets(sheets: readonly SheetContent[]): Snapshot {
     const cells: Cells = { prints: [], sample: {} };
     for (const sheet of sheets) {
         const { fields, records } = sheet;
-        const lookAt = looksOf(sheet);
+        const blocks = blocksOf(sheet);
+        const firsts = blocks.map(({ first }) => first);
         bump(counts, 'sheets');
         if (fields.hide) bump(counts, 'hiddenSheets');
         if (fields.color) bump(counts, 'tabColors');
         const prints: number[] = [];
         const corner: Record<string, string[]> = {};
         for (const [r, c, cell] of sheet.cells) {
-            const look = lookAt(r, c);
+            const look = lookIn(sheet, blocks, firsts, r, c);
             const facets = facetsOf(cell, look);
             prints.push(r, c, ...facets.map((facet) => Bun.hash.crc32(facet)));
             if (r < SAMPLE_ROWS && c < SAMPLE_COLUMNS) corner[`${r}_${c}`] = facets;
@@ -324,7 +319,7 @@ export function tallySheets(sheets: readonly SheetContent[]): Snapshot {
         bump(counts, 'images', size(records.image));
         bump(counts, 'charts', size(records.chart));
         const { name: _name, order: _order, ...rest } = fields;
-        const looks = blocksOf(sheet).map(({ first, starts, looks: ids }) => [
+        const looks = blocks.map(({ first, starts, looks: ids }) => [
             first,
             starts.map((start, i) => [start, ids[i] === 0 ? {} : sheet.looks[ids[i] - 1]]),
         ]);
@@ -333,7 +328,11 @@ export function tallySheets(sheets: readonly SheetContent[]): Snapshot {
             ['rows', Bun.hash.crc32(canonical(sheet.rows))],
             ['columns', Bun.hash.crc32(canonical(sheet.columns))],
             ['looks', Bun.hash.crc32(canonical(looks))],
-            ...RECORD_TYPES.map((type) => [type, Bun.hash.crc32(canonical(recordsOf(sheet, type)))]),
+            // Each type's records whatever ids an import gave them.
+            ...RECORD_TYPES.map((type) => {
+                const held = Object.values(records[type] ?? {}).map((record) => canonical(record));
+                return [type, Bun.hash.crc32(canonical(held.sort()))];
+            }),
         ]);
         summaries.push({ name: fields.name, cells: prints.length / 5, hashes });
         cells.prints.push([fields.name, prints]);
@@ -1011,14 +1010,18 @@ const edgesOf = (...sides: (readonly number[])[]) => [...new Set([0, ...sides.fl
 
 // Two sides' lines compared stretch by stretch, a stretch running from one side's span edge to the next.
 function diffLines(feature: string, sheet: string, a: SheetContent['rows'], b: SheetContent['rows'], note: Note) {
-    const firsts = (lines: SheetContent['rows']) => lines.flatMap(([[first, last]]) => [first, last + 1]);
-    const at = (lines: SheetContent['rows'], line: number): LineAttrs | undefined =>
-        lines.find(([[first, last]]) => line >= first && line <= last)?.[1];
-    const edges = edgesOf(firsts(a), firsts(b));
-    for (const [i, first] of edges.entries()) {
-        const last = (edges[i + 1] ?? first + 1) - 1;
+    const edges = (lines: SheetContent['rows']) => lines.flatMap(([[first, last]]) => [first, last + 1]);
+    // Spans stand in order, so the span a line lies in is the last that starts at or before it.
+    const [firstsA, firstsB] = [a, b].map((lines) => lines.map(([[first]]) => first));
+    const at = (lines: SheetContent['rows'], firsts: readonly number[], line: number): LineAttrs | undefined => {
+        const span = lines[lastAtMost(firsts, line)];
+        return span && line <= span[0][1] ? span[1] : undefined;
+    };
+    const stretches = edgesOf(edges(a), edges(b));
+    for (const [i, first] of stretches.entries()) {
+        const last = (stretches[i + 1] ?? first + 1) - 1;
         const stretch = first === last ? String(first) : `${first}:${last}`;
-        note(feature, sheet, stretch, at(a, first), at(b, first));
+        note(feature, sheet, stretch, at(a, firstsA, first), at(b, firstsB, first));
     }
 }
 
