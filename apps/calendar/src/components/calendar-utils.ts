@@ -9,9 +9,9 @@ import type {
     CalendarEventOccurrence,
     CalendarItem,
     CalendarOption,
+    CalendarPerson,
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
-import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 
 type EventPillVariant = 'block' | 'dot';
@@ -28,7 +28,7 @@ export function eventState(
     event: CalendarEventOccurrence,
     calendars: readonly CalendarItem[],
     sharedCalendars: readonly SharedCalendar[],
-    viewer: { ref?: Reference; email?: string },
+    viewer: CalendarPerson,
 ): EventSurfaceState & { color: string } {
     const freeBusy = isFreeBusyEvent(event);
     return {

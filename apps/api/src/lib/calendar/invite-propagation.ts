@@ -4,6 +4,7 @@
 // about a repeating event carries its moved and removed occurrences. The event writes call it once they commit, such
 // as a save or a delete, and a guest's answer goes back to the organizer as their copy's link says.
 
+import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -16,9 +17,9 @@ import { computeOccurrenceTimes } from '../ical/wall-clock';
 import type { OutboundICalEvent } from '../mailer/mailer';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
-import { referenceOfUser, resolveReference } from '../user/references';
+import { calendarPersonOf, referenceOfUser, resolveReference } from '../user/references';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
-import type { Answerer, InvitationRequest } from './types';
+import type { InvitationRequest } from './types';
 
 // `series` set means `event` is one occurrence, and the messages name the series id plus its key. Every message about
 // a series carries its `exceptions`, so a guest's copy never shows a moved or deleted date at its old slot.
@@ -35,7 +36,7 @@ export async function propagateInvitation(
     const named = await withTodaysAddress(organizer);
     const oldEmails = new Set(oldAttendees.map((a) => a.email.toLowerCase()));
     const newEmails = new Set(newAttendees.map((a) => a.email.toLowerCase()));
-    const selves = [user, organizerHome.user].map((self) => ({ ref: referenceOfUser(self), email: self.email }));
+    const selves = [user, organizerHome.user].map(calendarPersonOf);
     const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
     let request: OutboundICalEvent | undefined;
 
@@ -126,13 +127,6 @@ export function answerOrganizer(
         status,
         recurrenceDate: recurrenceDate ?? answeredOccurrence(event),
     });
-}
-
-// Whether an attendee line is `who`: a line with a stamp by the stamp alone, so it is never someone else who holds its
-// address now, and a line with none by its address.
-export function isAttendee(attendee: Attendee, who: Answerer): boolean {
-    if (attendee.ref) return attendee.ref === who.ref;
-    return !!who.email && attendee.email.toLowerCase() === who.email.toLowerCase();
 }
 
 // The organizer as the Home that holds the event names it: its own id, whatever the file stores.
