@@ -191,7 +191,8 @@ function shownTracks({ runs }: Axis, first: number, last: number, count: number)
     return tracks;
 }
 
-// The box of the cells that show a value or a look, and of the merges, or null when the sheet has none of them.
+// The box of the cells that show a value or a look, and of the merges, or null when the sheet has none of them. A look
+// that runs to the grid's last row or column is a column's or row's formatting, which Excel's used range leaves out.
 function usedBounds(sheet: Sheet): { minRow: number; minCol: number; maxRow: number; maxCol: number } | null {
     let [minRow, minCol] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
     let [maxRow, maxCol] = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
@@ -202,7 +203,8 @@ function usedBounds(sheet: Sheet): { minRow: number; minCol: number; maxRow: num
         maxCol = Math.max(maxCol, right);
     };
     for (const { r0, c0, r1, c1, look } of sheet.lookSpans(WHOLE_GRID)) {
-        if (showsLook(look)) extend([r0, c0, r1, c1]);
+        const line = r1 === REFERENCE_ROW_COUNT - 1 || c1 === REFERENCE_COLUMN_COUNT - 1;
+        if (showsLook(look) && !line) extend([r0, c0, r1, c1]);
     }
     for (const { r, c } of sheet.values()) {
         if (sheet.value(r, c) !== null) extend([r, c, r, c]);

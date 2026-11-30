@@ -61,7 +61,9 @@ const cols = (html: string) => html.match(/<col /g)?.length ?? 0;
 const trs = (html: string) => html.match(/<tr /g)?.length ?? 0;
 const side = { style: 1, color: '#000' };
 const FAR_CORNER = toA1(REFERENCE_ROW_COUNT - 1, REFERENCE_COLUMN_COUNT - 1);
-const farLook: [string, CellAttrs] = [FAR_CORNER, { bdb: side }];
+// One cell in from the corner, as a look on the grid's last row or column is that line's formatting, which the window
+// leaves out.
+const farLook: [string, CellAttrs] = [toA1(REFERENCE_ROW_COUNT - 2, REFERENCE_COLUMN_COUNT - 2), { bdb: side }];
 
 // A side of a cost ratio: the screen export of `read`.
 const rendered = (read: Book) => ({ run: () => renderSheetsHtml(read, NO_MEDIA, 'screen') });
@@ -496,7 +498,7 @@ describe('Sheets HTML export — the cell cap', () => {
     }, 30_000);
 
     // The cells written are the walk: the count of them is its cost.
-    test('a border at XFD1048576 cuts the walk to the cap, one PDF page of columns', () => {
+    test('a border at XFC1048575 cuts the walk to the cap, one PDF page of columns', () => {
         const read = bookOf({ cells: { A1: 'top left' }, looks: [farLook] });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.cut).toEqual([...read.sheets()]);
@@ -665,6 +667,29 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(tds(screen.html)).toBe(spent + 5);
     }, 60_000);
 
+    // Excel's used range leaves out column and row formatting, which a look that runs to the grid's last row or last
+    // column is, as the import stores a column's style under the cells that wear their own.
+    test("a column's or row's look leaves the window to the cells, so every sheet is kept whole", () => {
+        const blue = { bg: '#0000FF' };
+        const formatted = (id: string): SheetSpec => ({
+            id,
+            name: id,
+            cells: { A1: id, C3: 3 },
+            looks: [
+                ['B1:B1048576', blue],
+                ['A4:XFD4', blue],
+                ['B1', { bg: '#FF0000' }],
+                ['A4', { bl: 1 }],
+                ['D2:D6', { fc: '#00FF00' }],
+            ],
+        });
+        const out = renderSheetsHtml(bookOf(...['s0', 's1', 's2'].map(formatted)), NO_MEDIA, 'pdf');
+        expect([out.cut.length, out.leftOut.length]).toEqual([0, 0]);
+        expect(out.html.split('<div class="sheet')).toHaveLength(4);
+        expect(trs(out.html)).toBe(3 * 6);
+        expect(cols(out.html)).toBe(3 * 4);
+    }, 30_000);
+
     test('a sheet under the cap is not cut and carries no warning', async () => {
         expect(renderSheetsHtml(bookOf({ cells: { A1: 'x' } }), NO_MEDIA, 'screen').cut).toEqual([]);
         const doc = sheetsDocOf([{ cells: { A1: 'x' } }]);
@@ -683,10 +708,10 @@ describe('Sheets HTML export — the window over far keys', () => {
                     topLeft({ name: `s${i}`, rows, looks: [[toA1(0, column), { bdb: side }]] }),
                 ),
             );
-        const read = sheetsTo(REFERENCE_COLUMN_COUNT - 1, [[[0, 0], { hidden: 1 }]]);
+        const read = sheetsTo(REFERENCE_COLUMN_COUNT - 2, [[[0, 0], { hidden: 1 }]]);
         const sheets = read.sheets();
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        // Fifteen sheets keep all 16,384 columns, the sixteenth the 4,240 cells left, and the rest are left out. None
+        // Fifteen sheets keep all 16,383 columns, the sixteenth the 4,255 cells left, and the rest are left out. None
         // of them prints.
         expect(out.html).toBe('');
         expect(out.cut).toEqual([sheets[15]]);
