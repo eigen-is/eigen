@@ -8,11 +8,12 @@ import { builtInEmote } from '@workspace/lib/chat/format-preview';
 import { getItemMapRoot } from '@workspace/lib/collab/yjs-utils';
 import { commentMapName } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_TYPE_CHAT, DRIVE_TYPE_STICKIES, isCollabType } from '@workspace/lib/types/drive';
+import { DRIVE_TYPE_CHAT, DRIVE_TYPE_STICKIES, isCollabType, isDocumentType } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import { eq, like, or } from 'drizzle-orm';
 import * as Y from 'yjs';
+import { describeError } from '../../lib/backup/errors';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { comments } from '../../lib/chat/comment-schema';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
@@ -54,7 +55,8 @@ export function startRun(dryRun: boolean): ConversionRun {
     };
 }
 
-// Every container in the home's drives, the trash and the threads inside documents included.
+// Every container in the home's drives, the threads inside documents included. One that fails is reported, and the
+// walk goes on, so a run again converts only what is left.
 export async function convertHome(home: Home, run: ConversionRun): Promise<void> {
     let changed = false;
     for (const mount of home.drive.getMounts()) {
@@ -62,17 +64,27 @@ export async function convertHome(home: Home, run: ConversionRun): Promise<void>
         if (!root) continue;
         const walk = async (folder: DrivePath, trail: string): Promise<void> => {
             for (const path of await mount.listFolderAll(folder.id)) {
-                const label = `${path.ownerId} ${mount.id}${trail}/${path.name}`;
-                const { rows, cards } = await convertContainer(home, mount, path, label, run);
-                if (rows + cards > 0) {
-                    changed = true;
-                    run.report.containers++;
-                    run.report.rows += rows;
-                    run.report.cards += cards;
-                    const verb = run.dryRun ? 'would change' : 'changed';
-                    console.log(`[eigen-is] ${verb} ${label}: ${rows} rows, ${cards} cards`);
+                const place = `${trail}/${path.name}`;
+                const label = `${path.ownerId} ${mount.id}${place}`;
+                // The parts of a document in the trash are in the trash too, and a trashed path opens nothing.
+                if (path.trashedAt && isDocumentType(path.type)) {
+                    run.report.skipped.push(`${label}: it is in the trash`);
+                    continue;
                 }
-                await walk(path, `${trail}/${path.name}`);
+                try {
+                    const { rows, cards } = await convertContainer(home, mount, path, label, run);
+                    if (rows + cards > 0) {
+                        changed = true;
+                        run.report.containers++;
+                        run.report.rows += rows;
+                        run.report.cards += cards;
+                        const verb = run.dryRun ? 'would change' : 'changed';
+                        console.log(`[eigen-is] ${verb} ${label}: ${rows} rows, ${cards} cards`);
+                    }
+                } catch (error) {
+                    run.report.skipped.push(`${label}: ${describeError(error)}`);
+                }
+                await walk(path, place);
             }
         };
         await walk(root, '');
@@ -90,11 +102,6 @@ async function convertContainer(
     if (path.type === DRIVE_TYPE_CHAT) return { rows: await convertChat(mount, path, label, run), cards: 0 };
     if (!isCollabType(path.type)) return { rows: 0, cards: 0 };
     const rows = await convertCommentIndex(mount, path, label, run);
-    // A document in the trash does not open, so its cards keep their addresses.
-    if (path.trashedAt) {
-        run.report.skipped.push(`${label}: its cards, because it is in the trash`);
-        return { rows, cards: 0 };
-    }
     const document = await home.drive.getCollabDocument(mount.id, path.id);
     try {
         const maps = [getItemMapRoot(document.doc, commentMapName(path.type))];

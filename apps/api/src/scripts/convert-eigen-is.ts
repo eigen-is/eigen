@@ -8,6 +8,7 @@
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { describeError } from '../lib/backup/errors';
 import { mountIdsIn, schemaVersionOf } from '../lib/backup/materialize-mount';
 import { isRestoreStagingName, parseSafetyCopyName } from '../lib/backup/paths';
 import { DATA_LOCK_FILE, lockDataDir } from '../lib/config/data-lock';
@@ -80,7 +81,7 @@ async function convertAll(): Promise<void> {
             await home.withHomeHeld(() => convertHome(home, run));
             homes++;
         } catch (error) {
-            report.skipped.push(`${ownerId}: ${error instanceof Error ? error.message : String(error)}`);
+            report.skipped.push(`${ownerId}: ${describeError(error)}`);
         } finally {
             await evictHome(ownerId);
         }
@@ -133,7 +134,10 @@ function listTwoHolders(): void {
             for (const mountId of mountIdsIn(homeDir)) {
                 const file = path.join(homeDir, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
                 if (!fs.existsSync(file)) continue;
-                const db = new Database(file, { readonly: true });
+                // Read-only SQLite cannot make the -shm a closed WAL database lacks. With no -wal the file holds every
+                // row, so it opens as immutable then.
+                const source = fs.existsSync(`${file}-wal`) ? file : `file:${file}?immutable=1`;
+                const db = new Database(source, { readonly: true });
                 try {
                     const rows = db
                         .query<{ actorUserId: string; actorEmail: string }, []>(
