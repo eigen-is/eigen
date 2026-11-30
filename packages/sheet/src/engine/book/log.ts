@@ -168,6 +168,7 @@ export class Log {
             this.stacks[1].length = 0;
             this.cut.fill(false);
             const notice = this.push(0, held);
+            // An own edit too large to undo is no step, but its lines still move the older steps, as a peer's do.
             if (!notice) return undefined;
         }
         for (const side of [0, 1] as const) {

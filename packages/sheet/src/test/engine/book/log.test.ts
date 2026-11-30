@@ -14,7 +14,7 @@ import { Log } from '../../../engine/book/log';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
-import { linesOp } from './book-fixtures';
+import { linesOp, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 
 let seed = 0;
@@ -221,6 +221,22 @@ describe('the ring', () => {
         tab.same();
     });
 
+    test('takes no clock from a refused batch that leaves it, for a replay that lands none', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 1 }, merges: ['A3:B4'] });
+        // Each overlaps the merge, so the book refuses every one.
+        const refused = (): Op => ({
+            kind: 'record',
+            sheet: 'S',
+            type: 'merge',
+            id: `q${seed}`,
+            set: { rect: [2, 0, 2, 0] },
+            whole: 1,
+        });
+        for (let at = 0; at < RING_BATCHES + 2; at += 1) expect(tab.end(false, refused())).not.toBeNull();
+        tab.take(2, false, textOf(refused()));
+        tab.same();
+    });
+
     test(`holds at most ${RING_WEIGHT / 2 ** 20} MB of entries and inverses`, () => {
         const tab = tabOf(spec);
         const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
@@ -340,6 +356,16 @@ describe('undo and redo', () => {
         tab.same();
     });
 
+    test("of two structural steps a peer's batch ends the newer one and every step below it", () => {
+        const tab = tabOf(spec);
+        tab.end(true, linesOp(true, true, 0, 1));
+        tab.end(true, typed([7, 0], 'a'));
+        tab.end(true, linesOp(true, true, 0, 1));
+        tab.end(true, typed([8, 0], 'b'));
+        tab.end(false, typed([20, 20], 'peer'));
+        expect(tab.log.steps()).toEqual([1, 0]);
+    });
+
     test('a structural step alone goes back whole while no peer wrote', () => {
         const tab = tabOf({ id: 'S', cells: { A1: 'old', B1: '=A1&"!"' } });
         const before = bytes(tab.fresh());
@@ -378,6 +404,36 @@ describe('undo and redo', () => {
         tab.same();
     });
 
+    test('a refused step leaves no entry in the ring: a late batch after it replays the log as it is', () => {
+        const tab = tabOf({ id: 'S', cells: { A1: 1 }, merges: ['A3:B4'] });
+        const [held] = tab.merges();
+        tab.end(true, { kind: 'record', sheet: 'S', type: 'merge', id: held });
+        tab.end(false, { kind: 'record', sheet: 'S', type: 'merge', id: 'p', set: { rect: [3, 1, 4, 2] }, whole: 1 });
+        expect(tab.press().refusal).toBe('merge-overlap');
+        tab.end(false, { kind: 'record', sheet: 'S', type: 'merge', id: 'p' });
+        tab.end(true, typed([7, 0], 'mine'));
+        tab.take(tab.entries.length - 1, false, textOf(typed([8, 8], 'late')));
+        expect(tab.value(7, 0)).toBe('mine');
+        tab.same();
+    });
+
+    test("a peer's rows shift what a step wrote too: a peer's write at the shifted cell stays, one at the old place does not cut it", () => {
+        const shifted = tabOf(spec);
+        shifted.end(true, typed([9, 0], 'mine'));
+        shifted.end(false, linesOp(true, true, 0, 3));
+        shifted.end(false, typed([12, 0], 'peer'));
+        shifted.press();
+        expect(shifted.value(12, 0)).toBe('peer');
+        shifted.same();
+        const old = tabOf(spec);
+        old.end(true, typed([9, 0], 'mine'));
+        old.end(false, linesOp(true, true, 0, 3));
+        old.end(false, typed([9, 0], 'peer'));
+        old.press();
+        expect([old.value(9, 0), old.value(12, 0)]).toEqual(['peer', null]);
+        old.same();
+    });
+
     test(`keeps the newest ${STACK_STEPS} steps`, () => {
         const tab = tabOf(spec);
         for (let at = 0; at < STACK_STEPS + 5; at += 1) tab.end(true, typed([at, 0], at));
@@ -389,6 +445,62 @@ describe('undo and redo', () => {
         for (let at = 0; at < STACK_STEPS - 2; at += 1) tab.press();
         expect([tab.value(4, 0), tab.value(5, 0)]).toEqual([4, null]);
     });
+});
+
+describe('the undo law', () => {
+    const SEEDS = Number(process.env['LOG_L3_SEEDS'] ?? 150);
+    // Wide enough to hold every row a session's inserts push down.
+    const ROWS = 120;
+    const COLUMNS = 3;
+
+    // Of the values in `live`, those the book holds, by where they stand.
+    const held = (tab: ReturnType<typeof tabOf>, live: ReadonlySet<string>) => {
+        const found = new Map<string, [number, number]>();
+        for (let row = 0; row < ROWS; row += 1) {
+            for (let column = 0; column < COLUMNS; column += 1) {
+                const v = tab.value(row, column);
+                if (typeof v === 'string' && live.has(v)) found.set(v, [row, column]);
+            }
+        }
+        return found;
+    };
+
+    test(`after every press each cell a peer wrote stays as the peer left it, over ${SEEDS} sessions`, () => {
+        for (let run = 0; run < SEEDS; run += 1) {
+            const random = randomOf(run + 1);
+            const pick = (count: number) => Math.floor(random() * count);
+            const tab = tabOf({ id: 'S', cells: { A1: 'old', A3: 'old', B5: 'old' } });
+            // The values peers wrote, each once, that no edit or press of the tab has written over or removed since.
+            let live = new Set<string>();
+            for (let move = 0; move < 40; move += 1) {
+                const roll = random();
+                const cell: [number, number] = [pick(8), pick(COLUMNS)];
+                const lines = () => linesOp(true, random() < 0.5, pick(8), 1 + pick(2));
+                if (roll < 0.7) {
+                    if (roll < 0.3) tab.end(true, typed(cell, `o${run}.${move}`));
+                    else if (roll < 0.35) tab.end(true, lines());
+                    else if (roll < 0.6) {
+                        tab.end(false, typed(cell, `p${run}.${move}`));
+                        live.add(`p${run}.${move}`);
+                    } else tab.end(false, lines());
+                    live = new Set(held(tab, live).keys());
+                    continue;
+                }
+                const before = held(tab, live);
+                const { made } = tab.press(random() < 0.4);
+                const after = held(tab, live);
+                // A step that renumbers places moves the cells below it, and only a structural step does.
+                const moves = made !== undefined && JSON.parse(made).ops.some((op: Op) => op.kind === 'lines');
+                for (const [v, place] of before) {
+                    if (moves) expect(after.has(v)).toBe(true);
+                    else expect([v, after.get(v)]).toEqual([v, place]);
+                }
+                // A value the press put back is the tab's write now.
+                live = new Set(before.keys());
+            }
+            tab.same();
+        }
+    }, 120_000);
 });
 
 describe('the falsifier of the design', () => {
@@ -434,6 +546,16 @@ describe('the weights', () => {
         expect(done?.notice).toBe('no-undo');
         expect(tab.value(0, 0)).toBeNull();
         expect(tab.log.steps()).toEqual([0, 0]);
+    });
+
+    test("an own delete too large to undo still moves the older steps, as a peer's would", () => {
+        const tab = tabOf(texts(130));
+        tab.end(true, typed([200, 1], 'older'));
+        expect(tab.end(true, linesOp(true, false, 0, 130))?.notice).toBe('no-undo');
+        expect(tab.value(70, 1)).toBe('older');
+        tab.press();
+        expect(tab.value(70, 1)).toBeNull();
+        tab.same();
     });
 
     test('a step whose batch text is past the bound is dropped unapplied, and told', () => {
