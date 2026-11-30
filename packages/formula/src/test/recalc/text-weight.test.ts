@@ -232,3 +232,48 @@ describe('text a cell lets go of is weight the workbook can hold again', () => {
             }),
         ));
 });
+
+describe('the host text is what the host wrote, the same on every reader whatever it computed', () => {
+    const typed = 'y'.repeat(10);
+    const given = 'z'.repeat(100);
+    // B1 typed, B2 a kept formula with the value it was given, A1 the longest text to compute.
+    function written(): Engine {
+        return new Engine(
+            [
+                sheet('Sheet1', (cell) => {
+                    cell(0, 0, null, REPT);
+                    cell(0, 1, typed, null);
+                    cell(1, 1, given, '=SUM(Sheet1:Sheet3!R1C3)');
+                }),
+            ],
+            0,
+            0,
+            false,
+        );
+    }
+
+    test('typed text and a kept formula count, computed text does not', () => {
+        const engine = written();
+        expect(engine.hostText()).toBe(110);
+        settle(engine);
+        expect(engine.valueOf('Sheet1', 0, 0)).toHaveLength(LONGEST);
+        expect(engine.hostText()).toBe(110);
+    });
+
+    test('text moves between the two as a formula or a value is written over it', () => {
+        const engine = written();
+        settle(engine);
+        engine.setValue('Sheet1', 0, 2, 'w');
+        engine.setFormula('Sheet1', 0, 1, '=R1C3');
+        settle(engine);
+        expect(engine.valueOf('Sheet1', 0, 1)).toBe('w');
+        expect(engine.hostText()).toBe(101);
+        engine.setValue('Sheet1', 0, 1, 'vv');
+        engine.clear('Sheet1', 1, 1);
+        expect(engine.hostText()).toBe(3);
+        engine.fillFormula('Sheet1', 0, 2, 1, 2, '=SUM(Sheet1:Sheet3!R1C3)', 'kept');
+        expect(engine.hostText()).toBe(10);
+        engine.removeSheet('Sheet1');
+        expect(engine.hostText()).toBe(0);
+    });
+});

@@ -168,14 +168,20 @@ function runLaw(seed: number, books: number, steps: number): Counts {
             }
             removed = false;
             same('a cell with no formula changed in a pass', read(engine, true), before);
-            // The text the workbook counts is what its cells hold, whatever wrote, moved or dropped it.
+            // The text the workbook counts is what its cells hold, whatever wrote, moved or dropped it, and the
+            // host's is what cells with no formula or a kept one hold.
             let held = 0;
+            let host = 0;
             for (const { id } of sheets) {
-                engine.cells(id, (_row, _column, shown) => {
-                    if (typeof shown === 'string') held += shown.length;
+                engine.cells(id, (row, column, shown, written) => {
+                    if (typeof shown !== 'string') return;
+                    held += shown.length;
+                    if (written === null || engine.isGiven(id, row, column)) host += shown.length;
                 });
             }
-            if (engine.text() !== held) fail(`the workbook counts ${engine.text()} characters of text, not ${held}`);
+            const { text } = engine['calc']['workbook'];
+            if (text !== held) fail(`the workbook counts ${text} characters of text, not ${held}`);
+            if (engine.hostText() !== host) fail(`the host's text is ${engine.hostText()} characters, not ${host}`);
         };
 
         for (step = 0; step < steps; step += 1) {
@@ -186,7 +192,10 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                 const column = pick(COLUMNS);
                 const kind = pick(1000);
                 if (kind < 280) engine.setValue(id, row, column, value());
-                else if (kind < 560) engine.setFormula(id, row, column, formula(row, column));
+                else if (kind < 530) engine.setFormula(id, row, column, formula(row, column));
+                // A 3-D reference keeps the text it is given: the host's text, as a typed one is.
+                else if (kind < 560)
+                    engine.setFormula(id, row, column, stored(`=Sheet1:Sheet3!${cell()}`, row, column), text());
                 else if (kind < 620) engine.clear(id, row, column);
                 else if (kind < 700) {
                     const edit = { sheet: id, rows: true, insert: kind < 660, spans: oneSpan(row, 1 + pick(2)) };
@@ -247,7 +256,8 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                 for (let row = 0; row < rows; row += 1) {
                     for (let column = 0; column < columns; column += 1) {
                         const written = engine.formulaOf(sheet.id, row, column);
-                        const typed = written === null ? engine.valueOf(sheet.id, row, column) : null;
+                        const given = written === null || engine.isGiven(sheet.id, row, column);
+                        const typed = given ? engine.valueOf(sheet.id, row, column) : null;
                         if (written !== null || typed !== null) held.push([row, column, typed, written]);
                     }
                 }

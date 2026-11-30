@@ -1,12 +1,13 @@
 // One column of one sheet: four parallel typed arrays over its rows, holding each cell's value and, for a formula,
 // the id of its shape. A column ends at its last cell, is loaded at exactly its rows and grows to an eighth more
 // than it needs. It counts its errors, and for its sheet too its formulas still to compute, so a walk can skip a
-// column or a sheet, and the characters of its texts, which the workbook bounds. It keeps the spans of rows that may
-// hold a formula to compute, which a pass and the read of an area walk.
+// column or a sheet, and the characters of its texts, the host's apart from those a pass computed, which the workbook
+// bounds. It keeps the spans of rows that may hold a formula to compute, which a pass and the read of an area walk.
 
 import type { Edit } from '../edit/map';
 import { mapSpan, spanEnd } from '../edit/map';
 import { GRID_ROWS } from '../text/a1';
+import type { ShapeTable } from '../text/shapes';
 import type { ColumnIndex } from './column-index';
 import type { StringTable } from './strings';
 
@@ -28,9 +29,18 @@ const SLACK_MAX = 65_536;
 // the span below it: the spans hold more rows that are not pending, and a walk reads the flag of each.
 const SPANS = 128;
 
+// The characters of text cells hold: the host's, typed or a kept formula's value, which batches and snapshots carry
+// and so is the same on every reader, and the text a pass computed, which depends on when a reader computed.
+export type TextWeight = { host: number; computed: number };
+
 // What a sheet counts over all its columns: the formulas still to compute, and the characters of their texts in the
-// count its workbook keeps, with the table those texts are in.
-type Counts = { pending: number; totals: { text: number }; readonly strings: StringTable };
+// count its workbook keeps, with the tables those texts and the formulas are in.
+type Counts = {
+    pending: number;
+    totals: TextWeight;
+    readonly strings: StringTable;
+    readonly shapes: ShapeTable;
+};
 
 export class Column {
     public kind: Uint8Array;
@@ -44,8 +54,9 @@ export class Column {
     public length: number;
     public errors = 0;
     public pending = 0;
-    // The characters of the texts its cells hold, typed, kept or computed.
-    public text = 0;
+    // The characters of the texts its cells hold, the host's and those a pass computed.
+    public hostText = 0;
+    public computedText = 0;
     // Goes up when a cell of the column is written, moved or emptied.
     public version = 0;
     // What exact lookups keep of the column, true for one version of it.
@@ -89,11 +100,14 @@ export class Column {
 
     public setShape(row: number, shape: number): void {
         if (this.shape[row] === shape) return;
+        this.weigh(row, -1);
         this.shape[row] = shape;
+        this.weigh(row, 1);
         this.version += 1;
     }
 
-    // Gives the formulas on the rows `top` to `bottom` another shape. The lookup index holds values, so it stays.
+    // Gives the formulas on the rows `top` to `bottom` another shape. The lookup index holds values, so it stays, and
+    // so does the weight of their texts: an edit keeps the sheet of every reference, so a kept formula stays kept.
     public fillShape(top: number, bottom: number, shape: number): void {
         this.shape.fill(shape, top, bottom + 1);
     }
@@ -262,9 +276,20 @@ export class Column {
     // Takes the text of a row out of the weight, with -1, or into it, with 1.
     private weigh(row: number, by: number): void {
         if ((this.kind[row] & KIND_MASK) !== CellKind.Text) return;
-        const characters = by * this.sheet.strings.length(this.ref[row]);
-        this.text += characters;
-        this.sheet.totals.text += characters;
+        const { strings, totals } = this.sheet;
+        const characters = by * strings.length(this.ref[row]);
+        if (this.hosts(this.shape[row])) {
+            this.hostText += characters;
+            totals.host += characters;
+        } else {
+            this.computedText += characters;
+            totals.computed += characters;
+        }
+    }
+
+    // Whether a cell of the shape holds the host's text, which no pass writes: it holds no formula, or one it keeps.
+    private hosts(shape: number): boolean {
+        return shape === 0 || this.sheet.shapes.shape(shape).kept;
     }
 
     // The place in `flagged` of the first span that ends after `row`.

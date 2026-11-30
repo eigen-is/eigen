@@ -53,18 +53,14 @@ export class Workbook {
     private readonly held = { runs: 0, bands: 0, extras: 0 };
 
     // Loads a snapshot, weighing the bands as rebuilt, the extras as held and the cells as listed before the engine
-    // allocates: a document over a limit throws its refusal. A cell's `spill` mark is dropped, as a band said twice is.
+    // allocates, and the host's text once it holds them: a document over a limit throws its refusal. A cell's `spill`
+    // mark is dropped, as a band said twice is.
     public constructor({ g, now, seed, computed, sheets }: Readonly<BookContent>) {
         const ordered = sheets.toSorted((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
         const parts = ordered.map((sheet) => this.partsOf(sheet));
         let slots = 0;
-        let text = 0;
-        for (const sheet of ordered) {
-            const cells = cellsWeight(sheet);
-            slots += cells.slots;
-            text += cells.text;
-        }
-        const refusal = fits({ slots, text, ...this.held, records: this.records.weight(), sheets: parts.length });
+        for (const sheet of ordered) slots += slotsOf(sheet);
+        const refusal = fits({ slots, text: 0, ...this.held, records: this.records.weight(), sheets: parts.length });
         if (refusal) throw new Refusal(refusal);
 
         // The rows a sheet hides and filters come with its cells, as the values of a computed load were computed
@@ -72,6 +68,9 @@ export class Workbook {
         const sources = ordered.map((sheet, at) => ({ ...sourceOf(sheet), ...this.rowsOut(sheet.id, parts[at]) }));
         this.engine = new Engine(sources, now, seed, computed);
         for (const [at, { id }] of ordered.entries()) this.parts.set(id, parts[at]);
+        // The host's text is weighed here, as only the engine knows which formulas keep their value.
+        const text = fits(this.weight());
+        if (text) throw new Refusal(text);
         this.g = g;
         this.now = now;
         this.seed = seed;
@@ -174,7 +173,7 @@ export class Workbook {
         }
         const part = this.partsOf(sheet);
         try {
-            const over = checked ? this.over(cellsWeight(sheet)) : null;
+            const over = checked ? this.over({ slots: slotsOf(sheet) }) : null;
             if (over) throw new Refusal(over);
             const result = this.engine.addSheet(sourceOf(sheet), place);
             this.place(sheet.id, part, place);
@@ -217,12 +216,18 @@ export class Workbook {
         }
     }
 
-    // What the limits count: the engine's slots and text, the runs, bands and extras of every sheet, its records, the
-    // sheets. The text is what the cells hold now, computed text with it, so a formula still to compute counts what
-    // it held last.
+    // What the limits count: the engine's slots and the host's text, the runs, bands and extras of every sheet, its
+    // records, the sheets. The text a pass computed is left out: it depends on when a reader computed, and whether a
+    // batch lands may not.
     public weight(): WorkbookWeight {
         const { engine, held, records, parts } = this;
-        return { slots: engine.slots(), text: engine.text(), ...held, records: records.weight(), sheets: parts.size };
+        return {
+            slots: engine.slots(),
+            text: engine.hostText(),
+            ...held,
+            records: records.weight(),
+            sheets: parts.size,
+        };
     }
 
     // The limit the workbook would be over inside a batch, where each holds `MIDWAY` times, with this much more, or
@@ -236,7 +241,7 @@ export class Workbook {
     }: Partial<WorkbookWeight> = {}): RefusalKey | null {
         const { held, engine } = this;
         const more = { runs: held.runs + runs, bands: held.bands + bands, extras: held.extras + extras };
-        const cells = { slots: engine.slots() + slots, text: engine.text() + text, records: 0, sheets: 0 };
+        const cells = { slots: engine.slots() + slots, text: engine.hostText() + text, records: 0, sheets: 0 };
         return fits({ ...cells, ...more }, MIDWAY);
     }
 
@@ -306,11 +311,9 @@ export function reachesEngine({ v, f, s }: CellContent): boolean {
     return v !== undefined || f !== undefined || s !== undefined;
 }
 
-// The slots the engine gives a sheet's cells, which come in column order, so a column's last cell says its length,
-// and the characters of the texts they hold.
-function cellsWeight({ cells }: SheetContent): { slots: number; text: number } {
+// The slots the engine gives a sheet's cells: they come in column order, so a column's last cell says its length.
+function slotsOf({ cells }: SheetContent): number {
     let slots = 0;
-    let text = 0;
     let column = -1;
     let length = 0;
     for (const [row, at, cell] of cells) {
@@ -318,10 +321,8 @@ function cellsWeight({ cells }: SheetContent): { slots: number; text: number } {
         if (at !== column) slots += length;
         column = at;
         length = row + 1;
-        const value = literalOf(cell);
-        if (typeof value === 'string') text += value.length;
     }
-    return { slots: slots + length, text };
+    return slots + length;
 }
 
 // A sheet's cells as the engine reads them: only a value, a formula or a rich text reaches it.

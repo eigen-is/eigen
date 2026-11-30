@@ -6,7 +6,7 @@ import type { Batch, CellContent, CellRecord, InputOp, Placed } from '@workspace
 import { applyOps } from '../../../engine/book/apply-ops';
 import { commutes } from '../../../engine/book/commutes';
 import { Workbook } from '../../../engine/book/workbook';
-import { bytes, fold } from './bytes';
+import { bytes, decoded, fold } from './bytes';
 import { bookOf, refusalOf, sheetOf } from './room-fixtures';
 
 // The longest text a formula computes and the longest a cell is written; how many cells of the first fit the bound.
@@ -91,6 +91,15 @@ describe('a batch whose value text would take the workbook past the bound is ref
         for (const write of writes) expect(write).not.toHaveBeenCalled();
     });
 
+    test('a fill that takes a book near the bound past twice it is refused before the engine is written', () => {
+        const book = new Workbook(blank());
+        applyOps(book, [down(TYPED_FIT, typed)]);
+        const write = spyOn(book.engine, 'setValue');
+        const more: InputOp = { kind: 'input', sheet: 'S', runs: [[[0, 1, TYPED_FIT + 1, 1], typed]] };
+        expect(refusalOf(() => applyOps(book, [more]))).toBe('too-much-text');
+        expect(write).not.toHaveBeenCalled();
+    });
+
     test('a batch that takes the workbook to the bound exactly lands, and one character more does not', () => {
         const book = new Workbook(blank());
         applyOps(book, [down(TYPED_FIT, kept)]);
@@ -106,16 +115,6 @@ describe('a batch whose value text would take the workbook past the bound is ref
         applyOps(book, [{ kind: 'input', sheet: 'S', cells: [[0, 0, null]] }]);
         applyOps(book, [{ kind: 'input', sheet: 'S', cells: [[0, 1, typed]] }]);
         expect(book.weight().text).toBe(TYPED_FIT * TYPED);
-    });
-
-    test('computed text and typed text count against one bound', () => {
-        const book = new Workbook(seeded());
-        applyOps(book, [fill]);
-        bytes(book);
-        const room = MOST_TEXT - FIT * COMPUTED;
-        expect(book.weight().text).toBe(FIT * COMPUTED);
-        expect(refusalOf(() => applyOps(book, [one('y'.repeat(room + 1))]))).toBe('too-much-text');
-        applyOps(book, [one('y'.repeat(room))]);
     });
 
     test('a sheet added with more text than the bound leaves is refused', () => {
@@ -138,5 +137,53 @@ describe('a batch whose value text would take the workbook past the bound is ref
     test('a snapshot that holds more text than the bound does not load', () => {
         const cells: Placed<CellRecord>[] = Array.from({ length: TYPED_FIT + 1 }, (_, row) => [row, 0, typed]);
         expect(refusalOf(() => new Workbook(bookOf(sheetOf('S', { cells }))))).toBe('too-much-text');
+    });
+});
+
+describe('whether a batch lands is the same on every reader, whatever it computed', () => {
+    // Readers of one history: a tab that computed the fill, a book loaded from its computed snapshot, a peer that
+    // has not computed it yet, and the server's fold, which computes after its batches.
+    const readers = (): Workbook[] => {
+        const tab = new Workbook(seeded());
+        applyOps(tab, [fill]);
+        const snapshot = bytes(tab);
+        const loaded = new Workbook(decoded(snapshot));
+        const peer = new Workbook(seeded());
+        applyOps(peer, [fill]);
+        return [tab, loaded, peer];
+    };
+    const computed = FIT * COMPUTED;
+    // One input that writes `total` characters of typed text down column B: the longest text, then what is left.
+    const typedText = (total: number): InputOp => {
+        const rows = Math.floor(total / TYPED);
+        const left = total % TYPED;
+        return {
+            kind: 'input',
+            sheet: 'S',
+            runs: [[[0, 1, rows - 1, 1], typed]],
+            ...(left > 0 && { cells: [[rows, 1, { v: 'y'.repeat(left) }]] }),
+        };
+    };
+
+    for (const [name, total, refused] of [
+        ['one character past what the computed text leaves', MOST_TEXT - computed + 1, undefined],
+        ['the bound exactly', MOST_TEXT, undefined],
+        ['one character past the bound', MOST_TEXT + 1, 'too-much-text'],
+    ] as const) {
+        test(`typed text up to ${name} lands on all of them, or on none`, () => {
+            const op = typedText(total);
+            for (const book of readers()) expect(refusalOf(() => applyOps(book, [op]))).toBe(refused);
+            const batches: Batch[] = [
+                { g: 1, now: 45_000, seed: 7, ops: [fill] },
+                { g: 1, now: 45_000, seed: 7, ops: [op] },
+            ];
+            const folded = decoded(fold(encodeBook(seeded()), batches));
+            expect(folded.sheets[0].cells.some(([, column]) => column === 1)).toBe(refused === undefined);
+        });
+    }
+
+    test('the batch weighs the text the host wrote: computed text does not count', () => {
+        const [tab, loaded, peer] = readers();
+        for (const book of [tab, loaded, peer]) expect(book.weight().text).toBe(0);
     });
 });

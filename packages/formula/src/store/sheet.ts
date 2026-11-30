@@ -8,11 +8,21 @@ import type { Edit } from '../edit/map';
 import { firstPushed, spanEnd } from '../edit/map';
 import type { Move } from '../edit/move';
 import type { SheetEdit } from '../edit/transform';
+import { ShapeTable } from '../text/shapes';
+import type { TextWeight } from './column';
 import { Column } from './column';
 import { StringTable } from './strings';
 
 // Frozen, so a write into it throws: a column is made by `reach` before a write. Its planes hold no row.
-const EMPTY = new Column(0, Object.freeze({ pending: 0, totals: { text: 0 }, strings: new StringTable() }));
+const EMPTY = new Column(
+    0,
+    Object.freeze({
+        pending: 0,
+        totals: { host: 0, computed: 0 },
+        strings: new StringTable(),
+        shapes: new ShapeTable(),
+    }),
+);
 Object.freeze(EMPTY);
 
 export class Sheet {
@@ -29,9 +39,11 @@ export class Sheet {
     public pending = 0;
     // Where every column adds the characters of its texts: the workbook's count, or the sheet's own while it is read
     // to be added, until the workbook takes it.
-    public totals: { text: number };
-    // The workbook's string table, where a column finds how long a text is.
+    public totals: TextWeight;
+    // The workbook's string table, where a column finds how long a text is, and its shape table, where it finds
+    // whether a formula keeps its value.
     public readonly strings: StringTable;
+    public readonly shapes: ShapeTable;
     // The rows hidden by hand, the rows a filter left out, and both together: each list is sorted pairs of a first
     // and a last row that share no row. SUBTOTAL and AGGREGATE pass over them.
     private hidden: readonly number[] = [];
@@ -44,11 +56,13 @@ export class Sheet {
         name: string,
         lengths: readonly number[],
         strings: StringTable,
-        totals: { text: number },
+        shapes: ShapeTable,
+        totals: TextWeight,
     ) {
         this.id = id;
         this.name = name;
         this.strings = strings;
+        this.shapes = shapes;
         this.totals = totals;
         let salt = 0x811c9dc5;
         for (let i = 0; i < id.length; i += 1) salt = Math.imul(salt ^ id.charCodeAt(i), 0x01000193);
@@ -66,9 +80,12 @@ export class Sheet {
     }
 
     // The characters of the texts its cells hold.
-    public get text(): number {
-        let text = 0;
-        for (const column of this.held) text += column.text;
+    public get text(): TextWeight {
+        const text = { host: 0, computed: 0 };
+        for (const column of this.held) {
+            text.host += column.hostText;
+            text.computed += column.computedText;
+        }
         return text;
     }
 
@@ -158,7 +175,8 @@ export class Sheet {
             }
             this.total -= column.length;
             this.pending -= column.pending;
-            this.totals.text -= column.text;
+            this.totals.host -= column.hostText;
+            this.totals.computed -= column.computedText;
         }
         this.held.length = kept;
     }
