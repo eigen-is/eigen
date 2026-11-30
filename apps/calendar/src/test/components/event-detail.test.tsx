@@ -1,8 +1,8 @@
 // The event's detail column has its actions in its bar, each named so a screen reader finds them, and another owner's
 // read-only event has none. An event the server calls an invitation offers its replies and locks its details. Edit and Delete open their dialogs, and a save or a reply keeps the column open while a
 // delete closes it. Its body is the event's title and time with no block, the calendar under them, then the event's
-// sections.
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+// sections. A shared calendar's event names its creator, with their address only in the creator's card.
+import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { testRef } from '@workspace/ui/test/reference';
@@ -276,4 +276,19 @@ test("the event has no block, in its calendar's color or not, and the calendar i
     expect(title?.textContent).toBe('Dentist');
     expect(title?.nextElementSibling?.nextElementSibling?.textContent).toBe('Work');
     expect(title?.parentElement?.querySelector('section h3')?.textContent).toBe('Location');
+});
+
+test("an event on a shared calendar names its creator, and the creator's address shows only in their card", async () => {
+    const BEA = testRef('bea'.padEnd(32, '0'));
+    const bea = { kind: 'member', name: 'Bea de Wit', email: 'bea@test.eigen.is', avatar: `p/avatar/${BEA}` };
+    const lookup = spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(async () => Response.json({ [BEA]: bea }), { preconnect: fetch.preconnect }),
+    );
+    await open({ ...dentist, calendarId: 'team', createByUserId: BEA }, readOnly);
+    await settle();
+    const text = column()?.textContent;
+    lookup.mockRestore();
+
+    expect(text).toContain('Created by Bea de Wit');
+    expect(text).not.toContain('bea@test.eigen.is');
 });
