@@ -40,7 +40,7 @@ export function bookContext(workbook: Workbook, params: Partial<Context> = {}): 
         currentSheetId: book.sheets()[0].id,
         ...params,
     };
-    settleView(ctx, 'all');
+    settleView(ctx, 'all', true);
     return ctx;
 }
 

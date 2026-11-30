@@ -53,15 +53,16 @@ export class Session {
     // Whether a worker failed: a Session replaces one, and a second failure ends the retries.
     private failed = false;
     private frame = 0;
-    // What the posts since the last version changed, or null when none landed.
+    // What the posts since the last version changed, or null when none landed, and whether one changed the dress.
     private changed: Changed | null = null;
+    private laysOut = false;
     private readonly listeners = new Set<() => void>();
 
     private constructor(view: Context, snapshot: string | undefined, batches: readonly (Batch | null)[]) {
         this.snapshot = snapshot;
         this.batches = batches;
         this.ctx = { ...view, rules: this.rules };
-        this.version('all');
+        this.version('all', true);
     }
 
     // The document as stored, its snapshot's text and its log from the first entry, shown in `view`: blank until the
@@ -123,7 +124,7 @@ export class Session {
         this.dress = new DressCopy([blankSheet()]);
         this.refusal = 'unreadable';
         this.settled = true;
-        this.note('all');
+        this.note('all', true);
     }
 
     private send(message: ToWorker): void {
@@ -134,7 +135,7 @@ export class Session {
     private take(message: FromWorker): void {
         if (message.t === 'answers') {
             this.rules.land(message.id, message.bytes);
-            this.note([]);
+            this.note([], false);
             return;
         }
         const { fresh, dress, values } = message;
@@ -150,31 +151,34 @@ export class Session {
         for (const { sheet, column, top, kind } of values.runs) {
             if (kind.length > 0) cells.push([sheet, [top, column, top + kind.length - 1, column]]);
         }
-        // A sheet's other parts change how its cells look, and its lines where they lie, which lays the view out anew,
-        // as a post of every column does.
+        // A sheet's other parts change how its cells look, which lays the view out anew, and its lines where they lie,
+        // which moves its cells, as a post of every column does.
         for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);
-        const laidOut = values.all !== undefined || dress?.sheets.some(({ rows, columns }) => rows || columns);
+        const moved = values.all !== undefined || dress?.sheets.some(({ rows, columns }) => rows || columns);
         // A load shows at once: the grid's first paint of the document waits for no frame.
-        if (fresh) this.version('all');
-        else this.note(laidOut ? 'all' : cells);
+        if (fresh) this.version('all', true);
+        else this.note(moved ? 'all' : cells, moved || dress !== undefined);
     }
 
     // The versions of a frame's posts are cut as one.
-    private note(changed: Changed): void {
+    private note(changed: Changed, laysOut: boolean): void {
         const { changed: before } = this;
         this.changed = before === 'all' || changed === 'all' ? 'all' : [...(before ?? []), ...changed];
+        this.laysOut ||= laysOut;
         if (this.frame !== 0) return;
         this.frame = requestAnimationFrame(() => {
             this.frame = 0;
             const cut = this.changed ?? [];
+            const { laysOut: cutLaysOut } = this;
             this.changed = null;
-            this.version(cut);
+            this.laysOut = false;
+            this.version(cut, cutLaysOut);
         });
     }
 
     // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
     // what changed.
-    private version(changed: Changed): void {
+    private version(changed: Changed, laysOut: boolean): void {
         const { refusal, settled } = this;
         this.commit(
             produce(this.ctx, (ctx: Context) => {
@@ -184,7 +188,7 @@ export class Session {
                 ctx.refusal = refusal;
                 ctx.computing = !settled;
                 if (refusal) ctx.allowEdit = false;
-                settleView(ctx, changed);
+                settleView(ctx, changed, laysOut);
             }),
         );
     }

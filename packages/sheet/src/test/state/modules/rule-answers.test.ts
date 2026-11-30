@@ -161,7 +161,7 @@ describe('a version that changed values alone shows the last answers until the n
         const { ctx, asks, answer } = waiting();
         conditionalStyles(ctx, [SCREEN]);
         answer(asks[0], (r) => r % 2 === 1);
-        settleView(ctx, [['s1', [0, 0, 0, 0]]]);
+        settleView(ctx, [['s1', [0, 0, 0, 0]]], false);
         const read = { late: false };
         expect(colored(conditionalStyles(ctx, [SCREEN], read))).toEqual(truth(ctx));
         expect(read.late).toBe(true);
@@ -177,7 +177,7 @@ describe('a version that changed values alone shows the last answers until the n
     test('an answer asked before the change still shows, and the block stays to ask', () => {
         const { ctx, asks, answer } = waiting();
         conditionalStyles(ctx, [SCREEN]);
-        settleView(ctx, [['s1', [0, 0, 0, 0]]]);
+        settleView(ctx, [['s1', [0, 0, 0, 0]]], false);
         answer(asks[0], (r) => r % 2 === 1);
         const read = { late: false };
         expect(colored(conditionalStyles(ctx, [SCREEN], read))).toEqual(truth(ctx));
@@ -189,7 +189,7 @@ describe('a version that changed values alone shows the last answers until the n
         const { ctx, asks, answer } = waiting();
         conditionalStyles(ctx, [SCREEN]);
         answer(asks[0], (r) => r % 2 === 1);
-        settleView(ctx, []);
+        settleView(ctx, [], false);
         const read = { late: false };
         conditionalStyles(ctx, [SCREEN], read);
         expect(read.late).toBe(false);
@@ -203,7 +203,7 @@ describe('a version that may have moved cells shows no answer of the last one', 
         conditionalStyles(ctx, [SCREEN]);
         answer(asks[0], () => true);
         conditionalStyles(ctx, [[64, 0, 70, 2]]);
-        settleView(ctx, 'all');
+        settleView(ctx, 'all', true);
         // The ask of the second block was on its way: its answer is for cells that may have moved.
         answer(asks[1], () => true);
         expect(conditionalStyles(ctx, [SCREEN, [64, 0, 70, 2]])).toEqual({});

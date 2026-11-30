@@ -129,6 +129,7 @@ describe('Session.load', () => {
         const session = Session.load(blankView(), text, [typed]);
         const first = session.context();
         expect(first.book.sheets().map(({ id }) => id)).toEqual(['sheet-1']);
+        expect(first.currentSheetId).toBe('sheet-1');
         expect(first.computing).toBe(true);
         let versions = 0;
         session.subscribe(() => {
@@ -331,6 +332,64 @@ describe('Session.load', () => {
         expect(session.context().visibledatarow[1] - before).toBe(60 - session.context().defaultrowlen);
     });
 
+    describe('a batch of records or formats alone lays the view out anew', () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1, A2: 2, A3: 3, A4: 4 } }).content());
+        const filter: Op[] = [
+            { kind: 'record', sheet: 'S', type: 'filter', id: 'f', set: { rect: [0, 0, 3, 0] }, whole: 1 },
+            {
+                kind: 'record',
+                sheet: 'S',
+                type: 'filterColumn',
+                id: 'fc',
+                set: { filter: 'f', column: 0, rows: [[1, 2]] },
+                whole: 1,
+            },
+        ];
+        // The view once the batch has landed live, beside the one a load of the document with it lays out.
+        const liveAndLoaded = (ops: Op[]) => {
+            const session = Session.load(blankView(), text, []);
+            const stop = session.run();
+            frames.run();
+            workers.started.at(-1)?.take({ t: 'batch', batch: { g: 0, now: 45_000, seed: 1, ops } });
+            frames.run();
+            stop();
+            return { live: session.context(), loaded: settled(text, [{ g: 0, now: 45_000, seed: 1, ops }]) };
+        };
+
+        test('a filter hides its rows', () => {
+            const { live, loaded } = liveAndLoaded(filter);
+            expect(live.visibledatarow.slice(0, 5)).toEqual(loaded.visibledatarow.slice(0, 5));
+            expect(live.visibledatarow[2]).toBe(live.visibledatarow[0]);
+        });
+
+        test('the filter buttons follow a filter', () => {
+            const { live, loaded } = liveAndLoaded(filter);
+            expect(live.filterOptions).toMatchObject({ startRow: 0, endRow: 3, startCol: 0, endCol: 0 });
+            expect(live.filterOptions).toEqual(loaded.filterOptions);
+        });
+
+        test('a merge past the grid extends it', () => {
+            const merge: Op = {
+                kind: 'record',
+                sheet: 'S',
+                type: 'merge',
+                id: 'm',
+                set: { rect: [4000, 0, 4001, 1] },
+                whole: 1,
+            };
+            const { live, loaded } = liveAndLoaded([merge]);
+            expect(live.visibledatarow).toHaveLength(4002);
+            expect(live.visibledatarow).toEqual(loaded.visibledatarow);
+        });
+
+        test('a format past the grid extends it', () => {
+            const { live } = liveAndLoaded([
+                { kind: 'format', sheet: 'S', ranges: [[5000, 0, 5000, 0]], set: { bl: 1 } },
+            ]);
+            expect(live.visibledatarow).toHaveLength(5001);
+        });
+    });
+
     test('opens on the first sheet that is shown', () => {
         const text = encodeBook(
             workbookOf({ id: 'a', fields: { hide: 1 } }, { id: 'b', cells: { A1: 1 } }, { id: 'c' }).content(),
@@ -356,6 +415,22 @@ describe('a worker that fails', () => {
         expect(session.context().refusal).toBeUndefined();
         expect(session.context().book.sheet('S')?.value(0, 1)).toBe(4);
         expect(session.context().computing).toBe(false);
+    });
+
+    test('a loaded document whose worker fails twice shows the blank book on its one sheet', () => {
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        workers.breakAt(({ t }) => t === 'load');
+        try {
+            workers.started.at(-1)?.fail();
+            frames.run();
+            expect(session.context().refusal).toBe('unreadable');
+            expect(session.context().currentSheetId).toBe('sheet-1');
+        } finally {
+            workers.breakAt(null);
+            stop();
+        }
     });
 
     test('a document that fails a second worker too is shown blank and read-only, and is no longer computing', () => {

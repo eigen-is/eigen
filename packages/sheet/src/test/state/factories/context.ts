@@ -30,7 +30,7 @@ export function committed(base: Context, next: Context): Context {
     if (next.sheets === base.sheets && next.allowEdit === base.allowEdit) return next;
     return produce(next, (draft: Context) => {
         draft.book = bookOf(next.sheets);
-        settleView(draft, 'all');
+        settleView(draft, 'all', true);
     });
 }
 
