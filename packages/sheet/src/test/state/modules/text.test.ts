@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { cellsOf } from '../../../engine/book/handle';
 import type { CellTextParts } from '../../../state/modules/text';
 import {
     clearMeasureTextCache,
@@ -13,7 +12,7 @@ import {
     getFontSet,
     getMeasureText,
 } from '../../../state/modules/text';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 
 installHappyDom();
 
@@ -84,7 +83,7 @@ describe('state/modules/text — getCellTextInfo General alignment', () => {
             layout({ value: 'x', display: 'TRUE', look: { ht: 0 } })?.textLeftAll,
         );
         const error =
-            cellsOf(workbookOf({ cells: { A1: { v: '#DIV/0!', e: 1 } } }))
+            reader(workbookOf({ cells: { A1: { v: '#DIV/0!', e: 1 } } }))
                 .sheet('s1')
                 ?.value(0, 0) ?? null;
         expect(typeof error).toBe('object');

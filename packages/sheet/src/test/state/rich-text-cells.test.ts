@@ -4,7 +4,6 @@
 
 import { describe, expect, test } from 'bun:test';
 import { produce } from 'immer';
-import { cellsOf } from '../../engine/book/handle';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
 import { cellDisplay, cellValue } from '../../engine/format';
 import type { Cell, CellMatrix } from '../../engine/types';
@@ -18,7 +17,7 @@ import { calcSelectionInfo } from '../../state/modules/selection';
 import { sortSelection } from '../../state/modules/sort';
 import { handleMerge } from '../../state/modules/toolbar';
 import type { DataValidationRule } from '../../state/types';
-import { workbookOf } from '../book';
+import { reader, workbookOf } from '../book';
 import { contextFactory, selectionFactory } from './factories/context';
 
 function rich(text: string): Cell {
@@ -61,7 +60,7 @@ describe('readers of a rich cell', () => {
         expect(getCellValue(0, 0, data, 'm')).toBe('Red');
         const value = getRealCellValue(0, 0, data);
         expect(value).toBe('Red');
-        const sheet = cellsOf(workbookOf({ cells: { A1: { s: [{ v: 'Re', bl: 1 }, { v: 'd' }] } } })).sheet('s1');
+        const sheet = reader(workbookOf({ cells: { A1: { s: [{ v: 'Re', bl: 1 }, { v: 'd' }] } } })).sheet('s1');
         if (!sheet) throw new Error('no sheet');
         const rule: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' };
         expect(sheetCellPassesRule(sheetContext([[]]), rule, sheet, 0, 0, sheet.display(0, 0))).toBe(true);
@@ -98,7 +97,7 @@ describe('readers of a rich cell', () => {
                 conditionValue: ['World'],
             },
         };
-        const book = cellsOf(
+        const book = reader(
             workbookOf({ cells: { A1: runs('Hello'), B1: runs('World') }, records: { conditionalFormat } }),
         );
         const styles = evaluateConditionalFormat(book.sheets()[0]);
@@ -116,7 +115,7 @@ describe('readers of a rich cell', () => {
     });
 
     test('filter conditions and the value list read the text', () => {
-        const sheet = cellsOf(
+        const sheet = reader(
             workbookOf({
                 cells: { A1: { s: [{ v: 'Hel', bl: 1 }, { v: 'lo' }] }, A2: 5 },
                 looks: [['A2', { fa: '0.00' }]],

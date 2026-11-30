@@ -9,8 +9,9 @@ import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, intersect, outsideOf } from '@workspace/lib/sheets/rect';
 import { Areas, keyOf, names, restyled } from './apply-format';
 import { cellAt, entryAt, inputOf, sameJson } from './apply-input';
+import type { BookSheet } from './dress';
 import { joinedSpans, LINE_KEYS } from './line-runs';
-import type { BookSheet, Workbook } from './workbook';
+import type { Workbook } from './workbook';
 
 type CellFormat = Extract<FormatOp, { ranges: unknown }>;
 type LineFormat = Extract<FormatOp, { lines: unknown }>;

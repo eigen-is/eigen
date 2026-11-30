@@ -11,9 +11,10 @@ export {
     unquoteSheetName,
 } from './a1-notation';
 export { applyOps } from './book/apply-ops';
+export { BLANK_SHEET_ID } from './book/dress';
 export type { Book, Literal, Sheet } from './book/handle';
 export { cellsOf } from './book/handle';
-export { BLANK_SHEET_ID, loadBook } from './book/load-book';
+export { loadBook } from './book/load-book';
 export type { Workbook } from './book/workbook';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';
 export type {

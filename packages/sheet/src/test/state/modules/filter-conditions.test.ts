@@ -8,7 +8,6 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { Scalar } from '@workspace/lib/sheets/ops';
-import { cellsOf } from '../../../engine/book/handle';
 import { parseCellInput } from '../../../engine/format';
 import type { Context } from '../../../state/context';
 import {
@@ -19,7 +18,7 @@ import {
     saveFilter,
 } from '../../../state/modules/filter';
 import type { Cell, FilterCondition, FilterConditionName } from '../../../state/types';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { contextFactory, editInPlace, loaded } from '../factories/context';
 
 function text(v: string): Cell {
@@ -40,7 +39,7 @@ type Held = { cell?: Scalar; fa?: string };
 const BLANKS: Held[] = [{}, { cell: '' }, { cell: '  ' }];
 
 function matches(condition: FilterCondition, { cell, fa }: Held): boolean {
-    const sheet = cellsOf(
+    const sheet = reader(
         workbookOf({ cells: cell === undefined ? {} : { A1: cell }, looks: fa ? [['A1', { fa }]] : [] }),
     ).sheet('s1');
     if (!sheet) throw new Error('no sheet');

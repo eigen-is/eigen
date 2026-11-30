@@ -292,10 +292,12 @@ export const FilterMenu: React.FC = () => {
         setConditionExpanded(savedCondition != null);
     }, [filterContextMenu]);
 
+    // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
+    const { book, answered } = context;
     useEffect(() => {
         if (col == null) return;
-        setFilterColors(getFilterColumnColors(contextRef.current, col, startRow, endRow));
-    }, [col, endRow, startRow]);
+        setFilterColors(getFilterColumnColors({ ...contextRef.current, book, answered }, col, startRow, endRow));
+    }, [col, endRow, startRow, book, answered]);
 
     if (!filterContextMenu) return null;
 

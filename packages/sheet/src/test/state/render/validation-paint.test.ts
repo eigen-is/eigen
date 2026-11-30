@@ -5,14 +5,13 @@ import { describe, expect, test } from 'bun:test';
 import { INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import { REFERENCE_ROW_COUNT, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
-import { cellsOf } from '../../../engine/book/handle';
 import { Canvas } from '../../../state/canvas';
 import type { Context } from '../../../state/context';
 import { cellGlyphAt } from '../../../state/modules/cell-glyph';
 import { checkboxChange } from '../../../state/modules/data-validation';
 import type { Cell, DataValidationRule } from '../../../state/types';
 import type { SheetSpec } from '../../book';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
@@ -56,7 +55,7 @@ function recordingCanvas() {
 // The context's own sheet, as the book the painter reads holds it, with one rule over `ranges`.
 function bookOf(ctx: Context, rule: DataValidationRule, ranges: Rect[], spec: SheetSpec = {}) {
     const validation = { ticks: { ranges, order: 'a0', rule } };
-    return cellsOf(workbookOf({ id: ctx.currentSheetId, ...spec, records: { validation } }));
+    return reader(workbookOf({ id: ctx.currentSheetId, ...spec, records: { validation } }));
 }
 
 function sheetContext(): Context {
@@ -78,7 +77,7 @@ function sheetContext(): Context {
 // Rows 4995 to 5004 of the sheet, ten rows of twenty pixels.
 function paintAround5000(ctx: Context) {
     const canvas = recordingCanvas();
-    new Canvas(canvas.element, ctx, { until: Number.POSITIVE_INFINITY, late: false }).drawMain({
+    new Canvas(canvas.element, ctx).drawMain({
         scrollWidth: 0,
         scrollHeight: 4995 * ROW_HEIGHT,
         drawWidth: 222,
@@ -152,7 +151,7 @@ describe('the painter and a tick box with its own values', () => {
     }
     function paintSheet(ctx: Context, offsetLeft: number, offsetTop: number) {
         const canvas = recordingCanvas();
-        new Canvas(canvas.element, ctx, { until: Number.POSITIVE_INFINITY, late: false }).drawMain({
+        new Canvas(canvas.element, ctx).drawMain({
             scrollWidth: 0,
             scrollHeight: 0,
             drawWidth: 222,
@@ -248,7 +247,7 @@ describe('the painter and a list rule', () => {
         }) as Context;
         ctx.book = bookOf(ctx, LIST, [[0, 1, 1, 1]], { cells: { B1: 1, B2: 3 }, looks: [['B1:B2', { fa: '0.00' }]] });
         const canvas = recordingCanvas();
-        new Canvas(canvas.element, ctx, { until: Number.POSITIVE_INFINITY, late: false }).drawMain({
+        new Canvas(canvas.element, ctx).drawMain({
             scrollWidth: 0,
             scrollHeight: 0,
             drawWidth: 222,

@@ -6,12 +6,11 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import { cellsOf } from '../../../engine/book/handle';
 import type { Context } from '../../../state/index';
 import { drawCellBorders } from '../../../state/render/borders';
 import type { CellOverflowMap, RenderPass } from '../../../state/render/types';
 import type { SheetSpec } from '../../book';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
 
 const RED = { style: 1, color: '#f00' };
@@ -26,7 +25,7 @@ function strokesOf(
     cellOverflowMap: CellOverflowMap = {},
 ): Stroke[] {
     const ctx = contextFactory() as Context;
-    const sheet = cellsOf(workbookOf({ looks, ...more })).sheet('s1');
+    const sheet = reader(workbookOf({ looks, ...more })).sheet('s1');
     if (!sheet) throw new Error('No sheet');
     const strokes: Stroke[] = [];
     let strokeStyle = '';

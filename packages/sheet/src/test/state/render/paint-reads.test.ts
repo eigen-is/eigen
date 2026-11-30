@@ -69,10 +69,7 @@ function readsACell(spec: SheetSpec): number {
                             }
                           : undefined,
     });
-    const canvas = new Canvas({ getContext: () => context } as unknown as HTMLCanvasElement, ctx, {
-        until: Number.POSITIVE_INFINITY,
-        late: false,
-    });
+    const canvas = new Canvas({ getContext: () => context } as unknown as HTMLCanvasElement, ctx);
     const left = columns[STRIP.left - 1];
     const frame = {
         scrollWidth: left,

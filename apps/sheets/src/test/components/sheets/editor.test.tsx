@@ -220,15 +220,14 @@ const tab = (id: string, name: string, order: string, comment: Record<string, { 
     columns: [],
     records: { comment },
 });
-const book = cellsOf(
-    new Workbook({
-        g: 0,
-        now: 0,
-        seed: 0,
-        computed: false,
-        sheets: [tab('s1', 'One', 'a0', {}), tab('s2', 'Two', 'a1', { c1: { row: 1, column: 1 } })],
-    }),
-);
+const held = new Workbook({
+    g: 0,
+    now: 0,
+    seed: 0,
+    computed: false,
+    sheets: [tab('s1', 'One', 'a0', {}), tab('s2', 'Two', 'a1', { c1: { row: 1, column: 1 } })],
+});
+const book = cellsOf(held, held.engine);
 const image: FloatingRecordItem = {
     kind: 'image',
     id: 'i1',

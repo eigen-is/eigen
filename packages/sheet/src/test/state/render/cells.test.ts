@@ -6,11 +6,10 @@ import { describe, expect, test } from 'bun:test';
 import { CELL_INDICATOR_SIZE, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import type { CellContent } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { cellsOf } from '../../../engine/book/handle';
 import { Canvas } from '../../../state/canvas';
 import type { Context } from '../../../state/context';
 import type { SheetSpec } from '../../book';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { workbookContextFactory } from '../factories/context';
 
 installHappyDom();
@@ -52,7 +51,7 @@ function paintedTriangles(ctx: Context): Triangle[] {
         },
     });
     const element = Object.assign(document.createElement('canvas'), { getContext: () => context });
-    new Canvas(element, ctx, { until: Number.POSITIVE_INFINITY, late: false }).drawMain({
+    new Canvas(element, ctx).drawMain({
         scrollWidth: 0,
         scrollHeight: 0,
         drawWidth: 148,
@@ -68,7 +67,7 @@ const paintedFills = (ctx: Context) => paintedTriangles(ctx).map(({ colour }) =>
 // A1 spans x 0..74 and y 0..20, and a sheet pixel paints one to the left and one up.
 const grid = (spec: SheetSpec) => {
     const ctx = workbookContextFactory({ visibledatarow: [20, 40], visibledatacolumn: [74, 148], devicePixelRatio: 1 });
-    ctx.book = cellsOf(workbookOf({ id: ctx.currentSheetId, ...spec }));
+    ctx.book = reader(workbookOf({ id: ctx.currentSheetId, ...spec }));
     return ctx;
 };
 const commented = (card: string, a1?: CellContent) =>

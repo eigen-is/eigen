@@ -29,7 +29,7 @@ export class Bands {
     // From a snapshot's flat bands (first column, n, n pairs of start row and look index i: `looks[i - 1]`, 0 plain),
     // equal neighbours joined. `held` counts every sheet's runs and bands, and each write here adds what it changed.
     public constructor(
-        flat: readonly number[],
+        flat: ArrayLike<number>,
         looks: readonly number[],
         private readonly held: { runs: number; bands: number },
     ) {

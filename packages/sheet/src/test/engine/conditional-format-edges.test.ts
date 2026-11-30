@@ -5,9 +5,8 @@ import { describe, expect, test } from 'bun:test';
 import type { CellAttrs, ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
 import { toA1 } from '../../engine/a1-notation';
 import type { Sheet } from '../../engine/book/handle';
-import { cellsOf } from '../../engine/book/handle';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
-import { workbookOf } from '../book';
+import { reader, workbookOf } from '../book';
 
 type Rule = ConditionalFormatRecord extends infer R ? (R extends unknown ? Omit<R, 'order'> : never) : never;
 
@@ -22,7 +21,7 @@ function sheetOf(
         for (const [c, v] of row.entries()) if (v !== null) cells[toA1(r, c)] = v;
     }
     const conditionalFormat = Object.fromEntries(rules.map((rule, i) => [`f${i}`, { ...rule, order: `a${i}` }]));
-    const [sheet] = cellsOf(workbookOf({ cells, looks, records: { conditionalFormat } })).sheets();
+    const [sheet] = reader(workbookOf({ cells, looks, records: { conditionalFormat } })).sheets();
     return sheet;
 }
 

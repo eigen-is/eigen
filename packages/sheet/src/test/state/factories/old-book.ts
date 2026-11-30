@@ -31,7 +31,8 @@ import { valueIsError } from '../../../engine/validation';
 // The book the old state shows. A state the book cannot hold, such as two sheets whose names differ only in case,
 // throws as an unreadable snapshot does.
 export function bookOf(sheets: readonly ShiftedSheet[]): Book {
-    return cellsOf(new Workbook(bookContentOf(sheets)));
+    const book = new Workbook(bookContentOf(sheets));
+    return cellsOf(book, book.engine);
 }
 
 // The old state's sheets, in any order: the book lists them by their `order`, ties in the order given.
