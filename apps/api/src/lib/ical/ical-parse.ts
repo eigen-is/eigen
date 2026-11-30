@@ -1,12 +1,13 @@
 // Reading iCalendar into event rows, each occurrence keyed by its wall-clock date. Every `.ics` enters through
 // parseCalendarStream, which refuses what no calendar file is. parseIcs reads bytes a stranger wrote, such as an iMIP
-// mail or a previewed file, and its result type cannot name an `X-EIGEN-*` fact, so a forged organizer link, color or
-// row id has nowhere to land. Only projectResource, which the calendar store runs on a resource it wrote, reads
-// Eigen's own lines.
+// mail or a previewed file, and keeps no `X-EIGEN-*` fact, so a forged organizer link, person stamp or row id goes
+// nowhere. Only projectResource, which the calendar store runs on a resource it wrote, reads Eigen's own lines.
 
 import { localToUtc, normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, EventData, ImipMethod, Organizer, Reminder } from '@workspace/lib/types/calendar';
 import { IMIP_METHODS } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import ICAL from 'ical.js';
 import { isExpandableRrule, isOutOfRangeRecurrenceStart, isSubDailyRrule } from './recurrence-limits';
 import { vtimezoneOffset } from './vtimezone';
@@ -24,6 +25,8 @@ export const EIGEN = {
     dtstamp: 'x-eigen-dtstamp',
     importedOrganizer: 'x-eigen-imported-organizer',
     guestCut: 'x-eigen-guest-cut',
+    // A parameter on an ATTENDEE or ORGANIZER line: the person behind its address.
+    user: 'x-eigen-user',
 } as const;
 
 type EigenName = (typeof EIGEN)[keyof typeof EIGEN];
@@ -230,6 +233,12 @@ export function projectReminders(vevent: ICAL.Component): Reminder[] {
     });
 }
 
+export function readUserStamp(prop: ICAL.Property): Reference | undefined {
+    const value = prop.getFirstParameter(EIGEN.user);
+    const parsed = typeof value === 'string' ? parseReference(value) : null;
+    return parsed?.kind === 'person' ? parsed.ref : undefined;
+}
+
 export function readStamp(vevent: ICAL.Component, name: EigenName): string | null {
     const value = vevent.getFirstPropertyValue(name);
     return typeof value === 'string' && value ? value : null;
@@ -322,6 +331,9 @@ type EventStamps = {
     color: string | null;
     // An exclusion's own SEQUENCE, which its stamp carries; null on every other row.
     sequence: number | null;
+    // The person stamp of each ATTENDEE line, in the order of the row's attendees.
+    attendeeRefs: ReadonlyArray<Reference | undefined>;
+    organizerRef: Reference | undefined;
 };
 
 const NO_STAMPS: EventStamps = {
@@ -334,6 +346,8 @@ const NO_STAMPS: EventStamps = {
     organizerEventId: null,
     color: null,
     sequence: null,
+    attendeeRefs: [],
+    organizerRef: undefined,
 };
 
 type ReadEvent = { event: ParsedEvent; stamps: EventStamps };
@@ -357,7 +371,13 @@ function stamped({ event, stamps }: ReadEvent): StoredEvent {
         event.data || stamps.organizerEventId || stamps.color
             ? {
                   ...event.data,
-                  organizer: organizer ? { ...organizer, userId: stamps.organizerUserId ?? undefined } : undefined,
+                  attendees: event.data?.attendees?.map((attendee, i) => ({
+                      ...attendee,
+                      ref: stamps.attendeeRefs[i],
+                  })),
+                  organizer: organizer
+                      ? { ...organizer, userId: stamps.organizerUserId ?? undefined, ref: stamps.organizerRef }
+                      : undefined,
                   organizerEventId: stamps.organizerEventId ?? undefined,
                   color: stamps.color ?? undefined,
               }
@@ -450,7 +470,8 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
 
             const recurrenceDate = recurrenceKeyOf(vevent, starts);
 
-            const attendees = vevent.getAllProperties('attendee').map(projectAttendee);
+            const attendeeProps = vevent.getAllProperties('attendee');
+            const attendees = attendeeProps.map(projectAttendee);
             const reminders = projectReminders(vevent);
 
             const organizerProp = vevent.getFirstProperty('organizer');
@@ -499,6 +520,8 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                     organizerUserId: readStamp(vevent, EIGEN.organizerUser),
                     organizerEventId: readStamp(vevent, EIGEN.organizerEvent),
                     color: readStamp(vevent, EIGEN.color),
+                    attendeeRefs: attendeeProps.map(readUserStamp),
+                    organizerRef: organizerProp ? readUserStamp(organizerProp) : undefined,
                 },
             });
 

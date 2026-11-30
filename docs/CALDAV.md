@@ -28,9 +28,9 @@ NFC is the only fold, because macOS clients send the same name in NFD form in a 
 
 ## GET serves the stored bytes, and PUT answers an ETag only for bytes it kept
 
-A resource is its bytes, so a GET returns them property for property, with the `X-EIGEN-*` lines the store added. The owner's own clients are the only readers of those. The ETag is the hash of the bytes the GET served.
+A resource is its bytes, so a GET returns them property for property, with the `X-EIGEN-*` lines and parameters the store added, the person stamp on attendee and organizer lines included. The owner's own clients are the only readers of those. The ETag is the hash of the bytes the GET served.
 
-A PUT often stores other bytes than it received. The store re-stamps the Eigen lines, and a linked copy keeps its own component. RFC 4791 § 5.3.4 lets the response carry an ETag only when the stored text equals the request body. Otherwise there is none, and the client re-reads. A PUT of what is already stored is judged on the bytes, commits nothing and moves no ctag, so no other client is sent to resync.
+A PUT often stores other bytes than it received. The store re-stamps the Eigen lines, and a linked copy keeps its own component. A phone strips the person stamps, sends its own, or moves an occurrence into a new block: each line gets the stamp its address carries anywhere in the stored event, and a stamp the client wrote is dropped ([CALENDAR.md](CALENDAR.md#a-person-stamp-belongs-to-its-address-in-the-whole-event)). RFC 4791 § 5.3.4 lets the response carry an ETag only when the stored text equals the request body. Otherwise there is none, and the client re-reads. A PUT of what is already stored is judged on the bytes, commits nothing and moves no ctag, so no other client is sent to resync.
 
 ## A PUT is judged inside the write lock
 
