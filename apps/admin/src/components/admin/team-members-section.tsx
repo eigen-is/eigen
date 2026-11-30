@@ -7,7 +7,6 @@ import { useMembers } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
-import { referenceOf } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { DetailSection, EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
@@ -61,10 +60,7 @@ export function TeamMembersSection({ team, organizationId }: TeamMembersSectionP
                         .sort((a, b) => a.name.localeCompare(b.name))
                         .map((member) => (
                             <div key={member.userId} className="flex items-center gap-3 py-2">
-                                <UserItem
-                                    reference={referenceOf({ id: member.userId, email: member.email, isGuest: false })}
-                                    className="flex-1 min-w-0"
-                                />
+                                <UserItem reference={member.ref} className="flex-1 min-w-0" />
                                 {!isDefaultTeam && (
                                     <TooltipButton
                                         icon={X}

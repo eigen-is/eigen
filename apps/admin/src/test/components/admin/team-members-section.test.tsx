@@ -31,8 +31,8 @@ mock.module('@workspace/lib/team', () => ({
     ...realTeam,
     useTeamMembers: () => ({
         data: [
-            { userId: U1, name: 'Ada', email: 'ada@test.eigen.is' },
-            { userId: U2, name: '', email: 'nameless@test.eigen.is' },
+            { userId: U1, ref: U1, name: 'Ada', email: 'ada@test.eigen.is' },
+            { userId: U2, ref: U2, name: '', email: 'nameless@test.eigen.is' },
         ],
     }),
 }));

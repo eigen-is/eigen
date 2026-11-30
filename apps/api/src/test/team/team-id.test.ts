@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import { getServerConfig } from '../../lib/config/server-config';
-import { authedRequest, createTeam, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTeam, getTestContext } from '../setup';
 
 describe('Team routes take a team owner id', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -15,6 +15,13 @@ describe('Team routes take a team owner id', () => {
     test('the prefixed id lists the members', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/members`);
         expect(res.status).toBe(200);
+    });
+
+    test('each member comes with the reference a row asks the lookup by', async () => {
+        const defaultTeam = teamOwnerId(getServerConfig()?.defaultTeamId ?? '');
+        const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${defaultTeam}/members`);
+        const members = await assertJson<{ userId: string; ref: string }[]>(res);
+        expect(members.find((member) => member.userId === ctx.bob.user.id)?.ref).toBe(ctx.bob.user.id);
     });
 
     test('a bare team id is a 400', async () => {
