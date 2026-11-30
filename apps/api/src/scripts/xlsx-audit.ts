@@ -24,7 +24,6 @@ import { peakRss } from '../lib/document/transform/peak-rss';
 import type { SheetsImportJob } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
-import type { OfficeMedia } from '../lib/export/export-image';
 import { sheetNames } from '../lib/export/sheets/xlsx/package';
 import { cut } from '../lib/export/sheets/xlsx/strings';
 import type { writeXlsx } from '../lib/export/sheets/xlsx/to-xlsx';
@@ -1432,23 +1431,25 @@ async function xlsxRoundtripChild(
         const data = new Uint8Array(await Bun.file(file).arrayBuffer());
         const a = await step('import', () => readXlsx(data, READ_OPTIONS));
         const losses = lossCounter();
-        let prepared: OfficeMedia[] = [];
         const bytes = await step('export', async () => {
-            prepared = await officeMedia(a.media);
-            // The writer writes the book the import stores, as an export reads it.
-            const stored = importXlsxBook(
-                data.buffer,
-                job,
-                Date.now() + TRANSFORM_LIMITS.import.deadlineMs,
-            ).snapshotJson;
-            const book = loadBook(new TextDecoder().decode(stored), []);
+            // The writer writes the book the import stores, as an export reads it, with the pictures that import
+            // named: each import names its media afresh.
+            const stored = importXlsxBook(data.buffer, job, Date.now() + TRANSFORM_LIMITS.import.deadlineMs);
+            const media = stored.images.map(({ name, contentType, data }) => ({
+                name,
+                contentType,
+                data: Buffer.from(data),
+            }));
+            const prepared = await officeMedia(media);
+            const book = loadBook(new TextDecoder().decode(stored.snapshotJson), []);
             if (typeof book === 'string') throw new Error(`The import stores no workbook that opens (${book})`);
             return write(cellsOf(book), { title: '', media: prepared, lost: losses.lost });
         });
         const b = await step('reimport', () => readXlsx(bytes, READ_OPTIONS));
         const warnings = lossCounts(losses.warnings());
         const groups = await step('compare', async () => {
-            const media = { a: await mediaFacts(prepared), b: await mediaFacts(b.media) };
+            // The first import's pictures as the writer was given them, under the names its sheets use.
+            const media = { a: await mediaFacts(await officeMedia(a.media)), b: await mediaFacts(b.media) };
             return classifyDifferences({ warnings, a: a.sheets, b: b.sheets, media });
         });
         return { warnings, groups, charts: chartsNotImported(a.warnings, a.sheets) };
