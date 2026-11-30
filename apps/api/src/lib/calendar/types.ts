@@ -8,11 +8,13 @@ import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 
 // What the transport vouches for about an inbound REQUEST: the relay envelope, or a verified mail sender. None of it
 // comes from the message body.
+// `organizerUserId` is where the answer goes: the organizer's Home, a person's or a team's, or the sender's mailbox as an
+// email reference. `createByUserId` is who wrote the event, as its creator stamp names them.
 export type InvitationLink = {
     organizerEmail: string;
     organizerEventId: string;
-    organizerUserId: string;
-    createByUserId: string;
+    organizerUserId: Reference;
+    createByUserId: Reference;
 };
 
 // Who answers an invitation: a member over the relay, by the stamp on their line, a sender by mail by their address,

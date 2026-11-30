@@ -8,7 +8,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import type { Attendee, ImipMethod, Organizer } from '@workspace/lib/types/calendar';
 import type { AddressObject, Attachment, CalendarInvite } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
-import { externalOwnerId } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import type { Home } from '../home';
 import { parseIcs, serializeEventForImip } from '../ical';
 import type { EventToBuild } from '../ical/ical-component';
@@ -191,15 +191,19 @@ export async function processInboundImip(
         if (parsed.endTime < parsed.startTime) parsed.endTime = parsed.startTime;
     }
 
+    // A copy links to the sender's mailbox, so its answer goes back by mail, an own-domain sender's included: the
+    // server cannot prove which member sent a mail.
+    const mailbox = parseReference(sender);
+    if (mailbox?.kind !== 'email') return;
+
     if (method === 'REQUEST') {
         // A mail may carry several series, and each is one REQUEST: its master and occurrences take one decision.
-        const organizerUserId = externalOwnerId(sender);
         for (const [uid, requested] of Map.groupBy(acted, (parsed) => parsed.uid)) {
             await calendar.receiveRequest(requested, {
                 organizerEmail: sender,
                 organizerEventId: uid,
-                organizerUserId,
-                createByUserId: organizerUserId,
+                organizerUserId: mailbox.ref,
+                createByUserId: mailbox.ref,
             });
         }
         return;
@@ -212,13 +216,11 @@ export async function processInboundImip(
     for (const parsed of ordered) {
         const { recurrenceDate } = parsed;
         if (method === 'CANCEL') {
-            const organizerEmail = parsed.data?.organizer?.email;
-            if (!sentBy(organizerEmail)) continue;
-            const organizerUserId = externalOwnerId(organizerEmail);
+            if (!sentBy(parsed.data?.organizer?.email)) continue;
             if (recurrenceDate) {
-                await calendar.cancelInvitationOccurrence(parsed.uid, organizerUserId, { ...parsed, recurrenceDate });
+                await calendar.cancelInvitationOccurrence(parsed.uid, mailbox.ref, { ...parsed, recurrenceDate });
             } else {
-                await calendar.removeInvitation(parsed.uid, organizerUserId);
+                await calendar.removeInvitation(parsed.uid, mailbox.ref);
             }
         } else if (method === 'REPLY') {
             if (recurrenceDate && ++replyDates > IMIP_MAX_REPLY_DATES) continue;

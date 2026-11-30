@@ -5,6 +5,7 @@
 
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
+import { validateEmailAddress } from '@workspace/lib/validation';
 import type { AsyncSingleton } from '../../utils/singleton';
 import { createAsyncSingleton } from '../../utils/singleton';
 import { ApiError } from '../core';
@@ -134,6 +135,8 @@ async function createHome(ownerId: string, onClosed: () => void): Promise<Home> 
     const parsed = parseOwnerId(ownerId);
     switch (parsed.type) {
         case 'user': {
+            // An address is a mailbox, such as the organizer of an invitation that came by mail, and has no Home.
+            if (validateEmailAddress(ownerId)) throw new ApiError(400, 'Cannot get home for an address');
             const user = await getUserById(parsed.id);
             if (!user) throw new ApiError(404, 'User not found');
             return isGuest(user) ? new GuestHome(user, onClosed) : new UserHome(user, onClosed);

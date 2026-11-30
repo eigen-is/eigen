@@ -337,8 +337,7 @@ export function storedOrganizerAddress(resource: ICAL.Component): string | null 
     return address || null;
 }
 
-// The link comes from trusted message fields only: the relay envelope, or `external_<address>` for a DKIM-aligned iMIP
-// sender.
+// The link comes from trusted message fields only: the relay envelope, or the address of a DKIM-aligned iMIP sender.
 export function stampInvitationLink(
     resource: ICAL.Component,
     link: { organizerEventId: string; organizerUserId: string },

@@ -393,7 +393,7 @@ describe('CalDAV client sync on web-created events', () => {
             });
             const before = await syncToken();
 
-            await home.calendar.removeInvitation(uid, `external_${ORGANIZER}`);
+            await home.calendar.removeInvitation(uid, ORGANIZER);
 
             const xml = await delta(before);
             expect(xml).toContain(uri);

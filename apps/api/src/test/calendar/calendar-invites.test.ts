@@ -8,6 +8,7 @@ import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, collectSSE, eventually, findOrFail, getTestContext } from '../setup';
 
 describe('Calendar Invites', () => {
@@ -239,7 +240,7 @@ describe('Calendar Invites', () => {
         });
 
         const orgEventId = `ext-occurrence-${crypto.randomUUID()}`;
-        const orgUserId = 'external_org@example.com';
+        const orgUserId = 'org@example.com';
         await home.calendar.receiveRequest(
             [
                 {
@@ -266,8 +267,8 @@ describe('Calendar Invites', () => {
             {
                 organizerEmail: 'org@example.com',
                 organizerEventId: orgEventId,
-                organizerUserId: orgUserId,
-                createByUserId: orgUserId,
+                organizerUserId: testRef(orgUserId),
+                createByUserId: testRef(orgUserId),
             },
         );
         const copy = findOrFail(await home.calendar.getEventsByUid(orgEventId), () => true);
@@ -314,8 +315,8 @@ describe('Calendar Invites', () => {
         const linkOf = (organizerEventId: string, organizerUserId = ctx.alice.user.id) => ({
             organizerEmail: ctx.alice.user.email,
             organizerEventId,
-            organizerUserId,
-            createByUserId: organizerUserId,
+            organizerUserId: testRef(organizerUserId),
+            createByUserId: testRef(organizerUserId),
         });
 
         // A deleted copy is no record of an answer, so the organizer's next save files it again, as a mailed one does.

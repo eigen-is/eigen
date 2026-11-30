@@ -6,7 +6,7 @@
 
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { isExternalOwnerId } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
@@ -75,15 +75,15 @@ export function answerOrganizer(
     status: Attendee['status'],
     recurrenceDate?: string,
 ): void {
-    const link = event.data?.organizer?.userId;
+    const link = parseReference(event.data?.organizer?.userId ?? '');
     const organizerEventId = event.data?.organizerEventId;
     if (!link || !organizerEventId) return;
-    if (isExternalOwnerId(link)) {
+    if (link.kind === 'email') {
         const mail = composeRsvpReply(event, user.email, user.name ?? user.email, status, recurrenceDate);
         sendMail(mail).catch((err) => console.error('Failed to send iMIP reply:', err));
         return;
     }
-    pushToHomes([link], {
+    pushToHomes([link.ref], {
         type: 'calendar:rsvp',
         eventId: organizerEventId,
         attendee: referenceOfUser(user),
@@ -117,12 +117,12 @@ function answeredOccurrence(event: EventToBuild): string | undefined {
 }
 
 // The organizer as the Home that holds the event names it: its own id, whatever the file stores.
-type HomeOrganizer = Organizer & { userId: string };
+type HomeOrganizer = Organizer & { userId: Reference };
 
 // A guest answers the ORGANIZER, and only the calendar's own Home holds the event, so every message names the one its
 // file stores. A file that stores none is organized by the Home's user, or on a team, which has no address, by `user`.
 export function organizerOf(organizerHome: Home, user: User | undefined, stored?: Organizer): HomeOrganizer {
-    const userId = organizerHome.user.id;
+    const userId = referenceOfUser(organizerHome.user);
     if (stored) return { ...stored, userId };
     const named = organizerHome.user.email ? organizerHome.user : user;
     return named

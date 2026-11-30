@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
-import { externalOwnerId } from '@workspace/lib/types/owner';
 import { and, eq, sql } from 'drizzle-orm';
 import { user as userSchema } from '../../auth-schema';
 import { getAuthDrizzleDb } from '../lib/auth/auth';
@@ -9,6 +8,7 @@ import * as schema from '../lib/calendar/schema';
 import type { ParsedEvent } from '../lib/ical/ical-parse';
 import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
+import { testRef } from './reference-test-helpers';
 import { ensureServer } from './setup';
 
 // One scratch root per test run, wiped by each test file's beforeAll.
@@ -82,6 +82,6 @@ export const receiveMailed = (calendar: Calendar, parsed: ParsedEvent, sender: s
     calendar.receiveRequest([parsed], {
         organizerEmail: sender,
         organizerEventId: parsed.uid,
-        organizerUserId: externalOwnerId(sender),
-        createByUserId: externalOwnerId(sender),
+        organizerUserId: testRef(sender),
+        createByUserId: testRef(sender),
     });
