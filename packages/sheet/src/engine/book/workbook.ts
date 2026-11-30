@@ -5,7 +5,7 @@
 
 import type { EditResult, Literal, SheetSource } from '@workspace/formula';
 import { Engine } from '@workspace/formula';
-import { GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
+import { GRID_COLUMNS } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
@@ -134,17 +134,10 @@ export class Workbook extends Dress {
         before(0, GRID_COLUMNS);
     }
 
-    // A formula as a person types it at a cell of `sheet`, compiled once. An ask is its value as if it sat in the asked
-    // cell, its relative references reading from there; a formula too long to store has no value anywhere.
-    public ask(
-        sheet: string,
-        typed: string,
-        row: number,
-        column: number,
-    ): (row: number, column: number) => Literal | null {
-        const named = [...this.sheets.keys()].map((id) => ({ id, name: this.records.fields(id).name }));
-        const stored = storedText(typed, row, column, sheetFinder(named));
-        return typeof stored === 'string' && this.sheets.has(sheet) ? this.engine.compile(sheet, stored) : () => null;
+    // A formula rule's stored key at `sheet`, compiled once. An ask is its value as if it sat in the asked cell, its
+    // relative references reading from there.
+    public ask(sheet: string, key: string): (row: number, column: number) => Literal | null {
+        return this.sheets.has(sheet) ? this.engine.compile(sheet, key) : () => null;
     }
 
     // Adds a sheet as the load builds one, after the last tab until orderSheets places it, and hands back the formulas

@@ -547,7 +547,7 @@ describe('a formula rule', () => {
         order: 'a0',
         format: { textColor: null, cellColor: '#ff0000' },
         conditionName: 'formula',
-        conditionValue: ['=A1>2'],
+        conditionValue: ['=RC>2'],
         ranges: [[0, 0, 4, 0]],
     };
     const text = encodeBook(
@@ -571,9 +571,7 @@ describe('a formula rule', () => {
         expect(workers.started.at(-1)?.taken.at(-1)).toMatchObject({
             t: 'ask',
             sheet: 'S',
-            formula: '=A1>2',
-            row: 0,
-            column: 0,
+            formula: '=RC>2',
             rect: [0, 0, 4, 0],
         });
         // A second paint before the answer asks nothing more, and the answer's frame is a new version.

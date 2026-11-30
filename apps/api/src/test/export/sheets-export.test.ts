@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { ConditionalFormatRecord, Rect, SheetContent, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
-import { engineBook } from '@workspace/sheet/engine';
+import { engineBook, loadBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import { ApiError } from '../../lib/core/errors';
 import type { XmlElement } from '../../lib/core/xml';
@@ -596,6 +597,59 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(warnings).toEqual([{ code: 'conditional-formats-dropped', count: 1 }]);
     });
 
+    // A file's rule over two ranges, reading its own row, a fixed cell and another sheet, as the corpus writes them.
+    test('a formula rule read from a file, written and read again keeps its key and lights the same cells', () => {
+        const cf = (sqref: string, formula: string) =>
+            `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+        const file = xlsxFixture({
+            sheets: [
+                {
+                    name: 'Data',
+                    data: rowsXml([
+                        ['B1', 1],
+                        ['B2', 9],
+                        ['B3', 1],
+                        ['B5', 7],
+                        ['E1', 5],
+                    ]),
+                    after: cf('A1:A3 A5', '$B1&gt;$E$1') + cf('C2:C4', 'Other!A1&gt;0'),
+                },
+                { name: 'Other', data: rowsXml([['A2', 3]]) },
+            ],
+        });
+        const loaded = (sheets: SheetContent[]) => {
+            const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
+            if (typeof book === 'string') throw new Error(book);
+            book.engine.recalc();
+            return book;
+        };
+        // Each rule's key and the cells of its ranges, one column each, where it holds.
+        const lit = (sheets: SheetContent[]) => {
+            const book = loaded(sheets);
+            return ruleList(sheets[0].records.conditionalFormat).map((rule) => {
+                const key = rule.type === 'default' ? String(rule.conditionValue[0]) : '';
+                const ask = book.ask(sheets[0].id, key);
+                const cells = rule.ranges.flatMap(([top, left, bottom]) =>
+                    Array.from({ length: bottom - top + 1 }, (_, at) => [top + at, left]),
+                );
+                return [key, cells.filter(([row, column]) => ask(row, column) === true)];
+            });
+        };
+        const read = importedSheets(file);
+        const twice = importedSheets(exportXlsx(engineBook(loaded(read))));
+        expect(lit(read)).toEqual([
+            [
+                '=RC2>R1C5',
+                [
+                    [1, 0],
+                    [4, 0],
+                ],
+            ],
+            ['=[sheet-1]!R[-1]C[-2]>0', [[2, 2]]],
+        ]);
+        expect(lit(twice)).toEqual(lit(read));
+    });
+
     test('exports formula rules as expression sans leading equals', async () => {
         const rules: FormatList = [
             {
@@ -604,7 +658,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 format: { textColor: '#0000FF', cellColor: null },
                 conditionName: 'formula',
                 conditionRange: [],
-                conditionValue: ['=LEN(B2)>2'],
+                conditionValue: ['=LEN(RC)>2'],
             },
         ];
         const book = bookOf(cfSheet(rules, { B2: 'longtext' }));
@@ -627,7 +681,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
                 format: { textColor: '#0000FF', cellColor: null },
                 conditionName: 'formula',
                 conditionRange: [],
-                conditionValue: ['=LEN(B2)>2'],
+                conditionValue: ['=LEN(RC)>2'],
             },
         ];
         const book = bookOf(cfSheet(rules, { B2: 'longtext' }));

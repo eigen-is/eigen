@@ -216,7 +216,7 @@ test('the filter by color says the colors are still being worked out, and offers
                     order: 'a0',
                     format: { textColor: null, cellColor: '#ff0000' },
                     conditionName: 'formula',
-                    conditionValue: ['=C1>0'],
+                    conditionValue: ['=RC>0'],
                     ranges: [[0, 2, 4999, 2]],
                 },
             },

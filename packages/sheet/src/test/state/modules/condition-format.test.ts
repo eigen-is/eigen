@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { sheetFinder, storedText } from '@workspace/formula/text';
 import type { SingleRange } from '@workspace/lib/sheets';
 import type { ConditionRuleType } from '../../../state/modules/condition-format';
 import { conditionalStyles, conditionRuleError } from '../../../state/modules/condition-format';
@@ -69,9 +70,16 @@ function numberRows(rows: number[][]) {
     return rows.map((row) => row.map((v) => ({ v, m: String(v), ct: { t: 'n', fa: 'General' } })));
 }
 
+function keyAt(typed: string, { row, column }: SingleRange, sheets: readonly { id?: string; name: string }[]): string {
+    const named = sheets.map(({ id, name }) => ({ id: id ?? name, name }));
+    const key = storedText(typed, row[0], column[0], sheetFinder(named));
+    if (typeof key !== 'string') throw new Error(key.reason);
+    return key;
+}
+
 const range = (r0: number, r1: number, c0: number, c1: number): SingleRange => ({ row: [r0, r1], column: [c0, c1] });
 
-// The cells a single formula rule paints, sorted.
+// The cells a single formula rule paints, sorted, the formula typed at the first range's top-left as its key.
 function painted(formula: string, ranges: SingleRange[]): string[] {
     const ctx = workbookContextFactory();
     ctx.sheets[0].name = 'Sheet1';
@@ -88,7 +96,7 @@ function painted(formula: string, ranges: SingleRange[]): string[] {
             format: { cellColor: '#ff0000' },
             conditionName: 'formula',
             conditionRange: [],
-            conditionValue: [formula],
+            conditionValue: [keyAt(formula, ranges[0], ctx.sheets)],
         },
     ]);
     commit(ctx);

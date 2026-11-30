@@ -3,6 +3,7 @@
 // button per rule asks first, then says no writer removes a rule yet, so the dialog is a list with only Close in its
 // footer.
 
+import { parseStored, printA1 } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
@@ -31,6 +32,7 @@ export function ManageRules() {
     const { context, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
+    const sheetName = (id: string) => context.book.sheet(id)?.fields.name;
     // The rule whose delete is being asked about.
     const [deleting, setDeleting] = useState<[string, Readonly<ConditionalFormatRecord>]>();
 
@@ -52,7 +54,7 @@ export function ManageRules() {
                         <div key={id} className="flex items-center gap-3 px-3 py-2 text-sm">
                             <RuleSwatch rule={rule} />
                             <div className="flex-1 min-w-0">
-                                <div className="font-medium truncate">{describeRule(rule)}</div>
+                                <div className="font-medium truncate">{describeRule(rule, sheetName)}</div>
                                 <div className="text-xs text-muted-foreground truncate">{rangesText(rule.ranges)}</div>
                             </div>
                             <TooltipButton
@@ -74,8 +76,8 @@ export function ManageRules() {
                 description={
                     deleting && (
                         <>
-                            Delete <strong>{describeRule(deleting[1])}</strong> on {rangesText(deleting[1].ranges)}? Its
-                            cells lose this formatting.
+                            Delete <strong>{describeRule(deleting[1], sheetName)}</strong> on{' '}
+                            {rangesText(deleting[1].ranges)}? Its cells lose this formatting.
                         </>
                     )
                 }
@@ -123,20 +125,26 @@ function RuleSwatch({ rule }: { rule: Readonly<ConditionalFormatRecord> }) {
     );
 }
 
-function describeRule(rule: Readonly<ConditionalFormatRecord>): string {
+function describeRule(rule: Readonly<ConditionalFormatRecord>, sheetName: (id: string) => string | undefined): string {
     switch (rule.type) {
         case 'colorGradation':
             return 'Color scale';
         case 'dataBar':
             return 'Data bar';
         case 'default':
-            return describeDefaultRule(rule);
+            return describeDefaultRule(rule, sheetName);
     }
 }
 
-function describeDefaultRule(rule: Readonly<DefaultRuleRecord>): string {
+// A formula rule holds its stored key, which reads as typed at the rule's first cell.
+function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, sheetName: (id: string) => string | undefined): string {
     const label = RULE_LABELS[rule.conditionName] ?? rule.conditionName;
     const values = rule.conditionValue ?? [];
+    if (rule.conditionName === 'formula') {
+        const key = String(values[0]);
+        const tree = parseStored(key);
+        return `${label} ${'reason' in tree ? key.slice(1) : printA1(tree, rule.ranges[0][0], rule.ranges[0][1], sheetName)}`;
+    }
 
     switch (rule.conditionName) {
         case 'greaterThan':
@@ -147,7 +155,6 @@ function describeDefaultRule(rule: Readonly<DefaultRuleRecord>): string {
         case 'notEqual':
         case 'textContains':
         case 'occurrenceDate':
-        case 'formula':
             return values[0] != null ? `${label} ${values[0]}` : label;
         case 'between':
         case 'notBetween':
