@@ -216,6 +216,29 @@ describe('the open', () => {
         expect(shown(engine, 5)).toEqual([4, '#NAME?', '#NAME?', 'kept', '#NAME?']);
     });
 
+    test('of a walk a halted pass left computes such a call it had still to compute, as the engine walked would', () => {
+        // A2 reads enough cells for the host to be asked, and is computed before B1, which the halt leaves flagged.
+        const column: TestCell[] = Array.from({ length: 3000 }, (_, row) => [row + 2, 0, 1]);
+        const live = opened(
+            [
+                [0, 0, 3],
+                [1, 0, 3003, '=R[-1]C+SUM(R3C1:R3002C1)'],
+                [0, 1, 42, '=GETPIVOTDATA("x",RC[-1])'],
+                [0, 2, 'kept', '=IFERROR(NOSUCH(),"")'],
+                ...column,
+            ],
+            true,
+        );
+        live.setValue('s', 0, 0, 4);
+        live.recalc(() => true);
+        expect([live.settled(), live.valueOf('s', 0, 1)]).toEqual([false, 42]);
+        const reloaded = new Engine(walked(live), 0, 0, live.settled());
+        reloaded.recalc();
+        live.recalc();
+        expect(shown(reloaded, 3)).toEqual(shown(live, 3));
+        expect(shown(reloaded, 3)).toEqual([4, '#NAME?', 'kept']);
+    });
+
     test('of a computed snapshot computes no formula this build cannot evaluate that holds #REF!', () => {
         const { count, recalc } = counted(
             [

@@ -9,7 +9,7 @@ import type { LineEdit } from '../edit/transform';
 import { sheetEdit } from '../edit/transform';
 import { Fact } from '../eval/facts';
 import { FUNCTIONS } from '../functions/library';
-import { CellKind, KIND_MASK } from '../store/column';
+import { CellKind, KIND_MASK, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { CellSink, Literal, SheetSource } from '../store/workbook';
 import { admit, admitRows, ChangeKind, Workbook } from '../store/workbook';
@@ -212,7 +212,8 @@ export class Engine {
     }
 
     // Reports the cells of a block that hold a value or a formula, a column at a time and down its rows, as a load
-    // takes them. The sink must not write to the engine: after a write, what the walk reports is not defined.
+    // takes them. The sink must not write to the engine: after a write, what the walk reports is not defined. A call
+    // of a function this build lacks that is still to compute comes with no value, so a load does not keep the old.
     public cells(
         sheet: string,
         cell: CellSink,
@@ -227,12 +228,14 @@ export class Engine {
         const last = Math.min(right, columns.length - 1);
         for (let c = left; c <= last; c += 1) {
             const column = columns[c];
-            const { kind, shape } = column;
+            const { kind, shape, pending } = column;
             const end = Math.min(bottom + 1, column.length);
             for (let row = top; row < end; row += 1) {
                 const id = shape[row];
                 if (kind[row] === 0 && id === 0) continue;
-                cell(row, c, workbook.value(column, row), id > 0 ? workbook.shapes.shape(id).text : null);
+                const stale = pending > 0 && kind[row] > SETTLED && (this.calc.factsOf(id) & Fact.Lacking) !== 0;
+                const text = id > 0 ? workbook.shapes.shape(id).text : null;
+                cell(row, c, stale ? null : workbook.value(column, row), text);
             }
         }
     }
