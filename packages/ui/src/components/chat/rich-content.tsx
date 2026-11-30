@@ -4,8 +4,8 @@
 // and `>` around one are never part of a link.
 
 import { findMentions } from '@workspace/lib/validation';
-import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import type { ReactNode } from 'react';
+import { UserNameCard } from '../user/user-name-card';
 
 // Matches http(s) URLs, trimming trailing punctuation.
 const URL_REGEX = /https?:\/\/[^\s<>'")\]]+[^\s<>'")\].,;:!?]/g;
