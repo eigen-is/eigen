@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
-import { handleColumnHeaderMouseDown, handleRowHeaderMouseDown } from '../../../state/events/mouse-header';
+import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
 import type { GlobalCache } from '../../../state/types';
 import { workbookContextFactory } from '../factories/context';
 import { stubMeasuringCanvas } from '../factories/measuring-canvas';
@@ -21,7 +21,7 @@ function composingFormula(): Context {
 }
 
 function press(
-    handler: typeof handleColumnHeaderMouseDown | typeof handleRowHeaderMouseDown,
+    axis: 'row' | 'column',
     ctx: Context,
     pressClosedMenu: boolean,
     cellInput = document.createElement('div'),
@@ -40,33 +40,40 @@ function press(
     event.preventDefault = () => {
         prevented = true;
     };
-    handler(ctx, globalCache, event, container, cellInput, null);
+    handleHeaderMouseDown(ctx, globalCache, event, container, cellInput, null, axis);
     return prevented;
 }
 
-describe.each([
-    ['column', handleColumnHeaderMouseDown],
-    ['row', handleRowHeaderMouseDown],
-])('a press on a %s header', (name, handler) => {
+describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
     test('that closes a menu puts no reference into the formula being composed, and keeps the focus', () => {
         const ctx = composingFormula();
-        expect(press(handler, ctx, true)).toBe(true);
+        expect(press(axis, ctx, true)).toBe(true);
         expect(ctx.picker.func_selectedrange).toBeUndefined();
     });
 
     test('with no menu open still takes the reference', () => {
         const ctx = composingFormula();
-        press(handler, ctx, false);
+        press(axis, ctx, false);
         expect(ctx.picker.func_selectedrange).toBeDefined();
     });
 
     // The pointer is at x 100 and y 30: column B and row 2.
-    const reference = name === 'row' ? '2:2' : 'B:B';
+    const reference = axis === 'row' ? '2:2' : 'B:B';
 
     test('picks the first range of a formula that has none yet', () => {
         const ctx = composingFormula();
-        press(handler, ctx, false);
+        press(axis, ctx, false);
         expect(ctx.picker.selectingRangeIndex).toBe(0);
+        // The drag that follows moves along the header's axis, and the picked range spans every line across.
+        expect([ctx.picker.rangestart, ctx.picker.rangedrag_row_start, ctx.picker.rangedrag_column_start]).toEqual([
+            false,
+            axis === 'row',
+            axis === 'column',
+        ]);
+        const picked = ctx.picker.func_selectedrange;
+        const [span, edges] =
+            axis === 'row' ? [picked?.width_move, ctx.visibledatacolumn] : [picked?.height_move, ctx.visibledatarow];
+        expect(span).toBe((edges.at(-1) ?? 0) - 1);
     });
 
     test('with Ctrl starts the next range, with a comma only after a reference', () => {
@@ -74,13 +81,13 @@ describe.each([
         const cellInput = document.createElement('div');
         cellInput.innerHTML = '<span>=SUM(</span>';
         window.getSelection()?.removeAllRanges();
-        press(handler, ctx, false, cellInput, true);
+        press(axis, ctx, false, cellInput, true);
         expect(cellInput.innerText).toBe(`=SUM(${reference}`);
 
         const closed = document.createElement('div');
         closed.innerHTML = '<span>=SUM(A1)</span>';
         window.getSelection()?.removeAllRanges();
-        press(handler, composingFormula(), false, closed, true);
+        press(axis, composingFormula(), false, closed, true);
         expect(closed.innerText).toBe(`=SUM(A1,${reference}`);
     });
 });

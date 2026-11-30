@@ -29,6 +29,7 @@ export * from './range-picker';
 export * from './rowcol';
 export * from './search-replace';
 export * from './selection';
+export * from './selection-geometry';
 export * from './sheet';
 export * from './split-column';
 export * from './text';

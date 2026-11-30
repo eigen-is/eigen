@@ -4,50 +4,27 @@
 // A press that only closes an app-bar menu is swallowed while a formula is composed. The sheet overlay calls these
 // from its DOM handlers; the drag that follows a press lives in its own file.
 
-import { isNil, last } from 'es-toolkit/compat';
+import { isNil } from 'es-toolkit/compat';
 import type { Context } from '../context';
-import {
-    caretTakesRange,
-    cellFocus,
-    createFormulaRangeSelect,
-    createRangeHighlight,
-    deselectFloatingObject,
-    functionHTMLGenerate,
-    getCellDataValidation,
-    holdsTickBox,
-    rangeSetValue,
-    updateFunctionHint,
-} from '../modules';
-import { cancelFunctionrangeSelected, cancelNormalSelected, mergeBorder, mergeMoveMain } from '../modules/cell';
+import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation, holdsTickBox } from '../modules';
+import { cancelNormalSelected, mergeBorder, mergeMoveMain } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import type { CellGlyph } from '../modules/cell-glyph';
 import { cellGlyphAt } from '../modules/cell-glyph';
 import { getFilterButtonAtPosition } from '../modules/filter';
+import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
-import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from '../modules/location';
+import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { normalizeSelection, selectAll } from '../modules/selection';
+import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
 import { notYet } from '../not-yet';
-import type { GlobalCache } from '../types';
-import { extendSelectionGeometry } from './mouse-drag';
+import type { GlobalCache, Selection } from '../types';
 
 // A glyph outranks the selection's drag handles, so a handle asks this before its mousedown starts a drag, outside a
 // recipe. The press then bubbles to the cell area, whose handleCellAreaMouseDown does the glyph's job.
 export function cellGlyphAtPointer(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement): CellGlyph | undefined {
     const { x, y, inside } = sheetPoint(ctx, e, cellArea);
     return inside ? cellGlyphAt(ctx, x, y) : undefined;
-}
-
-// Whether a press on a cell puts its reference into the formula being composed, rather than committing the edit.
-function takesFormulaReference(ctx: Context): boolean {
-    return (
-        ctx.editingCellPosition.length > 0 &&
-        Boolean(
-            ctx.picker.rangestart ||
-                ctx.picker.rangedrag_column_start ||
-                ctx.picker.rangedrag_row_start ||
-                caretTakesRange(ctx),
-        )
-    );
 }
 
 // Swallows the press on the grid that only closes a menu while a formula waits for a reference, and says whether it
@@ -99,26 +76,24 @@ export function handleCellAreaMouseDown(
         }
     }
 
-    let [row_pre, row, row_index] = rowLocation(y, ctx.visibledatarow);
-    let [col_pre, col, col_index] = colLocation(x, ctx.visibledatacolumn);
+    // The pressed cell, or the merge it lies in: its start and end pixels and its first and last line on each axis.
+    const [rowStart, rowEnd, rowAt] = rowLocation(y, ctx.visibledatarow);
+    const [columnStart, columnEnd, columnAt] = colLocation(x, ctx.visibledatacolumn);
+    const merge = mergeBorder(ctx, rowAt, columnAt);
+    const rows = merge?.row ?? [rowStart, rowEnd, rowAt, rowAt];
+    const columns = merge?.column ?? [columnStart, columnEnd, columnAt, columnAt];
+    const [top, bottom, row, lastRow] = rows;
+    const [left, right, column, lastColumn] = columns;
 
-    let row_index_ed = row_index;
-    let col_index_ed = col_index;
-    const merge = mergeBorder(ctx, row_index, col_index);
-    if (merge) {
-        [row_pre, row, row_index, row_index_ed] = merge.row;
-        [col_pre, col, col_index, col_index_ed] = merge.column;
-    }
-
-    showLinkCard(ctx, row_index, col_index, false, true);
+    showLinkCard(ctx, row, column, false, true);
 
     // While a cell edit is open the click belongs to the edit, so it fires no glyph. A toggle would write the cell and
     // recalculate behind the formula the user is still typing.
     const glyph = e.button !== 2 && ctx.editingCellPosition.length === 0 ? cellGlyphAt(ctx, x, y) : undefined;
 
-    if (glyph === 'checkbox' && holdsTickBox(ctx, row_index, col_index)) notYet(ctx, 'Ticking a box');
+    if (glyph === 'checkbox' && holdsTickBox(ctx, row, column)) notYet(ctx, 'Ticking a box');
 
-    cellFocus(ctx, row_index, col_index);
+    cellFocus(ctx, row, column);
 
     // cellFocus has just put the list's hidden anchor on this cell, and skips that when editing is not allowed, so a
     // read-only viewer sees the chevron but gets no list.
@@ -127,297 +102,92 @@ export function handleCellAreaMouseDown(
     // A cell scrolled partly out of view scrolls back in, with one request for both axes.
     if (pane === 'main') {
         const request: { left?: number; top?: number } = {};
-        if (col_pre < ctx.scrollLeft) {
-            request.left = col_pre;
+        if (left < ctx.scrollLeft) {
+            request.left = left;
         }
-        if (row_pre < ctx.scrollTop) {
-            request.top = row_pre;
+        if (top < ctx.scrollTop) {
+            request.top = top;
         }
         if (request.left != null || request.top != null) {
             ctx.scrollRequest = request;
         }
     }
 
-    if (e.button === 2) {
-        // A right-click inside the selection keeps it for the menu.
-        if (inSelection(ctx, row_index, col_index)) return;
-    }
+    // A right-click inside the selection keeps it for the menu.
+    if (e.button === 2 && inSelection(ctx, row, column)) return;
 
     ctx.scrolling = true;
 
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {
-            let rowSelected = [row_index, row_index_ed];
-            let columnSelected = [col_index, col_index_ed];
-
-            let left = col_pre;
-            let width = col - col_pre - 1;
-            let top = row_pre;
-            let height = row - row_pre - 1;
-
-            if (e.shiftKey) {
-                const last = ctx.picker.func_selectedrange;
-
-                top = 0;
-                height = 0;
-                rowSelected = [];
-
-                if (
-                    last == null ||
-                    last.top == null ||
-                    last.height == null ||
-                    last.row_focus == null ||
-                    last.left == null ||
-                    last.width == null
-                )
-                    return;
-                const rowGeom = extendSelectionGeometry(
-                    last.top,
-                    last.height,
-                    last.row,
-                    last.row_focus,
-                    row_pre,
-                    row,
-                    row_index,
-                );
-                top = rowGeom.start;
-                height = rowGeom.span;
-                rowSelected = rowGeom.selected;
-
-                // The column axis can't use extendSelectionGeometry. Two of its arms need
-                // last.column and last.column_focus and return without them, and the third doesn't.
-                left = 0;
-                width = 0;
-                columnSelected = [];
-                if (last.left > col_pre) {
-                    left = col_pre;
-                    width = last.left + last.width - col_pre;
-                    if (last.column == null || last.column_focus == null) return;
-                    if (last.column[1] > last.column_focus) {
-                        last.column[1] = last.column_focus;
-                    }
-
-                    columnSelected = [col_index, last.column[1]];
-                } else if (last.left === col_pre) {
-                    left = col_pre;
-                    width = last.left + last.width - col_pre;
-                    columnSelected = [col_index, last.column[0]];
-                } else {
-                    left = last.left;
-                    width = col - last.left - 1;
-                    if (last.column == null || last.column_focus == null) return;
-
-                    if (last.column[0] < last.column_focus) {
-                        last.column[0] = last.column_focus;
-                    }
-
-                    columnSelected = [last.column[0], col_index];
-                }
-
-                const changeparam = mergeMoveMain(ctx, columnSelected, rowSelected, top, height, left, width);
-                if (changeparam != null) {
-                    [columnSelected, rowSelected, top, height, left, width] = changeparam;
-                }
-
-                last.row = rowSelected;
-                last.column = columnSelected;
-
-                last.left_move = left;
-                last.width_move = width;
-                last.top_move = top;
-                last.height_move = height;
-
-                ctx.picker.func_selectedrange = last;
-            } else if (e.ctrlKey && last(cellInput.querySelectorAll('span'))?.innerText !== ',') {
-                // Ctrl held: finalize previous range
-                let vText = cellInput.innerText;
-
-                if (vText[vText.length - 1] === ')') {
-                    vText = vText.substring(0, vText.length - 1); // Remove trailing closing parenthesis
-                }
-
-                if (vText.length > 0) {
-                    const lastWord = vText.slice(-1);
-                    if (lastWord !== ',' && lastWord !== '=' && lastWord !== '(') {
-                        vText += ',';
-                    }
-                }
-                if (vText.length > 0 && vText.substring(0, 1) === '=') {
-                    vText = functionHTMLGenerate(vText);
-
-                    cellInput.innerHTML = vText;
-
-                    cancelFunctionrangeSelected(ctx);
-                    createRangeHighlight(ctx, vText);
-                }
-
-                ctx.picker.rangestart = false;
-                ctx.picker.rangedrag_column_start = false;
-                ctx.picker.rangedrag_row_start = false;
-
-                if (fxInput) fxInput.innerHTML = vText;
-
-                updateFunctionHint(ctx, cellInput);
-
-                caretTakesRange(ctx);
-                ctx.picker.func_selectedrange = {
-                    left,
-                    width,
-                    top,
-                    height,
-                    left_move: left,
-                    width_move: width,
-                    top_move: top,
-                    height_move: height,
-                    row: rowSelected,
-                    column: columnSelected,
-                    row_focus: row_index,
-                    column_focus: col_index,
-                };
-            } else {
-                ctx.picker.func_selectedrange = {
-                    left,
-                    width,
-                    top,
-                    height,
-                    left_move: left,
-                    width_move: width,
-                    top_move: top,
-                    height_move: height,
-                    row: rowSelected,
-                    column: columnSelected,
-                    row_focus: row_index,
-                    column_focus: col_index,
-                };
-            }
-
-            rangeSetValue(
-                ctx,
-                cellInput,
-                {
-                    row: rowSelected,
-                    column: columnSelected,
-                },
-                fxInput,
-            );
-
-            ctx.picker.rangestart = true;
-            ctx.picker.rangedrag_column_start = false;
-            ctx.picker.rangedrag_row_start = false;
-
-            const rangeIndex = ctx.picker.rangechangeindex ?? 0;
-            ctx.picker.selectingRangeIndex = rangeIndex;
-            if (rangeIndex > ctx.formulaRangeHighlight.length) {
-                createRangeHighlight(ctx, cellInput.innerHTML, rangeIndex);
-            }
-            createFormulaRangeSelect(ctx, {
-                rangeIndex,
-                left,
-                top,
-                width,
-                height,
+            // The selection stays as it is: a new one would end the edit.
+            pickFormulaRange(ctx, e, cellInput, fxInput, {
+                range: cellRange(rows, columns),
+                row: rows,
+                column: columns,
             });
-            e.preventDefault();
-            return; // skip ctx.selections to prevent clearing cellInput
+            return;
         }
         notYet(ctx, 'Typing');
         cancelNormalSelected(ctx);
     }
     ctx.selectionActive = true;
 
+    // Each arm sets only lines and a focus: normalizeSelection below sets every selection's pixels.
+    const pressed = { row: [row, lastRow], column: [column, lastColumn], row_focus: row, column_focus: column };
     if (e.shiftKey) {
-        const last = ctx.selections?.[ctx.selections.length - 1];
+        const from = ctx.selections?.at(-1);
         if (
-            last &&
-            last.top != null &&
-            last.left != null &&
-            last.height != null &&
-            last.width != null &&
-            last.row_focus != null &&
-            last.column_focus != null
+            from &&
+            from.top != null &&
+            from.left != null &&
+            from.height != null &&
+            from.width != null &&
+            from.row_focus != null &&
+            from.column_focus != null
         ) {
-            const rowGeom = extendSelectionGeometry(
-                last.top,
-                last.height,
-                last.row,
-                last.row_focus,
-                row_pre,
+            let toRows = extendSelectionGeometry(
+                from.top,
+                from.height,
+                from.row,
+                from.row_focus,
+                top,
+                bottom,
                 row,
-                row_index,
-            );
-            let top = rowGeom.start;
-            let height = rowGeom.span;
-            let rowSelected = rowGeom.selected;
-            const colGeom = extendSelectionGeometry(
-                last.left,
-                last.width,
-                last.column,
-                last.column_focus,
-                col_pre,
-                col,
-                col_index,
-            );
-            let left = colGeom.start;
-            let width = colGeom.span;
-            let columnSelected = colGeom.selected;
-            const changeparam = mergeMoveMain(ctx, columnSelected, rowSelected, top, height, left, width);
-            if (changeparam != null) {
-                [columnSelected, rowSelected, top, height, left, width] = changeparam;
-            }
-            last.row = rowSelected;
-            last.column = columnSelected;
-            last.left_move = left;
-            last.width_move = width;
-            last.top_move = top;
-            last.height_move = height;
+            ).selected;
+            let toColumns = extendSelectionGeometry(
+                from.left,
+                from.width,
+                from.column,
+                from.column_focus,
+                left,
+                right,
+                column,
+            ).selected;
+            const grown = mergeMoveMain(ctx, toColumns, toRows, 0, 0, 0, 0);
+            if (grown) [toColumns, toRows] = grown;
+            from.row = toRows;
+            from.column = toColumns;
         }
     } else if (e.ctrlKey || e.metaKey) {
         // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key
         // and leave a stuck highlight until reload.
         const selections = ctx.selections;
         const overlapIndex = selections?.findIndex(
-            (obj_s) =>
-                row_index >= obj_s.row[0] &&
-                row_index <= obj_s.row[1] &&
-                col_index >= obj_s.column[0] &&
-                col_index <= obj_s.column[1],
+            (selection) =>
+                row >= selection.row[0] &&
+                row <= selection.row[1] &&
+                column >= selection.column[0] &&
+                column <= selection.column[1],
         );
         if (selections && overlapIndex != null && overlapIndex > -1) {
             // Keep at least one active selection; clicking inside the only one is a no-op
             if (selections.length > 1) selections.splice(overlapIndex, 1);
         } else {
-            selections?.push({
-                left: col_pre,
-                width: col - col_pre - 1,
-                top: row_pre,
-                height: row - row_pre - 1,
-                left_move: col_pre,
-                width_move: col - col_pre - 1,
-                top_move: row_pre,
-                height_move: row - row_pre - 1,
-                row: [row_index, row_index_ed],
-                column: [col_index, col_index_ed],
-                row_focus: row_index,
-                column_focus: col_index,
-            });
+            selections?.push(pressed);
         }
     } else {
-        ctx.selections = [
-            {
-                left: col_pre,
-                width: col - col_pre - 1,
-                top: row_pre,
-                height: row - row_pre - 1,
-                left_move: col_pre,
-                width_move: col - col_pre - 1,
-                top_move: row_pre,
-                height_move: row - row_pre - 1,
-                row: [row_index, row_index_ed],
-                column: [col_index, col_index_ed],
-                row_focus: row_index,
-                column_focus: col_index,
-            },
-        ];
+        ctx.selections = [pressed];
     }
 
     ctx.selections = normalizeSelection(ctx, ctx.selections);
@@ -490,157 +260,43 @@ export function handleContextMenu(
     const { x, y } = sheetPoint(ctx, point, cellArea);
 
     if (area === 'cell') {
-        const [row_pre, row, row_index] = rowLocation(y, ctx.visibledatarow);
-        const [col_pre, col, col_index] = colLocation(x, ctx.visibledatacolumn);
+        const [top, bottom, row] = rowLocation(y, ctx.visibledatarow);
+        const [left, right, column] = colLocation(x, ctx.visibledatacolumn);
         // A right-click inside the selection keeps it for the menu.
-        const isInSelection = inSelection(ctx, row_index, col_index);
-        if (!isInSelection && (point.metaKey || point.ctrlKey)) {
-            if (sheet.merge(row_index, col_index)) {
-                const changeparam = mergeMoveMain(
-                    ctx,
-                    [col_index, col_index],
-                    [row_index, row_index],
-                    row_pre,
-                    row - row_pre - 1,
-                    col_pre,
-                    col - col_pre - 1,
-                );
-                if (changeparam != null) {
-                    const [columnSelected, rowSelected, top, height, left, width] = changeparam;
-                    ctx.selections?.push({
-                        left,
-                        width: width - 1,
-                        top,
-                        height: height - 1,
-                        left_move: left,
-                        width_move: width,
-                        top_move: top,
-                        height_move: height,
-                        row: rowSelected,
-                        column: columnSelected,
-                        row_focus: rowSelected[0],
-                        column_focus: columnSelected[0],
-                    });
-                    return;
-                }
-            }
-            ctx.selections?.push({
-                left: col_pre,
-                width: col - col_pre - 1,
-                top: row_pre,
-                height: row - row_pre - 1,
-                left_move: col_pre,
-                width_move: col - col_pre - 1,
-                top_move: row_pre,
-                height_move: row - row_pre - 1,
-                row: [row_index, row_index],
-                column: [col_index, col_index],
-                row_focus: row_index,
-                column_focus: col_index,
-            });
-            return;
+        if (inSelection(ctx, row, column)) return;
+        let range: Selection = cellRange([top, bottom, row, row], [left, right, column, column]);
+        const grown =
+            sheet.merge(row, column) &&
+            mergeMoveMain(ctx, [column, column], [row, row], top, bottom - top - 1, left, right - left - 1);
+        if (grown) {
+            const [columns, rows, mergeTop, height, mergeLeft, width] = grown;
+            range = {
+                left: mergeLeft,
+                width: width - 1,
+                top: mergeTop,
+                height: height - 1,
+                left_move: mergeLeft,
+                width_move: width,
+                top_move: mergeTop,
+                height_move: height,
+                row: rows,
+                column: columns,
+                row_focus: rows[0],
+                column_focus: columns[0],
+            };
         }
-        if (isInSelection) return;
-        const row_index_ed = row_index;
-        const col_index_ed = col_index;
-        if (sheet.merge(row_index, col_index)) {
-            const changeparam = mergeMoveMain(
-                ctx,
-                [col_index, col_index],
-                [row_index, row_index],
-                row_pre,
-                row - row_pre - 1,
-                col_pre,
-                col - col_pre - 1,
-            );
-            if (changeparam != null) {
-                const [columnSelected, rowSelected, top, height, left, width] = changeparam;
-                ctx.selections = [
-                    {
-                        left,
-                        width: width - 1,
-                        top,
-                        height: height - 1,
-                        left_move: left,
-                        width_move: width,
-                        top_move: top,
-                        height_move: height,
-                        row: rowSelected,
-                        column: columnSelected,
-                        row_focus: rowSelected[0],
-                        column_focus: columnSelected[0],
-                    },
-                ];
-                return;
-            }
-        }
-        ctx.selections = [
-            {
-                left: col_pre,
-                width: col - col_pre - 1,
-                top: row_pre,
-                height: row - row_pre - 1,
-                left_move: col_pre,
-                width_move: col - col_pre - 1,
-                top_move: row_pre,
-                height_move: row - row_pre - 1,
-                row: [row_index, row_index_ed],
-                column: [col_index, col_index_ed],
-                row_focus: row_index,
-                column_focus: col_index,
-            },
-        ];
+        if (point.metaKey || point.ctrlKey) ctx.selections?.push(range);
+        else ctx.selections = [range];
     } else if (area === 'rowHeader') {
-        const [row_pre, row, row_index] = rowLocation(y, ctx.visibledatarow);
-        if (inSelection(ctx, row_index, null)) return;
-        const col_index = ctx.visibledatacolumn.length - 1;
-        const col = ctx.visibledatacolumn[col_index];
-        const col_pre = 0;
-        const top = row_pre;
-        const height = row - row_pre - 1;
-        const rowSelected = [row_index, row_index];
-        ctx.selections = [];
-        ctx.selections.push({
-            left: colLocationByIndex(0, ctx.visibledatacolumn)[0],
-            width:
-                colLocationByIndex(0, ctx.visibledatacolumn)[1] - colLocationByIndex(0, ctx.visibledatacolumn)[0] - 1,
-            top,
-            height,
-            left_move: col_pre,
-            width_move: col - col_pre - 1,
-            top_move: top,
-            height_move: height,
-            row: rowSelected,
-            column: [0, col_index],
-            row_focus: row_index,
-            column_focus: 0,
-            row_select: true,
-        });
+        const [start, end, row] = rowLocation(y, ctx.visibledatarow);
+        if (inSelection(ctx, row, null)) return;
+        ctx.selections = [{ ...wholeLineRange(ctx, 'row', [row, row], start, end - start - 1, row), row_select: true }];
     } else if (area === 'columnHeader') {
-        const row_index = ctx.visibledatarow.length - 1;
-        const row = ctx.visibledatarow[row_index];
-        const row_pre = 0;
-        const [col_pre, col, col_index] = colLocation(x, ctx.visibledatacolumn);
-        if (inSelection(ctx, null, col_index)) return;
-        const left = col_pre;
-        const width = col - col_pre - 1;
-        const columnSelected = [col_index, col_index];
-        ctx.selections = [];
-        ctx.selections.push({
-            left,
-            width,
-            top: rowLocationByIndex(0, ctx.visibledatarow)[0],
-            height: rowLocationByIndex(0, ctx.visibledatarow)[1] - rowLocationByIndex(0, ctx.visibledatarow)[0] - 1,
-            left_move: left,
-            width_move: width,
-            top_move: row_pre,
-            height_move: row - row_pre - 1,
-            row: [0, row_index],
-            column: columnSelected,
-            row_focus: 0,
-            column_focus: col_index,
-            column_select: true,
-        });
+        const [start, end, column] = colLocation(x, ctx.visibledatacolumn);
+        if (inSelection(ctx, null, column)) return;
+        ctx.selections = [
+            { ...wholeLineRange(ctx, 'column', [column, column], start, end - start - 1, column), column_select: true },
+        ];
     } else if (area === 'corner') {
         selectAll(ctx);
     }

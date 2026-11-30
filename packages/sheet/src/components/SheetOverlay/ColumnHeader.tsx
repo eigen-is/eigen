@@ -1,6 +1,6 @@
 // The column header strip above the grid: the column letters, the hovered and selected columns, the
-// resize handle (a drag resizes, a double click fits the width) and the freeze handle. Its mouse
-// handlers hand the press to the state layer, such as handleColumnHeaderMouseDown, and a right click
+// resize handle and the freeze handle. Its mouse
+// handlers hand the press to the state layer, such as handleHeaderMouseDown, and a right click
 // or long press opens the column menu. A read-only grid resizes and freezes nothing. RowHeader is its twin on the
 // other axis.
 
@@ -19,7 +19,7 @@ import {
     getFrozenHandleLeft,
     handleColFreezeHandleMouseDown,
     handleColSizeHandleMouseDown,
-    handleColumnHeaderMouseDown,
+    handleHeaderMouseDown,
     notYet,
     overlayRegionForCell,
     selectTitlesMap,
@@ -69,13 +69,14 @@ export const ColumnHeader: React.FC = () => {
                 const cellArea = refs.cellArea.current;
                 const cellInput = refs.cellInput.current;
                 if (!cellArea || !cellInput) return;
-                handleColumnHeaderMouseDown(
+                handleHeaderMouseDown(
                     draftCtx,
                     refs.globalCache,
                     nativeEvent,
                     cellArea,
                     cellInput,
                     refs.fxInput.current,
+                    'column',
                 );
             });
         },

@@ -4,7 +4,15 @@
 import { describe, expect, test } from 'bun:test';
 import type { Context } from '../../../state/context';
 import { mergeMoveMain } from '../../../state/modules/cell';
-import { calcSelectionInfo, moveHighlightCell, moveHighlightRange, selectAll } from '../../../state/modules/selection';
+import {
+    calcSelectionInfo,
+    moveHighlightCell,
+    moveHighlightRange,
+    selectAll,
+    selectIsOverlap,
+    selectTitlesMap,
+    selectTitlesRange,
+} from '../../../state/modules/selection';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
@@ -177,6 +185,25 @@ describe('the selection reads the book', () => {
                 }
             }
         }
+    });
+
+    test('ranges that share a cell overlap, and ranges that only touch do not', () => {
+        const ctx = bookContext(workbookOf({}));
+        const at = (row: number[], column: number[]) => ({ row, column });
+        ctx.selections = [at([0, 2], [0, 2]), at([3, 4], [0, 2]), at([0, 2], [3, 3])];
+        expect(selectIsOverlap(ctx)).toBe(false);
+        ctx.selections.push(at([2, 3], [3, 5]));
+        expect(selectIsOverlap(ctx)).toBe(true);
+        ctx.selections = [at([0, 9], [1, 1]), at([4, 4], [0, 5])];
+        expect(selectIsOverlap(ctx)).toBe(true);
+        ctx.selections = [at([2, 2], [0, 0]), at([0, 2], [0, 0])];
+        expect(selectIsOverlap(ctx)).toBe(true);
+    });
+
+    test('the selected lines of a header come as runs of adjoining lines', () => {
+        const lines = selectTitlesMap(selectTitlesMap(selectTitlesMap({}, 4, 6), 1, 2), 9, 9);
+        expect(selectTitlesRange(lines)).toEqual([[1, 2], [4, 5, 6], [9]]);
+        expect(selectTitlesRange({})).toEqual([]);
     });
 
     test('a selection grows over every merge it meets, and over those they reach', () => {

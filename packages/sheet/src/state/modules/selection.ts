@@ -1,71 +1,16 @@
-// The grid's cell selection: normalizing a range around its merges, moving the highlight with the keyboard, select
-// all and the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing.
+// The grid's cell selection: normalizing a range around its merges, moving and stretching the highlight with the
+// keyboard, select all and the status bar's sum and count. The keyboard and mouse handlers call it on the context
+// they are changing, for the selection and for the range a formula picks.
 
 import { numberDisplay } from '@workspace/formula/format';
-import { isNil, isNumber } from 'es-toolkit/compat';
+import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import type { Range, Selection } from '../types';
+import type { Selection } from '../types';
 import { mergeBorder, mergeMoveMain } from './cell';
 import { freezeOf } from './freeze';
+import { cellRange, rangeBox } from './selection-geometry';
 
-function scrollToHighlightCell(ctx: Context, r: number, c: number) {
-    const { scrollLeft, scrollTop } = ctx;
-    const winH = ctx.cellmainHeight;
-    const winW = ctx.cellmainWidth;
-
-    if (!ctx.book.sheet(ctx.currentSheetId)) return;
-    const freeze = freezeOf(ctx);
-
-    // Both axes go into one request, so a keyboard follow scrolls once.
-    const request: { left?: number; top?: number } = {};
-
-    if (r >= 0) {
-        const freezeH = freeze?.rows && r >= freeze.rows.boundary ? freeze.rows.pos : 0;
-        const row = ctx.visibledatarow[r];
-        const row_pre = r - 1 === -1 ? 0 : ctx.visibledatarow[r - 1];
-
-        if (row - scrollTop - winH + 20 > 0) {
-            request.top = row - winH + 20;
-        } else if (row_pre - scrollTop - freezeH < 0) {
-            const scrollAmount = Math.max(20, freezeH);
-            request.top = row_pre - scrollAmount;
-        }
-    }
-
-    if (c >= 0) {
-        const freezeW = freeze?.columns && c >= freeze.columns.boundary ? freeze.columns.pos : 0;
-        const col = ctx.visibledatacolumn[c];
-        const col_pre = c - 1 === -1 ? 0 : ctx.visibledatacolumn[c - 1];
-
-        if (col - scrollLeft - winW + 20 > 0) {
-            request.left = col - winW + 20;
-        } else if (col_pre - scrollLeft - freezeW < 0) {
-            const scrollAmount = Math.max(20, freezeW);
-            request.left = col_pre - scrollAmount;
-        }
-    }
-
-    if (request.left != null || request.top != null) {
-        ctx.scrollRequest = request;
-    }
-}
-
-export function rangeBox(ctx: Context, r1: number, r2: number, c1: number, c2: number) {
-    const row = ctx.visibledatarow[r2];
-    const row_pre = r1 - 1 === -1 ? 0 : ctx.visibledatarow[r1 - 1];
-    const col = ctx.visibledatacolumn[c2];
-    const col_pre = c1 - 1 === -1 ? 0 : ctx.visibledatacolumn[c1 - 1];
-
-    if (isNumber(row) && isNumber(row_pre) && isNumber(col) && isNumber(col_pre)) {
-        return {
-            left: col_pre,
-            width: col - col_pre - 1,
-            top: row_pre,
-            height: row - row_pre - 1,
-        };
-    }
-    return null;
-}
+type Axis = 'row' | 'column';
 
 export function normalizeSelection<T extends Selection[] | undefined>(ctx: Context, selection: T): T {
     if (!selection) return selection;
@@ -115,318 +60,23 @@ export function normalizeSelection<T extends Selection[] | undefined>(ctx: Conte
     return selection;
 }
 
-export function selectTitlesMap(rangeMap: Record<string, number>, range1: number, range2: number) {
-    const map: Record<string, number> = rangeMap || {};
-    for (let i = range1; i <= range2; i += 1) {
-        map[i] ??= 0;
-    }
-    return map;
-}
+export function selectAll(ctx: Context) {
+    if (!ctx.book.sheet(ctx.currentSheetId)) return;
 
-export function selectTitlesRange(map: Record<string, number>) {
-    const mapArr = Object.keys(map).map(Number);
+    ctx.selectionActive = false;
 
-    mapArr.sort((a, b) => {
-        return a - b;
-    });
+    ctx.selections = [
+        {
+            row: [0, ctx.visibledatarow.length - 1],
+            column: [0, ctx.visibledatacolumn.length - 1],
+            row_focus: 0,
+            column_focus: 0,
+            row_select: true,
+            column_select: true,
+        },
+    ];
 
-    let rangeArr: number[][] | undefined;
-    let item = [];
-
-    if (mapArr.length > 1) {
-        rangeArr = [];
-        for (let j = 1; j < mapArr.length; j += 1) {
-            if (mapArr[j] - mapArr[j - 1] === 1) {
-                item.push(mapArr[j - 1]);
-
-                if (j === mapArr.length - 1) {
-                    item.push(mapArr[j]);
-                    rangeArr.push(item);
-                }
-            } else {
-                if (j === 1) {
-                    if (j === mapArr.length - 1) {
-                        item.push(mapArr[j - 1]);
-                        rangeArr.push(item);
-                        rangeArr.push([mapArr[j]]);
-                    } else {
-                        rangeArr.push([mapArr[0]]);
-                    }
-                } else if (j === mapArr.length - 1) {
-                    item.push(mapArr[j - 1]);
-                    rangeArr.push(item);
-                    rangeArr.push([mapArr[j]]);
-                } else {
-                    item.push(mapArr[j - 1]);
-                    rangeArr.push(item);
-                    item = [];
-                }
-            }
-        }
-    } else {
-        rangeArr = [];
-        rangeArr.push([mapArr[0]]);
-    }
-
-    return rangeArr;
-}
-
-// Whether a row's or a column's stretch of cells meets a merge, on the current sheet.
-function rowHasMerged(ctx: Context, r: number, c1: number, c2: number) {
-    return ctx.book.sheet(ctx.currentSheetId)?.touchesMerge([r, c1, r, c2]) ?? false;
-}
-
-function colHasMerged(ctx: Context, c: number, r1: number, r2: number) {
-    return ctx.book.sheet(ctx.currentSheetId)?.touchesMerge([r1, c, r2, c]) ?? false;
-}
-
-// The first and last row of the merges that run on from row rIndex over columns c1 to c2, upward and downward.
-function getRowMerge(ctx: Context, rIndex: number, c1: number, c2: number) {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return [null, null];
-    const r2 = ctx.visibledatarow.length - 1;
-    let str = null;
-    if (rIndex > 0) {
-        for (let r = rIndex; r >= 0; r -= 1) {
-            for (const [top] of sheet.mergesIn([r, c1, r, c2])) {
-                if (isNil(str) || top < str) str = top;
-            }
-            if (!isNil(str) && rowHasMerged(ctx, str - 1, c1, c2) && str > 0) {
-                r = str;
-            } else {
-                break;
-            }
-        }
-    } else {
-        str = 0;
-    }
-    let end = null;
-    if (rIndex < r2) {
-        for (let r = rIndex; r <= r2; r += 1) {
-            for (const [, , bottom] of sheet.mergesIn([r, c1, r, c2])) {
-                if (isNil(end) || bottom > end) end = bottom;
-            }
-            if (!isNil(end) && rowHasMerged(ctx, end + 1, c1, c2) && end < r2) {
-                r = end;
-            } else {
-                break;
-            }
-        }
-    } else {
-        end = r2;
-    }
-    return [str, end];
-}
-
-function getColMerge(ctx: Context, cIndex: number, r1: number, r2: number) {
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return [null, null];
-    const c2 = ctx.visibledatacolumn.length - 1;
-    let str = null;
-    if (cIndex > 0) {
-        for (let c = cIndex; c >= 0; c -= 1) {
-            for (const [, left] of sheet.mergesIn([r1, c, r2, c])) {
-                if (isNil(str) || left < str) str = left;
-            }
-            if (!isNil(str) && colHasMerged(ctx, str - 1, r1, r2) && str > 0) {
-                c = str;
-            } else {
-                break;
-            }
-        }
-    } else {
-        str = 0;
-    }
-    let end = null;
-    if (cIndex < c2) {
-        for (let c = cIndex; c <= c2; c += 1) {
-            for (const [, , , right] of sheet.mergesIn([r1, c, r2, c])) {
-                if (isNil(end) || right > end) end = right;
-            }
-            if (!isNil(end) && colHasMerged(ctx, end + 1, r1, r2) && end < c2) {
-                c = end;
-            } else {
-                break;
-            }
-        }
-    } else {
-        end = c2;
-    }
-    return [str, end];
-}
-
-type HighlightCellWalk = {
-    row: number | undefined;
-    row_pre: number | undefined;
-    row_index: number | undefined;
-    row_index_ed: number | undefined;
-    col: number | undefined;
-    col_pre: number | undefined;
-    col_index: number | undefined;
-    col_index_ed: number | undefined;
-    moveX: number;
-    moveY: number;
-};
-
-// Advances the focused cell by `index` along `position`, across merges on both ends.
-// Off a merge, a selection keys its range off the clamped cursor and a formula range off the moved anchor.
-function computeMoveHighlightCell(
-    ctx: Context,
-    last: Selection,
-    position: 'down' | 'right',
-    index: number,
-    indexFromMove: boolean,
-): HighlightCellWalk {
-    const datarowlen = ctx.visibledatarow.length;
-    const datacolumnlen = ctx.visibledatacolumn.length;
-
-    let curR = last.row_focus ?? last.row[0];
-    let curC = last.column_focus ?? last.column[0];
-
-    const merge = mergeBorder(ctx, curR, curC);
-    if (merge) {
-        const str_r = merge.row[2];
-        const end_r = merge.row[3];
-
-        const str_c = merge.column[2];
-        const end_c = merge.column[3];
-
-        if (index > 0) {
-            if (position === 'down') {
-                curR = end_r;
-                curC = str_c;
-            } else if (position === 'right') {
-                curR = str_r;
-                curC = end_c;
-            }
-        } else {
-            curR = str_r;
-            curC = str_c;
-        }
-    }
-
-    let moveX = isNil(last.moveXY) ? curR : last.moveXY.x;
-    let moveY = isNil(last.moveXY) ? curC : last.moveXY.y;
-
-    if (position === 'down') {
-        curR += index;
-        moveX = curR;
-    } else if (position === 'right') {
-        curC += index;
-        moveY = curC;
-    }
-
-    if (curR >= datarowlen) {
-        curR = datarowlen - 1;
-        moveX = curR;
-    }
-
-    if (curR < 0) {
-        curR = 0;
-        moveX = curR;
-    }
-
-    if (curC >= datacolumnlen) {
-        curC = datacolumnlen - 1;
-        moveY = curC;
-    }
-
-    if (curC < 0) {
-        curC = 0;
-        moveY = curC;
-    }
-
-    const landed = mergeBorder(ctx, curR, curC);
-    if (landed) {
-        const [row_pre, row, row_index, row_index_ed] = landed.row;
-        const [col_pre, col, col_index, col_index_ed] = landed.column;
-        return { row, row_pre, row_index, row_index_ed, col, col_pre, col_index, col_index_ed, moveX, moveY };
-    }
-
-    const row = ctx.visibledatarow[moveX];
-    const row_pre = moveX - 1 === -1 ? 0 : ctx.visibledatarow[moveX - 1];
-    const col = ctx.visibledatacolumn[moveY];
-    const col_pre = moveY - 1 === -1 ? 0 : ctx.visibledatacolumn[moveY - 1];
-    const anchorR = indexFromMove ? moveX : curR;
-    const anchorC = indexFromMove ? moveY : curC;
-
-    return {
-        row,
-        row_pre,
-        row_index: anchorR,
-        row_index_ed: anchorR,
-        col,
-        col_pre,
-        col_index: anchorC,
-        col_index_ed: anchorC,
-        moveX,
-        moveY,
-    };
-}
-
-export function moveHighlightCell(
-    ctx: Context,
-    position: 'down' | 'right',
-    index: number,
-    type: 'rangeOfSelect' | 'rangeOfFormula',
-) {
-    if (type === 'rangeOfSelect') {
-        const last = ctx.selections?.[ctx.selections.length - 1];
-        if (!last) return;
-
-        const walk = computeMoveHighlightCell(ctx, last, position, index, false);
-        const { row_index, row_index_ed, col_index, col_index_ed, moveX, moveY } = walk;
-
-        if (isNil(row_index) || isNil(row_index_ed) || isNil(col_index) || isNil(col_index_ed)) {
-            console.error('moveHighlightCell: row_index or row_index_ed or col_index or col_index_ed is nil');
-            return;
-        }
-
-        last.row = [row_index, row_index_ed];
-        last.column = [col_index, col_index_ed];
-        last.row_focus = row_index;
-        last.column_focus = col_index;
-        last.moveXY = { x: moveX, y: moveY };
-
-        normalizeSelection(ctx, ctx.selections);
-        scrollToHighlightCell(ctx, row_index, col_index);
-    } else if (type === 'rangeOfFormula') {
-        const last = ctx.picker.func_selectedrange;
-        if (!last) return;
-
-        const walk = computeMoveHighlightCell(ctx, last, position, index, true);
-        const { row, row_pre, row_index, row_index_ed, col, col_pre, col_index, col_index_ed, moveX, moveY } = walk;
-
-        if (
-            isNil(col) ||
-            isNil(col_pre) ||
-            isNil(row) ||
-            isNil(row_pre) ||
-            isNil(row_index) ||
-            isNil(row_index_ed) ||
-            isNil(col_index) ||
-            isNil(col_index_ed)
-        ) {
-            console.error('moveHighlightCell: some values of func_selectedrange is nil');
-            return;
-        }
-
-        ctx.picker.func_selectedrange = {
-            left: col_pre,
-            width: col - col_pre - 1,
-            top: row_pre,
-            height: row - row_pre - 1,
-            left_move: col_pre,
-            width_move: col - col_pre - 1,
-            top_move: row_pre,
-            height_move: row - row_pre - 1,
-            row: [row_index, row_index_ed],
-            column: [col_index, col_index_ed],
-            row_focus: row_index,
-            column_focus: col_index,
-            moveXY: { x: moveX, y: moveY },
-        };
-    }
+    normalizeSelection(ctx, ctx.selections);
 }
 
 // Selects one cell, or the whole merge it lies in with the merge's first cell the focus, and scrolls it into view.
@@ -436,6 +86,74 @@ export function focusCell(ctx: Context, r: number, c: number) {
         { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
     ]);
     scrollToHighlightCell(ctx, top, left);
+}
+
+// An arrow key: moves the selection, or the range a formula picks, by `index` cells down or right from its focus. A
+// merge counts as one cell, and the walk remembers its line across one.
+export function moveHighlightCell(
+    ctx: Context,
+    position: 'down' | 'right',
+    index: number,
+    type: 'rangeOfSelect' | 'rangeOfFormula',
+) {
+    const picking = type === 'rangeOfFormula';
+    const last = picking ? ctx.picker.func_selectedrange : ctx.selections?.at(-1);
+    if (!last) return;
+
+    let row = last.row_focus ?? last.row[0];
+    let column = last.column_focus ?? last.column[0];
+
+    const merge = mergeBorder(ctx, row, column);
+    if (merge) {
+        // Forward, the walk leaves a merge from its last line along the move and its first line across.
+        row = index > 0 && position === 'down' ? merge.row[3] : merge.row[2];
+        column = index > 0 && position === 'right' ? merge.column[3] : merge.column[2];
+    }
+
+    let x = last.moveXY?.x ?? row;
+    let y = last.moveXY?.y ?? column;
+
+    if (position === 'down') {
+        row += index;
+        x = row;
+    } else {
+        column += index;
+        y = column;
+    }
+
+    const lastRow = ctx.visibledatarow.length - 1;
+    if (row > lastRow || row < 0) {
+        row = Math.max(0, Math.min(row, lastRow));
+        x = row;
+    }
+    const lastColumn = ctx.visibledatacolumn.length - 1;
+    if (column > lastColumn || column < 0) {
+        column = Math.max(0, Math.min(column, lastColumn));
+        y = column;
+    }
+
+    const landed = mergeBorder(ctx, row, column);
+    const toRow = picking ? x : row;
+    const toColumn = picking ? y : column;
+    const rows = landed?.row ?? [x === 0 ? 0 : ctx.visibledatarow[x - 1], ctx.visibledatarow[x], toRow, toRow];
+    const columns = landed?.column ?? [
+        y === 0 ? 0 : ctx.visibledatacolumn[y - 1],
+        ctx.visibledatacolumn[y],
+        toColumn,
+        toColumn,
+    ];
+
+    if (picking) {
+        ctx.picker.func_selectedrange = { ...cellRange(rows, columns), moveXY: { x, y } };
+        return;
+    }
+    last.row = [rows[2], rows[3]];
+    last.column = [columns[2], columns[3]];
+    last.row_focus = rows[2];
+    last.column_focus = columns[2];
+    last.moveXY = { x, y };
+    normalizeSelection(ctx, ctx.selections);
+    scrollToHighlightCell(ctx, rows[2], columns[2]);
 }
 
 // Spans the last range from its focus to row `to.row` or column `to.column`, then grows it over every merge it meets,
@@ -456,355 +174,49 @@ export function extendFocusTo(ctx: Context, to: { row?: number; column?: number 
     scrollToHighlightCell(ctx, to.row ?? -1, to.column ?? -1);
 }
 
-// The selection arm and the formula arm look like clones but differ inside several merge branches and in how they
-// write back. Unifying them would change behavior.
+// Shift and an arrow key: moves the end away from the focus, of the selection or of the range a formula picks, by
+// `index` lines down or right, passing a merge at that end whole. The range then grows over every merge it meets.
 export function moveHighlightRange(
     ctx: Context,
     position: 'down' | 'right',
     index: number,
     type: 'rangeOfSelect' | 'rangeOfFormula',
 ) {
-    let row: number;
-    let row_pre: number;
-    let col: number;
-    let col_pre: number;
-    if (!ctx.book.sheet(ctx.currentSheetId) || isNil(ctx.selections)) return;
-    if (type === 'rangeOfSelect') {
-        const last = ctx.selections[ctx.selections.length - 1];
-        let curR = last.row[0];
-        let endR = last.row[1];
-        let curC = last.column[0];
-        let endC = last.column[1];
-        const rf = last.row_focus;
-        const cf = last.column_focus;
-        if (isNil(rf) || isNil(cf)) return;
-        const datarowlen = ctx.visibledatarow.length;
-        const datacolumnlen = ctx.visibledatacolumn.length;
-        if (position === 'down') {
-            if (rowHasMerged(ctx, rf, curC, endC)) {
-                const rfMerge = getRowMerge(ctx, rf, curC, endC);
-                const rf_str = rfMerge[0];
-                const rf_end = rfMerge[1];
-                if (!isNil(rf_str) && rf_str > curR && rf_end === endR) {
-                    if (index > 0 && rowHasMerged(ctx, curR, curC, endC)) {
-                        const v = getRowMerge(ctx, curR, curC, endC)[1];
-                        if (!isNil(v)) {
-                            curR = v;
-                        }
-                    }
-                    curR += index;
-                } else if (!isNil(rf_end) && rf_end < endR && rf_str === curR) {
-                    if (index < 0 && rowHasMerged(ctx, endR, curC, endC)) {
-                        const v = getRowMerge(ctx, endR, curC, endC)[0];
-                        if (!isNil(v)) {
-                            endR = v;
-                        }
-                    }
-                    endR += index;
-                } else {
-                    if (index > 0) {
-                        endR += index;
-                    } else {
-                        curR += index;
-                    }
-                }
-            } else {
-                if (rf > curR && rf === endR) {
-                    if (index > 0 && rowHasMerged(ctx, curR, curC, endC)) {
-                        const v = getRowMerge(ctx, curR, curC, endC)[1];
-                        if (!isNil(v)) {
-                            curR = v;
-                        }
-                    }
-                    curR += index;
-                } else if (rf < endR && rf === curR) {
-                    if (index < 0 && rowHasMerged(ctx, endR, curC, endC)) {
-                        const v = getRowMerge(ctx, endR, curC, endC)[0];
-                        if (!isNil(v)) {
-                            endR = v;
-                        }
-                    }
-                    endR += index;
-                } else if (rf === curR && rf === endR) {
-                    if (index > 0) {
-                        endR += index;
-                    } else {
-                        curR += index;
-                    }
-                }
-            }
-            if (endR >= datarowlen) {
-                endR = datarowlen - 1;
-            }
-            if (endR < 0) {
-                endR = 0;
-            }
-            if (curR >= datarowlen) {
-                curR = datarowlen - 1;
-            }
-            if (curR < 0) {
-                curR = 0;
-            }
-        } else {
-            if (colHasMerged(ctx, cf, curR, endR)) {
-                const cfMerge = getColMerge(ctx, cf, curR, endR);
-                const cf_str = cfMerge[0];
-                const cf_end = cfMerge[1];
-                if (!isNil(cf_str) && cf_str > curC && cf_end === endC) {
-                    if (index > 0 && colHasMerged(ctx, curC, curR, endR)) {
-                        const v = getColMerge(ctx, curC, curR, endR)[1];
-                        if (!isNil(v)) {
-                            curC = v;
-                        }
-                    }
-                    curC += index;
-                } else if (!isNil(cf_end) && cf_end < endC && cf_str === curC) {
-                    if (index < 0 && colHasMerged(ctx, endC, curR, endR)) {
-                        const v = getColMerge(ctx, endC, curR, endR)[0];
-                        if (!isNil(v)) {
-                            endC = v;
-                        }
-                    }
-                    endC += index;
-                } else {
-                    if (index > 0) {
-                        endC += index;
-                    } else {
-                        curC += index;
-                    }
-                }
-            } else {
-                if (cf > curC && cf === endC) {
-                    if (index > 0 && colHasMerged(ctx, curC, curR, endR)) {
-                        const v = getColMerge(ctx, curC, curR, endR)[1];
-                        if (!isNil(v)) {
-                            curC = v;
-                        }
-                    }
-                    curC += index;
-                } else if (cf < endC && cf === curC) {
-                    if (index < 0 && colHasMerged(ctx, endC, curR, endR)) {
-                        const v = getColMerge(ctx, endC, curR, endR)[0];
-                        if (!isNil(v)) {
-                            endC = v;
-                        }
-                    }
-                    endC += index;
-                } else if (cf === curC && cf === endC) {
-                    if (index > 0) {
-                        endC += index;
-                    } else {
-                        curC += index;
-                    }
-                }
-            }
-            if (endC >= datacolumnlen) {
-                endC = datacolumnlen - 1;
-            }
-            if (endC < 0) {
-                endC = 0;
-            }
-            if (curC >= datacolumnlen) {
-                curC = datacolumnlen - 1;
-            }
-            if (curC < 0) {
-                curC = 0;
-            }
-        }
-        let rowseleted: number[] = [curR, endR];
-        let columnseleted: number[] = [curC, endC];
-        row = ctx.visibledatarow[endR];
-        row_pre = curR - 1 === -1 ? 0 : ctx.visibledatarow[curR - 1];
-        col = ctx.visibledatacolumn[endC];
-        col_pre = curC - 1 === -1 ? 0 : ctx.visibledatacolumn[curC - 1];
-        const changeparam = mergeMoveMain(
-            ctx,
-            columnseleted,
-            rowseleted,
-            row_pre,
-            row - row_pre - 1,
-            col_pre,
-            col - col_pre - 1,
-        );
-        if (!isNil(changeparam)) {
-            [columnseleted, rowseleted] = changeparam;
-        }
-        last.row = rowseleted;
-        last.column = columnseleted;
-        normalizeSelection(ctx, ctx.selections);
+    const picking = type === 'rangeOfFormula';
+    const last = picking ? ctx.picker.func_selectedrange : ctx.selections?.at(-1);
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet || !last || last.row_focus == null || last.column_focus == null) return;
 
-        if (position === 'down') {
-            const rowToScroll = last.row_focus === last.row[0] ? last.row[1] : last.row[0];
-            scrollToHighlightCell(ctx, rowToScroll, -1);
-        } else {
-            const columnToScroll = last.column_focus === last.column[0] ? last.column[1] : last.column[0];
-            scrollToHighlightCell(ctx, -1, columnToScroll);
-        }
-    } else if (type === 'rangeOfFormula') {
-        const last = ctx.picker.func_selectedrange;
-        if (isNil(last)) return;
-        let curR = last.row[0];
-        let endR = last.row[1];
-        let curC = last.column[0];
-        let endC = last.column[1];
-        const rf = last.row_focus;
-        const cf = last.column_focus;
+    const axis: Axis = position === 'down' ? 'row' : 'column';
+    const lines = axis === 'row' ? last.row : last.column;
+    const across = axis === 'row' ? last.column : last.row;
+    const focus = axis === 'row' ? last.row_focus : last.column_focus;
+    const lastLine = (axis === 'row' ? ctx.visibledatarow : ctx.visibledatacolumn).length - 1;
 
-        const datarowlen = ctx.visibledatarow.length;
-        const datacolumnlen = ctx.visibledatacolumn.length;
+    let [first, end] = lines;
+    const [focusFirst, focusEnd] = mergeRun(sheet, axis, focus, across, lastLine);
+    if (focusFirst > first && focusEnd === end) {
+        if (index > 0) first = mergeRun(sheet, axis, first, across, lastLine)[1];
+        first += index;
+    } else if (focusEnd < end && focusFirst === first) {
+        if (index < 0) end = mergeRun(sheet, axis, end, across, lastLine)[0];
+        end += index;
+    } else if (lineMeetsMerge(sheet, axis, focus, across) || (focus === first && focus === end)) {
+        if (index > 0) end += index;
+        else first += index;
+    }
+    first = Math.max(0, Math.min(first, lastLine));
+    end = Math.max(0, Math.min(end, lastLine));
 
-        if (position === 'down') {
-            if (!isNil(rf) && rowHasMerged(ctx, rf, curC, endC)) {
-                const rfMerge = getRowMerge(ctx, rf, curC, endC);
-                const rf_str = rfMerge[0];
-                const rf_end = rfMerge[1];
-                if (!isNil(rf_str) && rf_str > curR && rf_end === endR) {
-                    if (index > 0 && rowHasMerged(ctx, curR, curC, endC)) {
-                        const v = getRowMerge(ctx, curR, curC, endC)[1];
-                        if (!isNil(v)) {
-                            curR = v;
-                        }
-                    }
-                    curR += index;
-                } else if (!isNil(rf_end) && rf_end < endR && rf_str === curR) {
-                    if (index < 0 && rowHasMerged(ctx, endR, curC, endC)) {
-                        const v = getRowMerge(ctx, endR, curC, endC)[0];
-                        if (!isNil(v)) {
-                            endR = v;
-                        }
-                    }
-                    endR += index;
-                } else {
-                    if (index > 0) {
-                        endR += index;
-                    } else {
-                        curR += index;
-                    }
-                }
-            } else {
-                if (!isNil(rf) && rf > curR && rf === endR) {
-                    if (index > 0 && rowHasMerged(ctx, curR, curC, endC)) {
-                        const v = getRowMerge(ctx, curR, curC, endC)[1];
-                        if (!isNil(v)) {
-                            curR = v;
-                        }
-                    }
-                    curR += index;
-                } else if (!isNil(rf) && rf < endR && rf === curR) {
-                    if (index < 0 && rowHasMerged(ctx, endR, curC, endC)) {
-                        const v = getRowMerge(ctx, endR, curC, endC)[0];
-                        if (!isNil(v)) {
-                            endR = v;
-                        }
-                    }
-                    endR += index;
-                } else if (rf === curR && rf === endR) {
-                    if (index > 0) {
-                        endR += index;
-                    } else {
-                        curR += index;
-                    }
-                }
-            }
-            if (endR >= datarowlen) {
-                endR = datarowlen - 1;
-            }
-            if (endR < 0) {
-                endR = 0;
-            }
-            if (curR >= datarowlen) {
-                curR = datarowlen - 1;
-            }
-            if (curR < 0) {
-                curR = 0;
-            }
-        } else {
-            if (!isNil(cf) && colHasMerged(ctx, cf, curR, endR)) {
-                const cfMerge = getColMerge(ctx, cf, curR, endR);
-                const cf_str = cfMerge[0];
-                const cf_end = cfMerge[1];
-                if (!isNil(cf_str) && cf_str > curC && cf_end === endC) {
-                    if (index > 0 && colHasMerged(ctx, curC, curR, endR)) {
-                        const v = getColMerge(ctx, curC, curR, endR)[1];
-                        if (!isNil(v)) {
-                            curC = v;
-                        }
-                    }
+    let rows = axis === 'row' ? [first, end] : [last.row[0], last.row[1]];
+    let columns = axis === 'column' ? [first, end] : [last.column[0], last.column[1]];
+    const box = rangeBox(ctx, rows[0], rows[1], columns[0], columns[1]);
+    if (!box) return;
+    let { top, height, left, width } = box;
+    const grown = mergeMoveMain(ctx, columns, rows, top, height, left, width);
+    if (grown) [columns, rows, top, height, left, width] = grown;
 
-                    curC += index;
-                } else if (!isNil(cf_end) && cf_end < endC && cf_str === curC) {
-                    if (index < 0 && colHasMerged(ctx, endC, curR, endR)) {
-                        const v = getColMerge(ctx, endC, curR, endR)[0];
-                        if (!isNil(v)) {
-                            endC = v;
-                        }
-                    }
-
-                    endC += index;
-                } else {
-                    if (index > 0) {
-                        endC += index;
-                    } else {
-                        curC += index;
-                    }
-                }
-            } else {
-                if (!isNil(cf) && cf > curC && cf === endC) {
-                    if (index > 0 && colHasMerged(ctx, curC, curR, endR)) {
-                        const v = getColMerge(ctx, curC, curR, endR)[1];
-                        if (!isNil(v)) {
-                            curC = v;
-                        }
-                    }
-
-                    curC += index;
-                } else if (!isNil(cf) && cf < endC && cf === curC) {
-                    if (index < 0 && colHasMerged(ctx, endC, curR, endR)) {
-                        const v = getColMerge(ctx, endC, curR, endR)[0];
-                        if (!isNil(v)) {
-                            endC = v;
-                        }
-                    }
-
-                    endC += index;
-                } else if (cf === curC && cf === endC) {
-                    if (index > 0) {
-                        endC += index;
-                    } else {
-                        curC += index;
-                    }
-                }
-            }
-            if (endC >= datacolumnlen) {
-                endC = datacolumnlen - 1;
-            }
-            if (endC < 0) {
-                endC = 0;
-            }
-            if (curC >= datacolumnlen) {
-                curC = datacolumnlen - 1;
-            }
-            if (curC < 0) {
-                curC = 0;
-            }
-        }
-        let rowseleted = [curR, endR];
-        let columnseleted = [curC, endC];
-
-        row = ctx.visibledatarow[endR];
-        row_pre = curR - 1 === -1 ? 0 : ctx.visibledatarow[curR - 1];
-        col = ctx.visibledatacolumn[endC];
-        col_pre = curC - 1 === -1 ? 0 : ctx.visibledatacolumn[curC - 1];
-
-        let top = row_pre;
-        let height = row - row_pre - 1;
-        let left = col_pre;
-        let width = col - col_pre - 1;
-
-        const changeparam = mergeMoveMain(ctx, columnseleted, rowseleted, top, height, left, width);
-        if (!isNil(changeparam)) {
-            [columnseleted, rowseleted, top, height, left, width] = changeparam;
-        }
+    if (picking) {
         ctx.picker.func_selectedrange = {
             left,
             width,
@@ -814,57 +226,123 @@ export function moveHighlightRange(
             width_move: width,
             top_move: top,
             height_move: height,
-            row: rowseleted,
-            column: columnseleted,
-            row_focus: rf,
-            column_focus: cf,
+            row: rows,
+            column: columns,
+            row_focus: last.row_focus,
+            column_focus: last.column_focus,
         };
+        return;
     }
+    last.row = rows;
+    last.column = columns;
+    normalizeSelection(ctx, ctx.selections);
+    const [from, to] = axis === 'row' ? last.row : last.column;
+    const far = focus === from ? to : from;
+    scrollToHighlightCell(ctx, axis === 'row' ? far : -1, axis === 'row' ? -1 : far);
 }
 
-export function selectIsOverlap(ctx: Context, range?: Range) {
-    const ranges = range ?? ctx.selections ?? [];
+// Whether a row's or a column's stretch of cells, over the lines `across`, meets a merge.
+function lineMeetsMerge(sheet: Sheet, axis: Axis, line: number, [from, to]: number[]) {
+    return sheet.touchesMerge(axis === 'row' ? [line, from, line, to] : [from, line, to, line]);
+}
 
-    let overlap = false;
-    const seen: Record<string, true> = {};
+// The first and last line of the merges that run on from `line`, each one reaching the next, over the lines `across`:
+// the line itself where it meets no merge.
+function mergeRun(sheet: Sheet, axis: Axis, line: number, across: number[], lastLine: number) {
+    if (!lineMeetsMerge(sheet, axis, line, across)) return [line, line];
+    const [from, to] = across;
+    const mergesAt = (at: number) => sheet.mergesIn(axis === 'row' ? [at, from, at, to] : [from, at, to, at]);
+    const firstLine = axis === 'row' ? 0 : 1;
 
-    for (let s = 0; s < ranges.length; s += 1) {
-        const str_r = ranges[s].row[0];
-        const end_r = ranges[s].row[1];
-        const str_c = ranges[s].column[0];
-        const end_c = ranges[s].column[1];
+    let first = line;
+    for (let at = line; ; at = first - 1) {
+        for (const merge of mergesAt(at)) first = Math.min(first, merge[firstLine]);
+        if (first === 0 || !lineMeetsMerge(sheet, axis, first - 1, across)) break;
+    }
+    let end = line;
+    for (let at = line; ; at = end + 1) {
+        for (const merge of mergesAt(at)) end = Math.max(end, merge[firstLine + 2]);
+        if (end >= lastLine || !lineMeetsMerge(sheet, axis, end + 1, across)) break;
+    }
+    return [first, end];
+}
 
-        for (let r = str_r; r <= end_r; r += 1) {
-            for (let c = str_c; c <= end_c; c += 1) {
-                if (`${r}_${c}` in seen) {
-                    overlap = true;
-                    break;
-                }
-                seen[`${r}_${c}`] = true;
-            }
+function scrollToHighlightCell(ctx: Context, r: number, c: number) {
+    const { scrollLeft, scrollTop } = ctx;
+    const winH = ctx.cellmainHeight;
+    const winW = ctx.cellmainWidth;
+
+    if (!ctx.book.sheet(ctx.currentSheetId)) return;
+    const freeze = freezeOf(ctx);
+
+    // Both axes go into one request, so a keyboard follow scrolls once.
+    const request: { left?: number; top?: number } = {};
+
+    if (r >= 0) {
+        const freezeH = freeze?.rows && r >= freeze.rows.boundary ? freeze.rows.pos : 0;
+        const row = ctx.visibledatarow[r];
+        const row_pre = r - 1 === -1 ? 0 : ctx.visibledatarow[r - 1];
+
+        if (row - scrollTop - winH + 20 > 0) {
+            request.top = row - winH + 20;
+        } else if (row_pre - scrollTop - freezeH < 0) {
+            const scrollAmount = Math.max(20, freezeH);
+            request.top = row_pre - scrollAmount;
         }
     }
 
-    return overlap;
+    if (c >= 0) {
+        const freezeW = freeze?.columns && c >= freeze.columns.boundary ? freeze.columns.pos : 0;
+        const col = ctx.visibledatacolumn[c];
+        const col_pre = c - 1 === -1 ? 0 : ctx.visibledatacolumn[c - 1];
+
+        if (col - scrollLeft - winW + 20 > 0) {
+            request.left = col - winW + 20;
+        } else if (col_pre - scrollLeft - freezeW < 0) {
+            const scrollAmount = Math.max(20, freezeW);
+            request.left = col_pre - scrollAmount;
+        }
+    }
+
+    if (request.left != null || request.top != null) {
+        ctx.scrollRequest = request;
+    }
 }
 
-export function selectAll(ctx: Context) {
-    if (!ctx.book.sheet(ctx.currentSheetId)) return;
+export function selectTitlesMap(rangeMap: Record<string, number>, range1: number, range2: number) {
+    for (let i = range1; i <= range2; i += 1) {
+        rangeMap[i] ??= 0;
+    }
+    return rangeMap;
+}
 
-    ctx.selectionActive = false;
+// The lines a map holds as runs of adjoining lines, each run in order.
+export function selectTitlesRange(map: Record<string, number>) {
+    const runs: number[][] = [];
+    for (const line of Object.keys(map)
+        .map(Number)
+        .sort((a, b) => a - b)) {
+        const run = runs.at(-1);
+        if (run && run[run.length - 1] === line - 1) run.push(line);
+        else runs.push([line]);
+    }
+    return runs;
+}
 
-    ctx.selections = [
-        {
-            row: [0, ctx.visibledatarow.length - 1],
-            column: [0, ctx.visibledatacolumn.length - 1],
-            row_focus: 0,
-            column_focus: 0,
-            row_select: true,
-            column_select: true,
-        },
-    ];
-
-    normalizeSelection(ctx, ctx.selections);
+// Whether two of the selected ranges share a cell.
+export function selectIsOverlap(ctx: Context) {
+    const ranges = ctx.selections ?? [];
+    return ranges.some((a, at) =>
+        ranges
+            .slice(at + 1)
+            .some(
+                (b) =>
+                    a.row[0] <= b.row[1] &&
+                    b.row[0] <= a.row[1] &&
+                    a.column[0] <= b.column[1] &&
+                    b.column[0] <= a.column[1],
+            ),
+    );
 }
 
 // The status bar's figures over the shown cells of the selection: every value counts, and a number that is not a date

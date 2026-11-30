@@ -1,5 +1,6 @@
-// Reads of single cells and ranges in the open sheet: a cell's value as text, the merge around it, the CSS the editor
-// box shows it in, and range text such as getRangeByTxt and selectionName. cancelNormalSelected ends the open edit.
+// Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
+// merges, the CSS the editor box shows a cell in, and range text such as getRangeByTxt and selectionName.
+// cancelNormalSelected ends the open edit.
 
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';

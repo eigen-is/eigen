@@ -1,20 +1,121 @@
-// Picking a range into a formula with the pointer: while a formula is open, a click or drag on the grid or a
-// header writes its reference into the editor at the caret (rangeSetValue) and draws the colored boxes over the
-// formula's ranges (createRangeHighlight). The drag handlers here move that pick as the pointer moves.
+// Picking a range into a formula with the pointer: while a formula is open, a press on the grid or a header
+// (pickFormulaRange) writes its reference into the editor at the caret (rangeSetValue) and draws the colored boxes
+// over the formula's ranges (createRangeHighlight). The drag handlers here move that pick as the pointer moves.
 
 import { escapeHtml } from '@workspace/lib/html';
+import { last } from 'es-toolkit/compat';
 import type { Context } from '../context';
-import type { PixelRect, RangeOrWholeAxis } from '../types';
-import { getRangetxt, mergeMoveMain, referenceRange } from './cell';
+import type { PickedRange, RangeOrWholeAxis } from '../types';
+import { cancelFunctionrangeSelected, getRangetxt, mergeMoveMain, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
-import { caretTakesRange } from './formula-editor';
+import { caretTakesRange, functionHTMLGenerate, updateFunctionHint } from './formula-editor';
 import { colLocation, rowLocation, sheetPoint } from './location';
 import { formulaUIState, setFunctionHTMLIndex } from './range-picker';
-import { rangeBox } from './selection';
+import { extendSelectionGeometry, rangeBox } from './selection-geometry';
 
-export function createFormulaRangeSelect(ctx: Context, select: { rangeIndex: number } & PixelRect) {
-    ctx.formulaRangeSelect = select;
+// Whether a press on the grid puts its reference into the formula being composed, rather than committing the edit.
+export function takesFormulaReference(ctx: Context): boolean {
+    return (
+        ctx.editingCellPosition.length > 0 &&
+        Boolean(
+            ctx.picker.rangestart ||
+                ctx.picker.rangedrag_column_start ||
+                ctx.picker.rangedrag_row_start ||
+                caretTakesRange(ctx),
+        )
+    );
+}
+
+// What a press covers while a formula waits for a reference: the cell, row or column, grown over its merges, and
+// the pressed line on each axis it picks along, as start and end pixels and index. A header press leaves one axis out.
+export type FormulaPress = { range: PickedRange; row?: number[]; column?: number[] };
+
+// Puts the pressed range into the formula. Shift stretches the range being picked to the press, Ctrl closes the
+// formula's last range with a comma and starts the next, and a plain press replaces the range being picked.
+export function pickFormulaRange(
+    ctx: Context,
+    e: MouseEvent,
+    cellInput: HTMLDivElement,
+    fxInput: HTMLDivElement | null | undefined,
+    press: FormulaPress,
+) {
+    let picked = press.range;
+    let { row: rows, column: columns, top_move: top, height_move: height, left_move: left, width_move: width } = picked;
+
+    if (e.shiftKey) {
+        const from = ctx.picker.func_selectedrange;
+        if (!from) return;
+        if (press.row) {
+            const [start, end, index] = press.row;
+            const to = extendSelectionGeometry(from.top, from.height, from.row, from.row_focus, start, end, index);
+            [rows, top, height] = [to.selected, to.start, to.span];
+        }
+        if (press.column) {
+            const [start, end, index] = press.column;
+            const to = extendSelectionGeometry(
+                from.left,
+                from.width,
+                from.column,
+                from.column_focus,
+                start,
+                end,
+                index,
+            );
+            [columns, left, width] = [to.selected, to.start, to.span];
+        }
+        const grown = mergeMoveMain(ctx, columns, rows, top, height, left, width);
+        if (press.row) {
+            if (grown) [, rows, top, height] = grown;
+            from.row = rows;
+            from.top_move = top;
+            from.height_move = height;
+        }
+        if (press.column) {
+            if (grown) [columns, , , , left, width] = grown;
+            from.column = columns;
+            from.left_move = left;
+            from.width_move = width;
+        }
+        picked = from;
+    } else if (e.ctrlKey && last(cellInput.querySelectorAll('span'))?.innerText !== ',') {
+        let text = cellInput.innerText;
+        if (text.endsWith(')')) text = text.slice(0, -1);
+        if (text.length > 0 && !',=('.includes(text.slice(-1))) text += ',';
+        if (text.startsWith('=')) {
+            text = functionHTMLGenerate(text);
+            cellInput.innerHTML = text;
+            cancelFunctionrangeSelected(ctx);
+            createRangeHighlight(ctx, text);
+        }
+        ctx.picker.rangestart = false;
+        ctx.picker.rangedrag_column_start = false;
+        ctx.picker.rangedrag_row_start = false;
+        if (fxInput) fxInput.innerHTML = text;
+        updateFunctionHint(ctx, cellInput);
+        // Notes the span the next range goes after, which rangeSetValue reads.
+        caretTakesRange(ctx);
+    }
+    ctx.picker.func_selectedrange = picked;
+
+    const reference: RangeOrWholeAxis = !press.row
+        ? { row: [null, null], column: picked.column }
+        : !press.column
+          ? { row: picked.row, column: [null, null] }
+          : picked;
+    rangeSetValue(ctx, cellInput, reference, fxInput);
+
+    ctx.picker.rangestart = press.row !== undefined && press.column !== undefined;
+    ctx.picker.rangedrag_row_start = press.column === undefined;
+    ctx.picker.rangedrag_column_start = press.row === undefined;
+
+    const rangeIndex = ctx.picker.rangechangeindex ?? 0;
+    ctx.picker.selectingRangeIndex = rangeIndex;
+    if (rangeIndex > ctx.formulaRangeHighlight.length) {
+        createRangeHighlight(ctx, cellInput.innerHTML, rangeIndex);
+    }
+    ctx.formulaRangeSelect = { rangeIndex, left, top, width, height };
+    e.preventDefault();
 }
 
 export function createRangeHighlight(ctx: Context, inputInnerHtmlStr: string, ignoreRangeIndex = -1) {
