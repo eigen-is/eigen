@@ -4,7 +4,7 @@
 // to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
 // the event its URL names.
 
-import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
+import { useAuth, useIsGuest, useMyCalendarPerson } from '@workspace/lib/auth';
 import {
     isAttendee,
     isSeriesOccurrence,
@@ -59,7 +59,7 @@ type EventDetailProps = {
 
 export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose, onSaved }: EventDetailProps) {
     const { user } = useAuth();
-    const myRef = useMyReference();
+    const me = useMyCalendarPerson();
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showRecurringDeleteDialog, setShowRecurringDeleteDialog] = useState(false);
     const [showRsvpScopeDialog, setShowRsvpScopeDialog] = useState(false);
@@ -85,7 +85,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
     const isLinkedEvent = event.invitation;
     const attendees = event.data?.attendees ?? [];
-    const myAttendeeStatus = attendees.find((a) => isAttendee(a, { ref: myRef, email: user?.email }))?.status;
+    const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
 
     const handleRecurringDelete = async (scope: RecurrenceScope) => {
         if (isLinkedEvent && isPartOfSeries) {
