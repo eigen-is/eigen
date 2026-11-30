@@ -316,7 +316,8 @@ On eigen.is these fields are converted by hand after its update ([5.5](#55-eigen
 - **One function inherits a stamp, and every writer of an attendee or organizer line calls it.** Those lines have more writers than `restampResource` and `patchAttendees` (the web form's save): `buildVEvent` (a new event, an override, a filed copy), `followMaster`, `keepOrganizers` and `patchVEvent`, which writes the organizer line itself (a web edit, and the organizer's claim of an event in `lib/calendar/invitations.ts`). An override built from rows would otherwise lose the stamp.
 - **A CalDAV save runs `restampResource` inside the write lock.** `restampResource` is synchronous, so a newly added address is looked up before it runs. The lock runs an async callback, so the lookup can run inside the lock.
 - **The web form sends a reference for a picked member, and an address for a typed outsider.** The server writes `mailto:` with the member's current address, plus the stamp.
-- **The event the browser gets carries references**: `organizer.ref` and `attendees[].ref`. Today an `Attendee` carries an address only (`types/calendar.ts`). An `Organizer` carries an address and an optional `userId`: the organizer's Home, known only from the invitation link a guest's copy carries. That `userId` is the link, not the person, so `ref` is added beside it.
+- **The event the browser gets carries references**: `organizer.ref` and `attendees[].ref`. Today an `Attendee` carries an address only (`types/calendar.ts`). An `Organizer` carries an address and an optional `userId`: where the answer goes, a Home or a mailbox, known only from the invitation link a guest's copy carries. That `userId` is the link, not the person, so `ref` is added beside it.
+- **`X-EIGEN-ORGANIZER-USER` says where the answer goes: a Home or a mailbox** (ruled 30 November). A person or a team is a Home, answered over the relay. On a copy that came by mail it holds the sender's address as an email reference, in place of `external_<sender>`, and the answer goes by mail; `X-EIGEN-CREATED-BY` holds the same address. A mailbox has no Home, so asking for one is refused.
 - **`X-EIGEN-CREATED-BY` is a reference.** Every relay field that names a member carries a reference.
 - **The linked copy carries the stamps.** The copy of an event that the server writes into an attendee's Home on the same server keeps `X-EIGEN-ORGANIZER-USER` and carries the stamps of the attendees and the organizer. The first is the link to the organizer's Home (`team_<id>` on a team event). The stamps are the people. Without them Anna's own line in her copy has no stamp, and she is nobody in her own Home.
 - **Nothing that leaves the Home carries a stamp**: mail, the `.ics` export and a download. There is one exception that exists today: a CalDAV GET to the owner's own devices. The `.ics` export drops Eigen's lines by name only (`liftBlocks`), so it must strip the parameter too.
@@ -325,6 +326,7 @@ On eigen.is these fields are converted by hand after its update ([5.5](#55-eigen
 
 - **Matching** (RSVP, invitations, decline-on-delete) uses the stamp when there is one, and the address only when there is none (an outsider or a guest).
 - **An own-domain address whose stamp names an account that is gone is nobody.** It gets no copy and no invitation mail. Today `propagateInvitation` mails an address that no account holds, and that mail would reach the new holder. The web guest list shows it as "Anna Jansen (deleted)", with a remove button, as the share list does.
+- **An address a deleted member held is nobody too** (ruled 30 November). The lookup for an added address asks the living members first, and with none the former members, the latest when several held it, and stamps that former member's id. So the line names nobody: no copy and no mail. A member deleted before 0.5.0 left no former-member row: accepted.
 - **An own-domain address that never had a stamp** gets the invitation by mail, as an outsider does, and nothing else: no copy, no access, and no stamp later. A server can use the company's domain while the mailboxes live elsewhere ([SERVER-SETTINGS.md](../SERVER-SETTINGS.md)), and then such a colleague has a real mailbox. On a server that hosts its own mail the mail bounces, as today.
 - **No invitation waits for an account.** Today a new account gets every invitation that waited for its address at sign-up (`reconcileShares` calls `pendingInvitations`). That path goes.
 - Outgoing invitation mail resolves the id to today's address. An incoming reply is translated to an id on arrival.
@@ -333,7 +335,8 @@ On eigen.is these fields are converted by hand after its update ([5.5](#55-eigen
 
 - **"Is this event mine?" compares references.** Today it compares the organizer's address with the calendar owner's address (`isInvitationFromOthers`). On the server that one rule decides the write guards, delete, RSVP, `propagateWrite`, `writeOverride`, `pendingInvitations` and the lookup of an incoming reply. In the browser it decides `edit-event-dialog.tsx`, `event-detail.tsx`, `useCanReschedule` and `getInviteStatus`. A phone writes the owner's own address as organizer on every event with guests, so today the address is all there is to compare. With the stamp, the event is mine when the organizer's stamp is my id. An organizer without a stamp is an outsider, so the event is an invitation.
 - **The browser compares references too.** For a shared calendar it compares with the owner's address from the public lookup today, which no longer gives one.
-- **An invitation mailed from an own-domain address stays an invitation from outside.** The server cannot prove who sent a mail. It is shown as the plain address, and the answer goes by mail, as today. Today `rsvp` (`invitations.ts`) picks mail over the relay by the `external_` form of `organizerUserId`, which is copied from `X-EIGEN-ORGANIZER-USER`. That form goes ([2.2](#22-the-reference)), so a copy that came by mail needs another way to say so (open, [section 8](#8-costs-and-open-questions)).
+- **An invitation mailed from an own-domain address stays an invitation from outside.** The server cannot prove who sent a mail. It is shown as the plain address, and the answer goes by mail to the mailbox the invitation came from. That is a named exception to the rule that no mail goes to a stored own-domain address, beside the invitation an address that never had a stamp gets ([4.3](#43-who-counts-as-nobody)) (ruled 30 November). The copy says so by its link: `X-EIGEN-ORGANIZER-USER` holds the sender's address as an email reference ([4.2](#42-the-stamp-on-attendee-and-organizer-lines)).
+- **The imported organizer is stamped once** (ruled 30 November). An import keeps the organizer as `X-EIGEN-IMPORTED-ORGANIZER` and looks its address up once: when a member holds it, the line gets `X-EIGEN-USER=<id>`, as an `ORGANIZER` line does. The organizer who may claim the event is then that person, compared with the person who sends, never with the Home in the link, because a team event's link names `team_<id>` while its stamp names the member who wrote the line. With no stamp, the address decides, as before.
 
 ### 4.5 What a phone sees
 
@@ -698,8 +701,6 @@ The rich message box changes no stored format, so it reaches `develop` by itself
 
 In the design:
 
-- **A copy that came by mail.** Once `external_` is gone, how a copy of an invitation that came by mail says so, so the answer still goes by mail ([4.4](#44-the-organizer-and-invitations-by-mail)).
-- **`X-EIGEN-IMPORTED-ORGANIZER`.** It holds an address. `storedOrganizerAddress` reads it for the inbound-request rule in `lib/calendar/invitations.ts`. Whether it becomes a reference.
 - **An admin deletes Sara and creates her again**, instead of changing her address. She is a new person and has lost everything. This needs a "merge two people" tool one day.
 
 Found missing by a cold review, not yet ruled:
@@ -774,6 +775,10 @@ Calendar:
 - [x] An own-domain attendee address that never had a stamp gets the invitation by mail and nothing else. Only an address whose stamp names a deleted account gets nothing.
 - [x] A person picked in the web form replaces a stored stamp that names a deleted account, in one save. An address that comes in bare, from a phone, inherits the stored stamp.
 - [x] The linked copy in an attendee's Home on the same server carries the stamps of the attendees and the organizer. Nothing that leaves the Home carries a stamp: mail, the `.ics` export and a download.
+- [x] A copy that came by mail links to the sender's address as an email reference, in `X-EIGEN-ORGANIZER-USER` and `X-EIGEN-CREATED-BY`. The field says where the answer goes: a Home or a mailbox (30 November).
+- [x] An invitation mailed from an own-domain address is answered by mail to the mailbox it came from, the named exception to "no mail goes to a stored own-domain address" (30 November).
+- [x] The imported organizer is looked up once at the import and stamped when a member holds it; the takeover compares that stamp with the person who sends (30 November).
+- [x] An address a deleted member held counts as nobody: the lookup for an added address stamps the former member's id when no living member holds it (30 November).
 
 The update to 0.5.0:
 
