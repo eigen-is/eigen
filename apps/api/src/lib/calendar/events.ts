@@ -19,6 +19,7 @@ import {
     serializeEventForImip,
     storedRecurrenceIds,
     storedRevisions,
+    userStampsOf,
 } from '../ical';
 import type { EventPatch, EventToBuild, Revision, VEventEdit, WriteContext } from '../ical/ical-component';
 import { computeOccurrenceTimes, parseRecurrenceKey } from '../ical/wall-clock';
@@ -63,7 +64,7 @@ export async function createEvent(
     const recurrenceDate = input.recurrenceDate ? parseRecurrenceKey(input.recurrenceDate) : null;
     if (input.recurrenceDate && !recurrenceDate) throw new ApiError(400, 'Invalid occurrence date');
     // Looked up before the lock, so no other write waits on the users database.
-    const data = await stampPeople(input.data, heldStamps(calendar, input.parentEventId ?? null));
+    const data = await stampPeople(input.data, heldStamps(calendar, input.parentEventId));
     const args = { ...input, recurrenceDate, data };
 
     // The checks that decide which resource is written run inside the lock.
@@ -98,8 +99,7 @@ export async function updateEvent(
     user?: User,
     expectedEtag?: string,
 ): Promise<CalendarEvent> {
-    const series = eventById(calendar, id);
-    const data = await stampPeople(input.data, heldStamps(calendar, series && (series.parentEventId ?? series.id)));
+    const data = await stampPeople(input.data, heldStamps(calendar, id));
     const { updated, existing } = await calendar.writeLock.run(() =>
         patchStoredEvent(calendar, calendarId, id, { ...input, data }, user, expectedEtag),
     );
@@ -361,18 +361,13 @@ function heldGuests(event: CalendarEvent | null, dates: readonly CalendarEvent[]
     return { held, stored: live.find((e) => e.data?.organizer)?.data?.organizer };
 }
 
-// Every address a series lists, on any of its dates, with the person stamp it carries there.
-function heldStamps(calendar: Calendar, seriesId: string | null): Map<string, Reference | undefined> {
-    const stamps = new Map<string, Reference | undefined>();
-    const series = seriesId ? eventById(calendar, seriesId) : null;
-    if (!series) return stamps;
-    for (const { data } of [series, ...exceptionsOf(calendar, series.id)]) {
-        for (const person of [...(data?.organizer ? [data.organizer] : []), ...(data?.attendees ?? [])]) {
-            const address = person.email.toLowerCase();
-            stamps.set(address, stamps.get(address) ?? person.ref);
-        }
-    }
-    return stamps;
+// Every address the stored series of an event lists, on any of its dates, with the person stamp it carries there.
+function heldStamps(
+    calendar: Calendar,
+    eventId: string | null | undefined,
+): ReadonlyMap<string, Reference | undefined> {
+    const resource = eventId ? resourceOf(calendar, eventId) : null;
+    return userStampsOf(resource && storedComponent(calendar, resource));
 }
 
 // The file a guest would get, minus what no save changes for them: the revision, which moves with every write, and the
