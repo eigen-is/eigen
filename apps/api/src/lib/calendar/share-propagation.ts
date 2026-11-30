@@ -4,7 +4,7 @@
 // so their Home adds or drops it with the permission they now have. Calendar calls both.
 
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
-import { parseReference } from '@workspace/lib/types/owner';
+import { referenceKind } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { callerOf } from '../drive/acl';
 import type { Home } from '../home';
@@ -20,7 +20,7 @@ export function notifySharedCalendarUsers(ownerHome: Home, calendar: CalendarIte
     // looking up every member on every change would cost more. A Home that is not open has no tab to tell.
     const userIds = new Set<string>();
     for (const share of calendar.shares ?? []) {
-        if (parseReference(share.targetId)?.kind === 'person') userIds.add(share.targetId);
+        if (referenceKind(share.targetId) === 'person') userIds.add(share.targetId);
     }
     userIds.delete(ownerHome.user.id);
     broadcastToHomes(userIds, event);
@@ -34,7 +34,7 @@ export async function propagateCalendarShare(
     const targets = new Map<string, User>();
     for (const share of [...(oldShares ?? []), ...(calendar.shares ?? [])]) {
         // A team's share waits in the registry for whoever joins the team later.
-        if (parseReference(share.targetId)?.kind === 'team') await addRegistryEntry(ownerHome.user.id, share.targetId);
+        if (referenceKind(share.targetId) === 'team') await addRegistryEntry(ownerHome.user.id, share.targetId);
         // A former member's share reaches nobody, as nobody holds their id.
         for (const member of await resolveReference(share.targetId)) targets.set(member.id, member);
     }

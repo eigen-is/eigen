@@ -12,7 +12,7 @@ import type {
     InviteResult,
 } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { emailReference, parseReference } from '@workspace/lib/types/owner';
+import { emailReference, parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
@@ -39,7 +39,7 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
     // can sign in, and an own-domain address is nobody.
     const members = new Map<Reference, EffectiveMember>();
     for (const acl of allACL) {
-        if (parseReference(acl.id)?.kind === 'email') {
+        if (referenceKind(acl.id) === 'email') {
             if (!isMemberDomainAddress(acl.id)) {
                 addEffectiveMember(members, acl.id, acl.read, acl.write);
             }
@@ -117,7 +117,7 @@ export async function emailCollaborators(
     // A member is mailed at today's address and an outside address as it is; a former member has no account.
     const addresses = await Promise.all(
         recipients.map(async ({ ref }) =>
-            parseReference(ref)?.kind === 'email' ? ref : (await resolveReference(ref))[0]?.email,
+            referenceKind(ref) === 'email' ? ref : (await resolveReference(ref))[0]?.email,
         ),
     );
     const results = await Promise.allSettled(

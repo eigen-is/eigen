@@ -11,7 +11,7 @@ import { useContacts } from '@workspace/lib/contacts';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
-import { emailReference, parseReference } from '@workspace/lib/types/owner';
+import { emailReference, parseReference, referenceKind } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { useCallback } from 'react';
@@ -36,7 +36,7 @@ export function usePerson(
 ): ShownPerson & ShownKind & { isLoading: boolean } {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
-    const isEmail = parseReference(ref ?? '')?.kind === 'email';
+    const isEmail = ref !== undefined && referenceKind(ref) === 'email';
     const { data: contacts, isLoading: isLoadingContacts } = useContacts();
     const { data: person, isLoading } = useQuery({
         queryKey: publicUserKeys.person(ref, signedIn),
@@ -76,7 +76,7 @@ export function usePeople(refs: readonly Reference[]): Record<string, ShownPerso
         queries: refs.map((ref) => ({
             queryKey: publicUserKeys.person(ref, signedIn),
             queryFn:
-                !isLoadingAuth && (signedIn || parseReference(ref)?.kind !== 'email')
+                !isLoadingAuth && (signedIn || referenceKind(ref) !== 'email')
                     ? () => (signedIn ? fetchPerson(ref) : askPublicRoute(ref))
                     : skipToken,
             staleTime: Infinity,
@@ -139,7 +139,7 @@ function givenAvatar({ avatar }: GivenPerson): string {
 async function askPublicRoute(ref: Reference): Promise<Person> {
     const found = await fetchPublicUser(ref);
     if (!found) return { kind: 'nobody' };
-    return parseReference(ref)?.kind === 'team'
+    return referenceKind(ref) === 'team'
         ? { kind: 'team', name: found.name, avatar: found.avatar }
         : { kind: 'member', name: found.name, email: '', avatar: found.avatar };
 }

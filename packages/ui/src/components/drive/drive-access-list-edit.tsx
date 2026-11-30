@@ -20,7 +20,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
+import { parseReference, referenceKind, teamOwnerId } from '@workspace/lib/types/owner';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
@@ -305,7 +305,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
                 {directList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
-                        <UserItem reference={access.id} popover={parseReference(access.id)?.kind === 'team'} />
+                        <UserItem reference={access.id} popover={referenceKind(access.id) === 'team'} />
                         {access.owner ? (
                             <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
                         ) : (
@@ -334,7 +334,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                         <UserItem
                             reference={access.id}
                             label={<>(inherited from /{access.sourceFolderName})</>}
-                            popover={parseReference(access.id)?.kind === 'team'}
+                            popover={referenceKind(access.id) === 'team'}
                         />
                         <span className="text-xs text-muted-foreground w-28 text-right">
                             {access.write ? 'Editor' : 'Viewer'}

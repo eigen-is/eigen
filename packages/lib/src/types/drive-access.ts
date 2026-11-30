@@ -5,7 +5,7 @@
 
 import type { DrivePath } from './drive';
 import type { Reference } from './owner';
-import { parseOwnerId, parseReference, teamOwnerId } from './owner';
+import { parseOwnerId, referenceKind, teamOwnerId } from './owner';
 
 export type DriveACL = {
     id: Reference;
@@ -35,7 +35,7 @@ export function aclGrants(acl: readonly DriveACL[] | null, caller: Caller, permi
 // Whether the caller is the reference or in it. A member is only their id and a guest only their address, so a
 // member's own address and a guest's account id match nothing.
 export function isReference(ref: Reference, caller: Caller): boolean {
-    switch (parseReference(ref)?.kind) {
+    switch (referenceKind(ref)) {
         case 'person':
             return !caller.isGuest && ref === caller.id;
         case 'team':

@@ -6,7 +6,7 @@
 import { commentAssignedTag } from '@workspace/lib/notification/tags';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { referenceKind } from '@workspace/lib/types/owner';
 import { isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { WindowLimiter } from '../core/window-limiter';
@@ -27,7 +27,7 @@ export async function propagateAssignment(
     card: string | undefined,
 ): Promise<void> {
     // An own-domain address left in old data has no account, and its mailbox may be someone else's now.
-    const toGuest = parseReference(assignee)?.kind === 'email';
+    const toGuest = referenceKind(assignee) === 'email';
     if (toGuest && isMemberDomainAddress(assignee)) return;
     const [account] = await resolveReference(assignee);
     const address = toGuest ? assignee : account?.email;

@@ -5,7 +5,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { referenceKind } from '@workspace/lib/types/owner';
 import { isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { pushToHomes, trackDelivery } from '../home/home-relay';
@@ -47,7 +47,7 @@ export async function propagateSharedPathChange(
     // cleanup, and for whoever joins a team later. The old and the new list mostly name the same people.
     const ids = new Set<string>();
     for (const ref of new Set([...(oldACL ?? []), ...(newACL ?? [])].map((entry) => entry.id))) {
-        const kind = parseReference(ref)?.kind;
+        const kind = referenceKind(ref);
         if (kind === 'email' || kind === 'team') await addRegistryEntry(path.ownerId, ref);
         for (const user of await resolveReference(ref)) ids.add(user.id);
     }
@@ -76,7 +76,7 @@ export async function propagateSharedPathChange(
     for (const ref of diffACLPrincipals(oldACL, newACL).added) {
         // A member is mailed at today's address and an outside address as it is. A team, a former member and an
         // own-domain address get nothing: the last would reach whoever holds the mailbox now.
-        const kind = parseReference(ref)?.kind;
+        const kind = referenceKind(ref);
         if (kind === 'team' || (kind === 'email' && isMemberDomainAddress(ref))) continue;
         const [account] = await resolveReference(ref);
         const address = kind === 'email' ? ref : account?.email;

@@ -5,7 +5,7 @@
 
 import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
-import { emailReference, parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { emailReference, parseOwnerId, parseReference, referenceKind, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
@@ -19,7 +19,7 @@ import { getFormerMemberIdByEmail, getFormerMemberName, getUserByEmail, getUserB
 // A former member and an unknown id have no account, and an address is only ever a guest's, never the member who
 // holds it today, so none of them is mailed. An org owns a Home and stands for nobody.
 export async function resolveReference(ref: Reference): Promise<User[]> {
-    switch (parseReference(ref)?.kind) {
+    switch (referenceKind(ref)) {
         case 'person': {
             const member = await getUserById(ref);
             return member && !isGuest(member) ? [member] : [];
