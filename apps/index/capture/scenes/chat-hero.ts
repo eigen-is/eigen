@@ -45,7 +45,7 @@ export const chatHero = {
         await Bun.sleep(3000);
         await scroll(-distance);
         await Bun.sleep(1200);
-        await cursor.click(await pointOn(page.getByPlaceholder('Message production')));
+        await cursor.click(await pointOn(page.getByRole('combobox', { name: 'Message production' })));
         await Bun.sleep(500);
         await typeLikeAPerson(page, '/');
         await Bun.sleep(1600);

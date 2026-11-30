@@ -31,7 +31,7 @@ export const chatPair = {
     },
     run: async ({ pages: [joris, anouk], cursors: [, anoukCursor] }) => {
         await Bun.sleep(1000);
-        await anoukCursor.click(await pointOn(anouk.getByPlaceholder('Message production')));
+        await anoukCursor.click(await pointOn(anouk.getByRole('combobox', { name: 'Message production' })));
         await Bun.sleep(500);
         await typeLikeAPerson(anouk, '/thank ti');
         await Bun.sleep(1000);
