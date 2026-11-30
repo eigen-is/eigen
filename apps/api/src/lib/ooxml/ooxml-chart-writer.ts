@@ -10,7 +10,6 @@ import {
     CHART_TITLE_SCALE,
     chartColor,
     chartFontSize,
-    chartPaintOf,
     chartPointColor,
     chartSeriesStyle,
     GRIDLINE_OPACITY,
@@ -26,7 +25,7 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { parseFill } from '@workspace/lib/vector';
+import { isBordered, isTransparentFill, parseFill } from '@workspace/lib/vector';
 import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
 import { rangeToA1, sheetRefName } from '@workspace/sheet/engine/a1-notation';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
@@ -75,15 +74,17 @@ export function chartGraphicXml(rId: string): string {
 }
 
 // Whether the part draws the look plainer than Eigen does. writeChart paints a sketch, a hatch and a dashed or dotted
-// stroke plain, and a gradient background as one color. A host whose frame turns or fades the chart passes that as
+// line plain, and a gradient background as one color. A host whose frame turns or fades the chart passes that as
 // `layer`, since no chart part carries either.
 export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
-    const paint = chartPaintOf(look);
+    const background = parseFill(look.fill);
     return (
-        paint.roughness > 0 ||
-        paint.strokeStyle !== 'solid' ||
-        paint.fillStyle !== 'solid' ||
-        parseFill(paint.background).type === 'gradient' ||
+        look.roughness > 0 ||
+        look.axisStyle !== 'solid' ||
+        (look.strokeStyle !== 'solid' && isBordered(look)) ||
+        (look.seriesFillStyle !== 'solid' && look.seriesFillStyle !== 'none') ||
+        background.type === 'gradient' ||
+        (background.style !== 'solid' && !isTransparentFill(background)) ||
         (layer !== undefined && (layer.angle !== 0 || layer.opacity !== 100))
     );
 }
@@ -93,12 +94,12 @@ export function writeChart(
     { ranges = () => undefined, cache, look, frame, workbook }: ChartWriteOptions,
 ): string {
     const sizes = textSizes(frame);
-    const width = Math.round(look.strokeWidth * frame.emuPerPx);
+    const emu = (px: number) => Math.round(px * frame.emuPerPx);
     const text = textProperties(look.color, spec.chart.fontFamily, sizes.text);
     const embedded = workbook !== undefined && spec.data.source === 'inline';
-    const series = Math.round(chartPaintOf(look).seriesStrokeWidth * frame.emuPerPx);
-    const group = groupXml(spec, series, sourcesOf(spec, ranges, cache, embedded));
-    const plot = spec.chart.type === 'pie' ? group : `${group}${axesXml(spec, look, width, sizes.text)}`;
+    const marks = { width: emu(look.seriesStrokeWidth), style: look.seriesFillStyle };
+    const group = groupXml(spec, marks, sourcesOf(spec, ranges, cache, embedded));
+    const plot = spec.chart.type === 'pie' ? group : `${group}${axesXml(spec, look, emu(look.axisWidth), sizes.text)}`;
     const { position } = spec.legend;
     const legend = position === 'none' ? '' : legendXml(position);
     const background = parseFill(look.fill);
@@ -109,14 +110,15 @@ export function writeChart(
             : gradientStops(background.from, background.to, 3)[1];
     return [
         `<c:chartSpace xmlns:c="${C_NS}" xmlns:a="${A_NS}" xmlns:r="${R_NS}">`,
-        '<c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="0"/><c:chart>',
+        `<c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="${look.corners === 'straight' ? 0 : 1}"/><c:chart>`,
         spec.title.text
             ? `${titleXml(spec.title.text, { bold: true, size: sizes.title })}<c:autoTitleDeleted val="0"/>`
             : '<c:autoTitleDeleted val="1"/>',
         `<c:plotArea><c:layout/>${plot}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>${legend}`,
         // Eigen plots a hidden row's cells like any other, so Office should too.
         `<c:plotVisOnly val="0"/><c:dispBlanksAs val="${spec.chart.blanks}"/></c:chart>`,
-        `<c:spPr>${solidFillXml(color, opacity)}<a:ln><a:noFill/></a:ln></c:spPr>${text}`,
+        `<c:spPr>${solidFillXml(color, opacity)}<a:ln w="${emu(look.strokeWidth)}">${solidFillXml(look.strokeColor)}</a:ln></c:spPr>`,
+        text,
         // The workbook is the part's own, not a linked file, so Office has nothing to refresh the caches from.
         embedded ? `<c:externalData r:id="${workbook}"><c:autoUpdate val="0"/></c:externalData>` : '',
         '</c:chartSpace>',
@@ -277,9 +279,11 @@ function refFormula(ref: CellRangeRef, ranges: Ranges): string {
 
 // ── Groups, axes and titles ─────────────────────────────────────────────────────────────────────────────────────
 
-// `width` is a line series' width in EMU.
-function groupXml(spec: ChartSpec, width: number, sources: Source[]): string {
-    const series = seriesXml(spec, width, sources);
+// How the series draw: `width` is a line's and an outline's width in EMU.
+type Marks = { width: number; style: ChartLook['seriesFillStyle'] };
+
+function groupXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
+    const series = seriesXml(spec, marks, sources);
     const axes = `<c:axId val="${CATEGORY_AXIS}"/><c:axId val="${VALUE_AXIS}"/>`;
     const { type } = spec.chart;
     if (type === 'pie') return `<c:pieChart><c:varyColors val="1"/>${series}<c:firstSliceAng val="0"/></c:pieChart>`;
@@ -300,7 +304,7 @@ function groupXml(spec: ChartSpec, width: number, sources: Source[]): string {
 }
 
 // Each series in the spec's order, its place written as its idx and order, so the reader picks the same palette slot.
-function seriesXml(spec: ChartSpec, width: number, sources: Source[]): string {
+function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
     const { type } = spec.chart;
     return spec.data.series
         .map(({ id }, i) => {
@@ -311,16 +315,16 @@ function seriesXml(spec: ChartSpec, width: number, sources: Source[]): string {
             const labels = style.labels.visible ? labelsXml(spec) : '';
             if (type === 'line') {
                 const marker = style.marker.visible
-                    ? `<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>${solidFillXml(color)}<a:ln>${solidFillXml(color)}</a:ln></c:spPr></c:marker>`
+                    ? `<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>${solidFillXml(color)}<a:ln w="${marks.width}">${solidFillXml(color)}</a:ln></c:spPr></c:marker>`
                     : '<c:marker><c:symbol val="none"/></c:marker>';
-                const line = `<c:spPr><a:ln w="${width}" cap="rnd">${solidFillXml(color)}<a:round/></a:ln></c:spPr>`;
+                const line = `<c:spPr><a:ln w="${marks.width}" cap="rnd">${solidFillXml(color)}<a:round/></a:ln></c:spPr>`;
                 return `<c:ser>${head}${line}${marker}${labels}${source.data}<c:smooth val="${style.line.smooth ? 1 : 0}"/></c:ser>`;
             }
             if (type === 'pie') {
-                const points = i === 0 ? slicesXml(spec, id, source.points) : '';
-                return `<c:ser>${head}<c:spPr>${solidFillXml(color)}</c:spPr>${points}${PIE_LABELS}${source.data}</c:ser>`;
+                const points = i === 0 ? slicesXml(spec, id, source.points, marks) : '';
+                return `<c:ser>${head}${markShapeXml(color, marks)}${points}${PIE_LABELS}${source.data}</c:ser>`;
             }
-            return `<c:ser>${head}<c:spPr>${solidFillXml(color)}</c:spPr><c:invertIfNegative val="0"/>${labels}${source.data}</c:ser>`;
+            return `<c:ser>${head}${markShapeXml(color, marks)}<c:invertIfNegative val="0"/>${labels}${source.data}</c:ser>`;
         })
         .join('');
 }
@@ -345,11 +349,19 @@ const PIE_LABELS =
     '<c:dLbls><c:dLblPos val="outEnd"/><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="1"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>';
 
 // A pie's slices are its first series' points, each written as a c:dPt.
-function slicesXml(spec: ChartSpec, id: string, points: number): string {
+function slicesXml(spec: ChartSpec, id: string, points: number, marks: Marks): string {
     return Array.from({ length: points }, (_, i) => {
         const color = chartPointColor(spec, id, i) ?? chartColor(i);
-        return `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solidFillXml(color)}</c:spPr></c:dPt>`;
+        return `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/>${markShapeXml(color, marks)}</c:dPt>`;
     }).join('');
+}
+
+// A bar or a slice as Eigen paints it: filled unless its style is none, and outlined in its color unless solid. A hatch
+// is written solid. The outline keeps the series width even when it is none, so the width reads back.
+function markShapeXml(color: string, { width, style }: Marks): string {
+    const fill = style === 'none' ? '<a:noFill/>' : solidFillXml(color);
+    const outline = style === 'solid' ? '<a:noFill/>' : solidFillXml(color);
+    return `<c:spPr>${fill}<a:ln w="${width}">${outline}</a:ln></c:spPr>`;
 }
 
 // x, the category axis, then y, the value axis. A bar chart lies on its side. The category axis runs maxMin when
@@ -360,7 +372,7 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
     const { type } = spec.chart;
     const sideways = type === 'bar';
     const maxMin = sideways !== categoryAxis.scale.reversed;
-    const stroke = (opacity = 1) => `<a:ln w="${width}">${solidFillXml(look.strokeColor, opacity)}</a:ln>`;
+    const stroke = (opacity = 1) => `<a:ln w="${width}">${solidFillXml(look.axisColor, opacity)}</a:ln>`;
     const deleted = (visible: boolean) => `<c:delete val="${visible ? 0 : 1}"/>`;
     const noTicks = '<c:majorTickMark val="none"/><c:minorTickMark val="none"/>';
     const scaling = (orientation: string, bounds = '') =>

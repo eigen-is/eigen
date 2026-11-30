@@ -13,7 +13,6 @@ import {
     SHEET_DEFAULT_ROW_HEIGHT,
 } from '@workspace/lib/sheets';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
-import { serializeFill } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { FONT_STACK_SANS } from '../../lib/document/font-stacks';
 import type { HtmlExportMode } from '../../lib/document/transform/protocol';
@@ -1662,10 +1661,9 @@ describe('Sheets HTML export — charts', () => {
     });
 
     test('a chart draws the look it stores, its hatch clipped to each bar, through the sanitizer', () => {
-        const fill = serializeFill({ type: 'solid', color: 'transparent', style: 'zigzag' });
         const sheet: Sheet = {
             ...sheetWithChart(),
-            charts: { c1: { ...chartOn('data'), fill, color: '#334455', roughness: 1, seed: 7 } },
+            charts: { c1: { ...chartOn('data'), seriesFillStyle: 'zigzag', color: '#334455', roughness: 1, seed: 7 } },
         };
         const doc = sheetsHtmlDocument({
             title: 'T',
