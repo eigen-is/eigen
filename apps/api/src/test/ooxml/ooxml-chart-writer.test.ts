@@ -617,12 +617,24 @@ describe('the look', () => {
         });
     });
 
+    test('a border with a colour but no width draws no line, and reads back its width', () => {
+        const thin = { ...LOOK, strokeWidth: 0 };
+        const [line] = find(chartArea(write(sampleChartSpec('column'), thin)) ?? root('<x/>'), 'ln', A_NS);
+        expect(line && [widthOf(line), find(line, 'noFill', A_NS).length]).toEqual(['0', 1]);
+        expect(lookOf(sampleChartSpec('column'), thin)).toMatchObject({
+            strokeColor: TRANSPARENT_COLOR,
+            strokeWidth: 0,
+        });
+    });
+
     test('c:roundedCorners is always written, 1 for any corners but straight', () => {
         const corners = (look: ChartLook) => val(write(sampleChartSpec('column'), look), 'roundedCorners');
         expect(corners({ ...LOOK, corners: 'straight' })).toBe('0');
         expect(corners({ ...LOOK, corners: 'curved' })).toBe('1');
         expect(corners({ ...LOOK, corners: 'round' })).toBe('1');
-        expect(lookOf(sampleChartSpec('column'), { ...LOOK, corners: 'straight' }).corners).toBe('straight');
+        for (const corners of ['straight', 'curved'] as const)
+            expect(lookOf(sampleChartSpec('column'), { ...LOOK, corners }).corners).toBe(corners);
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, corners: 'round' }).corners).toBe('curved');
     });
 
     test('the axes and gridlines draw in the axis colour and width, a line series and its markers at the series width', () => {
@@ -641,6 +653,32 @@ describe('the look', () => {
                 .flatMap((axis) => find(axis, 'srgbClr', A_NS))
                 .map((c) => xmlAttr(c, '', 'val')),
         ).toEqual(['445566']);
+    });
+
+    test('axes and gridlines of no width draw no line, and read back their width', () => {
+        const chart = write(sampleChartSpec('column'), { ...LOOK, axisWidth: 0 });
+        for (const owner of [...find(chart, 'catAx'), ...find(chart, 'majorGridlines')]) {
+            const [line] = find(owner, 'ln', A_NS);
+            expect(line && [widthOf(line), find(line, 'noFill', A_NS).length]).toEqual(['0', 1]);
+        }
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, axisWidth: 0 }).axisWidth).toBe(0);
+    });
+
+    test('series lines, markers and outlines of no width draw no line, and keep their width', () => {
+        const line = sampleChartSpec('line');
+        const marked = styled(null, { marker: { visible: true } });
+        const markers = { ...line, series: Object.fromEntries(line.data.series.map(({ id }) => [id, marked])) };
+        const thin = { ...LOOK, seriesStrokeWidth: 0 };
+        for (const [spec, look] of [
+            [markers, thin],
+            [sampleChartSpec('column'), { ...thin, seriesFillStyle: 'hachure' }],
+            [sampleChartSpec('pie'), { ...thin, seriesFillStyle: 'none' }],
+        ] as const) {
+            const lines = find(write(spec, look), 'ser').flatMap((ser) => find(ser, 'ln', A_NS));
+            expect(lines.length).toBeGreaterThan(0);
+            for (const drawn of lines)
+                expect([widthOf(drawn), find(drawn, 'solidFill', A_NS).length]).toEqual(['0', 0]);
+        }
     });
 
     test('a bar or slice is filled with no outline; a hatched one keeps an outline in its colour; both keep the series width', () => {

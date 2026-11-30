@@ -29,20 +29,19 @@ export const FLAT_CHART_LOOK: ChartLook = {
 // or broken one reads flat.
 export function readChartLook(src: Readonly<Record<string, unknown>> | YMapLike): ChartLook {
     const field = (key: keyof ChartLook) => (isYMapLike(src) ? src.get(key) : src[key]);
-    const flat = FLAT_CHART_LOOK;
     return {
         fill: fillField(field('fill')),
-        strokeColor: color(field('strokeColor'), flat.strokeColor),
-        strokeWidth: strokeWidth(field('strokeWidth'), flat.strokeWidth),
-        strokeStyle: oneOf(field('strokeStyle'), STROKE_STYLES, flat.strokeStyle),
-        corners: oneOf(field('corners'), CORNERS, flat.corners),
-        roughness: roughness(field('roughness'), flat.roughness),
-        seed: seed(field('seed'), flat.seed),
-        color: color(field('color'), flat.color),
-        axisColor: color(field('axisColor'), flat.axisColor),
-        axisWidth: strokeWidth(field('axisWidth'), flat.axisWidth),
-        axisStyle: oneOf(field('axisStyle'), STROKE_STYLES, flat.axisStyle),
-        seriesFillStyle: oneOf(field('seriesFillStyle'), SERIES_FILL_STYLES, flat.seriesFillStyle),
-        seriesStrokeWidth: strokeWidth(field('seriesStrokeWidth'), flat.seriesStrokeWidth),
+        strokeColor: color(field('strokeColor'), FLAT_CHART_LOOK.strokeColor),
+        strokeWidth: strokeWidth(field('strokeWidth'), FLAT_CHART_LOOK.strokeWidth),
+        strokeStyle: oneOf(field('strokeStyle'), STROKE_STYLES, FLAT_CHART_LOOK.strokeStyle),
+        corners: oneOf(field('corners'), CORNERS, FLAT_CHART_LOOK.corners),
+        roughness: roughness(field('roughness'), FLAT_CHART_LOOK.roughness),
+        seed: seed(field('seed'), FLAT_CHART_LOOK.seed),
+        color: color(field('color'), FLAT_CHART_LOOK.color),
+        axisColor: color(field('axisColor'), FLAT_CHART_LOOK.axisColor),
+        axisWidth: strokeWidth(field('axisWidth'), FLAT_CHART_LOOK.axisWidth),
+        axisStyle: oneOf(field('axisStyle'), STROKE_STYLES, FLAT_CHART_LOOK.axisStyle),
+        seriesFillStyle: oneOf(field('seriesFillStyle'), SERIES_FILL_STYLES, FLAT_CHART_LOOK.seriesFillStyle),
+        seriesStrokeWidth: strokeWidth(field('seriesStrokeWidth'), FLAT_CHART_LOOK.seriesStrokeWidth),
     };
 }
