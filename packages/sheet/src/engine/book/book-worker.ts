@@ -116,7 +116,6 @@ export class BookWorker {
         for (const op of whole ? [] : landed) {
             if (op.kind === 'sheet') continue;
             const changed = parts.get(op.sheet) ?? new Set();
-            parts.set(op.sheet, changed);
             if (op.kind === 'record') changed.add('records');
             else if (op.kind === 'format' && 'lines' in op) changed.add(op.lines);
             else if (op.kind === 'format') {
@@ -134,6 +133,7 @@ export class BookWorker {
                     give(op.sheet, column, row, row);
                 }
             }
+            if (changed.size > 0) parts.set(op.sheet, changed);
         }
         const runs: Run[] = [];
         for (const [sheet, columns] of written) {
@@ -143,7 +143,7 @@ export class BookWorker {
             t: 'book',
             fresh: false,
             refusal,
-            dress: landed.length > 0 && refusal === undefined ? this.dress(parts, whole) : undefined,
+            dress: (whole || parts.size > 0) && refusal === undefined ? this.dress(parts, whole) : undefined,
             values: whole ? this.everything() : { runs, news: this.telling.take() },
             settled: !this.due,
         });
@@ -177,7 +177,7 @@ export class BookWorker {
         const order = [...book.sheets.keys()];
         if (whole) return { order, sheets: order.map((id) => book.worn(id, DRESS_PARTS)) };
         const sheets = [...parts].flatMap(([id, changed]) =>
-            changed.size > 0 && book.sheets.has(id) ? [book.worn(id, [...changed])] : [],
+            book.sheets.has(id) ? [book.worn(id, [...changed])] : [],
         );
         return { order, sheets };
     }

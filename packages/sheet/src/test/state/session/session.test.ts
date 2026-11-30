@@ -506,6 +506,43 @@ describe('a formula rule', () => {
         expect(workers.started.at(-1)?.taken.length).toBe(asked);
         stop();
     });
+
+    test('keeps every answer it holds through a batch of values, and through a format, until the new ones land', () => {
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        styled(session);
+        frames.run();
+        expect(styled(session)).toEqual(['2_0', '3_0', '4_0']);
+        const worker = workers.started.at(-1);
+        workers.keep(true);
+        try {
+            worker?.take({
+                t: 'batch',
+                batch: { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'input', sheet: 'S', cells: [[0, 3, { v: 99 }]] }] },
+            });
+            worker?.take({
+                t: 'batch',
+                batch: {
+                    g: 0,
+                    now: 45_000,
+                    seed: 1,
+                    ops: [{ kind: 'format', sheet: 'S', ranges: [[0, 3, 0, 3]], set: { bl: 1 } }],
+                },
+            });
+            workers.deliver();
+            frames.run();
+            const ctx = session.context();
+            expect(ctx.book.sheet('S')?.value(0, 3)).toBe(99);
+            expect(ctx.book.sheet('S')?.look(0, 3).bl).toBe(1);
+            // The asks of the new values wait, and the colors of the last answers stay.
+            expect(styled(session)).toEqual(['2_0', '3_0', '4_0']);
+        } finally {
+            workers.keep(false);
+            workers.deliver();
+            stop();
+        }
+    });
 });
 
 describe('what a pass computed reaches the kept counts and drawings', () => {

@@ -140,8 +140,7 @@ describe('a batch', () => {
         const { body, batch, books } = bodyOf(spec);
         const landed = batch({ kind: 'input', sheet: 's', cells: [[0, 0, { v: 10 }]] });
         expect([landed.fresh, landed.settled, landed.refusal]).toEqual([false, false, undefined]);
-        expect(parts(landed)).toEqual([]);
-        expect(landed.dress?.order).toEqual(['s']);
+        expect(landed.dress).toBeUndefined();
         expect(runs(landed)).toEqual([['s', 0, 0, 1]]);
         body.recalc();
         const [values] = books().slice(-1);

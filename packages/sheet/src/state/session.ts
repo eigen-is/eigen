@@ -5,6 +5,7 @@
 // `step` is a change of the view alone. A worker that fails is replaced by a new one, which loads the document again.
 
 import type { Batch, Rect } from '@workspace/lib/sheets/ops';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { produce } from 'immer';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
@@ -149,9 +150,13 @@ export class Session {
         for (const { sheet, column, top, kind } of values.runs) {
             if (kind.length > 0) cells.push([sheet, [top, column, top + kind.length - 1, column]]);
         }
+        // A sheet's other parts change how its cells look, and its lines where they lie, which lays the view out anew,
+        // as a post of every column does.
+        for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);
+        const laidOut = values.all !== undefined || dress?.sheets.some(({ rows, columns }) => rows || columns);
         // A load shows at once: the grid's first paint of the document waits for no frame.
         if (fresh) this.version('all');
-        else this.note(dress || values.all ? 'all' : cells);
+        else this.note(laidOut ? 'all' : cells);
     }
 
     // The versions of a frame's posts are cut as one.
