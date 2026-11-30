@@ -198,7 +198,7 @@ describe('an inserting import', () => {
             [0, 2, { link: { type: 'sheet', address: 'Data (2)' } }],
         ]);
         expect(Object.values(uses.records.conditionalFormat ?? {})).toMatchObject([
-            { conditionValue: ["='Data (2)'!A1>0"] },
+            { conditionValue: [`=[${data.id}]!RC>0`] },
         ]);
         expect(Object.values(uses.records.validation ?? {})).toMatchObject([
             { rule: { value1: "'Data (2)'!$A$1:$A$3" } },

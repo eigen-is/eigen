@@ -33,7 +33,7 @@ const columnA = (rows = ROWS) =>
     Object.fromEntries(Array.from({ length: rows }, (_, r) => [`A${r + 1}`, r % 2 === 0 ? r / 2 : 6 + r]));
 
 // A row highlight over A:C of the whole column, as Excel stores one.
-const highlight = () => formulaRule('=$A1>5', [[0, 0, 1048575, 2]]);
+const highlight = () => formulaRule('=RC1>5', [[0, 0, 1048575, 2]]);
 const book = (rules: Record<string, ConditionalFormatRecord> = { row: highlight() }, rows = ROWS) =>
     workbookOf({ cells: columnA(rows), records: { conditionalFormat: rules } });
 
@@ -75,7 +75,7 @@ describe('a paint reads the answers held and asks for the rest', () => {
         const read = { late: false };
         expect(conditionalStyles(ctx, [SCREEN], read)).toEqual({});
         expect(read.late).toBe(true);
-        expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=$A1>5', row: 0, column: 0, rect: [0, 0, 63, 2] }]);
+        expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=RC1>5', row: 0, column: 0, rect: [0, 0, 63, 2] }]);
         conditionalStyles(ctx, [SCREEN]);
         conditionalStyles(ctx, [[3, 1, 5, 2]]);
         expect(asks).toHaveLength(1);
@@ -128,7 +128,7 @@ describe('a paint reads the answers held and asks for the rest', () => {
     });
 
     test('two ranges of one rule keep their answers apart', () => {
-        const two = formulaRule('=$A1>5', [
+        const two = formulaRule('=RC1>5', [
             [0, 0, 5, 0],
             [0, 2, 5, 2],
         ]);

@@ -87,9 +87,12 @@ test('Cancel on the question keeps the rule', async () => {
     expect(dialog.dialogs()).toHaveLength(1);
 });
 
-test('a formula rule, such as one whose value reads a cell, shows its formula', async () => {
-    const dialog = await openManageRules([{ ...GREATER_THAN, conditionName: 'formula', conditionValue: ['=A1>$B$1'] }]);
-    expect(dialog.dialogs()[0]?.textContent).toContain('Custom formula =A1>$B$1');
+test('a formula rule, such as one whose value reads a cell, shows its key as typed at its first cell', async () => {
+    const ranges: Rule['ranges'] = [{ row: [2, 3], column: [0, 0] }];
+    const dialog = await openManageRules([
+        { ...GREATER_THAN, ranges, conditionName: 'formula', conditionValue: ['=RC>R1C2'] },
+    ]);
+    expect(dialog.dialogs()[0]?.textContent).toContain('Custom formula =A3>$B$1');
 });
 
 test('it opens with the focus on the dialog, not on a delete button that Enter would press', async () => {

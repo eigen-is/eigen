@@ -1,7 +1,6 @@
 // A sheet's conditional formats and data validations as the xlsx writer writes them, the reader's mirror: each rule in
 // the 2007 schema's form, which the reader reads as the rule it was. What Excel can't hold is dropped and counted.
 
-import { parseA1 } from '@workspace/formula/text';
 import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
@@ -31,7 +30,7 @@ import {
     TOP10_CONDITION,
 } from '../../../ooxml/spreadsheetml';
 import type { GridContext } from './cells';
-import { rectToA1, respelled, xlsxText } from './cells';
+import { formulaText, rectToA1, respelled } from './cells';
 import { cut } from './strings';
 import { argbOf } from './styles';
 
@@ -124,14 +123,13 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, names: SheetNaming): 
         });
     }
     if (name === 'formula') {
-        // Relative references read from the first range's top-left, in Excel as in the editor. A formula that does not
-        // read is written as it was typed.
-        const typed = String(values[0]);
-        const text = typed.startsWith('=') ? typed.slice(1) : typed;
+        // Excel reads relative references from the first range's top-left cell, so the key is printed there.
         const [row, column] = rule.ranges[0];
-        const tree = parseA1(text, row, column, names.findSheet);
-        const formula = 'reason' in tree ? text : xlsxText(tree, row, column, names.sheetName);
-        return fits({ type: 'expression', look, formulas: [formula] });
+        return fits({
+            type: 'expression',
+            look,
+            formulas: [formulaText(String(values[0]), row, column, names.sheetName)],
+        });
     }
     const top = TOP10_CONDITION.get(name);
     if (top) {

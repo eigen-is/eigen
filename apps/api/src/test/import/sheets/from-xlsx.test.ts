@@ -700,7 +700,7 @@ describe("the reader's rules", () => {
             ranges: [[0, 2, 9, 2]],
             format: { textColor: null, cellColor: null },
             conditionName: 'formula',
-            conditionValue: ['=C1>0'],
+            conditionValue: ['=RC>0'],
         });
         expect(rules.slice(1, 4)).toEqual([
             { type: 'dataBar', ranges: [[0, 2, 9, 2]], format: ['#638EC6'] },
@@ -719,7 +719,7 @@ describe("the reader's rules", () => {
                 [6, 0, 7, 0],
             ],
             format: { textColor: '#000000', cellColor: null },
-            conditionValue: ['=LEN(TRIM(B2))=0'],
+            conditionValue: ['=LEN(TRIM(RC))=0'],
         });
         expect(rules[8]).toMatchObject({
             format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
@@ -812,7 +812,7 @@ describe("the reader's rules", () => {
             }),
         );
         expect(ruleList(sheet.records.conditionalFormat)).toMatchObject([
-            { ranges: [[0, 2, 9, 2]], conditionValue: ['=MOD(C1,2)=0'] },
+            { ranges: [[0, 2, 9, 2]], conditionValue: ['=MOD(RC,2)=0'] },
             { ranges: [[0, 0, 9, 3]], conditionName: 'greaterThan', conditionValue: ['20'] },
         ]);
         expect(linksOf(sheet)).toEqual({ '1_2': { type: 'cellrange', address: "'Second sheet'!A1" } });
@@ -1062,12 +1062,14 @@ describe("the reader's output budget", () => {
         expect(formulaAt(sheets[0], 'A1', sheets)).toBe(
             "='a_b (2)'!B1+'Quarterly revenue by region and'!A1+'a_b (2) (2)'!A1",
         );
-        // A link and a rule's formula name a sheet by its name, so they follow its repair.
+        // A link names a sheet by its name, so it follows the repair; a rule's key names the sheet by its id.
         expect(linksOf(sheets[0])).toEqual({
             '0_1': { type: 'cellrange', address: "'Quarterly revenue by region and'!A1" },
             '0_2': { type: 'sheet', address: 'a_b (2) (2)' },
         });
-        expect(ruleList(sheets[0].records.conditionalFormat)[0]).toMatchObject({ conditionValue: ["='a_b (2)'!A1>0"] });
+        expect(ruleList(sheets[0].records.conditionalFormat)[0]).toMatchObject({
+            conditionValue: [`=[${sheets[0].id}]!RC>0`],
+        });
     });
 
     test('a Greek name clashes in any case, its final sigma too, and ß never clashes with ss', () => {

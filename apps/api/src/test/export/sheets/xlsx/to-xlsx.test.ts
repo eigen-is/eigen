@@ -214,7 +214,7 @@ describe('an xlsx export read back by the import', () => {
                         f1: {
                             type: 'default',
                             conditionName: 'formula',
-                            conditionValue: ['=Q1!A1>0'],
+                            conditionValue: ['=[s1]!RC>0'],
                             ranges: [[0, 0, 0, 0]],
                             format: {},
                             order: 'a0',
@@ -247,7 +247,7 @@ describe('an xlsx export read back by the import', () => {
                             f1: {
                                 type: 'default',
                                 conditionName: 'formula',
-                                conditionValue: ["='a/b'!A1>0", '=History!B2=1'],
+                                conditionValue: ['=[s1]!R[-2]C[-1]>0'],
                                 ranges: [[2, 1, 5, 1]],
                                 format: { cellColor: '#FFC7CE' },
                                 order: 'a0',
@@ -255,7 +255,7 @@ describe('an xlsx export read back by the import', () => {
                             f2: {
                                 type: 'default',
                                 conditionName: 'formula',
-                                conditionValue: ['=History!B2=1'],
+                                conditionValue: ['=[s2]!R[-1]C[-2]=1'],
                                 ranges: [[2, 3, 5, 3]],
                                 format: { cellColor: '#FFC7CE' },
                                 order: 'a1',

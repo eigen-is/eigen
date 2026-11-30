@@ -74,8 +74,8 @@ export function readXlsx(
             options.reserved,
         );
         // The file's formulas and a chart's refs name sheets as the file writes them, so a repaired name is read under
-        // the name it had, and two of one name mean the first. A cell's stored key names a sheet by its id; a rule's
-        // formula, a list and a link by its name.
+        // the name it had, and two of one name mean the first. A stored key, a cell's or a conditional format's, names a
+        // sheet by its id; a list and a link by its name.
         const byKey = new Map<string, { id: string }>();
         for (const [index, { name }] of read.entries())
             if (!byKey.has(sheetNameKey(name))) byKey.set(sheetNameKey(name), { id: ids[index] });
@@ -94,6 +94,10 @@ export function readXlsx(
             const part = book.pkg.zip.read(path);
             if (!part) continue;
             const id = ids[index];
+            const keyOf = (formula: string, row: number, column: number) => {
+                const key = storedText(`=${inline(formula, written)}`, row, column, findWritten);
+                return typeof key === 'string' ? key : undefined;
+            };
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
             // A damaged rels part costs the external links, not the workbook.
@@ -115,10 +119,9 @@ export function readXlsx(
                 chargeValue: emitted.values.charge,
                 links: worksheet.links,
                 stored: (formula, row, column) => {
-                    const key = storedText(`=${inline(formula, written)}`, row, column, findWritten);
-                    if (typeof key === 'string') return key;
-                    losses.lost('formulas-dropped');
-                    return undefined;
+                    const key = keyOf(formula, row, column);
+                    if (key === undefined) losses.lost('formulas-dropped');
+                    return key;
                 },
             });
             order = generateKeyBetween(order, null);
@@ -142,6 +145,7 @@ export function readXlsx(
                         chargeElements: reads.elements.charge,
                         lost: losses.lost,
                         formula: (formula) => rename(`=${inline(formula, written)}`).slice(1),
+                        key: keyOf,
                     }),
                 },
             };

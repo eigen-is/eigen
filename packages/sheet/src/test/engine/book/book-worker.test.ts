@@ -2,7 +2,7 @@
 // of each kind and for a recalc, that every message is answered, and what a formula rule answers over a rectangle.
 
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ConditionalFormatRecord, Op } from '@workspace/lib/sheets/ops';
 import type { BookPost, FromWorker, RuleAsk } from '../../../engine/book/book-worker';
@@ -289,7 +289,7 @@ describe('a formula rule asked over a rectangle', () => {
         order: 'a0',
         format: { textColor: null, cellColor: '#ff0000' },
         conditionName: 'formula',
-        conditionValue: ['=A1>2'],
+        conditionValue: ['=RC>2'],
         ranges: [[0, 0, 9, 1]],
     };
     const spec: SheetSpec = {
@@ -300,7 +300,7 @@ describe('a formula rule asked over a rectangle', () => {
     const ask = (part: Partial<RuleAsk> = {}): RuleAsk => ({
         id: 1,
         sheet: 's',
-        formula: '=A1>2',
+        formula: '=RC>2',
         row: 0,
         column: 0,
         rect: [0, 0, 1, 1],
@@ -313,24 +313,21 @@ describe('a formula rule asked over a rectangle', () => {
         return { id: last.id, bytes: [...last.bytes] };
     };
 
-    test('answers a byte a cell in row order, the formula read from each cell as from its anchor', () => {
+    test("answers a byte a cell in row order, the rule's key read from each cell", () => {
         expect(answers(bodyOf(spec), ask({ id: 7 }))).toEqual({ id: 7, bytes: [0, 1, 1, 1] });
-        // Anchored at B2, the same text reads the cell one up and one left of each cell.
-        expect(answers(bodyOf(spec), ask({ row: 1, column: 1, rect: [1, 1, 2, 1] })).bytes).toEqual([0, 1]);
+        // A key that reads the cell one up and one left of each cell.
+        expect(answers(bodyOf(spec), ask({ formula: '=R[-1]C[-1]>2', rect: [1, 1, 2, 1] })).bytes).toEqual([0, 1]);
     });
 
     test('holds where the answer is TRUE or a number other than 0, a text that reads as one too', () => {
-        const held = answers(bodyOf(spec), ask({ formula: '=A1', rect: [0, 0, 6, 0] })).bytes;
+        const held = answers(bodyOf(spec), ask({ formula: '=RC', rect: [0, 0, 6, 0] })).bytes;
         // 1, 5, TRUE, "4", #N/A, 0, empty
         expect(held).toEqual([1, 1, 1, 1, 0, 0, 0]);
     });
 
-    test('a formula that does not parse, one too long to store, and a sheet that is gone answer no cell', () => {
+    test('a key that does not parse and a sheet that is gone answer no cell', () => {
         const body = bodyOf(spec);
-        expect(answers(body, ask({ formula: '=A1>' })).bytes).toEqual([0, 0, 0, 0]);
-        const long = `=${Array.from({ length: 2730 }, () => 'A1').join('+')}`;
-        const last = ask({ formula: long, row: GRID_ROWS - 1, column: GRID_COLUMNS - 1 });
-        expect(answers(body, last).bytes).toEqual([0, 0, 0, 0]);
+        expect(answers(body, ask({ formula: '=RC>' })).bytes).toEqual([0, 0, 0, 0]);
         expect(answers(body, ask({ sheet: 'gone' })).bytes).toEqual([0, 0, 0, 0]);
     });
 
@@ -338,7 +335,7 @@ describe('a formula rule asked over a rectangle', () => {
         const body = bodyOf({ id: 's', cells: { A1: 1, B1: '=A1*10' } });
         body.batch({ kind: 'input', sheet: 's', cells: [[0, 0, { v: 5 }]] });
         const count = body.books().length;
-        expect(answers(body, ask({ formula: '=B1>20', rect: [0, 0, 0, 0] })).bytes).toEqual([1]);
+        expect(answers(body, ask({ formula: '=RC[1]>20', rect: [0, 0, 0, 0] })).bytes).toEqual([1]);
         expect(body.books()).toHaveLength(count + 1);
         expect(body.books()[count].settled).toBe(true);
         expect(body.posts.at(-2)?.t).toBe('book');

@@ -322,12 +322,11 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
         }
         case 'formula': {
             const [anchorRow, anchorColumn] = rule.ranges[0];
-            const typed = String(first);
-            const formula = typed.startsWith('=') ? typed : `=${typed}`;
+            const key = String(first);
             return {
                 everyCell: true,
                 style: (_read, r, c, _v, evaluate) => {
-                    const raw = evaluate?.(formula, anchorRow, anchorColumn, r, c);
+                    const raw = evaluate?.(key, anchorRow, anchorColumn, r, c);
                     return (typeof raw === 'boolean' ? raw : !!Number(raw)) ? styled : null;
                 },
             };

@@ -444,8 +444,8 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
     const asksOf = (book: EngineBook): { asked: () => number; stop: () => void } => {
         const compile = book.ask;
         let asked = 0;
-        const spy = spyOn(book, 'ask').mockImplementation((sheet, typed, row, column) => {
-            const ask = compile(sheet, typed, row, column);
+        const spy = spyOn(book, 'ask').mockImplementation((sheet, key) => {
+            const ask = compile(sheet, key);
             return (r, c) => {
                 asked += 1;
                 return ask(r, c);
@@ -468,7 +468,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
     });
 
     test('a formula rule reaching past the window is evaluated only in the window', () => {
-        const book = bookOf({ cells: { A1: 5 }, records: ruleOver([0, 0, 100_000, 0], '=A1>1') });
+        const book = bookOf({ cells: { A1: 5 }, records: ruleOver([0, 0, 100_000, 0], '=RC>1') });
         const asks = asksOf(book);
         const { html } = renderSheetsPreviewHtml(book, NO_MEDIA);
         asks.stop();
@@ -477,20 +477,18 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
         expect(html).toContain('background:#d1f0d1');
     });
 
-    test('a formula rule anchored above the window keeps its anchor', () => {
-        // Content starts at row 2, the rule's range at row 0 — its anchor. The engine
-        // shifts relative refs by target-minus-anchor, so target (2,0) must evaluate
-        // =A3>1 (its own row); a clip that moved the range start would re-anchor the
-        // rule and evaluate =A1>1 against the empty row 0 instead.
+    test('a formula rule starting above the window reads the row of each cell it lights', () => {
+        // Content starts at row 2, the rule's range at row 0. The key's relative reference reads the cell's own row,
+        // so A3 evaluates =A3>1 wherever the window's clip starts.
         const { html } = renderSheetsPreviewHtml(
-            bookOf({ cells: { A3: 5 }, records: ruleOver([0, 0, 10, 0], '=A1>1') }),
+            bookOf({ cells: { A3: 5 }, records: ruleOver([0, 0, 10, 0], '=RC>1') }),
             NO_MEDIA,
         );
         expect(html).toContain('background:#d1f0d1');
     });
 
     test('a formula rule anchored far above the window evaluates only the rendered cell', () => {
-        const book = bookOf({ cells: { A100001: 5 }, records: ruleOver([0, 0, 10_000_000, 0], '=A1>1') });
+        const book = bookOf({ cells: { A100001: 5 }, records: ruleOver([0, 0, 10_000_000, 0], '=RC>1') });
         const asks = asksOf(book);
         const { html } = renderSheetsPreviewHtml(book, NO_MEDIA);
         asks.stop();
@@ -499,7 +497,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
         expect(html).toContain('background:#d1f0d1');
     });
 
-    test('a formula rule whose first range lies past the window still reads from that range', () => {
+    test('a formula rule whose first range lies past the window lights the cells of its other range', () => {
         const records: SheetSpec['records'] = {
             conditionalFormat: {
                 f1: {
@@ -511,7 +509,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
                     order: 'a0',
                     format: { cellColor: '#d1f0d1' },
                     conditionName: 'formula',
-                    conditionValue: ['=A300>1'],
+                    conditionValue: ['=RC>1'],
                 },
             },
         };

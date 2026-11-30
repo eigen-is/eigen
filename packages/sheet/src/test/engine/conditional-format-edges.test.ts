@@ -271,7 +271,7 @@ describe('engine/conditional-format edges — whole-column rules', () => {
 });
 
 describe('engine/conditional-format edges — formula scan', () => {
-    test('the evaluator runs per cell from the first range anchor, empty cells included, and "=" is prefixed', () => {
+    test("the evaluator runs per cell with the rule's key and its first range anchor, empty cells included", () => {
         const calls: [string, number, number, number, number][] = [];
         const styles = evaluateConditionalFormat(
             sheetOf(
@@ -279,7 +279,7 @@ describe('engine/conditional-format edges — formula scan', () => {
                 [
                     when(
                         'formula',
-                        ['A1>0'],
+                        ['=RC>0'],
                         [
                             [0, 0, 0, 1],
                             [1, 0, 1, 0],
@@ -296,9 +296,9 @@ describe('engine/conditional-format edges — formula scan', () => {
             },
         );
         expect(calls).toEqual([
-            ['=A1>0', 0, 0, 0, 0],
-            ['=A1>0', 0, 0, 0, 1],
-            ['=A1>0', 0, 0, 1, 0],
+            ['=RC>0', 0, 0, 0, 0],
+            ['=RC>0', 0, 0, 0, 1],
+            ['=RC>0', 0, 0, 1, 0],
         ]);
         expect(styles).toEqual({ '0_0': RED, '0_1': RED, '1_0': RED });
     });
