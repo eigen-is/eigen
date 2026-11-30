@@ -259,6 +259,17 @@ describe('compactBook', () => {
         expect(bytes(loaded(fold.snapshot, entries.slice(1)))).toBe(whole);
     });
 
+    // The run's clock stands still, so only the margin the fold keeps before its deadline can end it.
+    test('keeps a margin before its deadline: a run with four seconds left lands one entry and computes nothing', () => {
+        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
+        const entries = [entry(45_001, fill), entry(45_002, typed(0, 0, 10))];
+        const restore = clockJumpsAt(Number.POSITIVE_INFINITY, 0);
+        const fold = folded(START, entries, Date.now() + 4_000);
+        restore();
+        expect(fold.folded).toBe(1);
+        expect(decodeBook(fold.snapshot)?.computed).toBe(false);
+    });
+
     test('a recalc stops inside one long formula at its first look past the deadline, stored as not computed', async () => {
         const cells: Record<string, number> = {};
         for (let row = 1; row <= 100_000; row += 1) {
@@ -472,6 +483,19 @@ describe('replaceBook', () => {
     test('lands the whole log however little time the run has', () => {
         const entries = [1, 2, 3].map((n) => entry(45_000 + n, typed(n, 0, n)));
         expect(cells(replaced(START, START, entries, Date.now() - 60_000))).toHaveLength(4);
+    });
+
+    test('computes until its deadline, less the margin, and stores a recalc it cut as not computed', () => {
+        const fill: Op = { kind: 'input', sheet: 'S', runs: [[[0, 1, 149_999, 1], { f: '=RC[-1]+1' }]] };
+        const entries = [entry(45_001, fill), entry(45_002, typed(0, 0, 10))];
+        // The clock stands still: a run with four seconds left is past its margin, and one with a whole job is not.
+        const restore = clockJumpsAt(Number.POSITIVE_INFINITY, 0);
+        const cut = replaced(START, START, entries, Date.now() + 4_000);
+        const whole = replaced(START, START, entries, jobDeadline());
+        restore();
+        expect(decodeBook(cut)?.computed).toBe(false);
+        expect(decodeBook(whole)?.computed).toBe(true);
+        expect(bytes(loaded(cut, []))).toBe(bytes(loaded(whole, [])));
     });
 
     test.each([

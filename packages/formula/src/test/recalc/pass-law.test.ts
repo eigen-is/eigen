@@ -3,6 +3,7 @@ import { FUNCTIONS } from '../../functions/library';
 import type { LineEdit } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
+import { SETTLED } from '../../store/column';
 import type { Literal, SheetSource } from '../../store/workbook';
 import { ChangeKind, Workbook } from '../../store/workbook';
 import { sheetEdit } from '../../text';
@@ -79,6 +80,14 @@ function runLaw(seed: number, steps: number) {
             sheet.columns.forEach((column, c) => {
                 const fault = spanFault(column);
                 if (fault !== null) throw new Error(`seed ${seed}, after ${what}: ${sheet.id} column ${c}: ${fault}`);
+                // A walk from the second row of the first span answers the first pending row from there, so a walk
+                // that met a row above where it starts fails here rather than hanging the next pass.
+                const [first = 0, after = 0] = column['flagged'];
+                let row = Math.min(first + 1, after);
+                while (row < after && column.kind[row] <= SETTLED) row += 1;
+                const found = column.pendingFrom(first + 1, after);
+                if (found !== row)
+                    throw new Error(`seed ${seed}, after ${what}: column ${c} walks to ${found}, not ${row}`);
             });
         }
         counts.checked += 1;
