@@ -11,7 +11,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Whispers and emotes in Chat** — the person is always picked from the room: a typed address of someone in the room becomes their name, and one that matches nobody is refused, with the text kept
 - **Order in Mail** — the list and search sort by when a message reached your mailbox, as mail apps do, so mail with a wrong date from its sender no longer hides further down. An imported message sits at the time it first arrived
 - **Chart look** — in Docs, Sheets, Slides and Vector, a chart has a Background, Border and Corners as a rectangle does, and its own Axes and gridlines. Series sets the bars' fill, None included, and the line width. An older chart can look different, and may gain a border: set its Border color to None
-- **Charts in Word, Excel and PowerPoint** — a chart's border, corners and unfilled bars go to the file and come back. A chart made in Office comes in with the border and corners Office draws
+- **Charts in Word, Excel and PowerPoint** — a chart's border, unfilled bars and straight or curved corners go to the file and come back. Round corners come back curved. A chart made in Office comes in with the border and corners Office draws
 
 ## [0.4.5] - 2026-11-27
 
