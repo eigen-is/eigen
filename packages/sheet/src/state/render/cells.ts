@@ -156,7 +156,7 @@ export function cellRender(
         renderCtx.rect(pos_x, pos_y, cellWidth, cellHeight);
         renderCtx.clip();
 
-        const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight, space_width, space_height });
+        const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight });
 
         renderCtx.fillStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
 

@@ -4,14 +4,9 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { clearMeasureTextCache, defaultFont, getFontSet, getMeasureText } from '../../../state/modules/fonts';
 import type { CellTextParts } from '../../../state/modules/text';
-import {
-    clearMeasureTextCache,
-    defaultFont,
-    getCellTextInfo,
-    getFontSet,
-    getMeasureText,
-} from '../../../state/modules/text';
+import { getCellTextInfo } from '../../../state/modules/text';
 import { reader, workbookOf } from '../../book';
 
 installHappyDom();
