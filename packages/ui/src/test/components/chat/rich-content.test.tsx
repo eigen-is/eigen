@@ -35,8 +35,12 @@ describe('RichContent links', () => {
 
 // The signed-in lookup answers who a token names; the test's fake fetch stands in for it.
 const ANNA = testRef('anna0123456789abcdefghijklmnopqr');
+const ADA = testRef('ada'.padEnd(32, '0'));
+// The lookup never answers for this one, so it stays a person not looked up yet.
+const PENDING = testRef('pending'.padEnd(32, '0'));
 const LOOKUP: Record<string, Person> = {
     [ANNA]: { kind: 'member', name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
+    [ADA]: { kind: 'member', name: 'Ada Lovelace', email: 'ada@acme.com', avatar: `p/avatar/${ADA}` },
 };
 const viewer = { id: 'viewer0123456789abcdefghijklmnop', email: 'viewer@acme.com', role: 'user' };
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
@@ -54,6 +58,7 @@ beforeEach(() => {
                 const url = String(input instanceof Request ? input.url : input);
                 const ids: string[] = init?.body ? (JSON.parse(String(init.body)) as { ids: string[] }).ids : [];
                 if (url.endsWith('/users/lookup')) {
+                    if (ids.includes(PENDING)) return new Promise<Response>(() => {});
                     return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
                 }
                 return Response.json([]);
@@ -71,20 +76,32 @@ async function shown(text: string, until: string): Promise<HTMLElement> {
 }
 
 describe('RichContent mentions', () => {
-    test('a token shows as the name of the person it names', async () => {
-        const container = await shown(`thanks <@${ANNA}>!`, 'Anna Jansen');
-        expect(container.textContent).toBe('thanks Anna Jansen!');
+    test("a token shows as @ and the name of the person it names, in the name's weight", async () => {
+        const container = await shown(`thanks <@${ADA}>!`, 'Ada Lovelace');
+        expect(container.querySelector('.font-medium')?.textContent).toBe('@Ada Lovelace');
+    });
+
+    test('a copy of a sent message reads @ and the name, as the page holds it', async () => {
+        const container = await shown(`thanks <@${ADA}> for it`, 'Ada Lovelace');
+        const selection = window.getSelection();
+        selection?.selectAllChildren(container);
+        expect(selection?.toString()).toBe('thanks @Ada Lovelace for it');
+    });
+
+    test('a person not looked up yet reads as the plain text of a token does', async () => {
+        const container = await shown(`hi <@${PENDING}>`, '@');
+        expect(container.textContent).toBe('hi @someone');
     });
 
     test('an address is plain text, never a person, whoever holds it today', async () => {
         const container = await shown(`mail anna@acme.com, or <@${ANNA}>`, 'Anna Jansen');
-        expect(container.textContent).toBe('mail anna@acme.com, or Anna Jansen');
+        expect(container.textContent).toBe('mail anna@acme.com, or @Anna Jansen');
         expect(container.querySelectorAll('a')).toHaveLength(0);
     });
 
     test('a token is read before links and tags, so <…> is not taken for either', async () => {
         const container = await shown(`<b><@${ANNA}></b> https://example.com/<@${ANNA}>`, 'Anna Jansen');
-        expect(container.textContent).toBe('<b>Anna Jansen</b> https://example.com/Anna Jansen');
+        expect(container.textContent).toBe('<b>@Anna Jansen</b> https://example.com/@Anna Jansen');
         expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/');
         expect(container.querySelector('b')).toBeNull();
     });

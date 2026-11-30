@@ -766,6 +766,19 @@ describe('Chat', () => {
             });
         }
 
+        test('an emote that may name someone is stored with no target when it names nobody', async () => {
+            const post = (content: string) =>
+                chatPostRaw(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `${chatId}/messages`, {
+                    content,
+                });
+            const wave = await post('/wave');
+            expect(wave.status).toBe(200);
+            const msg = (await wave.json()) as ChatMessage;
+            expect({ type: msg.type, content: msg.content }).toEqual({ type: 'emote', content: '$wave' });
+            const refused = { trout: (await post('/trout')).status, freeText: (await post('/wave everyone')).status };
+            expect(refused).toEqual({ trout: 400, freeText: 400 });
+        });
+
         test('/me creates custom emote', async () => {
             const msg = await chatPost<ChatMessage>(
                 ctx.alice.user.sessionToken,

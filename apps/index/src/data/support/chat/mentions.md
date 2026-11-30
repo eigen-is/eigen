@@ -15,7 +15,7 @@ An @-mention lets you address a specific person in a message. When you type `@`,
 1. In the message box, type `@` followed by the start of a name or email address. This works anywhere in your message: at the start, after a space, or in the middle of what you already typed.
 2. A list of matching room members appears above the message box.
 3. Use the arrow keys to move through the list, then press Enter or Tab to pick someone. You can also click a name in the list.
-4. The person's name is added to your message as one highlighted unit, ready for you to continue typing.
+4. The person is added to your message as @ and their name, one highlighted unit, ready for you to continue typing.
 
 Press Escape to close the list without adding a mention. What you typed stays in the message box.
 
@@ -27,7 +27,7 @@ If you copy a mention out of the message box, it pastes as @ followed by the per
 
 ## How it appears in the conversation
 
-When your message is sent, the person you mentioned shows as their name, with a hover card. Other people in the room can hover over the name to see who was mentioned. The person you mentioned gets a notification.
+When your message is sent, the person you mentioned shows as @ and their name, with a hover card. Other people in the room can hover over the name to see who was mentioned. A copy of the message gives @ and the name too. The person you mentioned gets a notification.
 
 On a server that updated to Eigen 0.5.0, a message sent before the update shows each mention as the plain email address it named.
 

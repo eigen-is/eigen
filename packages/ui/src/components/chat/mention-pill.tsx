@@ -1,4 +1,4 @@
-// A person mentioned in a message, drawn in the message box as one unit that shows their name. It holds their
+// A person mentioned in a message, drawn in the message box as one unit that shows "@" and their name. It holds their
 // reference, and the stored text holds a mention token for it where the pill sits. It is a module of its own because it
 // loads TipTap, and the text helpers a page that only reads messages uses must not.
 
@@ -53,8 +53,8 @@ export const MentionPill = Node.create({
 
 function MentionPillView({ node }: NodeViewProps) {
     return (
-        <NodeViewWrapper as="span" className="rounded bg-primary/10 px-0.5 text-primary">
-            <UserNameCard reference={node.attrs.ref} className="font-medium" />
+        <NodeViewWrapper as="span" className="rounded bg-primary/10 px-0.5 font-medium text-primary">
+            @<UserNameCard reference={node.attrs.ref} />
         </NodeViewWrapper>
     );
 }
