@@ -5,7 +5,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import type { Context } from '../context';
 import type { PixelRect, RangeOrWholeAxis } from '../types';
-import { getcellrange, getRangetxt, mergeMoveMain } from './cell';
+import { getRangetxt, mergeMoveMain, referenceRange } from './cell';
 import { rangeColor } from './color';
 import { selectTextOffsets } from './cursor';
 import { caretTakesRange } from './formula-editor';
@@ -30,7 +30,7 @@ export function createRangeHighlight(ctx: Context, inputInnerHtmlStr: string, ig
     for (const ele of $span.querySelectorAll('span.sheet-formula-functionrange-cell')) {
         const rangeIndex = parseInt(ele.getAttribute('rangeindex') || '0', 10);
         if (rangeIndex === ignoreRangeIndex) continue;
-        const cellrange = getcellrange(ctx, ele.textContent || '');
+        const cellrange = referenceRange(ctx, ele.textContent || '');
         if (rangeIndex === ctx.picker.selectingRangeIndex || cellrange == null) continue;
         if (
             cellrange.sheetId === ctx.currentSheetId ||

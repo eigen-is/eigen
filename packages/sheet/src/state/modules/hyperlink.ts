@@ -10,7 +10,7 @@ import { sheetNames } from '../../engine/book/handle';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import { changeSheet } from '../view';
-import { getcellrange, mergeBorder, scalarText } from './cell';
+import { mergeBorder, referenceRange, scalarText } from './cell';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
 import { normalizeSelection } from './selection';
 
@@ -75,7 +75,7 @@ export function goToLink(ctx: Context, r: number, c: number) {
         const sheetId = findSheetByName(sheetNames(ctx.book), link.address)?.id;
         if (sheetId != null) changeSheet(ctx, sheetId);
     } else {
-        const range = cloneDeep(getcellrange(ctx, link.address));
+        const range = cloneDeep(referenceRange(ctx, link.address));
         if (range == null) return;
         const sheetId = range.sheetId || ctx.currentSheetId;
         changeSheet(ctx, sheetId);

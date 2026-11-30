@@ -11,7 +11,7 @@ import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
 import type { CellRect, DataValidationDraft, DataValidationRule, PixelRect, SingleRange } from '../types';
 import { replaceHtml } from '../utils';
-import { getcellrange, getRangeByTxt, scalarText } from './cell';
+import { getRangeByTxt, referenceRange, scalarText } from './cell';
 import { cellRectAt } from './location';
 import { diff, isdatetime, isRealNull, isRealNum } from './validation';
 
@@ -41,7 +41,7 @@ type CellValueForValidation = string | number | boolean | null | undefined;
 export function getDropdownList(ctx: Context, txt: string) {
     const list = new Set<string | number | boolean>();
     if (iscelldata(txt)) {
-        const range = getcellrange(ctx, txt);
+        const range = referenceRange(ctx, txt);
         const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
         if (!sheet) return [];
         // Row by row, as the list shows them: the book walks its cells a column at a time.
