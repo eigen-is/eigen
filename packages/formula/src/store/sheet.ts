@@ -1,7 +1,8 @@
 // One sheet of the store: its columns, with the rows they hold and their formulas still to compute counted over
 // them. No column exists past the last one ever written or past the grid, and every one that holds nothing is one
-// shared empty column, so a sheet costs its cells and a pointer per column before the last. Line edits and moves move the cells only: what a formula's text becomes
-// is the transform's work. The place is the workbook's to write, and the rows left out the host's to say.
+// shared empty column, so a sheet costs its cells and a pointer per column before the last. Line edits and moves
+// move the cells only: what a formula's text becomes is the transform's work. The place is the workbook's to write,
+// and the rows left out the host's to say.
 
 import type { Edit } from '../edit/map';
 import { firstPushed, spanEnd } from '../edit/map';
