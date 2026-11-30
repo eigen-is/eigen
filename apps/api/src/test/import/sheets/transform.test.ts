@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
-import { cellsOf, loadBook } from '@workspace/sheet/engine';
+import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { workbookOf } from '../../../../../../packages/sheet/src/test/book';
 import type { SheetsImportJob, SheetsInsertJob } from '../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
@@ -133,7 +133,7 @@ describe('a replacing import', () => {
     test('brings back the media its images name', () => {
         const image = { index: 'a0', x: 10, y: 10, width: 40, height: 30, mediaName: 'photo.png' };
         const media = [{ name: 'photo.png', contentType: 'image/png', data: toTransferableBuffer(PIXEL_PNG) }];
-        const xlsx = exportXlsx(cellsOf(workbookOf({ name: 'Pictures', records: { image: { photo: image } } })), {
+        const xlsx = exportXlsx(engineBook(workbookOf({ name: 'Pictures', records: { image: { photo: image } } })), {
             media,
         });
         const { snapshotJson, images } = importXlsxBook(toTransferableBuffer(xlsx), JOB, later());

@@ -276,7 +276,7 @@ async function main(): Promise<void> {
     const { serializeEventForImip } = await import('../lib/ical');
     const { lossCounter } = await import('../lib/document/transform/protocol');
     const { writeXlsx } = await import('../lib/export/sheets/xlsx/to-xlsx');
-    const { cellsOf } = await import('@workspace/sheet/engine');
+    const { engineBook } = await import('@workspace/sheet/engine');
     const { CHAT_ROOM_DB_CONFIG } = await import('../lib/chat/db-config');
     const { messages } = await import('../lib/chat/schema');
     const { grantAccessForReferences } = await import('../lib/mail/access-grants');
@@ -881,7 +881,7 @@ async function main(): Promise<void> {
             return { filename, contentType: VCARD_CONTENT_TYPE, content: seedVCard(attachment.vcard) };
         }
         if ('workbook' in attachment) {
-            const book = cellsOf(buildWorkbook(attachment.workbook));
+            const book = engineBook(buildWorkbook(attachment.workbook));
             const xlsx = writeXlsx(book, { title: basename(filename, '.xlsx'), media: [], lost: lossCounter().lost });
             return { filename, contentType: XLSX_MIME, content: Buffer.from(xlsx) };
         }

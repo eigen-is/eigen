@@ -34,14 +34,14 @@ export async function extractCollabText(
             return { text, warnings: [] };
         }
         case 'eigensheets': {
-            const [{ readBook, UNSETTLED_BOOK }, { cellsOf }] = await Promise.all([
+            const [{ readBook, UNSETTLED_BOOK }, { engineBook }] = await Promise.all([
                 import('../document/sheets'),
                 import('@workspace/sheet/engine'),
             ]);
             const workbook = readBook(doc);
             // A workbook no book loads from indexes as nothing.
             if (typeof workbook === 'string') return { text: '', warnings: [] };
-            const text = collectSheetsText(cellsOf(workbook), CONTENT_INDEX_MAX_BYTES);
+            const text = collectSheetsText(engineBook(workbook), CONTENT_INDEX_MAX_BYTES);
             return { text, warnings: workbook.engine.settled() ? [] : [UNSETTLED_BOOK] };
         }
         case 'eigenslides':

@@ -1,7 +1,7 @@
 // A spreadsheet's export inside the transform process: the HTML download, the document WeasyPrint prints, and the
 // xlsx. Each returns its bytes and the warnings that count what it left out.
 
-import { cellsOf } from '@workspace/sheet/engine';
+import { engineBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import { ApiError } from '../../core/errors';
 import { mediaNamesIn, toDataUriMap } from '../../document/media';
@@ -29,7 +29,7 @@ export async function renderEigensheetsExport(
         throw new ApiError(409, `This workbook does not open (${workbook}) and cannot be exported`);
     }
     const warnings: TransformWarning[] = workbook.engine.settled() ? [] : [UNSETTLED_BOOK];
-    const book = cellsOf(workbook);
+    const book = engineBook(workbook);
     const images = book.sheets().map((sheet) => [...sheet.records('image').values()]);
     const losses = lossCounter();
 

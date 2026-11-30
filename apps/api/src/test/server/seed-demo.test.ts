@@ -24,7 +24,7 @@ import {
     readVectorFromDoc,
     sceneBounds,
 } from '@workspace/lib/vector';
-import { cellsOf } from '@workspace/sheet/engine';
+import { engineBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import { summarizeCalendarInvite } from '../../lib/calendar/imip';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
@@ -557,7 +557,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             const sheetDataDb = findContainerDataDb(metadataDb, mountsDir, mountId, `${BUDGET.name}.eigensheets`);
             const workbook = readBook(await loadCollabDoc(sheetDataDb));
             if (typeof workbook === 'string') throw new Error(`the budget does not open (${workbook})`);
-            const sheets = cellsOf(workbook).sheets();
+            const sheets = engineBook(workbook).sheets();
             expect(sheets.map((sheet) => sheet.fields.name)).toEqual(BUDGET.sheets.map((sheet) => sheet.name));
             const [budgetSheet, chartsSheet] = sheets;
             expect(budgetSheet.formula(17, 1)).toBe('=B8-B17');

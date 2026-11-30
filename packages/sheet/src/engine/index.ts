@@ -12,8 +12,8 @@ export {
 } from './a1-notation';
 export { applyOps } from './book/apply-ops';
 export { BLANK_SHEET_ID } from './book/dress';
-export type { Book, Literal, Sheet } from './book/handle';
-export { cellsOf } from './book/handle';
+export type { Book, EngineBook, Literal, Sheet } from './book/handle';
+export { cellsOf, engineBook } from './book/handle';
 export { loadBook } from './book/load-book';
 export type { Workbook } from './book/workbook';
 export { mapChartRefs, readSheetChart, renderSheetChartSvg, resolveRangeChartData } from './chart-data';

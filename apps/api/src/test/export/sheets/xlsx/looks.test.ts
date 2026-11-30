@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
-import { cellsOf } from '@workspace/sheet/engine';
+import { engineBook } from '@workspace/sheet/engine';
 import { readBook } from '../../../../lib/document/sheets';
 import { renderEigensheetsExport } from '../../../../lib/export/sheets/transform';
 import { lookLayout } from '../../../../lib/export/sheets/xlsx/looks';
@@ -201,7 +201,7 @@ describe('a look over whole rows or columns', () => {
         expect(reader).toMatchObject({ rows: 2, cells: 1 });
         const workbook = readBook(doc);
         if (typeof workbook === 'string') throw new Error(workbook);
-        const sheet = cellsOf(workbook).sheets()[0];
+        const sheet = engineBook(workbook).sheets()[0];
         for (const [r, c] of [
             [0, 0],
             [LAST_ROW - 1, LAST_COLUMN - 1],

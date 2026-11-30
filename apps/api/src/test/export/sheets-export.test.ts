@@ -4,7 +4,7 @@ import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from 
 import type { ConditionalFormatRecord, Rect, SheetContent, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
-import { cellsOf } from '@workspace/sheet/engine';
+import { engineBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import { ApiError } from '../../lib/core/errors';
 import type { XmlElement } from '../../lib/core/xml';
@@ -119,7 +119,7 @@ function dvRule(
 function bookOfDoc(doc: Y.Doc): Book {
     const workbook = readBook(doc);
     if (typeof workbook === 'string') throw new Error(workbook);
-    return cellsOf(workbook);
+    return engineBook(workbook);
 }
 
 function rectOf(row: number[], column: number[]): Rect {

@@ -11,7 +11,7 @@ import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
-import type { Book } from '@workspace/sheet/engine';
+import type { EngineBook } from '@workspace/sheet/engine';
 import { toA1 } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
@@ -66,7 +66,7 @@ const FAR_CORNER = toA1(REFERENCE_ROW_COUNT - 1, REFERENCE_COLUMN_COUNT - 1);
 const farLook: [string, CellAttrs] = [toA1(REFERENCE_ROW_COUNT - 2, REFERENCE_COLUMN_COUNT - 2), { bdb: side }];
 
 // A side of a cost ratio: the screen export of `read`.
-const rendered = (read: Book) => ({ run: () => renderSheetsHtml(read, NO_MEDIA, 'screen') });
+const rendered = (read: EngineBook) => ({ run: () => renderSheetsHtml(read, NO_MEDIA, 'screen') });
 
 describe('Sheets HTML export — floating images', () => {
     const PIXEL =

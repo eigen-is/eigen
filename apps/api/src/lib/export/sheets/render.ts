@@ -13,7 +13,14 @@ import {
 } from '@workspace/lib/sheets';
 import { intersect } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
-import type { Book, ComputeMap, ConditionalFormatFormulaEvaluator, Literal, Sheet } from '@workspace/sheet/engine';
+import type {
+    Book,
+    ComputeMap,
+    ConditionalFormatFormulaEvaluator,
+    EngineBook,
+    Literal,
+    Sheet,
+} from '@workspace/sheet/engine';
 import { evaluateConditionalFormat } from '@workspace/sheet/engine';
 import { FONT_STACK_SANS, SANS_FONT_NAME } from '../../document/font-stacks';
 import type { HtmlExportMode, LossCounter } from '../../document/transform/protocol';
@@ -70,7 +77,7 @@ export function sheetsHtmlDocument({
     lost,
 }: {
     title: string;
-    book: Book;
+    book: EngineBook;
     mediaUrls: MediaUrls;
     mode: HtmlExportMode;
     lost: LossCounter['lost'];
@@ -91,7 +98,7 @@ export function sheetsHtmlDocument({
 
 // The first shown sheet, its overlay clipped to the budget's box, since an image parked outside would stretch the body
 // and shrink the thumbnail scaled from it. On `truncated` the caller adds the shared marker.
-export function renderSheetsPreviewHtml(book: Book, mediaUrls: MediaUrls): { html: string; truncated: boolean } {
+export function renderSheetsPreviewHtml(book: EngineBook, mediaUrls: MediaUrls): { html: string; truncated: boolean } {
     const shown = shownSheets(book);
     if (shown.length === 0) return { html: '', truncated: false };
     const windowed = windowedSheet(shown[0], () => PREVIEW_SHEET_BUDGET);
@@ -118,7 +125,7 @@ export function renderSheetsPreviewHtml(book: Book, mediaUrls: MediaUrls): { htm
 
 // The sheets spend the caps in tab order, so each gets what the ones before it left.
 export function renderSheetsHtml(
-    book: Book,
+    book: EngineBook,
     mediaUrls: MediaUrls,
     mode: HtmlExportMode,
 ): {
@@ -187,7 +194,7 @@ function pdfPageCss({ width, height }: ContentSize): string {
 // interned classes, and without it the preview, inline-styled, whose `clip` box also clips the overlay.
 function renderSheet(
     { sheet, rows, cols, range: window, merges, offset, floating, height, width: widthOf }: WindowedSheet,
-    book: Book,
+    book: EngineBook,
     { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: StyleRegistry; mediaUrls: MediaUrls },
 ): { html: string; size: ContentSize } {
     const forStylesheet = styles !== undefined;
@@ -235,7 +242,7 @@ function renderSheet(
     // A rule may name the whole grid, so a formula rule runs only in the window, the one part drawn.
     const cfMap: ComputeMap | null =
         sheet.records('conditionalFormat').size > 0
-            ? evaluateConditionalFormat(sheet, { evaluate: ruleAsks(sheet), within: window })
+            ? evaluateConditionalFormat(sheet, { evaluate: ruleAsks(book, sheet), within: window })
             : null;
     const links = new Map(sheet.links(window).map(({ row, column, link }) => [`${row}_${column}`, link] as const));
 
@@ -328,13 +335,13 @@ function firstAtOrAfter(tracks: number[], track: number): number {
 }
 
 // A formula rule is asked at every cell of its ranges, so each rule's formula compiles once, at its anchor.
-function ruleAsks(sheet: Sheet): ConditionalFormatFormulaEvaluator {
+function ruleAsks(book: EngineBook, sheet: Sheet): ConditionalFormatFormulaEvaluator {
     const asks = new Map<string, (row: number, column: number) => Literal | null>();
     return (formula, anchorRow, anchorColumn, row, column) => {
         const key = `${anchorRow} ${anchorColumn} ${formula}`;
         let ask = asks.get(key);
         if (!ask) {
-            ask = sheet.ask(formula, anchorRow, anchorColumn);
+            ask = book.ask(sheet.id, formula, anchorRow, anchorColumn);
             asks.set(key, ask);
         }
         return ask(row, column);

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import type { Book } from '@workspace/sheet/engine';
+import type { EngineBook } from '@workspace/sheet/engine';
 import { sheetsHtmlDocument } from '../../lib/export/sheets/render';
 import { htmlToPdf } from '../../lib/export/weasyprint';
 import type { SheetSpec } from '../fixtures/sheets-book';
@@ -105,7 +105,7 @@ suite('sheets PDF — a cell draws its text as the editor does', () => {
     beforeAll(async () => {
         const wrapped = texts.map(({ v, look }) => ({ v, look: { ...look, tb: '2' } }));
         const all = [...texts, ...wrapped];
-        const read: Book = bookOf({
+        const read: EngineBook = bookOf({
             cells: Object.fromEntries(all.map(({ v }, r) => [`A${r + 1}`, v])),
             looks: all.map(({ look }, r) => [`A${r + 1}`, look]),
             fields: { grid: 0 },

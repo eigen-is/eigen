@@ -6,15 +6,16 @@ import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, CellRecord, Op, Placed } from '@workspace/lib/sheets/ops';
-import type { Book } from '@workspace/sheet/engine';
+import type { EngineBook } from '@workspace/sheet/engine';
+import { engineBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import type { SheetSpec } from '../../../../../packages/sheet/src/test/book';
-import { reader, workbookOf } from '../../../../../packages/sheet/src/test/book';
+import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 
 export type { SheetSpec };
 
-export function bookOf(...specs: SheetSpec[]): Book {
-    return reader(workbookOf(...specs));
+export function bookOf(...specs: SheetSpec[]): EngineBook {
+    return engineBook(workbookOf(...specs));
 }
 
 // The book's content, computed, or with `uncomputed` every formula's value left out and the book stored as not

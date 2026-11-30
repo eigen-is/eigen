@@ -5,7 +5,7 @@
 // A formula rule is asked here, over a rectangle, against settled values.
 
 import { Telling } from '@workspace/formula';
-import { GRID_ROWS, sheetFinder, storedText } from '@workspace/formula/text';
+import { GRID_ROWS } from '@workspace/formula/text';
 import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -153,19 +153,14 @@ export class BookWorker {
     // its answer is TRUE or a number other than 0, as the styler of a formula rule reads an answer.
     private answer({ id, sheet, formula, row, column, rect: [top, left, bottom, right] }: RuleAsk): void {
         this.recalc();
-        const { book } = this;
-        const named = [...book.sheets.keys()].map((held) => ({ id: held, name: book.records.fields(held).name }));
-        const stored = storedText(formula, row, column, sheetFinder(named));
+        const ask = this.book.ask(sheet, formula, row, column);
         const bytes = new Uint8Array((bottom - top + 1) * (right - left + 1));
-        if (typeof stored === 'string' && book.sheets.has(sheet)) {
-            const ask = book.engine.compile(sheet, stored);
-            let at = 0;
-            for (let r = top; r <= bottom; r += 1) {
-                for (let c = left; c <= right; c += 1) {
-                    const raw = ask(r, c);
-                    bytes[at] = (typeof raw === 'boolean' ? raw : !!Number(raw)) ? 1 : 0;
-                    at += 1;
-                }
+        let at = 0;
+        for (let r = top; r <= bottom; r += 1) {
+            for (let c = left; c <= right; c += 1) {
+                const raw = ask(r, c);
+                bytes[at] = (typeof raw === 'boolean' ? raw : !!Number(raw)) ? 1 : 0;
+                at += 1;
             }
         }
         this.send({ t: 'answers', id, bytes });

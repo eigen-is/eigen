@@ -1,7 +1,7 @@
 // The one way to read a workbook: what a cell holds and shows, the look it wears, its lines, merges and records,
-// sheet by sheet in tab order. A reader takes a book from `cellsOf` and reads through it, never through the workbook's
-// parts. The values come from the engine where the workbook lives, and from a view of them on an editor's painting
-// thread. A read hands out what the parts hold, such as the interned look or a stored record, and builds only what
+// sheet by sheet in tab order. A reader takes a book from `cellsOf`, or from `engineBook` where the workbook lives, and
+// reads through it, never through the workbook's parts. The values come from the engine where the workbook lives, and
+// from a view of them on an editor's painting thread. A read hands out what the parts hold, such as the interned look or a stored record, and builds only what
 // it returns, so a screen of reads stays cheap.
 
 import type { Engine, Literal } from '@workspace/formula';
@@ -25,6 +25,7 @@ import type { CellLink } from '@workspace/lib/sheets/types';
 import type { LookSpan } from './bands';
 import type { BookSheet, Dress } from './dress';
 import { contentOf, textOf } from './extras';
+import type { Workbook } from './workbook';
 
 // What a cell holds, for a reader outside the engine's folder, which cannot import the engine.
 export type { Literal };
@@ -46,6 +47,13 @@ export function cellsOf(book: Dress, values: Values): Book {
     const sheets = [...book.sheets.keys()].map((id) => new Sheet(id, book, values));
     const byId = new Map(sheets.map((sheet) => [sheet.id, sheet]));
     return { sheets: () => sheets, sheet: (id) => byId.get(id) };
+}
+
+// A book read where its workbook and engine are, such as on the server, which can also ask a formula rule's formula.
+export type EngineBook = Book & { readonly ask: Workbook['ask'] };
+
+export function engineBook(book: Workbook): EngineBook {
+    return { ...cellsOf(book, book.engine), ask: (sheet, typed, row, column) => book.ask(sheet, typed, row, column) };
 }
 
 // Each sheet's id and name in tab order, as a reference to a sheet by name is looked up.

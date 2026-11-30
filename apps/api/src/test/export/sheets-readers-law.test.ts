@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { batchLog, columnIndexToLabel, writeBookSnapshot } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
-import { cellsOf } from '@workspace/sheet/engine';
+import { engineBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import { batchOf, randomAnyOp, randomBookContent } from '../../../../../packages/sheet/src/test/engine/book/batches';
 import { randomOf } from '../../../../../packages/sheet/src/test/engine/book/book-fixtures';
@@ -63,7 +63,7 @@ describe('every server reader of a random workbook', () => {
             }
             const xlsx = outputs[2];
             if (xlsx === 'refused') throw new Error('a book that loads is refused');
-            for (const [index, sheet] of cellsOf(workbook).sheets().entries()) {
+            for (const [index, sheet] of engineBook(workbook).sheets().entries()) {
                 const xml = writtenSheet(xlsx, index + 1);
                 const looks = excelLooks(xml);
                 for (const { c0, c1, r0, r1, look } of sheet.lookSpans(WHOLE_GRID)) {

@@ -4,7 +4,7 @@ import { columnIndexToLabel, SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT }
 import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { generateNKeysBetween } from '@workspace/lib/vector';
-import type { Book } from '@workspace/sheet/engine';
+import type { EngineBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import {
     MAX_PREVIEW_FLOATING,
@@ -441,12 +441,11 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
     });
 
     // A rule's formula is asked once per rendered cell, never once per cell its range declares.
-    const asksOf = (book: Book): { asked: () => number; stop: () => void } => {
-        const [sheet] = book.sheets();
-        const compile = sheet.ask.bind(sheet);
+    const asksOf = (book: EngineBook): { asked: () => number; stop: () => void } => {
+        const compile = book.ask;
         let asked = 0;
-        const spy = spyOn(sheet, 'ask').mockImplementation((typed, row, column) => {
-            const ask = compile(typed, row, column);
+        const spy = spyOn(book, 'ask').mockImplementation((sheet, typed, row, column) => {
+            const ask = compile(sheet, typed, row, column);
             return (r, c) => {
                 asked += 1;
                 return ask(r, c);

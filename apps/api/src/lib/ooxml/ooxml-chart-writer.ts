@@ -29,7 +29,7 @@ import type {
 import { parseFill } from '@workspace/lib/vector';
 import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
-import { BLANK_SHEET_ID, cellsOf, loadBook } from '@workspace/sheet/engine';
+import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
 import { rangeToA1, sheetRefName } from '@workspace/sheet/engine/a1-notation';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
@@ -211,7 +211,7 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
         ops.push({ kind: 'format', sheet: BLANK_SHEET_ID, ranges: formatted, set: { fa: format } });
     }
     const book = loadBook(undefined, [{ g: 0, now: 0, seed: 0, ops }]);
-    return typeof book === 'string' ? undefined : cellsOf(book);
+    return typeof book === 'string' ? undefined : engineBook(book);
 }
 
 // A series without values has no place in the cache.
