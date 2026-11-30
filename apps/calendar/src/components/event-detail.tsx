@@ -4,7 +4,7 @@
 // to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
 // the event its URL names.
 
-import { useAuth, useIsGuest, useMyCalendarPerson } from '@workspace/lib/auth';
+import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import {
     isAttendee,
     isSeriesOccurrence,
@@ -14,6 +14,7 @@ import {
     useCreateEvent,
     useDeleteEvent,
     useExportCalendar,
+    useMyCalendarPerson,
     useRsvp,
     useSharedCalendarLabel,
     useUpdateEvent,
@@ -32,7 +33,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ProgressDialog } from '@workspace/ui/components/drive';
 import { DetailColumn, DetailSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { UserName } from '@workspace/ui/components/user';
+import { UserNameCard } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { Calendar, Check, Download, HelpCircle, Pencil, Trash2, X as XIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -238,7 +239,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                                     {sharedCalendar && !event.invitation && event.createByUserId && (
                                         <>
                                             {' '}
-                                            · Created by <UserName reference={event.createByUserId} />
+                                            · Created by <UserNameCard reference={event.createByUserId} />
                                         </>
                                     )}
                                 </span>
@@ -287,7 +288,8 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                 onOpenChange={setShowRecurringDeleteDialog}
                 title="Delete recurring event"
                 onConfirm={handleRecurringDelete}
-                // An invitation's this and following goes to the series on the server, so even a changed date offers it.
+                // An invitation's this and following goes to the series on the server, so even a changed date offers
+                // it.
                 options={event.invitation ? RECURRENCE_SCOPES : occurrenceScopes(event)}
             />
 

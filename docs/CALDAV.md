@@ -24,7 +24,7 @@ OPTIONS lives in `app.ts` and the `Basic realm="Eigen DAV"` challenge in `lib/co
 
 A REST create, an import and an inbound invitation all get a minted `<uuid>.ics`, because a UID is its author's string and may carry `/`, `..` or quotes. A CalDAV client's own name goes through `sanitizeEventUri`, the shared segment rule in `lib/core/blob-store.ts` over `isSafePathSegment` (`lib/core/path-utils.ts`). Anything else is a 400.
 
-NFC is the only fold, because macOS clients send the same name in NFD form in a URL. Case is not folded: a PUT under `Event.ics` beside `event.ics` makes a second resource. A calendar id is client-chosen through MKCALENDAR and takes the same rule, so `Work` and `work` are two calendars. `validateCalendarProps` (`calendar/calendar.ts`) is the one rule for a calendar's name and color, so REST, MKCALENDAR and PROPPATCH can't drift apart.
+NFC is the only fold, because macOS clients send the same name in NFD form in a URL. Case is not folded: a PUT under `Event.ics` beside `event.ics` makes a second resource. A calendar id is client-chosen through MKCALENDAR and takes the same rule, so `Work` and `work` are two calendars. `validateCalendarProps` (`lib/calendar/calendar.ts`) is the one rule for a calendar's name and color, so REST, MKCALENDAR and PROPPATCH can't drift apart.
 
 ## GET serves the stored bytes, and PUT answers an ETag only for bytes it kept
 
@@ -34,7 +34,7 @@ A PUT often stores other bytes than it received. The store re-stamps the Eigen l
 
 ## A PUT is judged inside the write lock
 
-`putResource` (`calendar/dav-store.ts`) evaluates every precondition inside the write lock, against the state it would overwrite. Two racing `If-Match` PUTs serialize there, and the loser gets a 412. The lock is one per Home, and the body is parsed inside it too, unlike a CardDAV PUT, because keying its RECURRENCE-IDs shares one refusal with the re-stamp against the stored resource, and the addresses it adds are found by comparing it with the stored resource.
+`putResource` (`lib/calendar/dav-store.ts`) evaluates every precondition inside the write lock, against the state it would overwrite. Two racing `If-Match` PUTs serialize there, and the loser gets a 412. The lock is one per Home, and the body is parsed inside it too, unlike a CardDAV PUT, because keying its RECURRENCE-IDs shares one refusal with the re-stamp against the stored resource, and the addresses it adds are found by comparing it with the stored resource.
 
 The body is bounded at `EVENT_MAX_BYTES` before it is buffered, so a hostile PUT can't park up to the server's 1 GB body cap on the heap. The collection advertises the same number as `C:max-resource-size`. A UID another resource of the calendar holds is a 409 naming that resource's href. A body that won't parse, nests past eight levels, holds two UIDs, holds no VEVENT or names a date no key can spell is a 403 with the RFC 4791 precondition that broke. `dav/write-result.ts` is the one table from store result to HTTP status, shared with CardDAV.
 

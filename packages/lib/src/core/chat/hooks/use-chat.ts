@@ -167,7 +167,8 @@ export function useCreateChatRoom(ownerId: string, mountId: string) {
                     );
                     return parentId ? chats.filter((chat) => chat.parentId === parentId) : chats;
                 },
-                // With dedupeName the server may suffix a colliding name, such as `Name (2)`, so there is no name to find.
+                // With dedupeName the server may suffix a colliding name, such as `Name (2)`, so there is no name to
+                // find.
                 expectedName: dedupeName ? undefined : withEigenExtension(fileName, 'chat'),
             }),
         onSuccess: (data) => {
@@ -190,8 +191,8 @@ export function useStartChatWith(): (email: string) => Promise<'opened' | { emai
     const ownerId = user?.id || '';
     const myEmail = (user?.email ?? '').toLowerCase();
 
-    return async (typed) => {
-        const email = typed.trim().toLowerCase();
+    return async (address) => {
+        const email = address.toLowerCase();
         // The user is never their own counterpart, and a target of only themselves would match every unshared chat.
         if (!ownerId || !email || email === myEmail) return { email };
         // A failed lookup, such as an own-domain address no member holds, falls through to opening the wizard.

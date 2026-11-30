@@ -1,11 +1,11 @@
-// The card /inspect and /whoami leave in a chat, for the viewer only: who a person is, with the photo, company and phone
-// of the viewer's own card for them. A typed address is drawn as usePerson shows an address, never as whoever holds it,
-// and is the viewer's own to mail; /whoami names the viewer.
+// The card /inspect and /whoami leave in a chat, for the viewer only: who a person is, with the photo, company and
+// phone of the viewer's own card for them. A typed address is drawn as usePerson shows an address, never as whoever
+// holds it, and is the viewer's own to mail; /whoami names the viewer.
 
 import { useContacts } from '@workspace/lib/contacts';
 import { findContactByEmail } from '@workspace/lib/types/contact';
 import { emailReference, parseReference } from '@workspace/lib/types/owner';
-import { UserItem } from '@workspace/ui/components/user/user-item';
+import { UserItem } from '../user/user-item';
 
 export function InspectCard({ target }: { target: string }) {
     const { data: contacts = [] } = useContacts();

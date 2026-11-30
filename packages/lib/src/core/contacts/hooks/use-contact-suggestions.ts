@@ -6,12 +6,13 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
-import type { MyTeam } from '@workspace/lib/types/settings';
+import { contactAddress, contactFullName, isOnMailDomain } from '@workspace/lib/types/contact';
+import { emailReference } from '@workspace/lib/types/owner';
+import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
-type TeamMemberSuggestion = MyTeam['members'][number] & { teamId: string };
+type TeamMemberSuggestion = MyTeamMember & { teamId: string };
 
 export function useContactSuggestions(
     query: string,
@@ -23,9 +24,7 @@ export function useContactSuggestions(
     const myRef = useMyReference();
     const { data: contacts, isLoading: contactsLoading } = useContacts();
     const { data: myTeams } = useMyTeams();
-    const { data: config } = usePublicConfig();
-    // An internal address is one on the server's own mail domain.
-    const domain = config?.mailDomain;
+    const domain = usePublicConfig().data?.mailDomain;
 
     // A member of several teams keeps the first team they are found in, since the palette needs only one team page
     // to open them on.
@@ -42,14 +41,10 @@ export function useContactSuggestions(
     }, [myTeams]);
 
     const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
-    // An address matches in any case; an id keeps its case.
-    const excluded = useMemo(
-        () => new Set(excludeIds.map((id) => (id.includes('@') ? id.toLowerCase() : id))),
-        [excludeIds],
-    );
+    const excluded = useMemo(() => new Set(excludeIds.map((id) => emailReference(id) ?? id)), [excludeIds]);
 
     const suggestions = useMemo(() => {
-        if (!lowerQuery || lowerQuery.length < 2) return [];
+        if (lowerQuery.length < 2) return [];
 
         const results: ContactSuggestion[] = [];
         const seenEmails = new Set<string>();
@@ -58,7 +53,7 @@ export function useContactSuggestions(
             if (excluded.has(emailKey) || excluded.has(member.ref)) continue;
             const name = member.name.toLowerCase();
             if (!name.includes(lowerQuery) && !emailKey.includes(lowerQuery)) continue;
-            if (onlyInternalMails && !emailKey.endsWith(`@${domain}`)) continue;
+            if (onlyInternalMails && !isOnMailDomain(emailKey, domain)) continue;
             if (query.includes(member.email)) continue;
 
             seenEmails.add(emailKey);
@@ -85,7 +80,7 @@ export function useContactSuggestions(
                 if (!nameMatch && !emailMatch) continue;
 
                 const bestEmail = emailMatch || contactAddress(contact, domain);
-                if (onlyInternalMails && !bestEmail.endsWith(`@${domain}`)) continue;
+                if (onlyInternalMails && !isOnMailDomain(bestEmail, domain)) continue;
                 const emailKey = bestEmail.toLowerCase();
                 const ref = refOf(emailKey);
                 if (excluded.has(emailKey) || (ref && excluded.has(ref))) continue;
@@ -106,8 +101,5 @@ export function useContactSuggestions(
         return results;
     }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, myEmail, myRef]);
 
-    return {
-        suggestions,
-        isLoading: contactsLoading,
-    };
+    return { suggestions, isLoading: contactsLoading };
 }

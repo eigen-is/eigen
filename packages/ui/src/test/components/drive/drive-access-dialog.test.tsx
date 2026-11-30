@@ -1,16 +1,16 @@
 // The Share dialog keeps the dialog contract. It lists who has access and saves only what changed, then closes; with
 // nothing changed Save closes like Cancel. Enter in the people field adds that person and saves nothing, and Save adds
 // a person still typed there first. A person already listed, by their address too, or yourself, is refused under the
-// field, and a person set to Remove, yourself included, may be added back. Copy emails copies today's addresses. A save
-// that fails stays open with the edits kept. General access is one picker of three choices, the third offered on a
-// file, folder or document while the server allows public links, and a stored link shows whatever the server says. The
-// read-only list's header is a button the keyboard reaches. The owner gets the Share with team menu, and a viewer who
-// may only look gets Close alone, as does someone who edits only through the signed-in link: sharing needs an owner, or
-// write held by name. In the trash, even the owner only sees the list. Every row is a reference shown by its lookup, a
-// former member as deleted, and a change or a Remove sends the reference stored, a team's included; a picked member
-// goes as their reference, and a typed address as typed. A person the server refuses, such as an address with no
-// account yet, is named under the field, and any other failure is the hook's toast. An access request opens with the
-// requester waiting in the list.
+// field, and a person set to Remove, yourself included, may be added back. Copy emails copies today's addresses, once
+// every lookup has answered. A save that fails stays open with the edits kept. General access is one picker of three
+// choices, the third offered on a file, folder or document while the server allows public links, and a stored link
+// shows whatever the server says. The read-only list's header is a button the keyboard reaches. The owner gets the
+// Share with team menu, and a viewer who may only look gets Close alone, as does someone who edits only through the
+// signed-in link: sharing needs an owner, or write held by name. In the trash, even the owner only sees the list. Every
+// row is a reference shown by its lookup, a former member as deleted, and a change or a Remove sends the reference
+// stored, a team's included; a picked member goes as their reference, and a typed address as typed. A person the server
+// refuses, such as an address with no account yet, is named under the field, and any other failure is the hook's toast.
+// An access request opens with the requester waiting in the list.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
@@ -88,6 +88,8 @@ let myTeams: MyTeam[] = [];
 let effectiveMembers: EffectiveMember[] = [];
 let publicLinks = true;
 let suggestions: ContactSuggestion[] = [];
+// People whose lookup has not answered yet.
+let unanswered: readonly Reference[] = [];
 // What the dialog last asked the suggestions to leave out.
 let excludedFromSuggestions: readonly string[] = [];
 
@@ -139,10 +141,17 @@ mock.module('@workspace/lib/public', () => ({
     }),
     usePeople: (refs: readonly Reference[]) =>
         Object.fromEntries(
-            refs.map((ref) => [
-                ref,
-                { kind: 'member', displayName: PEOPLE[ref] ?? ref, resolvedEmail: ADDRESSES[ref] ?? '', avatarSrc: '' },
-            ]),
+            refs
+                .filter((ref) => !unanswered.includes(ref))
+                .map((ref) => [
+                    ref,
+                    {
+                        kind: 'member',
+                        displayName: PEOPLE[ref] ?? ref,
+                        resolvedEmail: ADDRESSES[ref] ?? '',
+                        avatarSrc: '',
+                    },
+                ]),
         ),
 }));
 afterAll(() => {
@@ -183,6 +192,7 @@ beforeEach(() => {
     effectiveMembers = [];
     publicLinks = true;
     suggestions = [];
+    unanswered = [];
     requester = undefined;
 });
 
@@ -590,6 +600,17 @@ test('Copy emails copies the address each person has today, never an id', async 
     const copied = written.mock.calls;
     written.mockRestore();
     expect(copied).toEqual([[`${MY_EMAIL}, mark@test.eigen.is, jan@other.org`]]);
+});
+
+test('Copy emails waits until every person is looked up, so it leaves no one out', async () => {
+    baseDirectList = [OWNER, MARK_EDITOR];
+    effectiveMembers = [
+        { ref: ME, read: true, write: true },
+        { ref: MARK, read: true, write: true },
+    ];
+    unanswered = [MARK];
+    await open();
+    expect(dialog()?.querySelector<HTMLButtonElement>('button[aria-label="Copy emails"]')?.disabled).toBe(true);
 });
 
 test('a 400 that names no person is no field error: the hook toasted it and the dialog stays', async () => {

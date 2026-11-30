@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Contact } from '../../types/contact';
-import { contactFullName, findContactByEmail } from '../../types/contact';
+import { contactAddress, contactFullName, findContactByEmail } from '../../types/contact';
 
 const grace: Contact = {
     id: 'c1',
@@ -28,5 +28,11 @@ describe('contact names', () => {
         expect(contactFullName(grace)).toBe('Grace Hopper');
         expect(contactFullName({ ...grace, lastName: '' })).toBe('Grace');
         expect(contactFullName({ ...grace, firstName: 'Grace ' })).toBe('Grace Hopper');
+    });
+
+    test('an address on the mail domain comes first whatever its case', () => {
+        expect(contactAddress({ email: ['jan@outside.org', 'Jan@Example.COM'] }, 'example.com')).toBe(
+            'Jan@Example.COM',
+        );
     });
 });

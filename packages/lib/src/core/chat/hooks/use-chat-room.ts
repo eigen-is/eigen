@@ -27,8 +27,6 @@ import { COMMANDS_HELP, getLocalCommand, isUnknownCommand } from '../commands';
 import { useDeleteMessage, useEditMessage, useInviteToChat, useMessages, usePostMessage } from './use-chat';
 import { useAutoMarkChatRead } from './use-chat-unread';
 
-let localIdCounter = 0;
-
 export type ChatRoomState = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
@@ -103,7 +101,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         (content: string) => {
             if (!viewer) return;
             const msg: ChatMessage = {
-                id: `local-${++localIdCounter}`,
+                id: `local-${crypto.randomUUID()}`,
                 author: viewer,
                 type: 'system',
                 content,
@@ -163,7 +161,8 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
         );
     }, []);
 
-    // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps them.
+    // Resolves to whether the message took the files. A command that runs here takes nothing, so the composer keeps
+    // them.
     const handleSendMessage = useCallback(
         async (rawContent: string, files?: readonly File[]): Promise<boolean> => {
             if (!rawContent.trim() && (!files || files.length === 0) && pendingDriveAttachments.length === 0) {

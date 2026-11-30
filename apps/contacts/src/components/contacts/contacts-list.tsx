@@ -138,19 +138,22 @@ export function ContactsList({
                 selectable
                 dragType="contact"
                 emptyState={isLoading ? <LoadingState /> : <EmptyState message="No contacts found" />}
-                renderPerson={(contact) => (
-                    <UserItem
-                        reference={emailReference(contactAddress(contact, mailDomain))}
-                        name={
-                            sortBy === 'firstName'
-                                ? contactFullName(contact)
-                                : `${contact.lastName}, ${contact.firstName}`
-                        }
-                        avatar={contact.avatar}
-                        email={contactAddress(contact, mailDomain)}
-                        className="flex-1"
-                    />
-                )}
+                renderPerson={(contact) => {
+                    const address = contactAddress(contact, mailDomain);
+                    return (
+                        <UserItem
+                            reference={emailReference(address)}
+                            name={
+                                sortBy === 'firstName'
+                                    ? contactFullName(contact)
+                                    : `${contact.lastName}, ${contact.firstName}`
+                            }
+                            avatar={contact.avatar}
+                            email={address}
+                            className="flex-1"
+                        />
+                    );
+                }}
                 // Delete and Backspace skip your own card, as the menu does.
                 onDelete={
                     onDelete

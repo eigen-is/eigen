@@ -502,7 +502,14 @@ test('a save sends a deleted guest back with the stamp stored for her, beside a 
 
 test('a member picked in the guest field is sent with their reference, and a typed outside address without one', async () => {
     suggestions = [
-        { kind: 'team', id: 'bea@test.eigen.is', displayName: 'Bea de Wit', email: 'bea@test.eigen.is', ref: BEA },
+        {
+            kind: 'team',
+            id: 'bea@test.eigen.is',
+            displayName: 'Bea de Wit',
+            email: 'bea@test.eigen.is',
+            teamId: 't',
+            ref: BEA,
+        },
     ];
     await open();
     await type(guestField(), 'bea');
@@ -535,7 +542,7 @@ test('a guest whose stamp names a deleted account shows as deleted, and Remove s
 test("a member picked for a deleted guest's address, once she is removed, is sent as the member picked", async () => {
     const NEW_ANNA = testRef('newanna'.padEnd(32, '0'));
     const email = oldAnna.email;
-    suggestions = [{ kind: 'team', id: email, displayName: 'Anna de Boer', email, ref: NEW_ANNA }];
+    suggestions = [{ kind: 'team', id: email, displayName: 'Anna de Boer', email, teamId: 't', ref: NEW_ANNA }];
     await open({ ...dentist, data: { attendees: [oldAnna] } });
     await click(`Remove ${email}`);
     await type(guestField(), 'anna');

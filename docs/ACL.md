@@ -219,7 +219,7 @@ Body: { member: string }
 Returns: { alreadyHasAccess: boolean, targetPathId: string }
 ```
 
-Route in `apps/api/src/routes/chat.ts`, delegating to `drive.inviteToChat(mountId, chatId, member, user)`. The actor is passed through so propagation can attribute the share and send the invite mail.
+Route in `apps/api/src/routes/chat.ts`, calling `inviteToChat` on the drive `getSharedDrive` gives. For someone else's Home, `SharedDrive.inviteToChat` checks the caller and passes its own user on to `Drive.inviteToChat` as the actor, so propagation can attribute the share and send the invite mail.
 
 ### Why Not Set ACL on the Chat Directly
 

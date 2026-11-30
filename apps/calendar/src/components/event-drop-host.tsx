@@ -5,9 +5,8 @@
 // error path, and an open question stays for a retry.
 
 import { rethrowUntoasted } from '@workspace/lib/api-error';
-import { useMyCalendarPerson } from '@workspace/lib/auth';
 import type { EventTimes } from '@workspace/lib/calendar';
-import { isAttendee, occurrenceScopes, useSaveOccurrence } from '@workspace/lib/calendar';
+import { isAttendee, occurrenceScopes, useMyCalendarPerson, useSaveOccurrence } from '@workspace/lib/calendar';
 import type { CalendarEventOccurrence, RecurrenceScope } from '@workspace/lib/types/calendar';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -28,8 +27,8 @@ export function EventDropHost({ event, moved, ownerId, onSaved, onDone }: EventD
     const me = useMyCalendarPerson();
     const held = useHeldEtag(event.etag, false);
     const save = useSaveOccurrence(ownerId, held);
-    // Asked of the event as it was dropped, so a reload under an open question doesn't change it. The server tells every
-    // guest but the saver and the organizer, who on a team calendar is the member who created the event.
+    // Asked of the event as it was dropped, so a reload under an open question doesn't change it. The server tells
+    // every guest but the saver and the organizer, who on a team calendar is the member who created the event.
     const [asks] = useState(() => {
         const selves = [me, event.data?.organizer ?? {}];
         return {

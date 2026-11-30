@@ -1,7 +1,7 @@
 // The guest list's header: the organizer counts in the breakdown like any guest, so the parts add up to the whole, and
 // the header shows only the breakdown, as its host names the list. The organizer's reply is their own attendee row's,
 // by stamp, or accepted when the file lists them only as organizer. A stamped guest is the person the stamp names, a
-// former member as deleted, and a bare line shows its own name and asks no lookup.
+// former member as deleted, and a bare line is named as any address is: by the viewer's card, else its own name.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee } from '@workspace/lib/types/calendar';
 import type { Person } from '@workspace/lib/types/public';
@@ -20,7 +20,10 @@ const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
 const LOOKUP: Record<string, Person> = {
     [OLGA]: { kind: 'member', name: 'Olga Smit', email: 'olga@example.com', avatar: `p/avatar/${OLGA}` },
     [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
+    'ada@else.test': { kind: 'email', email: 'ada@else.test', memberDomain: false },
+    'bo@else.test': { kind: 'email', email: 'bo@else.test', memberDomain: false },
 };
+const CARDS = [{ id: 'c1', etag: 'e1', firstName: 'Ada', lastName: 'Byron', email: ['ada@else.test'], phone: [] }];
 const asked: string[] = [];
 // The lookup answers once this settles, so a test can hold it back.
 let lookupAnswers = Promise.resolve();
@@ -33,9 +36,9 @@ beforeEach(() => {
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
                 asked.push(...ids);
                 await lookupAnswers;
-                return String(input).endsWith('/users/lookup')
-                    ? Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])))
-                    : Response.json({});
+                if (String(input).endsWith('/users/lookup'))
+                    return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
+                return Response.json(String(input).endsWith('/contacts') ? CARDS : {});
             },
             { preconnect: fetch.preconnect },
         ),
@@ -116,8 +119,25 @@ test('the organizer is matched by their stamp, so their own line under another a
     expect(text).toContain('1 accepted, 1 pending, 1 declined');
     expect(text).toContain('Olga Smit');
     expect(text).toContain('Anna Jansen (deleted)');
-    expect(text).toContain('Ada Lovelace');
-    expect(asked).not.toContain('ada@else.test');
+    expect(text).toContain('Ada Byron');
+});
+
+test("a line with no stamp is named by the viewer's card for its address, else by its own name", async () => {
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, {
+            attendees: [
+                { ...guest('ada@else.test', 'pending'), name: 'Ada L.' },
+                { ...guest('bo@else.test', 'pending'), name: 'Bo Smit' },
+            ],
+        }),
+    );
+    await settle();
+    const text = container.textContent ?? '';
+    await unmount();
+
+    expect(text).toContain('Ada Byron');
+    expect(text).not.toContain('Ada L.');
+    expect(text).toContain('Bo Smit');
 });
 
 test('Copy emails leaves out a guest whose stamp names a deleted account, as her address may be someone else now', async () => {

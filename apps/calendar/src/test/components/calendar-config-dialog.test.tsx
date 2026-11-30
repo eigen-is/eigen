@@ -1,7 +1,7 @@
 // Edit calendar keeps the dialog contract, opening on its name rather than the color beside it. New calendar says
 // Create and Edit calendar Save, a name of only spaces says "Add a name" under the field, and the button creates or
 // updates the calendar with the name trimmed and closes. A person typed but not added is shared with on Save, and
-// your own address is refused with the reason. A save the server refuses stays open with no unhandled rejection.
+// your own address, or a listed member's, is refused with the reason. A save the server refuses stays open with no unhandled rejection.
 // Delete asks first, on top of the open dialog, so a cancelled delete keeps the user's edits. The default calendar has
 // no Delete. Share with team sits in the footer after the trash, as in the Share dialog.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
@@ -230,6 +230,15 @@ test('your own address is refused under the share field, and Save stays open wit
     expect(document.activeElement).toBe(shareField());
 });
 
+test("a listed member's address today is refused under the share field, as she is in the list already", async () => {
+    await open(calendar({}));
+    await settle();
+    await type(shareField(), 'Ada@test.eigen.is');
+    await act(async () => pressEnter(shareField()));
+    const message = dialogTitled('Edit calendar')?.querySelector('[data-slot="field-error"]')?.textContent;
+    expect(message).toBe('ada@test.eigen.is is already in the list');
+});
+
 test('Edit calendar starts from the calendar and saves its name, color and shares', async () => {
     await open(calendar({}));
     const dialog = dialogTitled('Edit calendar');
@@ -338,7 +347,14 @@ test('a calendar shared with a former member shows her as deleted, and a rename 
 
 test('a member picked in the share field is shared with by reference', async () => {
     suggestions = [
-        { kind: 'team', id: 'bea@test.eigen.is', displayName: 'Bea de Wit', email: 'bea@test.eigen.is', ref: BEA },
+        {
+            kind: 'team',
+            id: 'bea@test.eigen.is',
+            displayName: 'Bea de Wit',
+            email: 'bea@test.eigen.is',
+            teamId: 't',
+            ref: BEA,
+        },
     ];
     await open(calendar({}));
     await type(shareField(), 'bea');

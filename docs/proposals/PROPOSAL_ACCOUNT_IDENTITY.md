@@ -168,7 +168,7 @@ A Home is one owner's private data folder. Shares, history and notifications liv
 
 **A member's address is never used to say who someone is.** It is not sent in a request, not stored, and not the question of a lookup. It still travels as something to show, to someone who is signed in: under a name in the share dialog, in the mail app, and in an invitation to an outside calendar program. The browser asks by reference and gets the address back as a property, like the name and the photo.
 
-**Showing a person is one lookup, by reference.** The browser has one hook, `usePerson(ref, { name, avatar, email })` in `packages/lib/src/core/public/hooks/use-person.ts`, and `usePeople` for many at once. The second argument is what the caller holds itself, such as a mail header or a contact card. One function, `shownPerson`, decides what shows. Its cache key is `publicUserKeys.person`, by reference and by whether the viewer is signed in. Every person row uses one component, `UserItem`, and its siblings `UserAvatar`, `UserName`, `UserNameCard` and `OwnerInfoPopover`. Each takes a `reference` plus the `name`, `avatar` and `email` the caller holds. The color behind a missing photo is made from the id.
+**Showing a person is one lookup, by reference.** The browser has one hook, `usePerson(ref, { name, avatar, email })` in `packages/lib/src/core/public/hooks/use-person.ts`, and `usePeople` for many at once. The second argument is what the caller holds itself, such as a mail header or a contact card. One function, `shownPerson`, decides what shows. Its cache key is `publicUserKeys.person`, by reference and by whether the viewer is signed in. Every person row uses one component, `UserItem`, and its siblings `UserAvatar`, `UserNameCard` and `OwnerInfoPopover`. Each takes a `reference` plus the `name`, `avatar` and `email` the caller holds. The color behind a missing photo is made from the id.
 
 | The reference is | Shown as |
 |---|---|
@@ -304,7 +304,7 @@ What that means in use:
 - **An old open assignment leaves "assigned to me".** The assignee is an address, not the member's reference.
 - **A leftover own-domain address shows as the plain address**, never as today's holder ([2.4](#24-members-and-guests)). So old Anna's messages never show new Anna's name.
 - **An old mention is the plain address** it named, and notifies nobody.
-- **An old card `creator` in upper case shows no creator.** A reference holds an address only in lower case. So `parseReference` refuses such a creator (`use-comment-cards.ts`). This is an open finding for the close.
+- **An old card `creator` is lower case.** better-auth and the guest route lowercase every stored address, so a `creator` in upper case, which `parseReference` refuses, comes only from hand-edited data.
 - **A guest's own old data works as before.** An outside address is a guest, and the guest still matches it.
 - **Old derived text keeps what it says**: the search text, the `commented` preview, `comments.recentText` and the notification texts.
 

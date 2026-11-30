@@ -152,7 +152,8 @@ function VCardHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; c
     );
 }
 
-// The quick look shows the whole message, and the hero what a row of the mail list shows, from the same query.
+// The quick look shows the whole message, and the hero, from the same query, its sender as usePerson names them, its
+// date, its subject and its first lines.
 function EmlHero({ path, icon, color }: { path: DrivePath; icon: LucideIcon; color: string }) {
     const { data, isLoading } = useEmlPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
     const sender = data?.from?.value[0];

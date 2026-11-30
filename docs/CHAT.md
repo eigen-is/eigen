@@ -66,7 +66,7 @@ Every search indexes the third-person sentence instead, through `searchableMessa
 
 ## The server redacts whispers
 
-On read, the server rewrites every whisper for the viewer: author and reader see the text, anyone else gets `[a few hushed words]` with the reader named by token and the attachments stripped. The browser of a non-participant never holds the text. A whisper also stays out of Drive's content index and the comment index (`SEARCHABLE_MESSAGES`, `chat/schema.ts`) and out of the file history, and notifies only its recipient.
+On read, the server rewrites every whisper for the viewer: author and reader see the text, anyone else gets `[a few hushed words]` with the reader named by token and the attachments stripped. The browser of a non-participant never holds the text. A whisper also stays out of Drive's content index and the comment index (`SEARCHABLE_MESSAGES`, `lib/chat/schema.ts`) and out of the file history, and notifies only its recipient.
 
 ## A message notifies mentions, participants and watchers once each
 

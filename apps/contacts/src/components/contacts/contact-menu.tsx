@@ -37,8 +37,8 @@ export type ContactMenuActions = {
     // Print clones the on-screen [data-document] detail pane, so it belongs only where one contact's detail shows: the
     // detail kebab, never the list.
     showPrint?: boolean;
-    // Export asks the server for these cards by id, so it belongs only where the cards are stored ones, never on the
-    // made-up team member card, whose id is a stand-in.
+    // Export asks the server for these cards by id, so it belongs only where the cards are stored ones, never on a team
+    // member's card, whose id is the member's reference.
     showExport?: boolean;
 };
 

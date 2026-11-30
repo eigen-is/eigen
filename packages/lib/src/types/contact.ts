@@ -45,16 +45,11 @@ export type UpdateContactInput = CreateContactInput & {
 
 // One entry of the address suggestions: personal contacts and team members merged without duplicates. A team member
 // carries its team, so the command palette can open the member's page in that team, and its reference, so a picker
-// that shares hands on the person and not the address. A personal contact carries its card's photo.
-export type ContactSuggestion = {
-    kind: 'personal' | 'team';
-    id: string;
-    displayName: string;
-    email: string;
-    teamId?: string;
-    ref?: Reference;
-    avatar?: string;
-};
+// that shares hands on the person and not the address. A personal contact may carry its card's photo.
+export type ContactSuggestion = { id: string; displayName: string; email: string; avatar?: string } & (
+    | { kind: 'team'; teamId: string; ref: Reference }
+    | { kind: 'personal'; ref?: Reference }
+);
 
 // A card may come from a phone or an import with a part padded or left empty, so each part is trimmed before the join.
 export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>): string {
@@ -65,7 +60,12 @@ export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>
 // listed first on the card.
 export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: string | undefined): string {
     const addresses = contact.email.map((email) => email.trim()).filter((email) => email.length > 0);
-    return (mailDomain && addresses.find((email) => email.endsWith(`@${mailDomain}`))) || addresses[0] || '';
+    return addresses.find((email) => isOnMailDomain(email, mailDomain)) || addresses[0] || '';
+}
+
+// Mail domains compare without case. Before the config loads there is no domain, and no address is on it.
+export function isOnMailDomain(address: string, mailDomain: string | undefined): boolean {
+    return !!mailDomain && address.toLowerCase().endsWith(`@${mailDomain.toLowerCase()}`);
 }
 
 // Mail addresses compare without case, so a contact saved as Grace@example.com is grace@example.com. The user's own

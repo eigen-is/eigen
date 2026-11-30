@@ -26,7 +26,7 @@ function suggestionToResult(s: ContactSuggestion, rank: number): PaletteResult {
         // A personal contact opens in the contacts app's All view by its id, and a team member in its team's view by
         // its reference, since the address book holds no card for them.
         run: (ctx) =>
-            s.kind === 'team' && s.teamId && s.ref
+            s.kind === 'team'
                 ? ctx.navigate(getContactsAppUrl(`team/${s.teamId}?contactId=${s.ref}`))
                 : ctx.navigate(getContactsAppUrl(`book/all?contactId=${s.id}`)),
     };

@@ -4,9 +4,8 @@
 // event a drag carries over a lane. A click hands the event to the view, a press may start a drag, and the event the
 // detail column shows carries a ring in its calendar's color. The "N more" of a full day shares the classes here too.
 
-import { useMyCalendarPerson } from '@workspace/lib/auth';
 import type { LaneBar } from '@workspace/lib/calendar';
-import { formatEventTime, inAllDayLane } from '@workspace/lib/calendar';
+import { formatEventTime, inAllDayLane, useMyCalendarPerson } from '@workspace/lib/calendar';
 import { indicatorColor } from '@workspace/lib/constants/colors';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { colorSurface } from '@workspace/ui/lib/color-surface';

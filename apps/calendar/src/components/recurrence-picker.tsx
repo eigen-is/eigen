@@ -90,7 +90,6 @@ function getWeekdayIndex(date: Date): number {
     return day === 0 ? 6 : day - 1;
 }
 
-// A fifth weekday repeats as the last one, as Google Calendar does, so the event comes back every month.
 // A saved rule comes back as the server's iCal reader prints it, with no "RRULE:" prefix, so a preset is written that
 // way too and a saved rule finds its preset by plain comparison.
 function ruleString(options: Partial<Options>): string {

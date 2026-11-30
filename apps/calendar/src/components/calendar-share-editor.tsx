@@ -7,6 +7,7 @@
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
 import { useMyTeams } from '@workspace/lib/home';
+import { usePeople } from '@workspace/lib/public';
 import type { CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -31,6 +32,7 @@ import {
 } from '@workspace/ui/components/select';
 import { UserItem } from '@workspace/ui/components/user';
 import { Users } from 'lucide-react';
+import { useMemo } from 'react';
 
 type CalendarShareEditorProps = {
     shares: CalendarShare[] | null;
@@ -48,10 +50,16 @@ export function useShareInput({ shares, onChange }: CalendarShareEditorProps): S
     const currentShares = shares ?? [];
     const targetOf = (person: AddedPerson) => person.ref ?? parseReference(person.email)?.ref;
     const withShare = (targetId: Reference): CalendarShare[] => [...currentShares, { targetId, permission: 'read' }];
+    const listedRefs = useMemo(() => (shares ?? []).map((s) => s.targetId), [shares]);
+    const people = usePeople(listedRefs);
     const input = useContactInput({
-        listed: currentShares.map((s) => s.targetId),
+        // A listed member's address today names them too, since the server would turn it into their reference.
+        listed: [
+            ...listedRefs,
+            ...listedRefs.flatMap((ref) => (people[ref]?.kind === 'member' ? [people[ref].resolvedEmail] : [])),
+        ],
         onAdd: (person) => {
-            if (person.email === user?.email?.toLowerCase()) return 'You cannot share a calendar with yourself';
+            if (person.email === user?.email.toLowerCase()) return 'You cannot share a calendar with yourself';
             const targetId = targetOf(person);
             if (!targetId) return FIELD_MESSAGES.invalidEmail;
             onChange(withShare(targetId));

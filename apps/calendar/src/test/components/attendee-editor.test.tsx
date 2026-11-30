@@ -146,6 +146,7 @@ const newAnna: ContactSuggestion = {
     id: 'anna@example.org',
     displayName: 'Anna de Boer',
     email: 'anna@example.org',
+    teamId: 't',
     ref: NEW_ANNA,
 };
 

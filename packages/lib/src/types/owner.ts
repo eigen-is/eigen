@@ -35,7 +35,6 @@ export function parseOwnerId(ownerId: string): ParsedOwnerId {
         type = 'org';
     }
 
-    // Garbage keeps `id: ''`, a sentinel some callers test instead of the type.
     if (!/^[0-9a-z]{32}$/i.test(id)) {
         return { type: 'invalid', id: '' };
     }

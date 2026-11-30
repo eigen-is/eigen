@@ -30,7 +30,6 @@ type GuestInput = ReturnType<typeof useContactInput> & {
 
 export function useGuestInput({ attendees, onChange }: GuestList): GuestInput {
     const { user } = useAuth();
-    // The field lets a listed address in again only for its new holder, who replaces the former member.
     const withGuest = (guest: AddedPerson): Attendee[] => [
         ...attendees.filter((a) => a.email.toLowerCase() !== guest.email),
         { email: guest.email, name: guest.displayName, status: 'pending', role: 'required', ref: guest.ref },
