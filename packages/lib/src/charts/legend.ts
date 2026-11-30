@@ -3,11 +3,10 @@
 // and a "+N" after the last one kept counts them. The layout places it after the title and gives the plot what is left.
 
 import type { ChartShape, ChartSpec } from '../types/chart';
-import { serializeFill } from '../vector/fill';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
 import { fit, label, measure } from './labels';
-import { outlineOf, rectangle } from './shapes';
+import { markPaint, rectangle } from './shapes';
 
 export type LegendItem = { name: string; color: string };
 
@@ -25,9 +24,8 @@ export function placeLegend(
     const spacing = ctx.fontSize;
     const place = (item: LegendItem, index: number, text: string, x: number, top: number) => {
         const y = top + (lh - swatch) / 2;
-        const fill = serializeFill({ type: 'solid', color: item.color, style: ctx.paint.fillStyle });
         const box = { x, y, width: swatch, height: swatch };
-        shapes.push(rectangle(ctx, `legend:${index}`, box, outlineOf(ctx, item.color), fill));
+        shapes.push(rectangle(ctx, `legend:${index}`, box, markPaint(ctx, item.color, swatch)));
         ctx.labels.push(label(ctx, text, x + indent, top, 'start'));
     };
 

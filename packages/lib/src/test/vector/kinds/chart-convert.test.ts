@@ -69,6 +69,19 @@ describe('chartToElements', () => {
         expect(labelsOf(elements).map((el) => el.html)).toContain('<p>Where a star&#39;s light goes</p>');
     });
 
+    test("the background converts to a rectangle with the chart's own fill, border, corners and sketch", () => {
+        const look = {
+            fill: SOLID,
+            strokeColor: '#556677',
+            strokeWidth: 4,
+            strokeStyle: 'dotted',
+            corners: 'round',
+            roughness: 2,
+        } as const;
+        const [background] = chartToElements(chart({ id: 'c1', x: 0, y: 0, width: 640, height: 400, ...look }));
+        expect(background).toMatchObject({ type: 'rectangle', ...look, x: 2, y: 2, width: 636, height: 396 });
+    });
+
     test('a bar chart draws its bars as rectangles too', () => {
         const elements = chartToElements(chart({ id: 'c1' }, specOf('bar')));
         expect(typesById(elements, 'bar:')).toEqual(Array(21).fill('rectangle'));
@@ -117,7 +130,16 @@ describe('chartToElements', () => {
     });
 
     test('a rotated, framed, half-transparent chart: centers turn about the chart center, angle and opacity compose', () => {
-        const el = chart({ id: 'c1', fill: SOLID, x: 100, y: 50, angle: 30, opacity: 50, frameId: 'f1' });
+        const el = chart({
+            id: 'c1',
+            fill: SOLID,
+            strokeColor: 'transparent',
+            x: 100,
+            y: 50,
+            angle: 30,
+            opacity: 50,
+            frameId: 'f1',
+        });
         const layout = layoutOf(el);
         const elements = shapesOf(chartToElements(el));
         const center = boxCenter(el);

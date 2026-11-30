@@ -5,7 +5,6 @@ import '../../../vector';
 import {
     CHART_MESSAGES,
     chartColor,
-    chartPaintOf,
     FLAT_CHART_LOOK,
     layoutChart,
     newChartSpecParts,
@@ -100,7 +99,7 @@ describe('renderChartSpecSvg', () => {
             data: spec.data,
             width: 600,
             height: 371,
-            paint: chartPaintOf(FLAT_CHART_LOOK),
+            look: FLAT_CHART_LOOK,
         });
         for (const shape of shapes) expect([shape.id, svg.includes(elementSvg(shape))]).toEqual([shape.id, true]);
     });
@@ -200,11 +199,7 @@ describe('renderChartSpecSvg', () => {
     });
 
     test('a hatched bar, slice or legend swatch draws its hatch inside a clip of its own outline', () => {
-        const look: ChartLook = {
-            ...FLAT_CHART_LOOK,
-            fill: serializeFill({ type: 'solid', color: 'transparent', style: 'zigzag' }),
-            roughness: 0,
-        };
+        const look: ChartLook = { ...FLAT_CHART_LOOK, seriesFillStyle: 'zigzag', roughness: 0 };
         for (const type of ['column', 'pie'] as const) {
             const spec: ChartSpec = { ...sampleChartSpec(type), legend: { position: 'top' } };
             if (spec.data.source !== 'inline') throw new Error('expected inline data');
@@ -215,7 +210,7 @@ describe('renderChartSpecSvg', () => {
                 data: spec.data,
                 width: 600,
                 height: 371,
-                paint: chartPaintOf(look),
+                look,
             });
             const marks = shapes.filter((shape) => /:(bar|slice|legend):/.test(shape.id));
             expect(marks.some((shape) => shape.id.includes(':legend:'))).toBe(true);
@@ -237,18 +232,47 @@ describe('renderChartSpecSvg', () => {
     test('a look draws as a canvas chart storing the same fields', () => {
         const look: ChartLook = {
             fill: serializeFill({ type: 'gradient', from: '#ffeeaa', to: 'transparent', angle: 90, style: 'hachure' }),
-            color: '#334455',
             strokeColor: '#556677',
             strokeWidth: 4,
             strokeStyle: 'dotted',
+            corners: 'round',
             roughness: 2,
             seed: 99,
+            color: '#334455',
+            axisColor: '#778899',
+            axisWidth: 3,
+            axisStyle: 'dashed',
+            seriesFillStyle: 'cross-hatch',
+            seriesStrokeWidth: 1,
         };
         const spec = sampleChartSpec('column');
         const svg = renderChartSpecSvg({ id: 'c1', spec, width: 600, height: 371, look });
         expect(svg).toContain(canvasSvgOf(spec, look));
         expect(svg).not.toBe(svgOf(spec));
         expect(svg).toContain('<linearGradient id="fill-c1_3a_background"');
+    });
+
+    test("the background draws as a rectangle with the chart's own fill, border, corners and sketch", () => {
+        const border = { strokeColor: '#556677', strokeWidth: 4, strokeStyle: 'dashed' } as const;
+        const fill = serializeFill({ type: 'solid', color: '#ffeeaa', style: 'hachure' });
+        const look: ChartLook = { ...FLAT_CHART_LOOK, ...border, fill, corners: 'curved', roughness: 1, seed: 5 };
+        const spec = sampleChartSpec('column');
+        if (spec.data.source !== 'inline') throw new Error('expected inline data');
+        const { shapes } = layoutChart({ id: 'c1', spec, data: spec.data, width: 600, height: 371, look });
+        const [background] = shapes;
+        expect(background).toMatchObject({
+            id: 'c1:background',
+            type: 'rectangle',
+            ...border,
+            fill,
+            corners: 'curved',
+            roughness: 1,
+            x: 2,
+            y: 2,
+            width: 596,
+            height: 367,
+        });
+        expect(canvasSvgOf(spec, look)).toContain(elementSvg(background));
     });
 
     test('a canvas or slide chart draws its ticks in the axis format too', () => {

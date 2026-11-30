@@ -3,11 +3,13 @@ import { CHART_MESSAGES, chartFontSize, layoutChart, sampleChartSpec } from '../
 import * as tickModule from '../../charts/ticks';
 import type { ChartData, ChartLabel, ChartLayout, ChartSeriesStyle, ChartSpec } from '../../types/chart';
 import { CHART_TYPES } from '../../types/chart';
+import { parseFill } from '../../vector/fill';
 import { getLineHeightPx } from '../../vector/font-metrics';
 import { parsePoints } from '../../vector/points';
 import type { VectorLinearElement, VectorRectangleElement } from '../../vector/types';
 import type { AxisPatch, SpecPatch } from './layout-fixtures';
 import {
+    LOOK,
     labelBounds,
     labeled,
     layout,
@@ -16,7 +18,6 @@ import {
     numbersIn,
     ofPart,
     overlaps,
-    PAINT,
     plots,
     rects,
     SIZES,
@@ -230,7 +231,7 @@ describe('column and bar', () => {
                 data: sampleData(type),
                 width,
                 height,
-                paint: PAINT,
+                look: LOOK,
             });
             expect(calls).toBeGreaterThan(0);
             expect(lines(out, 'gridline').length).toBeLessThanOrEqual(30);
@@ -289,7 +290,7 @@ describe('column and bar', () => {
             data: data,
             width: 640,
             height: 400,
-            paint: PAINT,
+            look: LOOK,
             sourceFormat: '0.0" u"',
         });
         expect(out.labels.some((label) => /^-?\d+\.0 u$/.test(label.text))).toBe(true);
@@ -537,8 +538,8 @@ describe('line', () => {
     const categories = ['A', 'B', 'C', 'D', 'E'];
     const values = [1, 2, null, 4, 5];
 
-    test("a line series draws at the series width, the axes and gridlines at the stroke's", () => {
-        const out = layout('line', {}, { paint: { strokeWidth: 1, seriesStrokeWidth: 3 } });
+    test('a line series draws at the series width, the axes and gridlines at the axis width', () => {
+        const out = layout('line', {}, { look: { axisWidth: 1, strokeWidth: 5, seriesStrokeWidth: 3 } });
         expect(new Set(lines(out, 'line').map((line) => line.strokeWidth))).toEqual(new Set([3]));
         const rules = [...lines(out, 'gridline'), ...lines(out, 'baseline')];
         expect(rules.length).toBeGreaterThan(0);
@@ -760,13 +761,17 @@ describe('edge cases', () => {
             ),
         };
         for (const type of ['column', 'bar'] as const) {
-            for (const paint of [{ strokeWidth: 2, roughness: 0 }, { strokeWidth: 4, roughness: 1 }, {}]) {
+            for (const look of [
+                { seriesFillStyle: 'cross-hatch', seriesStrokeWidth: 2, roughness: 0 },
+                { seriesFillStyle: 'none', seriesStrokeWidth: 4, roughness: 1 },
+                {},
+            ] as const) {
                 for (const [width, height] of [
                     [180, 120],
                     [400, 300],
                     [1200, 675],
                 ]) {
-                    const out = layout(type, { plots: plots('none') }, { data, width, height, paint });
+                    const out = layout(type, { plots: plots('none') }, { data, width, height, look });
                     const bars = rects(out, 'bar');
                     expect(bars).toHaveLength(20);
                     // Each bar's extent across the band, its outline included.
@@ -987,5 +992,39 @@ describe('data labels', () => {
         };
         expect(count(200)).toBeGreaterThan(0);
         expect(count(201)).toBe(0);
+    });
+});
+
+describe('the look on a plot', () => {
+    test('the gridlines and the baseline draw in the axis color, width and style, never the border', () => {
+        for (const type of ['column', 'bar', 'line'] as const) {
+            const look = { axisColor: '#336699', axisWidth: 3, axisStyle: 'dotted', strokeColor: '#ff0000' } as const;
+            const out = layout(type, {}, { look: { ...look, strokeWidth: 7, strokeStyle: 'dashed' } });
+            const rules = [...lines(out, 'gridline'), ...lines(out, 'baseline')];
+            expect(rules.length).toBeGreaterThan(2);
+            for (const rule of rules)
+                expect([type, rule.strokeColor, rule.strokeWidth, rule.strokeStyle]).toEqual([
+                    type,
+                    '#336699',
+                    3,
+                    'dotted',
+                ]);
+        }
+    });
+
+    test.each(['none', 'hachure'] as const)('%s bars are outlined in their color at the series width', (style) => {
+        for (const type of ['column', 'bar'] as const) {
+            const bars = rects(layout(type, {}, { look: { seriesFillStyle: style, seriesStrokeWidth: 2.5 } }), 'bar');
+            expect(bars.length).toBeGreaterThan(3);
+            for (const bar of bars) {
+                expect([bar.id, bar.strokeWidth, bar.strokeColor === 'transparent']).toEqual([bar.id, 2.5, false]);
+                const fill = parseFill(bar.fill);
+                expect([bar.id, fill.style, fill.type === 'solid' && fill.color]).toEqual([
+                    bar.id,
+                    style === 'none' ? 'solid' : 'hachure',
+                    style === 'none' ? 'transparent' : bar.strokeColor,
+                ]);
+            }
+        }
     });
 });
