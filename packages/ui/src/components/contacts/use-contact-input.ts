@@ -1,8 +1,8 @@
 // The typed value of a people-picking field, such as a guest list, a share dialog or a new chat. It parses
-// "Name <email>" text and names a typed address by the user's contact for it, and a field that takes picks hands on
-// the suggestion with its reference when it has one. A person already in the list is refused in every field alike,
-// and the caller's `onAdd` decides the rest; a refusal keeps the text, with the reason ContactAddRow shows under it.
-// Its form counts typed text as a change and commits it on Save, so the person typed is saved in the same submit.
+// "Name <email>" text and names a typed address by its contact, and a pick hands on its reference when it has one.
+// A person already in the list is refused in every field alike, unless a member is picked for an address the list
+// holds under someone else's reference. The caller's `onAdd` decides the rest; a refusal keeps the text, with the
+// reason ContactAddRow shows under it. Typed text counts as a change, and the form's Save commits it.
 
 import { useContacts } from '@workspace/lib/contacts';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
@@ -34,10 +34,14 @@ type ContactInput = {
 
 export function useContactInput({
     listed,
+    listedRefs,
     onAdd,
 }: {
     // The addresses or references the field's list holds already.
     listed: readonly string[];
+    // The reference a listed address holds, by lower-case address. One address has one holder, so a member picked
+    // under another reference is its new holder, and `onAdd` takes them to replace the former one.
+    listedRefs?: ReadonlyMap<string, Reference>;
     // Returns the reason it refuses the person, or nothing to take them.
     onAdd: (person: AddedPerson) => string | undefined;
 }): ContactInput {
@@ -53,7 +57,9 @@ export function useContactInput({
     };
 
     const take = (person: AddedPerson): Committed => {
-        if (listed.some((id) => id.toLowerCase() === person.email || id === person.ref)) {
+        const held = listedRefs?.get(person.email);
+        const replaces = person.ref !== undefined && held !== undefined && held !== person.ref;
+        if (!replaces && listed.some((id) => id.toLowerCase() === person.email || id === person.ref)) {
             return refused(`${person.email} is already in the list`);
         }
         const reason = onAdd(person);
