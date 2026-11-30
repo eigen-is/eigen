@@ -36,6 +36,7 @@ const TEAM = ref('team_design0123456789abcdefghijklmnop');
 const OUTSIDER = ref('jan@other.org');
 const STRANGER = ref('piet@other.org');
 const OWN_DOMAIN = ref('old-anna@acme.com');
+const BOSS = ref('boss@client.org');
 
 const LOOKUP: Record<string, Person> = {
     [ANNA]: { kind: 'member', name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },
@@ -45,6 +46,7 @@ const LOOKUP: Record<string, Person> = {
     [OUTSIDER]: { kind: 'email', email: OUTSIDER, memberDomain: false },
     [STRANGER]: { kind: 'email', email: STRANGER, memberDomain: false },
     [OWN_DOMAIN]: { kind: 'email', email: OWN_DOMAIN, memberDomain: true },
+    [BOSS]: { kind: 'email', email: BOSS, memberDomain: false },
 };
 // The public route knows only current members and teams, by id.
 const PUBLIC: Record<string, { name: string; email: string; avatar: string }> = {
@@ -54,6 +56,16 @@ const PUBLIC: Record<string, { name: string; email: string; avatar: string }> = 
 const CARDS = [
     { id: 'c1', firstName: 'Jan', lastName: 'Card', email: [OUTSIDER], etag: 'e1' },
     { id: 'c2', firstName: 'New', lastName: 'Holder', email: [OWN_DOMAIN], etag: 'e2' },
+    // The viewer's own card, with a second address that is someone else's.
+    {
+        id: 'c3',
+        firstName: 'Viewer',
+        lastName: 'Self',
+        email: [VIEWER.email, BOSS],
+        eigenId: VIEWER.id,
+        avatar: 'contacts/avatar/self.jpg',
+        etag: 'e3',
+    },
 ];
 
 let asked: string[] = [];
@@ -131,6 +143,12 @@ describe('usePerson, signed in', () => {
     test("an outside address shows the name on the viewer's own card, or the address", async () => {
         expect(await shown(OUTSIDER)).toMatchObject({ displayName: 'Jan Card', resolvedEmail: OUTSIDER });
         expect(await shown(STRANGER)).toMatchObject({ displayName: STRANGER, resolvedEmail: STRANGER });
+    });
+
+    test("an address on the viewer's own card does not take the viewer's name or photo", async () => {
+        const boss = await shown(BOSS);
+        expect(boss).toMatchObject({ displayName: BOSS, resolvedEmail: BOSS });
+        expect(boss.avatarSrc).not.toContain('self.jpg');
     });
 
     test('an own-domain address shows the plain address, never a card name or a photo by address', async () => {

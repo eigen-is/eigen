@@ -59,8 +59,11 @@ export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>
     return `${contact.firstName.trim()} ${contact.lastName.trim()}`.trim();
 }
 
-// Mail addresses compare without case, so a contact saved as Grace@example.com is grace@example.com.
+// Mail addresses compare without case, so a contact saved as Grace@example.com is grace@example.com. The user's own
+// card, the one with a self-link, is theirs alone: another address on it never names someone else as the user.
 export function findContactByEmail(contacts: readonly Contact[], email: string): Contact | undefined {
     const wanted = email.toLowerCase();
-    return contacts.find((contact) => contact.email.some((address) => address.toLowerCase() === wanted));
+    return contacts.find(
+        (contact) => !contact.eigenId && contact.email.some((address) => address.toLowerCase() === wanted),
+    );
 }

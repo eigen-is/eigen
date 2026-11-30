@@ -18,6 +18,12 @@ describe('contact names', () => {
         expect(findContactByEmail([grace], 'ada@example.com')).toBeUndefined();
     });
 
+    test("the user's own card names no one, not even by another address on it", () => {
+        expect(findContactByEmail([{ ...grace, eigenId: 'grace0123456789abcdefghijklmnopq' }], 'gh@navy.mil')).toBe(
+            undefined,
+        );
+    });
+
     test('a full name leaves out an empty part and the padding of a part', () => {
         expect(contactFullName(grace)).toBe('Grace Hopper');
         expect(contactFullName({ ...grace, lastName: '' })).toBe('Grace');
