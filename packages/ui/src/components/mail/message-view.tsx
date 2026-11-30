@@ -110,8 +110,6 @@ export function MessageView({
                 </p>
             )}
 
-            {/* Email body — left-aligned with the header, capped at the document reading
-                width (max-w-4xl, same as drive's editor and eigendoc preview) */}
             <div className="prose prose-sm max-w-4xl">
                 {shownHtml || textAsHtml ? (
                     <ShadowContent

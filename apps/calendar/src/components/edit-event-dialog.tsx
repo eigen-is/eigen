@@ -108,8 +108,8 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const description = typed.description ?? event.description ?? '';
     const location = typed.location ?? event.location ?? '';
     const { allDay, startDate, startTime, endDate, endTime, rrule: rruleString } = times;
-    // A list the user edited says who is on it, and each guest's reply and stamp stay the server's. The listed guest is
-    // the line a stored guest is asked against, so a typed address finds a stamped guest, and a pick only its stamp.
+    // Each guest goes out as the server's stored line for them, with its reply and stamp: a pick found by its stamp, a
+    // typed address by the address.
     const serverAttendees = event.data?.attendees ?? [];
     const storedAs = (stored: readonly Attendee[], guest: Attendee) => stored.find((line) => isAttendee(guest, line));
     const withReplies = (typedGuests: readonly Attendee[] | undefined) =>
