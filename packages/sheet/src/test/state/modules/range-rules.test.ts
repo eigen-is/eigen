@@ -5,7 +5,6 @@
 
 import { describe, expect, test } from 'bun:test';
 import { orderedRules } from '@workspace/lib/sheets';
-import { scopedId } from '../../../engine/book/old-sheets';
 import { normalizeSheetConfig } from '../../../engine/sheet-config';
 import type { Context } from '../../../state/context';
 import {
@@ -30,6 +29,7 @@ import type { Tab } from '../factories/collab';
 import { join, tab, tabEdit, tabReceive, tabUndo } from '../factories/collab';
 import { workbookContextFactory } from '../factories/context';
 import { pasteInternal, sel, typed } from '../factories/edit-cycle';
+import { scopedId } from '../factories/old-book';
 
 const ONE = 's1';
 const area = (r1: number, r2: number, c1: number, c2: number): SingleRange => ({ row: [r1, r2], column: [c1, c2] });

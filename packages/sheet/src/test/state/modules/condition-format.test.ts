@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import type { SingleRange } from '@workspace/lib/sheets';
-import { bookOf } from '../../../engine/book/old-sheets';
 import type { Context } from '../../../index';
 import type { ConditionRuleType } from '../../../state/modules/condition-format';
 import { addConditionRule, conditionalStyles, conditionRuleError } from '../../../state/modules/condition-format';
 import type { ConditionRulesProps } from '../../../state/types';
 import { workbookContextFactory } from '../factories/context';
+import { bookOf } from '../factories/old-book';
 import { formatList, formatsOf } from '../factories/validations';
 
 // The book as a commit rebuilds it from the sheets the writers wrote.

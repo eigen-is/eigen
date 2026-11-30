@@ -1,10 +1,10 @@
 import { produce } from 'immer';
-import { bookOf } from '../../../engine/book/old-sheets';
 import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
 import { defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
 import { settleView } from '../../../state/view';
+import { bookOf } from './old-book';
 
 // The formula graph the editor holds, built as the first recompute builds it.
 export function heldGraph(ctx: Context): FormulaGraph {

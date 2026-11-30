@@ -1,24 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
+import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sheetGrid } from '../../../../lib/export/sheets/xlsx/cells';
-import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
-import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
+import { gridContext } from '../../../fixtures/xlsx';
 
 function gridOf(...specs: SheetSpec[]) {
     const lost: CountedWarningCode[] = [];
     const record = (code: CountedWarningCode) => lost.push(code);
-    const strings = sharedStringTable(record);
-    const book = cellsOf(workbookOf(...specs));
-    const [sheet] = book.sheets();
-    const grid = sheetGrid(sheet, {
-        styles: styleRegistry(record),
-        strings,
-        lost: record,
-        sheetName: (id) => book.sheet(id)?.fields.name,
-    });
+    const book = bookOf(...specs);
+    const { strings, ...context } = gridContext(book, record);
+    const grid = sheetGrid(book.sheets()[0], { ...context, strings });
     const batches = [...grid.rows()];
     return { dimension: grid.dimension, xml: batches.join(''), batches, lost, strings: [...strings.xml()].join('') };
 }
@@ -26,6 +19,14 @@ function gridOf(...specs: SheetSpec[]) {
 const thin = { style: 1, color: '#000000' };
 
 describe("a sheet's grid", () => {
+    // Each cell takes at least the 11 bytes of `<c r="A1"/>`, so 745 columns down 524,287 rows is past the 4 GiB a zip
+    // without ZIP64 holds. The grid refuses it as it is made, before a row is written.
+    test('refuses a look whose cells cannot fit the zip before it writes a row', () => {
+        const book = bookOf({ looks: [[`A524290:${columnIndexToLabel(744)}1048576`, { bg: '#FF0000' }]] });
+        const { strings, ...context } = gridContext(book, () => {});
+        expect(() => sheetGrid(book.sheets()[0], { ...context, strings })).toThrow('The zip needs ZIP64');
+    });
+
     test('each value is written with its type: number, shared string, boolean, and a formula with its cached result', () => {
         const { xml, strings } = gridOf({
             cells: {

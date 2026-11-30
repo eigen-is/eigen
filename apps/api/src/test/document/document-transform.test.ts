@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, PAGE_ROOT, pageRecord, STYLE_ROOT } from '@workspace/lib/docs/eigendoc';
 import type { Sheet } from '@workspace/lib/sheets';
-import { decodeSheetsSnapshot, encodeSheetsSnapshot } from '@workspace/lib/sheets';
+import { decodeSheetsSnapshot, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import {
     DRIVE_MIME_DOC,
@@ -33,7 +33,7 @@ import {
 } from '../../lib/document/doc';
 import { docSchema } from '../../lib/document/doc-schema';
 import { buildPreviewUrlMap } from '../../lib/document/media';
-import { readSheetsFromDoc, SERVER_RECALC_BUDGET } from '../../lib/document/sheets';
+import { UNSETTLED_BOOK } from '../../lib/document/sheets';
 import { captureCollabSource } from '../../lib/document/transform/collab-source';
 import type {
     DocumentTransformRequest,
@@ -79,6 +79,7 @@ import {
 } from '../fixtures/golden-documents';
 import { buildGoldenDocx, GOLDEN_DOCX_IMAGE_NAME, unprefixed } from '../fixtures/golden-docx';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
+import { sheetsDocOf } from '../fixtures/sheets-book';
 import {
     exportBytes,
     importDocUpdate,
@@ -271,86 +272,39 @@ describe('document transform (eigensheets preview)', () => {
         }
     }, 60_000);
 
-    test('recalc policy: only the export read recalcs; its failure serves replayed values with a warning', async () => {
-        const original = { ...engine };
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: () => {
-                throw new Error('forced recalc failure');
-            },
-        }));
+    test('a read that runs out of time serves the values the cells hold, with a warning', async () => {
+        // Each look at the clock is 20 s later than the one before, so the read's recalc halts at its first look.
+        let now = 0;
+        const clock = spyOn(performance, 'now').mockImplementation(() => (now += 20_000));
         try {
-            const doc = new Y.Doc();
-            const sheets: Sheet[] = [
-                {
-                    id: 'sheet-1',
-                    name: 'Sheet1',
-                    order: 0,
-                    config: {},
-                    celldata: [
-                        { r: 0, c: 0, v: { v: 'replayed-value', m: 'replayed-value', ct: { fa: 'General', t: 'g' } } },
-                        { r: 0, c: 1, v: { f: '=A1' } },
-                    ],
-                },
-            ];
-            doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
-
-            // Default read (the export path) attempts recalc and falls back.
-            const fromDoc = readSheetsFromDoc(doc);
-            expect(fromDoc.recalcError).toBe('forced recalc failure');
-            expect(fromDoc.sheets[0].celldata?.[0]?.v?.v).toBe('replayed-value');
+            const cells: Record<string, string> = { A1: 'replayed-value' };
+            for (let row = 2; row <= 3_000; row++) cells[`B${row}`] = `=B${row - 1}+1`;
+            const doc = sheetsDocOf([{ cells }], { uncomputed: true });
 
             const exported = await renderEigensheetsExport(doc, 'html', 'Warned', async () => []);
-            expect(exported.warnings).toContainEqual({ code: 'recalc-failed', message: 'forced recalc failure' });
+            expect(exported.warnings).toContainEqual(UNSETTLED_BOOK);
             expect(new TextDecoder().decode(exported.data)).toContain('replayed-value');
 
-            // The preview read never invokes recalc, so the forced failure is unreachable.
             const { body, warnings } = renderEigensheetsPreviewBody(doc, NO_MEDIA);
-            expect(warnings).toEqual([]);
+            expect(warnings).toEqual([UNSETTLED_BOOK]);
             expect(body).toContain('replayed-value');
         } finally {
-            mock.module('@workspace/sheet/engine', () => original);
+            clock.mockRestore();
         }
     });
 
-    test("the export's recalc runs under the server's budget", () => {
-        const original = { ...engine };
-        const budgets: unknown[] = [];
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: (sheets: Sheet[], options?: Parameters<typeof original.recalcSheets>[1]) => {
-                budgets.push(options);
-                return original.recalcSheets(sheets, options);
-            },
-        }));
-        try {
-            const doc = new Y.Doc();
-            const sheets: Sheet[] = [
-                { id: 'sheet-1', name: 'Sheet1', order: 0, config: {}, celldata: [{ r: 0, c: 0, v: { f: '=1+1' } }] },
-            ];
-            doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
-            expect(readSheetsFromDoc(doc).sheets[0].celldata?.[0]?.v?.v).toBe(2);
-            expect(budgets).toEqual([SERVER_RECALC_BUDGET]);
-        } finally {
-            mock.module('@workspace/sheet/engine', () => original);
-        }
+    test('a workbook no book loads from previews as nothing', () => {
+        const doc = new Y.Doc();
+        writeBookSnapshot(doc, '{"version":2,"computed":true,"sheets":[]}', undefined, null);
+        expect(renderEigensheetsPreviewBody(doc, NO_MEDIA)).toEqual({ body: '', warnings: [] });
     });
 
     test('byte guard replaces an oversized body with the truncated notice, never a sliced string', async () => {
-        // The budget counts cells, not bytes — one enormous cell sails through
-        // 200×50/10k and only the byte guard stands between it and the cache.
-        const doc = new Y.Doc();
-        const huge = 'x'.repeat(9_000_000);
-        const sheets: Sheet[] = [
-            {
-                id: 'sheet-1',
-                name: 'Sheet1',
-                order: 0,
-                config: {},
-                celldata: [{ r: 0, c: 0, v: { v: huge, m: huge, ct: { fa: 'General', t: 'g' } } }],
-            },
-        ];
-        doc.getMap('state').set('snapshot', encodeSheetsSnapshot(sheets, { computed: false }));
+        // The budget counts cells, not bytes: 300 long cells sail through 200×50/10k and only the byte guard stands
+        // between them and the cache.
+        const cells: Record<string, string> = {};
+        for (let row = 1; row <= 150; row++) for (const column of 'AB') cells[`${column}${row}`] = 'x'.repeat(30_000);
+        const doc = sheetsDocOf([{ cells }]);
 
         const { body, warnings } = renderEigensheetsPreviewBody(doc, NO_MEDIA);
         expect(warnings.some((warning) => warning.code === 'byte-guard-truncated')).toBe(true);

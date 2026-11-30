@@ -1282,6 +1282,8 @@ async function xlsxRoundtripChild(
     options: { writer: string; reports: string; dump?: string },
 ): Promise<void> {
     const { readXlsx } = await import('../lib/import/sheets/from-xlsx');
+    const { importXlsxToSheetsSnapshot } = await import('../lib/import/sheets/transform');
+    const { cellsOf, loadBook } = await import('@workspace/sheet/engine');
     const module: unknown = await import(options.writer);
     const write = typeof module === 'object' && module !== null && 'writeXlsx' in module && module.writeXlsx;
     if (!isWriter(write)) throw new Error(`${options.writer} exports no writeXlsx`);
@@ -1293,7 +1295,11 @@ async function xlsxRoundtripChild(
         let prepared: OfficeMedia[] = [];
         const bytes = await step('export', async () => {
             prepared = await officeMedia(a.media);
-            return write(a.sheets, { title: '', media: prepared, lost: losses.lost });
+            // The writer writes the book the import stores, as an export reads it.
+            const stored = importXlsxToSheetsSnapshot(data.buffer, limits).snapshotJson;
+            const book = loadBook(new TextDecoder().decode(stored), []);
+            if (typeof book === 'string') throw new Error(`The import stores no workbook that opens (${book})`);
+            return write(cellsOf(book), { title: '', media: prepared, lost: losses.lost });
         });
         const b = await step('reimport', () => readXlsx(bytes, limits));
         const warnings = lossCounts(losses.warnings());

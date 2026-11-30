@@ -1,7 +1,8 @@
 // A sheet's conditional formats and data validations as the xlsx writer writes them, the reader's mirror: each rule in
 // the 2007 schema's form, which the reader reads as the rule it was. What Excel can't hold is dropped and counted.
 
-import type { DataValidationRule, DefaultConditionalFormatRule, SingleRange } from '@workspace/lib/sheets';
+import { parseA1 } from '@workspace/formula/text';
+import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
     MAX_RULE_RANGES,
@@ -9,7 +10,7 @@ import {
     REFERENCE_ROW_COUNT,
     rangesOverlap,
 } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import { iscelldata, rangeToA1, rangeWithout, toA1 } from '@workspace/sheet/engine';
@@ -28,24 +29,27 @@ import {
     MAX_PROMPT_LENGTH,
     NUMERIC,
     TOP10_CONDITION,
-    withFuturePrefixes,
 } from '../../../ooxml/spreadsheetml';
-import { rectToA1 } from './cells';
+import type { GridContext } from './cells';
+import { rectToA1, respelled, xlsxText } from './cells';
 import { cut } from './strings';
-import type { StyleRegistry } from './styles';
 import { argbOf } from './styles';
 
-// A sheet's conditional formats and data validations: the slot CT_Worksheet keeps for them after mergeCells.
-export function rulesXml(sheet: Sheet, styles: StyleRegistry, lost: Lost): string {
+// The names a rule's text is written with.
+type SheetNaming = Pick<GridContext, 'sheetName' | 'findSheet'>;
+
+// A sheet's conditional formats and data validations: the slot CT_Worksheet keeps for them after mergeCells. A text
+// naming a sheet names it as the workbook writes it.
+export function rulesXml(sheet: Sheet, context: GridContext): string {
     return (
-        conditionalFormattingXml(sheet.rules('conditionalFormat'), styles, lost) +
-        dataValidationsXml(sheet.rules('validation'), lost)
+        conditionalFormattingXml(sheet.rules('conditionalFormat'), context) +
+        dataValidationsXml(sheet.rules('validation'), context)
     );
 }
 
 type CfRule = {
     type: string;
-    look?: DefaultConditionalFormatRule['format'];
+    look?: DefaultRuleRecord['format'];
     attributes?: string;
     formulas?: string[];
     body?: string;
@@ -53,12 +57,11 @@ type CfRule = {
 
 function conditionalFormattingXml(
     rules: readonly [string, Readonly<ConditionalFormatRecord>][],
-    styles: StyleRegistry,
-    lost: Lost,
+    { styles, lost, ...names }: GridContext,
 ): string {
     const written: { sqref: string; rule: CfRule }[] = [];
     for (const [, rule] of rules) {
-        const cfRule = cfRuleOf(rule);
+        const cfRule = cfRuleOf(rule, names);
         if (cfRule) written.push({ sqref: rule.ranges.map((range) => rectToA1(range)).join(' '), rule: cfRule });
         else lost('conditional-formats-dropped');
     }
@@ -80,7 +83,7 @@ function conditionalFormattingXml(
         .join('');
 }
 
-function cfRuleOf(rule: Readonly<ConditionalFormatRecord>): CfRule | undefined {
+function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, names: SheetNaming): CfRule | undefined {
     if (rule.type === 'dataBar') {
         const color = argbOf(rule.format[0]);
         return color
@@ -121,12 +124,14 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>): CfRule | undefined {
         });
     }
     if (name === 'formula') {
-        const formula = String(values[0]);
-        return fits({
-            type: 'expression',
-            look,
-            formulas: [withFuturePrefixes(formula.startsWith('=') ? formula.slice(1) : formula)],
-        });
+        // Relative references read from the first range's top-left, in Excel as in the editor. A formula that does not
+        // read is written as it was typed.
+        const typed = String(values[0]);
+        const text = typed.startsWith('=') ? typed.slice(1) : typed;
+        const [row, column] = rule.ranges[0];
+        const tree = parseA1(text, row, column, names.findSheet);
+        const formula = 'reason' in tree ? text : xlsxText(tree, row, column, names.sheetName);
+        return fits({ type: 'expression', look, formulas: [formula] });
     }
     const top = TOP10_CONDITION.get(name);
     if (top) {
@@ -150,7 +155,10 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>): CfRule | undefined {
     return undefined;
 }
 
-function dataValidationsXml(rules: readonly [string, Readonly<ValidationRecord>][], lost: Lost): string {
+function dataValidationsXml(
+    rules: readonly [string, Readonly<ValidationRecord>][],
+    { lost, ...names }: GridContext,
+): string {
     // The ranges go in order of their top-left cells and the rules in order of their first range, so one workbook
     // always writes the same file. Excel reads a relative reference from the first range's top-left cell.
     const topLeft = (a: SingleRange, b: SingleRange) => a.row[0] - b.row[0] || a.column[0] - b.column[0];
@@ -160,7 +168,7 @@ function dataValidationsXml(rules: readonly [string, Readonly<ValidationRecord>]
 
     const validations: string[] = [];
     for (const { rule, ranges } of entries) {
-        const validation = validationOf(rule, toA1(ranges[0].row[0], ranges[0].column[0]));
+        const validation = validationOf(rule, toA1(ranges[0].row[0], ranges[0].column[0]), names);
         if (!validation) {
             lost('validations-dropped');
             continue;
@@ -331,12 +339,13 @@ function promptOf(rule: DataValidationRule): string {
 function validationOf(
     rule: DataValidationRule,
     anchor: string,
+    names: SheetNaming,
 ): { type: string; operator?: string; formulas: string[] } | undefined {
     if (rule.type === 'dropdown') {
         // A range reads the same list for every cell, as the engine reads it, where Excel would shift a relative one.
         // A ref past Excel's grid is a defined name an older import kept, which no list here resolves.
         if (iscelldata(rule.value1) && !inExcelGrid(rule.value1)) return undefined;
-        const source = iscelldata(rule.value1) ? absoluteRef(rule.value1) : quoted(rule.value1);
+        const source = iscelldata(rule.value1) ? absoluteRef(respelled(rule.value1, names)) : quoted(rule.value1);
         return rule.value1 && fitsExcel(source) ? { type: 'list', formulas: [source] } : undefined;
     }
     if (rule.type === 'text_content') {

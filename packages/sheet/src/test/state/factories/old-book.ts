@@ -1,6 +1,6 @@
-// The old state's sheets as the content a workbook loads, so a reader that still holds old sheets reads a real book.
-// The server's readers, such as the export and the search index, build theirs through bookOf. Every value is the
-// old engine's, so the content says it is computed.
+// The old state's sheets as the content a workbook loads, for the tests of the old writers until they go: their
+// context holds a book beside its old sheets. No reader of a product builds one. Every value is the old engine's, so
+// the content says it is computed.
 // A peer's op or a stored snapshot can hold what no writer of ours does: what a book cannot hold is dropped here, once.
 
 import { GRID_COLUMNS, GRID_ROWS, isLine, sheetFinder, storedText } from '@workspace/formula/text';
@@ -22,11 +22,11 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import type { CellBorderSides, InlineStringSegment } from '@workspace/lib/sheets/types';
 import { generateKeyBetween } from '@workspace/lib/vector';
-import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../types';
-import { valueIsError } from '../validation';
-import type { Book } from './handle';
-import { cellsOf } from './handle';
-import { Workbook } from './workbook';
+import type { Book } from '../../../engine/book/handle';
+import { cellsOf } from '../../../engine/book/handle';
+import { Workbook } from '../../../engine/book/workbook';
+import type { Cell, ExtendedSheetConfig, ShiftedSheet, SingleRange } from '../../../engine/types';
+import { valueIsError } from '../../../engine/validation';
 
 // The book the old state shows. A state the book cannot hold, such as two sheets whose names differ only in case,
 // throws as an unreadable snapshot does.

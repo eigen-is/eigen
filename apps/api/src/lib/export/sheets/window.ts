@@ -8,8 +8,6 @@ import {
     lookBorderSides,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
-    SHEET_DEFAULT_COL_WIDTH,
-    SHEET_DEFAULT_ROW_HEIGHT,
     sheetFloatingBox,
 } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
@@ -17,9 +15,8 @@ import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { Bounds, Box } from '@workspace/lib/vector';
 import { getElementBounds } from '@workspace/lib/vector';
 import type { Sheet } from '@workspace/sheet/engine';
-import { MAX_PDF_PAGE_PX } from '../weasyprint';
 import type { Axis } from './cell-style';
-import { axisOf, trackAt } from './cell-style';
+import { sheetAxis, trackAt } from './cell-style';
 
 // A window keeps at most maxRows shown rows and maxCols shown columns from the top-left of the used range. maxCells
 // bounds rows times columns on its own, so tuning the other two can never remove it.
@@ -51,30 +48,14 @@ export type WindowedSheet = {
     width: (first: number, last: number) => number;
 };
 
-// A track longer than the largest PDF page is no length a sheet has: Excel's widest column is under 2,000 px.
-const MAX_TRACK_PX = MAX_PDF_PAGE_PX;
-
-// The editor and the import write whole pixels, so a track shorter than one is no length a sheet has either. A length
-// like 1e-300 would take the window to a track no count reaches.
-const MIN_TRACK_PX = 1;
-
 // The sheet's window, sized by `budgetFor` from its shown rows and columns, or null when the budget holds none of its
 // rows.
 export function windowedSheet(
     sheet: Sheet,
     budgetFor: (shownRows: number, shownCols: number) => SheetBudget,
 ): WindowedSheet | null {
-    const { fields } = sheet;
-    const rowAxis = axisOf(
-        sheet.lines('rows'),
-        trackLength(fields.defaultRowHeight) ?? SHEET_DEFAULT_ROW_HEIGHT,
-        trackLength,
-    );
-    const colAxis = axisOf(
-        sheet.lines('columns'),
-        trackLength(fields.defaultColWidth) ?? SHEET_DEFAULT_COL_WIDTH,
-        trackLength,
-    );
+    const rowAxis = sheetAxis(sheet, 'rows');
+    const colAxis = sheetAxis(sheet, 'columns');
     const lengths = {
         height: (first: number, last: number) => tracksLength(rowAxis, first, last),
         width: (first: number, last: number) => tracksLength(colAxis, first, last),
@@ -163,11 +144,6 @@ function floatingObjects(sheet: Sheet): FloatingObject[] {
         const box = { ...stored, x: stored.x - Math.min(0, turned.minX), y: stored.y - Math.min(0, turned.minY) };
         return { item, box, bounds: getElementBounds(box) };
     });
-}
-
-// A stored length, when a sheet can have it: a peer can store a length no page holds.
-function trackLength(length: number | undefined): number | undefined {
-    return length !== undefined && length >= MIN_TRACK_PX && length <= MAX_TRACK_PX ? length : undefined;
 }
 
 // The place of the first run that ends at `line` or past it: runs.length when there is none.

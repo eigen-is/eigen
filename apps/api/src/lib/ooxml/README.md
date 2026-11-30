@@ -195,12 +195,12 @@ Signatures are as the code declares them. Types the signatures name but the modu
 
 - `writeChart(spec: ChartSpec, options: ChartWriteOptions): string`: `options` holds the `look`, the `frame` (`{ width, height, emuPerPx }`, the box Eigen lays the chart out in), and for range data `ranges` and `cache`. For an embedded workbook it also holds `workbook`, the r:id of the workbook.
 - `chartGraphicXml(rId: string): string`: the `a:graphic` a host frame shows the chart with.
-- `embeddedChartSheet(spec: ChartSpec): Sheet | undefined`: the sheet of a docx's or pptx's embedded workbook.
+- `embeddedChartBook(spec: ChartSpec): Book | undefined`: the book of a docx's or pptx's embedded workbook, for inline data.
 - `chartLookSimplified(look, layer?): boolean`: whether the part draws the look plainer than Eigen does. `addOfficeChart` (`export/office-chart.ts`) adds a chart's part in all three formats and counts it with this.
 
 ### wordml.ts, spreadsheetml.ts, presentationml.ts
 
-Constants and small functions of one format each, such as `STYLE_NAMES`, `spellNumber`, `BUILTIN_NUMBER_FORMATS`, `withFuturePrefixes`, `SLIDE_TYPE` and `MAX_SLIDE_EMU`. Each module's header lists what it holds.
+Constants and small functions of one format each, such as `STYLE_NAMES`, `spellNumber`, `BUILTIN_NUMBER_FORMATS`, `MAX_FORMULA_LENGTH`, `SLIDE_TYPE` and `MAX_SLIDE_EMU`. Each module's header lists what it holds.
 
 ## Safety model for untrusted files
 

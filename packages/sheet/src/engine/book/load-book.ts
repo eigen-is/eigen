@@ -12,10 +12,13 @@ import { generateKeyBetween } from '@workspace/lib/vector';
 import { applyOps } from './apply-ops';
 import { Workbook } from './workbook';
 
+// The id of the blank book's one sheet, which a document's first edits name.
+export const BLANK_SHEET_ID = 'sheet-1';
+
 // The book of a document with no snapshot yet: one empty sheet, Sheet1.
 export function blankBook(): Workbook {
     const fields = { name: 'Sheet1', order: generateKeyBetween(null, null) };
-    const sheet = { id: 'sheet-1', fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {} };
+    const sheet = { id: BLANK_SHEET_ID, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {} };
     return new Workbook({ g: 0, now: 0, seed: 0, computed: true, sheets: [sheet] });
 }
 

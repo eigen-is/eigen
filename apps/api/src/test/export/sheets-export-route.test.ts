@@ -1,17 +1,11 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { writeSheetsSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
 import { getHome } from '../../lib/home/get-home';
 import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
-import {
-    buildGoldenOps,
-    buildGoldenSheets,
-    GOLDEN_ROW1_TOTAL,
-    seedSheetsDoc,
-    writeSheetsToYjs,
-} from '../fixtures/heavy-sheets';
+import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
 import { weasyPrintPython } from '../pdf-test-helpers';
 import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
 
@@ -106,31 +100,31 @@ describe('Sheets export route — response contract', () => {
     }, 60_000);
 });
 
-// An old editor let a peer store two tabs whose names differ only in case, which the book cannot hold: the export
-// answers as it answers a snapshot nobody can read.
-describe('Sheets export route — a workbook the book cannot hold', () => {
-    test('answers the html export as an unreadable snapshot is answered', async () => {
-        const twins = await sheetsFile('Case Twins', (doc) =>
-            writeSheetsToYjs(
-                doc,
-                [
-                    { id: 'a', name: 'Data', order: 0, celldata: [{ r: 0, c: 0, v: { v: 'x' } }] },
-                    { id: 'b', name: 'data', order: 1, celldata: [] },
-                ],
-                { computed: true },
-            ),
+// A workbook no book loads from is refused with the reason, on every format: an old v2 snapshot, which no reader opens
+// any more, and a snapshot that is no workbook at all.
+describe('Sheets export route — a workbook the book cannot open', () => {
+    test.each(['html', 'xlsx'])(
+        'refuses the %s export of an old v2 snapshot with 409',
+        async (format) => {
+            const old = await sheetsFile(`Old Snapshot ${format}`, (doc) =>
+                writeSheetsSnapshot(doc, '{"version":2,"computed":true,"sheets":[]}'),
+            );
+            const res = await exportRequest(format, old);
+            expect(res.status).toBe(409);
+            expect(await res.text()).toContain('This workbook does not open (unreadable) and cannot be exported');
+        },
+        60_000,
+    );
+
+    test('refuses a snapshot that is no workbook as it refuses an old one', async () => {
+        const old = await sheetsFile('Old Snapshot again', (doc) =>
+            writeSheetsSnapshot(doc, '{"version":2,"computed":true,"sheets":[]}'),
         );
         const corrupt = await sheetsFile('Corrupt', (doc) => writeSheetsSnapshot(doc, '{"f":"no format"}'));
-        const errors = spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            const unreadable = await exportRequest('html', corrupt);
-            const held = await exportRequest('html', twins);
-            expect(unreadable.status).toBe(500);
-            expect(held.status).toBe(unreadable.status);
-            expect(await held.text()).toBe(await unreadable.text());
-        } finally {
-            errors.mockRestore();
-        }
+        const refused = await exportRequest('html', old);
+        const held = await exportRequest('html', corrupt);
+        expect(held.status).toBe(409);
+        expect(await held.text()).toBe(await refused.text());
     }, 60_000);
 });
 

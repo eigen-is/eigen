@@ -12,7 +12,6 @@ import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import { toA1 } from '../../engine/a1-notation';
 import type { Book, Literal, Sheet } from '../../engine/book/handle';
-import { oldId } from '../../engine/book/old-sheets';
 import type { CellFormatStyle, ComputeMap, RangeStyler } from '../../engine/conditional-format';
 import { rangeStylers, styleRange } from '../../engine/conditional-format';
 import { getSheet } from '../api/common';
@@ -351,9 +350,9 @@ export function clearSheetRules(ctx: Context) {
     for (const id of Object.keys(rules)) delete rules[id];
 }
 
-// The id the book lists the rule under, which the old state keeps as its old id.
+// The id the book lists the rule under, its sheet's id and a slash before the id the old state keeps.
 export function deleteSheetRule(ctx: Context, id: string) {
-    delete getSheet(ctx).conditionalFormats?.[oldId(id)];
+    delete getSheet(ctx).conditionalFormats?.[id.slice(id.indexOf('/') + 1)];
 }
 
 export function applyColorScalePreset(ctx: Context, presetKey: string) {

@@ -11,16 +11,14 @@ import { MAX_RULE_RANGES, orderedRules, REFERENCE_ROW_COUNT } from '@workspace/l
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { generateNKeysBetween } from '@workspace/lib/vector';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { rulesXml } from '../../../../lib/export/sheets/xlsx/rules';
-import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
 import { readRules } from '../../../../lib/import/sheets/rules';
 import { readDxfs } from '../../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
+import { bookOf } from '../../../fixtures/sheets-book';
 import { formatList, formatsOf, ruleAt, rulesByCell, validationsByCell } from '../../../fixtures/validations';
-import { sheetXml } from '../../../fixtures/xlsx';
+import { gridContext, sheetXml } from '../../../fixtures/xlsx';
 
 // A sheet's conditional formats and data validations, written and read back through the reader, with the dxfs the
 // registry wrote. The rules are given as the reader reads them, and the book holds each over its rectangles.
@@ -47,7 +45,6 @@ async function roundTrip(
     maxChecks = Number.POSITIVE_INFINITY,
 ) {
     const lost: CountedWarningCode[] = [];
-    const styles = styleRegistry((code) => lost.push(code));
     const conditionalFormat = Object.fromEntries(
         Object.entries(conditionalFormats).map(([id, rule]) => [id, formatRecord(rule)]),
     );
@@ -57,17 +54,18 @@ async function roundTrip(
             { ranges: ranges.map(rectOf), order, rule },
         ]),
     );
-    const [sheet] = cellsOf(workbookOf({ records: { conditionalFormat, validation } })).sheets();
+    const book = bookOf({ records: { conditionalFormat, validation } });
+    const context = gridContext(book, (code) => lost.push(code));
     let xml = '';
     const checks = await countCalls(
         maxChecks,
         (count) => count(spyOn(sheets, 'rangesOverlap')),
         () => {
-            xml = rulesXml(sheet, styles, (code) => lost.push(code));
+            xml = rulesXml(book.sheets()[0], context);
         },
     );
     expect(checks).toBeLessThanOrEqual(maxChecks);
-    const looks = readDxfs(parseOoxml(styles.xml()) ?? undefined, []);
+    const looks = readDxfs(parseOoxml(context.styles.xml()) ?? undefined, []);
     const read = readRules(parseOoxml(sheetXml({ after: xml })) ?? undefined, {
         dxfs: looks,
         palette: [],

@@ -3,11 +3,11 @@ import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
-import { xlsxToSheets } from '../../../../lib/import/sheets/from-xlsx';
 import { defaultFontDigitWidth, readDxfs, readLooks } from '../../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { openZip } from '../../../../lib/ooxml/zip';
-import { exportXlsx, styleSheet as fixtureStyles, rowsXml, xlsxFixture } from '../../../fixtures/xlsx';
+import { bookOf } from '../../../fixtures/sheets-book';
+import { exportXlsx } from '../../../fixtures/xlsx';
 
 function registryOf() {
     const lost: CountedWarningCode[] = [];
@@ -31,19 +31,16 @@ describe('the style registry', () => {
         expect(sizes).toEqual(['10', '409', '1', '11.5', '14']);
     });
 
-    test("a size Excel holds, its largest or one between half points, comes back from an import's export whole", () => {
-        const styles = fixtureStyles({
-            fonts: [
-                '<font><sz val="409"/><name val="Calibri"/></font>',
-                '<font><sz val="10.25"/><name val="Calibri"/></font>',
-            ],
-            xfs: ['<xf fontId="1"/>', '<xf fontId="2"/>'],
-        });
-        const data = rowsXml([
-            ['A1', 'big', 1],
-            ['A2', 'quarter', 2],
-        ]);
-        const bytes = exportXlsx(xlsxToSheets(xlsxFixture({ sheets: [{ data }], styles })));
+    test('a size Excel holds, its largest or one between half points, is written whole', () => {
+        const bytes = exportXlsx(
+            bookOf({
+                cells: { A1: 'big', A2: 'quarter' },
+                looks: [
+                    ['A1', { fs: 409 }],
+                    ['A2', { fs: 10.25 }],
+                ],
+            }),
+        );
         const xml = new TextDecoder().decode(openZip(bytes).read('xl/styles.xml'));
         const sizes = [...xml.matchAll(/<sz val="([^"]*)"\/>/g)].map((match) => match[1]);
         expect(sizes).toEqual(['10', '409', '10.25']);
