@@ -9,7 +9,7 @@ import { parseOwnerId, parseReference, referenceOf } from '@workspace/lib/types/
 import type { Person } from '@workspace/lib/types/public';
 import { personLabel } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
-import { isMemberDomainAddress, isRoleAddress } from '../config/server-config';
+import { isHostedAddress, isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMembers } from '../team/team';
 import { isGuest } from './guest';
@@ -103,6 +103,14 @@ export async function stampForAddress(address: string): Promise<Reference | null
     const holder = await getUserByEmail(address);
     if (holder) return isGuest(holder) ? null : referenceOfUser(holder);
     return getFormerMemberIdByEmail(address);
+}
+
+// The stamp a guest the web form adds takes. An address whose mailbox this server hosts and that no member ever held
+// is refused: no mail goes there and no calendar would get the copy.
+export async function stampForGuest(address: string): Promise<Reference | undefined> {
+    const stamp = await stampForAddress(address);
+    if (stamp || !isHostedAddress(address)) return stamp ?? undefined;
+    throw new ApiError(400, isRoleAddress(address) ? PERSON_REFUSALS.roleAddress : PERSON_REFUSALS.noAccountYetGuest);
 }
 
 // A person stamp an event line may carry: the member who holds its address today, or a deleted member who held it, so

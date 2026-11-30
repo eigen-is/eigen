@@ -1,16 +1,18 @@
 // New Anna gets nothing. A member who was on an event is deleted and someone new gets the address: the organizer's
 // edits, cancellations and answers follow the stamp on the line, so none of them reaches the new holder, by copy or by
-// mail. An own-domain address that never had a stamp gets the invitation by mail and nothing else, and no invitation
-// waits for an account. A member still on the event answers by mail for their own line.
+// mail. An own-domain address that never had a stamp gets nothing on a server that hosts its mailbox, the invitation
+// by mail and nothing else on one that sends through a relay, and no invitation waits for an account. A member still on the event answers by mail for their own line.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { processInboundImip } from '../../lib/calendar/imip';
 import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { getEntriesForTarget } from '../../lib/share';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
@@ -50,20 +52,44 @@ async function controlMailed(address: string): Promise<void> {
     await eventually(async () => mailsTo(address) || undefined, 'the mail to the control guest');
 }
 
-async function createEvent(title: string, emails: readonly string[]): Promise<CalendarEvent> {
-    return assertJson<CalendarEvent>(
-        await authedRequest(olivia.sessionToken, eventsUrl(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title,
-                startTime: new Date('2027-06-01T09:00:00Z'),
-                endTime: new Date('2027-06-01T10:00:00Z'),
-                allDay: false,
-                data: { attendees: emails.map(guest) },
-            }),
+function postEvent(title: string, emails: readonly string[]): Promise<Response> {
+    return authedRequest(olivia.sessionToken, eventsUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            title,
+            startTime: new Date('2027-06-01T09:00:00Z'),
+            endTime: new Date('2027-06-01T10:00:00Z'),
+            allDay: false,
+            data: { attendees: emails.map(guest) },
         }),
+    });
+}
+
+async function createEvent(title: string, emails: readonly string[]): Promise<CalendarEvent> {
+    return assertJson<CalendarEvent>(await postEvent(title, emails));
+}
+
+// An event a phone stores in Olivia's calendar with one guest, as its client writes it.
+async function putPhoned(title: string, address: string, rrule?: string): Promise<CalendarEvent> {
+    const uid = `former-phoned-${crypto.randomUUID()}`;
+    const { calendar } = await getHome(olivia.id);
+    const body = vcal([
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        'DTSTART:20270601T090000Z',
+        'DTEND:20270601T100000Z',
+        ...(rrule ? [`RRULE:${rrule}`] : []),
+        `SUMMARY:${title}`,
+        `ORGANIZER:mailto:${olivia.email}`,
+        `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${address}`,
+        'END:VEVENT',
+    ]);
+    expect((await calendar.putResource(calendarId, `${uid}.ics`, body, { ifMatch: null, ifNoneMatch: null })).ok).toBe(
+        true,
     );
+    const [phoned] = await calendar.getEventsByUid(uid);
+    return phoned;
 }
 
 async function saveEvent(event: CalendarEvent, body: object): Promise<Response> {
@@ -176,43 +202,91 @@ describe('a guest whose account was deleted', () => {
 });
 
 describe('an own-domain address', () => {
-    test('that never had a stamp gets the invitation by mail and nothing else, and nothing waits for an account', async () => {
-        const address = `former-nobody-${crypto.randomUUID()}@test.eigen.is`;
+    test('that no member ever held is refused on a server that hosts its mailbox', async () => {
+        const res = await postEvent('Before her account', [`former-nobody-${crypto.randomUUID()}@test.eigen.is`]);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toBe(PERSON_REFUSALS.noAccountYetGuest);
+    });
+
+    test('that is a role mailbox is refused on a server that hosts its mailbox', async () => {
+        const res = await postEvent('With the postmaster', ['postmaster@test.eigen.is']);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toBe(PERSON_REFUSALS.roleAddress);
+    });
+
+    test('that a phone adds with no member behind it gets no mail and no copy, on a server that hosts its mailbox', async () => {
+        const address = `former-phoned-nobody-${crypto.randomUUID()}@test.eigen.is`;
+        const phoned = await putPhoned('Phoned with nobody', address);
+        expect(phoned.data?.attendees?.[0].ref).toBeUndefined();
+
         const watcher = control();
-        const event = await createEvent('Before her account', [address, watcher]);
-        expect(event.data?.attendees?.[0].ref).toBeUndefined();
+        const res = await saveEvent(phoned, {
+            title: 'Phoned, renamed',
+            data: { attendees: [...(phoned.data?.attendees ?? []), guest(watcher)] },
+        });
+        expect(res.status).toBe(200);
         await controlMailed(watcher);
-        expect(mailsTo(address)).toBe(1);
-        expect(await getEntriesForTarget(address)).toEqual([]);
+        expect(mailsTo(address)).toBe(0);
 
         const late = await createTestUser(address, PASSWORD, 'Late Lena');
-        const res = await saveEvent(event, { title: 'After her account' });
-        expect(res.status).toBe(200);
-        expect((await eventsOf(late)).filter((e) => e.uid === event.uid)).toEqual([]);
+        const renamed = await assertJson<CalendarEvent>(res);
+        const again = await saveEvent(renamed, { title: 'After her account' });
+        expect(again.status).toBe(200);
+        expect(mailsTo(address)).toBe(0);
+        expect((await eventsOf(late)).filter((e) => e.uid === phoned.uid)).toEqual([]);
+    });
+
+    test('that a phone adds refuses the split of its series, which keeps every date', async () => {
+        const address = `former-split-${crypto.randomUUID()}@test.eigen.is`;
+        const phoned = await putPhoned('Weekly with nobody', address, 'FREQ=WEEKLY;COUNT=4');
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: 'Weekly with nobody, from the third',
+                startTime: new Date('2027-06-15T09:00:00Z'),
+                endTime: new Date('2027-06-15T10:00:00Z'),
+                allDay: false,
+                rrule: 'FREQ=WEEKLY;COUNT=2',
+                data: phoned.data,
+            }),
+        });
+        expect(res.status).toBe(400);
+        expect(await res.text()).toBe(PERSON_REFUSALS.noAccountYetGuest);
+
+        const { calendar } = await getHome(olivia.id);
+        const stored = await calendar.getEventsByUid(phoned.uid);
+        expect(stored.map((e) => e.rrule)).toEqual(['FREQ=WEEKLY;COUNT=4']);
+        expect((await eventsOf(olivia)).filter((e) => e.title.startsWith('Weekly with nobody'))).toHaveLength(4);
+    });
+
+    describe('on a server that sends through a relay', () => {
+        restoreEnvAfterEach(['MAIL_ENABLED']);
+
+        test('that never had a stamp gets the invitation by mail and nothing else, and nothing waits for an account', async () => {
+            process.env['MAIL_ENABLED'] = '0';
+            const address = `former-nobody-${crypto.randomUUID()}@test.eigen.is`;
+            const watcher = control();
+            const event = await createEvent('Before her account', [address, watcher]);
+            expect(event.data?.attendees?.[0].ref).toBeUndefined();
+            await controlMailed(watcher);
+            expect(mailsTo(address)).toBe(1);
+            expect(await getEntriesForTarget(address)).toEqual([]);
+
+            const late = await createTestUser(address, PASSWORD, 'Late Lena');
+            const res = await saveEvent(event, { title: 'After her account' });
+            expect(res.status).toBe(200);
+            expect((await eventsOf(late)).filter((e) => e.uid === event.uid)).toEqual([]);
+        });
     });
 
     test('that a phone adds after its member was deleted names the former member, and reaches nobody', async () => {
         const anna = await createTestUser(`former-phoned-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna');
         await deleteUserCompletely(anna.id, null);
-        const watcher = control();
-        const uid = `former-phoned-${crypto.randomUUID()}`;
-        const { calendar } = await getHome(olivia.id);
-        const body = vcal([
-            'BEGIN:VEVENT',
-            `UID:${uid}`,
-            'DTSTART:20270701T090000Z',
-            'DTEND:20270701T100000Z',
-            'SUMMARY:Phoned with Anna',
-            `ORGANIZER:mailto:${olivia.email}`,
-            `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${anna.email}`,
-            'END:VEVENT',
-        ]);
-        expect(
-            (await calendar.putResource(calendarId, `${uid}.ics`, body, { ifMatch: null, ifNoneMatch: null })).ok,
-        ).toBe(true);
-        const [phoned] = await calendar.getEventsByUid(uid);
+        const phoned = await putPhoned('Phoned with Anna', anna.email);
         expect<string | undefined>(phoned.data?.attendees?.[0].ref).toBe(anna.id);
 
+        const watcher = control();
         const newAnna = await createTestUser(anna.email, PASSWORD, 'New Anna');
         const res = await saveEvent(phoned, {
             title: 'Phoned, renamed',
@@ -221,7 +295,7 @@ describe('an own-domain address', () => {
         expect(res.status).toBe(200);
         await controlMailed(watcher);
         expect(mailsTo(anna.email)).toBe(0);
-        expect((await eventsOf(newAnna)).filter((e) => e.uid === uid)).toEqual([]);
+        expect((await eventsOf(newAnna)).filter((e) => e.uid === phoned.uid)).toEqual([]);
     });
 
     test('that a rehired member holds again is stamped with the live account', async () => {

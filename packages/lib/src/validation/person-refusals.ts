@@ -6,6 +6,7 @@ import { FIELD_MESSAGES } from './field-messages';
 
 export const PERSON_REFUSALS = {
     noAccountYet: 'No account with this address yet. Ask an admin to create it, or share with a team.',
+    noAccountYetGuest: 'No account with this address yet. Ask an admin to create it.',
     roleAddress: "This address is reserved for mail and can't be shared with.",
     invalidAddress: FIELD_MESSAGES.invalidEmail,
     notAllowedHere: "This can't be added here",

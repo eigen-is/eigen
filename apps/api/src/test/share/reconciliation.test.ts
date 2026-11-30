@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarItem } from '@workspace/lib/types/calendar';
 import { createGuestUser, requestOtp, signInWithScopedPassword, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import * as getHomeModule from '../../lib/home/get-home';
@@ -80,41 +80,6 @@ describe('share reconciliation', () => {
         ]);
 
         expect(await storedPermission(created.id, calendar.id)).toBe('write');
-    });
-
-    // Nothing waits for a member's account: a new holder of an address gets nothing addressed to it before.
-    test('an invitation sent before the account existed does not reach it', async () => {
-        const email = `recon-invite-${crypto.randomUUID()}@test.eigen.is`;
-        const title = `Pending invite ${crypto.randomUUID()}`;
-        const calendars = await assertJson<CalendarItem[]>(
-            await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`),
-        );
-        const calendarId = findOrFail(calendars, (c) => c.isDefault).id;
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/calendar/${ctx.alice.user.id}/calendars/${calendarId}/events`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title,
-                    startTime: new Date(Date.now() + 3600_000),
-                    endTime: new Date(Date.now() + 7200_000),
-                    allDay: false,
-                    data: { attendees: [{ email, status: 'pending', role: 'required' }] },
-                }),
-            },
-        );
-        expect(res.status).toBe(200);
-
-        const created = await createTestUser(email, 'testpassword123', 'Invitee');
-
-        const from = Math.floor(Date.now() / 1000) - 86400;
-        const to = Math.floor(Date.now() / 1000) + 86400 * 7;
-        const events = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(created.sessionToken, `/calendar/${created.id}/event-range/${from}/${to}`),
-        );
-        expect(events.some((event) => event.title === title)).toBe(false);
     });
 
     test('joining a team delivers its shares', async () => {
