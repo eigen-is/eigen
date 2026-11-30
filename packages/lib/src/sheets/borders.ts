@@ -6,7 +6,7 @@
 import type { CellAttrs, Rect } from './ops';
 import type { BorderStyleName, CellBorderSides } from './types';
 
-export const BORDER_SIDE_CSS = [
+const BORDER_SIDE_CSS = [
     ['l', 'left'],
     ['r', 'right'],
     ['t', 'top'],

@@ -67,7 +67,7 @@ export const REFERENCE_COLUMN_COUNT = GRID_COLUMNS;
 
 // The most slots one sheet's matrix holds, its rows by its columns. Every reader builds the matrix whole, and recalc
 // builds each row at least a default grid wide, so the xlsx reader charges a file's sheets against it together.
-export const MAX_GRID_SLOTS = 110_000_000;
+const MAX_GRID_SLOTS = 110_000_000;
 
 // Whether a reader may build the sheet's matrix: its stated size and its farthest stored cell lie within Excel's
 // grid, and the rows by the columns within the slot cap. A peer can store any number as a size or a cell's place.
