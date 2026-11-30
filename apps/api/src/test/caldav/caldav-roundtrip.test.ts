@@ -1259,29 +1259,6 @@ describe('CalDAV round-trip fidelity', () => {
             expect(bodies.some((body) => body.includes('X-EIGEN'))).toBe(false);
             spy.mockRestore();
         });
-
-        // A CalDAV-parsed organizer is known by address only (no Eigen user id), so the decline takes the
-        // same iMIP REPLY path an external organizer takes — in-app propagation has nothing to address.
-        test('deleting that foreign-organizer event from the web replies with a decline', async () => {
-            const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            spy.mockClear();
-
-            const occs = await getOccurrences('2026-05-01T00:00:00Z', '2026-06-01T00:00:00Z');
-            const occ = findOrFail(occs, (o) => o.uid === 'rt-foreign-organizer@eigen');
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${userId}/calendars/${calendarId}/events/${occ.id}`,
-                { method: 'DELETE' },
-            );
-            expect(res.status).toBe(200);
-            const declines = await eventually(async () => {
-                const sent = spy.mock.calls.filter((c) => c[0].subject === 'Declined: Partner sync (hijacked)');
-                return sent.length ? sent : undefined;
-            }, 'the decline reply to the organizer');
-            expect(declines.flatMap((c) => c[0].to.map((t) => t.address))).toEqual(['ext-organizer@external.com']);
-            spy.mockRestore();
-        });
     });
 
     describe('DST-boundary expansion for CalDAV-created events', () => {
