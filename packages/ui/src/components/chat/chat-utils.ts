@@ -1,19 +1,7 @@
-// Reads what the chat composer is typing to decide which suggestions to show: an @mention, or the target of a slash
-// command, such as a room member for /whisper or a contact for /invite.
+// Reads what the chat composer holds to decide which people it suggests after a slash command, such as a room member
+// for /whisper or a contact for /invite, and which commands name their person with a pill.
 
 import { getEmoteCommand, resolveEmoteKey } from '@workspace/lib/chat';
-
-export function getAtSuggestQuery(text: string): string | null {
-    const atIdx = text.lastIndexOf('@');
-    if (atIdx === -1) return null;
-    if (atIdx > 0) {
-        const charBefore = text[atIdx - 1];
-        if (!/[\s,.]/.test(charBefore)) return null;
-    }
-    const after = text.slice(atIdx + 1);
-    if (after.includes(' ')) return null;
-    return after;
-}
 
 type SlashTargetContext = {
     query: string;
@@ -30,35 +18,21 @@ export function getSlashTargetQuery(text: string): SlashTargetContext | null {
 
     const cmdWord = trimmed.slice(1, spaceIdx).toLowerCase();
     const rest = trimmed.slice(spaceIdx + 1);
+    if (rest.includes(' ')) return null;
 
-    // Emote targets (canTarget or requiresTarget)
-    const emoteKey = resolveEmoteKey(cmdWord);
-    if (emoteKey) {
-        const cmd = getEmoteCommand(emoteKey);
-        if (cmd && (cmd.canTarget || cmd.requiresTarget)) {
-            if (rest.includes(' ')) return null;
-            return { query: rest, mode: 'members', appendSpace: false };
-        }
-        return null;
-    }
-
-    // /invite → contacts not in room
-    if (cmdWord === 'invite') {
-        if (rest.includes(' ')) return null;
-        return { query: rest, mode: 'contacts', appendSpace: false };
-    }
-
-    // /whisper, /tell → room members, then continue typing message
-    if (cmdWord === 'whisper' || cmdWord === 'tell') {
-        if (rest.includes(' ')) return null;
-        return { query: rest, mode: 'members', appendSpace: true };
-    }
-
-    // /inspect, /look, /finger
+    if (cmdWord === 'invite') return { query: rest, mode: 'contacts', appendSpace: false };
+    // A whisper's text follows its target, and an emote ends with it.
+    if (takesPerson(cmdWord)) return { query: rest, mode: 'members', appendSpace: !resolveEmoteKey(cmdWord) };
     if (cmdWord === 'inspect' || cmdWord === 'look' || cmdWord === 'finger') {
-        if (rest.includes(' ')) return null;
         return { query: rest, mode: 'members', appendSpace: false };
     }
-
     return null;
+}
+
+// A whisper, and an emote that can target someone: the commands whose target is always a pill.
+export function takesPerson(cmdWord: string): boolean {
+    if (cmdWord === 'whisper' || cmdWord === 'tell') return true;
+    const emoteKey = resolveEmoteKey(cmdWord);
+    const emote = emoteKey ? getEmoteCommand(emoteKey) : undefined;
+    return !!(emote?.canTarget || emote?.requiresTarget);
 }

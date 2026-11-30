@@ -204,6 +204,23 @@ describe('Chat', () => {
             expect(data.editedAt).toBeDefined();
         });
 
+        test('an edit longer than a post may be is refused and changes nothing', async () => {
+            const url = `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${messageId}`;
+            const res = await authedRequest(ctx.alice.user.sessionToken, url, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: 'x'.repeat(50001) }),
+            });
+            expect(res.status).toBe(422);
+            const messages = await chatGet<ChatMessage[]>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `${chatId}/messages`,
+            );
+            expect(messages.find((m) => m.id === messageId)?.content).toBe('Hello, edited!');
+        });
+
         test('delete message (soft delete)', async () => {
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,

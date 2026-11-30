@@ -4,7 +4,7 @@
 // without a login reads the card alone, with no loader and no reply box.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
-import { type } from '../../form-contract';
+import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 
 installHappyDom();
@@ -73,12 +73,10 @@ test('a draft stays behind when the thread moves to another card', async () => {
     const root = createRoot(container);
     await act(async () => root.render(thread('first')));
 
-    const box = document.querySelector('textarea');
-    if (!box) throw new Error('the thread drew no composer');
-    await type(box, 'For the first card');
+    await typeInBox(await messageBox(), 'For the first card');
 
     await act(async () => root.render(thread('second')));
-    expect(document.querySelector('textarea')?.value).toBe('');
+    expect(shownText(await messageBox())).toBe('');
     await act(async () => root.unmount());
 });
 
@@ -155,12 +153,12 @@ test('the reply box takes the focus as the thread shows, unless the host turns t
             ),
         );
     await act(async () => root.render(thread(false)));
-    expect(document.activeElement?.tagName).not.toBe('TEXTAREA');
+    expect(document.activeElement?.classList.contains('ProseMirror')).toBe(false);
     await act(async () => root.unmount());
 
     const again = createRoot(container);
     await act(async () => again.render(thread()));
-    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    expect(document.activeElement).toBe((await messageBox()).view.dom);
     await act(async () => again.unmount());
 });
 
@@ -186,7 +184,7 @@ test('an incoming message and the window coming back leave the focus where it is
             ),
         );
     await act(async () => root.render(thread()));
-    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    expect(document.activeElement).toBe((await messageBox()).view.dom);
 
     elsewhere.focus();
     room.messages = [
@@ -240,16 +238,75 @@ test('a send keeps the focus in the reply box', async () => {
             ),
         ),
     );
-    const box = container.querySelector('textarea');
-    if (!box) throw new Error('no reply box');
-    box.focus();
-    await type(box, 'On it');
-    await act(async () => {
-        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-        await new Promise((resolve) => setTimeout(resolve, 10));
+    const box = await messageBox(container);
+    await act(async () => box.view.dom.focus());
+    await typeInBox(box, 'On it');
+    await pressInBox(box, 'Enter');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(shownText(box)).toBe('');
+    expect(document.activeElement).toBe(box.view.dom);
+    await act(async () => root.unmount());
+});
+
+// The edit opens in place in the list, in the same box, and ending it hands the reply box the focus back.
+test('Up in an empty reply box edits the last own message, and Esc ends the edit with the focus back (42, 14)', async () => {
+    const own = (id: string, content: string, type: ChatMessage['type'] = 'message'): ChatMessage => ({
+        id,
+        authorEmail: 'me@test.eigen.is',
+        type,
+        content,
+        attachments: null,
+        whisperTo: null,
+        replyTo: null,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: new Date('2026-11-25T09:00:00Z'),
     });
-    expect(box.value).toBe('');
-    expect(document.activeElement).toBe(box);
+    room.messages = [own('m1', 'First'), own('m2', 'Second'), own('m3', 'You wave.', 'emote')];
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () =>
+        root.render(
+            createElement(
+                QueryClientProvider,
+                { client },
+                createElement(
+                    UploadProvider,
+                    null,
+                    createElement(
+                        PreviewProvider,
+                        null,
+                        createElement(CommentThread, {
+                            ownerId: 'u1',
+                            mountId: 'm1',
+                            pathId: 'doc',
+                            chatName: 'first',
+                        }),
+                    ),
+                ),
+            ),
+        ),
+    );
+    const boxes = () => [...container.querySelectorAll('.ProseMirror')];
+    const reply = await messageBox(container);
+    await typeInBox(reply, 'x');
+    await pressInBox(reply, 'ArrowUp');
+    expect(boxes()).toHaveLength(1);
+
+    await act(async () => {
+        reply.commands.clearContent(true);
+    });
+    await pressInBox(reply, 'ArrowUp');
+    expect(boxes()).toHaveLength(2);
+    const edit = await messageBox(container);
+    expect(shownText(edit)).toBe('Second');
+
+    await pressInBox(edit, 'Escape');
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    expect(boxes()).toHaveLength(1);
+    expect(document.activeElement).toBe(reply.view.dom);
+    room.messages = [];
     await act(async () => root.unmount());
 });
 
@@ -271,7 +328,7 @@ test('a visitor reads the card above the thread, with no loader and no reply box
     );
     expect(container.textContent).toBe('The card');
     expect(container.firstElementChild?.childElementCount).toBe(1);
-    expect(container.querySelector('textarea')).toBeNull();
+    expect(container.querySelector('[contenteditable="true"]')).toBeNull();
     await act(async () => root.unmount());
     listing.hasChatFolder = true;
 });
