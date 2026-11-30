@@ -43,7 +43,7 @@ describe('shebangPython', () => {
 // A fresh process, since the probe is cached, with only a stub on PATH: a `weasyprint` launcher whose shebang names a
 // stub python. Not python3, which the probe would try next. Its `probe` answers the version probe and its `render` a
 // render. `script` runs with htmlToPdf, HTML and `outcome` (a render's PDF text or its status and message) in scope, and
-// what it writes to stdout comes back parsed.
+// what it writes last to stdout, after the runner's log lines, comes back parsed.
 async function runWithStubPython(probe: string, render: string, script: string) {
     const dir = mkdtempSync(join(tmpdir(), 'stub-weasyprint-'));
     const python = join(dir, 'python3.13');
@@ -71,7 +71,7 @@ async function runWithStubPython(probe: string, render: string, script: string) 
             new Response(proc.stdout).text(),
             new Response(proc.stderr).text(),
         ]);
-        return { result: JSON.parse(stdout), stderr, dir };
+        return { result: JSON.parse(stdout.slice(stdout.lastIndexOf('\n') + 1)), stderr, dir };
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -283,7 +283,7 @@ suite('htmlToPdf', () => {
             const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
             expect(existsSync(marker)).toBe(false);
             expect(exitCode).toBe(0);
-            expect(stdout).toBe('%PDF-');
+            expect(stdout).toEndWith('\n%PDF-');
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

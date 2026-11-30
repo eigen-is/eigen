@@ -241,7 +241,8 @@ export class DocumentTransformRunner {
     }
 
     // Runs `work` holding the slot a child would, admitted, queued and canceled as a child's job is. Its signal aborts
-    // on the caller's abort or the shutdown. Work that never got the slot rejects with the busy 503.
+    // on the caller's abort or the shutdown. Work that never got the slot rejects with the busy 503. Work that calls
+    // the runner itself waits on its own slot forever.
     public hold<T>(
         work: (signal: AbortSignal) => Promise<T>,
         opts: Pick<RunOptions, 'priority' | 'admissionCostMs' | 'signal'>,
@@ -257,7 +258,7 @@ export class DocumentTransformRunner {
                     admissionCostMs: opts.admissionCostMs,
                     enqueuedAt: Date.now(),
                     resolve: () => reject(new ApiError(503, BUSY_MESSAGE)),
-                    work: (signal) => work(signal).then(resolve, reject),
+                    work: (signal) => Promise.try(work, signal).then(resolve, reject),
                 },
                 opts.signal,
             );
@@ -306,9 +307,17 @@ export class DocumentTransformRunner {
     }
 
     private runHeld(job: HeldJob): void {
+        const queueWaitMs = Date.now() - job.enqueuedAt;
+        const queueDepth = this.foreground.length + this.background.length;
+        const startedAt = Date.now();
         const held = new AbortController();
         const release = () => {
-            if (this.active.delete(job.id)) this.startNext();
+            if (!this.active.delete(job.id)) return;
+            console.log(
+                `[transform] job=${job.id} kind=held priority=${job.priority} queueDepth=${queueDepth} ` +
+                    `queueWaitMs=${queueWaitMs} totalMs=${Date.now() - startedAt}`,
+            );
+            this.startNext();
         };
         const settle = (response: DocumentTransformResponse) => {
             job.resolve(response);

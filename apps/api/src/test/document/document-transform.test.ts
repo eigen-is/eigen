@@ -551,6 +551,16 @@ describe('document transform (eigensheets export)', () => {
         // Recalc ran in the Worker before the workbook was written.
         expect(cell(1, 5)).toMatchObject({ f: '=SUM(B2:E2)', v: GOLDEN_ROW1_TOTAL });
     }, 120_000);
+
+    test("a PDF export's render queues at the export's priority", async () => {
+        const hold = spyOn(documentTransformRunner, 'hold').mockImplementation(() => Promise.reject(new Error('held')));
+        try {
+            await expect(exportDocument(golden.mount, golden.path, 'pdf', 'background')).rejects.toThrow('held');
+            expect(hold.mock.calls[0][1].priority).toBe('background');
+        } finally {
+            hold.mockRestore();
+        }
+    }, 120_000);
 });
 
 // Recorded from the import pipeline (xlsxToSheets + recalcImportedSheets +

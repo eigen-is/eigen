@@ -605,6 +605,17 @@ describe('DocumentTransformRunner', () => {
         await runner.close();
     });
 
+    test('held work that throws before it returns a promise rejects and frees the slot', async () => {
+        const runner = makeRunner();
+        await expect(
+            runner.hold(() => {
+                throw new Error('sync');
+            }, EXPORT_OPTIONS),
+        ).rejects.toThrow('sync');
+        expect(await runner.hold(async () => 'next', EXPORT_OPTIONS)).toBe('next');
+        await runner.close();
+    });
+
     test('aborting queued held work never runs it; aborting running held work aborts its signal and frees the slot', async () => {
         const runner = makeRunner();
         const active = runner.run(makeRequest({ behavior: 'sleep', ms: 150 }), PREVIEW_OPTIONS);
