@@ -6,7 +6,7 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePeople, usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
@@ -89,9 +89,7 @@ export function useContactSuggestions(
 
                 if (!nameMatch && !emailMatch) continue;
 
-                let bestEmail = emailMatch || contact.email[0] || '';
-                const eigenIsMail = contact.email.find((e) => e.endsWith(`@${domain}`));
-                if (eigenIsMail && !emailMatch) bestEmail = eigenIsMail;
+                const bestEmail = emailMatch || contactAddress(contact, domain);
                 if (onlyInternalMails && !bestEmail.endsWith(`@${domain}`)) continue;
                 const emailKey = bestEmail.toLowerCase();
                 const ref = refOf(emailKey);
