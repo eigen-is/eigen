@@ -5,8 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../../engine/book/handle';
-import { cellsOf } from '../../../engine/book/handle';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 
 const LAST_ROW = GRID_ROWS - 1;
 const TICK = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
@@ -20,7 +19,7 @@ const format = (order: string, ...ranges: Rect[]): ConditionalFormatRecord => ({
 });
 
 // Ids as the bridge gives them: scoped by their sheet on every sheet, so two sheets each hold a `format-1`.
-const book = cellsOf(
+const book = reader(
     workbookOf(
         {
             records: {
@@ -120,7 +119,7 @@ describe('engine/book/handle — commentsIn', () => {
     });
 
     test('a lower row comes later whatever its column, and a comment keeps its row and column apart', () => {
-        const sheet = cellsOf(
+        const sheet = reader(
             workbookOf({ records: { comment: { z: { row: 1, column: 0 }, y: { row: 0, column: 4 } } } }),
         ).sheet('s1');
         expect(sheet?.commentsIn([0, 0, 9, 9])).toEqual([

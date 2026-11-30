@@ -233,6 +233,7 @@ for (const mb of [50, 200]) {
         sourceFormat: 'xlsx',
         targetType: 'eigensheets',
         maxMediaBytes: 0,
+        current: undefined,
         data: new ArrayBuffer(bytes),
         test: { behavior: 'import-ok' },
     };

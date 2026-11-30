@@ -10,25 +10,27 @@ import {
     sheetDefaultColWidth,
     sheetDefaultRowHeight,
 } from '@workspace/lib/sheets';
-import type { Rect } from '@workspace/lib/sheets/ops';
+import type { LineAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { parseA1Range, quoteSheetName, toA1, unquoteSheetName } from '@workspace/sheet/engine';
+import { parseA1Range, quoteSheetName, toA1 } from '@workspace/sheet/engine';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
+import { trackLength } from '../cell-style';
 import type { GridContext } from './cells';
-import { rectToA1, sheetGrid } from './cells';
+import { rectToA1, respelled, sheetGrid } from './cells';
+import type { LookColumns } from './looks';
 import { rulesXml } from './rules';
+import type { StyleRegistry } from './styles';
 import { argbOf } from './styles';
 
 export type WorksheetContext = GridContext & {
-    // The name the workbook gives the sheet a name reads, as the editor reads it: its exact spelling first, then any
-    // case.
-    writtenName: (name: string) => string | undefined;
+    // The name the workbook writes this sheet under, which a link to a bare range names.
+    name: string;
     selected: boolean;
     // The drawing relationship's target, when the sheet floats anything.
     drawing?: string;
@@ -62,7 +64,7 @@ export function worksheetPart(
             `<dimension ref="${grid.dimension}"/>`,
             viewsXml(sheet, context.selected),
             `<sheetFormatPr defaultColWidth="${pxToColumnWidth(sheetDefaultColWidth(fields), SHEET_DEFAULT_DIGIT_WIDTH)}" defaultRowHeight="${pxToPt(sheetDefaultRowHeight(fields))}" customHeight="1"/>`,
-            colsXml(sheet),
+            colsXml(sheet, grid.columns, context.styles),
             '<sheetData>',
         ].join('');
         yield* grid.rows();
@@ -71,7 +73,7 @@ export function worksheetPart(
             '</sheetData>',
             filter ? `<autoFilter ref="${rectToA1(filter)}"/>` : '',
             mergesXml(sheet),
-            rulesXml(sheet, context.styles, context.lost),
+            rulesXml(sheet, context),
             links,
             PAGE_MARGINS,
             drawingId ? `<drawing r:id="${drawingId}"/>` : '',
@@ -92,20 +94,44 @@ function viewsXml({ fields }: Sheet, selected: boolean): string {
     return `<sheetViews><sheetView${attributes}><pane${splits} topLeftCell="${toA1(rows, columns)}" activePane="${pane}" state="frozen"/><selection pane="${pane}"/></sheetView></sheetViews>`;
 }
 
-// Columns of one width and one hidden flag are one <col>. A hidden column without a width of its own has none.
-function colsXml(sheet: Sheet): string {
+// Columns of one width, one hidden flag and one style are one <col>. A styled column without a width of its own is
+// written at the sheet's default, as Excel writes one; a hidden one has none.
+function colsXml(sheet: Sheet, styled: readonly LookColumns[], styles: StyleRegistry): string {
+    const sized = sheet.lines('columns');
+    const defaultWidth = pxToColumnWidth(sheetDefaultColWidth(sheet.fields), SHEET_DEFAULT_DIGIT_WIDTH);
+    // Where a column's width, flag or style may change: between two edges the columns are written alike.
+    const edges = [
+        ...new Set([
+            ...sized.flatMap(([[first, last]]) => [first, last + 1]),
+            ...styled.flatMap(({ first, last }) => [first, last + 1]),
+        ]),
+    ].sort((a, b) => a - b);
     const runs: { min: number; max: number; attributes: string }[] = [];
-    for (const [[first, last], { size, hidden }] of sheet.lines('columns')) {
-        const width = size ? ` width="${pxToColumnWidth(size, SHEET_DEFAULT_DIGIT_WIDTH)}" customWidth="1"` : '';
-        const attributes = `${width}${hidden ? ' hidden="1"' : ''}`;
+    let line = 0;
+    let look = 0;
+    for (let edge = 0; edge + 1 < edges.length; edge += 1) {
+        const [min, max] = [edges[edge], edges[edge + 1] - 1];
+        while (line < sized.length && sized[line][0][1] < min) line += 1;
+        while (look < styled.length && styled[look].last < min) look += 1;
+        const { size, hidden } = line < sized.length && sized[line][0][0] <= min ? sized[line][1] : NO_LINE;
+        const s = look < styled.length && styled[look].first <= min ? styles.xf(styled[look].look) : 0;
+        const px = trackLength(size);
+        const width = px
+            ? ` width="${pxToColumnWidth(px, SHEET_DEFAULT_DIGIT_WIDTH)}" customWidth="1"`
+            : s
+              ? ` width="${defaultWidth}"`
+              : '';
+        const attributes = `${width}${s ? ` style="${s}"` : ''}${hidden ? ' hidden="1"' : ''}`;
         if (!attributes) continue;
         const previous = runs.at(-1);
-        if (previous?.max === first - 1 && previous.attributes === attributes) previous.max = last;
-        else runs.push({ min: first, max: last, attributes });
+        if (previous?.max === min - 1 && previous.attributes === attributes) previous.max = max;
+        else runs.push({ min, max, attributes });
     }
     const cols = runs.map(({ min, max, attributes }) => `<col min="${min + 1}" max="${max + 1}"${attributes}/>`);
     return cols.length > 0 ? `<cols>${cols.join('')}</cols>` : '';
 }
+
+const NO_LINE: Readonly<LineAttrs> = {};
 
 // A merge of one cell merges nothing.
 function mergesXml(sheet: Sheet): string {
@@ -123,14 +149,15 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
     for (const { row: r, column: c, link } of sheet.links(WHOLE_GRID)) {
         const { type, address } = link;
         const ref = toA1(r, c);
-        const sheetName = type === 'sheet' ? context.writtenName(address) : undefined;
+        const found = type === 'sheet' ? context.findSheet(address) : undefined;
+        const sheetName = found && context.sheetName(found.id);
         const location =
             type === 'sheet'
                 ? sheetName !== undefined
                     ? `${quoteSheetName(sheetName)}!A1`
                     : address
                 : type === 'cellrange'
-                  ? cellrangeLocation(address, sheet.fields.name, context.writtenName)
+                  ? cellrangeLocation(address, context)
                   : undefined;
         const target = type === 'webpage' ? resolveWebLink(address) : null;
         // An address no editor opens, a script's among them, or a range that is none.
@@ -153,22 +180,12 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
 
 // Stored as written in the editor or the file: a sheet's prefix, quoted or bare, and a cell or a range; a bare ref is the
 // sheet's own.
-function cellrangeLocation(
-    address: string,
-    own: string,
-    writtenName: WorksheetContext['writtenName'],
-): string | undefined {
+function cellrangeLocation(address: string, context: WorksheetContext): string | undefined {
     const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
     const bang = address.lastIndexOf('!');
-    const [prefix, ref] = quoted
-        ? [quoted[1], quoted[2]]
-        : bang >= 0
-          ? [address.slice(0, bang), address.slice(bang + 1)]
-          : [undefined, address];
+    const ref = quoted ? quoted[2] : address.slice(bang + 1);
     const range = parseA1Range(ref);
     if (!range || range.sheet !== undefined) return undefined;
-    if (prefix === undefined) return `${quoteSheetName(own)}!${ref}`;
-    const name = unquoteSheetName(prefix);
-    const written = writtenName(name);
-    return `${written !== undefined && written !== name ? quoteSheetName(written) : prefix}!${ref}`;
+    if (!quoted && bang < 0) return `${quoteSheetName(context.name)}!${ref}`;
+    return respelled(address, context);
 }

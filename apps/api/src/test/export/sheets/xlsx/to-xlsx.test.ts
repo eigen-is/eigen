@@ -1,12 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { Sheet } from '@workspace/lib/sheets';
-import { recalcSheets } from '@workspace/sheet/engine';
+import type { DataValidationRule } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { Run, SheetContent } from '@workspace/lib/sheets/ops';
+import { loadBook } from '@workspace/sheet/engine';
 import type { TransformWarning } from '../../../../lib/document/transform/protocol';
-import { xlsxToSheets } from '../../../../lib/import/sheets/from-xlsx';
 import { openZip } from '../../../../lib/ooxml/zip';
-import { cellLinks } from '../../../fixtures/cell-links';
-import { formatsOf, validationsByCell } from '../../../fixtures/validations';
+import {
+    cellAt,
+    formulaAt,
+    importedSheets,
+    lineAt,
+    linksOf,
+    lookAt,
+    placesOf,
+} from '../../../fixtures/imported-sheets';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
+import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx } from '../../../fixtures/xlsx';
 
 function entry(bytes: Uint8Array, path: string): string {
@@ -15,182 +25,206 @@ function entry(bytes: Uint8Array, path: string): string {
     return new TextDecoder().decode(data);
 }
 
-function cellAt(sheet: Sheet, r: number, c: number) {
-    return sheet.celldata?.find((cell) => cell.r === r && cell.c === c)?.v;
+// The sheets a file's import makes, every formula computed.
+function computed(sheets: SheetContent[]): SheetContent[] {
+    const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
+    if (typeof book === 'string') throw new Error(book);
+    book.engine.recalc(Number.POSITIVE_INFINITY);
+    return book.content().sheets;
 }
+
+const rects = (records: Readonly<Record<string, { rect: readonly number[] }>> | undefined) =>
+    Object.values(records ?? {}).map(({ rect }) => rect);
+
+const dropdown = (value1: string): DataValidationRule => ({
+    type: 'dropdown',
+    type2: '',
+    value1,
+    value2: '',
+    prohibitInput: false,
+    hintShow: false,
+    hintValue: '',
+});
+
+// Each of the book's sheets written, the xml of the one at `place` (from 1).
+const sheetXml = (bytes: Uint8Array, place: number) => entry(bytes, `xl/worksheets/sheet${place}.xml`);
 
 describe('an xlsx export read back by the import', () => {
     test('keeps the values under a merge, so a formula reading one computes the same', async () => {
-        const sheets: Sheet[] = [
-            {
-                id: 'data',
-                name: 'Data',
-                celldata: [
-                    { r: 0, c: 0, v: { v: 1, m: '1', mc: { r: 0, c: 0, rs: 1, cs: 2 } } },
-                    { r: 0, c: 1, v: { v: 5, m: '5', mc: { r: 0, c: 0 } } },
-                    { r: 0, c: 2, v: { v: 10, m: '10', f: '=B1*2' } },
-                ],
-                config: { merge: { '0_0': { r: 0, c: 0, rs: 1, cs: 2 } } },
-            },
-        ];
-        const [data] = recalcSheets(xlsxToSheets(exportXlsx(sheets)));
-        expect(cellAt(data, 0, 1)).toMatchObject({ v: 5, mc: { r: 0, c: 0 } });
-        expect(cellAt(data, 0, 2)?.v).toBe(10);
+        const book = bookOf({
+            name: 'Data',
+            cells: { A1: 1, B1: 5, C1: '=B1*2' },
+            merges: ['A1:B1'],
+        });
+        const [data] = computed(importedSheets(exportXlsx(book)));
+        expect(cellAt(data, 'B1')).toMatchObject({ v: 5 });
+        expect(rects(data.records.merge)).toEqual([[0, 0, 0, 1]]);
+        expect(cellAt(data, 'C1')?.v).toBe(10);
     });
 
     test('keeps the values, types, looks, sizes, merges, panes and hidden tracks', async () => {
         const thin = { style: 1, color: '#000000' };
-        const sheets: Sheet[] = [
+        const book = bookOf(
             {
-                id: 'fixture-29',
                 name: 'Data',
-                color: '#FF0000',
-                defaultColWidth: 72,
-                defaultRowHeight: 17,
-                showGridLines: false,
-                frozen: { type: 'rangeBoth', range: { row_focus: 0, column_focus: 1 } },
-                filterRange: { row: [0, 3], column: [0, 2] },
-                celldata: [
-                    { r: 0, c: 0, v: { v: 'Name', m: 'Name', bl: 1, bg: '#00FF00' } },
-                    { r: 0, c: 1, v: { v: 0.4072, m: '40.72%', ct: { fa: '0.00%', t: 'n' } } },
-                    { r: 0, c: 2, v: { v: 45366, m: '3/15/2024', ct: { fa: 'M/d/yyyy', t: 'd' } } },
-                    { r: 1, c: 0, v: { v: 'merged', mc: { r: 1, c: 0, rs: 2, cs: 2 }, ht: 0 } },
-                    { r: 1, c: 1, v: { mc: { r: 1, c: 0 } } },
-                    { r: 2, c: 0, v: { mc: { r: 1, c: 0 } } },
-                    { r: 2, c: 1, v: { mc: { r: 1, c: 0 } } },
-                    { r: 3, c: 0, v: { v: true, m: 'TRUE' } },
-                    { r: 3, c: 1, v: { v: 3, f: '=1+2', ct: { fa: 'General', t: 'n' } } },
-                ],
-                config: {
-                    columnlen: { 0: 90, 1: 131 },
-                    rowlen: { 0: 40 },
-                    rowhidden: { 5: 0 },
-                    colhidden: { 4: 0 },
-                    merge: { '1_0': { r: 1, c: 0, rs: 2, cs: 2 } },
-                    borderInfo: { '1_0': { l: thin, t: thin }, '1_1': { t: thin, r: thin }, '2_1': { r: thin } },
+                fields: {
+                    color: '#FF0000',
+                    defaultColWidth: 72,
+                    defaultRowHeight: 17,
+                    grid: 0,
+                    frozenRows: 1,
+                    frozenColumns: 2,
                 },
+                cells: {
+                    A1: 'Name',
+                    B1: 0.4072,
+                    C1: 45366,
+                    A2: 'merged',
+                    A4: true,
+                    B4: '=1+2',
+                },
+                looks: [
+                    ['A1', { bl: 1, bg: '#00FF00' }],
+                    ['B1', { fa: '0.00%' }],
+                    ['C1', { fa: 'M/d/yyyy' }],
+                    ['A2', { ht: 0, bdl: thin, bdt: thin }],
+                    ['B2', { bdt: thin, bdr: thin }],
+                    ['B3', { bdr: thin }],
+                ],
+                columns: [
+                    [[0, 0], { size: 90 }],
+                    [[1, 1], { size: 131 }],
+                    [[4, 4], { hidden: 1 }],
+                ],
+                rows: [
+                    [[0, 0], { size: 40 }],
+                    [[5, 5], { hidden: 1 }],
+                ],
+                merges: ['A2:B3'],
+                records: { filter: { f: { rect: [0, 0, 3, 2] } } },
             },
-            { id: 'fixture-28', name: 'Hidden', hide: 1, celldata: [{ r: 0, c: 0, v: { v: 1 } }] },
-        ];
-        const [data, hidden] = xlsxToSheets(exportXlsx(sheets));
-        expect(data).toMatchObject({
+            { name: 'Hidden', fields: { hide: 1 }, cells: { A1: 1 } },
+        );
+        const [data, hidden] = importedSheets(exportXlsx(book));
+        expect(data.fields).toMatchObject({
             name: 'Data',
             color: '#FF0000',
             defaultColWidth: 72,
             defaultRowHeight: 17,
-            showGridLines: false,
-            frozen: { type: 'rangeBoth', range: { row_focus: 0, column_focus: 1 } },
-            filterRange: { row: [0, 3], column: [0, 2] },
+            grid: 0,
+            frozenRows: 1,
+            frozenColumns: 2,
         });
-        expect(data.config).toMatchObject({
-            columnlen: { 0: 90, 1: 131 },
-            rowlen: { 0: 40 },
-            rowhidden: { 5: 0 },
-            colhidden: { 4: 0 },
-            merge: { '1_0': { r: 1, c: 0, rs: 2, cs: 2 } },
-            borderInfo: { '1_0': { l: thin, t: thin }, '1_1': { t: thin, r: thin }, '2_1': { r: thin } },
-        });
-        expect(cellAt(data, 0, 0)).toMatchObject({ v: 'Name', bl: 1, bg: '#00FF00' });
-        expect(cellAt(data, 0, 1)).toMatchObject({ v: 0.4072, ct: { fa: '0.00%', t: 'n' } });
-        expect(cellAt(data, 0, 2)).toMatchObject({ v: 45366, m: '3/15/2024', ct: { fa: 'M/d/yyyy', t: 'd' } });
-        expect(cellAt(data, 1, 0)).toMatchObject({ v: 'merged', ht: 0, mc: { r: 1, c: 0, rs: 2, cs: 2 } });
-        expect(cellAt(data, 3, 0)).toMatchObject({ v: true, ct: { t: 'b' } });
-        expect(cellAt(data, 3, 1)).toMatchObject({ v: 3, f: '=1+2' });
-        expect(hidden).toMatchObject({ name: 'Hidden', hide: 1 });
+        expect(rects(data.records.filter)).toEqual([[0, 0, 3, 2]]);
+        expect([0, 1, 4].map((column) => lineAt(data.columns, column))).toEqual([
+            { size: 90 },
+            { size: 131 },
+            { hidden: 1 },
+        ]);
+        expect([0, 5].map((row) => lineAt(data.rows, row))).toEqual([{ size: 40 }, { hidden: 1 }]);
+        expect(rects(data.records.merge)).toEqual([[1, 0, 2, 1]]);
+        expect(lookAt(data, 'A2')).toMatchObject({ bdl: thin, bdt: thin });
+        expect(lookAt(data, 'B2')).toMatchObject({ bdt: thin, bdr: thin });
+        expect(lookAt(data, 'B3')).toMatchObject({ bdr: thin });
+        expect(cellAt(data, 'A1')).toEqual({ v: 'Name' });
+        expect(lookAt(data, 'A1')).toMatchObject({ bl: 1, bg: '#00FF00' });
+        expect(cellAt(data, 'B1')).toEqual({ v: 0.4072 });
+        expect(lookAt(data, 'B1').fa).toBe('0.00%');
+        expect(cellAt(data, 'C1')).toEqual({ v: 45366 });
+        expect(lookAt(data, 'C1').fa).toBe('M/d/yyyy');
+        expect(cellAt(data, 'A2')).toEqual({ v: 'merged' });
+        expect(lookAt(data, 'A2').ht).toBe(0);
+        expect(cellAt(data, 'A4')).toEqual({ v: true });
+        expect(cellAt(data, 'B4')).toEqual({ v: 3, f: '=1+2' });
+        expect(hidden.fields).toMatchObject({ name: 'Hidden', hide: 1 });
     });
 
     test('a cell with a border alone stays no cell, and a look without a color gains none', async () => {
         const thin = { style: 1, color: '#000000' };
-        const [sheet] = xlsxToSheets(
-            exportXlsx([
-                {
-                    id: 'fixture-27',
-                    name: 'Sheet1',
-                    celldata: [{ r: 0, c: 0, v: { v: 'bold', bl: 1 } }],
-                    config: { borderInfo: { '1_1': { t: thin } } },
-                },
-            ]),
+        const [sheet] = importedSheets(
+            exportXlsx(
+                bookOf({
+                    cells: { A1: 'bold' },
+                    looks: [
+                        ['A1', { bl: 1 }],
+                        ['B2', { bdt: thin }],
+                    ],
+                }),
+            ),
         );
-        expect(sheet.celldata?.map(({ r, c }) => `${r}_${c}`)).toEqual(['0_0']);
-        expect(cellAt(sheet, 0, 0)?.fc).toBeUndefined();
-        expect(sheet.config?.borderInfo).toEqual({ '1_1': { t: thin } });
+        expect(sheet.cells.map(([r, c]) => `${r}_${c}`)).toEqual(['0_0']);
+        expect(lookAt(sheet, 'A1').fc).toBeUndefined();
+        expect([...placesOf(sheet).keys()]).toEqual(['0:0', '1:1']);
+        expect(lookAt(sheet, 'B2')).toMatchObject({ bdt: thin });
+        expect(lookAt(sheet, 'B2')).not.toHaveProperty('bdl');
     });
 
     test('a link to a name no sheet holds, a defined name, keeps it as its location', async () => {
-        const [sheet] = xlsxToSheets(
-            exportXlsx([
-                {
-                    id: 'fixture-26',
+        const [sheet] = importedSheets(
+            exportXlsx(
+                bookOf({
                     name: 'Index',
-                    celldata: [{ r: 0, c: 0, v: { v: 'table 1', link: { type: 'sheet', address: 'tbl1.2' } } }],
-                },
-            ]),
+                    cells: { A1: { v: 'table 1', link: { type: 'sheet', address: 'tbl1.2' } } },
+                }),
+            ),
         );
-        expect(cellLinks(sheet)).toEqual({ '0_0': { type: 'sheet', address: 'tbl1.2' } });
+        expect(linksOf(sheet)).toEqual({ '0_0': { type: 'sheet', address: 'tbl1.2' } });
     });
 
     // The editor follows a link to a sheet's name in another case to that sheet, so the file names the sheet as the
     // workbook writes it, a repaired name too.
     test("a link to a sheet's name in another case names the sheet as the workbook writes it", async () => {
-        const bytes = exportXlsx([
-            { id: 'fixture-25', name: 'History', celldata: [{ r: 0, c: 0, v: { v: 1 } }] },
-            {
-                id: 'fixture-24',
-                name: 'Index',
-                celldata: [
-                    { r: 0, c: 0, v: { v: 'sheet', link: { type: 'sheet', address: 'history' } } },
-                    { r: 1, c: 0, v: { v: 'range', link: { type: 'cellrange', address: 'history!B2' } } },
-                ],
-            },
-        ]);
-        const locations = [...entry(bytes, 'xl/worksheets/sheet2.xml').matchAll(/location="([^"]*)"/g)];
+        const bytes = exportXlsx(
+            bookOf(
+                { name: 'History', cells: { A1: 1 } },
+                {
+                    name: 'Index',
+                    cells: {
+                        A1: { v: 'sheet', link: { type: 'sheet', address: 'history' } },
+                        A2: { v: 'range', link: { type: 'cellrange', address: 'history!B2' } },
+                    },
+                },
+            ),
+        );
+        const locations = [...sheetXml(bytes, 2).matchAll(/location="([^"]*)"/g)];
         expect(locations.map(([, location]) => location)).toEqual([
             '&apos;History (2)&apos;!A1',
             '&apos;History (2)&apos;!B2',
         ]);
     });
 
+    const awkward: SheetSpec[] = [
+        { name: 'Q1', cells: { A1: 1 } },
+        { name: 'R1C1' },
+        { name: '2024' },
+        { name: 'TRUE' },
+        { name: 'History' },
+        { name: 'My Sheet' },
+    ];
+
     test('a formula, a rule and a list name a sheet as Excel reads it', () => {
-        const bytes = exportXlsx([
-            { id: 'fixture-23', name: 'Q1', celldata: [{ r: 0, c: 0, v: { v: 1 } }] },
-            { id: 'fixture-22', name: 'R1C1', celldata: [] },
-            { id: 'fixture-21', name: '2024', celldata: [] },
-            { id: 'fixture-20', name: 'TRUE', celldata: [] },
-            { id: 'fixture-19', name: 'History', celldata: [] },
-            { id: 'fixture-18', name: 'My Sheet', celldata: [] },
-            {
-                id: 'fixture-17',
+        const bytes = exportXlsx(
+            bookOf(...awkward, {
                 name: 'Index',
-                celldata: [
-                    {
-                        r: 0,
-                        c: 0,
-                        v: { f: "=Q1!A1+q1!B2+R1C1!A1+2024!A1+TRUE!A1+History!A1+'My Sheet'!A1+Index!A1+1" },
+                cells: {
+                    A1: "=Q1!A1+q1!B2+'R1C1'!A1+'2024'!A1+'TRUE'!A1+History!A1+'My Sheet'!A1+Index!A1+1",
+                },
+                records: {
+                    conditionalFormat: {
+                        f1: {
+                            type: 'default',
+                            conditionName: 'formula',
+                            conditionValue: ['=Q1!A1>0'],
+                            ranges: [[0, 0, 0, 0]],
+                            format: {},
+                            order: 'a0',
+                        },
                     },
-                ],
-                conditionalFormats: formatsOf([
-                    {
-                        type: 'default',
-                        conditionName: 'formula',
-                        conditionValue: ['=Q1!A1>0'],
-                        ranges: [{ row: [0, 0], column: [0, 0] }],
-                        format: {},
-                    },
-                ]),
-                dataValidations: validationsByCell({
-                    '1_0': {
-                        type: 'dropdown',
-                        type2: '',
-                        value1: 'Q1!A1:A3',
-                        value2: '',
-                        prohibitInput: false,
-                        hintShow: false,
-                        hintValue: '',
-                    },
-                }),
-            },
-        ]);
-        const xml = entry(bytes, 'xl/worksheets/sheet7.xml').replaceAll('&apos;', "'");
+                    validation: { v1: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: dropdown('Q1!A1:A3') } },
+                },
+            }),
+        );
+        const xml = sheetXml(bytes, 7).replaceAll('&apos;', "'");
         expect(xml).toContain(
             "<f>'Q1'!A1+'Q1'!B2+'R1C1'!A1+'2024'!A1+'TRUE'!A1+'History (2)'!A1+'My Sheet'!A1+Index!A1+1</f>",
         );
@@ -198,52 +232,103 @@ describe('an xlsx export read back by the import', () => {
         expect(xml).toContain("<formula1>'Q1'!$A$1:$A$3</formula1>");
     });
 
+    test('a conditional format formula naming a sheet the workbook repaired names it as written', () => {
+        const bytes = exportXlsx(
+            bookOf(
+                { name: 'a/b', cells: { A1: 1 } },
+                {
+                    name: 'History',
+                    cells: { A1: 1 },
+                },
+                {
+                    name: 'Index',
+                    records: {
+                        conditionalFormat: {
+                            f1: {
+                                type: 'default',
+                                conditionName: 'formula',
+                                conditionValue: ["='a/b'!A1>0", '=History!B2=1'],
+                                ranges: [[2, 1, 5, 1]],
+                                format: { cellColor: '#FFC7CE' },
+                                order: 'a0',
+                            },
+                            f2: {
+                                type: 'default',
+                                conditionName: 'formula',
+                                conditionValue: ['=History!B2=1'],
+                                ranges: [[2, 3, 5, 3]],
+                                format: { cellColor: '#FFC7CE' },
+                                order: 'a1',
+                            },
+                        },
+                    },
+                },
+            ),
+        );
+        const xml = sheetXml(bytes, 3).replaceAll('&apos;', "'");
+        expect(xml).toContain('<formula>a_b!A1&gt;0</formula>');
+        expect(xml).toContain("<formula>'History (2)'!B2=1</formula>");
+    });
+
+    test('a dropdown source on a sheet named Q1 is written quoted, so Excel does not read a cell', () => {
+        const bytes = exportXlsx(
+            bookOf(
+                { name: 'Q1', cells: { A1: 'x', A2: 'y' } },
+                {
+                    name: 'Index',
+                    records: {
+                        validation: { v1: { ranges: [[0, 0, 4, 0]], order: 'a0', rule: dropdown('q1!A1:A2') } },
+                    },
+                },
+            ),
+        );
+        expect(sheetXml(bytes, 2).replaceAll('&apos;', "'")).toContain("<formula1>'Q1'!$A$1:$A$2</formula1>");
+    });
+
+    test('a formula with an explicit intersect writes it as Excel stores it, SINGLE', () => {
+        const bytes = exportXlsx(bookOf({ cells: { A1: 1, A2: 2, B1: '=SUM(@A1:A2)', C1: '=A1:A2+@B1:B2' } }));
+        expect(sheetXml(bytes, 1)).toContain('<f>SUM(_xlfn.SINGLE(A1:A2))</f>');
+        // A dynamic formula keeps its @ as SINGLE, where a legacy one would leave it to Excel's implicit intersection.
+        expect(sheetXml(bytes, 1)).toContain('<f>A1:A2+_xlfn.SINGLE(B1:B2)</f>');
+    });
+
+    test("a legacy formula's top-level @ is written bare, as Excel's implicit intersection reads it", () => {
+        const bytes = exportXlsx(bookOf({ name: 'Q1', cells: { A1: 1, A2: 2, B1: '=@Q1!A1:A3', B2: '=@A1:A2*2' } }));
+        expect(sheetXml(bytes, 1)).toContain('<c r="B1"><f>&apos;Q1&apos;!A1:A3</f>');
+        expect(sheetXml(bytes, 1)).toContain('<c r="B2"><f>A1:A2*2</f>');
+    });
+
     test('a name Excel reads bare keeps how the file spells it, a dot in it too', () => {
-        const bytes = exportXlsx([
-            { id: 'fixture-16', name: 'T3.2', celldata: [] },
-            { id: 'fixture-15', name: 'My Sheet', celldata: [] },
-            {
-                id: 'fixture-14',
-                name: 'Index',
-                celldata: [{ r: 0, c: 0, v: { v: 'go', link: { type: 'cellrange', address: 'T3.2!A1' } } }],
-            },
-        ]);
-        expect(entry(bytes, 'xl/worksheets/sheet3.xml')).toContain('location="T3.2!A1"');
+        const bytes = exportXlsx(
+            bookOf(
+                { name: 'T3.2' },
+                { name: 'My Sheet' },
+                {
+                    name: 'Index',
+                    cells: { A1: { v: 'go', link: { type: 'cellrange', address: 'T3.2!A1' } } },
+                },
+            ),
+        );
+        expect(sheetXml(bytes, 3)).toContain('location="T3.2!A1"');
     });
 
     test('keeps a rich string its runs', async () => {
-        const runs = [
+        const runs: Run[] = [
             { v: 'Hello ', bl: 1, fc: '#FF0000' },
             { v: 'world', it: 1, fs: 14 },
         ];
-        const [sheet] = xlsxToSheets(
-            exportXlsx([
-                {
-                    id: 'fixture-13',
-                    name: 'Sheet1',
-                    celldata: [{ r: 0, c: 0, v: { ct: { fa: 'General', t: 'inlineStr', s: runs } } }],
-                },
-            ]),
-        );
-        expect(cellAt(sheet, 0, 0)?.ct).toMatchObject({ t: 'inlineStr', s: [runs[0], runs[1]] });
+        const [sheet] = importedSheets(exportXlsx(bookOf({ cells: { A1: { s: runs } } })));
+        expect(cellAt(sheet, 'A1')?.s).toMatchObject([runs[0], runs[1]]);
     });
 
     test('keeps the runs the cell editor commits, a font family included', async () => {
-        const plain = { bl: 0, it: 0, un: 0, cl: 0, fc: '#000000', fs: 10, ff: 'Inter' };
-        const runs = [
+        const plain = { fc: '#000000', fs: 10, ff: 'Inter' };
+        const runs: Run[] = [
             { ...plain, v: 'Hello ' },
             { ...plain, v: 'world', bl: 1, fc: '#ff0000', fs: 14, ff: 'Source Serif 4' },
         ];
-        const [sheet] = xlsxToSheets(
-            exportXlsx([
-                {
-                    id: 'fixture-12',
-                    name: 'Sheet1',
-                    celldata: [{ r: 0, c: 0, v: { ct: { fa: 'General', t: 'inlineStr', s: runs } } }],
-                },
-            ]),
-        );
-        const [hello, world] = cellAt(sheet, 0, 0)?.ct?.s ?? [];
+        const [sheet] = importedSheets(exportXlsx(bookOf({ cells: { A1: { s: runs } } })));
+        const [hello, world] = cellAt(sheet, 'A1')?.s ?? [];
         expect(hello).toMatchObject({ v: 'Hello ', ff: 'Inter', fs: 10 });
         expect(world).toMatchObject({ v: 'world', bl: 1, fs: 14, ff: 'Source Serif 4' });
         expect(world?.fc?.toLowerCase()).toBe('#ff0000');
@@ -253,113 +338,81 @@ describe('an xlsx export read back by the import', () => {
 // Each read back through the import.
 describe('the export keeps what a plain writer loses', () => {
     test('a linked number or date keeps its value and type', async () => {
-        const [sheet] = xlsxToSheets(
-            exportXlsx([
-                {
-                    id: 'fixture-11',
-                    name: 'Sheet1',
-                    celldata: [
-                        {
-                            r: 0,
-                            c: 0,
-                            v: {
-                                v: 45366,
-                                m: '3/15/2024',
-                                ct: { fa: 'M/d/yyyy', t: 'd' },
-                                link: { type: 'webpage', address: 'https://example.com/day' },
-                            },
-                        },
-                        {
-                            r: 1,
-                            c: 0,
-                            v: {
-                                v: 42,
-                                m: '42',
-                                ct: { fa: 'General', t: 'n' },
-                                link: { type: 'cellrange', address: 'B1' },
-                            },
-                        },
-                    ],
-                },
-            ]),
+        const [sheet] = importedSheets(
+            exportXlsx(
+                bookOf({
+                    cells: {
+                        A1: { v: 45366, link: { type: 'webpage', address: 'https://example.com/day' } },
+                        A2: { v: 42, link: { type: 'cellrange', address: 'B1' } },
+                    },
+                    looks: [['A1', { fa: 'M/d/yyyy' }]],
+                }),
+            ),
         );
-        expect(cellAt(sheet, 0, 0)).toMatchObject({
+        expect(cellAt(sheet, 'A1')).toEqual({
             v: 45366,
-            ct: { t: 'd' },
             link: { type: 'webpage', address: 'https://example.com/day' },
         });
-        expect(cellAt(sheet, 1, 0)).toMatchObject({
+        expect(lookAt(sheet, 'A1').fa).toBe('M/d/yyyy');
+        expect(cellAt(sheet, 'A2')).toEqual({
             v: 42,
-            ct: { t: 'n' },
             link: { type: 'cellrange', address: "'Sheet1'!B1" },
         });
-        expect(cellLinks(sheet)['0_0']).toEqual({ type: 'webpage', address: 'https://example.com/day' });
+        expect(linksOf(sheet)['0_0']).toEqual({ type: 'webpage', address: 'https://example.com/day' });
     });
 
     test('a formula cell keeps its link', async () => {
-        const [sheet] = xlsxToSheets(
-            exportXlsx([
-                {
-                    id: 'fixture-10',
-                    name: 'Sheet1',
-                    celldata: [
-                        {
-                            r: 0,
-                            c: 0,
-                            v: { f: '=SUM(B1:B3)', v: 6, link: { type: 'webpage', address: 'https://example.com' } },
-                        },
-                    ],
-                },
-            ]),
+        const [sheet] = importedSheets(
+            exportXlsx(
+                bookOf({
+                    cells: {
+                        // The formula as the book stores it, relative to its cell.
+                        A1: { f: '=SUM(RC[1]:R[2]C[1])', link: { type: 'webpage', address: 'https://example.com' } },
+                        B1: 1,
+                        B2: 2,
+                        B3: 3,
+                    },
+                }),
+            ),
         );
-        expect(cellAt(sheet, 0, 0)).toMatchObject({ f: '=SUM(B1:B3)', v: 6 });
-        expect(cellLinks(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com' } });
+        expect(formulaAt(sheet, 'A1')).toBe('=SUM(B1:B3)');
+        expect(cellAt(sheet, 'A1')?.v).toBe(6);
+        expect(linksOf(sheet)).toEqual({ '0_0': { type: 'webpage', address: 'https://example.com' } });
     });
 
     test('a range link keeps its range, and a web address with a cell-shaped tail stays one', async () => {
-        const [sheet] = xlsxToSheets(
-            exportXlsx([
-                {
-                    id: 'fixture-9',
-                    name: 'Sheet1',
-                    celldata: [
-                        { r: 0, c: 0, v: { v: 'range', link: { type: 'cellrange', address: 'Sheet2!B2:C3' } } },
-                        { r: 1, c: 0, v: { v: 'web', link: { type: 'webpage', address: 'https://example.com/x!B2' } } },
-                    ],
-                },
-                { id: 'fixture-8', name: 'Sheet2', celldata: [] },
-            ]),
+        const [sheet] = importedSheets(
+            exportXlsx(
+                bookOf(
+                    {
+                        cells: {
+                            A1: { v: 'range', link: { type: 'cellrange', address: 'Sheet2!B2:C3' } },
+                            A2: { v: 'web', link: { type: 'webpage', address: 'https://example.com/x!B2' } },
+                        },
+                    },
+                    {},
+                ),
+            ),
         );
-        expect(cellLinks(sheet)).toEqual({
+        expect(linksOf(sheet)).toEqual({
             '0_0': { type: 'cellrange', address: 'Sheet2!B2:C3' },
             '1_0': { type: 'webpage', address: 'https://example.com/x!B2' },
         });
     });
 
     test('an error result is an error cell', async () => {
-        const bytes = exportXlsx([
-            {
-                id: 'fixture-7',
-                name: 'Sheet1',
-                celldata: [{ r: 0, c: 0, v: { f: '=1/0', v: '#DIV/0!', m: '#DIV/0!' } }],
-            },
-        ]);
-        expect(entry(bytes, 'xl/worksheets/sheet1.xml')).toContain('<c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c>');
-        expect(cellAt(xlsxToSheets(bytes)[0], 0, 0)).toMatchObject({ f: '=1/0', v: '#DIV/0!' });
+        const bytes = exportXlsx(bookOf({ cells: { A1: '=1/0' } }));
+        expect(sheetXml(bytes, 1)).toContain('<c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c>');
+        expect(cellAt(importedSheets(bytes)[0], 'A1')).toMatchObject({ f: '=1/0', v: '#DIV/0!', e: 1 });
     });
 
     test('a sheet name Excel refuses is made safe, counted, rather than failing the export', async () => {
         const long = 'Quarterly revenue by region and product';
         const warnings: TransformWarning[] = [];
-        const bytes = exportXlsx(
-            [
-                { id: 'fixture-6', name: 'History', celldata: [] },
-                { id: 'fixture-5', name: `${long} A`, celldata: [] },
-                { id: 'fixture-4', name: `${long} B`, celldata: [] },
-            ],
-            { warnings },
-        );
-        expect(xlsxToSheets(bytes).map((sheet) => sheet.name)).toEqual([
+        const bytes = exportXlsx(bookOf({ name: 'History' }, { name: `${long} A` }, { name: `${long} B` }), {
+            warnings,
+        });
+        expect(importedSheets(bytes).map(({ fields }) => fields.name)).toEqual([
             'History (2)',
             'Quarterly revenue by region and',
             'Quarterly revenue by region (2)',
@@ -368,82 +421,41 @@ describe('the export keeps what a plain writer loses', () => {
     });
 
     test('a color a peer forged as no string is left out, rather than failing the export', async () => {
-        const forged: unknown[] = [
-            {
-                id: 'sheet-1',
-                name: 'Sheet1',
-                color: 5,
-                celldata: [{ r: 0, c: 0, v: { v: 'x', m: 'x', fc: 5, bg: 7, bl: 1 } }],
-                config: {
-                    borderInfo: [
-                        { rangeType: 'cell', value: { row_index: 0, col_index: 0, l: { style: 1, color: 5 } } },
-                    ],
-                },
-            },
-        ];
         // As a peer's update arrives: JSON no type checked.
-        const sheets: Sheet[] = JSON.parse(JSON.stringify(forged));
+        const forged: SheetSpec = JSON.parse(
+            '{"fields":{"color":5},"cells":{"A1":"x"},"looks":[["A1",{"fc":5,"bg":7,"bl":1,"bdl":{"style":1,"color":5}}]]}',
+        );
         const warnings: TransformWarning[] = [];
-        const bytes = exportXlsx(sheets, { warnings });
+        const bytes = exportXlsx(bookOf(forged), { warnings });
         expect(entry(bytes, 'xl/styles.xml')).not.toContain('rgb=');
-        expect(entry(bytes, 'xl/worksheets/sheet1.xml')).not.toContain('tabColor');
-        expect(cellAt(xlsxToSheets(bytes)[0], 0, 0)).toMatchObject({ v: 'x', bl: 1 });
+        expect(sheetXml(bytes, 1)).not.toContain('tabColor');
+        const [sheet] = importedSheets(bytes);
+        expect(cellAt(sheet, 'A1')).toEqual({ v: 'x' });
+        expect(lookAt(sheet, 'A1').bl).toBe(1);
         expect(warnings).toEqual([]);
     });
 
-    // The bridge drops what the book cannot hold; a line key that is no line once spun the row walk forever.
-    test('a line key a peer forged as no line is left out, rather than hanging the export', () => {
-        const forged: unknown[] = [
-            {
-                id: 'sheet-1',
-                name: 'Sheet1',
-                celldata: [{ r: 2, c: 0, v: { v: 3, m: '3' } }],
-                config: { rowlen: { abc: 40, '1.5': 40, 1: 30 } },
-            },
-        ];
-        const sheets: Sheet[] = JSON.parse(JSON.stringify(forged));
-        const xml = entry(exportXlsx(sheets), 'xl/worksheets/sheet1.xml');
-        expect([...xml.matchAll(/<row r="([^"]*)"/g)].map(([, row]) => row)).toEqual(['2', '3']);
-        expect(cellAt(xlsxToSheets(exportXlsx(sheets))[0], 2, 0)?.v).toBe(3);
-    });
-
     test('one workbook is always the same bytes', async () => {
-        const sheets: Sheet[] = [
-            {
-                id: 'fixture-3',
-                name: 'Sheet1',
-                celldata: [
-                    { r: 0, c: 0, v: { v: 'a', bl: 1, link: { type: 'webpage', address: 'https://example.com' } } },
-                    { r: 0, c: 1, v: { v: 2, f: '=1+1' } },
-                ],
-                conditionalFormats: formatsOf([
-                    {
+        const book = bookOf({
+            cells: {
+                A1: { v: 'a', link: { type: 'webpage', address: 'https://example.com' } },
+                B1: '=1+1',
+            },
+            looks: [['A1', { bl: 1 }]],
+            records: {
+                conditionalFormat: {
+                    f1: {
                         type: 'default',
-                        ranges: [{ row: [0, 3], column: [1, 1] }],
+                        ranges: [[0, 1, 3, 1]],
                         format: { textColor: null, cellColor: '#FFC7CE' },
                         conditionName: 'greaterThan',
-                        conditionRange: [],
                         conditionValue: ['1'],
-                    },
-                ]),
-                dataValidations: {
-                    v: {
-                        ranges: [{ row: [1, 1], column: [0, 0] }],
                         order: 'a0',
-                        rule: {
-                            type: 'dropdown',
-                            type2: '',
-                            value1: 'Yes,No',
-                            value2: '',
-                            prohibitInput: false,
-                            hintShow: false,
-                            hintValue: '',
-                        },
                     },
                 },
-                charts: {
+                validation: { v: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: dropdown('Yes,No') } },
+                chart: {
                     chart: {
-                        id: 'chart',
                         index: 'a0',
                         x: 120,
                         y: 40,
@@ -453,9 +465,9 @@ describe('the export keeps what a plain writer loses', () => {
                     },
                 },
             },
-        ];
-        const first = exportXlsx(sheets, { title: 'Book' });
-        const second = exportXlsx(sheets, { title: 'Book' });
+        });
+        const first = exportXlsx(book, { title: 'Book' });
+        const second = exportXlsx(book, { title: 'Book' });
         expect(Buffer.from(first).equals(Buffer.from(second))).toBe(true);
         expect(new Bun.CryptoHasher('sha256').update(first).digest('hex')).toBe(GOLDEN_XLSX_SHA256);
         expect(entry(first, 'docProps/core.xml')).not.toMatch(/created|modified|Microsoft/);
@@ -468,7 +480,7 @@ const GOLDEN_XLSX_SHA256 = 'ab7e8cc9f3ff5522188653c810d5a541114642bb8807fba3e9be
 
 describe('the package', () => {
     test("declares Excel's parts and their types", async () => {
-        const bytes = exportXlsx([{ id: 'fixture-2', name: 'Sheet1', celldata: [] }], { title: 'Budget' });
+        const bytes = exportXlsx(bookOf({}), { title: 'Budget' });
         expect(openZip(bytes).names()).toEqual([
             '[Content_Types].xml',
             '_rels/.rels',
@@ -493,17 +505,19 @@ describe('the package', () => {
 
 describe('a large sheet', () => {
     test('goes through the chunked path within a memory bound', async () => {
-        const celldata: NonNullable<Sheet['celldata']> = [];
-        for (let r = 0; r < 100_000; r++)
-            for (let c = 0; c < 10; c++) celldata.push({ r, c, v: { v: c === 0 ? `row ${r % 1000}` : r * c } });
+        const cells: Record<string, string | number> = {};
+        for (let r = 0; r < 100_000; r++) {
+            for (let c = 0; c < 10; c++)
+                cells[`${String.fromCharCode(65 + c)}${r + 1}`] = c === 0 ? `row ${r % 1000}` : r * c;
+        }
+        const book = bookOf({ name: 'Big', cells });
         Bun.gc(true);
         const before = process.memoryUsage().rss;
-        const bytes = exportXlsx([{ id: 'fixture-1', name: 'Big', celldata }]);
-        // The writer is synchronous and RSS seldom falls back within it, so after it is near its peak: 500 to 700 MB for
-        // a million cells, most of it what the bridge from the old sheets to the book drops (the book keeps about 40 MB).
-        // Without the bridge it was about 300 MB, against about 450 MB with the sheet's XML whole.
-        expect(process.memoryUsage().rss - before).toBeLessThan(800 * 1024 * 1024);
-        const sheet = entry(bytes, 'xl/worksheets/sheet1.xml');
+        const bytes = exportXlsx(book);
+        // What the export itself holds on top of the book it reads, a million cells: RSS seldom falls back within the
+        // synchronous writer, so after it is near the peak.
+        expect(process.memoryUsage().rss - before).toBeLessThan(400 * 1024 * 1024);
+        const sheet = sheetXml(bytes, 1);
         expect(sheet).toContain('<dimension ref="A1:J100000"/>');
         expect(sheet).toEndWith('</worksheet>');
     }, 60_000);

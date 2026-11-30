@@ -1,8 +1,11 @@
 // What both writers of a workbook read, the HTML renderer and the xlsx writer: the alignment codes, the test for a real
-// rotation, and a sheet's rows or columns laid out as pixels with the walk that finds the track under one. They live
+// rotation, and a sheet's rows or columns laid out as pixels by one rule, with the walk that finds the track under one. They live
 // apart from the HTML renderer so the xlsx writer, which loads alone, never pulls in the sanitizer behind it.
 
+import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Span } from '@workspace/lib/sheets/ops';
+import type { Sheet } from '@workspace/sheet/engine';
+import { MAX_PDF_PAGE_PX } from '../weasyprint';
 
 export const HORIZONTAL_ALIGN: Record<number, 'left' | 'center' | 'right'> = {
     0: 'center',
@@ -22,7 +25,7 @@ export function isNumericRotation(look: Readonly<CellAttrs>): look is Readonly<C
     return typeof look.rt === 'number' && look.rt !== 0 && look.rt >= -90 && look.rt <= 90;
 }
 
-// A sheet's rows or columns as one writer lays them out: the runs of lines that hold a key, ascending, the length of
+// A sheet's rows or columns as both writers lay them out: the runs of lines that hold a key, ascending, the length of
 // a line in one, a hidden one none, and the length of every other line.
 export type Axis = {
     runs: readonly (readonly [Span, Readonly<LineAttrs>])[];
@@ -30,13 +33,29 @@ export type Axis = {
     fallback: number;
 };
 
-// The axis whose lines are `sizeOf` their stored size, the fallback where that is undefined, a hidden one none.
-export function axisOf(
-    runs: Axis['runs'],
-    fallback: number,
-    sizeOf: (stored: number | undefined) => number | undefined,
-): Axis {
-    return { runs, fallback, length: ({ hidden, size }) => (hidden ? 0 : (sizeOf(size) ?? fallback)) };
+// The editor and the import write whole pixels, and Excel's widest column is under 2,000 px, so a length shorter than
+// a pixel or longer than the largest PDF page, 200 inches, is no length a sheet has: a peer can store one. A length
+// like 1e-300 would take a walk to a track no count reaches.
+const MIN_TRACK_PX = 1;
+
+// The one rule from a stored length to pixels: the stored length when a sheet can have it, else the sheet's default,
+// else Eigen's. The HTML's table and the xlsx's anchors walk the same pixels.
+export function sheetAxis(sheet: Sheet, lines: 'rows' | 'columns'): Axis {
+    const { defaultRowHeight, defaultColWidth } = sheet.fields;
+    const fallback =
+        lines === 'rows'
+            ? (trackLength(defaultRowHeight) ?? SHEET_DEFAULT_ROW_HEIGHT)
+            : (trackLength(defaultColWidth) ?? SHEET_DEFAULT_COL_WIDTH);
+    return {
+        runs: sheet.lines(lines),
+        fallback,
+        length: ({ hidden, size }) => (hidden ? 0 : (trackLength(size) ?? fallback)),
+    };
+}
+
+// A stored length when a sheet can have it: what both writers lay out and the xlsx writes as a size.
+export function trackLength(length: number | undefined): number | undefined {
+    return length !== undefined && length >= MIN_TRACK_PX && length <= MAX_PDF_PAGE_PX ? length : undefined;
 }
 
 // The track `px` falls in, at most `last`, which takes the rest, and the pixels before it. Every line of a run is one

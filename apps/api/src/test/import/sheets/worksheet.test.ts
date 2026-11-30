@@ -1,14 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
-import { xlsxToSheets } from '../../../lib/import/sheets/from-xlsx';
 import { readWorksheet } from '../../../lib/import/sheets/worksheet';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import type { Relationship } from '../../../lib/ooxml/opc';
-import { cellLinks } from '../../fixtures/cell-links';
+import { cellAt, formulaAt, importedSheets, lineAt } from '../../fixtures/imported-sheets';
 import { sheetXml, xlsxFixture } from '../../fixtures/xlsx';
 
-// A worksheet past its grid: columns, merges, views, the filter's span and the hyperlinks, and the cells merges and
-// links place in the grid.
+// A worksheet past its grid: columns, merges, views, the filter's span and the hyperlinks, which land on cells of
+// their own where the grid holds none.
 
 const RELS = new Map<string, Relationship>([
     ['rId1', { type: 'hyperlink', target: 'https://example.com/page', external: true }],
@@ -16,98 +15,121 @@ const RELS = new Map<string, Relationship>([
     ['rId3', { type: 'hyperlink', target: 'xl/worksheets/elsewhere.xml', external: false }],
 ]);
 
+// Three looks a column's style may name, by their cellXfs index.
+const LOOKS = [0, 1, 2].map((index) => ({ attrs: { fs: 10 + index }, font: {}, isDate: false }));
+
 function read(before: string, after = '', options: { digitWidth?: number; budget?: number } = {}) {
     const charged: [number, number][] = [];
     let cells = 0;
     const worksheet = readWorksheet(parseOoxml(sheetXml({ before, after })) ?? undefined, {
-        id: 'sheet-0',
         digitWidth: options.digitWidth ?? 8,
         rels: RELS,
         palette: [],
+        looks: LOOKS,
         charge: (count, text) => {
             charged.push([count, text]);
             cells += count;
             if (cells > (options.budget ?? Number.POSITIVE_INFINITY)) throw new Error('over budget');
         },
     });
-    return { ...worksheet, charged, placed: [...worksheet.placed.values()] };
+    const links = Object.fromEntries(
+        [...worksheet.links].map(([key, link]) => [
+            `${Math.floor(key / REFERENCE_COLUMN_COUNT)}_${key % REFERENCE_COLUMN_COUNT}`,
+            link,
+        ]),
+    );
+    return { ...worksheet, charged, links };
 }
 
 describe('columns', () => {
     test("a width counts the default font's digit, as Excel draws it", () => {
         const cols = '<cols><col min="1" max="1" width="9.140625"/><col min="3" max="4" width="20.7109375"/></cols>';
-        expect(read(cols, '', { digitWidth: 7 }).config.columnlen).toEqual({ 0: 64, 2: 145, 3: 145 });
-        expect(read(cols, '', { digitWidth: 9 }).config.columnlen).toEqual({ 0: 82, 2: 186, 3: 186 });
+        expect(read(cols, '', { digitWidth: 7 }).columns).toEqual([
+            [[0, 0], { size: 64 }],
+            [[2, 3], { size: 145 }],
+        ]);
+        expect(read(cols, '', { digitWidth: 9 }).columns).toEqual([
+            [[0, 0], { size: 82 }],
+            [[2, 3], { size: 186 }],
+        ]);
     });
 
     test('hidden columns, and a column taking the first <col> by min that reaches it; a width that draws no pixel is hidden', () => {
-        const { config } = read(
+        const { columns } = read(
             '<cols><col min="4" max="6" width="5"/><col min="2" max="4" width="10" hidden="1"/><col min="7" max="7" width="0" hidden="true"/><col min="8" max="8" width="0" customWidth="1"/><col min="9" max="9" width="0.0234375" customWidth="1"/></cols>',
         );
-        expect(config.columnlen).toEqual({ 1: 80, 2: 80, 3: 80, 4: 40, 5: 40 });
-        expect(config.colhidden).toEqual({ 1: 0, 2: 0, 3: 0, 6: 0, 7: 0, 8: 0 });
+        expect(columns).toEqual([
+            [[1, 3], { size: 80, hidden: 1 }],
+            [[4, 5], { size: 40 }],
+            [[6, 6], { hidden: 1 }],
+            [[7, 7], { hidden: 1 }],
+            [[8, 8], { hidden: 1 }],
+        ]);
+    });
+
+    test('a style is a look over its columns, by the first <col> that reaches each, and style 0 or none is none', () => {
+        const { columns, looks } = read(
+            '<cols><col min="4" max="6" style="2"/><col min="2" max="4" width="10" style="1"/><col min="7" max="7" style="0"/><col min="8" max="8" style="9"/><col min="9" max="16384" style="2"/></cols>',
+        );
+        expect(looks).toEqual([
+            [[1, 3], LOOKS[1]],
+            [[4, 5], LOOKS[2]],
+            [[8, REFERENCE_COLUMN_COUNT - 1], LOOKS[2]],
+        ]);
+        expect(columns).toEqual([[[1, 3], { size: 80 }]]);
     });
 
     test("a sheet without sheetFormatPr takes Excel's default: 8.43 characters, 64 px at Calibri 11's 7 px digit, and 15 pt rows", () => {
-        expect(read('', '', { digitWidth: 7 }).sheet).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
+        expect(read('', '', { digitWidth: 7 }).fields).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
         expect(
-            readWorksheet(undefined, { id: 's', digitWidth: 7, rels: RELS, palette: [], charge: () => {} }).sheet,
+            readWorksheet(undefined, { digitWidth: 7, rels: RELS, palette: [], looks: [], charge: () => {} }).fields,
         ).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
     });
 
     test('defaultColWidth counts its padding already, and defaultRowHeight is in points', () => {
-        const { sheet } = read(
+        const { fields } = read(
             '<sheetFormatPr baseColWidth="10" defaultColWidth="11.42578125" defaultRowHeight="12.75"/>',
         );
-        expect(sheet).toMatchObject({ defaultColWidth: 91, defaultRowHeight: 17 });
+        expect(fields).toMatchObject({ defaultColWidth: 91, defaultRowHeight: 17 });
     });
 
     // ECMA-376 Part 1 § 18.3.1.81 pads the base with 4 px of margin and 1 px of gridline; Excel then rounds up to a
     // multiple of 8 px (support.microsoft.com/kb/214123).
     test('without defaultColWidth, baseColWidth digits are padded and rounded up to 8 px', () => {
         expect(
-            read('<sheetFormatPr baseColWidth="10" defaultRowHeight="16"/>', '', { digitWidth: 7 }).sheet,
+            read('<sheetFormatPr baseColWidth="10" defaultRowHeight="16"/>', '', { digitWidth: 7 }).fields,
         ).toMatchObject({ defaultColWidth: 80, defaultRowHeight: 21 });
-        expect(read('<sheetFormatPr defaultRowHeight="15"/>').sheet).toMatchObject({ defaultColWidth: 72 });
+        expect(read('<sheetFormatPr defaultRowHeight="15"/>').fields).toMatchObject({ defaultColWidth: 72 });
     });
 
     test('a zero, negative or unreadable default falls back as if absent', () => {
-        const { sheet } = read('<sheetFormatPr baseColWidth="x" defaultColWidth="0" defaultRowHeight="-1"/>', '', {
+        const { fields } = read('<sheetFormatPr baseColWidth="x" defaultColWidth="0" defaultRowHeight="-1"/>', '', {
             digitWidth: 7,
         });
-        expect(sheet).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
+        expect(fields).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
     });
 
     // A <col> without a width is 9 characters.
     test('a <col> without a width keeps the default width', () => {
-        const { config } = read('<cols><col min="1" max="2" hidden="1"/><col min="3" max="3" style="1"/></cols>');
-        expect(config.columnlen).toBeUndefined();
-        expect(config.colhidden).toEqual({ 0: 0, 1: 0 });
+        const { columns } = read('<cols><col min="1" max="2" hidden="1"/><col min="3" max="3" style="1"/></cols>');
+        expect(columns).toEqual([[[0, 1], { hidden: 1 }]]);
     });
 
-    test('a range is charged a cell per column it emits, stops at the grid, and walks each column once', () => {
-        const { config, charged } = read(
+    test('a range is one span of columns, stops at the grid, and holds each column once', () => {
+        const { columns, charged } = read(
             `<cols><col min="1" max="100000000" width="2" hidden="1"/><col min="1" max="${REFERENCE_COLUMN_COUNT}" width="3"/><col min="x" max="2" width="4"/></cols>`,
         );
-        expect(charged).toEqual([[REFERENCE_COLUMN_COUNT, 0]]);
-        expect(Object.keys(config.colhidden ?? {})).toHaveLength(REFERENCE_COLUMN_COUNT);
-        expect(config.columnlen?.[REFERENCE_COLUMN_COUNT - 1]).toBe(16);
+        expect(charged).toEqual([]);
+        expect(columns).toEqual([[[0, REFERENCE_COLUMN_COUNT - 1], { size: 16, hidden: 1 }]]);
     });
 });
 
 describe('merges', () => {
-    test('a merge places its anchor with the span and every other cell pointing back at it', () => {
-        const { config, placed, charged } = read(
-            '',
-            '<mergeCells><mergeCell ref="B2:C3"/><mergeCell ref="E1"/></mergeCells>',
-        );
-        expect(config.merge).toEqual({ '1_1': { r: 1, c: 1, rs: 2, cs: 2 }, '0_4': { r: 0, c: 4, rs: 1, cs: 1 } });
-        expect(placed).toEqual([
-            { r: 1, c: 1, v: { mc: { r: 1, c: 1, rs: 2, cs: 2 } } },
-            { r: 1, c: 2, v: { mc: { r: 1, c: 1 } } },
-            { r: 2, c: 1, v: { mc: { r: 1, c: 1 } } },
-            { r: 2, c: 2, v: { mc: { r: 1, c: 1 } } },
-            { r: 0, c: 4, v: { mc: { r: 0, c: 4, rs: 1, cs: 1 } } },
+    test('a merge is its rectangle, charged a cell per cell it covers', () => {
+        const { merges, charged } = read('', '<mergeCells><mergeCell ref="B2:C3"/><mergeCell ref="E1"/></mergeCells>');
+        expect(merges).toEqual([
+            [1, 1, 2, 2],
+            [0, 4, 0, 4],
         ]);
         expect(charged).toEqual([
             [4, 0],
@@ -116,21 +138,23 @@ describe('merges', () => {
     });
 
     test('a ref written bottom-right first spans the same cells; a malformed or out-of-grid one is none', () => {
-        const { config } = read(
+        const { merges } = read(
             '',
             '<mergeCells><mergeCell ref="$C$3:$B$2"/><mergeCell ref="A0:B1"/><mergeCell ref="A1:A2000000"/><mergeCell ref="Other!A1:B1"/><mergeCell/></mergeCells>',
         );
-        expect(config.merge).toEqual({ '1_1': { r: 1, c: 1, rs: 2, cs: 2 } });
+        expect(merges).toEqual([[1, 1, 2, 2]]);
     });
 
     // A workbook whose merges overlap is read; Excel repairs it by dropping the later merge.
     test('a merge over a cell an earlier one holds is dropped', () => {
-        const { config, placed } = read(
+        const { merges } = read(
             '',
             '<mergeCells><mergeCell ref="A1:B2"/><mergeCell ref="B2:C3"/><mergeCell ref="C1:C2"/></mergeCells>',
         );
-        expect(config.merge).toEqual({ '0_0': { r: 0, c: 0, rs: 2, cs: 2 }, '0_2': { r: 0, c: 2, rs: 2, cs: 1 } });
-        expect(placed).toHaveLength(6);
+        expect(merges).toEqual([
+            [0, 0, 1, 1],
+            [0, 2, 1, 2],
+        ]);
     });
 
     test("a merge's area is charged before any of its cells is visited", () => {
@@ -144,57 +168,45 @@ describe('merges', () => {
 
 describe('views and the filter', () => {
     const pane = (attributes: string, view = '') =>
-        read(`<sheetViews><sheetView workbookViewId="0"${view}><pane ${attributes}/></sheetView></sheetViews>`).sheet;
+        read(`<sheetViews><sheetView workbookViewId="0"${view}><pane ${attributes}/></sheetView></sheetViews>`).fields;
 
-    test('frozen rows, columns or both name the last frozen of each', () => {
-        expect(pane('ySplit="1" topLeftCell="A2" state="frozen"').frozen).toEqual({
-            type: 'rangeRow',
-            range: { row_focus: 0, column_focus: 0 },
-        });
-        expect(pane('xSplit="2" state="frozenSplit"').frozen).toEqual({
-            type: 'rangeColumn',
-            range: { row_focus: 0, column_focus: 1 },
-        });
-        expect(pane('xSplit="3" ySplit="4" state="frozen"').frozen).toEqual({
-            type: 'rangeBoth',
-            range: { row_focus: 3, column_focus: 2 },
-        });
-        expect(pane('xSplit="2880" ySplit="1440"').frozen).toBeUndefined();
+    test('frozen rows, columns or both count the lines a split freezes', () => {
+        expect(pane('ySplit="1" topLeftCell="A2" state="frozen"')).toMatchObject({ frozenRows: 1 });
+        expect(pane('xSplit="2" state="frozenSplit"')).toMatchObject({ frozenColumns: 2 });
+        expect(pane('xSplit="3" ySplit="4" state="frozen"')).toMatchObject({ frozenRows: 4, frozenColumns: 3 });
+        expect(pane('xSplit="2880" ySplit="1440"').frozenRows).toBeUndefined();
         // A split past the grid freezes all of it.
-        expect(pane('xSplit="99999" ySplit="999999999" state="frozen"').frozen).toEqual({
-            type: 'rangeBoth',
-            range: { row_focus: 1_048_575, column_focus: 16_383 },
+        expect(pane('xSplit="99999" ySplit="999999999" state="frozen"')).toMatchObject({
+            frozenRows: 1_048_576,
+            frozenColumns: 16_384,
         });
-        expect(pane('xSplit="abc" ySplit="2" state="frozen"').frozen).toEqual({
-            type: 'rangeRow',
-            range: { row_focus: 1, column_focus: 0 },
-        });
+        const rows = pane('xSplit="abc" ySplit="2" state="frozen"');
+        expect([rows.frozenRows, rows.frozenColumns]).toEqual([2, undefined]);
     });
 
     // "0" and "false" are both off.
     test("gridlines are off by the first view's showGridLines", () => {
-        expect(pane('', ' showGridLines="0"').showGridLines).toBe(false);
-        expect(pane('', ' showGridLines="false"').showGridLines).toBe(false);
-        expect(pane('', ' showGridLines="1"').showGridLines).toBeUndefined();
-        expect(
-            read('<sheetViews><sheetView/><sheetView showGridLines="0"/></sheetViews>').sheet.showGridLines,
-        ).toBeUndefined();
+        expect(pane('', ' showGridLines="0"').grid).toBe(0);
+        expect(pane('', ' showGridLines="false"').grid).toBe(0);
+        expect(pane('', ' showGridLines="1"').grid).toBeUndefined();
+        expect(read('<sheetViews><sheetView/><sheetView showGridLines="0"/></sheetViews>').fields.grid).toBeUndefined();
     });
 
     test("the filter's span, not its criteria", () => {
-        const { sheet } = read(
+        const { filter } = read(
             '',
             '<autoFilter ref="$B$2:$D$40"><filterColumn colId="0"><filters><filter val="x"/></filters></filterColumn></autoFilter>',
         );
-        expect(sheet.filterRange).toEqual({ row: [1, 39], column: [1, 3] });
-        expect(read('', '<autoFilter ref="nonsense"/>').sheet.filterRange).toBeUndefined();
+        expect(filter).toEqual([1, 1, 39, 3]);
+        expect(read('', '<autoFilter ref="nonsense"/>').filter).toBeUndefined();
+        expect(read('', '<autoFilter ref="A1:A2000000"/>').filter).toBeUndefined();
     });
 });
 
 describe('hyperlinks', () => {
-    const links = (hyperlinks: string, merges = '') => {
-        const { placed, charged } = read('', `${merges}<hyperlinks>${hyperlinks}</hyperlinks>`);
-        return { links: cellLinks({ celldata: placed }), placed, charged };
+    const links = (hyperlinks: string) => {
+        const { links: found, charged } = read('', `<hyperlinks>${hyperlinks}</hyperlinks>`);
+        return { links: found, charged };
     };
 
     test('an external link through the sheet rels, and places in the workbook by location', () => {
@@ -231,27 +243,23 @@ describe('hyperlinks', () => {
         ).toEqual({});
     });
 
-    test("a link lands on its ref's first cell, beside a merge there, the later of two on one cell winning", () => {
-        const { links: found, placed } = links(
+    test("a link lands on its ref's first cell, the later of two on one cell winning, charged once", () => {
+        const { links: found, charged } = links(
             '<hyperlink ref="B2:C3" location="Other"/><hyperlink ref="D4" location="Stale"/><hyperlink ref="D4:E4" location="Other"/><hyperlink ref="E5:F5" r:id="rId1"/>',
-            '<mergeCells><mergeCell ref="B2:C2"/></mergeCells>',
         );
-        expect(Object.keys(found)).toEqual(['1_1', '3_3', '4_4']);
-        // The link written for the cell alone is not the merge's.
-        expect(found['3_3']).toEqual({ type: 'sheet', address: 'Other' });
-        expect(placed).toEqual([
-            { r: 1, c: 1, v: { mc: { r: 1, c: 1, rs: 1, cs: 2 }, link: { type: 'sheet', address: 'Other' } } },
-            { r: 1, c: 2, v: { mc: { r: 1, c: 1 } } },
-            { r: 3, c: 3, v: { link: { type: 'sheet', address: 'Other' } } },
-            { r: 4, c: 4, v: { link: { type: 'webpage', address: 'https://example.com/page' } } },
-        ]);
+        expect(found).toEqual({
+            '1_1': { type: 'sheet', address: 'Other' },
+            '3_3': { type: 'sheet', address: 'Other' },
+            '4_4': { type: 'webpage', address: 'https://example.com/page' },
+        });
+        expect(charged.map(([cells]) => cells)).toEqual([1, 1, 0, 1]);
     });
 });
 
 describe('in the sheet', () => {
     const SHEET_RELS = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/></Relationships>`;
     const own = (data: string, after: string, before = '') =>
-        xlsxToSheets(
+        importedSheets(
             xlsxFixture({
                 sheets: [{ data, before, after }],
                 styles: '<fonts><font><name val="Calibri"/></font></fonts><cellXfs><xf/><xf><alignment wrapText="1"/></xf></cellXfs>',
@@ -259,52 +267,33 @@ describe('in the sheet', () => {
             }),
         )[0];
 
-    test("a merged or linked cell the grid reads keeps its own value; one it doesn't is a cell of its own", () => {
+    test("a merged cell keeps its own value, and a linked cell the grid doesn't read is a cell of its own", () => {
         const sheet = own(
             '<row r="1"><c r="A1" t="inlineStr"><is><t>title</t></is></c><c r="B1"><v>2</v></c></row>',
             '<mergeCells><mergeCell ref="A1:A3"/><mergeCell ref="B1:C1"/><mergeCell ref="G7:G8"/></mergeCells><hyperlinks><hyperlink ref="E5" location="Sheet1!A1"/></hyperlinks>',
         );
-        const cells = Object.fromEntries((sheet.celldata ?? []).map(({ r, c, v }) => [`${r}_${c}`, v]));
-        expect(cells).toEqual({
-            '0_0': { v: 'title', m: 'title', ct: { fa: 'General', t: 's' }, mc: { r: 0, c: 0, rs: 3, cs: 1 } },
-            '1_0': { mc: { r: 0, c: 0 } },
-            '2_0': { mc: { r: 0, c: 0 } },
-            '0_1': { v: 2, m: '2', ct: { fa: 'General', t: 'n' }, mc: { r: 0, c: 1, rs: 1, cs: 2 } },
-            '0_2': { mc: { r: 0, c: 1 } },
-            '4_4': { link: { type: 'cellrange', address: 'Sheet1!A1' } },
-            // A one-column merge whose row holds no value keeps its anchor.
-            '6_6': { mc: { r: 6, c: 6, rs: 2, cs: 1 } },
-            '7_6': { mc: { r: 6, c: 6 } },
+        expect(sheet.cells).toEqual([
+            [0, 0, { v: 'title' }],
+            [0, 1, { v: 2 }],
+            [4, 4, { link: { type: 'cellrange', address: 'Sheet1!A1' } }],
+        ]);
+        expect(sheet.records.merge).toEqual({
+            'sheet-0/0_0': { rect: [0, 0, 2, 0] },
+            'sheet-0/0_1': { rect: [0, 1, 0, 2] },
+            'sheet-0/6_6': { rect: [6, 6, 7, 6] },
         });
-        expect(sheet.config?.merge).toEqual({
-            '0_0': { r: 0, c: 0, rs: 3, cs: 1 },
-            '0_1': { r: 0, c: 1, rs: 1, cs: 2 },
-            '6_6': { r: 6, c: 6, rs: 2, cs: 1 },
-        });
-        expect(cellLinks(sheet)).toEqual({ '4_4': { type: 'cellrange', address: 'Sheet1!A1' } });
     });
 
     // A cell with an external link keeps its value: a number stays a number, a formula its formula.
-    test('an externally linked cell keeps its value, type and formula', () => {
+    test('an externally linked cell keeps its value and formula', () => {
         const sheet = own(
             '<row r="1"><c r="A1"><v>42</v></c><c r="B1"><f>A1*2</f><v>84</v></c></row>',
             '<hyperlinks><hyperlink ref="A1" r:id="rId1"/><hyperlink ref="B1" r:id="rId1"/></hyperlinks>',
         );
-        expect(sheet.celldata?.map(({ v }) => v)).toEqual([
-            {
-                v: 42,
-                m: '42',
-                ct: { fa: 'General', t: 'n' },
-                link: { type: 'webpage', address: 'https://example.com/' },
-            },
-            {
-                v: 84,
-                m: '84',
-                f: '=A1*2',
-                ct: { fa: 'General', t: 'n' },
-                link: { type: 'webpage', address: 'https://example.com/' },
-            },
-        ]);
+        const link = { type: 'webpage' as const, address: 'https://example.com/' };
+        expect(cellAt(sheet, 'A1')).toEqual({ v: 42, link });
+        expect(cellAt(sheet, 'B1')).toMatchObject({ v: 84, link });
+        expect(formulaAt(sheet, 'B1')).toBe('=A1*2');
     });
 
     test("a wrapped cell's height counts its column's width, or its merge's", () => {
@@ -315,7 +304,10 @@ describe('in the sheet', () => {
             '<cols><col min="1" max="1" width="50"/></cols>',
         );
         // 150 characters at 6.6 px each: 350 px is 3 lines, 192 px (three of the sheet's 64 px default columns) 6.
-        expect(sheet.config?.rowlen).toEqual({ 0: 65, 1: 125 });
+        expect(sheet.rows).toEqual([
+            [[0, 0], { size: 65 }],
+            [[1, 1], { size: 125 }],
+        ]);
     });
 
     test('views, filter and columns reach the sheet', () => {
@@ -324,11 +316,8 @@ describe('in the sheet', () => {
             '<autoFilter ref="A1:B5"/>',
             '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="2" max="2" width="12" hidden="1"/></cols>',
         );
-        expect(sheet).toMatchObject({
-            showGridLines: false,
-            frozen: { type: 'rangeRow', range: { row_focus: 0, column_focus: 0 } },
-            filterRange: { row: [0, 4], column: [0, 1] },
-            config: { columnlen: { 1: 84 }, colhidden: { 1: 0 } },
-        });
+        expect(sheet.fields).toMatchObject({ grid: 0, frozenRows: 1 });
+        expect(sheet.records.filter).toEqual({ 'sheet-0': { rect: [0, 0, 4, 1] } });
+        expect(lineAt(sheet.columns, 1)).toEqual({ size: 84, hidden: 1 });
     });
 });

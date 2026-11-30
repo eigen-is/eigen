@@ -13,10 +13,16 @@ import {
 } from '@workspace/lib/sheets';
 import { intersect } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
-import type { Book, ComputeMap, Sheet } from '@workspace/sheet/engine';
-import { evaluateConditionalFormat, readSheetChart, renderSheetChartSvg } from '@workspace/sheet/engine';
+import type {
+    Book,
+    ComputeMap,
+    ConditionalFormatFormulaEvaluator,
+    EngineBook,
+    Literal,
+    Sheet,
+} from '@workspace/sheet/engine';
+import { evaluateConditionalFormat } from '@workspace/sheet/engine';
 import { FONT_STACK_SANS, SANS_FONT_NAME } from '../../document/font-stacks';
-import type { SheetsBook } from '../../document/sheets';
 import type { HtmlExportMode, LossCounter } from '../../document/transform/protocol';
 import { MAX_DECOMPRESSED_BYTES } from '../../ooxml/zip';
 import { exportHtmlDocument } from '../html-document';
@@ -34,13 +40,10 @@ import {
     styleAttr,
     wrapForRotation,
 } from './cell-html';
-import type { FloatingObject, SheetBudget, WindowedSheet } from './window';
+import type { ContentSize, MediaUrls } from './overlay';
+import { capFloating, floatingExtent, withFloatingOverlay } from './overlay';
+import type { SheetBudget, WindowedSheet } from './window';
 import { windowedSheet } from './window';
-
-// Image sources by media name: data: URIs for an export, the prepared preview URLs for a preview.
-type MediaUrls = Map<string, string>;
-
-type ContentSize = { width: number; height: number };
 
 export const PREVIEW_SHEET_BUDGET: SheetBudget = { maxRows: 200, maxCols: 50, maxCells: 10_000 };
 
@@ -68,18 +71,18 @@ const PAGE_SLACK = 20;
 // out is counted through `lost`.
 export function sheetsHtmlDocument({
     title,
-    read,
+    book,
     mediaUrls,
     mode,
     lost,
 }: {
     title: string;
-    read: SheetsBook;
+    book: EngineBook;
     mediaUrls: MediaUrls;
     mode: HtmlExportMode;
     lost: LossCounter['lost'];
 }): string {
-    const { html, css, cut, leftOut, floatingLeftOut, size } = renderSheetsHtml(read, mediaUrls, mode);
+    const { html, css, cut, leftOut, floatingLeftOut, size } = renderSheetsHtml(book, mediaUrls, mode);
     for (const sheet of cut) lost('sheets-cut', sheet);
     for (const sheet of leftOut) lost('sheets-left-out', sheet);
     for (const { kind, object } of floatingLeftOut)
@@ -95,8 +98,8 @@ export function sheetsHtmlDocument({
 
 // The first shown sheet, its overlay clipped to the budget's box, since an image parked outside would stretch the body
 // and shrink the thumbnail scaled from it. On `truncated` the caller adds the shared marker.
-export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls): { html: string; truncated: boolean } {
-    const shown = shownSheets(read.book);
+export function renderSheetsPreviewHtml(book: EngineBook, mediaUrls: MediaUrls): { html: string; truncated: boolean } {
+    const shown = shownSheets(book);
     if (shown.length === 0) return { html: '', truncated: false };
     const windowed = windowedSheet(shown[0], () => PREVIEW_SHEET_BUDGET);
     if (!windowed) return { html: '', truncated: true };
@@ -114,7 +117,7 @@ export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls):
             bounds.maxY > offset.top,
     );
     const floating = inClip.slice(0, MAX_PREVIEW_FLOATING);
-    const first = renderSheet({ ...windowed, floating }, read, { clip, mediaUrls });
+    const first = renderSheet({ ...windowed, floating }, book, { clip, mediaUrls });
     const leftOut = floating.length < windowed.floating.length;
     const truncated = windowed.truncated || leftOut || shown.length > 1;
     return { html: `<div class="sheet">\n${first.html}\n</div>`, truncated };
@@ -122,7 +125,7 @@ export function renderSheetsPreviewHtml(read: SheetsBook, mediaUrls: MediaUrls):
 
 // The sheets spend the caps in tab order, so each gets what the ones before it left.
 export function renderSheetsHtml(
-    read: SheetsBook,
+    book: EngineBook,
     mediaUrls: MediaUrls,
     mode: HtmlExportMode,
 ): {
@@ -141,7 +144,7 @@ export function renderSheetsHtml(
     const bodies: string[] = [];
     const floatingLeft = { objects: MAX_EXPORT_FLOATING, imageBytes: MAX_DECOMPRESSED_BYTES };
     let cellsLeft = MAX_EXPORT_CELLS;
-    for (const sheet of shownSheets(read.book)) {
+    for (const sheet of shownSheets(book)) {
         const windowed = windowedSheet(sheet, (rows, cols) => exportWindow(mode, cellsLeft, rows, cols));
         if (!windowed) {
             leftOut.push(sheet);
@@ -160,7 +163,7 @@ export function renderSheetsHtml(
         if (!draws) continue;
         const floating = capFloating(windowed.floating, mediaUrls, floatingLeft);
         floatingLeftOut.push(...floating.leftOut);
-        const rendered = renderSheet({ ...windowed, floating: floating.kept }, read, { styles, mediaUrls });
+        const rendered = renderSheet({ ...windowed, floating: floating.kept }, book, { styles, mediaUrls });
         size.width = Math.max(size.width, rendered.size.width);
         size.height = Math.max(size.height, rendered.size.height);
         // Images whose media resolves to nothing draw nothing.
@@ -187,50 +190,11 @@ function pdfPageCss({ width, height }: ContentSize): string {
     return `@page { size: ${side(width)}px ${side(height)}px; margin: ${PAGE_MARGIN}px; }`;
 }
 
-// Every <img> repeats its whole source and the finished document crosses the API's heap, so the bytes the tags write
-// are held to the cap the media prep holds each file to. One whose media resolves to nothing is free.
-function capFloating(
-    floating: FloatingObject[],
-    mediaUrls: MediaUrls,
-    left: { objects: number; imageBytes: number },
-): { kept: FloatingObject[]; leftOut: FloatingRecordItem[] } {
-    const kept: FloatingObject[] = [];
-    const leftOut: FloatingRecordItem[] = [];
-    for (const object of floating) {
-        const { item } = object;
-        const src = item.kind === 'image' ? mediaUrls.get(item.object.mediaName) : undefined;
-        if (item.kind === 'image' && src === undefined) {
-            kept.push(object);
-            continue;
-        }
-        const bytes = src?.length ?? 0;
-        if (left.objects === 0 || bytes > left.imageBytes) {
-            leftOut.push(item);
-            continue;
-        }
-        left.objects -= 1;
-        left.imageBytes -= bytes;
-        kept.push(object);
-    }
-    return { kept, leftOut };
-}
-
-// The far corner of a sheet's images and charts as they turn, in the table's space, as the overlay places them.
-function floatingExtent(floating: FloatingObject[], offset: { left: number; top: number }): ContentSize {
-    let width = 0;
-    let height = 0;
-    for (const { bounds } of floating) {
-        width = Math.max(width, bounds.maxX - offset.left);
-        height = Math.max(height, bounds.maxY - offset.top);
-    }
-    return { width, height };
-}
-
 // The sheet's table and overlay, for the caller to wrap in its .sheet div. With `styles` it is the export, with
 // interned classes, and without it the preview, inline-styled, whose `clip` box also clips the overlay.
 function renderSheet(
     { sheet, rows, cols, range: window, merges, offset, floating, height, width: widthOf }: WindowedSheet,
-    { book, formulaRule }: SheetsBook,
+    book: EngineBook,
     { clip, styles, mediaUrls }: { clip?: ContentSize; styles?: StyleRegistry; mediaUrls: MediaUrls },
 ): { html: string; size: ContentSize } {
     const forStylesheet = styles !== undefined;
@@ -278,7 +242,7 @@ function renderSheet(
     // A rule may name the whole grid, so a formula rule runs only in the window, the one part drawn.
     const cfMap: ComputeMap | null =
         sheet.records('conditionalFormat').size > 0
-            ? evaluateConditionalFormat(sheet, { evaluate: formulaRule(sheet.id), within: window })
+            ? evaluateConditionalFormat(sheet, { evaluate: ruleAsks(book, sheet), within: window })
             : null;
     const links = new Map(sheet.links(window).map(({ row, column, link }) => [`${row}_${column}`, link] as const));
 
@@ -370,6 +334,20 @@ function firstAtOrAfter(tracks: number[], track: number): number {
     return low;
 }
 
+// A formula rule is asked at every cell of its ranges, so each rule's formula compiles once, at its anchor.
+function ruleAsks(book: EngineBook, sheet: Sheet): ConditionalFormatFormulaEvaluator {
+    const asks = new Map<string, (row: number, column: number) => Literal | null>();
+    return (formula, anchorRow, anchorColumn, row, column) => {
+        const key = `${anchorRow} ${anchorColumn} ${formula}`;
+        let ask = asks.get(key);
+        if (!ask) {
+            ask = book.ask(sheet.id, formula, anchorRow, anchorColumn);
+            asks.set(key, ask);
+        }
+        return ask(row, column);
+    };
+}
+
 // The columns from the left up to one PDF page wide, the HTML download keeping more while every row still fits, then
 // the rows that fit the cells left.
 function exportWindow(mode: HtmlExportMode, cellsLeft: number, rows: number, cols: number): SheetBudget {
@@ -377,63 +355,6 @@ function exportWindow(mode: HtmlExportMode, cellsLeft: number, rows: number, col
     const maxCols =
         mode === 'pdf' ? pageCols : Math.min(cols, Math.max(pageCols, Math.floor(cellsLeft / Math.max(1, rows))));
     return { maxRows: Math.min(rows, Math.floor(cellsLeft / Math.max(1, maxCols))), maxCols, maxCells: cellsLeft };
-}
-
-// The table inside a box that reaches the farthest image or chart, so what follows in the flow starts below them.
-function withFloatingOverlay(
-    table: string,
-    tableWidth: number,
-    offset: { left: number; top: number },
-    clip: ContentSize | undefined,
-    {
-        floating,
-        extent,
-        styles,
-        mediaUrls,
-        book,
-    }: {
-        floating: FloatingObject[];
-        extent: ContentSize;
-        styles?: StyleRegistry;
-        mediaUrls: MediaUrls;
-        book: Book;
-    },
-): string {
-    const overlay = renderFloatingObjects(floating, mediaUrls, book, offset, styles);
-    if (!overlay) return table;
-    const width = Math.max(tableWidth, clip ? Math.min(extent.width, clip.width) : extent.width);
-    const height = clip ? Math.min(extent.height, clip.height) : extent.height;
-    const box = `position:relative;width:${width}px;min-height:${height}px${clip ? ';overflow:hidden' : ''}`;
-    return `<div ${styleAttr(styles, box)}>${table}${overlay}</div>`;
-}
-
-// Images and charts at their stored boxes, rotated about their centers, in the editor's stacking order. An image whose
-// name resolves to nothing, such as a deleted file, renders nothing.
-function renderFloatingObjects(
-    floating: FloatingObject[],
-    mediaUrls: MediaUrls,
-    book: Book,
-    offset: { left: number; top: number },
-    styles?: StyleRegistry,
-): string {
-    const parts: string[] = [];
-    for (const { item, box } of floating) {
-        const rotate = box.angle ? `;transform:rotate(${box.angle}deg);transform-origin:center center` : '';
-        const place = (extra = '') =>
-            styleAttr(
-                styles,
-                `position:absolute;left:${box.x - offset.left}px;top:${box.y - offset.top}px;width:${box.width}px;height:${box.height}px${extra}${rotate}`,
-            );
-        if (item.kind === 'image') {
-            const src = mediaUrls.get(item.object.mediaName);
-            if (src !== undefined) parts.push(`<img ${place()} src="${escapeHtml(src)}" alt="">`);
-        } else {
-            const chart = { ...item.object, width: box.width, height: box.height };
-            const svg = renderSheetChartSvg(item.id, chart, readSheetChart(chart, book));
-            parts.push(`<div ${place(';background:#fff')}>${svg}</div>`);
-        }
-    }
-    return parts.join('');
 }
 
 const SHEET_CSS_BASE = `

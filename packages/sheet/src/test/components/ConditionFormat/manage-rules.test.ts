@@ -3,7 +3,7 @@
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { bookOf } from '../../../engine/book/old-sheets';
+import { bookOf } from '../../state/factories/old-book';
 import { formatList, formatsOf } from '../../state/factories/validations';
 
 installHappyDom();

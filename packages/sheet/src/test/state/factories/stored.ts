@@ -4,8 +4,8 @@
 
 import type { Sheet } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import { bookContentOf } from '../../../engine/book/old-sheets';
 import { initSheetData } from '../../../state/modules/sheet';
+import { bookContentOf } from './old-book';
 
 export function stored(sheets: Sheet[]): { snapshot: string; batches: [] } {
     const entered = sheets.map((sheet) => ({ ...sheet }));

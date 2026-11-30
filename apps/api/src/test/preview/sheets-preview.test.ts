@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { Sheet } from '@workspace/lib/sheets';
 import { columnIndexToLabel, SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
+import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { FormulaEngine } from '@workspace/sheet/engine';
+import { generateNKeysBetween } from '@workspace/lib/vector';
+import type { EngineBook } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
-import { readSheetsFromDoc, sheetsBook } from '../../lib/document/sheets';
 import {
     MAX_PREVIEW_FLOATING,
     PREVIEW_SHEET_BUDGET,
@@ -26,11 +26,9 @@ import {
     GOLDEN_SHEET2_MARKER,
     HEAVY_FAR_CORNER,
     seedSheetsDoc,
-    writeSheetsToYjs,
 } from '../fixtures/heavy-sheets';
 import type { SheetSpec } from '../fixtures/sheets-book';
-import { bookOf } from '../fixtures/sheets-book';
-import { formatsOf } from '../fixtures/validations';
+import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import { authedRequest, driveGet, drivePost, getTestContext, NO_MEDIA } from '../setup';
 
 // Golden output assertions for the eigensheets preview pipeline. The hash at
@@ -73,13 +71,11 @@ describe('eigensheets preview (golden)', () => {
         body = preview.body;
     });
 
-    test('renders first-sheet content from stored values — formulas stay uncomputed', () => {
+    test('renders first-sheet content with its formulas computed by the read', () => {
         expect(body).toContain('Region 1');
-        // The preview read never recalcs (a legacy never-computed workbook costs
-        // ~39s, past the 30s deadline), so the fixture's valueless `=SUM(B2:E2)`
-        // and `=IF(F2>1500,…)` cells render empty instead of computed.
-        expect(body).not.toContain(`>${GOLDEN_ROW1_TOTAL}</div></div></td>`);
-        expect(body).not.toContain('>low</div></div></td>');
+        // The fixture is stored uncomputed, and the read computes its `=SUM(B2:E2)` and `=IF(F2>1500,…)` cells.
+        expect(body).toContain(`>${GOLDEN_ROW1_TOTAL}</td>`);
+        expect(body).toContain('>low</td>');
         // Edits from the pending-ops array are replayed on top of the snapshot.
         expect(body).toContain(GOLDEN_OPS_EDIT);
         expect(body).toContain(GOLDEN_OPS_PARTIAL_EDIT);
@@ -113,13 +109,13 @@ describe('eigensheets preview (golden)', () => {
 });
 
 describe('eigensheets preview (read policy)', () => {
-    test('formula cells without stored values render empty — the preview never recalcs', () => {
+    test('formula cells without stored values render computed — the read settles the book', () => {
         const doc = new Y.Doc();
         seedSheetsDoc(doc, buildGoldenSheets(), []);
 
         const { body: rendered, warnings } = renderEigensheetsPreviewBody(doc, NO_MEDIA);
         expect(rendered).toContain('Region 1');
-        expect(rendered).not.toContain(`>${GOLDEN_ROW1_TOTAL}</div></div></td>`);
+        expect(rendered).toContain(`>${GOLDEN_ROW1_TOTAL}</td>`);
         expect(warnings).toEqual([]);
         doc.destroy();
     });
@@ -129,21 +125,12 @@ describe('eigensheets preview (read policy)', () => {
     // live DOM in the drive hero, so the shared sanitizer must neutralize the url() — else
     // every viewer fires the beacon.
     test('a hostile cell background cannot beacon a viewer', () => {
-        const cell = {
-            v: 'Beacon',
-            m: 'Beacon',
-            ct: { fa: 'General', t: 'g' },
-            bg: 'red;background-image:url(http://evil.example/x)',
-        };
-        const sheet: Sheet = {
-            id: 'beacon',
-            name: 'Beacon',
-            celldata: [{ r: 0, c: 0, v: cell }],
-            data: [[cell]],
-            config: {},
-        };
         const doc = new Y.Doc();
-        seedSheetsDoc(doc, [sheet], []);
+        seedSheetsDoc(
+            doc,
+            [{ cells: { A1: 'Beacon' }, looks: [['A1', { bg: 'red;background-image:url(http://evil.example/x)' }]] }],
+            [],
+        );
 
         const { body } = renderEigensheetsPreviewBody(doc, NO_MEDIA);
         expect(body).toContain('Beacon');
@@ -159,18 +146,13 @@ describe('eigensheets preview (read policy)', () => {
 describe('eigensheets preview (floating images)', () => {
     const IMAGE_URL = 'http://api.test/drive/owner/default/file/media-1/preview';
 
+    const imageAt = (x: number, y = 30): { img_1: ImageRecord } => ({
+        img_1: { index: 'a0', mediaName: 'chart.png', x, y, width: 160, height: 120 },
+    });
+
     function seedImageSheet(x = 90): Y.Doc {
-        const cell = { v: 'Grid', m: 'Grid', ct: { fa: 'General', t: 'g' } };
-        const sheet: Sheet = {
-            id: 'images',
-            name: 'Images',
-            celldata: [{ r: 0, c: 0, v: cell }],
-            data: [[cell]],
-            config: {},
-            images: { img_1: { id: 'img_1', index: 'a0', mediaName: 'chart.png', x, y: 30, width: 160, height: 120 } },
-        };
         const doc = new Y.Doc();
-        seedSheetsDoc(doc, [sheet], []);
+        seedSheetsDoc(doc, [{ cells: { A1: 'Grid' }, records: { image: imageAt(x) } }], []);
         return doc;
     }
 
@@ -188,21 +170,18 @@ describe('eigensheets preview (floating images)', () => {
     // overlay must keep the declared pitch (packages/ui globals.css, .eigensheets-preview).
     test('an image past the used range origin gets the export geometry', () => {
         // Used range starts at C5, the image at E7 — both in default grid pixels.
-        const cell = { v: 'C5', m: 'C5', ct: { fa: 'General', t: 'g' } };
-        const sheet: Sheet = {
-            id: 'offset',
-            name: 'Offset',
-            celldata: [{ r: 4, c: 2, v: cell }],
-            config: {},
-            images: {
-                img_1: {
-                    id: 'img_1',
-                    index: 'a0',
-                    mediaName: 'chart.png',
-                    x: 4 * SHEET_DEFAULT_COL_WIDTH,
-                    y: 6 * SHEET_DEFAULT_ROW_HEIGHT,
-                    width: 160,
-                    height: 120,
+        const sheet: SheetSpec = {
+            cells: { C5: 'C5' },
+            records: {
+                image: {
+                    img_1: {
+                        index: 'a0',
+                        mediaName: 'chart.png',
+                        x: 4 * SHEET_DEFAULT_COL_WIDTH,
+                        y: 6 * SHEET_DEFAULT_ROW_HEIGHT,
+                        width: 160,
+                        height: 120,
+                    },
                 },
             },
         };
@@ -214,23 +193,24 @@ describe('eigensheets preview (floating images)', () => {
         seedSheetsDoc(doc, [sheet], []);
         expect(renderEigensheetsPreviewBody(doc, media).body).toContain(`style="${geometry}"`);
         // The full export interns the very same declaration into its stylesheet.
-        expect(renderSheetsHtml(sheetsBook(readSheetsFromDoc(doc).sheets), media, 'screen').css).toContain(
-            `{${geometry}}`,
-        );
+        expect(renderSheetsHtml(bookOf(sheet), media, 'screen').css).toContain(`{${geometry}}`);
         doc.destroy();
     });
 
     test('an image anchored above the used range reaches the body', () => {
-        const cell = { v: 'C5', m: 'C5', ct: { fa: 'General', t: 'g' } };
-        const sheet: Sheet = {
-            id: 'above',
-            name: 'Above',
-            celldata: [{ r: 4, c: 2, v: cell }],
-            config: {},
-            images: { img_1: { id: 'img_1', index: 'a0', mediaName: 'chart.png', x: 0, y: 0, width: 160, height: 60 } },
-        };
         const doc = new Y.Doc();
-        seedSheetsDoc(doc, [sheet], []);
+        seedSheetsDoc(
+            doc,
+            [
+                {
+                    cells: { C5: 'C5' },
+                    records: {
+                        image: { img_1: { index: 'a0', mediaName: 'chart.png', x: 0, y: 0, width: 160, height: 60 } },
+                    },
+                },
+            ],
+            [],
+        );
         const { body } = renderEigensheetsPreviewBody(doc, new Map([['chart.png', IMAGE_URL]]));
         expect(body).toContain('left:0px;top:0px;width:160px;height:60px');
         doc.destroy();
@@ -248,16 +228,8 @@ describe('eigensheets preview (floating images)', () => {
 
     // A sheet with nothing but an image takes the blank-grid branch, which renders its own overlay.
     function seedImageOnlySheet(x: number): Y.Doc {
-        const sheet: Sheet = {
-            id: 'image',
-            name: 'Image',
-            celldata: [],
-            data: [],
-            config: {},
-            images: { img_1: { id: 'img_1', index: 'a0', mediaName: 'chart.png', x, y: 30, width: 160, height: 120 } },
-        };
         const doc = new Y.Doc();
-        seedSheetsDoc(doc, [sheet], []);
+        seedSheetsDoc(doc, [{ records: { image: imageAt(x) } }], []);
         return doc;
     }
 
@@ -299,51 +271,39 @@ describe('eigensheets preview (floating images)', () => {
     });
 });
 
-// A chart draws from the stored values: the preview never recalcs, so a formula cell without one is a gap.
+// A chart draws from the values the read computes, a formula cell's included.
 describe('eigensheets preview (charts)', () => {
     test("the chart reaches the body as SVG with its cells' labels and values", () => {
-        const cell = (v: string | number) => ({
-            v,
-            m: String(v),
-            ct: { fa: 'General', t: typeof v === 'number' ? 'n' : 'g' },
-        });
         const ref = (row: [number, number], column: [number, number]) => ({ sheetId: 'data', row, column });
-        const sheet: Sheet = {
+        const sheet: SheetSpec = {
             id: 'data',
             name: 'Data',
-            celldata: [
-                { r: 0, c: 0, v: cell('Team') },
-                { r: 0, c: 1, v: cell('Points') },
-                { r: 1, c: 0, v: cell('Ajax') },
-                { r: 1, c: 1, v: cell(42) },
-                { r: 2, c: 0, v: cell('PSV') },
-                { r: 2, c: 1, v: { f: '=B2*2' } },
-            ],
-            config: {},
-            charts: {
-                c1: {
-                    id: 'c1',
-                    index: 'a0',
-                    x: 200,
-                    y: 0,
-                    width: 400,
-                    height: 300,
-                    ...newChartSpecParts({
-                        ...sampleChartSpec('column'),
-                        title: { text: 'Scores' },
-                        series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
-                        data: {
-                            source: 'range',
-                            categories: ref([1, 2], [0, 0]),
-                            series: [
-                                {
-                                    id: 's-1',
-                                    name: ref([0, 0], [1, 1]),
-                                    values: ref([1, 2], [1, 1]),
-                                },
-                            ],
-                        },
-                    }),
+            cells: { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: '=B2*2' },
+            records: {
+                chart: {
+                    c1: {
+                        index: 'a0',
+                        x: 200,
+                        y: 0,
+                        width: 400,
+                        height: 300,
+                        ...newChartSpecParts({
+                            ...sampleChartSpec('column'),
+                            title: { text: 'Scores' },
+                            series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
+                            data: {
+                                source: 'range',
+                                categories: ref([1, 2], [0, 0]),
+                                series: [
+                                    {
+                                        id: 's-1',
+                                        name: ref([0, 0], [1, 1]),
+                                        values: ref([1, 2], [1, 1]),
+                                    },
+                                ],
+                            },
+                        }),
+                    },
                 },
             },
         };
@@ -353,9 +313,8 @@ describe('eigensheets preview (charts)', () => {
         const svg = body.slice(body.indexOf('<svg'), body.indexOf('</svg>'));
         expect(body).toContain('left:200px;top:0px;width:400px;height:300px');
         for (const label of ['>Scores<', '>Ajax<', '>PSV<', '>Points<']) expect(svg).toContain(label);
-        // PSV's formula has no stored value and the preview computes none, so the axis stops near Ajax's 42.
-        expect(svg).toContain('>40<');
-        expect(svg).not.toContain('>80<');
+        // PSV's formula is computed by the read, so the axis reaches its 84.
+        expect(svg).toContain('>80<');
         doc.destroy();
     });
 
@@ -393,12 +352,12 @@ describe('eigensheets preview (charts)', () => {
     // The floating cap counts charts, not bytes, so a forged preview of full charts ends at the byte guard's notice.
     test('a preview of as many full charts as the cap holds is the truncated notice, not a failure', () => {
         const points = 2000;
-        const charts: NonNullable<Sheet['charts']> = {};
+        const charts: Record<string, ChartRecord> = {};
+        const orders = generateNKeysBetween(null, null, MAX_PREVIEW_FLOATING);
         for (let i = 0; i < MAX_PREVIEW_FLOATING; i++) {
             const spec = sampleChartSpec('line');
             charts[`c${i}`] = {
-                id: `c${i}`,
-                index: `a${String(i).padStart(3, '0')}`,
+                index: orders[i],
                 x: 0,
                 y: 0,
                 width: 200,
@@ -419,9 +378,8 @@ describe('eigensheets preview (charts)', () => {
                 }),
             };
         }
-        const celldata = Array.from({ length: points }, (_, r) => ({ r, c: 0, v: { v: r, m: String(r) } }));
-        const doc = new Y.Doc();
-        writeSheetsToYjs(doc, [{ id: 'full', name: 'Full', order: 0, celldata, charts }], { computed: true });
+        const cells = Object.fromEntries(Array.from({ length: points }, (_, r) => [`A${r + 1}`, r]));
+        const doc = sheetsDocOf([{ id: 'full', name: 'Full', cells, records: { chart: charts } }]);
         const { body, warnings } = renderEigensheetsPreviewBody(doc, new Map());
         expect(body).toBe(renderPreviewTruncatedMarker());
         expect(warnings).toEqual([expect.objectContaining({ code: 'byte-guard-truncated' })]);
@@ -461,9 +419,9 @@ describe('eigensheets preview (heavy fixture)', () => {
         const { body } = preview;
         expect(body).not.toContain(HEAVY_FAR_CORNER);
         expect(body).toContain('Preview truncated');
-        expect(body.match(/<tr/g)!.length).toBeLessThanOrEqual(200);
-        expect(body.match(/<col /g)!.length).toBeLessThanOrEqual(50);
-        expect(body.match(/<td/g)!.length).toBeLessThanOrEqual(10_000);
+        expect(body.match(/<tr/g)?.length ?? 0).toBeLessThanOrEqual(200);
+        expect(body.match(/<col /g)?.length ?? 0).toBeLessThanOrEqual(50);
+        expect(body.match(/<td/g)?.length ?? 0).toBeLessThanOrEqual(10_000);
         // First-row content still renders from the top-left of the used range.
         expect(body).toContain('>HA</td>');
     }, 120_000);
@@ -482,31 +440,40 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
         expect(html).toContain(`rowspan="${PREVIEW_SHEET_BUDGET.maxRows}"`);
     });
 
+    // A rule's formula is asked once per rendered cell, never once per cell its range declares.
+    const asksOf = (book: EngineBook): { asked: () => number; stop: () => void } => {
+        const compile = book.ask;
+        let asked = 0;
+        const spy = spyOn(book, 'ask').mockImplementation((sheet, typed, row, column) => {
+            const ask = compile(sheet, typed, row, column);
+            return (r, c) => {
+                asked += 1;
+                return ask(r, c);
+            };
+        });
+        return { asked: () => asked, stop: () => spy.mockRestore() };
+    };
+
+    const ruleOver = (rect: [number, number, number, number], formula: string): SheetSpec['records'] => ({
+        conditionalFormat: {
+            f1: {
+                type: 'default',
+                ranges: [rect],
+                order: 'a0',
+                format: { cellColor: '#d1f0d1' },
+                conditionName: 'formula',
+                conditionValue: [formula],
+            },
+        },
+    });
+
     test('a formula rule reaching past the window is evaluated only in the window', () => {
-        const cell = { v: 5, m: '5', ct: { fa: 'General', t: 'n' } };
-        const sheet: Sheet = {
-            id: 'cf',
-            name: 'CF',
-            celldata: [{ r: 0, c: 0, v: cell }],
-            data: [[cell]],
-            config: {},
-            conditionalFormats: formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 100_000], column: [0, 0] }],
-                    format: { cellColor: '#d1f0d1' },
-                    conditionName: 'formula',
-                    conditionValue: ['=A1>1'],
-                },
-            ]),
-        };
+        const book = bookOf({ cells: { A1: 5 }, records: ruleOver([0, 0, 100_000, 0], '=A1>1') });
+        const asks = asksOf(book);
+        const { html } = renderSheetsPreviewHtml(book, NO_MEDIA);
+        asks.stop();
 
-        const evaluate = spyOn(FormulaEngine.prototype, 'evaluateCompiled');
-        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
-        const evaluated = evaluate.mock.calls.length;
-        evaluate.mockRestore();
-
-        expect(evaluated).toBe(1); // one rendered cell, one evaluation
+        expect(asks.asked()).toBe(1); // one rendered cell, one evaluation
         expect(html).toContain('background:#d1f0d1');
     });
 
@@ -515,81 +482,40 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
         // shifts relative refs by target-minus-anchor, so target (2,0) must evaluate
         // =A3>1 (its own row); a clip that moved the range start would re-anchor the
         // rule and evaluate =A1>1 against the empty row 0 instead.
-        const cell = { v: 5, m: '5', ct: { fa: 'General', t: 'n' } };
-        const sheet: Sheet = {
-            id: 'cf-anchor',
-            name: 'CFAnchor',
-            celldata: [{ r: 2, c: 0, v: cell }],
-            data: [[null], [null], [cell]],
-            config: {},
-            conditionalFormats: formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 10], column: [0, 0] }],
-                    format: { cellColor: '#d1f0d1' },
-                    conditionName: 'formula',
-                    conditionValue: ['=A1>1'],
-                },
-            ]),
-        };
-
-        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
+        const { html } = renderSheetsPreviewHtml(
+            bookOf({ cells: { A3: 5 }, records: ruleOver([0, 0, 10, 0], '=A1>1') }),
+            NO_MEDIA,
+        );
         expect(html).toContain('background:#d1f0d1');
     });
 
     test('a formula rule anchored far above the window evaluates only the rendered cell', () => {
-        const cell = { v: 5, m: '5', ct: { fa: 'General', t: 'n' } };
-        const data: Sheet['data'] = Array.from({ length: 100_000 }, () => [null]);
-        data.push([cell]);
-        const sheet: Sheet = {
-            id: 'cf-far',
-            name: 'CFFar',
-            celldata: [{ r: 100_000, c: 0, v: cell }],
-            data,
-            config: {},
-            conditionalFormats: formatsOf([
-                {
-                    type: 'default',
-                    ranges: [{ row: [0, 10_000_000], column: [0, 0] }],
-                    format: { cellColor: '#d1f0d1' },
-                    conditionName: 'formula',
-                    conditionValue: ['=A1>1'],
-                },
-            ]),
-        };
+        const book = bookOf({ cells: { A100001: 5 }, records: ruleOver([0, 0, 10_000_000, 0], '=A1>1') });
+        const asks = asksOf(book);
+        const { html } = renderSheetsPreviewHtml(book, NO_MEDIA);
+        asks.stop();
 
-        const evaluate = spyOn(FormulaEngine.prototype, 'evaluateCompiled');
-        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
-        const evaluated = evaluate.mock.calls.length;
-        evaluate.mockRestore();
-
-        expect(evaluated).toBe(1);
+        expect(asks.asked()).toBe(1);
         expect(html).toContain('background:#d1f0d1');
     });
 
     test('a formula rule whose first range lies past the window still reads from that range', () => {
-        const cell = { v: 5, m: '5', ct: { fa: 'General', t: 'n' } };
-        const sheet: Sheet = {
-            id: 'cf-first-out',
-            name: 'CFFirstOut',
-            celldata: [{ r: 0, c: 0, v: cell }],
-            data: [[cell]],
-            config: {},
-            conditionalFormats: formatsOf([
-                {
+        const records: SheetSpec['records'] = {
+            conditionalFormat: {
+                f1: {
                     type: 'default',
                     ranges: [
-                        { row: [299, 310], column: [0, 0] },
-                        { row: [0, 2], column: [0, 0] },
+                        [299, 0, 310, 0],
+                        [0, 0, 2, 0],
                     ],
+                    order: 'a0',
                     format: { cellColor: '#d1f0d1' },
                     conditionName: 'formula',
                     conditionValue: ['=A300>1'],
                 },
-            ]),
+            },
         };
-
-        const { html } = renderSheetsPreviewHtml(sheetsBook([sheet]), NO_MEDIA);
+        const { html } = renderSheetsPreviewHtml(bookOf({ cells: { A1: 5 }, records }), NO_MEDIA);
         expect(html).toContain('background:#d1f0d1');
     });
 });
@@ -614,6 +540,6 @@ describe('eigensheets export and preview (hidden sheets)', () => {
 });
 
 // Recorded from the deterministic golden fixture. Regenerate (and justify) only on
-// an intentional renderer or preview-budget change. Last move: the preview reads the book, so the field-level
-// edit is to the value, which the book shows (2026-11-17).
-const GOLDEN_BODY_SHA256 = '124a461fd759e6095759d0eb25706775c1b7cee2589d120f83e1fbfce937e26e';
+// an intentional renderer or preview-budget change. Last move: the read computes the formulas the fixture stores
+// uncomputed (2026-11-30).
+const GOLDEN_BODY_SHA256 = 'b6ee8b2d821a035d81a6011c2ba86143b2fcf0bda9893794229a43cebc56b4eb';

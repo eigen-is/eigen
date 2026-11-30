@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, MAX_CHART_POINTS, parseChartSpec } from '@workspace/lib/charts';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { toA1 } from '../../engine/a1-notation';
-import { cellsOf, Sheet } from '../../engine/book/handle';
+import { Sheet } from '../../engine/book/handle';
 import type { ChartRange } from '../../engine/chart-range';
 import {
     chartRangeData,
@@ -14,7 +14,7 @@ import {
     suggestChartSpec,
 } from '../../engine/chart-range';
 import type { SheetSpec } from '../book';
-import { workbookOf } from '../book';
+import { reader, workbookOf } from '../book';
 
 const ref = (row: [number, number], column: [number, number], sheetId = 's1'): CellRangeRef => ({
     sheetId,
@@ -58,7 +58,7 @@ const sheets = [
     { id: 's2', name: 'Wide sheet' },
     { id: 's3', name: "Bob's" },
 ];
-const book = cellsOf(
+const book = reader(
     workbookOf(grid('s1', 'Sheet1', table), grid('s2', 'Wide sheet', wide), grid('s3', "Bob's", numbers)),
 );
 
@@ -244,11 +244,11 @@ describe('suggestChartSpec', () => {
     });
 
     test('more series than a chart holds is refused', () => {
-        const many = cellsOf(workbookOf(grid('w', 'W', [Array.from({ length: 40 }, (_, i) => i)])));
+        const many = reader(workbookOf(grid('w', 'W', [Array.from({ length: 40 }, (_, i) => i)])));
         // One row of 40: the row is longer, so 1 series of 40 points.
         expect(suggestChartSpec(ref([0, 0], [0, 39], 'w'), many)).toMatchObject({ data: { series: [{}] } });
         const square = Array.from({ length: 40 }, () => Array.from({ length: 40 }, () => 1));
-        expect(suggestChartSpec(ref([0, 39], [0, 39], 'q'), cellsOf(workbookOf(grid('q', 'Q', square))))).toBe(
+        expect(suggestChartSpec(ref([0, 39], [0, 39], 'q'), reader(workbookOf(grid('q', 'Q', square))))).toBe(
             'too-many-series',
         );
     });
@@ -273,7 +273,7 @@ describe('currentRegion', () => {
 
     test('a 10,000-row table stops growing past the values a chart draws, in linear reads', () => {
         const rows = Array.from({ length: 10_000 }, (_, r) => Array.from({ length: 5 }, (_, c) => r * c));
-        const tall = cellsOf(workbookOf(grid('t', 'Tall', rows)));
+        const tall = reader(workbookOf(grid('t', 'Tall', rows)));
         const values = spyOn(Sheet.prototype, 'value');
         const displays = spyOn(Sheet.prototype, 'display');
         try {

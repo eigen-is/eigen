@@ -6,12 +6,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
-import { cellsOf } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { clearMeasureTextCache } from '../../../state/modules/text';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowAt } from '../../../state/render/overflow';
 import type { SheetSpec } from '../../book';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
 
 // 100px columns: the right edge of column c sits at (c + 1) * 100.
@@ -38,7 +37,7 @@ function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as 
             if (cell.look) looks.push([at(column, row), cell.look]);
         }
     }
-    const sheet = cellsOf(workbookOf({ ...spec, cells: held, looks })).sheet('s1');
+    const sheet = reader(workbookOf({ ...spec, cells: held, looks })).sheet('s1');
     if (!sheet) throw new Error('No sheet');
     clearMeasureTextCache();
     const measureText = (text: string) => ({

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
+// The workbook's worker, on this thread.
+await import('../../../../../../packages/sheet/src/test/workers');
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');

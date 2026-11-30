@@ -34,8 +34,8 @@ const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): Conditiona
 function version(ctx: Context, workbook: Workbook, ops: Op[], changed: Changed) {
     applyOps(workbook, ops);
     while (workbook.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
-    ctx.book = cellsOf(workbook);
-    settleView(ctx, changed);
+    ctx.book = cellsOf(workbook, workbook.engine);
+    settleView(ctx, changed, changed === 'all');
 }
 
 const typed = (row: number, column: number, v: number, sheet = 's1'): Op => ({
@@ -210,7 +210,7 @@ describe('the sheet on screen', () => {
     test('a load opens the first sheet that is shown', () => {
         const ctx = three();
         ctx.currentSheetId = '';
-        settleView(ctx, 'all');
+        settleView(ctx, 'all', true);
         expect(ctx.currentSheetId).toBe('b');
         expect(ctx.visibledatarow[0]).toBe(50);
         expect(firstVisibleSheetId(ctx)).toBe('b');
@@ -221,7 +221,7 @@ describe('the sheet on screen', () => {
     test('a switch lays the new sheet out, keeps what the tab had on the old one, and closes the editor', () => {
         const ctx = three();
         ctx.currentSheetId = 'b';
-        settleView(ctx, 'all');
+        settleView(ctx, 'all', true);
         ctx.scrollTop = 120;
         ctx.selections = [{ row: [3, 3], column: [1, 1] }];
         ctx.editingCellPosition = [3, 1];
@@ -241,7 +241,7 @@ describe('the sheet on screen', () => {
     test('a hidden sheet, a missing one and the current one are no switch', () => {
         const ctx = three();
         ctx.currentSheetId = 'b';
-        settleView(ctx, 'all');
+        settleView(ctx, 'all', true);
         const { sheetViewRecord } = ctx;
         for (const id of ['a', 'nope', 'b']) changeSheet(ctx, id);
         expect(ctx.currentSheetId).toBe('b');
@@ -251,9 +251,9 @@ describe('the sheet on screen', () => {
     test('a version that names cells leaves the sheet and its layout alone', () => {
         const ctx = three();
         ctx.currentSheetId = 'b';
-        settleView(ctx, 'all');
+        settleView(ctx, 'all', true);
         const { visibledatarow, selections } = ctx;
-        settleView(ctx, [['b', [0, 0, 5, 5]]]);
+        settleView(ctx, [['b', [0, 0, 5, 5]]], false);
         expect(ctx.visibledatarow).toBe(visibledatarow);
         expect(ctx.selections).toBe(selections);
     });

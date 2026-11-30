@@ -4,15 +4,15 @@
 
 import { describe, expect, spyOn, test } from 'bun:test';
 import { toA1 } from '../../engine/a1-notation';
-import { cellsOf, Sheet } from '../../engine/book/handle';
+import { Sheet } from '../../engine/book/handle';
 import { regionAround } from '../../engine/region';
-import { workbookOf } from '../book';
+import { reader, workbookOf } from '../book';
 
 function sheetOf(rows: readonly (readonly (string | number)[])[]): Sheet {
     const cells = Object.fromEntries(
         rows.flatMap((row, r) => row.flatMap((value, c) => (value === '' ? [] : [[toA1(r, c), value]]))),
     );
-    const sheet = cellsOf(workbookOf({ cells })).sheet('s1');
+    const sheet = reader(workbookOf({ cells })).sheet('s1');
     if (!sheet) throw new Error('no sheet');
     return sheet;
 }

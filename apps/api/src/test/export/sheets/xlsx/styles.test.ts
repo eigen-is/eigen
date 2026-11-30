@@ -3,11 +3,11 @@ import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
-import { xlsxToSheets } from '../../../../lib/import/sheets/from-xlsx';
 import { defaultFontDigitWidth, readDxfs, readLooks } from '../../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { openZip } from '../../../../lib/ooxml/zip';
-import { exportXlsx, styleSheet as fixtureStyles, rowsXml, xlsxFixture } from '../../../fixtures/xlsx';
+import { bookOf } from '../../../fixtures/sheets-book';
+import { exportXlsx } from '../../../fixtures/xlsx';
 
 function registryOf() {
     const lost: CountedWarningCode[] = [];
@@ -31,19 +31,16 @@ describe('the style registry', () => {
         expect(sizes).toEqual(['10', '409', '1', '11.5', '14']);
     });
 
-    test("a size Excel holds, its largest or one between half points, comes back from an import's export whole", () => {
-        const styles = fixtureStyles({
-            fonts: [
-                '<font><sz val="409"/><name val="Calibri"/></font>',
-                '<font><sz val="10.25"/><name val="Calibri"/></font>',
-            ],
-            xfs: ['<xf fontId="1"/>', '<xf fontId="2"/>'],
-        });
-        const data = rowsXml([
-            ['A1', 'big', 1],
-            ['A2', 'quarter', 2],
-        ]);
-        const bytes = exportXlsx(xlsxToSheets(xlsxFixture({ sheets: [{ data }], styles })));
+    test('a size Excel holds, its largest or one between half points, is written whole', () => {
+        const bytes = exportXlsx(
+            bookOf({
+                cells: { A1: 'big', A2: 'quarter' },
+                looks: [
+                    ['A1', { fs: 409 }],
+                    ['A2', { fs: 10.25 }],
+                ],
+            }),
+        );
         const xml = new TextDecoder().decode(openZip(bytes).read('xl/styles.xml'));
         const sizes = [...xml.matchAll(/<sz val="([^"]*)"\/>/g)].map((match) => match[1]);
         expect(sizes).toEqual(['10', '409', '10.25']);
@@ -90,15 +87,23 @@ describe('the style registry', () => {
         const looks = readLooks(styleSheet(styles.xml()), []);
         // The import gives every cell of a format its font whole.
         const font = { fs: 10, ff: 'Inter' };
-        expect(looks[ids[0]].cell).toEqual({ bl: 1, it: 1, un: 1, cl: 1, fs: 14, fc: '#FF0000', ff: 'Source Serif 4' });
-        expect(looks[ids[1]].cell).toEqual({ ...font, bg: '#0080FF', ht: 0, vt: 0, tb: '2' });
-        expect(looks[ids[2]].cell).toEqual({ ...font, rt: 45, ht: 2, vt: 1 });
-        expect(looks[ids[3]].cell).toEqual({ ...font, rt: -45 });
-        expect(looks[ids[4]].cell).toEqual({ ...font, rt: 'vertical' });
-        expect(looks[bordered].border).toEqual({
-            l: { style: 8, color: '#FF0000' },
-            t: { style: 1, color: '#000000' },
-            s: { style: 2, color: '#00FF00' },
+        expect(looks[ids[0]].attrs).toEqual({
+            bl: 1,
+            it: 1,
+            un: 1,
+            cl: 1,
+            fs: 14,
+            fc: '#FF0000',
+            ff: 'Source Serif 4',
+        });
+        expect(looks[ids[1]].attrs).toEqual({ ...font, bg: '#0080FF', ht: 0, vt: 0, tb: '2' });
+        expect(looks[ids[2]].attrs).toEqual({ ...font, rt: 45, ht: 2, vt: 1 });
+        expect(looks[ids[3]].attrs).toEqual({ ...font, rt: -45 });
+        expect(looks[ids[4]].attrs).toEqual({ ...font, rt: 'vertical' });
+        expect(looks[bordered].attrs).toMatchObject({
+            bdl: { style: 8, color: '#FF0000' },
+            bdt: { style: 1, color: '#000000' },
+            bdd: { style: 2, color: '#00FF00' },
         });
     });
 
@@ -130,17 +135,18 @@ describe('the style registry', () => {
         expect(xml).toContain('<numFmt numFmtId="168" formatCode="mm-dd-yy"/>');
         const looks = readLooks(styleSheet(xml), []);
         expect(ids[0]).toBe(0);
-        // The import draws a format numfmt can't parse as General.
-        expect(ids.slice(1).map((id) => looks[id].numFmt)).toEqual([
+        // Each comes back in Eigen's convention, month as M; one numfmt can't parse is kept, drawn as General.
+        expect(ids.slice(1).map((id) => looks[id].attrs.fa)).toEqual([
             '0.00%',
             '#,##0.00',
             '@',
-            'm/d/yyyy',
-            'yyyy-mm-dd hh:mm:ss',
+            'M/d/yyyy',
+            'yyyy-MM-dd hh:mm:ss',
             '[$€]#,##0.00',
-            undefined,
-            'mm-dd-yy',
+            'h:mm AM/PM "Mon" \\M [Magenta]0',
+            'MM-dd-yy',
         ]);
+        expect(looks[ids[7]].isDate).toBe(false);
         expect(xml).toMatch(/<xf numFmtId="10" /);
         expect(xml).toMatch(/<xf numFmtId="4" /);
         expect(xml).toMatch(/<xf numFmtId="49" /);

@@ -8,14 +8,14 @@ A reader turns a stored document into plain data: a doc into ProseMirror JSON (t
 
 A collab document is stored as compressed Yjs blobs in the `data.db` of its container, the Drive folder that holds the document. Materializing it means applying those blobs to a fresh `Y.Doc` in memory, and that costs CPU in proportion to the document's size. So the heavy work runs in a transform process, a separate Bun process that keeps it off the event loop every other request shares ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)). The main thread copies the blobs out, and the transform builds the `Y.Doc` and runs the reader. A transform has no Mount, the object through which Drive reaches a mount's files and databases ([STORAGE.md](STORAGE.md#a-mount-is-a-paths-table-over-one-of-three-backends)). That is why a reader takes a `Y.Doc` and never a Mount. A stickies board is small and a chat is not Yjs at all, so those two readers run on the main thread, and only search uses them.
 
-Two details surprise people: only the export read recalculates a sheet ([§ The sheets reader](#the-sheets-reader-replays-ops-and-recalcs-only-for-export)), and a replace into an open document drops what its editors had pending ([§ A replace doesn't merge](#a-replace-doesnt-merge-an-insert-arrives-as-a-peers-edit)).
+Two details surprise people: every sheets read computes what nobody computed, for at most 10 s ([§ The sheets reader](#the-sheets-reader-lands-the-log-and-computes-what-nobody-computed)), and a replace into an open document drops what its editors had pending ([§ A replace doesn't merge](#a-replace-doesnt-merge-an-insert-arrives-as-a-peers-edit)).
 
 ## A reader takes a Y.Doc, never a Mount
 
 | Type | Reader | Returns | Writer |
 |---|---|---|---|
 | `.eigendoc` | `readEigendocFromDoc`, `readEigendocPage`, `readEigendocStyle` (`doc.ts`) | ProseMirror `JSONContent`, the `PageSetup`, the `NormalStyle` | `commitEigendocImport` |
-| `.eigensheets` | `readSheetsFromDoc` (`sheets.ts`) | `{ sheets, recalcError }` | `writeSheetsSnapshot`, an insert's `addSheetsBatch` |
+| `.eigensheets` | `readBook` (`sheets.ts`) | the `Workbook`, or the `RefusalKey` of why none loads | `writeBookSnapshot`, an insert's `insertXlsxBatch` |
 | `.eigenslides` | `readVectorFromDoc` (`packages/lib/src/vector/read-vector.ts`) | `VectorScene` | `replaceSlidesInYjs`, `insertSlidesIntoYjs` (`slides.ts`), for the pptx import |
 | `.eigenvector` | `readVectorFromDoc` | `VectorScene` | none |
 | `.eigenstickies` | `readStickiesContent` (`stickies.ts`, main thread) | card and column text | none |
@@ -39,11 +39,11 @@ The layer takes a resolved Mount and `DrivePath` and assumes the caller already 
 
 These two serve only the search extract, and both are cheap. `readStickiesContent` materializes the board's small Y.Doc directly. Chat's `data.db` is relational, not a Yjs log, so `readChatContent` walks the newest messages a page at a time on the same `createdAt` index `getMessages` uses, and stops when the text reaches `capBytes`. Each line starts with its author's name and email, so a Drive search finds a chat by either. The cap is a parameter because the extract indexes about 100 KB per file ([SEARCH.md](SEARCH.md#documents-are-extracted-by-the-readers-export-and-preview-use)).
 
-## The sheets reader replays ops and recalcs only for export
+## The sheets reader lands the log and computes what nobody computed
 
-`readSheetsFromDoc` decodes `state.snapshot`, replays the pending op batches through the engine's `replaySheetsOps`, and materializes each sheet's dense `data` matrix, which the renderers and the cross-sheet resolver read. The editor replays the same way, and the op rules are in [SHEETS.md](SHEETS.md#an-edit-is-an-op-in-a-yarray). A document with no snapshot reads as the default sheets (`decodeOrDefault`), the base the editor recorded its first ops against, so a workbook nobody edited exports as one blank sheet.
+`readBook` loads the snapshot's book through the engine's `loadBook` and lands the log's batches on it, as the editor does ([SHEETS.md](SHEETS.md#an-edit-is-an-op-in-a-yarray)). A document with no snapshot starts from the blank book, the base the editor recorded its first edits against, so a workbook nobody edited exports as one blank sheet. A snapshot no book loads from has no book: `readBook` answers its `RefusalKey`, the export answers 409 and the preview and the search extract give nothing.
 
-Only the export read recalcs, and only a workbook nobody computed ([SHEETS.md § The editor computes on write](SHEETS.md#the-editor-computes-on-write-the-server-only-what-nobody-computed)). The replay itself recomputes what a sheet, row or column op affects, on every read ([SHEETS.md](SHEETS.md#a-sheet-row-or-column-op-recomputes-on-every-reader)). A recalc that throws falls back to the replayed values and reports `recalcError`, so an export never fails on it.
+The read then computes what nobody computed for at most 10 s ([SHEETS.md § The editor computes on write](SHEETS.md#the-editor-computes-on-write-the-server-only-what-nobody-computed)). Past that the formulas keep the values they last held and the reader adds the `recalc-failed` warning `UNSETTLED_BOOK`, so a read never fails on it.
 
 ## The references reader names the parts a state uses
 
@@ -66,7 +66,7 @@ Each type has a replacing writer. `writeSheetsSnapshot` sets `state.snapshot` an
 
 They write into the live `CollabDocument`, so the change persists and reaches connected editors like any edit, and a sheet editor loads the new snapshot into its grid. But nothing merges. The sheet ops a peer made since the last compaction are cleared with the rest, and a peer's unsynced typing inside a deleted paragraph has nowhere to land. So an Import… that replaces saves a version first ([EXPORT.md](EXPORT.md#a-replace-saves-a-version-first)), and `Drive` still has no check for an open session ([ROADMAP.md](ROADMAP.md)). `convertToDocument` writes into a document it has just created, so no one can be editing it.
 
-The inserting writers add records and rewrite none, so a live editor keeps what it holds, its undo stack and its comments. `insertSlidesIntoYjs` writes every slide and element under a fresh id after the current slide ([SLIDES.md](SLIDES.md#the-deck-writer-inserts-under-fresh-ids-and-only-a-replace-clears-the-deck)). An xlsx insert pushes the file's sheets as `addSheet` ops onto `ops`, which an open tab applies like a peer's new tab ([SHEETS.md](SHEETS.md#an-imported-tab-arrives-as-an-addsheet-op-renamed-as-duplicate-names-a-copy)). `addSheetsBatch` builds them in the transform process, renaming and re-iding the file's sheets against the workbook it replays there, and the ops hold the sheets whole until the next compaction folds them into the snapshot.
+The inserting writers add records and rewrite none, so a live editor keeps what it holds, its undo stack and its comments. `insertSlidesIntoYjs` writes every slide and element under a fresh id after the current slide ([SLIDES.md](SLIDES.md#the-deck-writer-inserts-under-fresh-ids-and-only-a-replace-clears-the-deck)). An xlsx insert pushes one batch onto the workbook's batch log, a `sheet` op that adds the file's sheets, which an open tab applies like a peer's new tab ([SHEETS.md](SHEETS.md#an-imported-tab-arrives-as-an-addsheet-op-renamed-as-duplicate-names-a-copy)). `insertXlsxBatch` builds it in the transform process: it loads the workbook, gives the file's sheets fresh ids, names no tab has and places after the last tab, and lands the batch on that load, so a batch the book refuses is refused before it is pushed. The batch holds the sheets whole until the next fold writes them into the snapshot.
 
 ## See also
 

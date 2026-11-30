@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2510 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2517 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -367,12 +367,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SSEProvider` | `@workspace/ui/components/sse-provider` | packages/ui/src/components/sse-provider/sse-provider.tsx |
 | `UploadProvider` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-provider.tsx |
 
-## Contexts, schemas & classes (19)
+## Contexts, schemas & classes (20)
 
 | Name | Import from | File |
 |------|-------------|------|
 | `EditRefusal` | `@workspace/formula` | packages/formula/src/recalc/edit-plan.ts |
 | `Engine` | `@workspace/formula` | packages/formula/src/recalc/engine.ts |
+| `Telling` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `AppError` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `CommandPaletteContext` | `@workspace/lib/command-palette` | packages/lib/src/core/command-palette/hooks/use-command-palette.ts |
 | `ChartNode` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/chart.ts |
@@ -726,19 +727,22 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (486)
+## Types (489)
 
 | Name | Import from | File |
 |------|-------------|------|
 | `CellSink` | `@workspace/formula` | packages/formula/src/store/workbook.ts |
 | `EditResult` | `@workspace/formula` | packages/formula/src/recalc/recalc.ts |
 | `FormulaError` | `@workspace/formula` | packages/formula/src/values/errors.ts |
+| `Given` | `@workspace/formula` | packages/formula/src/recalc/engine.ts |
 | `LineEdit` | `@workspace/formula` | packages/formula/src/edit/transform.ts |
 | `Literal` | `@workspace/formula` | packages/formula/src/store/workbook.ts |
 | `Move` | `@workspace/formula` | packages/formula/src/edit/move.ts |
+| `News` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `RecalcResult` | `@workspace/formula` | packages/formula/src/recalc/recalc.ts |
 | `Rewrite` | `@workspace/formula` | packages/formula/src/recalc/edit-plan.ts |
 | `SheetSource` | `@workspace/formula` | packages/formula/src/store/workbook.ts |
+| `Tell` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `Edit` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `FormulaNode` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `SheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
@@ -1217,15 +1221,17 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1329)
+## Utilities & constants (1332)
 
 | Name | Import from | File |
 |------|-------------|------|
 | `CALC` | `@workspace/formula` | packages/formula/src/values/errors.ts |
+| `CellKind` | `@workspace/formula` | packages/formula/src/store/column.ts |
 | `DIV0` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `ERROR` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `errorOf` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `FUNCTIONS` | `@workspace/formula` | packages/formula/src/functions/library.ts |
+| `KIND_MASK` | `@workspace/formula` | packages/formula/src/store/column.ts |
 | `NA` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `NAME` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `NULL` | `@workspace/formula` | packages/formula/src/values/errors.ts |
@@ -1245,12 +1251,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `firstPushed` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
-| `foreignAsFiled` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `GONE` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `GRID_COLUMNS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `GRID_ROWS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `hostClasses` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `intersect` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
+| `isLegacy` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLine` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `keptFrom` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `keptSpans` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -1287,6 +1293,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `transformLines` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `transformMove` | `@workspace/formula/text` | packages/formula/src/edit/move.ts |
 | `typedText` | `@workspace/formula/text` | packages/formula/src/text/typed.ts |
+| `xlsxTree` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `handleAdminSSEvent` | `@workspace/lib/admin` | packages/lib/src/core/admin/sse-handlers.ts |
 | `api` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `API_HOST` | `@workspace/lib/api` | packages/lib/src/core/api.ts |

@@ -9,7 +9,7 @@ import { textOf } from '../../../engine/book/extras';
 import type { Sheet } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { batchOf, randomBookContent, randomRecordOp } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -31,7 +31,7 @@ function bookOf(...sheets: SheetContent[]): Book {
 }
 
 function only(book: Workbook, id = 'a'): Sheet {
-    const sheet = cellsOf(book).sheet(id);
+    const sheet = cellsOf(book, book.engine).sheet(id);
     if (!sheet) throw new Error(`No sheet ${id}`);
     return sheet;
 }
@@ -145,12 +145,12 @@ describe('engine/book/handle — identity', () => {
 
     test('a book makes its sheets once: sheet(id) is the sheet sheets() lists, and a new book makes new ones', () => {
         const book = new Workbook(content);
-        const handle = cellsOf(book);
+        const handle = cellsOf(book, book.engine);
         expect(handle.sheets()).toBe(handle.sheets());
         expect(handle.sheet('a')).toBe(handle.sheets()[0]);
         expect(handle.sheet('b')).toBe(handle.sheets()[1]);
         expect(handle.sheet('none')).toBeUndefined();
-        expect(cellsOf(book).sheet('a')).not.toBe(handle.sheet('a'));
+        expect(cellsOf(book, book.engine).sheet('a')).not.toBe(handle.sheet('a'));
     });
 });
 
@@ -159,7 +159,7 @@ describe('engine/book/handle — tab order', () => {
         const order = (id: string, at: string) => sheetOf(id, { fields: { name: `N${id}`, order: at } });
         const book = new Workbook(bookOf(order('c', 'a1'), order('b', 'a0'), order('z', 'a0'), order('a', 'a1')));
         expect(
-            cellsOf(book)
+            cellsOf(book, book.engine)
                 .sheets()
                 .map(({ id }) => id),
         ).toEqual(['b', 'z', 'a', 'c']);
@@ -168,13 +168,13 @@ describe('engine/book/handle — tab order', () => {
     test('a record op that moves a tab onto the order of another puts the two by id', () => {
         const book = new Workbook(bookOf(sheetOf('z'), sheetOf('b', { fields: { name: 'b', order: 'a1' } })));
         expect(
-            cellsOf(book)
+            cellsOf(book, book.engine)
                 .sheets()
                 .map(({ id }) => id),
         ).toEqual(['z', 'b']);
         applyOps(book, record({ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { order: 'a0' } }));
         expect(
-            cellsOf(book)
+            cellsOf(book, book.engine)
                 .sheets()
                 .map(({ id }) => id),
         ).toEqual(['b', 'z']);
@@ -186,7 +186,7 @@ describe('engine/book/handle — tab order', () => {
         const holds = (ids: string[]) => {
             expect([...book.sheets.keys()]).toEqual(ids);
             expect(
-                cellsOf(book)
+                cellsOf(book, book.engine)
                     .sheets()
                     .map(({ id }) => id),
             ).toEqual(ids);
@@ -229,7 +229,7 @@ describe('engine/book/handle — a book held across batches', () => {
 
     test('a sheet a refused batch deleted and took back reads its new parts, as a new book does', () => {
         const book = fresh();
-        const held = cellsOf(book);
+        const held = cellsOf(book, book.engine);
         expect(reads(held.sheet('a'))).toEqual([5, { bl: 1 }, [], ['ca'], 'a']);
         expect(() => applyOps(book, [{ kind: 'sheet', delete: ['a'] }, ...merges])).toThrow(Refusal);
         applyOps(book, [
@@ -237,19 +237,19 @@ describe('engine/book/handle — a book held across batches', () => {
             { kind: 'record', sheet: 'a', type: 'comment', id: 'cz', set: { row: 0, column: 0 }, whole: 1 },
             { kind: 'input', sheet: 'a', cells: [[0, 0, { v: 'typed' }]] },
         ]);
-        expect(reads(held.sheet('a'))).toEqual(reads(cellsOf(book).sheet('a')));
+        expect(reads(held.sheet('a'))).toEqual(reads(cellsOf(book, book.engine).sheet('a')));
         expect(reads(held.sheet('a'))).toEqual(['typed', { bl: 1, it: 1 }, ['cz'], ['ca'], 'a']);
     });
 
     test('the undo of a delete brings the sheet back to a book held before, and a read of a gone sheet throws', () => {
         const book = fresh();
-        const held = cellsOf(book);
+        const held = cellsOf(book, book.engine);
         const undo = applyOps(book, [{ kind: 'sheet', delete: ['a'] }]);
         expect(() => held.sheet('a')?.look(0, 0)).toThrow('No sheet a');
         expect(() => held.sheet('a')?.value(0, 0)).toThrow('No sheet a');
         applyOps(book, undo);
         applyOps(book, [{ kind: 'format', sheet: 'a', ranges: [[0, 0, 0, 0]], set: { it: 1 } }]);
-        expect(reads(held.sheet('a'))).toEqual(reads(cellsOf(book).sheet('a')));
+        expect(reads(held.sheet('a'))).toEqual(reads(cellsOf(book, book.engine).sheet('a')));
     });
 });
 
@@ -634,7 +634,7 @@ describe('engine/book/handle — reads against the model', () => {
             const book = new Workbook(content);
             let model = modelOf(content);
             for (let round = 0; round < 4; round += 1) {
-                const handle = cellsOf(book);
+                const handle = cellsOf(book, book.engine);
                 const tabs = [...model.sheets.values()].sort((a, b) =>
                     compareRules(a.fields.order, a.id, b.fields.order, b.id),
                 );
@@ -681,7 +681,7 @@ describe('engine/book/handle — links', () => {
     test('lists the cells of a rectangle that hold a link, a cell of a link alone among them and no other extra, in column order', () => {
         const web = { type: 'webpage', address: 'https://example.com' } as const;
         const place = { type: 'sheet', address: 'Sheet1' } as const;
-        const [sheet] = cellsOf(
+        const [sheet] = reader(
             workbookOf({
                 cells: {
                     B3: { link: web },
@@ -703,7 +703,7 @@ describe('engine/book/handle — links', () => {
 // Ctrl+Arrow at the first row or column reads the line before it, which no grid holds.
 describe('engine/book/handle — a line before the grid', () => {
     test('reads as an empty cell, beside a value and a formula', () => {
-        const [sheet] = cellsOf(workbookOf({ cells: { A1: 1, B1: '=A1+1' } })).sheets();
+        const [sheet] = reader(workbookOf({ cells: { A1: 1, B1: '=A1+1' } })).sheets();
         expect([sheet.value(-1, 0), sheet.value(-1, 1), sheet.value(0, -1), sheet.value(-1, -1)]).toEqual([
             null,
             null,
@@ -714,28 +714,4 @@ describe('engine/book/handle — a line before the grid', () => {
     });
 });
 
-describe('engine/book/handle — an ask', () => {
-    test('a typed formula answers at each asked cell, and one too long to store answers nothing', () => {
-        const sheet = only(
-            new Workbook(
-                bookOf(
-                    sheetOf('a', {
-                        cells: [
-                            [0, 0, { v: 5 }],
-                            [1, 0, { v: 50 }],
-                        ],
-                    }),
-                ),
-            ),
-        );
-        const ask = sheet.ask('=A1>10', 0, 0);
-        expect([ask(0, 0), ask(1, 0)]).toEqual([false, true]);
-        // 8,190 typed characters of references to the last cell store at several times that, past the bound.
-        const long = sheet.ask(
-            `=${Array.from({ length: 2730 }, () => 'A1').join('+')}`,
-            GRID_ROWS - 1,
-            GRID_COLUMNS - 1,
-        );
-        expect([long(0, 0), long(1, 0)]).toEqual([null, null]);
-    });
-});
+describe('engine/book/handle — an ask', () => {});

@@ -5,11 +5,10 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { LineAttrs, Span } from '@workspace/lib/sheets/ops';
-import { cellsOf } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { createFilterOptions, getFilterButtonAtPosition } from '../../../state/modules/filter';
 import type { SheetSpec } from '../../book';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { contextFactory } from '../factories/context';
 
 type Range = { row: [number, number]; column: [number, number] };
@@ -26,7 +25,7 @@ function buildOptions(ctx: Context, range?: Range, sheetIndex = 0, columns: [Spa
                     : {},
         }),
     );
-    ctx.book = cellsOf(workbookOf(...specs));
+    ctx.book = reader(workbookOf(...specs));
     createFilterOptions(ctx);
 }
 

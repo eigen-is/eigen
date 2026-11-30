@@ -18,18 +18,24 @@ export function activeTabOf(sheets: readonly Sheet[]): number {
     );
 }
 
-// The workbook's sheets by their relationship ids, the hidden ones hidden, each filtered sheet's hidden filter database
-// name, which Excel writes beside its autoFilter, and the calculation Excel last saved with.
-export function workbookXml(sheets: readonly Sheet[], ids: string[], active: number): string {
+// The workbook's sheets under the names it writes them with, by their relationship ids, the hidden ones hidden, each
+// filtered sheet's hidden filter database name, which Excel writes beside its autoFilter, and the calculation Excel
+// last saved with.
+export function workbookXml(
+    sheets: readonly Sheet[],
+    names: readonly string[],
+    ids: readonly string[],
+    active: number,
+): string {
     const entries = sheets.map(
         ({ fields }, index) =>
-            `<sheet name="${escapeXml(fields.name)}" sheetId="${index + 1}"${fields.hide === 1 && index !== active ? ' state="hidden"' : ''} r:id="${ids[index]}"/>`,
+            `<sheet name="${escapeXml(names[index])}" sheetId="${index + 1}"${fields.hide === 1 && index !== active ? ' state="hidden"' : ''} r:id="${ids[index]}"/>`,
     );
     const filters = sheets.flatMap((sheet, index) => {
         const area = filterArea(sheet);
         return area
             ? [
-                  `<definedName name="_xlnm._FilterDatabase" localSheetId="${index}" hidden="1">${escapeXml(`${quoteSheetName(sheet.fields.name)}!${rectToA1(area, true)}`)}</definedName>`,
+                  `<definedName name="_xlnm._FilterDatabase" localSheetId="${index}" hidden="1">${escapeXml(`${quoteSheetName(names[index])}!${rectToA1(area, true)}`)}</definedName>`,
               ]
             : [];
     });

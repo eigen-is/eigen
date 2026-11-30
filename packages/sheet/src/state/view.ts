@@ -2,7 +2,7 @@
 // the book holds. settleView runs once for every version of the book, whoever made it, with what that version changed:
 // a load changes everything, a recalc pass names the cells whose value it changed, and an edit will name its own. The
 // rule counts, rule answers and chart drawings kept from version to version are dropped where the version changed what
-// they read.
+// they read, and the view is laid out anew when the version changed anything beyond values.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
@@ -20,10 +20,11 @@ import { normalizeSelection } from './modules/selection';
 // version moves cells (lines, a sheet-list change, a sort, a cut-paste move) passes 'all'; a filter does not.
 export type Changed = 'all' | readonly (readonly [sheet: string, rect: Rect])[];
 
-export function settleView(ctx: Context, changed: Changed): void {
-    forgetRules(ctx.book, changed);
+// A version that moved no cell can still change what the layout reads: a record, a filter's rows or the bands' extent.
+export function settleView(ctx: Context, changed: Changed, laysOut: boolean): void {
+    forgetRules(ctx, changed);
     forgetChartDrawings(ctx.book, changed);
-    if (changed !== 'all') return;
+    if (!laysOut) return;
     settleCurrentSheet(ctx);
     layOut(ctx);
 }

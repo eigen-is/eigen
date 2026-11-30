@@ -1,8 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { CHART_MAX_SIDE, DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { Sheet } from '@workspace/lib/sheets';
 import {
-    encodeSheetsSnapshot,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_COL_WIDTH,
@@ -13,9 +11,9 @@ import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
+import type { EngineBook } from '@workspace/sheet/engine';
 import { toA1 } from '@workspace/sheet/engine';
-import * as Y from 'yjs';
-import type { SheetsBook } from '../../lib/document/sheets';
+import type * as Y from 'yjs';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
 import type { Axis } from '../../lib/export/sheets/cell-style';
 import { trackAt } from '../../lib/export/sheets/cell-style';
@@ -32,7 +30,7 @@ import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { MAX_PDF_PAGE_PX } from '../../lib/export/weasyprint';
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/ooxml/zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
-import { bookOf } from '../fixtures/sheets-book';
+import { bookOf, sheetsDocOf } from '../fixtures/sheets-book';
 import { NO_MEDIA } from '../setup';
 
 type RenderOut = { html: string; css: string };
@@ -63,10 +61,12 @@ const cols = (html: string) => html.match(/<col /g)?.length ?? 0;
 const trs = (html: string) => html.match(/<tr /g)?.length ?? 0;
 const side = { style: 1, color: '#000' };
 const FAR_CORNER = toA1(REFERENCE_ROW_COUNT - 1, REFERENCE_COLUMN_COUNT - 1);
-const farLook: [string, CellAttrs] = [FAR_CORNER, { bdb: side }];
+// One cell in from the corner, as a look on the grid's last row or column is that line's formatting, which the window
+// leaves out.
+const farLook: [string, CellAttrs] = [toA1(REFERENCE_ROW_COUNT - 2, REFERENCE_COLUMN_COUNT - 2), { bdb: side }];
 
 // A side of a cost ratio: the screen export of `read`.
-const rendered = (read: SheetsBook) => ({ run: () => renderSheetsHtml(read, NO_MEDIA, 'screen') });
+const rendered = (read: EngineBook) => ({ run: () => renderSheetsHtml(read, NO_MEDIA, 'screen') });
 
 describe('Sheets HTML export — floating images', () => {
     const PIXEL =
@@ -210,7 +210,7 @@ describe('Sheets HTML export — floating images', () => {
     test('the embedded data: URI survives the document sanitizer', () => {
         const doc = sheetsHtmlDocument({
             title: 'T',
-            read: withImages([{ id: 'img_1', mediaName: 'chart.png', x: 0, y: 0, width: 10, height: 10 }]),
+            book: withImages([{ id: 'img_1', mediaName: 'chart.png', x: 0, y: 0, width: 10, height: 10 }]),
             mediaUrls: MEDIA,
             mode: 'screen',
             lost: () => {},
@@ -276,7 +276,7 @@ describe('Sheets HTML export — floating images', () => {
         const lost: string[] = [];
         const html = sheetsHtmlDocument({
             title: 'Dots',
-            read: bookOf(
+            book: bookOf(
                 { cells: { A1: 'grid' }, records: { image: images('a') } },
                 { cells: { A1: 'grid' }, records: { image: images('b') } },
             ),
@@ -394,7 +394,7 @@ describe('Sheets HTML export — charts', () => {
     test('the chart survives the document sanitizer', () => {
         const doc = sheetsHtmlDocument({
             title: 'T',
-            read: withChart(),
+            book: withChart(),
             mediaUrls: NO_MEDIA,
             mode: 'pdf',
             lost: () => {},
@@ -407,7 +407,7 @@ describe('Sheets HTML export — charts', () => {
         const fill = serializeFill({ type: 'solid', color: 'transparent', style: 'zigzag' });
         const doc = sheetsHtmlDocument({
             title: 'T',
-            read: withChart({ ...chartOn('data'), fill, color: '#334455', roughness: 1, seed: 7 }),
+            book: withChart({ ...chartOn('data'), fill, color: '#334455', roughness: 1, seed: 7 }),
             mediaUrls: NO_MEDIA,
             mode: 'pdf',
             lost: () => {},
@@ -428,7 +428,7 @@ describe('Sheets HTML export — charts', () => {
         const lost: string[] = [];
         const html = sheetsHtmlDocument({
             title: 'Charts',
-            read,
+            book: read,
             mediaUrls: NO_MEDIA,
             mode: 'screen',
             lost: (code) => lost.push(code),
@@ -469,7 +469,7 @@ describe('Sheets HTML export — the cell cap', () => {
     test('a wide sheet keeps every row and the columns from the left that fit with them', () => {
         const read = bookOf({ cells: { A1: 'top left', A264: 'last row', [toA1(0, 14_702)]: 'far right' } });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([...read.book.sheets()]);
+        expect(out.cut).toEqual([...read.sheets()]);
         expect(trs(out.html)).toBe(264);
         expect(cols(out.html)).toBe(946);
         expect(tds(out.html)).toBe(264 * 946);
@@ -481,7 +481,7 @@ describe('Sheets HTML export — the cell cap', () => {
     test('a PDF keeps the columns one page holds, as the page cuts off the rest', () => {
         const read = bookOf({ cells: { A1: 'top left', A264: 'last row', [toA1(0, 14_702)]: 'far right' } });
         const out = renderSheetsHtml(read, NO_MEDIA, 'pdf');
-        expect(out.cut).toEqual([...read.book.sheets()]);
+        expect(out.cut).toEqual([...read.sheets()]);
         expect(trs(out.html)).toBe(264);
         expect(cols(out.html)).toBe(192);
         expect(out.size.width).toBe(192 * SHEET_DEFAULT_COL_WIDTH);
@@ -490,7 +490,7 @@ describe('Sheets HTML export — the cell cap', () => {
     test('a sheet taller than the cap keeps its one column and the rows that fit', () => {
         const read = bookOf({ cells: { A1: 'top', A300000: 'bottom' } });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([...read.book.sheets()]);
+        expect(out.cut).toEqual([...read.sheets()]);
         expect(cols(out.html)).toBe(1);
         expect(trs(out.html)).toBe(MAX_EXPORT_CELLS);
         expect(out.html).toContain('>top<');
@@ -498,10 +498,10 @@ describe('Sheets HTML export — the cell cap', () => {
     }, 30_000);
 
     // The cells written are the walk: the count of them is its cost.
-    test('a border at XFD1048576 cuts the walk to the cap, one PDF page of columns', () => {
+    test('a border at XFC1048575 cuts the walk to the cap, one PDF page of columns', () => {
         const read = bookOf({ cells: { A1: 'top left' }, looks: [farLook] });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([...read.book.sheets()]);
+        expect(out.cut).toEqual([...read.sheets()]);
         expect(out.html).toContain('>top left<');
         expect(cols(out.html)).toBe(192);
         expect(trs(out.html)).toBe(1302);
@@ -509,18 +509,8 @@ describe('Sheets HTML export — the cell cap', () => {
     }, 30_000);
 
     test("a merge to XFD1048576 exports cut to the cap, its span with it, and the export's warning says so", async () => {
-        const sheet: Sheet = {
-            id: 'sheet-1',
-            name: 'Sheet1',
-            order: 0,
-            celldata: [{ r: 0, c: 0, v: { v: 'merged', m: 'merged' } }],
-            config: { merge: { '0_0': { r: 0, c: 0, rs: REFERENCE_ROW_COUNT, cs: REFERENCE_COLUMN_COUNT } } },
-        };
-        const docOf = (merged: Sheet) => {
-            const doc = new Y.Doc();
-            doc.getMap('state').set('snapshot', encodeSheetsSnapshot([merged], { computed: true }));
-            return doc;
-        };
+        const sheet: SheetSpec = { cells: { A1: 'merged' }, merges: [`A1:${FAR_CORNER}`] };
+        const docOf = (merged: SheetSpec) => sheetsDocOf([merged]);
         const exported = await renderEigensheetsExport(docOf(sheet), 'html', 'Forged', async () => []);
         expect(exported.warnings).toEqual([{ code: 'sheets-cut', count: 1 }]);
         const html = new TextDecoder().decode(exported.data);
@@ -529,18 +519,18 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(cols(html)).toBe(192);
         expect(tds(html)).toBe(1);
         // About 1 against the merge the cut leaves; past 3 when a merge's stored rows are walked, not the window's.
-        const exportOf = (merged: Sheet) => ({
+        const exportOf = (merged: SheetSpec) => ({
             setup: () => docOf(merged),
             run: (doc: Y.Doc) => renderEigensheetsExport(doc, 'html', 'Forged', async () => []),
         });
-        const cut = { ...sheet, config: { merge: { '0_0': { r: 0, c: 0, rs: 1302, cs: 192 } } } };
+        const cut: SheetSpec = { ...sheet, merges: [`A1:${toA1(1301, 191)}`] };
         expect(await costRatio(exportOf(sheet), exportOf(cut))).toBeLessThan(3);
     }, 30_000);
 
     test('a sheet of a million rows keeps its ten columns and the rows that fit', () => {
         const read = bookOf({ cells: { A1: 'top left', J1000000: 'bottom right' } });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([...read.book.sheets()]);
+        expect(out.cut).toEqual([...read.sheets()]);
         expect(cols(out.html)).toBe(10);
         expect(trs(out.html)).toBe(25_000);
     }, 30_000);
@@ -548,7 +538,7 @@ describe('Sheets HTML export — the cell cap', () => {
     test('a sheet too tall for its columns keeps one PDF page of them and the rows that fit', () => {
         const read = bookOf({ cells: { A1: 'top left', [toA1(1999, 499)]: 'bottom right' } });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([...read.book.sheets()]);
+        expect(out.cut).toEqual([...read.sheets()]);
         expect(cols(out.html)).toBe(192);
         expect(trs(out.html)).toBe(1302);
     }, 30_000);
@@ -561,7 +551,7 @@ describe('Sheets HTML export — the cell cap', () => {
         // 3,089 rows of 80 columns spend 247,120 cells and leave 2,880.
         const read = bookOf(grid('first', 3089, 80), grid('second', 3925, 20));
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([read.book.sheets()[1]]);
+        expect(out.cut).toEqual([read.sheets()[1]]);
         const [firstHtml, secondHtml] = out.html.split('<div class="sheet').slice(1);
         expect(trs(firstHtml)).toBe(3089);
         expect(cols(secondHtml)).toBe(20);
@@ -584,7 +574,7 @@ describe('Sheets HTML export — the cell cap', () => {
             { cells: { A1: 'hidden' }, columns: [[[0, 0], { hidden: 1 }]], merges: ['A1:A1048576'] },
             { cells: { A1: 'next' } },
         );
-        const [sheet, next] = read.book.sheets();
+        const [sheet, next] = read.sheets();
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.cut).toEqual([sheet]);
         expect(out.leftOut).toEqual([next]);
@@ -593,7 +583,7 @@ describe('Sheets HTML export — the cell cap', () => {
 
     test('the cap is spent across the sheets in tab order, and a sheet with too little left is left out', async () => {
         const read = bookOf(...['s0', 's1', 's2'].map((id) => ({ id, name: id, cells: { A1: id }, looks: [farLook] })));
-        const sheets = read.book.sheets();
+        const sheets = read.sheets();
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         // The first sheet leaves 16 cells, too few for one row of the next.
         expect(out.cut).toEqual([sheets[0]]);
@@ -604,16 +594,8 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(out.html).toContain('>s0<');
         expect(out.html).not.toContain('>s1<');
         // Through a stored workbook, a merge over the grid spends the cap as the border does.
-        const forged = (id: string, order: number): Sheet => ({
-            id,
-            name: id,
-            order,
-            celldata: [{ r: 0, c: 0, v: { v: id, m: id } }],
-            config: { merge: { '0_0': { r: 0, c: 0, rs: REFERENCE_ROW_COUNT, cs: REFERENCE_COLUMN_COUNT } } },
-        });
-        const doc = new Y.Doc();
-        const stored = [forged('s0', 0), forged('s1', 1), forged('s2', 2)];
-        doc.getMap('state').set('snapshot', encodeSheetsSnapshot(stored, { computed: true }));
+        const forged = (id: string): SheetSpec => ({ id, name: id, cells: { A1: id }, merges: [`A1:${FAR_CORNER}`] });
+        const doc = sheetsDocOf(['s0', 's1', 's2'].map(forged));
         const exported = await renderEigensheetsExport(doc, 'html', 'Forged', async () => []);
         expect(exported.warnings).toEqual([
             { code: 'sheets-cut', count: 1 },
@@ -626,7 +608,7 @@ describe('Sheets HTML export — the cell cap', () => {
         const lost: string[] = [];
         const html = sheetsHtmlDocument({
             title: 'Two',
-            read: bookOf(
+            book: bookOf(
                 { cells: { A1: 0, [toA1(MAX_EXPORT_CELLS - 1, 0)]: 1 } },
                 { cells: { A1: 'wide' }, columns: [[[0, 0], { size: 5000 }]] },
             ),
@@ -648,7 +630,7 @@ describe('Sheets HTML export — the cell cap', () => {
         });
         const read = bookOf(grid('first', 400), grid('second', 200));
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([read.book.sheets()[1]]);
+        expect(out.cut).toEqual([read.sheets()[1]]);
         const [, secondHtml] = out.html.split('<div class="sheet').slice(1);
         expect(trs(secondHtml)).toBe(200);
         expect(cols(secondHtml)).toBe(250);
@@ -666,7 +648,7 @@ describe('Sheets HTML export — the cell cap', () => {
             const lost: string[] = [];
             const html = sheetsHtmlDocument({
                 title: 'Tiny',
-                read,
+                book: read,
                 mediaUrls: NO_MEDIA,
                 mode,
                 lost: (code) => lost.push(code),
@@ -685,11 +667,32 @@ describe('Sheets HTML export — the cell cap', () => {
         expect(tds(screen.html)).toBe(spent + 5);
     }, 60_000);
 
+    // Excel's used range leaves out column and row formatting, which a look that runs to the grid's last row or last
+    // column is, as the import stores a column's style under the cells that wear their own.
+    test("a column's or row's look leaves the window to the cells, so every sheet is kept whole", () => {
+        const blue = { bg: '#0000FF' };
+        const formatted = (id: string): SheetSpec => ({
+            id,
+            name: id,
+            cells: { A1: id, C3: 3 },
+            looks: [
+                ['B1:B1048576', blue],
+                ['A4:XFD4', blue],
+                ['B1', { bg: '#FF0000' }],
+                ['A4', { bl: 1 }],
+                ['D2:D6', { fc: '#00FF00' }],
+            ],
+        });
+        const out = renderSheetsHtml(bookOf(...['s0', 's1', 's2'].map(formatted)), NO_MEDIA, 'pdf');
+        expect([out.cut.length, out.leftOut.length]).toEqual([0, 0]);
+        expect(out.html.split('<div class="sheet')).toHaveLength(4);
+        expect(trs(out.html)).toBe(3 * 6);
+        expect(cols(out.html)).toBe(3 * 4);
+    }, 30_000);
+
     test('a sheet under the cap is not cut and carries no warning', async () => {
         expect(renderSheetsHtml(bookOf({ cells: { A1: 'x' } }), NO_MEDIA, 'screen').cut).toEqual([]);
-        const sheet: Sheet = { id: 'sheet-1', name: 'Sheet1', order: 0, celldata: [{ r: 0, c: 0, v: { v: 'x' } }] };
-        const doc = new Y.Doc();
-        doc.getMap('state').set('snapshot', encodeSheetsSnapshot([sheet], { computed: true }));
+        const doc = sheetsDocOf([{ cells: { A1: 'x' } }]);
         expect((await renderEigensheetsExport(doc, 'html', 'Small', async () => [])).warnings).toEqual([]);
     });
 });
@@ -705,10 +708,10 @@ describe('Sheets HTML export — the window over far keys', () => {
                     topLeft({ name: `s${i}`, rows, looks: [[toA1(0, column), { bdb: side }]] }),
                 ),
             );
-        const read = sheetsTo(REFERENCE_COLUMN_COUNT - 1, [[[0, 0], { hidden: 1 }]]);
-        const sheets = read.book.sheets();
+        const read = sheetsTo(REFERENCE_COLUMN_COUNT - 2, [[[0, 0], { hidden: 1 }]]);
+        const sheets = read.sheets();
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        // Fifteen sheets keep all 16,384 columns, the sixteenth the 4,240 cells left, and the rest are left out. None
+        // Fifteen sheets keep all 16,383 columns, the sixteenth the 4,255 cells left, and the rest are left out. None
         // of them prints.
         expect(out.html).toBe('');
         expect(out.cut).toEqual([sheets[15]]);
@@ -826,7 +829,7 @@ describe('Sheets HTML export — the window over far keys', () => {
         expect(trs(out.html)).toBe(1302);
         expect(out.html).not.toContain('colspan');
         // The merges the window hands the render, each of which it reads the looks of.
-        const [sheet] = read.book.sheets();
+        const [sheet] = read.sheets();
         const handed = await countCalls(
             0,
             (count) => count(spyOn(sheet, 'mergesIn'), (_args, found) => found.length),
@@ -865,7 +868,7 @@ describe('Sheets HTML export — the window over far keys', () => {
             );
         const read = sheetsOf(300);
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
-        expect(out.cut).toEqual([read.book.sheets()[0]]);
+        expect(out.cut).toEqual([read.sheets()[0]]);
         expect(out.leftOut).toHaveLength(299);
         // About 1 against the first sheet alone; past 3 when a sheet left out walks its rows.
         expect(await costRatio(rendered(read), rendered(sheetsOf(1)))).toBeLessThan(3);

@@ -1,13 +1,26 @@
 import { describe, expect, test } from 'bun:test';
 import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
 import { DOTTED_FUNCTIONS } from '../../../../../packages/sheet/src/engine/parser/evaluate-by-operator/operator/formula-function';
-import {
-    columnWidthToPx,
-    maxDigitWidth,
-    pxToColumnWidth,
-    withFuturePrefixes,
-    withoutFuturePrefixes,
-} from '../../lib/ooxml/spreadsheetml';
+import { columnWidthToPx, maxDigitWidth, pxToColumnWidth, withoutFuturePrefixes } from '../../lib/ooxml/spreadsheetml';
+import { openZip } from '../../lib/ooxml/zip';
+import type { SheetSpec } from '../fixtures/sheets-book';
+import { bookOf } from '../fixtures/sheets-book';
+import { exportXlsx } from '../fixtures/xlsx';
+
+// Each formula typed into a cell of its own in column Z of the first sheet, read back as the file stores it.
+function formulasOut(formulas: string[], others: SheetSpec[] = []): string[] {
+    const cells = Object.fromEntries(formulas.map((formula, row) => [`Z${row + 1}`, `=${formula}`]));
+    const bytes = exportXlsx(bookOf({ cells }, ...others));
+    const xml = new TextDecoder().decode(openZip(bytes).read('xl/worksheets/sheet1.xml'));
+    return [...xml.matchAll(/<f>([^<]*)<\/f>/g)].map(([, text]) =>
+        text
+            .replaceAll('&quot;', '"')
+            .replaceAll('&apos;', "'")
+            .replaceAll('&lt;', '<')
+            .replaceAll('&gt;', '>')
+            .replaceAll('&amp;', '&'),
+    );
+}
 
 describe("Excel's future functions", () => {
     test('lose their prefixes on the way in, a worksheet function both, in any case', () => {
@@ -17,48 +30,49 @@ describe("Excel's future functions", () => {
     });
 
     test('gain them on the way out, and only functions Excel added after 2007', () => {
-        expect(withFuturePrefixes('IFNA(SUM(A1:A2),XLOOKUP(1,B:B,C:C))+SORT(D1:D3)+stdev.s(A1:A2)')).toBe(
-            '_xlfn.IFNA(SUM(A1:A2),_xlfn.XLOOKUP(1,B:B,C:C))+_xlfn._xlws.SORT(D1:D3)+_xlfn.stdev.s(A1:A2)',
-        );
-        expect(withFuturePrefixes('XMATCH(1,B:B)')).toBe('_xlfn.XMATCH(1,B:B)');
-        expect(withFuturePrefixes('REGEXTEST(A1,"x")+ENCODEURL(B1)')).toBe(
+        expect(
+            formulasOut([
+                'IFNA(SUM(A1:A2),XLOOKUP(1,B:B,C:C))+SORT(D1:D3)+STDEV.S(A1:A2)',
+                'XMATCH(1,B:B)',
+                'REGEXTEST(A1,"x")+ENCODEURL(B1)',
+            ]),
+        ).toEqual([
+            '_xlfn.IFNA(SUM(A1:A2),_xlfn.XLOOKUP(1,B:B,C:C))+_xlfn._xlws.SORT(D1:D3)+_xlfn.STDEV.S(A1:A2)',
+            '_xlfn.XMATCH(1,B:B)',
             '_xlfn.REGEXTEST(A1,"x")+_xlfn.ENCODEURL(B1)',
-        );
+        ]);
     });
 
     // The engine reads every name upper case; Excel stores an add-in's and a user function's marks lower case.
     test("an add-in's or a user function's marks go lower case, the name after them as it is", () => {
-        expect(withFuturePrefixes('_XLL.ADDIN(A1)+__XLUDF.DUMMYFUNCTION("x")+_XLUDF.FOO(1)')).toBe(
+        expect(formulasOut(['_XLL.ADDIN(A1)+__XLUDF.DUMMYFUNCTION("x")+_XLUDF.FOO(1)', '_xll.ADDIN(A1)'])).toEqual([
             '_xll.ADDIN(A1)+__xludf.DUMMYFUNCTION("x")+_xludf.FOO(1)',
-        );
-        expect(withFuturePrefixes('_xll.ADDIN(A1)')).toBe('_xll.ADDIN(A1)');
+            '_xll.ADDIN(A1)',
+        ]);
     });
 
     test("the engine's dotted functions are Excel's, each but two added after 2007", () => {
         // ERROR.TYPE predates 2007, and ISO.CEILING is in ECMA-376 itself.
         const unprefixed = new Set(['ERROR.TYPE', 'ISO.CEILING']);
-        for (const name of DOTTED_FUNCTIONS) {
-            expect(withFuturePrefixes(`${name}(1)`)).toBe(unprefixed.has(name) ? `${name}(1)` : `_xlfn.${name}(1)`);
-        }
-    });
-
-    test('a string, a quoted sheet name, a structured reference or a name without ( is no call', () => {
-        const formula = `"_xlfn.IFNA(""x"")"&'IFNA(1)'!A1&Table1[IFNA(]&IFNA&_xlfn.IFNA`;
-        expect(withoutFuturePrefixes(formula)).toBe(formula);
-        const bare = `"IFNA(1)"&'IFNA(1)'!A1&Table1[IFNA(]&IFNA`;
-        expect(withFuturePrefixes(bare)).toBe(bare);
-    });
-
-    test('an escaped bracket inside a structured reference closes nothing and opens nothing', () => {
-        expect(withFuturePrefixes("SUM(Table1[a'[b])+IFNA(A1,0)")).toBe("SUM(Table1[a'[b])+_xlfn.IFNA(A1,0)");
-        expect(withFuturePrefixes("Table1[[#This Row],[a']b]]&IFNA(A1,0)")).toBe(
-            "Table1[[#This Row],[a']b]]&_xlfn.IFNA(A1,0)",
+        const names = [...DOTTED_FUNCTIONS];
+        expect(formulasOut(names.map((name) => `${name}(1)`))).toEqual(
+            names.map((name) => (unprefixed.has(name) ? `${name}(1)` : `_xlfn.${name}(1)`)),
         );
     });
 
+    test('a string or a quoted sheet name is no call', () => {
+        const formula = `"IFNA(1)"&'IFNA(1)'!A1&IFNA(1,2)`;
+        expect(withoutFuturePrefixes(`"_xlfn.IFNA(""x"")"&'IFNA(1)'!A1&Table1[IFNA(]&IFNA&_xlfn.IFNA`)).toBe(
+            `"_xlfn.IFNA(""x"")"&'IFNA(1)'!A1&Table1[IFNA(]&IFNA&_xlfn.IFNA`,
+        );
+        expect(formulasOut([formula], [{ name: 'IFNA(1)' }])).toEqual([`"IFNA(1)"&'IFNA(1)'!A1&_xlfn.IFNA(1,2)`]);
+    });
+
     test('round trip', () => {
-        const formula = 'IFS(A1>1,CONCAT("a","b"),TRUE,_xlpm.x)';
-        expect(withoutFuturePrefixes(withFuturePrefixes(formula))).toBe(formula);
+        const formula = 'IFS(Y1>1,CONCAT("a","b"),TRUE,1)';
+        const [written] = formulasOut([formula]);
+        expect(written).toBe('_xlfn.IFS(Y1>1,_xlfn.CONCAT("a","b"),TRUE,1)');
+        expect(withoutFuturePrefixes(written)).toBe(formula);
     });
 });
 

@@ -4,14 +4,7 @@
 
 import { readChartLook, readChartSpec } from '@workspace/lib/charts';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
-import {
-    floatingOf,
-    REFERENCE_COLUMN_COUNT,
-    REFERENCE_ROW_COUNT,
-    sheetDefaultColWidth,
-    sheetDefaultRowHeight,
-    sheetFloatingBox,
-} from '@workspace/lib/sheets';
+import { floatingOf, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetFloatingBox } from '@workspace/lib/sheets';
 import type { Book, Sheet } from '@workspace/sheet/engine';
 import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
@@ -23,7 +16,7 @@ import { partRelationships, relationshipsXml, relsPathOf } from '../../../ooxml/
 import { DRAWING_CONTENT_TYPE } from '../../../ooxml/spreadsheetml';
 import type { OfficeImages } from '../../export-image';
 import { addOfficeChart, officeCharts } from '../../office-chart';
-import { axisOf, trackAt } from '../cell-style';
+import { sheetAxis, trackAt } from '../cell-style';
 
 // A sheet's floating charts and pictures as its drawing part: the path its <drawing> relationship targets, and the parts
 // the drawing adds to the package (itself, its relationships and its charts).
@@ -96,21 +89,20 @@ export function drawingOf(
     };
 }
 
-type Placed = { x: number; y: number; width: number; height: number; angle: number };
+type PlacedBox = { x: number; y: number; width: number; height: number; angle: number };
 
 // Where Excel places a floating object: its box, and for a picture turned sideways the box turned a quarter, as Excel
 // and LibreOffice read it (anchoredBox), held to the grid.
-function placedBox(object: FloatingRecordItem['object']): Placed {
+function placedBox(object: FloatingRecordItem['object']): PlacedBox {
     const box = sheetFloatingBox(object);
     const { x, y, width, height } = anchoredBox(box, box.angle);
     return { x: Math.max(0, x), y: Math.max(0, y), width, height, angle: box.angle };
 }
 
 // Moves with its cells and keeps its size, as Eigen's floating objects do.
-function anchorXml(sheet: Sheet, { x, y, width, height }: Placed, content: string): string {
-    // Excel lays out each line at its stored size.
-    const columns = axisOf(sheet.lines('columns'), sheetDefaultColWidth(sheet.fields), (size) => size);
-    const rows = axisOf(sheet.lines('rows'), sheetDefaultRowHeight(sheet.fields), (size) => size);
+function anchorXml(sheet: Sheet, { x, y, width, height }: PlacedBox, content: string): string {
+    const columns = sheetAxis(sheet, 'columns');
+    const rows = sheetAxis(sheet, 'rows');
     const corner = (tag: string, left: number, top: number) => {
         const column = trackAt(columns, left, REFERENCE_COLUMN_COUNT - 1);
         const row = trackAt(rows, top, REFERENCE_ROW_COUNT - 1);
@@ -129,7 +121,7 @@ function chartFrameXml(id: number, rId: string): string {
 
 // Stretched over its box, as the editor draws it, and turned clockwise as Eigen turns it, in 60,000ths of a degree. The
 // transform states the anchor's box, which LibreOffice sizes the picture by.
-function pictureXml({ x, y, width, height, angle }: Placed, id: number, blip: string): string {
+function pictureXml({ x, y, width, height, angle }: PlacedBox, id: number, blip: string): string {
     const rot = drawingAngle(angle);
     return [
         `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="Picture ${id - 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,

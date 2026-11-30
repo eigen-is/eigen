@@ -1,7 +1,7 @@
 // The workbook's shared strings, read in batches, and a cell's inline string, each as plain or rich text. A rich string
 // keeps its runs beside the text a cell shows. The grid reader looks a cell's string up here.
 
-import type { InlineStringSegment } from '@workspace/lib/sheets';
+import type { Run } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlChild, xmlElements, xmlText } from '../../core/xml';
 import { SML_NS } from '../../ooxml/ooxml';
@@ -12,7 +12,7 @@ import type { ThemePalette } from './styles';
 import { fontLook } from './styles';
 
 // A run with properties is in its own font. A run without, or text beside the runs, is a plain string in its cell's.
-export type SharedString = string | { text: string; runs: (string | InlineStringSegment)[] };
+export type SharedString = string | { text: string; runs: (string | Run)[] };
 
 export function readSharedStrings(
     part: Uint8Array | undefined,
@@ -27,7 +27,7 @@ export function readSharedStrings(
 
 // An <si> or an <is>: its text and runs, never a phonetic run's reading of them.
 export function readString(element: XmlElement, palette: ThemePalette): SharedString {
-    const runs: (string | InlineStringSegment)[] = [];
+    const runs: (string | Run)[] = [];
     let rich = false;
     for (const child of xmlElements(element)) {
         const run = hasXmlName(child, SML_NS, 'r');

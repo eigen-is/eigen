@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import { encodeSheetsSnapshot, writeSheetsSnapshot } from '@workspace/lib/sheets';
-import { DEFAULT_SCENE_META } from '@workspace/lib/vector';
+import { writeBookSnapshot } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import { DEFAULT_SCENE_META, generateNKeysBetween } from '@workspace/lib/vector';
 import { MATHML_NAMESPACE, readLatex, writeMathml } from '@workspace/math';
 import * as Y from 'yjs';
-import { ApiError } from '../../lib/core/errors';
 import { extractCollabText } from '../../lib/search/extract-render';
 import { CONTENT_INDEX_MAX_BYTES } from '../../lib/search/limits';
 import { sampleChartParts } from '../fixtures/chart-parts';
@@ -25,6 +25,7 @@ import {
     GOLDEN_ROW1_TOTAL,
     seedSheetsDoc,
 } from '../fixtures/heavy-sheets';
+import { contentOf } from '../fixtures/sheets-book';
 
 // The Worker-pure search extractor: per-type body text off a materialized Y.Doc.
 // Behavior lives here (no Worker spawns) — search-content.test.ts pins the plumbing.
@@ -194,22 +195,20 @@ describe('extractCollabText', () => {
         doc.destroy();
     });
 
-    test('eigensheets: replayed ops and stored values are indexed — formulas stay uncomputed', async () => {
+    test('eigensheets: the batches land and the formulas compute before the text is indexed', async () => {
         const doc = new Y.Doc();
-        const sheets = buildGoldenSheets();
-        // A cell with a raw value and no display string, so the extracted body proves
-        // the m ?? v fallback.
-        sheets[0].data![1][7] = { v: VALUE_ONLY_CELL };
-        seedSheetsDoc(doc, sheets, buildGoldenOps());
+        const [dashboard, ...rest] = buildGoldenSheets();
+        seedSheetsDoc(
+            doc,
+            [{ ...dashboard, cells: { ...dashboard.cells, H2: VALUE_ONLY_CELL } }, ...rest],
+            buildGoldenOps(),
+        );
 
         const { text, warnings } = await extractCollabText('eigensheets', doc);
         expect(text).toContain('Region 1');
         expect(text).toContain(String(VALUE_ONLY_CELL));
-        // The ops batch is replayed before extraction...
         expect(text).toContain(GOLDEN_OPS_EDIT);
-        // ...but the index never recalcs: a valueless formula cell contributes
-        // nothing rather than a full-workbook recalc inside the extract deadline.
-        expect(text).not.toContain(String(GOLDEN_ROW1_TOTAL));
+        expect(text).toContain(String(GOLDEN_ROW1_TOTAL));
         // Every sheet is indexed, not just the first one the preview renders.
         expect(text).toContain('SHEET2-ONLY-CONTENT');
         expect(warnings).toEqual([]);
@@ -277,12 +276,8 @@ describe('extractCollabText', () => {
     test("eigensheets: a rich-text cell indexes its runs' text", async () => {
         const doc = new Y.Doc();
         // Under a text format too: a rich cell's text is its runs, as the canvas draws them.
-        const rich = { ct: { fa: '"pre "@', t: 'inlineStr', s: [{ v: 'Findable', bl: 1 }, { v: ' runs' }] } };
-        seedSheetsDoc(
-            doc,
-            [{ id: 'sheet-1', name: 'Sheet1', order: 0, config: {}, celldata: [{ r: 0, c: 0, v: rich }] }],
-            [],
-        );
+        const cells = { A1: { s: [{ v: 'Findable', bl: 1 as const }, { v: ' runs' }] } };
+        seedSheetsDoc(doc, [{ cells, looks: [['A1', { fa: '"pre "@' }]] }], []);
         const { text } = await extractCollabText('eigensheets', doc);
         expect(text).toBe('Findable runs');
         doc.destroy();
@@ -291,15 +286,7 @@ describe('extractCollabText', () => {
     // The index has always read a sheet row by row; a capped extract keeps the top rows of every column.
     test('eigensheets: cells index row by row, past the first block of rows', async () => {
         const doc = new Y.Doc();
-        const cell = (r: number, c: number, v: string | number) => ({ r, c, v: { v } });
-        const celldata = [
-            cell(1500, 1, 'b1501'),
-            cell(0, 1, 'b1'),
-            cell(1, 0, 2.5),
-            cell(0, 0, 'a1'),
-            cell(1500, 0, 'a1501'),
-        ];
-        seedSheetsDoc(doc, [{ id: 'sheet-1', name: 'Sheet1', order: 0, row: 1600, column: 3, celldata }], []);
+        seedSheetsDoc(doc, [{ cells: { B1501: 'b1501', B1: 'b1', A2: 2.5, A1: 'a1', A1501: 'a1501' } }], []);
         const { text } = await extractCollabText('eigensheets', doc);
         expect(text).toBe('a1 b1 2.5 a1501 b1501');
         doc.destroy();
@@ -308,7 +295,6 @@ describe('extractCollabText', () => {
     test("eigensheets: a chart's title and series names index after the cells", async () => {
         const doc = new Y.Doc();
         const chart = {
-            id: 'c1',
             index: 'a0',
             x: 0,
             y: 0,
@@ -316,66 +302,34 @@ describe('extractCollabText', () => {
             height: 300,
             ...newChartSpecParts({ ...sampleChartSpec('column'), title: { text: 'Quarterly revenue' } }),
         };
-        const sheet = {
-            id: 'sheet-1',
-            name: 'Sheet1',
-            order: 0,
-            config: {},
-            celldata: [{ r: 0, c: 0, v: { v: 'A1' } }],
-        };
-        seedSheetsDoc(doc, [{ ...sheet, charts: { c1: chart } }], []);
+        seedSheetsDoc(doc, [{ cells: { A1: 'A1' }, records: { chart: { c1: chart } } }], []);
         const { text } = await extractCollabText('eigensheets', doc);
         expect(text.startsWith('A1 Quarterly revenue')).toBe(true);
         expect(text).toContain('Hot star');
         doc.destroy();
     });
 
-    // A peer can store anything under a chart's id: an entry that is no record is no chart, and the cells still index.
-    test('eigensheets: a stored chart entry that is no object leaves the cells indexed', async () => {
-        const doc = new Y.Doc();
-        const sheet = {
-            id: 'sheet-1',
-            name: 'Sheet1',
-            order: 0,
-            config: {},
-            celldata: [{ r: 0, c: 0, v: { v: 'A1' } }],
-        };
-        const snapshot = encodeSheetsSnapshot([sheet], { computed: false });
-        writeSheetsSnapshot(doc, snapshot.replace('"name":"Sheet1"', '"name":"Sheet1","charts":{"c1":null}'));
-        const { text } = await extractCollabText('eigensheets', doc);
-        expect(text).toBe('A1');
-        doc.destroy();
-    });
-
-    // A book refused as too big to hold is too big to index: the 413 indexes it as nothing, where a failure would make
-    // the queue extract it again on every drain.
-    test('eigensheets: a workbook the book refuses answers as too large to index', async () => {
-        const doc = new Y.Doc();
-        const sheets = Array.from({ length: 1001 }, (_, i) => ({ id: `s${i}`, name: `S${i}`, order: i, celldata: [] }));
-        seedSheetsDoc(doc, sheets, []);
-        const refused = await extractCollabText('eigensheets', doc).catch((error: unknown) => error);
-        expect(refused).toBeInstanceOf(ApiError);
-        expect(refused instanceof ApiError && refused.status).toBe(413);
-        doc.destroy();
-    });
-
-    // Only a refusal is too large: a workbook the book cannot read, such as two tabs whose names differ only in case,
-    // still fails.
-    test('eigensheets: a workbook the book cannot read for another reason fails, not as too large', async () => {
-        const doc = new Y.Doc();
-        const sheets = ['Data', 'data'].map((name, order) => ({ id: `s${order}`, name, order, celldata: [] }));
-        seedSheetsDoc(doc, sheets, []);
-        const failed = await extractCollabText('eigensheets', doc).catch((error: unknown) => error);
-        expect(failed).toBeInstanceOf(Error);
-        expect(failed instanceof ApiError).toBe(false);
-        doc.destroy();
+    // A workbook no book loads from, such as one stored in the format before or one past a limit, indexes as nothing,
+    // where a failure would make the queue extract it again on every drain.
+    test('eigensheets: a workbook no book loads from indexes as nothing', async () => {
+        const old = new Y.Doc();
+        writeBookSnapshot(old, '{"version":2,"computed":true,"sheets":[]}', undefined, null);
+        expect(await extractCollabText('eigensheets', old)).toEqual({ text: '', warnings: [] });
+        const one = contentOf([{}]);
+        const orders = generateNKeysBetween(null, null, 1001);
+        const sheets = orders.map((order, i) => ({ ...one.sheets[0], id: `s${i}`, fields: { name: `S${i}`, order } }));
+        const many = new Y.Doc();
+        writeBookSnapshot(many, encodeBook({ ...one, sheets }), undefined, null);
+        expect(await extractCollabText('eigensheets', many)).toEqual({ text: '', warnings: [] });
+        old.destroy();
+        many.destroy();
     });
 
     test('the cap bounds the extracted body', async () => {
         const doc = new Y.Doc();
         const cell = 'z'.repeat(1000);
-        const celldata = Array.from({ length: 500 }, (_, i) => ({ r: i, c: 0, v: { m: cell, v: cell } }));
-        seedSheetsDoc(doc, [{ id: 'sheet-1', name: 'Sheet1', order: 0, config: {}, celldata }], []);
+        const cells = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`A${i + 1}`, cell]));
+        seedSheetsDoc(doc, [{ cells }], []);
 
         const { text } = await extractCollabText('eigensheets', doc);
         expect(Buffer.byteLength(text)).toBeLessThanOrEqual(CONTENT_INDEX_MAX_BYTES);
@@ -398,8 +352,8 @@ describe('extractCollabText', () => {
         // CJK costs 3 UTF-8 bytes per UTF-16 unit, the clef 4 bytes per surrogate pair —
         // counting units against a byte cap overshoots by 3-4x.
         const leaf = '漢字𝄞'.repeat(5_000);
-        const celldata = Array.from({ length: 10 }, (_, i) => ({ r: i, c: 0, v: { m: leaf, v: leaf } }));
-        seedSheetsDoc(doc, [{ id: 'sheet-1', name: 'Sheet1', order: 0, config: {}, celldata }], []);
+        const cells = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`A${i + 1}`, leaf]));
+        seedSheetsDoc(doc, [{ cells }], []);
 
         const { text } = await extractCollabText('eigensheets', doc);
         expect(Buffer.byteLength(text)).toBeLessThanOrEqual(CONTENT_INDEX_MAX_BYTES);

@@ -9,6 +9,7 @@ import type { LineEdit } from '../edit/transform';
 import { sheetEdit } from '../edit/transform';
 import { Fact } from '../eval/facts';
 import { FUNCTIONS } from '../functions/library';
+import { CellKind, KIND_MASK } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { CellSink, Literal, SheetSource } from '../store/workbook';
 import { admit, admitRows, ChangeKind, Workbook } from '../store/workbook';
@@ -17,11 +18,16 @@ import type { Scalar } from '../values/value';
 import { EditRefusal } from './edit-plan';
 import type { EditResult, RecalcResult } from './recalc';
 import { Recalc } from './recalc';
+import type { Telling } from './telling';
+
+// Copies of some rows of a column, which a host may hand to another thread: `num` holds a number, and in its place a
+// text's id, an error's code or 1 for TRUE. `length` is the rows the column holds, whatever rows were copied.
+export type Given = { kind: Uint8Array; num: Float64Array; shape: Int32Array; length: number };
 
 export class Engine {
     private readonly workbook: Pick<
         Workbook,
-        'known' | 'value' | 'shapes' | 'checkId' | 'checkName' | 'slots' | 'hostText'
+        'known' | 'value' | 'shapes' | 'strings' | 'error' | 'checkId' | 'checkName' | 'slots' | 'hostText'
     >;
     private readonly calc: Recalc;
 
@@ -138,6 +144,39 @@ export class Engine {
     // `cap` formulas the pass stops, and so it does, inside a formula too, once `halt` says so; the next one goes on.
     public recalc(cap: number, halt: (() => boolean) | null = null): RecalcResult {
         return this.calc.pass(cap, halt);
+    }
+
+    // The rows `top` to `bottom` of a column as copies, cut at the column's end, for a copy of the values kept
+    // elsewhere. `telling` takes the text behind each text id, shape id and error code the copies name.
+    public give(sheet: string, column: number, top: number, bottom: number, telling: Telling): Given {
+        const cells = this.workbook.known(sheet).columns[column];
+        const length = cells?.length ?? 0;
+        const end = Math.max(top, Math.min(bottom + 1, length));
+        if (cells === undefined || end === top) {
+            return { kind: new Uint8Array(0), num: new Float64Array(0), shape: new Int32Array(0), length };
+        }
+        const kind = cells.kind.slice(top, end);
+        const num = cells.num.slice(top, end);
+        const shape = cells.shape.slice(top, end);
+        const { ref } = cells;
+        const { strings, shapes } = this.workbook;
+        // Most rows of a column share the shape of the row before.
+        let last = 0;
+        for (let at = 0; at < kind.length; at += 1) {
+            const held = kind[at] & KIND_MASK;
+            if (held > CellKind.Number) {
+                const id = ref[top + at];
+                num[at] = id;
+                if (held === CellKind.Text) telling.text(id, strings.text(id));
+                else if (held === CellKind.Error) telling.error(id, this.workbook.error(id).text);
+            }
+            const id = shape[at];
+            if (id > 0 && id !== last) {
+                last = id;
+                telling.shape(id, shapes.shape(id).text, (this.calc.factsOf(id) & Fact.Kept) !== 0);
+            }
+        }
+        return { kind, num, shape, length };
     }
 
     // Whether every value is what a full pass computed: nothing written, edited, clocked or hidden since the last

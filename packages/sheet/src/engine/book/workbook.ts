@@ -1,12 +1,11 @@
-// The state of one spreadsheet document on one host, such as a browser tab or the server: the formula engine, which
-// keeps the cells' values and formulas, one table of looks, one store of every sheet's records, and per sheet the bands
-// that say which look a cell wears, the keys of its rows and columns and what its cells hold beyond a value. It is
-// built from a decoded snapshot and walks back to one, so equal documents give equal snapshots once computed, whatever
-// their history. It keeps what the limits weigh as a count, and tells the engine which rows a sheet hides and filters.
+// The state of one spreadsheet document on one host, such as an editor's worker or the server: the formula engine,
+// which keeps the cells' values and formulas, and the dress, which is everything else its sheets hold. It is built
+// from a decoded snapshot and walks back to one, so equal documents give equal snapshots once computed, whatever
+// their history. It weighs what the limits count, and tells the engine which rows a sheet hides and filters.
 
 import type { EditResult, Literal, SheetSource } from '@workspace/formula';
 import { Engine } from '@workspace/formula';
-import { GRID_COLUMNS } from '@workspace/formula/text';
+import { GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
@@ -15,70 +14,41 @@ import type { CellContent, CellRecord, Placed, SheetContent } from '@workspace/l
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import { Bands } from './bands';
-import type { Extra } from './extras';
-import { contentOf, Extras, literalOf } from './extras';
-import { joinedSpans, LineRuns } from './line-runs';
-import { LookTable } from './look-table';
-import { BookRecords } from './records';
+import type { BookSheet } from './dress';
+import { Dress } from './dress';
+import type { Extra, Extras } from './extras';
+import { contentOf, literalOf } from './extras';
+import { joinedSpans } from './line-runs';
 import { ColumnSweep } from './rect-index';
 
-// The parts of one sheet; its cells are the engine's, its fields and records the record store's. Each part takes a
-// line op as the op's one map and a move itself, called on the part a block lands on.
-export type BookSheet = {
-    readonly bands: Bands;
-    readonly rows: LineRuns;
-    readonly columns: LineRuns;
-    readonly extras: Extras;
-};
-
-// A look table that holds fewer looks is not swept: the looks no cell wears then cost next to nothing.
-const LOOK_SWEEP_FLOOR = 64;
-
-export class Workbook {
+export class Workbook extends Dress {
     public readonly engine: Engine;
-    // A look id is this table's, so it means the same look on every sheet, until the next sweep.
-    public readonly looks = new LookTable();
-    public readonly records = new BookRecords();
-    // In tab order, as the engine holds them, so every reader walks the sheets in one order whatever its history.
-    private parts = new Map<string, BookSheet>();
     // The generation: it rises only when the document is replaced whole, never with an edit.
     public readonly g: number;
     // The clock of the last batch that landed, or of the snapshot: its author's time and the seed of its draws.
     private now: number;
     private seed: number;
-    // How many looks the table held after its last sweep. The load ends with one, so it counts the looks in use.
-    private swept = 0;
-    // What the limit on formats counts over every sheet: the bands and the extras add to it wherever they write.
-    private readonly held = { runs: 0, bands: 0, extras: 0 };
 
     // Loads a snapshot, weighing the bands as rebuilt, the extras as held and the cells as listed before the engine
-    // allocates, and the host's text once it holds them: a document over a limit throws its refusal. A cell's `spill`
-    // mark is dropped, as a band said twice is.
+    // allocates, and the host's text once it holds them: a document over a limit throws its refusal.
     public constructor({ g, now, seed, computed, sheets }: Readonly<BookContent>) {
         const ordered = sheets.toSorted((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
-        const parts = ordered.map((sheet) => this.partsOf(sheet));
+        super(ordered);
         let slots = 0;
         for (const sheet of ordered) slots += slotsOf(sheet);
-        const refusal = fits({ slots, text: 0, ...this.held, records: this.records.weight(), sheets: parts.length });
+        const refusal = fits({ slots, text: 0, ...this.held, records: this.records.weight(), sheets: ordered.length });
         if (refusal) throw new Refusal(refusal);
 
         // The rows a sheet hides and filters come with its cells, as the values of a computed load were computed
         // with them.
-        const sources = ordered.map((sheet, at) => ({ ...sourceOf(sheet), ...this.rowsOut(sheet.id, parts[at]) }));
+        const sources = ordered.map((sheet) => ({ ...sourceOf(sheet), ...this.rowsOut(sheet.id) }));
         this.engine = new Engine(sources, now, seed, computed);
-        for (const [at, { id }] of ordered.entries()) this.parts.set(id, parts[at]);
         // The host's text is weighed here, as only the engine knows which formulas keep their value.
         const text = fits(this.weight());
         if (text) throw new Refusal(text);
         this.g = g;
         this.now = now;
         this.seed = seed;
-        this.sweep();
-    }
-
-    public get sheets(): ReadonlyMap<string, BookSheet> {
-        return this.parts;
     }
 
     // The document as a snapshot holds it. It says it is computed exactly when the engine's values are those of a
@@ -164,6 +134,19 @@ export class Workbook {
         before(0, GRID_COLUMNS);
     }
 
+    // A formula as a person types it at a cell of `sheet`, compiled once. An ask is its value as if it sat in the asked
+    // cell, its relative references reading from there; a formula too long to store has no value anywhere.
+    public ask(
+        sheet: string,
+        typed: string,
+        row: number,
+        column: number,
+    ): (row: number, column: number) => Literal | null {
+        const named = [...this.sheets.keys()].map((id) => ({ id, name: this.records.fields(id).name }));
+        const stored = storedText(typed, row, column, sheetFinder(named));
+        return typeof stored === 'string' && this.sheets.has(sheet) ? this.engine.compile(sheet, stored) : () => null;
+    }
+
     // Adds a sheet as the load builds one, in its place among the tabs, and hands back the formulas its name bound.
     // `checked`, its parts and cells are weighed before the engine takes it; a refusal, the engine's too, leaves none.
     public addSheet(sheet: SheetContent, checked: boolean): EditResult {
@@ -210,8 +193,8 @@ export class Workbook {
     // Says to the engine the rows every sheet hides and filters now. It moves none with an edit and takes an added
     // sheet with none, so the frame calls this at the end of a batch that can have changed them.
     public setRowsOut(): void {
-        for (const [id, part] of this.parts) {
-            const { hidden, filtered } = this.rowsOut(id, part);
+        for (const id of this.parts.keys()) {
+            const { hidden, filtered } = this.rowsOut(id);
             this.engine.setRowsOut(id, hidden, filtered);
         }
     }
@@ -245,44 +228,12 @@ export class Workbook {
         return fits({ ...cells, ...more }, MIDWAY);
     }
 
-    // Forgets the looks no cell wears once the table holds twice the looks its last sweep left, renumbering the rest in
-    // every sheet's bands: an applier calls it once a batch is done, with no look id in hand.
-    public sweepLooks(): void {
-        if (this.looks.size > Math.max(LOOK_SWEEP_FLOOR, 2 * this.swept)) this.sweep();
-    }
-
-    // A sheet's parts, its looks interned into the table and its bands rebuilt in the one form whatever it said.
-    private partsOf({ id, fields, cells, looks, bands, rows, columns, records }: SheetContent): BookSheet {
-        const extras = new Extras(this.held);
-        for (const [row, column, { s, link, qp }] of cells) {
-            if (s || link || qp) extras.write(row, column, { s, link, qp });
-        }
-        this.records.add(id, fields, records);
-        return {
-            bands: new Bands(
-                bands,
-                looks.map((look) => this.looks.intern(look)),
-                this.held,
-            ),
-            rows: new LineRuns(rows),
-            columns: new LineRuns(columns),
-            extras,
-        };
-    }
-
-    // Takes the sheet's records and what its parts weigh out of the book: it leaves the workbook, or never entered it.
-    private forget(id: string, { bands, extras }: BookSheet): void {
-        this.records.remove(id);
-        const looks = bands.weight();
-        this.held.runs -= looks.runs;
-        this.held.bands -= looks.bands;
-        this.held.extras -= extras.weight();
-    }
-
     // The rows SUBTOTAL and AGGREGATE leave out, as the engine takes them: those hidden and those the filter leaves
     // out. While the filter leaves one out, Excel counts every hidden row as filtered too; no hidden column matters.
-    private rowsOut(sheet: string, { rows }: BookSheet): { hidden: number[]; filtered: number[] } {
-        const hidden = rows.content().flatMap(([span, attrs]) => (attrs.hidden ? [span] : []));
+    private rowsOut(sheet: string): { hidden: number[]; filtered: number[] } {
+        const hidden = (this.parts.get(sheet)?.rows.content() ?? []).flatMap(([span, attrs]) =>
+            attrs.hidden ? [span] : [],
+        );
         const filtered = [...this.records.records(sheet, 'filterColumn').values()].flatMap((column) => column.rows);
         if (filtered.length > 0) filtered.push(...hidden);
         return { hidden: joinedSpans(hidden).flat(), filtered: joinedSpans(filtered).flat() };
@@ -291,18 +242,6 @@ export class Workbook {
     private place(id: string, part: BookSheet, place: number): void {
         const others = [...this.parts].filter(([other]) => other !== id);
         this.parts = new Map([...others.slice(0, place), [id, part], ...others.slice(place)]);
-    }
-
-    private sweep(): void {
-        const worn = new Set<number>();
-        for (const { bands } of this.parts.values()) {
-            for (const id of bands.content().looks) worn.add(id);
-        }
-        const moved = this.looks.sweep(worn);
-        for (const { bands } of this.parts.values()) {
-            bands.write([WHOLE_GRID], (id) => moved[id]);
-        }
-        this.swept = this.looks.size;
     }
 }
 

@@ -4,7 +4,6 @@
 // error keep their status. An import out of memory is a file too large, and so is an export or a search extract that
 // ran out of memory or time. Any other failure throws.
 
-import type { Op } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { YjsStatePayload } from '../../collab/yjs-loader';
 import { ApiError } from '../../core/errors';
@@ -92,7 +91,7 @@ async function runTransformRequest<R extends DocumentTransformRequest>(
             `${what} transform failed (${response.error.code}): ${response.error.message}`,
         );
     }
-    for (const warning of response.warnings) surfaceWarning(warning, request.kind);
+    for (const warning of response.warnings) surfaceWarning(warning);
     // The runner settles every kind of job through one wide response, and the child answers each kind with its own
     // result. This cast is the one place that mapping is crossed, so every caller reads its field with no cast.
     return { result: response.result as TransformResultFor<R>, warnings: response.warnings };
@@ -120,14 +119,10 @@ async function runDocumentTransform<R extends DocumentTransformRequest>(
 }
 
 // Only a failed recalc is logged here. The child already logs every skipped blob, and the runner logs each warning
-// code with the job. After a failed recalc, a read serves the replayed values and an import keeps the parsed ones.
-function surfaceWarning(warning: TransformWarning, kind: DocumentTransformRequest['kind']): void {
-    if (warning.code !== 'recalc-failed') return;
-    if (kind === 'import') {
-        console.warn('[import] server recalc of imported sheets failed, persisting parsed values:', warning.message);
-    } else {
+// code with the job. After a failed recalc, a read serves the replayed values.
+function surfaceWarning(warning: TransformWarning): void {
+    if (warning.code === 'recalc-failed')
         console.warn('[sheets] server recalc failed, serving replayed values:', warning.message);
-    }
 }
 
 // These return a job's text, such as a preview body or the text to index, or its bytes, such as an export or a reader's
@@ -204,10 +199,10 @@ export async function runBytesTransformToText(
     return result.body;
 }
 
-// An import returns what the caller commits, with its media and warnings: a workbook as snapshot JSON the main thread
-// never parses, or for an insert the batch that adds its tabs.
+// An import returns what the caller commits, with its media and warnings: a workbook as snapshot text the main thread
+// never parses, or for an insert the log entry of the batch that adds its tabs.
 export type SheetsImportSnapshot = { snapshotJson: string; images: TransformMedia[]; warnings: TransformWarning[] };
-export type SheetsInsertBatch = { batch: Op[]; images: TransformMedia[]; warnings: TransformWarning[] };
+export type SheetsInsertBatch = { batch: string; images: TransformMedia[]; warnings: TransformWarning[] };
 
 export async function runImportToSnapshotJson(
     job: SheetsImportJob,
@@ -218,13 +213,16 @@ export async function runImportToSnapshotJson(
     return { snapshotJson: new TextDecoder().decode(result.snapshotJson), images: result.images, warnings };
 }
 
+// The open workbook's state, its snapshot and its log's entries, crosses with the file.
 export async function runInsertToSheetsBatch(
-    job: SheetsInsertJob,
+    job: Omit<SheetsInsertJob, 'workbook'>,
+    workbook: { snapshot: string | undefined; entries: readonly unknown[] },
     data: ArrayBuffer,
     opts: TransformOptions,
 ): Promise<SheetsInsertBatch> {
-    const { result, warnings } = await runTransformRequest({ ...job, data }, opts);
-    return { batch: JSON.parse(new TextDecoder().decode(result.batch)), images: result.images, warnings };
+    const request = { ...job, workbook: sheetsState(workbook.snapshot, workbook.entries), data };
+    const { result, warnings } = await runTransformRequest(request, opts);
+    return { batch: new TextDecoder().decode(result.batch), images: result.images, warnings };
 }
 
 export async function runImportToDocumentUpdate(

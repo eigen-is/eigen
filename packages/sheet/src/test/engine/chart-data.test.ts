@@ -20,7 +20,6 @@ import type {
 } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
 import type { Book } from '../../engine/book/handle';
-import { cellsOf } from '../../engine/book/handle';
 import {
     inlineChartSpec,
     mapChartRefs,
@@ -29,7 +28,7 @@ import {
     resolveRangeChartData,
 } from '../../engine/chart-data';
 import type { SheetSpec } from '../book';
-import { workbookOf } from '../book';
+import { reader, workbookOf } from '../book';
 
 const ref = (row: [number, number], column: [number, number], sheetId = 's1'): CellRangeRef => ({
     sheetId,
@@ -50,7 +49,7 @@ const data = (categories: CellRangeRef | null, ...list: RangeChartSeries[]): Ran
     series: list.map((s, i) => ({ ...s, id: `s-${i}` })),
 });
 
-const bookOf = (spec: SheetSpec): Book => cellsOf(workbookOf(spec));
+const bookOf = (spec: SheetSpec): Book => reader(workbookOf(spec));
 const draw = (chart: SheetChart, book: Book) => renderSheetChartSvg(chart.id, chart, readSheetChart(chart, book));
 
 //      A          B           C

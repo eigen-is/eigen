@@ -62,6 +62,7 @@ import { WorkbookMenuBar } from '../MenuBar';
 import { Sheet } from '../Sheet';
 import { SheetTab } from '../SheetTab';
 import { generateAPIs } from './api';
+import { ComputingChip } from './computing-chip';
 
 export type WorkbookInstance = ReturnType<typeof generateAPIs>;
 
@@ -167,7 +168,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             [],
         );
 
-        // The document loads once, as the grid mounts.
+        // The document loads once, in the worker the grid's mount starts.
         const [session] = useState(() =>
             Session.load({ ...defaultContext(refs), allowEdit, commentCards }, snapshot, batches),
         );
@@ -516,10 +517,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         )}
                         <WorkbookMenuBar ref={menuBar} leftItems={toolbarLeftItems} rightItems={toolbarRightItems} />
                         <div className="flex min-h-0 flex-1">
-                            <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="relative flex min-w-0 flex-1 flex-col">
                                 <FxEditor />
                                 <Sheet />
                                 <SheetTab />
+                                <ComputingChip />
                             </div>
                             <div ref={slot} className="contents">
                                 {rightSlot}

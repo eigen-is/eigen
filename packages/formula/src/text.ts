@@ -29,5 +29,5 @@ export { tokens } from './text/tokens';
 export type { FormulaNode } from './text/tree';
 export { NodeKind, RefFlag, RefKind, SheetKind } from './text/tree';
 export { storedText, typedText } from './text/typed';
-export { foreignAsFiled, intersect, parseXlsx } from './text/xlsx';
+export { intersect, isLegacy, parseXlsx, xlsxTree } from './text/xlsx';
 export { LAST_SERIAL } from './values/dates';

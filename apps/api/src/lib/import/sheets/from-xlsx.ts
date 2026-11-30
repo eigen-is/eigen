@@ -1,19 +1,13 @@
-// Reads an xlsx file into Eigen's sheets, straight from the SpreadsheetML, with the pictures and the warnings for what
-// it left out. It runs in the transform process, which an xlsx import or convert hands the file to.
+// Reads an xlsx file into the sheets of Eigen's workbook, straight from the SpreadsheetML, with the pictures and the
+// warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
+// file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
+import { parseA1, printA1, sheetNameKey, storedText } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
-import type { Cell, Sheet, SheetConfig } from '@workspace/lib/sheets';
-import { MAX_GRID_SLOTS, sheetDefaultColWidth, sheetDefaultRowHeight } from '@workspace/lib/sheets';
-import {
-    cellDisplay,
-    cellWrapsText,
-    DEFAULT_SHEET_COLUMN_COUNT,
-    DEFAULT_SHEET_ROW_COUNT,
-    legalSheetNames,
-    renameSheetTexts,
-    sheetFinder,
-    sheetNameKey,
-} from '@workspace/sheet/engine';
+import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import { generateKeyBetween } from '@workspace/lib/vector';
+import { legalSheetNames } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
 import type { TransformWarning } from '../../document/transform/protocol';
 import { lossCounter } from '../../document/transform/protocol';
@@ -21,31 +15,37 @@ import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
 import { DEFAULT_FONT_SIZE_PT } from '../../ooxml/spreadsheetml';
-import { MAX_DECOMPRESSED_BYTES } from '../../ooxml/zip';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS } from '../messages';
-import { readGrid } from './cells';
+import type { Grid, GridCell } from './cells';
+import { cellKey, readGrid } from './cells';
 import type { Drawing } from './drawing';
 import { placeDrawings, readSheetDrawing } from './drawing';
-import { MAX_CELLS, MAX_SHARED_FORMULA_TEXT, MAX_TEXT } from './limits';
+import { MAX_CELLS, MAX_INLINED_TEXT, MAX_TEXT } from './limits';
 import { nameInliner } from './names';
 import { readBudget, readInBatches, readXlsxPackage } from './package';
 import { readRules } from './rules';
 import { readSharedStrings } from './strings';
+import type { Look } from './styles';
 import { defaultFontDigitWidth, readDxfs, readLooks, themePalette } from './styles';
+import type { Worksheet } from './worksheet';
 import { readWorksheet } from './worksheet';
 
 export type XlsxOptions = {
     maxMediaBytes: number;
+    // The names of the workbook the sheets join, which none of them may take.
+    reserved: readonly string[];
+    // The id of the sheet read at `index`.
+    sheetId(index: number): string;
 };
 
-// Every worksheet's grid and what lies past it, charged against the output budget as it is read, a shared string or
-// formula once per copy. A chart sheet is a sheet without a grid, and what was left out comes back as warnings.
+// Every worksheet's grid and what lies past it, charged against the output budget as it is read, a shared string once
+// per copy. A chart sheet is a sheet without a grid, and what was left out comes back as warnings.
 export function readXlsx(
     bytes: Uint8Array,
     options: XlsxOptions,
-): { sheets: Sheet[]; media: ImportedMedia[]; warnings: TransformWarning[] } {
+): { sheets: SheetContent[]; media: ImportedMedia[]; warnings: TransformWarning[] } {
     try {
         const book = readXlsxPackage(bytes);
         const reads = readBudget();
@@ -58,93 +58,90 @@ export function readXlsx(
         const emitted = {
             cells: budget(MAX_CELLS, TOO_MANY_CELLS),
             text: budget(MAX_TEXT, tooLarge),
-            span: budget(MAX_CELLS, TOO_MANY_CELLS),
-            slots: budget(MAX_GRID_SLOTS, tooLarge),
-            translated: budget(MAX_SHARED_FORMULA_TEXT, tooLarge),
+            inlined: budget(MAX_INLINED_TEXT, tooLarge),
         };
         const charge = (cells: number, text: number) => {
             emitted.cells.charge(cells);
             emitted.text.charge(text);
         };
         const losses = lossCounter();
-        const inline = nameInliner(book.definedNames, losses.lost, emitted.translated.charge);
-        const sheets: Sheet[] = [];
-        // A file may hold a name a sheet can't have, or two of one name. Its formulas and a chart's refs name sheets as
-        // the file writes them, so they mean the first of a name, and what names a repaired sheet follows it.
-        const names = legalSheetNames(book.sheets.map(({ name }) => name));
-        const repaired = new Map<string, string>();
-        const sheetIds = new Map<string, string>();
+        const inline = nameInliner(book.definedNames, losses.lost, emitted.inlined.charge);
+        const read = book.sheets.filter(({ path }) => book.pkg.zip.entry(path) !== undefined);
+        const ids = read.map((_, index) => options.sheetId(index));
+        const names = legalSheetNames(
+            read.map(({ name }) => name),
+            options.reserved,
+        );
+        // The file's formulas and a chart's refs name sheets as the file writes them, so a repaired name is read under
+        // the name it had, and two of one name mean the first. A cell's stored key names a sheet by its id; a rule's
+        // formula, a list and a link by its name.
+        const byKey = new Map<string, { id: string }>();
+        for (const [index, { name }] of read.entries())
+            if (!byKey.has(sheetNameKey(name))) byKey.set(sheetNameKey(name), { id: ids[index] });
+        const findWritten = (name: string) => byKey.get(sheetNameKey(name));
+        const nameOf = new Map(ids.map((id, index) => [id, names[index]]));
+        const repaired = read.some(({ name }, index) => name !== names[index]);
+        const rename = (typed: string) => {
+            if (!repaired) return typed;
+            const tree = parseA1(typed, 0, 0, findWritten);
+            return 'reason' in tree ? typed : printA1(tree, 0, 0, (id) => nameOf.get(id));
+        };
+        const sheets: SheetContent[] = [];
         const drawings: Drawing[] = [];
-        for (const [index, { name: written, path, hidden, chartSheet }] of book.sheets.entries()) {
+        let order: string | null = null;
+        for (const [index, { name: written, path, hidden, chartSheet }] of read.entries()) {
             const part = book.pkg.zip.read(path);
             if (!part) continue;
-            const id = `sheet-${sheets.length}`;
-            const name = names[index];
-            if (!sheetIds.has(sheetNameKey(written))) {
-                sheetIds.set(sheetNameKey(written), id);
-                if (name !== written) repaired.set(written, name);
-            }
-            // The rest is parsed before the rows, so the merges and links are placed when the grid reads its cells.
+            const id = ids[index];
+            // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
             // A damaged rels part costs the external links, not the workbook.
             const rels = optional(() => book.pkg.relationships(path)) ?? new Map();
-            const worksheet = readWorksheet(rest, { id, digitWidth, rels, palette, charge });
+            const worksheet = readWorksheet(rest, { digitWidth, rels, palette, looks, charge });
+            for (const [key, link] of repaired ? worksheet.links : []) {
+                const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
+                if (target) worksheet.links.set(key, { ...link, address: nameOf.get(target.id) ?? link.address });
+                else if (link.type === 'cellrange')
+                    worksheet.links.set(key, { ...link, address: rename(`=${link.address}`).slice(1) });
+            }
             const grid = readGrid(children, {
                 looks,
+                columns: worksheet.looks,
                 strings,
                 date1904: book.date1904,
                 palette,
                 charge,
-                chargeCopy: emitted.translated.charge,
-                inline: (formula) => inline(formula, written),
-                placed: worksheet.placed,
+                links: worksheet.links,
+                stored: (formula, row, column) => {
+                    const key = storedText(`=${inline(formula, written)}`, row, column, findWritten);
+                    if (typeof key === 'string') return key;
+                    losses.lost('formulas-dropped');
+                    return undefined;
+                },
             });
-            // The cells' span, at least a default grid's so empty sheets add up, and the grid recalc materializes from
-            // it, at least a default grid deep and wide, so a narrow sheet builds far more slots than it spans.
-            emitted.span.charge(
-                Math.max(grid.rows * grid.columns, DEFAULT_SHEET_ROW_COUNT * DEFAULT_SHEET_COLUMN_COUNT),
-            );
-            emitted.slots.charge(
-                Math.max(grid.rows, DEFAULT_SHEET_ROW_COUNT) * Math.max(grid.columns, DEFAULT_SHEET_COLUMN_COUNT),
-            );
-            const { merge = {}, columnlen = {} } = worksheet.config;
-            const columnWidth = sheetDefaultColWidth(worksheet.sheet);
-            const rowHeight = sheetDefaultRowHeight(worksheet.sheet);
-            const tallest = new Map<number, number>();
-            for (const { r, c, v } of grid.celldata) {
-                // Excel fits a row to its content only when the row's height is not custom.
-                if (grid.custom.has(r)) continue;
-                const height = Math.round(estimateCellHeight(v, r, c, merge, columnlen, columnWidth));
-                if (height > Math.max(rowHeight, tallest.get(r) ?? 0)) tallest.set(r, height);
-            }
-            const rowlen: NonNullable<SheetConfig['rowlen']> = Object.fromEntries(tallest);
-            // A row at the sheet's default height has none of its own.
-            for (const [r, points] of grid.heights) {
-                const pixels = Math.round(ptToPx(points));
-                if (pixels !== rowHeight) rowlen[r] = pixels;
-            }
-            const config: SheetConfig = { ...worksheet.config };
-            if (Object.keys(rowlen).length > 0) config.rowlen = rowlen;
-            if (Object.keys(grid.rowhidden).length > 0) config.rowhidden = grid.rowhidden;
-            if (Object.keys(grid.borderInfo).length > 0) config.borderInfo = grid.borderInfo;
-            const sheet: Sheet = {
-                name,
+            order = generateKeyBetween(order, null);
+            const merge = Object.fromEntries(worksheet.merges.map((rect) => [`${id}/${rect[0]}_${rect[1]}`, { rect }]));
+            const sheet: SheetContent = {
                 id,
-                order: sheets.length,
-                ...(hidden && { hide: 1 }),
-                celldata: grid.celldata,
-                config,
-                ...worksheet.sheet,
-                ...readRules(rest, {
-                    dxfs,
-                    palette,
-                    date1904: book.date1904,
-                    dates: grid.dates,
-                    charge,
-                    chargeElements: reads.elements.charge,
-                    lost: losses.lost,
-                    inline: (formula) => inline(formula, written),
-                }),
+                fields: { name: names[index], order, ...(hidden && { hide: 1 }), ...worksheet.fields },
+                ...cellsAndBands(grid, worksheet.looks, charge),
+                rows: rowLines(grid, worksheet),
+                columns: worksheet.columns,
+                records: {
+                    ...(worksheet.merges.length > 0 && { merge }),
+                    ...(worksheet.filter && { filter: { [id]: { rect: worksheet.filter } } }),
+                    ...readRules(rest, {
+                        id,
+                        dxfs,
+                        palette,
+                        date1904: book.date1904,
+                        dates: grid.dates,
+                        charge,
+                        chargeElements: reads.elements.charge,
+                        lost: losses.lost,
+                        formula: (formula) => rename(`=${inline(formula, written)}`).slice(1),
+                    }),
+                },
             };
             sheets.push(sheet);
             const drawing = readSheetDrawing(book.pkg, rest, rels);
@@ -156,28 +153,139 @@ export function readXlsx(
         placeDrawings(drawings, {
             pkg: book.pkg,
             theme: drawingTheme(book.theme),
-            sheetIds,
+            sheetId: (name) => findWritten(name)?.id,
             spend: reads.elements.spend,
             charge,
             mediaName: files.name,
             lost: losses.lost,
         });
         // Excel refuses to hide every sheet, and the editor opens on one it shows.
-        if (sheets.every((sheet) => sheet.hide === 1)) delete sheets[0].hide;
-        const findRepaired = sheetFinder([...repaired.keys()].map((name) => ({ name })));
-        return {
-            sheets: sheets.map((sheet) => renameSheetTexts(sheet, findRepaired, repaired)),
-            media: files.media,
-            warnings: losses.warnings(),
-        };
+        if (sheets.every(({ fields }) => fields.hide === 1)) delete sheets[0].fields.hide;
+        return { sheets, media: files.media, warnings: losses.warnings() };
     } catch (error) {
         throw importError(error, 'xlsx');
     }
 }
 
-// The sheets alone, their pictures' media names left unresolved: the shape the tests and the audit compare.
-export function xlsxToSheets(bytes: Uint8Array): Sheet[] {
-    return readXlsx(bytes, { maxMediaBytes: MAX_DECOMPRESSED_BYTES }).sheets;
+// The grid's places in column order, each wearing its look over the looks of its column and of the custom-format rows,
+// which cross every column. A look is listed once per sheet. The columns are cut where a column's look changes and
+// around each column the grid holds, so the work grows with the cuts times the rows' runs, which are charged as cells.
+function cellsAndBands(
+    grid: Grid,
+    columnLooks: readonly [Span, Look][],
+    charge: (cells: number, text: number) => void,
+): Pick<SheetContent, 'cells' | 'looks' | 'bands'> {
+    const byColumn = new Map<number, GridCell[]>();
+    for (const place of grid.cells) {
+        const column = byColumn.get(place.column);
+        if (column) column.push(place);
+        else byColumn.set(place.column, [place]);
+    }
+    const cells: Placed<CellRecord>[] = [];
+    const looks: CellAttrs[] = [];
+    // A look is interned by its keys once per format: two formats of one look wear one id.
+    const ids = new Map<Look, number>();
+    const byKeys = new Map<string, number>();
+    const lookId = (look: Look) => {
+        let id = ids.get(look);
+        if (id === undefined) {
+            const keys = JSON.stringify(look.attrs);
+            id = keys === '{}' ? 0 : (byKeys.get(keys) ?? looks.push(look.attrs));
+            byKeys.set(keys, id);
+            ids.set(look, id);
+        }
+        return id;
+    };
+    // The custom-format rows as runs, [first, last, id], neighbouring rows of one look joined.
+    const rowRuns: [number, number, number][] = [];
+    for (const [row, look] of [...grid.looks].sort(([a], [b]) => a - b)) {
+        const id = lookId(look);
+        const previous = rowRuns.at(-1);
+        if (previous && previous[1] === row - 1 && previous[2] === id) previous[1] = row;
+        else rowRuns.push([row, row, id]);
+    }
+    const cuts = new Set([0]);
+    for (const [[first, last]] of columnLooks) cuts.add(first).add(last + 1);
+    for (const column of byColumn.keys()) cuts.add(column).add(column + 1);
+    const bands: number[] = [];
+    // The runs of the last band, which go on until a band of other runs: the grid starts plain.
+    let previous: number[] = [];
+    let at = 0;
+    for (const first of [...cuts].filter((cut) => cut < REFERENCE_COLUMN_COUNT).sort((a, b) => a - b)) {
+        charge(rowRuns.length, 0);
+        while (at < columnLooks.length && columnLooks[at][0][1] < first) at += 1;
+        const columnId = at < columnLooks.length && columnLooks[at][0][0] <= first ? lookId(columnLooks[at][1]) : 0;
+        // What the column wears below its cells, from row 0: its own look, crossed by the rows'.
+        const below = [0, columnId];
+        const lay = (row: number, id: number) => {
+            if (below[below.length - 1] !== id) below.push(row, id);
+        };
+        for (const [index, [top, bottom, id]] of rowRuns.entries()) {
+            lay(top, id);
+            if (bottom + 1 < REFERENCE_ROW_COUNT && rowRuns[index + 1]?.[0] !== bottom + 1) lay(bottom + 1, columnId);
+        }
+        const runs: number[] = [];
+        const push = (row: number, id: number) => {
+            if (runs.length === 0 ? id !== 0 : runs[runs.length - 1] !== id) runs.push(row, id);
+        };
+        // The runs below over the rows from `from` up to `to`.
+        let b = 0;
+        const fill = (from: number, to: number) => {
+            if (from >= to) return;
+            while (b + 2 < below.length && below[b + 2] <= from) b += 2;
+            push(from, below[b + 1]);
+            for (let pair = b + 2; pair < below.length && below[pair] < to; pair += 2)
+                push(below[pair], below[pair + 1]);
+        };
+        let next = 0;
+        for (const { row, look, cell } of (byColumn.get(first) ?? []).sort((x, y) => x.row - y.row)) {
+            fill(next, row);
+            push(row, lookId(look));
+            next = row + 1;
+            if (cell) cells.push([row, first, cell]);
+        }
+        fill(next, REFERENCE_ROW_COUNT);
+        if (runs.length === previous.length && runs.every((value, index) => value === previous[index])) continue;
+        bands.push(first, runs.length / 2);
+        for (const value of runs) bands.push(value);
+        previous = runs;
+    }
+    return { cells, looks, bands };
+}
+
+// The rows' sizes and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other is as
+// tall as the tallest text Excel would fit it to, when that is taller than the sheet's default.
+function rowLines(grid: Grid, { fields, columns, merges }: Worksheet): [Span, LineAttrs][] {
+    const { defaultRowHeight, defaultColWidth } = fields;
+    const widthOf = (column: number) => {
+        const span = columns.find(([[first, last]]) => column >= first && column <= last);
+        return span?.[1].size ?? defaultColWidth;
+    };
+    const mergeAt = new Map(merges.map((rect) => [cellKey(rect[0], rect[1]), rect]));
+    const sizes = new Map<number, number>();
+    for (const { row, column, look, cell } of grid.cells) {
+        // Excel fits a row to its content only when the row's height is not custom.
+        if (grid.custom.has(row) || !cell) continue;
+        const height = Math.round(estimateCellHeight(look, cell, mergeAt.get(cellKey(row, column)), column, widthOf));
+        if (height > Math.max(defaultRowHeight, sizes.get(row) ?? 0)) sizes.set(row, height);
+    }
+    // A row at the sheet's default height has none of its own.
+    for (const [row, points] of grid.heights) {
+        const pixels = Math.round(ptToPx(points));
+        if (pixels !== defaultRowHeight) sizes.set(row, pixels);
+    }
+    const lines: [Span, LineAttrs][] = [];
+    for (const row of [...new Set([...sizes.keys(), ...grid.hidden])].sort((a, b) => a - b)) {
+        const attrs: LineAttrs = {};
+        const size = sizes.get(row);
+        if (size !== undefined) attrs.size = size;
+        if (grid.hidden.has(row)) attrs.hidden = 1;
+        const previous = lines.at(-1);
+        if (previous?.[0][1] === row - 1 && previous[1].size === size && previous[1].hidden === attrs.hidden) {
+            previous[0] = [previous[0][0], row];
+        } else lines.push([[row, row], attrs]);
+    }
+    return lines;
 }
 
 const LINE_HEIGHT_FACTOR = 1.35;
@@ -187,33 +295,27 @@ const CELL_PADDING = 6;
 const GLYPH_WIDTH = 0.6;
 
 function estimateCellHeight(
-    cell: Cell,
-    r: number,
-    c: number,
-    merge: NonNullable<SheetConfig['merge']>,
-    colWidthPx: Record<number, number>,
-    defaultColWidth: number,
+    look: Look,
+    cell: CellRecord,
+    merge: Rect | undefined,
+    column: number,
+    widthOf: (column: number) => number,
 ): number {
     // Excel's default font size for a cell whose look names none. A line is as tall as its largest rich run, as the
     // writer's refitsOnOpen counts it.
-    const fontSize = (cell.ct?.s ?? []).reduce(
+    const fontSize = (cell.s ?? []).reduce(
         (largest, run) => Math.max(largest, run.fs ?? 0),
-        cell.fs ?? DEFAULT_FONT_SIZE_PT,
+        look.attrs.fs ?? DEFAULT_FONT_SIZE_PT,
     );
     const lineHeightPx = ptToPx(fontSize) * LINE_HEIGHT_FACTOR;
-    // An empty wrapped cell draws one line, as an unwrapped one does.
-    const text = cellWrapsText(cell) ? String(cellDisplay(cell) ?? '') : '';
+    // A number or a date never wraps, as Excel draws it on one line; an empty wrapped cell draws one line too.
+    const wrapped = look.attrs.tb === '2' ? (cell.s?.map((run) => run.v).join('') ?? cell.v) : undefined;
+    const text =
+        typeof wrapped === 'boolean' ? (wrapped ? 'TRUE' : 'FALSE') : typeof wrapped === 'string' ? wrapped : '';
     if (!text) return fontSize > DEFAULT_FONT_SIZE_PT ? lineHeightPx + CELL_PADDING : 0;
 
-    let cellWidth = colWidthPx[c] ?? defaultColWidth;
-    const mergeInfo = merge[`${r}_${c}`];
-    if (mergeInfo?.cs && mergeInfo.cs > 1) {
-        cellWidth = 0;
-        for (let ci = mergeInfo.c; ci < mergeInfo.c + mergeInfo.cs; ci++) {
-            cellWidth += colWidthPx[ci] ?? defaultColWidth;
-        }
-    }
-
+    let cellWidth = 0;
+    for (let at = column; at <= (merge?.[3] ?? column); at++) cellWidth += widthOf(at);
     const charsPerLine = Math.max(1, cellWidth / (fontSize * GLYPH_WIDTH));
     let totalLines = 0;
     for (const line of text.split('\n')) {
