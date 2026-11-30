@@ -18,6 +18,7 @@ import type {
     Reminder,
     UpdateEventInput,
 } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import ICAL from 'ical.js';
 import type { ExclusionStamp, RecurrenceId } from './ical-parse';
 import {
@@ -34,6 +35,7 @@ import {
     readRecurrenceId,
     readStamp,
     readTimestamp,
+    readUserStamp,
     recurrenceKeyOf,
     sequenceOf,
     seriesStarts,
@@ -114,6 +116,7 @@ export function buildResource(events: readonly EventToBuild[]): ICAL.Component {
         for (const event of overrides) vcalendar.addSubcomponent(buildVEvent(event, { master }));
     }
 
+    inheritStamps(vcalendar, userStampsOf(vcalendar));
     syncVTimezones(vcalendar);
     return vcalendar;
 }
@@ -162,8 +165,10 @@ export type VEventEdit =
 export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string | null, VEventEdit>): boolean {
     const vevents = keyVEvents(resource);
     const master = vevents.get(null);
-    // Read before any edit, so each item one batch reschedules takes the same number.
+    // Read before any edit, so each item one batch reschedules takes the same number, and a stamp an edit drops from
+    // one block still reaches the others.
     const held = revisionsOf(vevents);
+    const stamps = userStampsOf(resource);
     const raised = raisedSequence(held);
     // A new item starts from what the file holds for its date, the series' revision when it holds none.
     const heldFor = (key: string) => held.get(key) ?? held.get(null) ?? { sequence: 0, dtstamp: null };
@@ -232,8 +237,10 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
         if (dropped.size) keepSubcomponents(resource, (sub) => !dropped.has(sub));
         changed = dropExclusions(master, stopsReaching) || dropped.size > 0 || changed;
     }
-    if (changed) syncVTimezones(resource);
-    return changed;
+    if (!changed) return false;
+    inheritStamps(resource, stamps);
+    syncVTimezones(resource);
+    return true;
 }
 
 // Only changed values are written. The save form carries every field, and writing all of it would rebuild rich VALARMs
@@ -252,7 +259,8 @@ export function patchEvent(
 export function keepOrganizers(resource: ICAL.Component, saver: Organizer, ctx: WriteContext): boolean {
     const vevents = resource.getAllSubcomponents('vevent');
     const held = vevents.find((vevent) => vevent.hasProperty('organizer'))?.getFirstProperty('organizer');
-    const line = held ?? (saver.email ? addressProperty('organizer', saver.email, saver.name) : undefined);
+    const line = held ?? (saver.email ? addressProperty('organizer', saver) : undefined);
+    const stamps = userStampsOf(resource);
     let changed = false;
     for (const vevent of vevents) {
         const guests = vevent.hasProperty('attendee');
@@ -263,6 +271,7 @@ export function keepOrganizers(resource: ICAL.Component, saver: Organizer, ctx: 
         touch(vevent, ctx, null);
         changed = true;
     }
+    if (changed) inheritStamps(resource, stamps);
     return changed;
 }
 
@@ -343,12 +352,13 @@ export function stampInvitationLink(
 }
 
 // An incoming body is untrusted, so Eigen's lines come back from the stored resource, matched by UID and recurrence
-// key: clients rewrite RECURRENCE-ID and EXDATE between TZID, UTC and comma-joined forms.
+// key: clients rewrite RECURRENCE-ID and EXDATE between TZID, UTC and comma-joined forms. A person stamp comes back by
+// address instead, and the addresses the stored event does not list are returned, unstamped.
 export function restampResource(
     incoming: ICAL.Component,
     stored: ICAL.Component | null,
     trusted: TrustedStamps = {},
-): void {
+): string[] {
     stripEigenStamps(incoming);
 
     const storedVEvents = stored?.getAllSubcomponents('vevent') ?? [];
@@ -405,6 +415,7 @@ export function restampResource(
             );
         }
     }
+    return inheritStamps(incoming, userStampsOf(stored));
 }
 
 // A PUT to a linked copy keeps the stored file, which is the organizer's, and takes only the client's alarms.
@@ -488,7 +499,7 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
     if (event.data?.url) vevent.addProperty(rawProperty('url', event.data.url));
 
     const organizer = event.data?.organizer;
-    if (organizer) vevent.addProperty(addressProperty('organizer', organizer.email, organizer.name));
+    if (organizer) vevent.addProperty(addressProperty('organizer', organizer));
 
     for (const attendee of event.data?.attendees ?? []) vevent.addProperty(attendeeProperty(attendee));
 
@@ -566,8 +577,7 @@ function patchVEvent(
         changed = setOptional(vevent, 'url', data.url, rawProperty) || changed;
         changed = setOptional(vevent, EIGEN.color, data.color, rawProperty) || changed;
         if (data.organizer && calAddress(vevent.getFirstPropertyValue('organizer')) !== data.organizer.email) {
-            changed =
-                setProperty(vevent, addressProperty('organizer', data.organizer.email, data.organizer.name)) || changed;
+            changed = setProperty(vevent, addressProperty('organizer', data.organizer)) || changed;
         }
         if (data.attendees) changed = patchAttendees(vevent, data.attendees) || changed;
         if (data.reminders) changed = patchReminders(vevent, data.reminders) || changed;
@@ -623,13 +633,16 @@ function syncVTimezones(resource: ICAL.Component): void {
 
 function stripEigenStamps(comp: ICAL.Component): void {
     keepProperties(comp, (prop) => !isEigenName(prop.name));
-    for (const prop of comp.getAllProperties()) {
-        const [, params]: JCalProperty = prop.toJSON();
-        for (const name of Object.keys(params)) {
-            if (isEigenName(name)) prop.removeParameter(name);
-        }
-    }
+    for (const prop of comp.getAllProperties()) dropEigenParameters(prop);
     for (const sub of comp.getAllSubcomponents()) stripEigenStamps(sub);
+}
+
+// Whether the property carried any `X-EIGEN-*` parameter, such as a person stamp.
+export function dropEigenParameters(prop: ICAL.Property): boolean {
+    const [, params]: JCalProperty = prop.toJSON();
+    const eigen = Object.keys(params).filter(isEigenName);
+    for (const name of eigen) prop.removeParameter(name);
+    return eigen.length > 0;
 }
 
 // RFC 5546 shape: the organizer rides as an ACCEPTED attendee and a REQUEST asks for replies. No VALARM ever, or an
@@ -723,6 +736,42 @@ function addressOf(prop: ICAL.Property): string {
     return calAddress(prop.getFirstValue()).toLowerCase();
 }
 
+// Each address of the event with its person stamp from any block, undefined for one listed with none.
+function userStampsOf(resource: ICAL.Component | null): ReadonlyMap<string, Reference | undefined> {
+    const stamps = new Map<string, Reference | undefined>();
+    for (const prop of personLines(resource)) {
+        const address = addressOf(prop);
+        if (!stamps.get(address)) stamps.set(address, readUserStamp(prop));
+    }
+    return stamps;
+}
+
+// A stamp belongs to its address in the whole event, so every line takes its address's stamp from `stored`, and a
+// reference this write put on a line replaces the stored one. Returns the addresses `stored` does not list.
+function inheritStamps(next: ICAL.Component, stored: ReadonlyMap<string, Reference | undefined>): string[] {
+    const lines = personLines(next);
+    const stamps = new Map(stored);
+    for (const prop of lines) {
+        const written = readUserStamp(prop);
+        if (written && written !== stored.get(addressOf(prop))) stamps.set(addressOf(prop), written);
+    }
+    const added = new Set<string>();
+    for (const prop of lines) {
+        const address = addressOf(prop);
+        const stamp = stamps.get(address);
+        if (stamp && readUserStamp(prop) !== stamp) prop.setParameter(EIGEN.user, stamp);
+        else if (!stamp && !stored.has(address)) added.add(address);
+    }
+    return [...added];
+}
+
+function personLines(resource: ICAL.Component | null): ICAL.Property[] {
+    return (resource?.getAllSubcomponents('vevent') ?? []).flatMap((vevent) => [
+        ...vevent.getAllProperties('organizer'),
+        ...vevent.getAllProperties('attendee'),
+    ]);
+}
+
 // Each property is touched in place rather than re-emitted, so CUTYPE, RSVP, SCHEDULE-STATUS and every X- parameter a
 // client hung on it survive.
 function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]): boolean {
@@ -753,6 +802,11 @@ function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]):
                 if (stored.get(name) === value) continue;
                 if (value) prop.setParameter(name, value);
                 else prop.removeParameter(name);
+                changed = true;
+            }
+            // A row with no reference keeps the stamp the line holds.
+            if (attendee.ref && readUserStamp(prop) !== attendee.ref) {
+                prop.setParameter(EIGEN.user, attendee.ref);
                 changed = true;
             }
         }
@@ -973,15 +1027,16 @@ function rawProperty(name: string, value: string): ICAL.Property {
     return prop;
 }
 
-function addressProperty(name: string, email: string, cn?: string): ICAL.Property {
+function addressProperty(name: string, person: { email: string; name?: string; ref?: Reference }): ICAL.Property {
     const prop = new ICAL.Property(name);
-    prop.setValue(`mailto:${stripLineBreaks(email)}`);
-    if (cn) prop.setParameter('cn', stripLineBreaks(cn));
+    prop.setValue(`mailto:${stripLineBreaks(person.email)}`);
+    if (person.name) prop.setParameter('cn', stripLineBreaks(person.name));
+    if (person.ref) prop.setParameter(EIGEN.user, person.ref);
     return prop;
 }
 
 function attendeeProperty(attendee: Attendee): ICAL.Property {
-    const prop = addressProperty('attendee', attendee.email);
+    const prop = addressProperty('attendee', { email: attendee.email, ref: attendee.ref });
     prop.setParameter('cutype', 'INDIVIDUAL');
     for (const [name, value] of attendeeParameters(attendee)) {
         if (value) prop.setParameter(name, stripLineBreaks(value));
@@ -1017,7 +1072,7 @@ function alarmComponent(reminder: Reminder, title: string, recipient: string): I
     alarm.addProperty(textProperty('description', mails ? title : 'Reminder'));
     if (mails) {
         alarm.addProperty(textProperty('summary', title));
-        alarm.addProperty(addressProperty('attendee', recipient));
+        alarm.addProperty(addressProperty('attendee', { email: recipient }));
     }
     return alarm;
 }

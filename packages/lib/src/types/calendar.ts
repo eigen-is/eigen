@@ -1,6 +1,8 @@
 // The calendar types the API and the Calendar app share: calendars, events and their occurrences, guests,
 // reminders, sharing, the views a user picks from and the inputs that create or change them.
 
+import type { Reference } from './owner';
+
 export const IMIP_METHODS = ['REQUEST', 'REPLY', 'CANCEL'] as const;
 export type ImipMethod = (typeof IMIP_METHODS)[number];
 
@@ -13,18 +15,21 @@ export type Reminder = {
     minutes: number;
 };
 
+// `ref` is the person behind the address, which only the server stamps on the line.
 export type Attendee = {
     email: string;
     name?: string;
     status: 'pending' | 'accepted' | 'declined' | 'tentative';
     role: 'required' | 'optional';
+    ref?: Reference;
 };
 
 // A guest's reply to an invitation: every status but the pending one before it.
 export type RsvpStatus = Exclude<Attendee['status'], 'pending'>;
 
-// `userId` is the organizer's Home, known only from the invitation link a guest's copy carries.
-export type Organizer = { userId?: string; email: string; name?: string };
+// `userId` is the organizer's Home, known only from the invitation link a guest's copy carries, and `ref` the person,
+// as on an attendee.
+export type Organizer = { userId?: string; email: string; name?: string; ref?: Reference };
 
 export type EventData = {
     reminders?: Reminder[];
