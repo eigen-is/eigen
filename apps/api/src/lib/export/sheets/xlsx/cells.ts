@@ -15,6 +15,7 @@ import type { Literal, Sheet } from '@workspace/sheet/engine';
 import { rangeToA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
+import { MAX_ZIP_BYTES, zipNeedsZip64 } from '../../../ooxml/zip';
 import { trackLength } from '../cell-style';
 import type { LookColumns, LookRows } from './looks';
 import { lookLayout } from './looks';
@@ -49,6 +50,10 @@ export function rectToA1([top, left, bottom, right]: Rect, absolute = false): st
     return rangeToA1({ row: [top, bottom], column: [left, right] }, absolute);
 }
 
+// The fewest bytes a cell is written in, `<c r="A1"/>`: a part with more cells than the zip's limit over this can't be
+// zipped, so the grid refuses it before it writes a row.
+const MIN_CELL_BYTES = '<c r="A1"/>'.length;
+
 const NO_LOOKS: LookRows = { first: Number.POSITIVE_INFINITY, last: Number.POSITIVE_INFINITY, cells: [] };
 
 export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
@@ -64,8 +69,13 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         right = Math.max(right, key % REFERENCE_COLUMN_COUNT);
     }
     if (values.length > 0) [top, bottom] = [rowOf(values[0]), rowOf(values[values.length - 1])];
+    // The layout is walked here for the area and the count of cells it writes, then again as the rows are written:
+    // holding its rows instead would hold a forged sheet's.
+    let lookCells = 0;
     for (const { first, last, cells } of layout.rows()) {
         if (cells.length === 0) continue;
+        for (const run of cells) lookCells += (run.last - run.first + 1) * (last - first + 1);
+        if (lookCells * MIN_CELL_BYTES >= MAX_ZIP_BYTES) throw zipNeedsZip64();
         [top, bottom] = [Math.min(top, first), Math.max(bottom, last)];
         [left, right] = [Math.min(left, cells[0].first), Math.max(right, cells[cells.length - 1].last)];
     }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sheetGrid } from '../../../../lib/export/sheets/xlsx/cells';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
@@ -18,6 +19,14 @@ function gridOf(...specs: SheetSpec[]) {
 const thin = { style: 1, color: '#000000' };
 
 describe("a sheet's grid", () => {
+    // Each cell takes at least the 11 bytes of `<c r="A1"/>`, so 745 columns down 524,287 rows is past the 4 GiB a zip
+    // without ZIP64 holds. The grid refuses it as it is made, before a row is written.
+    test('refuses a look whose cells cannot fit the zip before it writes a row', () => {
+        const book = bookOf({ looks: [[`A524290:${columnIndexToLabel(744)}1048576`, { bg: '#FF0000' }]] });
+        const { strings, ...context } = gridContext(book, () => {});
+        expect(() => sheetGrid(book.sheets()[0], { ...context, strings })).toThrow('The zip needs ZIP64');
+    });
+
     test('each value is written with its type: number, shared string, boolean, and a formula with its cached result', () => {
         const { xml, strings } = gridOf({
             cells: {

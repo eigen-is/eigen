@@ -11,6 +11,8 @@ import { ApiError, isOutOfMemory } from '../core/errors';
 export const MAX_DECOMPRESSED_BYTES = 200 * 1024 * 1024;
 // Far more entries than a real document holds.
 export const MAX_ZIP_ENTRIES = 10_000;
+// A zip without ZIP64 holds no part, and no archive, of this many bytes or more.
+export const MAX_ZIP_BYTES = 0xffffffff;
 
 export type ZipErrorCode =
     | 'no-end'
@@ -287,6 +289,10 @@ const DOS_TIME = 0;
 const DOS_DAY = (1 << 5) | 1;
 const EMPTY_FINAL_BLOCK = new Uint8Array([0x03, 0x00]);
 
+export function zipNeedsZip64(): Error {
+    return new Error('The zip needs ZIP64');
+}
+
 // Writes the entries in order, each deflated unless `store` is set. It writes no ZIP64, so an archive past 4 GB or
 // 65,534 entries throws.
 export function writeZip(files: Iterable<ZipWriteEntry>): Uint8Array {
@@ -301,8 +307,13 @@ export function writeZip(files: Iterable<ZipWriteEntry>): Uint8Array {
         const { body, size, crc32 } = entryBody(file);
         const compressedSize = body.reduce((sum, chunk) => sum + chunk.length, 0);
         const localSize = 30 + name.length + compressedSize;
-        if (name.length > MAX16 || size >= MAX32 || offset + localSize >= MAX32 || names.size >= MAX16) {
-            throw new Error('The zip needs ZIP64');
+        if (
+            name.length > MAX16 ||
+            size >= MAX_ZIP_BYTES ||
+            offset + localSize >= MAX_ZIP_BYTES ||
+            names.size >= MAX16
+        ) {
+            throw zipNeedsZip64();
         }
         const flags = name.some((byte) => byte > 0x7f) ? UTF8_FLAG : 0;
         const shared: Field[] = [
@@ -322,7 +333,7 @@ export function writeZip(files: Iterable<ZipWriteEntry>): Uint8Array {
         offset += localSize;
     }
     const directorySize = central.reduce((sum, entry) => sum + entry.length, 0);
-    if (offset + directorySize >= MAX32) throw new Error('The zip needs ZIP64');
+    if (offset + directorySize >= MAX_ZIP_BYTES) throw zipNeedsZip64();
     const count = central.length;
     const end = record([
         [END, 4],
@@ -360,7 +371,7 @@ function entryBody(file: ZipWriteEntry): { body: Uint8Array[]; size: number; crc
         const data = typeof chunk === 'string' ? utf8Encoder.encode(chunk) : chunk;
         size += data.length;
         // Checked as the part grows, so a part past what a zip without ZIP64 holds stops before it fills memory.
-        if (size >= MAX32) throw new Error('The zip needs ZIP64');
+        if (size >= MAX_ZIP_BYTES) throw zipNeedsZip64();
         crc32 = Bun.hash.crc32(data, crc32);
         // A sync flush ends each chunk on a byte boundary, so the next chunk's blocks continue the same stream.
         body.push(file.store ? data : deflateRawSync(data, { finishFlush: constants.Z_SYNC_FLUSH }));
