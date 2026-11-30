@@ -9,8 +9,8 @@ import { typeLikeAPerson } from '../lib/type';
 
 // The empty end of the room's title bar, where the resting pointer lights up no message.
 const REST = { x: 585, y: 71 };
-// The emote as he reads it, its people named as mentions: "@Anouk de Wit thanks @Timo Jansen."
-const THANKS = /thanks @Timo Jansen/;
+// The emote as he reads it: "Anouk de Wit thanks Timo Jansen."
+const THANKS = /thanks Timo Jansen/;
 
 export const chatPair = {
     name: 'chat-pair',

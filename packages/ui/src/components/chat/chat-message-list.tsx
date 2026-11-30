@@ -328,6 +328,7 @@ export function ChatMessageList({
                                 )}
                                 <RichContent
                                     text={message.content}
+                                    plainNames
                                     className="text-sm text-muted-foreground italic whitespace-pre-wrap"
                                 />
                                 {renderAttachments(message)}

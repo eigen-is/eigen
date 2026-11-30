@@ -69,8 +69,8 @@ beforeEach(() => {
 });
 afterEach(() => mock.restore());
 
-async function shown(text: string, until: string): Promise<HTMLElement> {
-    const { container } = await renderInDocument(createElement(RichContent, { text }));
+async function shown(text: string, until: string, plainNames = false): Promise<HTMLElement> {
+    const { container } = await renderInDocument(createElement(RichContent, { text, plainNames }));
     await waitUntil(() => (container.textContent ?? '').includes(until), until);
     return container;
 }
@@ -104,6 +104,11 @@ describe('RichContent mentions', () => {
         expect(container.textContent).toBe('<b>@Anna Jansen</b> https://example.com/@Anna Jansen');
         expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/');
         expect(container.querySelector('b')).toBeNull();
+    });
+
+    test("an emote's sentence names its people without the @, as a sentence reads", async () => {
+        const container = await shown(`<@${ANNA}> thanks <@${ADA}>.`, 'Ada Lovelace', true);
+        expect(container.textContent).toBe('Anna Jansen thanks Ada Lovelace.');
     });
 
     test('a token of no reference stays as it was typed', async () => {
