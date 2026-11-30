@@ -304,7 +304,7 @@ What that means in use:
 - **An old open assignment leaves "assigned to me".** The assignee is an address, not the member's reference.
 - **A leftover own-domain address shows as the plain address**, never as today's holder ([2.4](#24-members-and-guests)). So old Anna's messages never show new Anna's name.
 - **An old mention is the plain address** it named, and notifies nobody.
-- **An old card `creator` in upper case shows no creator.** A reference holds an address only in lower case. So `parseReference` refuses such a creator (`use-comment-cards.ts`). This is an open finding for the close.
+- **An old card `creator` is lower case.** better-auth and the guest route lowercase every stored address, so a `creator` in upper case, which `parseReference` refuses, comes only from hand-edited data.
 - **A guest's own old data works as before.** An outside address is a guest, and the guest still matches it.
 - **Old derived text keeps what it says**: the search text, the `commented` preview, `comments.recentText` and the notification texts.
 
