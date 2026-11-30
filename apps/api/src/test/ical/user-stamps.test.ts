@@ -63,6 +63,19 @@ const moved = (...lines: string[]) => [
     'END:VEVENT',
 ];
 
+// The occurrence of 29 April, moved an hour later.
+const movedLater = (...lines: string[]) => [
+    'BEGIN:VEVENT',
+    'UID:series@eigen',
+    'RECURRENCE-ID:20260429T100000Z',
+    'DTSTAMP:20260101T000000Z',
+    'SUMMARY:Weekly sync (later)',
+    'DTSTART:20260429T110000Z',
+    'DTEND:20260429T120000Z',
+    ...lines,
+    'END:VEVENT',
+];
+
 const STORED = vcal(master(...people(true)));
 
 // Each VEVENT's person stamps, by the line's name and address, as the bytes carry them.
@@ -177,6 +190,23 @@ describe('a CalDAV PUT', () => {
         expect(occurrence['attendee mailto:dave@outside.org']).toBeUndefined();
     });
 
+    test('an address the stored event lists twice in one block gives its stamp to both lines', () => {
+        const anna = 'ATTENDEE:mailto:anna@eigen.example';
+        const stored = parseResource(vcal(master(anna, `ATTENDEE;X-EIGEN-USER=${ANNA}:mailto:anna@eigen.example`)));
+        const incoming = parseResource(vcal(master(anna, anna)));
+        restampResource(incoming, stored);
+
+        expect(serializeResource(incoming).split(`X-EIGEN-USER=${ANNA}`)).toHaveLength(3);
+    });
+
+    test('an organizer who joins as a guest takes the stamp the event holds for the address', () => {
+        const incoming = parseResource(vcal(master(...people(false), 'ATTENDEE:mailto:alice@eigen.example')));
+        const added = restampResource(incoming, parseResource(STORED));
+
+        expect(added).toEqual([]);
+        expect(stampsOf(incoming)[0]['attendee mailto:alice@eigen.example']).toBe(ALICE);
+    });
+
     test('a new resource has no stored event, so every address is new', () => {
         const incoming = parseResource(vcal(master(...people(true))));
         const added = restampResource(incoming, null);
@@ -250,6 +280,47 @@ describe('the web form', () => {
             'organizer mailto:alice@eigen.example': ALICE,
             'attendee mailto:anna@eigen.example': ANNA,
         });
+    });
+
+    test('a guest added to one occurrence only gets no stamp, and every other line keeps its own', () => {
+        const resource = stored();
+        const attendees = [
+            row('anna@eigen.example', { status: 'accepted', name: 'Anna' }),
+            row('bob@eigen.example', { name: 'Bob' }),
+            row('olga@outside.org', { name: 'Olga' }),
+            row('carol@eigen.example'),
+        ];
+        expect(patchEvent(resource, '2026-04-22', { data: { attendees } }, CTX)).toBe(true);
+
+        // Strict, so the guest's line must be there in the occurrence and absent from the series.
+        expect(stampsOf(resource)).toStrictEqual([
+            EVERY_STAMP,
+            { ...EVERY_STAMP, 'attendee mailto:carol@eigen.example': undefined },
+        ]);
+    });
+
+    test('an occurrence deleted from the series leaves every other block its stamps', () => {
+        const resource = parseResource(
+            vcal(master(...people(true)), moved(...people(true)), movedLater(...people(true))),
+        );
+        applyEdits(resource, new Map([['2026-04-22', { kind: 'exclusion', id: 'evt-moved', ctx: CTX }]]));
+
+        expect(stampsOf(resource)).toEqual([EVERY_STAMP, EVERY_STAMP]);
+    });
+
+    test('an organizer line held in one block reaches a block that gains guests with its stamp', () => {
+        const resource = parseResource(vcal(master(...people(true)), moved('ATTENDEE:mailto:olga@outside.org')));
+        keepOrganizers(resource, { email: 'zed@eigen.example', name: 'Zed' }, CTX);
+
+        expect(stampsOf(resource)[1]['organizer mailto:alice@eigen.example']).toBe(ALICE);
+    });
+
+    test("a saver who is a guest of the event takes the guest's stamp on the organizer line", () => {
+        const anna = `ATTENDEE;X-EIGEN-USER=${ANNA}:mailto:anna@eigen.example`;
+        const resource = parseResource(vcal(master(anna), moved('ATTENDEE:mailto:olga@outside.org')));
+        keepOrganizers(resource, { email: 'anna@eigen.example', name: 'Anna' }, CTX);
+
+        expect(stampsOf(resource).map((block) => block['organizer mailto:anna@eigen.example'])).toEqual([ANNA, ANNA]);
     });
 
     test("the saver's organizer line carries the saver's reference on every block that gains guests", () => {
@@ -342,6 +413,20 @@ describe('the projection', () => {
         const [series] = projectResource(parseResource(odd)).events;
 
         expect(series.data?.organizer?.ref).toBeUndefined();
+        expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined, undefined]);
+    });
+
+    test('a quoted id reads as one, and a list or an empty value reads as none', () => {
+        const odd = vcal(
+            master(
+                `ORGANIZER;X-EIGEN-USER="${ALICE}":mailto:alice@eigen.example`,
+                `ATTENDEE;X-EIGEN-USER=${ANNA},${BOB}:mailto:anna@eigen.example`,
+                'ATTENDEE;X-EIGEN-USER=:mailto:bob@eigen.example',
+            ),
+        );
+        const [series] = projectResource(parseResource(odd)).events;
+
+        expect(series.data?.organizer?.ref).toBe(ALICE);
         expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined, undefined]);
     });
 
