@@ -14,10 +14,10 @@ import { useCallback, useState } from 'react';
 
 // A typed person is only an address. A picked one also has a reference when the list it came from knows it, such as a
 // member of the user's teams.
-type Contact = NonNullable<ParsedContactInput> & { ref?: Reference };
+export type AddedPerson = NonNullable<ParsedContactInput> & { ref?: Reference };
 
 // The person a commit added, nobody when the field was empty, or the reason it refused, which the field shows too.
-type Committed = { added?: Contact } | { refused: string };
+type Committed = { added?: AddedPerson } | { refused: string };
 
 type ContactInput = {
     value: string;
@@ -39,7 +39,7 @@ export function useContactInput({
     // The addresses or references the field's list holds already.
     listed: readonly string[];
     // Returns the reason it refuses the person, or nothing to take them.
-    onAdd: (contact: Contact) => string | undefined;
+    onAdd: (person: AddedPerson) => string | undefined;
 }): ContactInput {
     const { data: contacts } = useContacts();
     const [value, setValue] = useState('');
@@ -52,7 +52,7 @@ export function useContactInput({
         return { refused: reason };
     };
 
-    const take = (person: Contact): Committed => {
+    const take = (person: AddedPerson): Committed => {
         if (listed.some((id) => id.toLowerCase() === person.email || id === person.ref)) {
             return refused(`${person.email} is already in the list`);
         }
