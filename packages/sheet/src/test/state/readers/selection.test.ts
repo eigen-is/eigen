@@ -107,6 +107,78 @@ describe('the selection reads the book', () => {
         expect(ctx.selections?.[0].row).toEqual([0, 4]);
     }, 2000);
 
+    test('Shift+Up from a merged focus stops above the merge at the far row, as Shift+Left does', () => {
+        const down = bookContext(workbookOf({ merges: ['A1:A2', 'A5:A6'] }));
+        down.selections = [{ row: [0, 5], column: [0, 0], row_focus: 0, column_focus: 0 }];
+        moveHighlightRange(down, 'down', -1, 'rangeOfSelect');
+        expect(down.selections?.[0].row).toEqual([0, 3]);
+
+        const across = bookContext(workbookOf({ merges: ['A1:B1', 'E1:F1'] }));
+        across.selections = [{ row: [0, 0], column: [0, 5], row_focus: 0, column_focus: 0 }];
+        moveHighlightRange(across, 'right', -1, 'rangeOfSelect');
+        expect(across.selections?.[0].column).toEqual([0, 3]);
+    });
+
+    test("a formula's range with a merged focus stretches down, as it stretches right", () => {
+        const picked = (row: number[], column: number[]) => ({
+            ...{ left: 0, width: 0, top: 0, height: 0, left_move: 0, width_move: 0, top_move: 0, height_move: 0 },
+            ...{ row, column, row_focus: 0, column_focus: 0 },
+        });
+        const down = bookContext(workbookOf({ merges: ['A1:A2'] }));
+        down.picker.func_selectedrange = picked([0, 3], [0, 0]);
+        moveHighlightRange(down, 'down', 1, 'rangeOfFormula');
+        expect(down.picker.func_selectedrange?.row).toEqual([0, 4]);
+
+        const across = bookContext(workbookOf({ merges: ['A1:B1'] }));
+        across.picker.func_selectedrange = picked([0, 0], [0, 3]);
+        moveHighlightRange(across, 'right', 1, 'rangeOfFormula');
+        expect(across.picker.func_selectedrange?.column).toEqual([0, 4]);
+        // The picked range's box follows its lines: five default columns less the grid line.
+        expect(across.picker.func_selectedrange?.width_move).toBe(across.visibledatacolumn[4] - 1);
+    });
+
+    // Rows and columns walk alike: a book and its mirror image give mirrored ranges, for a selection and a formula.
+    test('Shift and an arrow treat rows as they treat columns', () => {
+        const flip = (range: string) =>
+            range
+                .split(':')
+                .map((cell) => `${String.fromCharCode(64 + Number(cell.slice(1)))}${cell.charCodeAt(0) - 64}`)
+                .join(':');
+        const books = [['A2:B3'], ['B1:B2', 'B4:C5'], ['A1:A2', 'A5:A6', 'B3:C3'], ['C2:D4', 'A3:B3'], []];
+        const ranges = [
+            { row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 },
+            { row: [0, 4], column: [0, 1], row_focus: 0, column_focus: 0 },
+            { row: [1, 5], column: [0, 2], row_focus: 5, column_focus: 2 },
+            { row: [2, 3], column: [1, 1], row_focus: 2, column_focus: 1 },
+            { row: [0, 5], column: [0, 0], row_focus: 3, column_focus: 0 },
+        ];
+        for (const merges of books) {
+            for (const range of ranges) {
+                for (const steps of [[1], [-1], [1, 1, -1], [-1, -1, 1, 1, 1]]) {
+                    const down = bookContext(workbookOf({ merges }));
+                    const right = bookContext(workbookOf({ merges: merges.map(flip) }));
+                    down.selections = [structuredClone(range)];
+                    right.selections = [
+                        {
+                            row: [...range.column],
+                            column: [...range.row],
+                            row_focus: range.column_focus,
+                            column_focus: range.row_focus,
+                        },
+                    ];
+                    for (const step of steps) {
+                        moveHighlightRange(down, 'down', step, 'rangeOfSelect');
+                        moveHighlightRange(right, 'right', step, 'rangeOfSelect');
+                    }
+                    expect([right.selections?.[0].column, right.selections?.[0].row]).toEqual([
+                        down.selections?.[0].row,
+                        down.selections?.[0].column,
+                    ]);
+                }
+            }
+        }
+    });
+
     test('a selection grows over every merge it meets, and over those they reach', () => {
         const ctx = bookContext(workbookOf({ merges: ['B2:C3', 'C4:D5'] }));
         const grown = mergeMoveMain(ctx, [1, 1], [2, 3], 0, 0, 0, 0);

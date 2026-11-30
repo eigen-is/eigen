@@ -495,7 +495,7 @@ export function moveHighlightRange(
                     curR += index;
                 } else if (!isNil(rf_end) && rf_end < endR && rf_str === curR) {
                     if (index < 0 && rowHasMerged(ctx, endR, curC, endC)) {
-                        const v = getRowMerge(ctx, curR, curC, endC)[0];
+                        const v = getRowMerge(ctx, endR, curC, endC)[0];
                         if (!isNil(v)) {
                             endR = v;
                         }
@@ -672,8 +672,8 @@ export function moveHighlightRange(
                         if (!isNil(v)) {
                             endR = v;
                         }
-                        endR += index;
                     }
+                    endR += index;
                 } else {
                     if (index > 0) {
                         endR += index;
