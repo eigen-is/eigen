@@ -321,6 +321,21 @@ describe('the projection', () => {
         expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined, undefined]);
     });
 
+    test('a stamp names a member, so a team, an org or an address gives no reference', () => {
+        const id = 'a'.repeat(32);
+        const odd = vcal(
+            master(
+                'ORGANIZER;X-EIGEN-USER=bob@eigen.example:mailto:bob@eigen.example',
+                `ATTENDEE;X-EIGEN-USER=team_${id}:mailto:anna@eigen.example`,
+                `ATTENDEE;X-EIGEN-USER=org_${id}:mailto:olga@outside.org`,
+            ),
+        );
+        const [series] = projectResource(parseResource(odd)).events;
+
+        expect(series.data?.organizer?.ref).toBeUndefined();
+        expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined, undefined]);
+    });
+
     test("a client's bytes read before the restamp give no reference", () => {
         const [series] = parseIcs(STORED).events;
 

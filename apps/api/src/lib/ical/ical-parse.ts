@@ -235,7 +235,8 @@ export function projectReminders(vevent: ICAL.Component): Reminder[] {
 
 export function readUserStamp(prop: ICAL.Property): Reference | undefined {
     const value = prop.getFirstParameter(EIGEN.user);
-    return typeof value === 'string' ? parseReference(value)?.ref : undefined;
+    const parsed = typeof value === 'string' ? parseReference(value) : null;
+    return parsed?.kind === 'person' ? parsed.ref : undefined;
 }
 
 export function readStamp(vevent: ICAL.Component, name: EigenName): string | null {
