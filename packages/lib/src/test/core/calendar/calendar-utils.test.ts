@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
     formatEventWhen,
-    isInvitationFromOthers,
+    getInviteStatus,
     isSeriesOccurrence,
     normalizeTimezone,
     occurrenceDateToString,
@@ -11,7 +11,15 @@ import {
     viewerTimeZone,
 } from '../../../core/calendar/calendar-utils';
 import { WINDOWS_ZONES } from '../../../core/calendar/windows-zones';
-import type { Organizer } from '../../../types/calendar';
+import type { Attendee, CalendarEventOccurrence } from '../../../types/calendar';
+import type { Reference } from '../../../types/owner';
+import { parseReference } from '../../../types/owner';
+
+function ref(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is not a reference`);
+    return parsed.ref;
+}
 
 describe('isSeriesOccurrence', () => {
     const row = (rrule: string | null, parentEventId: string | null) => ({ rrule, parentEventId });
@@ -45,27 +53,56 @@ describe('occurrenceScopes', () => {
     });
 });
 
-describe('isInvitationFromOthers', () => {
-    const withOrganizer = (organizer: Organizer) => ({ data: { organizer } });
-
-    test('an organizer with the owner address is the owner, whatever its case', () => {
-        const event = withOrganizer({ email: 'Alice@Example.com', name: 'Alice' });
-        expect(isInvitationFromOthers(event, 'alice@example.com')).toBe(false);
+describe('getInviteStatus', () => {
+    const ME = ref('me'.padEnd(32, '0'));
+    const OLD_ME = ref('oldme'.padEnd(32, '0'));
+    const me = { ref: ME, email: 'me@acme.com' };
+    const on = (invitation: boolean, attendees: Attendee[]): CalendarEventOccurrence => ({
+        id: 'e1',
+        calendarId: 'work',
+        uid: 'e1@eigen',
+        uri: 'e1.ics',
+        title: 'Review',
+        description: null,
+        location: null,
+        startTime: new Date('2026-10-09T14:00:00Z'),
+        endTime: new Date('2026-10-09T15:00:00Z'),
+        allDay: false,
+        rrule: null,
+        timezone: null,
+        parentEventId: null,
+        recurrenceDate: null,
+        status: 'confirmed',
+        sequence: 0,
+        etag: '1',
+        data: { attendees },
+        createByUserId: null,
+        invitation,
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+        updatedAt: new Date('2026-10-01T00:00:00Z'),
+        occurrenceDate: '2026-10-09',
+    });
+    const line = (email: string, status: Attendee['status'], ref?: Reference): Attendee => ({
+        email,
+        status,
+        role: 'required',
+        ref,
     });
 
-    test("an owner without an address goes by Eigen's organizer stamp", () => {
-        // A team Home's synthetic user has no address: a member-organized event on its calendar is the
-        // team's own, and only a copy the relay filed carries the organizer's event id.
-        const organizer = { email: 'member@example.com' };
-        expect(isInvitationFromOthers({ data: { organizer } }, '')).toBe(false);
-        expect(isInvitationFromOthers({ data: { organizer } })).toBe(false);
-        expect(isInvitationFromOthers({ data: { organizer, organizerEventId: 'evt-1' } }, '')).toBe(true);
+    test('my line is the one my stamp names, even under another address', () => {
+        expect(getInviteStatus(on(true, [line('old@acme.com', 'pending', ME)]), me)).toBe('pending');
     });
 
-    test('another address is an invitation, and an event without an organizer never is', () => {
-        const event = withOrganizer({ userId: 'bob-id', email: 'bob@example.com' });
-        expect(isInvitationFromOthers(event, 'alice@example.com')).toBe(true);
-        expect(isInvitationFromOthers({ data: null }, 'alice@example.com')).toBe(false);
+    test('a line stamped with someone else is not mine, though it holds my address', () => {
+        expect(getInviteStatus(on(true, [line('me@acme.com', 'pending', OLD_ME)]), me)).toBeNull();
+    });
+
+    test('a line with no stamp is mine by its address, in any case', () => {
+        expect(getInviteStatus(on(true, [line('Me@Acme.com', 'declined')]), me)).toBe('declined');
+    });
+
+    test('an event that is not an invitation has no answer of mine to show', () => {
+        expect(getInviteStatus(on(false, [line('me@acme.com', 'pending', ME)]), me)).toBeNull();
     });
 });
 

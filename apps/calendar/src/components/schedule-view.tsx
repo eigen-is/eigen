@@ -3,7 +3,7 @@
 // route to open the event's detail, as a chip in the month grid does; the route picks the days, fetches the events and
 // names the one it has open.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { dayEvents } from '@workspace/lib/calendar';
 import { indicatorColor } from '@workspace/lib/constants/colors';
 import { dateFormatter, formatMonth, formatTime, isToday } from '@workspace/lib/date';
@@ -25,6 +25,7 @@ type ScheduleViewProps = {
 
 export function ScheduleView({ days, events, calendars, sharedCalendars, onEventClick, openKey }: ScheduleViewProps) {
     const { user } = useAuth();
+    const me = { ref: useMyReference(), email: user?.email };
 
     const scheduled = days
         .map((day) => ({ day, events: dayEvents(events, day) }))
@@ -48,7 +49,7 @@ export function ScheduleView({ days, events, calendars, sharedCalendars, onEvent
                     </h3>
                     <ul className="min-w-0 flex-1">
                         {listed.map((event, idx) => {
-                            const state = eventState(event, calendars, sharedCalendars, user?.email);
+                            const state = eventState(event, calendars, sharedCalendars, me);
                             const key = occurrenceKey(event);
                             return (
                                 <li key={`${event.id}-${event.occurrenceDate}-${idx}`}>

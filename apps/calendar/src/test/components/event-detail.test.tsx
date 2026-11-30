@@ -1,10 +1,11 @@
 // The event's detail column has its actions in its bar, each named so a screen reader finds them, and another owner's
-// read-only event has none. Edit and Delete open their dialogs, and a save or a reply keeps the column open while a
+// read-only event has none. An event the server calls an invitation offers its replies and locks its details. Edit and Delete open their dialogs, and a save or a reply keeps the column open while a
 // delete closes it. Its body is the event's title and time with no block, the calendar under them, then the event's
 // sections.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { dialogTitles } from '../dialog-titles';
 
@@ -41,13 +42,14 @@ const dentist: CalendarEventOccurrence = {
     sequence: 0,
     etag: '1',
     data: null,
-    createByUserId: 'u1',
+    createByUserId: null,
     invitation: false,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: '2026-10-09',
 };
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const ME = testRef('me'.padEnd(32, '0'));
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 // Stable across renders, as React Query's results are, or the dialogs' effects would rerun on every render.
 const calendars = { data: [work] };
 const sharedCalendars = { data: [] };
@@ -70,8 +72,6 @@ const idle = {
     isPending: false,
 };
 const notExporting = { exportCalendar: mock(async () => {}), isExporting: false };
-const notFromOthers = () => false;
-let isFromOthers: (event: CalendarEventOccurrence) => boolean = notFromOthers;
 const rsvp = {
     mutate: mock((_input: unknown) => {}),
     mutateAsync: mock(async (_input: unknown) => {}),
@@ -82,7 +82,12 @@ const deleteEvent = { mutateAsync: mock(async (_input: unknown) => {}), isPendin
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => session,
+    useIsGuest: () => false,
+    useMyReference: () => ME,
+}));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
     useCalendars: () => calendars,
@@ -94,7 +99,6 @@ mock.module('@workspace/lib/calendar', () => ({
     useRsvp: () => rsvp,
     useExportCalendar: () => notExporting,
     useEvent: () => noMaster,
-    useIsInvitationFromOthers: () => isFromOthers,
 }));
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
@@ -113,7 +117,6 @@ const onClose = mock(() => {});
 let unmount = async () => {};
 afterEach(async () => {
     await unmount();
-    isFromOthers = notFromOthers;
     rsvp.mutateAsync.mockClear();
     deleteEvent.mutateAsync.mockClear();
     onClose.mockClear();
@@ -125,7 +128,7 @@ async function open(event: CalendarEventOccurrence = dentist, sharedCalendar: Sh
             event,
             calendar: sharedCalendar ? null : work,
             sharedCalendar,
-            ownerId: sharedCalendar ? sharedCalendar.ownerUserId : 'u1',
+            ownerId: sharedCalendar ? sharedCalendar.ownerUserId : ME,
             onClose,
             onSaved: () => {},
         }),
@@ -171,12 +174,36 @@ test('closing Edit event gives the focus back to its button, and the column stay
     }
 });
 
+// The server says whether an event is an invitation, whatever address its organizer line holds, and my own line is the
+// one my stamp names.
+const invitedUnder = (organizer: string, invitation: boolean): CalendarEventOccurrence => ({
+    ...dentist,
+    invitation,
+    data: {
+        organizer: { email: organizer },
+        attendees: [{ email: 'old@test.eigen.is', status: 'pending', role: 'required', ref: ME }],
+    },
+});
+
+test('an invitation offers its replies and no edit of its details, and my own event the reverse', async () => {
+    await open(invitedUnder(session.user.email, true));
+    expect(button('Accept')).toBeDefined();
+    await click('Edit event');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Only the organizer can change');
+    await unmount();
+
+    await open(invitedUnder('boss@else.test', false));
+    expect(button('Accept')).toBeUndefined();
+    await click('Edit event');
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Only the organizer can change');
+});
+
 test('a reply to an invitation keeps its button busy until the write ends, and the column open after it', async () => {
-    isFromOthers = () => true;
     let finish = () => {};
     rsvp.mutateAsync.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(undefined))));
     await open({
         ...dentist,
+        invitation: true,
         data: { attendees: [{ email: session.user.email, status: 'pending', role: 'required' }] },
     });
     await click('Accept');
@@ -212,8 +239,7 @@ test('the button named Delete event asks to delete it, and the delete closes the
 });
 
 test('deleting this and following occurrences of an invitation declines them and keeps the series', async () => {
-    isFromOthers = () => true;
-    await open({ ...dentist, rrule: 'FREQ=WEEKLY' });
+    await open({ ...dentist, invitation: true, rrule: 'FREQ=WEEKLY' });
     await click('Delete event');
     await act(async () => {
         document.querySelector<HTMLElement>('[role="dialog"] label[for="recurring-this-and-following"]')?.click();
@@ -229,8 +255,7 @@ test('deleting this and following occurrences of an invitation declines them and
 });
 
 test("deleting a changed occurrence of an invitation offers this and following, which declines the series' rest", async () => {
-    isFromOthers = () => true;
-    await open({ ...dentist, id: 'e1-override', parentEventId: 'e1', recurrenceDate: '2026-10-09' });
+    await open({ ...dentist, invitation: true, id: 'e1-override', parentEventId: 'e1', recurrenceDate: '2026-10-09' });
     await click('Delete event');
     const options = [...document.querySelectorAll('[role="dialog"] [role="radio"]')].map((radio) => radio.id);
     expect(options).toEqual(['recurring-this', 'recurring-this-and-following', 'recurring-all']);

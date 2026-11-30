@@ -2,11 +2,13 @@
 // calendar and the access the user has. Save keeps the user's own color, or none
 // when it is the owner's, and closes, and a save the server refuses stays open with no unhandled rejection. Remove
 // asks first, on top of the open dialog. A team's calendar can't be removed and lists no people.
-import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { SharedCalendar } from '@workspace/lib/types/calendar';
+import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -28,7 +30,21 @@ const shared = (p: Partial<SharedCalendar>): SharedCalendar => ({
 const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
 const updateShared = { mutateAsync: mock(async (_input: unknown) => {}), isPending: false };
 const deleteShared = { mutateAsync: mock(async (_id: string) => {}), isPending: false };
-const access = { data: { shares: [{ targetId: 'ada@example.org', permission: 'write' }] } };
+// The shares the owner stored, each naming a member by id, a former member's included.
+const ADA = testRef('Ada'.padEnd(32, '0'));
+const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const access = {
+    data: {
+        shares: [
+            { targetId: ADA, permission: 'write' },
+            { targetId: OLD_ANNA, permission: 'read' },
+        ],
+    },
+};
+const LOOKUP: Record<string, Person> = {
+    [ADA]: { kind: 'member', name: 'Ada Lovelace', email: 'ada@test.eigen.is', avatar: `p/avatar/${ADA}` },
+    [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
+};
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
@@ -40,7 +56,7 @@ mock.module('@workspace/lib/calendar', () => ({
     useDeleteSharedCalendar: () => deleteShared,
     useCalendarAccess: () => access,
 }));
-// A person row names them by address or id, without looking up who they are.
+// The owner's row, which names them by id, shows the id without looking up who they are.
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     useResolvedUser: ({ email, userId }: { email?: string; userId?: string }) => ({
@@ -85,7 +101,20 @@ beforeEach(() => {
     }
     onOpenChange.mockClear();
     unhandled.length = 0;
+    // Who the signed-in lookup says each share names.
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
+                return String(input).endsWith('/users/lookup')
+                    ? Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])))
+                    : Response.json({});
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
 });
+afterEach(() => mock.restore());
 
 // The dialog under a parent that owns `open`, as the sidebar does.
 function Harness({ item }: { item: SharedCalendar }) {
@@ -140,12 +169,14 @@ test('Shared calendar settings keeps the dialog contract', async () => {
     });
 });
 
-test('it names the calendar and the access in the share words, and lists the owner and the people with access', async () => {
+test('it names the calendar and the access in the share words, and lists the owner and the people with access, a former member as deleted', async () => {
     await open(shared({}));
     expect(settings()?.querySelector('[data-slot="dialog-description"]')?.textContent).toBe('Team — Can view');
     expect(settings()?.textContent).toContain('People with access');
-    expect(settings()?.textContent).toContain('ada@example.org');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(settings()?.textContent).toContain('Ada Lovelace');
     expect(settings()?.textContent).toContain('Can edit');
+    expect(settings()?.textContent).toContain('Anna Jansen (deleted)');
 });
 
 test('free/busy access reads as the share editor says it', async () => {

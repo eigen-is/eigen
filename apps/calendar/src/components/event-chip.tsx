@@ -4,7 +4,7 @@
 // event a drag carries over a lane. A click hands the event to the view, a press may start a drag, and the event the
 // detail column shows carries a ring in its calendar's color. The "N more" of a full day shares the classes here too.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import type { LaneBar } from '@workspace/lib/calendar';
 import { formatEventTime, inAllDayLane } from '@workspace/lib/calendar';
 import { indicatorColor } from '@workspace/lib/constants/colors';
@@ -54,7 +54,8 @@ export function EventSurface({
     children,
 }: PlacedEventProps & { children: ReactNode }) {
     const { user } = useAuth();
-    const state = eventState(event, calendars, sharedCalendars, user?.email);
+    const me = { ref: useMyReference(), email: user?.email };
+    const state = eventState(event, calendars, sharedCalendars, me);
     const surface = colorSurface(state.color, 'tile');
     const key = occurrenceKey(event);
     return (
@@ -98,6 +99,7 @@ export function EventBar({ bar, ...surfaceProps }: { bar: LaneBar } & EventSurfa
 // A narrow chip, such as a month day on a phone, drops the time so the title still shows.
 export function EventChip({ className, ...props }: PlacedEventProps) {
     const { user } = useAuth();
+    const me = { ref: useMyReference(), email: user?.email };
     const { event, calendars, sharedCalendars, onClick, onDragStart, openKey, style } = props;
     if (inAllDayLane(event)) {
         return (
@@ -106,7 +108,7 @@ export function EventChip({ className, ...props }: PlacedEventProps) {
             </EventSurface>
         );
     }
-    const state = eventState(event, calendars, sharedCalendars, user?.email);
+    const state = eventState(event, calendars, sharedCalendars, me);
     const key = occurrenceKey(event);
     return (
         <button

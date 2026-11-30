@@ -4,8 +4,9 @@
 // to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
 // the event its URL names.
 
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
+import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
 import {
+    isAttendee,
     isSeriesOccurrence,
     isTransferableCalendarHome,
     occurrenceScopes,
@@ -13,7 +14,6 @@ import {
     useCreateEvent,
     useDeleteEvent,
     useExportCalendar,
-    useIsInvitationFromOthers,
     useRsvp,
     useSharedCalendarLabel,
     useUpdateEvent,
@@ -59,6 +59,7 @@ type EventDetailProps = {
 
 export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose, onSaved }: EventDetailProps) {
     const { user } = useAuth();
+    const myRef = useMyReference();
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showRecurringDeleteDialog, setShowRecurringDeleteDialog] = useState(false);
     const [showRsvpScopeDialog, setShowRsvpScopeDialog] = useState(false);
@@ -76,16 +77,15 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
     const isGuest = useIsGuest();
     const sharedCalendars = useMemo(() => (sharedCalendar ? [sharedCalendar] : []), [sharedCalendar]);
     const sharedCalendarLabel = useSharedCalendarLabel(sharedCalendars);
-    const isFromOthers = useIsInvitationFromOthers(ownerId);
 
     const isException = !!event.parentEventId;
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
-    const isLinkedEvent = isFromOthers(event);
+    const isLinkedEvent = event.invitation;
     const attendees = event.data?.attendees ?? [];
-    const myAttendeeStatus = attendees.find((a) => a.email.toLowerCase() === user?.email?.toLowerCase())?.status;
+    const myAttendeeStatus = attendees.find((a) => isAttendee(a, { ref: myRef, email: user?.email }))?.status;
 
     const handleRecurringDelete = async (scope: RecurrenceScope) => {
         if (isLinkedEvent && isPartOfSeries) {

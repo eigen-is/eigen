@@ -55,7 +55,7 @@ const trip = event({
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'u1', email: 'me@test.eigen.is' } }),
+    useAuth: () => ({ user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is' } }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);

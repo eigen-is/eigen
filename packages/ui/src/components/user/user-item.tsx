@@ -1,9 +1,11 @@
 // One row for a person or a team: the picture, the name and the address or label under it, optionally a mail link
 // and a popover of who they are. Lists such as a team's members and a share dialog draw it. Given a reference it
-// shows what usePerson says; given an address or an id it still resolves through the older lookup.
+// shows what usePerson says, and an address with the name its own record carries, such as a guest line no stamp
+// names, shows that name and asks nobody. Given an address or an id it still resolves through the older lookup.
 
 import { usePerson, useResolvedUser } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { Avatar, AvatarImage } from '../avatar';
@@ -38,9 +40,13 @@ export function UserItem({
     popover = false,
     ...props
 }: UserItemProps) {
-    const person = usePerson(reference);
+    const namedAddress =
+        name && reference && parseReference(reference)?.kind === 'email'
+            ? { displayName: name, resolvedEmail: reference }
+            : undefined;
+    const person = usePerson(namedAddress ? undefined : reference);
     const resolved = useResolvedUser(reference ? {} : { userId, email, name, imageUrl });
-    const { displayName, resolvedEmail, avatarSrc, isLoading } = reference ? person : resolved;
+    const { displayName, resolvedEmail, avatarSrc, isLoading } = reference ? { ...person, ...namedAddress } : resolved;
 
     if (isLoading) return <EigenLoader />;
 

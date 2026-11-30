@@ -11,6 +11,7 @@ import type {
     CalendarOption,
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 
 type EventPillVariant = 'block' | 'dot';
@@ -27,14 +28,14 @@ export function eventState(
     event: CalendarEventOccurrence,
     calendars: readonly CalendarItem[],
     sharedCalendars: readonly SharedCalendar[],
-    viewerEmail: string | undefined,
+    viewer: { ref?: Reference; email?: string },
 ): EventSurfaceState & { color: string } {
     const freeBusy = isFreeBusyEvent(event);
     return {
         color: getCalendarColor(event, calendars, sharedCalendars),
         past: event.endTime <= new Date(),
         freeBusy,
-        inviteStatus: freeBusy ? null : getInviteStatus(event, viewerEmail),
+        inviteStatus: freeBusy ? null : getInviteStatus(event, viewer),
     };
 }
 

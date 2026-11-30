@@ -14,7 +14,6 @@ import {
     useCreateEvent,
     useDeleteEvent,
     useEvent,
-    useIsInvitationFromOthers,
     useMoveEvent,
     useRefuseStaleEvent,
     useSaveOccurrence,
@@ -97,7 +96,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const deleteEventOnSource = useDeleteEvent(ownerId);
     const moveEvent = useMoveEvent(ownerId);
     const refuseStaleEvent = useRefuseStaleEvent(ownerId);
-    const isFromOthers = useIsInvitationFromOthers(ownerId);
     // The series' own guests are on its master.
     const { data: master } = useEvent(
         ownerId,
@@ -109,18 +107,18 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const description = typed.description ?? event.description ?? '';
     const location = typed.location ?? event.location ?? '';
     const { allDay, startDate, startTime, endDate, endTime, rrule: rruleString } = times;
-    // A list the user edited says who is on it, and each guest's reply stays the server's.
+    // A list the user edited says who is on it, and each guest's reply and stamp stay the server's. A picked member is
+    // the stored guest only when the stamp is theirs, so picking someone new for a deleted guest's address replaces her.
     const serverAttendees = event.data?.attendees ?? [];
+    const isStored = (guest: Attendee) => (stored: Attendee) =>
+        guest.ref ? stored.ref === guest.ref : stored.email.toLowerCase() === guest.email.toLowerCase();
     const withReplies = (typedGuests: readonly Attendee[] | undefined) =>
-        typedGuests?.map(
-            (guest) =>
-                serverAttendees.find((stored) => stored.email.toLowerCase() === guest.email.toLowerCase()) ?? guest,
-        ) ?? serverAttendees;
+        typedGuests?.map((guest) => serverAttendees.find(isStored(guest)) ?? guest) ?? serverAttendees;
     const attendees = withReplies(typed.attendees);
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
     const isRecurring = !!event.rrule;
     const isPartOfSeries = isSeriesOccurrence(event);
-    const isLinkedEvent = isFromOthers(event);
+    const isLinkedEvent = event.invitation;
     // An invitation from someone else is read-only except for which calendar holds the copy.
     const canSave = !isLinkedEvent || calendarChanged;
 
@@ -147,14 +145,12 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         const savedGuests = withReplies(typedGuests);
 
         const seriesGuests = (own: readonly Attendee[]) => {
-            const emails = (guests: readonly Attendee[]) => new Set(guests.map((guest) => guest.email.toLowerCase()));
-            const shown = emails(serverAttendees);
-            const listed = emails(savedGuests);
-            const owned = emails(own);
-            const kept = own.filter(({ email }) => !shown.has(email.toLowerCase()) || listed.has(email.toLowerCase()));
-            const joined = savedGuests.filter(
-                ({ email }) => !shown.has(email.toLowerCase()) && !owned.has(email.toLowerCase()),
-            );
+            const keys = (guests: readonly Attendee[]) => new Set(guests.map(guestKey));
+            const shown = keys(serverAttendees);
+            const listed = keys(savedGuests);
+            const owned = keys(own);
+            const kept = own.filter((guest) => !shown.has(guestKey(guest)) || listed.has(guestKey(guest)));
+            const joined = savedGuests.filter((guest) => !shown.has(guestKey(guest)) && !owned.has(guestKey(guest)));
             return [...kept, ...joined];
         };
         const edited = {
@@ -326,6 +322,11 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             />
         </>
     );
+}
+
+// A guest is the person their stamp names, else their address.
+function guestKey(guest: Attendee): string {
+    return guest.ref ?? guest.email.toLowerCase();
 }
 
 // An all-day event runs from UTC midnight to the UTC midnight after its last day.

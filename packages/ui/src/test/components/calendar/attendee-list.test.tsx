@@ -1,18 +1,45 @@
 // The guest list's header: the organizer counts in the breakdown like any guest, so the parts add up to the whole, and
 // the header shows only the breakdown, as its host names the list. The organizer's reply is their own attendee row's,
-// or accepted when the file lists them only as organizer.
-import { expect, mock, test } from 'bun:test';
+// by stamp, or accepted when the file lists them only as organizer. A stamped guest is the person the stamp names, a
+// former member as deleted, and a bare line shows its own name and asks no lookup.
+import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee } from '@workspace/lib/types/calendar';
+import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
-const session = { user: { id: 'owner-1' } };
+const session = { user: { id: 'owner-1' }, isLoading: false };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 
-const { createElement } = await import('react');
+const OLGA = testRef('olga'.padEnd(32, '0'));
+const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const LOOKUP: Record<string, Person> = {
+    [OLGA]: { kind: 'member', name: 'Olga Smit', email: 'olga@example.com', avatar: `p/avatar/${OLGA}` },
+    [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
+};
+const asked: string[] = [];
+beforeEach(() => {
+    asked.length = 0;
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
+                asked.push(...ids);
+                return String(input).endsWith('/users/lookup')
+                    ? Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])))
+                    : Response.json({});
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+});
+afterEach(() => mock.restore());
+
+const { act, createElement } = await import('react');
 const { AttendeeList } = await import('../../../components/calendar/attendee-list');
 
 const organizer = { email: 'olga@example.com', name: 'Olga' };
@@ -51,4 +78,26 @@ test('an organizer the file lists as declined counts as declined', async () => {
 
     expect(text).toContain('1 accepted, 1 declined');
     expect(text).not.toContain('guests');
+});
+
+test('the organizer is matched by their stamp, so their own line under another address counts once', async () => {
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, {
+            attendees: [
+                { ...guest('olga.old@example.com', 'declined'), ref: OLGA },
+                { ...guest('anna@example.com', 'accepted'), ref: OLD_ANNA },
+                { ...guest('ada@else.test', 'pending'), name: 'Ada Lovelace' },
+            ],
+            organizer: { email: 'olga@example.com', ref: OLGA },
+        }),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    const text = container.textContent ?? '';
+    await unmount();
+
+    expect(text).toContain('1 accepted, 1 pending, 1 declined');
+    expect(text).toContain('Olga Smit');
+    expect(text).toContain('Anna Jansen (deleted)');
+    expect(text).toContain('Ada Lovelace');
+    expect(asked).not.toContain('ada@else.test');
 });

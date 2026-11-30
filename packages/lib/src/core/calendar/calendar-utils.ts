@@ -4,16 +4,15 @@
 
 import { RRule } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
-import type { AuthUser } from '../../types/auth';
 import type {
+    Attendee,
     CalendarEventOccurrence,
     CalendarItem,
-    EventData,
     RecurrenceScope,
     SharedCalendar,
 } from '../../types/calendar';
 import { RECURRENCE_SCOPES } from '../../types/calendar';
-import { parseOwnerId } from '../../types/owner';
+import type { Reference } from '../../types/owner';
 import { dateFormatter, formatDayMonth, formatTime } from '../date';
 import { WINDOWS_ZONES } from './windows-zones';
 
@@ -176,46 +175,25 @@ export function occurrenceScopes(event: {
     return event.parentEventId ? ['this', 'all'] : RECURRENCE_SCOPES;
 }
 
-// CalDAV clients stamp ORGANIZER with their own address, so only a foreign one marks an invitation. A team Home has no
-// address, so there only Eigen's organizer stamp does: a member's own event carries the member's address.
-export function isInvitationFromOthers(event: { data?: EventData | null }, ownerEmail?: string): boolean {
-    const organizer = event.data?.organizer;
-    if (!organizer) return false;
-    if (!ownerEmail) return !!event.data?.organizerEventId;
-    return organizer.email.toLowerCase() !== ownerEmail.toLowerCase();
-}
-
-// The owner whose address judges the events on their calendar: not the viewer, who knows their own, nor a team, which
-// has none.
-export function ownerAddressToLookUp(ownerId: string, viewerId: string | undefined): string | undefined {
-    return ownerId === viewerId || parseOwnerId(ownerId).type === 'team' ? undefined : ownerId;
-}
-
-// A team's events are judged by Eigen's organizer stamp, and a user's by their address. Until a looked-up address
-// arrives every event counts as an invitation, so none is briefly editable.
-export function isInvitationOnCalendar(
-    event: { data?: EventData | null },
-    ownerId: string,
-    viewer: AuthUser | null | undefined,
-    ownerEmail: string | undefined,
-): boolean {
-    if (parseOwnerId(ownerId).type === 'team') return isInvitationFromOthers(event);
-    const email = ownerId === viewer?.id ? viewer.email : ownerEmail;
-    return !email || isInvitationFromOthers(event, email);
-}
-
 // The shared calendars the viewer may write to, which a picker offers and a drag may change.
 export function writableShares(sharedCalendars: readonly SharedCalendar[]): SharedCalendar[] {
     return sharedCalendars.filter((sc) => sc.permission === 'write');
 }
 
-export function getInviteStatus(event: CalendarEventOccurrence, userEmail?: string): 'pending' | 'declined' | null {
-    if (!userEmail || !isInvitationFromOthers(event, userEmail)) return null;
-    const attendee = event.data?.attendees?.find((a) => a.email.toLowerCase() === userEmail.toLowerCase());
-    if (!attendee) return null;
-    if (attendee.status === 'declined') return 'declined';
-    if (attendee.status === 'pending') return 'pending';
-    return null;
+// Whether an attendee line is `who`: by its stamp when both have one, else by its address. A stamped line is never
+// someone else who holds its address now.
+export function isAttendee(attendee: Attendee, who: { ref?: Reference; email?: string }): boolean {
+    if (attendee.ref && who.ref) return attendee.ref === who.ref;
+    return !!who.email && attendee.email.toLowerCase() === who.email.toLowerCase();
+}
+
+export function getInviteStatus(
+    event: CalendarEventOccurrence,
+    me: { ref?: Reference; email?: string },
+): 'pending' | 'declined' | null {
+    if (!event.invitation) return null;
+    const status = event.data?.attendees?.find((attendee) => isAttendee(attendee, me))?.status;
+    return status === 'pending' || status === 'declined' ? status : null;
 }
 
 export function occurrenceDateToString(value: Date): string {
