@@ -5,7 +5,7 @@
 
 import { validateEmailAddress } from '../validation';
 
-type OwnerType = 'user' | 'team' | 'org' | 'external' | 'invalid';
+type OwnerType = 'user' | 'team' | 'org' | 'invalid';
 
 export type ParsedOwnerId = { type: OwnerType; id: string };
 
@@ -21,16 +21,8 @@ type ParsedReference = { kind: ReferenceKind; ref: Reference };
 // leak the id of a team they aren't a member of.
 export const UNRESOLVED_TEAM_LABEL = 'Team';
 
+// An owner is always an id, so an address is no owner, whoever holds it.
 export function parseOwnerId(ownerId: string): ParsedOwnerId {
-    // `external_a@b.com` is a valid address too, so the prefix is asked first.
-    if (ownerId.startsWith('external_')) {
-        return { type: 'external', id: ownerId.slice(9) };
-    }
-
-    if (validateEmailAddress(ownerId)) {
-        return { type: 'user', id: ownerId.toLowerCase() };
-    }
-
     let id = ownerId;
     let type: OwnerType = 'user';
 
@@ -79,6 +71,7 @@ export function unresolvedLabel(ref: Reference): string {
     return kind === 'team' ? UNRESOLVED_TEAM_LABEL : 'someone';
 }
 
+// `external_a@b.com` is a valid address, and no reference.
 function referenceKind(value: string): ReferenceKind | null {
     if (value.startsWith('external_')) return null;
     if (validateEmailAddress(value)) return value === value.trim().toLowerCase() ? 'email' : null;
