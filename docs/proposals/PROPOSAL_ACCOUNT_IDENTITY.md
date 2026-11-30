@@ -565,7 +565,7 @@ The ruling says the pass deletes every existing sheet. The fact beside it: to de
 
 **No build with the new sheet format and without the identity change is released or deployed anywhere.** The migration lists every sheet it finds, so a sheet such a build made would be deleted by the update. That holds for eigen.is, for any release, and for any other install.
 
-**No build with the identity change and without the new sheet format is released or deployed either.** Its update would delete every sheet while the old engine still writes sheets of the old format. Between the identity merge and the formula engine's switch, `develop` serves development installs only. A sheet one of them makes in that window is not on the list, so it keeps the old format.
+**No build with the identity change and without the new sheet format is released or deployed either.** Its update would delete every sheet while the old engine still writes sheets of the old format. Between the identity merge and the formula engine's switch, `develop` serves development installs only. A sheet one of them makes in that window is not kept: the release with the new format deletes every old sheet at its update, with no backward compatibility (ruled 30 November).
 
 What this shape gives:
 
