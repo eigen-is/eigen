@@ -6,7 +6,6 @@ import { decodeBook, encodeBook } from '../../sheets/book-codec';
 import { MAX_RECORDS_PER_TYPE, MAX_SHEETS } from '../../sheets/limits';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '../../sheets/ops';
 import { isSheetContent } from '../../sheets/ops-validate';
-import { encodeSheetsSnapshot } from '../../sheets/snapshot-codec';
 
 // A seeded random number generator, so a failing case can be run again.
 function random(seed: number): () => number {
@@ -369,12 +368,8 @@ describe('canonical', () => {
 
 describe('refusal', () => {
     test('of another tag, today’s eigensheets/2 included', () => {
-        const old = encodeSheetsSnapshot(
-            [{ id: 's1', name: 'Sheet1', order: 0, celldata: [{ r: 0, c: 0, v: { v: 1 } }] }],
-            {
-                computed: true,
-            },
-        );
+        const old =
+            '{"f":"eigensheets/2","computed":true,"styles":[],"borders":[],"sheets":[{"id":"s1","name":"Sheet1","order":0,"cells":[[0,0,-1,{"v":1}]]}]}';
         expect(decodeBook(old)).toBeNull();
         expect(decodeBook(old.replace('eigensheets/2', 'eigensheets/3'))).toBeNull();
         for (const tag of [undefined, 'eigensheets/2', 'eigensheets/4', 'eigensheets/3 ', 3]) {

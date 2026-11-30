@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { writeSheetsSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
@@ -107,7 +106,7 @@ describe('Sheets export route — a workbook the book cannot open', () => {
         'refuses the %s export of an old v2 snapshot with 409',
         async (format) => {
             const old = await sheetsFile(`Old Snapshot ${format}`, (doc) =>
-                writeSheetsSnapshot(doc, '{"version":2,"computed":true,"sheets":[]}'),
+                doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
             );
             const res = await exportRequest(format, old);
             expect(res.status).toBe(409);
@@ -118,9 +117,9 @@ describe('Sheets export route — a workbook the book cannot open', () => {
 
     test('refuses a snapshot that is no workbook as it refuses an old one', async () => {
         const old = await sheetsFile('Old Snapshot again', (doc) =>
-            writeSheetsSnapshot(doc, '{"version":2,"computed":true,"sheets":[]}'),
+            doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
         );
-        const corrupt = await sheetsFile('Corrupt', (doc) => writeSheetsSnapshot(doc, '{"f":"no format"}'));
+        const corrupt = await sheetsFile('Corrupt', (doc) => doc.getMap('state').set('snapshot', '{"f":"no format"}'));
         const refused = await exportRequest('html', old);
         const held = await exportRequest('html', corrupt);
         expect(held.status).toBe(409);

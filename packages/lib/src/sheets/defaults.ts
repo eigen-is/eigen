@@ -1,7 +1,6 @@
-// The sizes every reader of a workbook must agree on: a row's and a column's default pixels, the header strips, the
-// pixels a run of tracks takes, the largest grid a sheet may hold and where on it a merge may lie. The editor, the op
-// replay and the server's renderers read them here, since a floating image stored in pixels lands over other cells
-// where two readers differ.
+// The sizes every reader of a workbook must agree on: a row's and a column's default pixels, the header strips, Excel's
+// grid and where on it a merge may lie. Readers such as the editor and the server's renderers take them from here,
+// since a floating image stored in pixels lands over other cells where two readers differ.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { isRecord } from '../core/guards';
@@ -20,42 +19,6 @@ export function sheetDefaultRowHeight(sheet: Pick<Sheet, 'defaultRowHeight'>): n
     return sheet.defaultRowHeight ?? SHEET_DEFAULT_ROW_HEIGHT;
 }
 
-// The laid-out pixels across the columns or rows `from` to `to`, a hidden one none. A peer can store anything as a
-// length, so one that is no number reads as the default.
-export function sheetColumnsWidth(sheet: Pick<Sheet, 'config' | 'defaultColWidth'>, from: number, to: number): number {
-    const { colhidden, columnlen } = sheet.config ?? {};
-    return tracksLength(from, to, colhidden, columnlen, sheetDefaultColWidth(sheet));
-}
-
-export function sheetRowsHeight(sheet: Pick<Sheet, 'config' | 'defaultRowHeight'>, from: number, to: number): number {
-    const { rowhidden, rowlen } = sheet.config ?? {};
-    return tracksLength(from, to, rowhidden, rowlen, sheetDefaultRowHeight(sheet));
-}
-
-function tracksLength(
-    from: number,
-    to: number,
-    hidden: Record<string, number> | undefined,
-    lengths: Record<string, number> | undefined,
-    fallback: number,
-): number {
-    let length = 0;
-    for (let track = from; track <= to; track++) length += trackLength(track, hidden, lengths, fallback);
-    return length;
-}
-
-// A track is hidden by its key, whatever it holds: the editor stores 0.
-function trackLength(
-    track: number,
-    hidden: Record<string, number> | undefined,
-    lengths: Record<string, number> | undefined,
-    fallback: number,
-): number {
-    if (hidden?.[track] != null) return 0;
-    const stored = Number(lengths?.[track] ?? fallback);
-    return Number.isFinite(stored) ? stored : fallback;
-}
-
 // The header strips and the cell text size a fresh workbook starts with, which the chart's Edit data grid draws at too.
 export const SHEET_ROW_HEADER_WIDTH = 46;
 export const SHEET_COLUMN_HEADER_HEIGHT = 20;
@@ -65,32 +28,7 @@ export const SHEET_DEFAULT_FONT_SIZE = 10; // points
 export const REFERENCE_ROW_COUNT = GRID_ROWS;
 export const REFERENCE_COLUMN_COUNT = GRID_COLUMNS;
 
-// The most slots one sheet's matrix holds, its rows by its columns. Every reader builds the matrix whole, and recalc
-// builds each row at least a default grid wide, so the xlsx reader charges a file's sheets against it together.
-const MAX_GRID_SLOTS = 110_000_000;
-
-// Whether a reader may build the sheet's matrix: its stated size and its farthest stored cell lie within Excel's
-// grid, and the rows by the columns within the slot cap. A peer can store any number as a size or a cell's place.
-export function sheetFitsGrid({ row = 0, column = 0, celldata }: Record<string, unknown>): boolean {
-    if (!isCount(row, REFERENCE_ROW_COUNT) || !isCount(column, REFERENCE_COLUMN_COUNT)) return false;
-    let rows = row;
-    let columns = column;
-    for (const cell of Array.isArray(celldata) ? celldata : []) {
-        if (!isRecord(cell)) return false;
-        const { r, c } = cell;
-        if (!isCount(r, REFERENCE_ROW_COUNT - 1) || !isCount(c, REFERENCE_COLUMN_COUNT - 1)) return false;
-        rows = Math.max(rows, r + 1);
-        columns = Math.max(columns, c + 1);
-    }
-    return rows * columns <= MAX_GRID_SLOTS;
-}
-
-// Whether every merge of a sheet's config lies on whole lines of the grid. A row or column op walks each merge line by
-// line, so one stored off the grid would freeze every reader at the next.
-export function mergesOnGrid(merges: unknown): boolean {
-    return merges === undefined || (isRecord(merges) && Object.values(merges).every(isMerge));
-}
-
+// Whether a merge lies on whole lines of Excel's grid.
 export function isMerge(value: unknown): value is MergeCell {
     if (!isRecord(value)) return false;
     return (

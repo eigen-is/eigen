@@ -8,13 +8,11 @@ import type {
     Sheet as LibSheet,
     SheetConfig as LibSheetConfig,
     MergeCell,
-    Op,
     SheetValidation,
 } from '@workspace/lib/sheets';
 import type {
     Cell,
     CellMatrix,
-    CellWithRowAndCol,
     EditorSheetConfigExtras,
     FilterCondition,
     FilterConditionName,
@@ -27,14 +25,12 @@ import type { ConditionRuleType } from './modules/condition-format';
 export type {
     Cell,
     CellMatrix,
-    CellWithRowAndCol,
     ConditionalFormatRule,
     DataValidationRule,
     FilterCondition,
     FilterConditionName,
     FilterEntry,
     MergeCell,
-    Op,
     Range,
     SheetValidation,
     SingleRange,

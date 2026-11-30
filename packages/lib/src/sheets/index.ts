@@ -2,15 +2,12 @@ export {
     BORDER_LOOK_KEYS,
     BORDER_STYLES,
     borderSidesToCss,
-    cloneSides,
-    forEachInRect,
     lookBorderSides,
     mergeEdgeSides,
     parseCellKey,
 } from './borders';
 export {
     isMerge,
-    mergesOnGrid,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_COLUMN_HEADER_HEIGHT,
@@ -18,11 +15,8 @@ export {
     SHEET_DEFAULT_FONT_SIZE,
     SHEET_DEFAULT_ROW_HEIGHT,
     SHEET_ROW_HEADER_WIDTH,
-    sheetColumnsWidth,
     sheetDefaultColWidth,
     sheetDefaultRowHeight,
-    sheetFitsGrid,
-    sheetRowsHeight,
 } from './defaults';
 export {
     type FloatingRecordItem,
@@ -43,8 +37,6 @@ export {
     nextRuleOrder,
     orderedRules,
     rangesOverlap,
-    wellFormedConditionalFormats,
-    wellFormedValidations,
 } from './range-rules';
 export {
     isSheetName,
@@ -52,19 +44,5 @@ export {
     SHEET_NAME_END_QUOTES,
     SHEET_NAME_FORBIDDEN,
 } from './sheet-name';
-export {
-    decodeSheetsSnapshot,
-    encodeSheetsSnapshot,
-} from './snapshot-codec';
 export * from './types';
-export {
-    batchLog,
-    readBatches,
-    readEntry,
-    readSheetsLog,
-    readSheetsSnapshotJson,
-    sheetsOpLog,
-    sheetsStateMap,
-    writeBookSnapshot,
-    writeSheetsSnapshot,
-} from './yjs-state';
+export { batchLog, readBatches, readEntry, readSheetsSnapshotJson, writeBookSnapshot } from './yjs-state';
