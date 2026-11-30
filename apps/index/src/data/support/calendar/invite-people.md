@@ -48,4 +48,4 @@ Open the event. If the event has guests, its details panel shows them under **Gu
 
 ## Invite people outside Eigen
 
-You can add any email address, not only people with an Eigen account. Guests who are not on your Eigen server receive an invitation email they can respond to from their own calendar app. See [How invitations work with people outside Eigen](/support/calendar/external-invitations) for more detail.
+You can add any email address, not only people with an Eigen account. Guests who are not on your Eigen server receive an invitation email they can respond to from their own calendar app. When your Eigen hosts your organization's email, an address on that email domain needs an Eigen account first. See [How invitations work with people outside Eigen](/support/calendar/external-invitations) for more detail.

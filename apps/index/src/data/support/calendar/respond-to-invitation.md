@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, rsvp, invitations, attendees]
 related: [calendar/invite-people, calendar/external-invitations, calendar/create-event]
 order: 50
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 When someone invites you to an event, it appears in your calendar straight away. You can accept, decline, or say maybe from the event detail in Calendar.
@@ -42,7 +42,7 @@ Clicking **Decline** updates your response but keeps the event visible in your c
 
 ## Respond to an invitation from outside Eigen
 
-When someone who uses a different calendar app invites you, the invitation email arrives in Mail. Mail shows a calendar card inside the message with the event title, date, and organizer's name. Click **View in Calendar** on that card to open Calendar on the event.
+When someone who uses a different calendar app invites you, the invitation email arrives in Mail, if your Eigen hosts your email. Otherwise it arrives in your usual mail app, and Eigen doesn't add it to your calendar. In Mail, Eigen shows a calendar card inside the message with the event title, date, and organizer's name. Click **View in Calendar** on that card to open Calendar on the event.
 
 Eigen adds the event to your default calendar automatically when the email arrives, as long as your server can verify the sender. From there, respond the same way: click the event, find the **RSVP** section, and choose **Accept**, **Maybe**, or **Decline**. Eigen sends a reply email to the organizer so their calendar app can update its attendee list.
 

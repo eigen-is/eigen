@@ -5,10 +5,10 @@ type: faq
 tags: [calendar, invitations, external, imip, rsvp]
 related: [calendar/invite-people, calendar/respond-to-invitation, calendar/create-event]
 order: 70
-updated: 2026-11-11
+updated: 2026-11-30
 ---
 
-Eigen can exchange calendar invitations with people who use other calendar apps, such as Google Calendar, Apple Calendar, or Outlook. This works through standard invitation emails: when you invite an external guest, they receive an email they can accept or decline in their own app. When someone outside Eigen invites you, the invitation arrives in Mail and the event is added to your calendar automatically.
+Eigen can exchange calendar invitations with people who use other calendar apps, such as Google Calendar, Apple Calendar, or Outlook. This works through standard invitation emails: when you invite an external guest, they receive an email they can accept or decline in their own app. When someone outside Eigen invites you, the invitation arrives in Mail and the event is added to your calendar automatically, as long as your Eigen hosts your email.
 
 ## How do I invite someone who doesn't use Eigen?
 
@@ -17,6 +17,14 @@ When creating or editing an event, type the person's email address into the **Ad
 When you save the event, Eigen sends a calendar invitation email to your external guests. The email includes the event details and a standard `.ics` attachment their calendar app can read. They can accept, decline, or mark themselves as maybe directly from their own calendar app or email client.
 
 If you later update the event, Eigen sends an updated invitation email automatically. If you delete the event, Eigen sends a cancellation email.
+
+## Who gets an email, and who gets the event in Eigen?
+
+- **People with an account on your Eigen** get the event in their own calendar straight away. They never get an invitation email with a calendar file, though your admin can have Eigen send them a short notice that they were invited.
+- **Everyone else** gets the invitation email, and later the update and cancellation emails. They answer from their own calendar app.
+- **A guest whose Eigen account was deleted** gets nothing, not even when someone new now has their old address.
+
+If your Eigen hosts your organization's email, an address on your organization's email domain is always someone on your Eigen. Calendar won't save an event with such an address when nobody ever had an account for it, and tells you so: ask an admin to create the account. If your organization's email lives somewhere else, such an address gets the invitation email like any other guest.
 
 ## What does an external guest see?
 
@@ -46,7 +54,9 @@ When the organizer cancels the event, a new email arrives in Mail. The calendar 
 
 ## Why did my invited guest not receive anything?
 
-Your Eigen server has to be set up to send email. If it is not, the invitation is not delivered. Contact your Eigen administrator if you are unsure whether it is.
+Your Eigen server has to be set up to send email. If it is not, the invitation is not delivered, and Calendar doesn't tell you. Contact your Eigen administrator if you are unsure whether it is.
+
+A guest whose Eigen account was deleted gets nothing either. They show in the guest list as their name followed by **(deleted)**.
 
 <div class="eigen-callout">
 
