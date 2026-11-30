@@ -8,7 +8,6 @@ import { dataOf, diceOf, operationOf, placesOf } from './operator-model';
 const SEED = Number(process.env['OPERATOR_LAW_SEED'] ?? 1);
 const COUNT = Number(process.env['OPERATOR_LAW_COUNT'] ?? 8000);
 
-const ALL = Number.POSITIVE_INFINITY;
 // How many operations one workbook holds.
 const PER_BOOK = 4;
 
@@ -34,7 +33,7 @@ test('every operator over every kind and shape of operand equals the scalar oper
         }
         // The probes sit on the first sheet, so the first of them meets the data's formulas still to be computed.
         const engine = engineOf({ s1: probes, data });
-        engine.recalc(ALL);
+        engine.recalc();
         // A loop holds #REF!.
         engine.cells('data', (_row, _column, value) => {
             if (value === REF) covered.set('data that holds #REF!', (covered.get('data that holds #REF!') ?? 0) + 1);

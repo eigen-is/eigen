@@ -42,7 +42,7 @@ describe('no collector hands the adder a number that is none', () => {
             s2: { A1: 1e200, A2: -1e200 },
         });
         const started = performance.now();
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(NUM);
         expect(valueAt(engine, 'A2')).toBe(NUM);
         expect(performance.now() - started).toBeLessThan(2000);
@@ -192,7 +192,7 @@ describe('products are made of the cells that exist', () => {
         const formula = '=SUMPRODUCT(Sheet2!A:P,Sheet2!A:P)';
         const engine = engineOf({ s1: { A1: formula, A2: '=1+1', A3: '=2+2' }, s2: { A1048576: 3, P1: 4 } });
         // A formula that made a block of 16 columns by 1,048,576 rows alone spent what three formulas may.
-        expect(engine.recalc(3).stopped).toBe(false);
+        engine.recalc();
         expect([valueAt(engine, 'A1'), valueAt(engine, 'A2'), valueAt(engine, 'A3')]).toEqual([25, 2, 4]);
     });
 
@@ -200,7 +200,7 @@ describe('products are made of the cells that exist', () => {
         const wide: Cells = { A1048576: 3, AAA1: 4, B1: 2, B2: 5 };
         const engine = engineOf({ s1: { A1: '=SUMPRODUCT(Sheet2!A:XFD,Sheet2!A:XFD)' }, s2: wide });
         const started = performance.now();
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(9 + 16 + 4 + 25);
         expect(performance.now() - started).toBeLessThan(2000);
     });
@@ -223,13 +223,13 @@ describe('a walk of products that ends early leaves the next one right', () => {
                 N3: '=SUMPRODUCT(B:C,B:C)',
             },
         });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'N1')).toBe(NUM);
         expect(valueAt(engine, 'N2')).toBe(2 * 3999);
         expect(valueAt(engine, 'N3')).toBe(NUM);
         engine.setValue('s1', 3999, 0, 1);
         engine.setValue('s1', 3999, 1, 2);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect([valueAt(engine, 'N1'), valueAt(engine, 'N3')]).toEqual([2 * 5000, (4 + 9) * 5000]);
     });
 
@@ -256,9 +256,9 @@ describe('a walk of products that ends early leaves the next one right', () => {
             false,
         );
         const recalc = new Recalc(workbook, new Map([...FUNCTIONS, [thrower.name, thrower]]), 0, 0, false);
-        expect(() => recalc.pass(Number.POSITIVE_INFINITY, null)).toThrow('a body that throws');
+        expect(() => recalc.pass(null)).toThrow('a body that throws');
         fail = false;
-        recalc.pass(Number.POSITIVE_INFINITY, null);
+        recalc.pass(null);
         const { columns } = workbook.sheets[0];
         expect([workbook.value(columns[13], 0), workbook.value(columns[13], 1)]).toEqual([
             4000 + 4002000,

@@ -7,8 +7,9 @@
 import type { Registry } from '../functions/registry';
 import { CellKind } from '../store/column';
 import { Token } from '../text/lexer';
+import { keeps } from '../text/shapes';
 import type { FormulaNode } from '../text/tree';
-import { NodeKind, RefFlag, RefKind, SheetKind } from '../text/tree';
+import { NodeKind, RefFlag, RefKind } from '../text/tree';
 import type { Param } from './signature';
 import { ANYWHERE, Read, slotOf } from './signature';
 
@@ -53,7 +54,7 @@ const READING = 12;
 const RANGE = 3;
 
 export function shapeFacts(node: FormulaNode, functions: Registry): number {
-    let flags = node.sheetKind === SheetKind.External || node.sheetKind === SheetKind.Span ? Fact.Kept : 0;
+    let flags = keeps(node.sheetKind) ? Fact.Kept : 0;
     let depth = 0;
     // A chain of operators is evaluated in a loop down its left operands, so it is one level deep however long it
     // is, and it is read in a loop here too.

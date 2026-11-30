@@ -6,7 +6,6 @@ import { oneSpan } from '../edit/support';
 import type { TestCell } from './support';
 import { random, source } from './support';
 
-const ALL = Number.POSITIVE_INFINITY;
 const SHEETS = ['s1', 's2'];
 
 type Walked = [row: number, column: number, value: Literal | null, formula: string | null];
@@ -88,7 +87,7 @@ function edited(seed: number, steps: number): Engine {
         } else if (what === 9) {
             const to = { toSheet: SHEETS[pick(2)], toRow: pick(12), toColumn: pick(6) };
             engine.moveCells({ fromSheet: sheet, row, column, rows: 1 + pick(4), columns: 1 + pick(3), ...to });
-        } else engine.recalc(what === 10 ? 3 : ALL);
+        } else engine.recalc();
     }
     return engine;
 }
@@ -136,7 +135,7 @@ describe('the walk of a sheet', () => {
     test('is a load: an engine built from it holds the same cells', () => {
         for (let seed = 1; seed <= 60; seed += 1) {
             const engine = edited(seed, 30);
-            engine.recalc(ALL);
+            engine.recalc();
             const loaded = new Engine(
                 SHEETS.map((id) => ({ id, name: id, cells: (cell) => engine.cells(id, cell) })),
                 0,
@@ -150,7 +149,7 @@ describe('the walk of a sheet', () => {
 
     test('reports a formula whose result is blank, and a text that is empty', () => {
         const engine = new Engine([source('s1', [...BOOK, [5, 0, '']])], 0, 0, false);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(walked(engine, 's1')).toEqual([
             [0, 0, 1, null],
             [4, 0, 'far', null],

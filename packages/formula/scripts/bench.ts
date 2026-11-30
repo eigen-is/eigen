@@ -98,7 +98,7 @@ function recalcOf(sheets: readonly SheetSource[], reps: number): Measured {
     for (let rep = 0; rep < reps; rep += 1) {
         const engine = new Engine(sheets, 0, 0, false);
         const start = performance.now();
-        engine.recalc(INF);
+        engine.recalc();
         best = Math.min(best, performance.now() - start);
         if (rep < reps - 1) continue;
         for (const sheet of sheets) {
@@ -122,12 +122,12 @@ function editOf(reps: number, setup: () => Engine, edit: (engine: Engine) => str
     let check = '';
     for (let rep = 0; rep < reps; rep += 1) {
         const engine = setup();
-        engine.recalc(INF);
+        engine.recalc();
         const start = performance.now();
         engine.setClock(1, 1);
         const note = edit(engine);
         const edited = performance.now();
-        engine.recalc(INF);
+        engine.recalc();
         const end = performance.now();
         if (end - start < best) {
             best = end - start;
@@ -172,9 +172,9 @@ function bookEdit(
             reps,
             () => {
                 const engine = new Engine(sources, 0, 0, false);
-                engine.recalc(INF);
+                engine.recalc();
                 engine.setValue(loaded.sheets[0].id, 1048000, 16000, 1);
-                engine.recalc(INF);
+                engine.recalc();
                 if (stale) engine.editLines({ insert: true, spans: [[5, 5]], sheet, rows: true });
                 return engine;
             },
@@ -322,7 +322,7 @@ function resolving(write: (engine: Engine) => string) {
                 );
                 engine.fillFormula('a', 0, 1, 9999, 1, '=OFFSET(RC[-1],0,0)');
                 engine.setFormula('a', 0, 4, '=NOW()');
-                engine.recalc(INF);
+                engine.recalc();
                 engine.setValue('a', 30_000, 9, 0);
                 return engine;
             },
@@ -483,7 +483,7 @@ const ROWS: Row[] = [
         reps: 1,
         run: () => {
             const engine = ownShapes(new Engine([sheetOf('a', EMPTY)], 0, 0, false));
-            engine.recalc(INF);
+            engine.recalc();
             const before = process.memoryUsage();
             const start = performance.now();
             for (let i = 0; i < 100; i += 1) {

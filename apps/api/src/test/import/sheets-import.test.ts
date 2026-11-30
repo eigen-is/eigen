@@ -19,7 +19,7 @@ import { toTransferableBuffer } from '../../lib/document/transform/protocol';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
-import { IMPORT_MESSAGES } from '../../lib/import/messages';
+import { TOO_MANY_CELLS } from '../../lib/import/messages';
 import { readLooks } from '../../lib/import/sheets/styles';
 import { importXlsxBook } from '../../lib/import/sheets/transform';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
@@ -321,7 +321,7 @@ describe('Sheets xlsx import/convert', () => {
         const { doc } = await home.drive.getCollabDocument(mountId, pathId);
         const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().map(readEntry));
         if (typeof book === 'string') throw new Error(book);
-        book.engine.recalc(Number.POSITIVE_INFINITY);
+        book.engine.recalc();
         return book.content().sheets;
     }
 
@@ -551,7 +551,7 @@ describe('Sheets xlsx import/convert', () => {
         fill(doc);
         const res = await importRequest(sheetsDoc.id, await labelled(), 'insert');
         expect(res.status).toBe(413);
-        expect(await res.text()).toContain(IMPORT_MESSAGES.xlsx.tooLarge);
+        expect(await res.text()).toContain(TOO_MANY_CELLS);
         expect([...(await mediaFiles(sheetsDoc.id)).keys()]).toEqual([...before.keys()]);
         expect(batchLog(doc)).toHaveLength(0);
     }, 60_000);

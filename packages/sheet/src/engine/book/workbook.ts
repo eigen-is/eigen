@@ -30,19 +30,22 @@ export class Workbook extends Dress {
     private seed: number;
 
     // Loads a snapshot, weighing the bands as rebuilt, the extras as held and the cells as listed before the engine
-    // allocates: a document over a limit throws its refusal.
+    // allocates, and the host's text once it holds them: a document over a limit throws its refusal.
     public constructor({ g, now, seed, computed, sheets }: Readonly<BookContent>) {
         const ordered = sheets.toSorted((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
         super(ordered);
         let slots = 0;
         for (const sheet of ordered) slots += slotsOf(sheet);
-        const refusal = fits({ slots, ...this.held, records: this.records.weight(), sheets: ordered.length });
+        const refusal = fits({ slots, text: 0, ...this.held, records: this.records.weight(), sheets: ordered.length });
         if (refusal) throw new Refusal(refusal);
 
         // The rows a sheet hides and filters come with its cells, as the values of a computed load were computed
         // with them.
         const sources = ordered.map((sheet) => ({ ...sourceOf(sheet), ...this.rowsOut(sheet.id) }));
         this.engine = new Engine(sources, now, seed, computed);
+        // The host's text is weighed here, as only the engine knows which formulas keep their value.
+        const text = fits(this.weight());
+        if (text) throw new Refusal(text);
         this.g = g;
         this.now = now;
         this.seed = seed;
@@ -196,17 +199,33 @@ export class Workbook extends Dress {
         }
     }
 
-    // What the limits count: the engine's slots, the runs, bands and extras of every sheet, its records, the sheets.
+    // What the limits count: the engine's slots and the host's text, the runs, bands and extras of every sheet, its
+    // records, the sheets. The text a pass computed is left out: it depends on when a reader computed, and whether a
+    // batch lands may not.
     public weight(): WorkbookWeight {
-        return { slots: this.engine.slots(), ...this.held, records: this.records.weight(), sheets: this.parts.size };
+        const { engine, held, records, parts } = this;
+        return {
+            slots: engine.slots(),
+            text: engine.hostText(),
+            ...held,
+            records: records.weight(),
+            sheets: parts.size,
+        };
     }
 
     // The limit the workbook would be over inside a batch, where each holds `MIDWAY` times, with this much more, or
     // null. Records are weighed at the end of a batch only, and the frame counts the sheets before its first op.
-    public over({ slots = 0, runs = 0, bands = 0, extras = 0 }: Partial<WorkbookWeight> = {}): RefusalKey | null {
-        const { held } = this;
+    public over({
+        slots = 0,
+        runs = 0,
+        bands = 0,
+        extras = 0,
+        text = 0,
+    }: Partial<WorkbookWeight> = {}): RefusalKey | null {
+        const { held, engine } = this;
         const more = { runs: held.runs + runs, bands: held.bands + bands, extras: held.extras + extras };
-        return fits({ slots: this.engine.slots() + slots, ...more, records: 0, sheets: 0 }, MIDWAY);
+        const cells = { slots: engine.slots() + slots, text: engine.hostText() + text, records: 0, sheets: 0 };
+        return fits({ ...cells, ...more }, MIDWAY);
     }
 
     // The rows SUBTOTAL and AGGREGATE leave out, as the engine takes them: those hidden and those the filter leaves

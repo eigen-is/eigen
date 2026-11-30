@@ -27,7 +27,7 @@ export type Given = { kind: Uint8Array; num: Float64Array; shape: Int32Array; le
 export class Engine {
     private readonly workbook: Pick<
         Workbook,
-        'known' | 'value' | 'shapes' | 'strings' | 'error' | 'checkId' | 'checkName' | 'slots'
+        'known' | 'value' | 'shapes' | 'strings' | 'error' | 'checkId' | 'checkName' | 'slots' | 'hostText'
     >;
     private readonly calc: Recalc;
 
@@ -140,10 +140,10 @@ export class Engine {
         this.calc.edit({ kind: ChangeKind.MoveSheet, sheet, place });
     }
 
-    // Computes the formulas the writes and edits since the last recalc reach, and what a load left to compute. After
-    // `cap` formulas the pass stops, and so it does, inside a formula too, once `halt` says so; the next one goes on.
-    public recalc(cap: number, halt: (() => boolean) | null = null): RecalcResult {
-        return this.calc.pass(cap, halt);
+    // Computes the formulas the writes and edits since the last recalc reach, and what a load left to compute. Once
+    // `halt` says so the pass stops, inside a formula too, and the next one goes on: `settled` tells whether it did.
+    public recalc(halt: (() => boolean) | null = null): RecalcResult {
+        return this.calc.pass(halt);
     }
 
     // The rows `top` to `bottom` of a column as copies, cut at the column's end, for a copy of the values kept
@@ -298,6 +298,12 @@ export class Engine {
     // The rows every column of the workbook holds, together: what the cells cost, whatever room a column has.
     public slots(): number {
         return this.workbook.slots;
+    }
+
+    // The characters of the text the host wrote, typed or a kept formula's value, each counted per cell: the same on
+    // every reader whatever it computed, so a host weighs a batch with it against `MOST_TEXT`.
+    public hostText(): number {
+        return this.workbook.hostText;
     }
 
     // The shape id a cell holds, 0 for none. A row that is no row, such as -1, reads nothing, as its value does.

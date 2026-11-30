@@ -487,7 +487,7 @@ describe('engine/book/handle — display follows Excel', () => {
             }),
         ),
     );
-    book.engine.recalc(Number.POSITIVE_INFINITY);
+    book.engine.recalc();
     const sheet = only(book);
 
     test('every kind of value under three formats', () => {
@@ -515,7 +515,7 @@ describe('engine/book/handle — display follows Excel', () => {
                 }),
             ),
         );
-        plain.engine.recalc(Number.POSITIVE_INFINITY);
+        plain.engine.recalc();
         expect([only(plain).display(0, 0), only(plain).display(1, 0)]).toEqual(['TRUE', 'FALSE']);
     });
 });

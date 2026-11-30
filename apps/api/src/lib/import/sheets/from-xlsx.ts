@@ -2,7 +2,15 @@
 // warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
 // file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
-import { parseA1, printA1, resolveTables, sheetNameKey, storedKey, storedText } from '@workspace/formula/text';
+import {
+    MOST_TEXT,
+    parseA1,
+    printA1,
+    resolveTables,
+    sheetNameKey,
+    storedKey,
+    storedText,
+} from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
@@ -17,7 +25,7 @@ import { optional } from '../../ooxml/opc';
 import { DEFAULT_FONT_SIZE_PT } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
-import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS } from '../messages';
+import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
 import type { Grid, GridCell } from './cells';
 import { cellKey, readGrid } from './cells';
 import type { Drawing } from './drawing';
@@ -60,6 +68,7 @@ export function readXlsx(
             cells: budget(MAX_CELLS, TOO_MANY_CELLS),
             text: budget(MAX_TEXT, tooLarge),
             inlined: budget(MAX_INLINED_TEXT, tooLarge),
+            values: budget(MOST_TEXT, TOO_MUCH_TEXT),
         };
         const charge = (cells: number, text: number) => {
             emitted.cells.charge(cells);
@@ -117,6 +126,7 @@ export function readXlsx(
                 date1904: book.date1904,
                 palette,
                 charge,
+                chargeValue: emitted.values.charge,
                 links: worksheet.links,
                 stored: (formula, row, column) => {
                     const typed = `=${inline(formula, written)}`;

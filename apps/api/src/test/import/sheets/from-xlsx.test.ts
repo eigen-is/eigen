@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { REF } from '@workspace/formula';
+import { MOST_TEXT } from '@workspace/formula/text';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { CellAttrs, CellRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
-import { MAX_INLINED_TEXT, MAX_TEXT } from '../../../lib/import/sheets/limits';
+import { MAX_INLINED_TEXT } from '../../../lib/import/sheets/limits';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
 import {
     formulaAt,
@@ -39,7 +40,7 @@ function rulesByCellAt(sheet: SheetContent, row: number, column: number) {
 function computed(sheets: SheetContent[]) {
     const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
     if (typeof book === 'string') throw new Error(book);
-    book.engine.recalc(Number.POSITIVE_INFINITY);
+    book.engine.recalc();
     return book;
 }
 
@@ -870,7 +871,7 @@ describe("the reader's defined names", () => {
         // An edit to A1, and the sum the engine computes again rather than the value Excel saved.
         const workbook = computed(sheets);
         workbook.engine.setValue('sheet-0', 0, 0, 10);
-        workbook.engine.recalc(Number.POSITIVE_INFINITY);
+        workbook.engine.recalc();
         expect(workbook.engine.valueOf('sheet-0', 0, 1)).toBe(30);
     });
 
@@ -1045,7 +1046,7 @@ describe("the reader's errors", () => {
         // An edit to A2, and the formulas the engine computes again rather than the values Excel saved.
         const book = computed(sheets());
         book.engine.setValue('sheet-0', 1, 0, 1);
-        book.engine.recalc(Number.POSITIVE_INFINITY);
+        book.engine.recalc();
         expect([1, 2, 3].map((column) => shown(book, 'sheet-0', 1, column))).toEqual(['#DIV/0!', 'none', true]);
     });
 });
@@ -1063,14 +1064,14 @@ describe("the reader's output budget", () => {
 
     test('a shared string counts once per cell that shows it', () => {
         const length = 1_000_000;
-        const cells = Math.ceil(MAX_TEXT / length) + 1;
+        const cells = Math.ceil(MOST_TEXT / length) + 1;
         const data = Array.from(
             { length: cells },
             (_, r) => `<row r="${r + 1}"><c r="A${r + 1}" t="s"><v>0</v></c></row>`,
         ).join('');
         expect(refused(xlsxFixture({ sheets: [{ data }], strings: [`<t>${'x'.repeat(length)}</t>`] }))).toEqual({
             status: 413,
-            message: 'This spreadsheet is too large to import',
+            message: 'This spreadsheet holds more text than Eigen can open',
         });
     });
 

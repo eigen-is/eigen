@@ -4,8 +4,6 @@ import { Engine, REF } from '../../index';
 import { runClockLaw } from './clock-law';
 import { at, pendingAt, stored, valueAt } from './support';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
-
 // A long run by hand: CLOCK_LAW_SEED=7 CLOCK_LAW_COUNT=400 bun test ./src/test/recalc/clock.test.ts -t 'one log'
 const SEED = Number(process.env['CLOCK_LAW_SEED'] ?? 1);
 const COUNT = Number(process.env['CLOCK_LAW_COUNT'] ?? 0);
@@ -53,9 +51,9 @@ describe('the clock of a batch', () => {
             expect(() => engine.setClock(now, seed)).toThrow(RangeError);
             expect(() => loaded({}, now, seed)).toThrow(RangeError);
         }
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 0, 0]);
+        expect(engine.recalc().changed).toEqual([0, 0, 0, 0]);
         expect(valueAt(engine, 'A1')).toBe(100);
-        expect(engine.recalc(NO_CAP).changed).toEqual([]);
+        expect(engine.recalc().changed).toEqual([]);
     });
 
     test('a load that is not computed computes every formula with the clock it is given', () => {
@@ -64,7 +62,7 @@ describe('the clock of a batch', () => {
             100.5,
             1,
         );
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 0, 3]);
+        expect(engine.recalc().changed).toEqual([0, 0, 0, 3]);
         expect(values(engine, 'A1', 'A2', 'A3', 'A4')).toEqual([100.5, 100.5, 101.5, 100]);
     });
 
@@ -83,29 +81,29 @@ describe('the clock of a batch', () => {
         );
         engine.setClock(200.25, 2);
         expect(pendingAt(engine, 's1', 0, 0)).toBe(false);
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 0, 1]);
+        expect(engine.recalc().changed).toEqual([0, 0, 0, 1]);
         expect(values(engine, 'A1', 'A2', 'A3', 'A4', 'A5')).toEqual([200.25, 201.25, 0, 77, 'kept']);
     });
 
     test('a write alone moves no clock, and neither does a pass', () => {
         const engine = loaded({ A1: ['=NOW()', 5], A2: ['=RAND()', 7], B1: 1 }, 100, 1);
         engine.setValue('s1', 4, 4, 1);
-        expect(engine.recalc(NO_CAP).changed).toEqual([]);
-        expect(engine.recalc(NO_CAP).changed).toEqual([]);
+        expect(engine.recalc().changed).toEqual([]);
+        expect(engine.recalc().changed).toEqual([]);
         expect(values(engine, 'A1', 'A2')).toEqual([5, 7]);
     });
 
     test('a structural edit computes every clock formula again with the clock it holds, as it may move a draw', () => {
         const engine = loaded({ A1: ['=NOW()', 5], B1: 1 }, 100, 1);
         engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[9, 9]] });
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 0, 0]);
+        expect(engine.recalc().changed).toEqual([0, 0, 0, 0]);
         expect(valueAt(engine, 'A1')).toBe(100);
     });
 
     test('the same clock set again computes every clock formula again', () => {
         const engine = loaded({ A1: ['=NOW()', 5] }, 100, 1);
         engine.setClock(100, 1);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(100);
     });
 
@@ -116,7 +114,7 @@ describe('the clock of a batch', () => {
             engine.setValue('s1', 0, 1, 3);
             engine.setFormula('s1', 2, 0, stored('=TODAY()+A2', 'A3'));
             if (!first) engine.setClock(200, 2);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             return values(engine, 'A1', 'A2', 'A3');
         };
         expect(run(true)).toEqual([203, 406, 606]);
@@ -125,44 +123,19 @@ describe('the clock of a batch', () => {
 
     test('a clock formula typed, moved or filled since the last pass is stamped where it is', () => {
         const engine = loaded({ A1: ['=NOW()', 100], C1: 1 }, 100, 1);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.fillFormula('s1', 4, 1, 6, 1, '=NOW()+R1C3');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 1]] });
         engine.setClock(300, 3);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(values(engine, 'A3', 'B7', 'B8', 'B9')).toEqual([300, 301, 301, 301]);
-    });
-
-    test('a pass that stopped goes on with the same clock, and does not start over', () => {
-        const cells = Object.fromEntries(
-            Array.from({ length: 10 }, (_, row) => [`A${row + 1}`, ['=NOW()', 5]] as const),
-        );
-        const engine = loaded(cells, 100, 1);
-        engine.setClock(300, 3);
-        expect(engine.recalc(3)).toMatchObject({ stopped: true, changed: [0, 0, 0, 2] });
-        expect(engine.recalc(3)).toMatchObject({ stopped: true, changed: [0, 0, 3, 5] });
-        expect(engine.recalc(3)).toMatchObject({ stopped: true, changed: [0, 0, 6, 8] });
-        expect(engine.recalc(3)).toMatchObject({ stopped: false, changed: [0, 0, 9, 9] });
-        expect(new Set(values(engine, ...Object.keys(cells)))).toEqual(new Set([300]));
-    });
-
-    test('a batch that arrives on a stopped pass moves the formulas that pass computed too', () => {
-        const cells = Object.fromEntries(
-            Array.from({ length: 10 }, (_, row) => [`A${row + 1}`, ['=NOW()', 5]] as const),
-        );
-        const engine = loaded(cells, 100, 1);
-        engine.setClock(300, 3);
-        expect(engine.recalc(3).stopped).toBe(true);
-        engine.setClock(400, 4);
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 0, 9]);
-        expect(new Set(values(engine, ...Object.keys(cells)))).toEqual(new Set([400]));
     });
 
     test('a formula this build cannot evaluate keeps its value whatever the clock', () => {
         const engine = loaded({ A1: ['=[1]Sheet1!A1+NOW()', 42], A2: ['=A1+NOW()', 142] }, 100, 1);
         engine.setClock(200, 2);
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 0, 1, 1]);
+        expect(engine.recalc().changed).toEqual([0, 0, 1, 1]);
         expect(values(engine, 'A1', 'A2')).toEqual([42, 242]);
     });
 
@@ -187,12 +160,12 @@ describe('the clock of a batch', () => {
                 false,
             );
             engine.setValue('s1', 0, 5, 1);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             let best = Number.POSITIVE_INFINITY;
             for (let run = 0; run < 200; run += 1) {
                 engine.setClock(run, run);
                 const start = performance.now();
-                engine.recalc(NO_CAP);
+                engine.recalc();
                 best = Math.min(best, performance.now() - start);
             }
             return best;
@@ -219,7 +192,7 @@ describe('the draws of a cell', () => {
         );
         engine.setFormula(sheet, ...at(label), stored(formula, label));
         engine.setClock(46000, seed);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         return Number(engine.valueOf(sheet, ...at(label)));
     };
     // The n-th draw of a cell, from 1: the draws before it are made and count for nothing.
@@ -263,15 +236,15 @@ describe('the draws of a cell', () => {
             false,
         );
         engine.setClock(46000, 7);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const before = [engine.valueOf('s1', 0, 0), engine.valueOf('s2', 0, 0)];
         expect(before).toEqual([drawn('=RAND()', 7), drawn('=RAND()', 7, 'A1', 's2')]);
         engine.moveSheet('s1', 1);
         engine.renameSheet('s2', 'Other');
         engine.setClock(46000, 7);
-        expect(engine.recalc(NO_CAP).changed).toEqual([]);
+        expect(engine.recalc().changed).toEqual([]);
         engine.setClock(46000, 8);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).not.toBe(before[0]);
     });
 
@@ -282,42 +255,19 @@ describe('the draws of a cell', () => {
             C1: ['=RAND()-RAND()', null],
         });
         engine.setClock(46000, 7);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const c1 = nth(1, 7, 'C1') - nth(2, 7, 'C1');
         const b1 = nth(1, 7, 'B1') + c1;
         expect(values(engine, 'A1', 'B1', 'C1')).toEqual([nth(1, 7) + b1 + nth(2, 7), b1, c1]);
     });
 
-    test('a pass that stops draws what a whole pass draws', () => {
-        // Every other cell reads the one below it, so that one is computed first, and both before the cap is asked.
-        const cells = Object.fromEntries(
-            Array.from(
-                { length: 12 },
-                (_, row) => [`A${row + 1}`, [row % 2 === 0 ? `=RAND()+A${row + 2}*0` : '=RAND()', null]] as const,
-            ),
-        );
-        const whole = loaded(cells);
-        whole.setClock(46000, 7);
-        whole.recalc(NO_CAP);
-        const stopping = loaded(cells);
-        stopping.setClock(46000, 7);
-        let passes = 1;
-        // A pass that stops has stored a formula, so more passes than formulas is a pass that never ends.
-        const most = Object.keys(cells).length;
-        while (passes <= most && stopping.recalc(2).stopped) passes += 1;
-        expect(passes).toBeGreaterThan(3);
-        expect(passes).toBeLessThanOrEqual(most);
-        expect(values(stopping, ...Object.keys(cells))).toEqual(values(whole, ...Object.keys(cells)));
-        expect(valueAt(whole, 'A3')).toBe(nth(1, 7, 'A3'));
-    });
-
     test('a cell that moves to another row draws there as a cell typed there does', () => {
         const engine = loaded({ A1: ['=RAND()', null] });
         engine.setClock(46000, 7);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 1]] });
         engine.setClock(46000, 7);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'A3')).toBe(nth(1, 7, 'A3'));
     });
 
@@ -330,7 +280,7 @@ describe('the draws of a cell', () => {
         let before: number[] = [];
         for (let seed = 1; seed <= 8; seed += 1) {
             engine.setClock(46000, seed);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             const draws = Array.from({ length: 10000 }, (_, row) => Number(engine.valueOf('s1', row, 0)));
             const bins = new Array<number>(10).fill(0);
             for (const draw of draws) bins[Math.floor(draw * 10)] += 1;
@@ -351,7 +301,6 @@ describe('whoever reads one log of batches ends with the same values', () => {
         console.log('one log', JSON.stringify({ ...counts, differing: logsOf(counts.differing) }));
         expect(counts.differing).toEqual([]);
         expect(counts.batches).toBeGreaterThan(COUNT ? 0 : 3000);
-        expect(counts.stopped).toBeGreaterThan(COUNT ? 0 : 1500);
     }, 120_000);
     test('one log whose second sheet is removed, put back and moved', () => {
         const counts = runClockLaw(SEED + 1, COUNT || 300, true);
@@ -371,7 +320,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
         engine.setFormula('s1', 1, 0, SPAN, 'text');
         expect(values(engine, 'A1', 'A2')).toEqual([42, 'text']);
         expect([pendingAt(engine, 's1', 0, 0), pendingAt(engine, 's1', 1, 0)]).toEqual([false, false]);
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 1, 0, 1]);
+        expect(engine.recalc().changed).toEqual([0, 1, 0, 1]);
         expect(values(engine, 'A1', 'A2', 'B1')).toEqual([42, 'text', 43]);
         expect(engine.formulaOf('s1', 0, 0)).toBe(KEPT);
     });
@@ -399,7 +348,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
         engine.fillFormula('s1', 2, 0, 3, 1, SPAN);
         const before = seen(engine);
         expect(values(engine, 'A1', 'A2', 'A3', 'B4')).toEqual([REF, REF, REF, REF]);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(seen(engine)).toEqual(before);
         expect(before.every((cell) => Array.isArray(cell) && cell[5] === false)).toBe(true);
     });
@@ -422,7 +371,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
         expect(reads()).toEqual([held, held, held]);
         // A load that is not computed computes every reader anyway; in a computed one a reader may hold another value.
         expect(opened.map((engine) => engine.settled())).toEqual([true, false]);
-        for (const engine of [...opened, added]) engine.recalc(NO_CAP);
+        for (const engine of [...opened, added]) engine.recalc();
         expect(reads()).toEqual([held, held, held]);
     });
 
@@ -432,7 +381,7 @@ describe('a value given with a formula this build cannot evaluate', () => {
         engine.fillFormula('s1', 1, 1, 2, 2, '=R1C1+2', 99);
         expect(values(engine, 'B1', 'B2', 'C3')).toEqual([null, null, null]);
         expect(pendingAt(engine, 's1', 0, 1)).toBe(true);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(values(engine, 'B1', 'B2', 'C3')).toEqual([2, 3, 3]);
     });
 
@@ -440,30 +389,30 @@ describe('a value given with a formula this build cannot evaluate', () => {
         const engine = loaded({ D1: ['=SUM(A1:B3)', 0] });
         engine.fillFormula('s1', 0, 0, 2, 1, stored('=[1]Sheet1!$A$1', 'A1'), 7);
         expect(values(engine, 'A1', 'B1', 'A3', 'B3')).toEqual([7, 7, 7, 7]);
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 3, 0, 0]);
+        expect(engine.recalc().changed).toEqual([0, 3, 0, 0]);
         expect(valueAt(engine, 'D1')).toBe(42);
     });
 
     test('the value stays through later writes, edits and clocks, and goes with the formula', () => {
         const engine = loaded({ B1: 1 });
         engine.setFormula('s1', 0, 0, KEPT, 42);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setValue('s1', 0, 1, 2);
         engine.editLines({ sheet: 's1', rows: true, insert: true, spans: [[0, 0]] });
         engine.setClock(46000, 7);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'A2')).toBe(42);
         engine.setFormula('s1', 1, 0, KEPT);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(valueAt(engine, 'A2')).toBe(REF);
     });
 
     test('a cell that was on a loop is on none once it holds a given value', () => {
         const engine = loaded({ A1: ['=B1', null], B1: ['=A1', null] });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(values(engine, 'A1', 'B1')).toEqual([REF, REF]);
         engine.setFormula('s1', 0, 0, KEPT, 42);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(values(engine, 'A1', 'B1')).toEqual([42, 42]);
     });
 

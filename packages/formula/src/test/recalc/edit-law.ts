@@ -1,5 +1,5 @@
 // The edit law, as a run others can start with a seed and a count: random workbooks of adversarial shapes, driven
-// through the public engine by writes, structural edits, recalcs that stop and undo, each step held against the
+// through the public engine by writes, structural edits, recalcs and undo, each step held against the
 // model of edit-model.ts and a fresh engine loaded from it.
 
 import type { Engine as EngineType, LineEdit, Move, Rewrite, SheetSource } from '../../index';
@@ -28,8 +28,6 @@ import {
     written,
 } from './edit-model';
 import { pendingAt } from './support';
-
-const NO_CAP = Number.POSITIVE_INFINITY;
 
 // Which lines a workbook uses: the first ones, or the first and the last ones of the rows or of the columns.
 export const Edge = { None: 0, Rows: 1, Columns: 2 } as const;
@@ -106,7 +104,6 @@ export type Counts = {
     compared: number;
     values: number;
     refs: number;
-    stopped: number;
     undone: number;
     rewrites: number;
     several: number;
@@ -161,7 +158,6 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         compared: 0,
         values: 0,
         refs: 0,
-        stopped: 0,
         undone: 0,
         rewrites: 0,
         several: 0,
@@ -254,7 +250,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             model = [...model, { id, name: `Sheet${id.slice(1)}`, cells }];
         }
         const engine: EngineType = new Engine(sourcesOf(model), 0, 0, false);
-        if (pick(2) === 0) engine.recalc(NO_CAP);
+        if (pick(2) === 0) engine.recalc();
         // Whether something was written since the last edit or recalc, and how many edits since the last recalc.
         let unmarked = false;
         let edits = 0;
@@ -331,14 +327,14 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             if (edits > 1) counts.several += 1;
             edits = 0;
         };
-        const recalc = (cap: number) => {
+        const recalc = () => {
             const before = new Map<string, string>();
             everyCell((sheet, row, column, cell) => {
                 if (cell !== undefined)
                     before.set(`${sheet.id}!${row},${column}`, show(engine.valueOf(sheet.id, row, column)));
             });
-            log.push(`recalc ${cap}`);
-            const result = engine.recalc(cap);
+            log.push('recalc');
+            const result = engine.recalc();
             spanned();
             const listed = new Set<string>();
             for (let at = 0; at < result.changed.length; at += 4) {
@@ -355,8 +351,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                     fail(`${key} changed unlisted`);
             }
             unmarked = false;
-            if (result.stopped) counts.stopped += 1;
-            else settled();
+            settled();
         };
 
         const cover = (applied: Applied, rewrites: readonly Rewrite[]) => {
@@ -642,8 +637,8 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             if (op.kind === 'add') removed = [...removed.filter((sheet) => sheet.id !== op.sheet.id), op.sheet];
             if (op.kind === 'remove') removed = removed.filter((sheet) => sheet.id !== op.id);
             model = before;
-            log.push(`recalc ${NO_CAP}`);
-            engine.recalc(NO_CAP);
+            log.push('recalc');
+            engine.recalc();
             inputs();
             settled();
             counts.undone += 1;
@@ -678,25 +673,24 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             } else if (drawn < 10) {
                 if (pick(5) === 0) refuse();
                 perform(anyEdit());
-            } else if (drawn < 12) recalc(NO_CAP);
-            else if (drawn < 14) recalc(1 + pick(8));
+            } else if (drawn < 14) recalc();
             else {
                 // An edit, taken back, and done again. What was written before it is computed first, as undo's
                 // one recalc holds against a fresh load only the values the inputs give.
-                if (unmarked) recalc(NO_CAP);
+                if (unmarked) recalc();
                 const before = model;
                 const op = anyEdit();
                 const done = perform(op);
                 if (done === null) continue;
-                if (pick(2) === 0) recalc(NO_CAP);
+                if (pick(2) === 0) recalc();
                 undo(op, before, done.applied, done.rewrites);
                 perform(op);
-                recalc(NO_CAP);
+                recalc();
             }
             slotted();
             spanned();
         }
-        recalc(NO_CAP);
+        recalc();
         counts.workbooks += 1;
     }
     return counts;

@@ -39,12 +39,16 @@ export function commutes(
         return entry;
     };
     const now = book.weight();
-    let { slots, runs, bands, extras, records } = now;
+    let { slots, runs, bands, extras, text, records } = now;
     for (const op of [...late, ...inverses]) {
         if (op.kind === 'record') records += op.whole ? 1 : 0;
         if (op.kind === 'input') {
             const { lengths } = of(op.sheet);
-            extras += filled(op, (column, length) => lengths.set(column, Math.max(lengths.get(column) ?? 0, length)));
+            const fill = filled(op, (column, length) =>
+                lengths.set(column, Math.max(lengths.get(column) ?? 0, length)),
+            );
+            extras += fill.extras;
+            text += fill.text;
         }
         if (op.kind === 'format' && 'ranges' in op) {
             const { link } = op.set ?? {};
@@ -65,7 +69,7 @@ export function commutes(
         runs += growth.runs;
         bands += growth.bands;
     }
-    return fits({ slots, runs, bands, extras, records, sheets: now.sheets }) === null;
+    return fits({ slots, runs, bands, extras, text, records, sheets: now.sheets }) === null;
 }
 
 // What the ops of one side write per sheet, as rectangles a sweep sets against the other side's, and what their records

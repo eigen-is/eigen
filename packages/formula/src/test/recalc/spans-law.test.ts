@@ -5,13 +5,12 @@ import { random, spanFault } from '../store/support';
 
 // The law of a column with more pending rows apart than it keeps spans: a formula on every other row of the first
 // column of each sheet. After bursts of writes in random order, fills, clears, line edits of many spans, moves across
-// sheets, asks between capped passes and every capped pass, every pending row lies in a span of its column; and once
+// sheets, asks and passes, every pending row lies in a span of its column; and once
 // settled the engine holds what a fresh load of its cells computes.
 
 const ROWS = 400;
 const COLUMNS = 4;
 const SPANS = 128;
-const CAPS = [1, 2, 5, 16, 200];
 const FORMULAS = [
     '=R[-1]C+1',
     '=R[-2]C*2',
@@ -56,7 +55,7 @@ function runLaw(seed: number, steps: number) {
         };
     };
     const engine = new Engine(IDS.map(content), 45000, 1, false);
-    const counts = { compared: 0, stopped: 0, full: 0 };
+    const counts = { compared: 0, full: 0 };
 
     const bounded = (what: string) => {
         for (const sheet of engine['calc']['workbook'].sheets) {
@@ -68,19 +67,14 @@ function runLaw(seed: number, steps: number) {
         }
     };
     const settle = (what: string) => {
-        const cap = CAPS[pick(CAPS.length)];
-        while (engine.recalc(cap).stopped) {
-            counts.stopped += 1;
-            bounded(`${what}, a pass of ${cap}`);
-            if (pick(4) === 0) engine.compile(IDS[0], FORMULAS[pick(FORMULAS.length)])(pick(ROWS), pick(COLUMNS));
-        }
+        engine.recalc();
         const fresh = new Engine(
             IDS.map((id) => ({ id, name: id, cells: (cell) => engine.cells(id, cell) })),
             45000,
             1,
             false,
         );
-        fresh.recalc(Number.POSITIVE_INFINITY);
+        fresh.recalc();
         for (const id of IDS) {
             for (let row = 0; row < ROWS + 50; row += 1) {
                 for (let c = 0; c <= COLUMNS; c += 1) {
@@ -134,9 +128,8 @@ function runLaw(seed: number, steps: number) {
             engine.moveCells(move);
             what = `a move ${JSON.stringify(move)}`;
         } else if (drawn < 7) {
-            const cap = CAPS[pick(CAPS.length)];
-            if (engine.recalc(cap).stopped) counts.stopped += 1;
-            what = `a pass of ${cap}`;
+            engine.recalc();
+            what = 'a pass';
         } else if (drawn === 7) {
             engine.compile(id, FORMULAS[pick(FORMULAS.length)])(row, c);
             what = 'an ask';
@@ -151,15 +144,13 @@ function runLaw(seed: number, steps: number) {
 }
 
 test('every pending row lies in a span when a column has more apart than spans, and a fresh load agrees', () => {
-    const totals = { compared: 0, stopped: 0, full: 0 };
+    const totals = { compared: 0, full: 0 };
     for (let seed = 1; seed <= 60; seed += 1) {
         const counts = runLaw(seed, 60);
         totals.compared += counts.compared;
-        totals.stopped += counts.stopped;
         totals.full += counts.full;
     }
     console.log(JSON.stringify(totals));
     expect(totals.compared).toBeGreaterThan(400);
-    expect(totals.stopped).toBeGreaterThan(15000);
-    expect(totals.full).toBeGreaterThan(4000);
+    expect(totals.full).toBeGreaterThan(100);
 }, 120_000);

@@ -93,7 +93,7 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
         expect(inverse.filter((back) => back.kind === 'sheet')).toHaveLength(1);
         const book = new Workbook(WAITING());
         applyOps(book, [op]);
-        book.engine.recalc(Number.POSITIVE_INFINITY);
+        book.engine.recalc();
         expect(book.engine.formulaOf('a', 1, 0)).toBe('=[n]!R1C1+[s]!R1C1');
         expect(book.engine.valueOf('a', 1, 0)).toBe(15);
         // Undone, every formula reads as it was typed: the one that named both sheets too.

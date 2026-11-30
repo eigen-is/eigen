@@ -12,7 +12,6 @@ import { keyOf } from '../text/support';
 // read are removed, added back under their id, renamed and moved, and new sheets shift every place. A book is
 // loaded again as computed now and then and written before its first pass, and passes are capped.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 7;
 const COLUMNS = 5;
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f'];
@@ -219,7 +218,7 @@ function run(seed: number, steps: number, counts: Counts): void {
                 tab.filtered = pick(2) === 0 ? [] : [1, 2];
                 engine.setRowsOut(tab.id, tab.hidden, tab.filtered);
             } else if (what < 28) {
-                if (engine.recalc(1 + pick(4)).stopped) bump('stopped passes');
+                engine.recalc();
                 continue;
             }
             if (wasFresh && what < 26) bump('written before the first pass of a computed load');
@@ -232,11 +231,11 @@ function run(seed: number, steps: number, counts: Counts): void {
         }
         if (pick(3) > 0) continue;
         const before = engine.settled();
-        const result = engine.recalc(NO_CAP);
+        const result = engine.recalc();
         if (before) expect({ seed, step, changed: result.changed }).toEqual({ seed, step, changed: [] });
         expect({ seed, step, settled: engine.settled() }).toEqual({ seed, step, settled: true });
         const loaded = new Engine(held(false), now, clock, false);
-        loaded.recalc(NO_CAP);
+        loaded.recalc();
         expect({ seed, step, values: read(engine) }).toEqual({ seed, step, values: read(loaded) });
         bump('compares');
         if (refs(engine) > 1) bump('#REF! on several sheets');
@@ -264,7 +263,6 @@ describe('who reads a sheet', () => {
             'places shifted by an add': 1200,
             renames: 2000,
             'sheet moves': 2400,
-            'stopped passes': 1400,
             'computed loads': 1800,
             'written before the first pass of a computed load': 1500,
             '#REF! on several sheets': 3400,

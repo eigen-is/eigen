@@ -13,8 +13,6 @@ import { pendingAt } from './support';
 // value is a blank result and the open computes nothing; else no value of a formula is, and every formula is
 // computed. `settled` says which a walk of the engine is.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
-
 function opened(cells: readonly TestCell[], computed: boolean): Engine {
     return new Engine([source('s', cells)], 0, 0, computed);
 }
@@ -38,10 +36,10 @@ describe('the five cases', () => {
             [0, 1, 'x', '=RC[-1]&"x"'],
         ];
         const fresh = opened(cells, false);
-        fresh.recalc(NO_CAP);
+        fresh.recalc();
         expect(shown(fresh, 2)).toEqual(['#REF!', '#REF!']);
         const trusted = opened(cells, true);
-        expect(trusted.recalc(NO_CAP)).toEqual({ stopped: false, changed: [] });
+        expect(trusted.recalc()).toEqual({ changed: [] });
         expect(shown(trusted, 2)).toEqual([null, 'x']);
     });
 
@@ -51,30 +49,11 @@ describe('the five cases', () => {
             [0, 2, 6, '=RC[-2]+1'],
         ];
         const fresh = opened(cells, false);
-        fresh.recalc(NO_CAP);
+        fresh.recalc();
         expect(shown(fresh, 3)).toEqual([null, null, 1]);
         const trusted = opened(cells, true);
-        trusted.recalc(NO_CAP);
+        trusted.recalc();
         expect(shown(trusted, 3)).toEqual([null, null, 6]);
-    });
-
-    test('the walk of a pass that stopped heals once loaded as not computed', () => {
-        const engine = opened(
-            [
-                [0, 0, 1],
-                [0, 1, null, '=RC[-1]+1'],
-                [0, 2, null, '=RC[-1]+1'],
-                [0, 3, null, '=RC[-1]+1'],
-                [0, 4, null, '=RC[-4]*10'],
-            ],
-            false,
-        );
-        engine.recalc(NO_CAP);
-        engine.setValue('s', 0, 0, 5);
-        expect(engine.recalc(1).stopped).toBe(true);
-        const again = new Engine(walked(engine), 0, 0, false);
-        again.recalc(NO_CAP);
-        expect(shown(again, 5)).toEqual([5, 6, 7, 8, 50]);
     });
 
     test('the walk after a write that no pass followed heals once loaded as not computed', () => {
@@ -85,22 +64,22 @@ describe('the five cases', () => {
             ],
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setValue('s', 0, 0, 5);
         const again = new Engine(walked(engine), 0, 0, false);
-        again.recalc(NO_CAP);
+        again.recalc();
         expect(shown(again, 2)).toEqual([5, 6]);
     });
 
     test('a formula typed after the last pass is computed once loaded as not computed, and stays blank if trusted', () => {
         const engine = opened([[0, 0, 5]], false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setFormula('s', 0, 1, '=RC[-1]+1');
         const again = new Engine(walked(engine), 0, 0, false);
-        again.recalc(NO_CAP);
+        again.recalc();
         expect(shown(again, 2)).toEqual([5, 6]);
         const lied = new Engine(walked(engine), 0, 0, true);
-        lied.recalc(NO_CAP);
+        lied.recalc();
         expect(shown(lied, 2)).toEqual([5, null]);
     });
 });
@@ -126,7 +105,7 @@ describe('the open', () => {
 
     test('of a computed snapshot reads no formula and changes nothing', () => {
         const { count, recalc } = counted(cells, true);
-        expect(recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
+        expect(recalc.pass(null)).toEqual({ changed: [] });
         expect(count.ran).toBe(0);
     });
 
@@ -145,13 +124,13 @@ describe('the open', () => {
             true,
         );
         expect(recalc.settled()).toBe(true);
-        expect(recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
+        expect(recalc.pass(null)).toEqual({ changed: [] });
         expect(count.ran).toBe(0);
     });
 
     test('of one that is not computed computes every formula once', () => {
         const { count, recalc } = counted(cells, false);
-        expect(recalc.pass(NO_CAP, null).stopped).toBe(false);
+        recalc.pass(null);
         expect(count.ran).toBe(400);
     });
 
@@ -162,7 +141,7 @@ describe('the open', () => {
         ];
         const engine = opened(cells, true);
         engine.setValue('s', 0, 3, true);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(shown(engine, 2)).toEqual([5, 5]);
     });
 
@@ -174,7 +153,7 @@ describe('the open', () => {
         ];
         const engine = opened(cells, true);
         engine.setFormula('s', 0, 3, '=RC[-1]');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(shown(engine, 4)).toEqual(['#REF!', '#REF!', '#REF!', '#REF!']);
     });
 
@@ -185,7 +164,7 @@ describe('the open', () => {
         ];
         const engine = new Engine([source('s', cells), source('u', [[0, 0, 1]])], 0, 0, true);
         engine.renameSheet('u', 't');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(shown(engine, 2)).toEqual([5, 5]);
     });
 
@@ -197,7 +176,7 @@ describe('the open', () => {
             ],
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(shown(engine, 2)).toEqual([4, 8]);
     });
 
@@ -212,11 +191,11 @@ describe('the open', () => {
             [0, 5, 7, '=IFERROR(NOSUCH(),5)+RC[-5]'],
         ];
         const engine = opened(cells, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([shown(engine, 6), engine.settled()]).toEqual([[3, 42, 43, 'kept', '#NAME?', 7], true]);
         const added = opened([[0, 0, 1]], true);
         added.addSheet(source('t', cells), 1);
-        added.recalc(NO_CAP);
+        added.recalc();
         expect([1, 2, 3].map((column) => added.valueOf('t', 0, column))).toEqual([42, 43, 'kept']);
     });
 
@@ -230,10 +209,10 @@ describe('the open', () => {
             ],
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setValue('s', 0, 0, 4);
         engine.setFormula('s', 0, 4, '=NOSUCH()', 9);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(shown(engine, 5)).toEqual([4, '#NAME?', '#NAME?', 'kept', '#NAME?']);
     });
 
@@ -246,7 +225,7 @@ describe('the open', () => {
             true,
         );
         expect(recalc.settled()).toBe(true);
-        expect(recalc.pass(NO_CAP, null)).toEqual({ stopped: false, changed: [] });
+        expect(recalc.pass(null)).toEqual({ changed: [] });
         expect(count.ran).toBe(0);
     });
 
@@ -263,7 +242,7 @@ describe('the open', () => {
             false,
             false,
         ]);
-        expect(engine.recalc(NO_CAP).changed).toEqual([0, 1, 0, 0]);
+        expect(engine.recalc().changed).toEqual([0, 1, 0, 0]);
         expect(shown(engine, 2)).toEqual(['#REF!', 2]);
         expect(engine.settled()).toBe(true);
     });
@@ -280,7 +259,7 @@ describe('settled', () => {
     test('is false for a load that is not computed until a pass ends, and true for one that is', () => {
         const engine = opened(chain, false);
         expect(engine.settled()).toBe(false);
-        expect(engine.recalc(NO_CAP).stopped).toBe(false);
+        engine.recalc();
         expect(engine.settled()).toBe(true);
         expect(new Engine(walked(engine), 0, 0, true).settled()).toBe(true);
         expect(opened([[0, 0, 1]], false).settled()).toBe(true);
@@ -288,50 +267,42 @@ describe('settled', () => {
 
     test('is false with a write waiting for a pass, though nothing reads it', () => {
         const engine = opened(chain, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setValue('s', 5, 5, 1);
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.settled()).toBe(true);
         engine.setFormula('s', 6, 5, '=1+1');
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.clear('s', 6, 5);
         expect(engine.settled()).toBe(false);
     });
 
-    test('is false after a pass that stopped, until one goes on to the end', () => {
-        const engine = opened(chain, false);
-        expect(engine.recalc(1).stopped).toBe(true);
-        expect(engine.settled()).toBe(false);
-        while (engine.recalc(1).stopped) expect(engine.settled()).toBe(false);
-        expect(engine.settled()).toBe(true);
-    });
-
     test('is false after any structural edit, and after an added sheet', () => {
         const engine = opened(chain, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         // An inserted row inside the sum changes no value, yet every structural edit waits for a pass: it may move a draw.
         engine.editLines({ insert: true, spans: [[1, 1]], sheet: 's', rows: true });
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.editLines({ insert: false, spans: [[0, 0]], sheet: 's', rows: false });
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.settled()).toBe(true);
         engine.addSheet(source('t', [[0, 0, 7, '=1+1']]), 1);
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.settled(), engine.valueOf('t', 0, 0)]).toEqual([true, 2]);
     });
 
     test('after a line edit or a move of a draw that no clock followed, a computed load holds a fresh recalc', () => {
         const engine = opened([[0, 0, null, '=RAND()']], false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const held = (row: number, column: number) => {
-            engine.recalc(NO_CAP);
+            engine.recalc();
             const fresh = new Engine(walked(engine), 0, 0, false);
-            fresh.recalc(NO_CAP);
+            fresh.recalc();
             const trusted = new Engine(walked(engine), 0, 0, engine.settled());
             expect(trusted.valueOf('s', row, column)).toBe(fresh.valueOf('s', row, column));
         };
@@ -344,10 +315,10 @@ describe('settled', () => {
 
     test('is false once a clock is set, until a pass stamps it', () => {
         const engine = opened([[0, 0, null, '=NOW()']], false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setClock(46_000, 3);
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.settled(), engine.valueOf('s', 0, 0)]).toEqual([true, 46_000]);
     });
 });

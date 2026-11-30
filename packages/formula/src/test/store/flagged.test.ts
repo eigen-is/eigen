@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { editOf } from '../../edit/map';
 import { Column, SETTLED } from '../../store/column';
+import { StringTable } from '../../store/strings';
 import { GRID_ROWS } from '../../text/a1';
+import { ShapeTable } from '../../text/shapes';
 import { random, spanFault } from './support';
 
 // The spans a column keeps its pending rows in, through flags, walks, line edits and rows taken from a column.
@@ -9,8 +11,15 @@ import { random, spanFault } from './support';
 
 const SPANS = 128;
 
+// What a sheet counts, with a shape table that holds shape 1, the formula every row holds.
+function countsOf() {
+    const shapes = new ShapeTable();
+    shapes.intern('=1', () => undefined);
+    return { pending: 0, totals: { host: 0, computed: 0 }, strings: new StringTable(), shapes };
+}
+
 function columnOf(rows: number, pending: readonly number[]): Column {
-    const column = new Column(rows, { pending: 0 });
+    const column = new Column(rows, countsOf());
     column.fillShape(0, rows - 1, 1);
     for (const row of pending) column.flagRows(row, row);
     return column;
@@ -224,7 +233,7 @@ describe('through any flags, walks, line edits and taken rows', () => {
         for (let run = 0; run < 300; run += 1) {
             // A long column meets the most spans, a short one meets every edge of a span.
             const rows = run % 3 === 0 ? 8 * SPANS : 24;
-            const sheet = { pending: 0 };
+            const sheet = countsOf();
             const column = new Column(rows, sheet);
             const other = new Column(rows, sheet);
             for (const held of [column, other]) held.fillShape(0, rows - 1, 1);

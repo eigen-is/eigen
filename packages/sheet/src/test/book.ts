@@ -81,7 +81,7 @@ export function workbookOf(...specs: SheetSpec[]): Workbook {
         };
     });
     const workbook = new Workbook({ g: 0, now: 45_000, seed: 1, computed: false, sheets });
-    while (workbook.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    workbook.engine.recalc();
     return workbook;
 }
 

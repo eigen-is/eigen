@@ -8,10 +8,10 @@ import { random } from '../store/support';
 
 // The law of the string table's sweep: whatever was written, edited and recalculated, a cell that holds no formula
 // reads after a pass what it read before it, and after a full pass every cell reads what a fresh engine computes
-// from the same cells. The workbooks are small and their texts long, so the table passes its floor every few steps,
-// and sheets come and go, so most passes begin with a sweep.
+// from the same cells. The characters of text the workbook counts are always those its cells hold. The workbooks
+// are small and their texts long, so the table passes its floor every few steps, and sheets come and go, so most
+// passes begin with a sweep.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 16;
 const COLUMNS = 5;
 // A text with this many characters behind it weighs with its key about a seventieth of the floor.
@@ -57,7 +57,7 @@ const TEMPLATES = [
 
 type Named = { readonly id: string; name: string };
 type Held = readonly [row: number, column: number, value: Literal | null, formula: string | null];
-type Counts = { checks: number; passes: number; stopped: number; sweeps: number; grown: number };
+type Counts = { checks: number; passes: number; sweeps: number; grown: number };
 
 function show(value: unknown): string {
     if (value === null) return '';
@@ -67,7 +67,7 @@ function show(value: unknown): string {
 
 function runLaw(seed: number, books: number, steps: number): Counts {
     const keep = spyOn(StringTable.prototype, 'keep');
-    const counts: Counts = { checks: 0, passes: 0, stopped: 0, sweeps: 0, grown: 0 };
+    const counts: Counts = { checks: 0, passes: 0, sweeps: 0, grown: 0 };
     for (let book = 0; book < books; book += 1) {
         const next = random(seed * 100_003 + book);
         const pick = (n: number) => Math.floor(next() * n);
@@ -155,18 +155,31 @@ function runLaw(seed: number, books: number, steps: number): Counts {
             const place = `${columnLabel(at % columns)}${1 + (Math.floor(at / columns) % rows)}`;
             fail(`${what}: ${sheet}!${place} reads ${held[at].slice(0, 60)}, not ${wanted[at].slice(0, 60)}`);
         };
-        const pass = (cap: number): void => {
+        const pass = (): void => {
             const before = read(engine, true);
             const swept = keep.mock.calls.length;
-            const { stopped } = engine.recalc(cap);
+            engine.recalc();
             counts.passes += 1;
-            if (stopped) counts.stopped += 1;
             if (keep.mock.calls.length > swept) {
                 counts.sweeps += 1;
                 if (!removed) counts.grown += 1;
             }
             removed = false;
             same('a cell with no formula changed in a pass', read(engine, true), before);
+            // The text the workbook counts is what its cells hold, whatever wrote, moved or dropped it, and the
+            // host's is what cells with no formula or a kept one hold.
+            let held = 0;
+            let host = 0;
+            for (const { id } of sheets) {
+                engine.cells(id, (row, column, shown, written) => {
+                    if (typeof shown !== 'string') return;
+                    held += shown.length;
+                    if (written === null || engine.isGiven(id, row, column)) host += shown.length;
+                });
+            }
+            const { text } = engine['calc']['workbook'];
+            if (text !== held) fail(`the workbook counts ${text} characters of text, not ${held}`);
+            if (engine.hostText() !== host) fail(`the host's text is ${engine.hostText()} characters, not ${host}`);
         };
 
         for (step = 0; step < steps; step += 1) {
@@ -177,7 +190,10 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                 const column = pick(COLUMNS);
                 const kind = pick(1000);
                 if (kind < 280) engine.setValue(id, row, column, value());
-                else if (kind < 560) engine.setFormula(id, row, column, formula(row, column));
+                else if (kind < 530) engine.setFormula(id, row, column, formula(row, column));
+                // A 3-D reference keeps the text it is given: the host's text, as a typed one is.
+                else if (kind < 560)
+                    engine.setFormula(id, row, column, stored(`=Sheet1:Sheet3!${cell()}`, row, column), text());
                 else if (kind < 620) engine.clear(id, row, column);
                 else if (kind < 700) {
                     const edit = { sheet: id, rows: true, insert: kind < 660, spans: oneSpan(row, 1 + pick(2)) };
@@ -226,26 +242,23 @@ function runLaw(seed: number, books: number, steps: number): Counts {
                     sheets.splice(place, 0, added);
                     engine.addSheet(source(added, some(14)), place);
                     engine.fillFormula(added.id, 0, 4, ROWS - 1, 4, formula(0, 4, FAN));
-                } else pass(1 + pick(10));
+                } else pass();
             }
-            if (pick(10) < 4) {
-                pass(1 + pick(8));
-                if (pick(2) === 0) pass(1 + pick(3));
-            }
-            pass(NO_CAP);
+            pass();
             const cells = sheets.map((sheet) => {
                 const held: Held[] = [];
                 for (let row = 0; row < rows; row += 1) {
                     for (let column = 0; column < columns; column += 1) {
                         const written = engine.formulaOf(sheet.id, row, column);
-                        const typed = written === null ? engine.valueOf(sheet.id, row, column) : null;
+                        const given = written === null || engine.isGiven(sheet.id, row, column);
+                        const typed = given ? engine.valueOf(sheet.id, row, column) : null;
                         if (written !== null || typed !== null) held.push([row, column, typed, written]);
                     }
                 }
                 return source(sheet, held);
             });
             const fresh = new Engine(cells, 0, 0, false);
-            fresh.recalc(NO_CAP);
+            fresh.recalc();
             same('not what a fresh load computes', read(engine, false), read(fresh, false));
             counts.checks += 1;
         }

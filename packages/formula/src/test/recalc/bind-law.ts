@@ -9,8 +9,6 @@ import type { FormulaNode } from '../../text';
 import { parseStored, SheetKind, sheetNameKey } from '../../text';
 import { random } from '../edit/support';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
-
 // Names that meet in another case, that only look alike, and that no sheet starts with.
 const NAMES = ['N', 'n', 'Data', 'DATA', 'Straße', 'STRASSE', 'ΟΔΟΣ', 'οδος', 'Later', 'Y', "It's"];
 const IDS = ['a', 'b', 'c', 'd', 'a-long-id', 'e'];
@@ -125,7 +123,7 @@ export function runBindLaw(seed: number, count: number, steps: number): BindCoun
             sheets.push({ id, name: held.name });
         }
         const engine = new Engine(first.map(source), 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         log.push(`load ${JSON.stringify(first)}`);
 
         const read = (from: Engine): Held[] =>
@@ -168,7 +166,7 @@ export function runBindLaw(seed: number, count: number, steps: number): BindCoun
                 false,
             );
             if (order !== held) for (const [place, sheet] of held.entries()) loaded.moveSheet(sheet.id, place);
-            loaded.recalc(NO_CAP);
+            loaded.recalc();
             const again = JSON.stringify(read(loaded));
             if (again !== walked) fail(`a fresh load differs:\n${again}\n${walked}`);
             counts.loads += 1;
@@ -290,11 +288,11 @@ export function runBindLaw(seed: number, count: number, steps: number): BindCoun
             counts.steps += 1;
             // Taken back before a recalc, after one, and after a reader loaded what the edit left.
             const between = pick(3);
-            if (between > 0) engine.recalc(NO_CAP);
+            if (between > 0) engine.recalc();
             if (between > 1) check();
             log.push('undo');
             undo();
-            engine.recalc(NO_CAP);
+            engine.recalc();
             const after = check();
             if (after !== before) fail(`the undo left another workbook:\n${after}\n${before}`);
             counts.undone += 1;
@@ -302,7 +300,7 @@ export function runBindLaw(seed: number, count: number, steps: number): BindCoun
             if (pick(2) === 0) continue;
             log.push('again');
             edit();
-            engine.recalc(NO_CAP);
+            engine.recalc();
             before = check();
         }
         counts.workbooks += 1;

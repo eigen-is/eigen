@@ -9,7 +9,6 @@ import { keyOf } from '../text/support';
 // they visit through `Sheet.columns`. On a workbook of one narrow sheet and N sheets that each reach the last
 // column of the grid and hold a few formulas, none of them visits more columns when N grows.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const LAST = GRID_COLUMNS - 1;
 
 type Typed = readonly [row: number, column: number, value: number | null, formula: string | null];
@@ -59,10 +58,10 @@ function book(wide: number): { engine: Engine; source: (id: string, cells: reado
 // The columns each step visits: every read of one column out of `Sheet.columns`.
 function visits(wide: number): Record<string, number> {
     const { engine, source } = book(wide);
-    engine.recalc(NO_CAP);
+    engine.recalc();
     // The first rebuild of the index reads every column, as a load does.
     engine.setValue('e', 0, 0, 3);
-    engine.recalc(NO_CAP);
+    engine.recalc();
     const columnsOf = Object.getOwnPropertyDescriptor(Sheet.prototype, 'columns');
     if (columnsOf?.get === undefined) throw new Error('no getter');
     const columnsGet = columnsOf.get;
@@ -86,14 +85,14 @@ function visits(wide: number): Record<string, number> {
     };
     try {
         count('settled', () => engine.settled());
-        count('an empty pass', () => engine.recalc(NO_CAP));
+        count('an empty pass', () => engine.recalc());
         count('a typed cell', () => engine.setValue('e', 0, 0, 7));
-        count('the pass of a typed cell', () => engine.recalc(NO_CAP));
+        count('the pass of a typed cell', () => engine.recalc());
         count('a typed formula', () => engine.setFormula('e', 3, 0, '=R1C1+1'));
-        count('the pass of a typed formula', () => engine.recalc(NO_CAP));
+        count('the pass of a typed formula', () => engine.recalc());
         count('a row insert', () => engine.editLines({ sheet: 'e', insert: true, rows: true, spans: [[5, 5]] }));
         count('settled after an edit', () => engine.settled());
-        count('the pass of a row insert', () => engine.recalc(NO_CAP));
+        count('the pass of a row insert', () => engine.recalc());
         count('a second row insert', () => {
             engine.editLines({ sheet: 'e', insert: true, rows: true, spans: [[5, 5]] });
         });
@@ -105,9 +104,9 @@ function visits(wide: number): Record<string, number> {
             const block = { fromSheet: 'e', row: 0, column: 0, rows: 1, columns: 1 };
             engine.moveCells({ ...block, toSheet: 'e', toRow: 4, toColumn: 0 });
         });
-        count('the pass of a move', () => engine.recalc(NO_CAP));
+        count('the pass of a move', () => engine.recalc());
         count('rows left out', () => engine.setRowsOut('e', [0, 0], []));
-        count('the pass of rows left out', () => engine.recalc(NO_CAP));
+        count('the pass of rows left out', () => engine.recalc());
         count('a sheet add', () => {
             engine.addSheet(
                 source('added', [
@@ -117,45 +116,39 @@ function visits(wide: number): Record<string, number> {
                 1,
             );
         });
-        count('the pass of a sheet add', () => engine.recalc(NO_CAP));
+        count('the pass of a sheet add', () => engine.recalc());
         count('a sheet rename', () => engine.renameSheet('added', 'Renamed'));
         count('a sheet move', () => engine.moveSheet('added', 0));
         count('a sheet delete', () => engine.removeSheet('added'));
-        count('the pass of a sheet delete', () => engine.recalc(NO_CAP));
-        count('a stopped pass', () => {
-            engine.setValue('e', 4, 0, 9);
-            engine.recalc(1);
-        });
-        count('settled after a stopped pass', () => engine.settled());
-        count('the pass after a stopped one', () => engine.recalc(NO_CAP));
+        count('the pass of a sheet delete', () => engine.recalc());
         // Every wide sheet reads the cell, so the move rewrites one formula on each of them.
         count('a move that rewrites a formula on every sheet', () => {
             const block = { fromSheet: 'e', row: 0, column: 3, rows: 1, columns: 1 };
             engine.moveCells({ ...block, toSheet: 'e', toRow: 0, toColumn: 4 });
         });
-        count('the pass of that move', () => engine.recalc(NO_CAP));
+        count('the pass of that move', () => engine.recalc());
         // Two cells on a loop cost nothing while they stand, and nothing once they went.
         engine.setFormula('e', 6, 0, '=R[1]C');
         engine.setFormula('e', 7, 0, '=R[-1]C');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('e', 6, 0)).toBe(REF);
-        count('an empty pass after a loop', () => engine.recalc(NO_CAP));
+        count('an empty pass after a loop', () => engine.recalc());
         engine.clear('e', 6, 0);
         engine.clear('e', 7, 0);
-        engine.recalc(NO_CAP);
-        count('an empty pass after a loop went', () => engine.recalc(NO_CAP));
+        engine.recalc();
+        count('an empty pass after a loop went', () => engine.recalc());
         engine.setFormula('e', 0, 8, '=R[1]C');
         engine.setFormula('e', 1, 8, '=R[-1]C');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('e', 0, 8)).toBe(REF);
         engine.editLines({ sheet: 'e', insert: false, rows: false, spans: [[8, 8]] });
-        engine.recalc(NO_CAP);
-        count('an empty pass after the column of a loop went', () => engine.recalc(NO_CAP));
+        engine.recalc();
+        count('an empty pass after the column of a loop went', () => engine.recalc());
     } finally {
         Object.defineProperty(Sheet.prototype, 'columns', columnsOf);
     }
     expect(engine.settled()).toBe(true);
-    expect(engine.valueOf('e', 0, 1)).toBe(10);
+    expect(engine.valueOf('e', 0, 1)).toBe(8);
     expect(engine.valueOf(`t${wide - 1}`, 1, 2)).toBe(2 * (5 + 2 * (wide - 1)));
     // Those two visit the column of each formula they rewrite and compute, not the columns of its sheet.
     for (const what of ['a move that rewrites a formula on every sheet', 'the pass of that move']) {

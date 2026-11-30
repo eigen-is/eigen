@@ -61,8 +61,8 @@ describe('a column that holds nothing costs nothing', () => {
         const engine = new Engine([source('s', [[0, 3, 'x']])], 0, 0, false);
         engine.setFormula('s', 0, 0, '=COUNTIF(C2:C2,"x")+IFERROR(MATCH("x",C3:C3,0),-1)');
         engine.setFormula('s', 1, 0, '=COUNTIF(C2:C2,"x")+IFERROR(MATCH("x",C3:C3,0),-1)');
-        engine.recalc(Number.POSITIVE_INFINITY);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
+        engine.recalc();
         expect(engine.valueOf('s', 0, 0)).toBe(-1);
         expect(engine.valueOf('s', 1, 0)).toBe(-1);
         expect(engine.columnLength('s', 1)).toBe(0);

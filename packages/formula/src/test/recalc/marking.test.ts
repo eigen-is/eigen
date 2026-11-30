@@ -7,7 +7,6 @@ import { random, source } from '../store/support';
 // Which formulas a recalc computes again, on the workbooks where one tall reference or many small rectangles could
 // make marking slow or wrong. A formula loaded with the text 'kept' shows anything else once it was computed.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const KEPT = 'kept';
 const GRID_ROWS = 1048576;
 const GRID_COLUMNS = 16384;
@@ -20,7 +19,7 @@ function opened(cells: readonly TestCell[], other: readonly TestCell[] = []) {
     const engine = new Engine([source('s', cells), source('t', other)], 0, 0, true);
     // The formulas of the first sheet that a recalc computed again, in the order they were given.
     const computed = (): string[] => {
-        expect(engine.recalc(NO_CAP).stopped).toBe(false);
+        engine.recalc();
         return cells
             .filter(([row, column, , formula]) => formula !== undefined && engine.valueOf('s', row, column) !== KEPT)
             .map(([row, column]) => label(row, column));
@@ -62,7 +61,7 @@ const every = (column: string) => Array.from({ length: LINES }, (_, line) => `${
 describe('small rectangles under one tall reference', () => {
     test.each(READERS)('a first recalc computes every formula: %s', (_name, reader) => {
         const engine = new Engine([source('s', ladder(LINES, reader, null, 1))], 0, 0, false);
-        expect(engine.recalc(NO_CAP)).toMatchObject({ stopped: false });
+        engine.recalc();
         for (const line of [0, 1, 150, LINES - 1]) {
             expect([engine.valueOf('s', line * 2, 1), engine.valueOf('s', line * 2, 2)]).toEqual([
                 line * 2,
@@ -99,16 +98,16 @@ describe('small rectangles under one tall reference', () => {
 
     test.each(READERS)('after writes every cell equals a fresh load: %s', (_name, reader) => {
         const engine = new Engine([source('s', ladder(LINES, reader, null, 1))], 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setValue('s', 0, 5, 9);
         for (let line = 0; line < LINES; line += 3) engine.setValue('s', line * 2, 0, line + 1000);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const cells = ladder(LINES, reader, null, 9).map(
             ([row, column, value, formula]): TestCell =>
                 column === 0 && (row / 2) % 3 === 0 ? [row, column, row / 2 + 1000] : [row, column, value, formula],
         );
         const fresh = new Engine([source('s', cells)], 0, 0, false);
-        fresh.recalc(NO_CAP);
+        fresh.recalc();
         expect(shown(engine, LINES * 2, 6)).toEqual(shown(fresh, LINES * 2, 6));
     });
 });
@@ -237,8 +236,7 @@ describe('formulas that came without a value', () => {
             0,
             false,
         );
-        const result = engine.recalc(NO_CAP);
-        expect(result.stopped).toBe(false);
+        engine.recalc();
         expect([0, 1, 2, 3, 4].map((row) => engine.valueOf('s', row, 1))).toEqual([2, 12, 15, REF, REF]);
         expect(engine.valueOf('t', 0, 0)).toBe(10);
     });

@@ -138,7 +138,7 @@ function snapshotValues(doc: Y.Doc): [number, number, unknown][] {
 function liveBook(doc: Y.Doc): string {
     const book = loadBook(readSheetsSnapshotJson(doc), readBatches(doc));
     if (typeof book === 'string') throw new Error(`refused: ${book}`);
-    while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    book.engine.recalc();
     return encodeBook(book.content());
 }
 

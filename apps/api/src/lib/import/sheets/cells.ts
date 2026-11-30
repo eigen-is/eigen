@@ -28,6 +28,8 @@ export type GridContext = {
     // Called for each place the grid emits, with the characters it writes, for a rich string's runs, and for each
     // row's height and hidden flag; a linked place is charged already. Throws past the budget.
     charge(cells: number, text: number): void;
+    // Called with the characters of each cell's value text, a rich string's runs too, which the workbook bounds.
+    chargeValue(text: number): void;
     // The stored key of a file's formula at its cell, its defined names written in, or none for one too long to store.
     stored(formula: string, row: number, column: number): string | undefined;
     // The links, by cellKey: the grid's cell at one takes it, and the rest are cells of their own. Emptied by the read.
@@ -135,6 +137,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             // An empty cell is kept only where it shows otherwise than the bands below it.
             if (!read && !link && (look === under || (!showsEmpty(look) && !showsEmpty(under)))) continue;
             context.charge(link ? 0 : 1, read ? textLength(read.cell.v) + textLength(read.cell.f) : 0);
+            if (read) context.chargeValue(valueLength(read.cell));
             context.links.delete(key);
             const cell = read || link ? { ...read?.cell, ...(link && { link }) } : undefined;
             let worn = look;
@@ -289,4 +292,10 @@ function trackIndex(number: number | undefined, previous: number, count: number)
 
 function textLength(value: unknown): number {
     return typeof value === 'string' ? value.length : 0;
+}
+
+// The characters of a cell's value text: a rich string's runs, or its value. A formula's cached text counts too,
+// though only a kept formula holds it once the book computes, and an error's few characters do.
+function valueLength({ v, s }: CellRecord): number {
+    return s ? s.reduce((text, run) => text + run.v.length, 0) : textLength(v);
 }

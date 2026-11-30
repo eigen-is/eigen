@@ -6,12 +6,11 @@ import { oneSpan } from '../edit/support';
 import { random } from '../store/support';
 
 // The law of incremental recalc: after any sequence of writes, line edits, moves, clocks and changes of the rows a
-// sheet hides or filters, with recalcs in between, stopped ones included, every cell holds what a fresh engine
+// sheet hides or filters, with recalcs in between, every cell holds what a fresh engine
 // computes from the same inputs and the same rows. And the reload law: a walk of
 // an engine that is settled, loaded as computed with those rows, computes nothing and holds those values, now and
 // after later writes; a walk of one that is not, loaded as not computed, computes them.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const SHEETS = ['s1', 's2'];
 const ROWS = 12;
 const COLUMNS = 6;
@@ -146,13 +145,11 @@ function generator(next: () => number) {
 
 type Counts = {
     compared: number;
-    stops: number;
     // Reloads of a settled walk, those of them that met writes before a pass of their own, and the
-    // formulas with no value they held; reloads after a stopped pass and after writes or a clock no pass followed.
+    // formulas with no value they held; reloads after writes or a clock no pass followed.
     computed: number;
     waiting: number;
     blanks: number;
-    stopped: number;
     written: number;
     edits: number;
     // Changes of the rows a sheet leaves out, the same rows said again, the reloads right after a change with no
@@ -185,11 +182,9 @@ function run(seed: number, steps: number): Counts {
     };
     const counts: Counts = {
         compared: 0,
-        stops: 0,
         computed: 0,
         waiting: 0,
         blanks: 0,
-        stopped: 0,
         written: 0,
         edits: 0,
         rows: 0,
@@ -212,11 +207,11 @@ function run(seed: number, steps: number): Counts {
     };
     const fresh = () => {
         const loaded = new Engine(sources(model, rows), now, clock, false);
-        loaded.recalc(NO_CAP);
+        loaded.recalc();
         return loaded;
     };
     // The workbook opened again from a walk of the engine, as a tab that joins: as computed exactly when it is settled.
-    const reopen = (counted: 'stopped' | 'written' | null) => {
+    const reopen = (counted: 'written' | null) => {
         const old = engine;
         const settled = old.settled();
         engine = new Engine(walked(old, rows), now, clock, settled);
@@ -237,7 +232,7 @@ function run(seed: number, steps: number): Counts {
             counts.waiting += 1;
             return;
         }
-        expect([seed, engine.recalc(NO_CAP)]).toEqual([seed, { stopped: false, changed: [] }]);
+        expect([seed, engine.recalc()]).toEqual([seed, { changed: [] }]);
         expect([seed, ...values(engine)]).toEqual([seed, ...values(fresh())]);
     };
     for (let step = 0; step < steps; step += 1) {
@@ -327,17 +322,7 @@ function run(seed: number, steps: number): Counts {
             if (pick(6) === 0) reopen('written');
             continue;
         }
-        let result = engine.recalc(pick(4) === 0 ? pick(12) : NO_CAP);
-        if (result.stopped) {
-            counts.stops += 1;
-            // More writes land before the stopped pass goes on, or it goes on in small steps.
-            if (pick(2) === 0) {
-                if (pick(3) === 0) reopen('stopped');
-                continue;
-            }
-            const cap = 1 + pick(6);
-            while (result.stopped) result = engine.recalc(cap);
-        }
+        engine.recalc();
         const expected = fresh();
         expect([seed, step, engine.settled(), ...values(engine)]).toEqual([seed, step, true, ...values(expected)]);
         counts.compared += 1;
@@ -360,10 +345,8 @@ describe('held against a fresh load', () => {
             const counts = run(seed, 1500);
             if (process.env['LAW_SEEDS'] !== undefined) console.log(JSON.stringify({ seed, ...counts }));
             expect(counts.compared).toBeGreaterThan(300);
-            expect(counts.stops).toBeGreaterThan(10);
             expect(counts.computed).toBeGreaterThan(50);
             expect(counts.waiting).toBeGreaterThan(20);
-            expect(counts.stopped).toBeGreaterThan(2);
             expect(counts.written).toBeGreaterThan(10);
             expect(counts.edits).toBeGreaterThan(50);
             expect(counts.rows).toBeGreaterThan(60);

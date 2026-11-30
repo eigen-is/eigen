@@ -81,8 +81,8 @@ describe('the law of halted passes', () => {
             const whole = build();
             const ask = halting.compile('s1', `=RC1>AVERAGE(R1C2:R${ROWS}C2)`);
             for (let round = 0; round < 6; round += 1) {
-                whole.recalc(ALL);
-                for (let stopped = true, tries = 0; stopped; tries += 1) {
+                whole.recalc();
+                for (let tries = 0; tries === 0 || !halting.settled(); tries += 1) {
                     // Past 20 passes the host gives the time to finish, so a formula longer than a halt ends.
                     let left = tries >= 20 ? ALL : 1 + pick(3);
                     const halt = () => {
@@ -90,7 +90,7 @@ describe('the law of halted passes', () => {
                         if (left === 0) halted += 1;
                         return left <= 0;
                     };
-                    stopped = halting.recalc(pick(2) === 0 ? ALL : 1 + pick(400), halt).stopped;
+                    halting.recalc(halt);
                     passes += 1;
                     if (pick(3) === 0) ask(pick(ROWS), 9);
                 }
@@ -136,28 +136,23 @@ describe('a halted pass', () => {
     test('stops inside one long formula at the first time it is asked, and the next pass finishes it', () => {
         const engine = slow();
         let asked = 0;
-        const result = engine.recalc(ALL, () => {
+        engine.recalc(() => {
             asked += 1;
             return true;
         });
-        expect([result.stopped, asked, engine.settled(), pendingAt(engine, 's1', 0, 2)]).toEqual([
-            true,
-            1,
-            false,
-            true,
-        ]);
+        expect([asked, engine.settled(), pendingAt(engine, 's1', 0, 2)]).toEqual([1, false, true]);
         expect(engine.valueOf('s1', 0, 2)).toBe(null);
-        expect(engine.recalc(ALL).stopped).toBe(false);
+        engine.recalc();
         expect(engine.settled()).toBe(true);
         const whole = slow();
-        whole.recalc(ALL);
+        whole.recalc();
         expect(engine.valueOf('s1', 0, 2)).toBe(whole.valueOf('s1', 0, 2));
     });
 
     test('is asked as the formula reads its ranges, not only between its bodies', () => {
         const engine = slow();
         let asked = 0;
-        engine.recalc(ALL, () => {
+        engine.recalc(() => {
             asked += 1;
             return false;
         });
@@ -169,8 +164,9 @@ describe('a halted pass', () => {
     test('is asked between the bodies of a lifted call that reads no range', () => {
         const engine = new Engine([{ id: 's1', name: 'One', cells: () => {} }], 0, 0, true);
         engine.setFormula('s1', 0, 0, '=SUM(LEN(ROW(R1:R50000)&""))');
-        expect(engine.recalc(ALL, () => true).stopped).toBe(true);
-        expect(engine.recalc(ALL).stopped).toBe(false);
+        engine.recalc(() => true);
+        expect(engine.settled()).toBe(false);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).toBe(238_894);
     });
 
@@ -178,12 +174,12 @@ describe('a halted pass', () => {
         const engine = new Engine([{ id: 's1', name: 'One', cells: () => {} }], 0, 0, true);
         engine.setFormula('s1', 0, 0, '=SUM(ROW(R1:R1000000)*2+1)');
         let asked = 0;
-        const result = engine.recalc(ALL, () => {
+        engine.recalc(() => {
             asked += 1;
             return true;
         });
-        expect([result.stopped, asked, pendingAt(engine, 's1', 0, 0)]).toEqual([true, 1, true]);
-        expect(engine.recalc(ALL).stopped).toBe(false);
+        expect([asked, engine.settled(), pendingAt(engine, 's1', 0, 0)]).toEqual([1, false, true]);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).toBe(1_000_002_000_000);
     });
 
@@ -204,7 +200,7 @@ describe('a halted pass', () => {
         );
         engine.fillFormula('s1', 0, 1, 19_999, 1, '=RC1*2', null);
         let asked = 0;
-        engine.recalc(ALL, () => {
+        engine.recalc(() => {
             asked += 1;
             return false;
         });
@@ -212,10 +208,10 @@ describe('a halted pass', () => {
         expect(asked).toBeLessThanOrEqual(20);
     });
 
-    test('a host that never halts gets the pass a cap alone gives', () => {
+    test('a host that never halts gets the pass no halt gives', () => {
         const halting = slow();
         const plain = slow();
-        expect(halting.recalc(ALL, () => false)).toEqual(plain.recalc(ALL));
+        expect(halting.recalc(() => false)).toEqual(plain.recalc());
         expect(cellsOf(halting)).toEqual(cellsOf(plain));
     });
 });

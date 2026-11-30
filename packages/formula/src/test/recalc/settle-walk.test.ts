@@ -13,9 +13,9 @@ const LOOKUPS = 50;
 // Ten times the largest bound below: a walk that keeps reading fails here at once, not at the test's timeout.
 const MOST_READS = 10 * 24 * ROWS;
 
-// The flag reads of column `counted` in the passes of `cap` after C5 is written, which every formula reads. The
+// The flag reads of column `counted` in the pass after C5 is written, which every formula reads. The
 // first pass counts against the most reads too.
-function flagReads(cells: (cell: CellSink) => void, counted: number, cap: number, expected: Literal): number {
+function flagReads(cells: (cell: CellSink) => void, counted: number, expected: Literal): number {
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
     const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
     const sheet = workbook.sheets[0];
@@ -44,10 +44,10 @@ function flagReads(cells: (cell: CellSink) => void, counted: number, cap: number
             },
         }),
     );
-    recalc.pass(Number.POSITIVE_INFINITY, null);
+    recalc.pass(null);
     reads = 0;
     recalc.setValue(sheet, 4, 2, 2);
-    while (recalc.pass(cap, null).stopped) {}
+    recalc.pass(null);
     column.kind = real;
     expect(workbook.value(sheet.columns[1], 0)).toBe(expected);
     return reads;
@@ -81,31 +81,27 @@ test('a formula above the rows another reads is on no loop with a cell that read
         cell(0, 1, null, '=RC[-1]+1');
     };
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
-    new Recalc(workbook, FUNCTIONS, 0, 0, false).pass(Number.POSITIVE_INFINITY, null);
+    new Recalc(workbook, FUNCTIONS, 0, 0, false).pass(null);
     const [total, reader] = workbook.sheets[0].columns;
     expect([workbook.value(total, 0), workbook.value(reader, 0)]).toEqual([45, 46]);
 });
 
 describe('a pending cell near the rows a formula reads costs no walk of those rows', () => {
-    const beside = flagReads(keysUnderTotal(4, false), 0, Number.POSITIVE_INFINITY, 9);
+    const beside = flagReads(keysUnderTotal(4, false), 0, 9);
 
     test('a total above its data', () => {
-        const above = flagReads(keysUnderTotal(0, false), 0, Number.POSITIVE_INFINITY, 9);
+        const above = flagReads(keysUnderTotal(0, false), 0, 9);
         console.log(JSON.stringify({ beside, above }));
         expect(above).toBeLessThan(beside + ROWS + 8 * LOOKUPS);
     });
 
     test('a total above its data and a formula under it, the pass going from the one to the other', () => {
-        const ends = flagReads(keysUnderTotal(0, true), 0, Number.POSITIVE_INFINITY, 9);
+        const ends = flagReads(keysUnderTotal(0, true), 0, 9);
         expect(ends).toBeLessThan(beside + ROWS + 8 * LOOKUPS);
     });
 
-    test('a column of pending formulas over a pending total, in one pass and in passes of 16 and of 1', () => {
-        const reads = [Number.POSITIVE_INFINITY, 16, 1].map((cap) => flagReads(formulasOverTotal, 3, cap, 8));
-        console.log(JSON.stringify({ reads }));
-        expect(reads[0]).toBeLessThan(16 * ROWS);
-        expect(reads[1]).toBeLessThan(reads[0] + 2 * ROWS);
-        expect(reads[2]).toBeLessThan(reads[0] + 8 * ROWS);
+    test('a column of pending formulas over a pending total', () => {
+        expect(flagReads(formulasOverTotal, 3, 8)).toBeLessThan(16 * ROWS);
     });
 });
 
@@ -117,7 +113,7 @@ test('a pass through a column whose every other row is pending asks for the next
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
     const recalc = new Recalc(workbook, FUNCTIONS, 0, 0, false);
     const sheet = workbook.sheets[0];
-    recalc.pass(Number.POSITIVE_INFINITY, null);
+    recalc.pass(null);
     recalc.setValue(sheet, 4, 2, 2);
     const pendingFrom = Column.prototype.pendingFrom;
     let asks = 0;
@@ -126,7 +122,7 @@ test('a pass through a column whose every other row is pending asks for the next
         return pendingFrom.call(this, from, end);
     };
     try {
-        recalc.pass(Number.POSITIVE_INFINITY, null);
+        recalc.pass(null);
     } finally {
         Column.prototype.pendingFrom = pendingFrom;
     }

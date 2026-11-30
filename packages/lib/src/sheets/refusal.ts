@@ -6,6 +6,7 @@
 export type RefusalKey =
     | 'too-many-cells'
     | 'too-many-formats'
+    | 'too-much-text'
     | 'too-many-records'
     | 'too-many-sheets'
     | 'grid-end'

@@ -78,5 +78,5 @@ export function replaceBook(
 // Computes what is left to compute in one pass, which the engine halts, inside a formula too, once the clock passes
 // `until`. Formulas it did not finish hold the values they last had.
 function settle(book: Workbook, until: number): void {
-    book.engine.recalc(Number.POSITIVE_INFINITY, () => performance.now() >= until);
+    book.engine.recalc(() => performance.now() >= until);
 }

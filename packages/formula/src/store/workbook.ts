@@ -12,7 +12,7 @@ import { sheetNameKey } from '../text/sheet-name';
 import type { FormulaError } from '../values/errors';
 import { ERRORS, errorOf } from '../values/errors';
 import type { Scalar } from '../values/value';
-import type { Column } from './column';
+import type { Column, TextWeight } from './column';
 import { CellKind, KIND_MASK } from './column';
 import { Sheet } from './sheet';
 import { StringTable } from './strings';
@@ -71,6 +71,11 @@ export function admitRows(rows: readonly number[]): void {
 // The code of the first error only a file knows: their codes go on where the engine's own list ends.
 const CARRIED = ERRORS.length + 1;
 
+// The most characters of text a workbook's cells hold, each counted per cell as a snapshot and a view write it: past
+// it a host refuses the batch that would take the host's text there, and the recalc stores #CALC! for the formula
+// that would take the host's and the computed text together there.
+export const MOST_TEXT = 2 ** 26;
+
 // A string table that weighs less, in characters, is not swept: the texts no cell holds then cost a few megabytes
 // at most, and a sweep reads every cell.
 const SWEEP_FLOOR = 2 ** 22;
@@ -85,6 +90,8 @@ export class Workbook {
     // The errors only a file knows, by their text.
     private readonly carried: FormulaError[] = [];
     private readonly carriedCodes = new Map<string, number>();
+    // The characters of text the cells of its sheets hold, each counted per cell: a column adds to it as it writes.
+    private readonly totals: TextWeight = { host: 0, computed: 0 };
     // The weight of the string table past which the next pass sweeps it: twice what it was after the last sweep or
     // load and the floor at least, and 0 once a sheet was removed.
     private limit: number;
@@ -96,7 +103,7 @@ export class Workbook {
         const sheets = sources.map((source) => {
             this.checkId(source.id);
             this.checkName(source.name, null);
-            const sheet = sized(source);
+            const sheet = sized(source, this.strings, this.shapes, this.totals);
             this.insert(sheet, this.held.length);
             return sheet;
         });
@@ -114,6 +121,16 @@ export class Workbook {
         let slots = 0;
         for (const sheet of this.held) slots += sheet.slots;
         return slots;
+    }
+
+    // The characters of the host's text, typed or a kept formula's value, the same on every reader.
+    public get hostText(): number {
+        return this.totals.host;
+    }
+
+    // The characters of all the text the cells hold, the host's and the computed.
+    public get text(): number {
+        return this.totals.host + this.totals.computed;
     }
 
     public sheet(id: string): Sheet | undefined {
@@ -147,7 +164,7 @@ export class Workbook {
     // Reads a sheet to add from its description, its texts and formulas interned and its formulas to compute.
     // Nothing may forget a text or a shape before `apply` adds the sheet, as no cell of the workbook holds them yet.
     public read(source: SheetSource): Sheet {
-        const sheet = sized(source);
+        const sheet = sized(source, this.strings, this.shapes, { host: 0, computed: 0 });
         this.fill(sheet, source, false);
         return sheet;
     }
@@ -173,14 +190,22 @@ export class Workbook {
             case ChangeKind.Move:
                 this.known(change.move.toSheet).moveFrom(this.known(change.move.fromSheet), change.move);
                 return;
-            case ChangeKind.AddSheet:
-                this.insert(change.sheet, change.place);
+            case ChangeKind.AddSheet: {
+                const { sheet } = change;
+                this.totals.host += sheet.totals.host;
+                this.totals.computed += sheet.totals.computed;
+                sheet.totals = this.totals;
+                this.insert(sheet, change.place);
                 return;
+            }
             case ChangeKind.RemoveSheet: {
                 const sheet = this.known(change.sheet);
                 this.held.splice(sheet.place, 1);
                 this.byId.delete(sheet.id);
                 this.byName.delete(sheetNameKey(sheet.name));
+                const { host, computed } = sheet.text;
+                this.totals.host -= host;
+                this.totals.computed -= computed;
                 this.limit = 0;
                 for (let s = sheet.place; s < this.held.length; s += 1) this.held[s].place = s;
                 return;
@@ -291,7 +316,7 @@ export class Workbook {
             sheetNameKey(name) === own ? sheet.id : this.named(name)?.id;
         walk(source, (row, column, value, formula) => {
             const held = sheet.columns[column];
-            if (formula !== null) held.shape[row] = this.shapes.intern(formula, named);
+            if (formula !== null) held.setShape(row, this.shapes.intern(formula, named));
             // An error only a file knows is carried from here on, even for an added sheet the edit then refuses: the
             // list has no sweep, a small leak accepted for that one path.
             if (typeof value === 'object' && value !== null) {
@@ -321,13 +346,13 @@ export class Workbook {
 }
 
 // A sheet with columns of the rows its source reports, and the rows it leaves out.
-function sized(source: SheetSource): Sheet {
+function sized(source: SheetSource, strings: StringTable, shapes: ShapeTable, totals: TextWeight): Sheet {
     const lengths: number[] = [];
     walk(source, (row, column) => {
         while (lengths.length <= column) lengths.push(0);
         if (row >= lengths[column]) lengths[column] = row + 1;
     });
-    const sheet = new Sheet(source.id, source.name, lengths);
+    const sheet = new Sheet(source.id, source.name, lengths, strings, shapes, totals);
     const { hidden = [], filtered = [] } = source;
     admitRows(hidden);
     admitRows(filtered);

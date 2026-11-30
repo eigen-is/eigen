@@ -206,13 +206,13 @@ describe('a reference read from a text: INDIRECT', () => {
             data: { A1: 7 },
         });
         const read = () => ['N1', 'N2', 'N3', 'N4', 'N5'].map((host) => valueAt(engine, host));
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(read()).toEqual([7, 7, 7, REF, REF]);
         engine.renameSheet('data', 'Later');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(read()).toEqual([REF, REF, REF, 7, 7]);
         engine.removeSheet('data');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(read()).toEqual([REF, REF, REF, REF, REF]);
     });
 });
@@ -321,14 +321,14 @@ describe('a book answers about the cell of its own call', () => {
     test('two formulas in different cells each read a text from their own cell', () => {
         const cells = { A2: 1, C4: 2, A3: '=INDIRECT("R[-1]C",FALSE)', C5: '=INDIRECT("R[-1]C",FALSE)' };
         const engine = engineOf({ s1: { ...cells, E1: '=CELL("address")', F2: '=CELL("address")' } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(['A3', 'C5', 'E1', 'F2'].map((host) => valueAt(engine, host))).toEqual([1, 2, '$E$1', '$F$2']);
     });
 
     test('another sheet is another than the sheet of the formula, not than the first sheet', () => {
         const s2 = { A1: '=CELL("address",B2)', A2: '=CELL("address",Sheet1!B2)', A3: '=CELL("address",Sheet2!B2)' };
         const engine = engineOf({ s1: { A1: '=CELL("address",Sheet2!B2)' }, s2 });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(['A1', 'A2', 'A3'].map((host) => valueAt(engine, host, 's2'))).toEqual(['$B$2', 'Sheet1!$B$2', '$B$2']);
         expect(valueAt(engine, 'A1')).toBe('Sheet2!$B$2');
     });
@@ -358,7 +358,7 @@ describe('an array of references that reaches the cell is #CALC!', () => {
 describe('CELL with no reference reads no cell', () => {
     test('the contents are a blank and the type is b, and the cell is on no loop', () => {
         const engine = engineOf({ s1: { A1: '=CELL("contents")', A2: '=CELL("type")', A3: '=CELL("contents",A3)' } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(['A1', 'A2', 'A3'].map((host) => valueAt(engine, host))).toEqual([null, 'b', REF]);
     });
 });
@@ -374,7 +374,7 @@ describe('INDIRECT reads the name of a sheet the same way in A1 and in R1C1', ()
         [`=INDIRECT("'Sheet1'!R1C1",FALSE)`, 1],
     ])('%s', (formula, expected) => {
         const engine = engineOf({ s1: { A1: 1, N1: formula }, 'My Sheet': { A1: 7 } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'N1')).toBe(expected);
     });
 });
@@ -390,11 +390,11 @@ describe('a formula that asks the book answers anew when what it asked about cha
     // The values after the edits, and the values of a workbook loaded as the edited one now stands.
     function both(edit: (engine: ReturnType<typeof engineOf>) => void, loaded: Readonly<Record<string, Cells>>) {
         const engine = engineOf({ s1: cells, s2: { A1: 5 } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         edit(engine);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         const fresh = engineOf(loaded);
-        fresh.recalc(Number.POSITIVE_INFINITY);
+        fresh.recalc();
         return [hosts.map((host) => valueAt(engine, host)), hosts.map((host) => valueAt(fresh, host))];
     }
 
@@ -436,9 +436,9 @@ describe('a formula that asks the book answers anew when what it asked about cha
         );
         // B7 moved to B8 and reads A7, whose formula now names A6.
         const engine = engineOf({ s1: cells, s2: { A1: 5 } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         engine.editLines({ sheet: 's1', rows: true, spans: [[3, 3]], insert: true });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'B8')).toBe('=A6*2');
         expect(valueAt(engine, 'B9')).toBe('$A$6');
         expect(edited[0]).toBe('=A1+1');
@@ -446,15 +446,15 @@ describe('a formula that asks the book answers anew when what it asked about cha
 
     test('a sheet added, moved and removed', () => {
         const engine = engineOf({ s1: cells, s2: { A1: 5 } });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         engine.addSheet({ id: 's3', name: 'Third', cells: () => undefined }, 0);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect([valueAt(engine, 'B5'), valueAt(engine, 'B6')]).toEqual([3, 3]);
         engine.moveSheet('s2', 0);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect([valueAt(engine, 'B5'), valueAt(engine, 'B6')]).toEqual([3, 1]);
         engine.removeSheet('s3');
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect([valueAt(engine, 'B5'), valueAt(engine, 'B6')]).toEqual([2, 1]);
     });
 });
