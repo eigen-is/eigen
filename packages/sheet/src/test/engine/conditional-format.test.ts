@@ -261,7 +261,7 @@ describe('engine/conditional-format — empty and formula rules', () => {
     test('formula rules are not evaluated past the part of the grid they are given', () => {
         const seen: string[] = [];
         const styles = evaluateConditionalFormat(sheetOf([[1, 2]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
-            evaluate: (_f, _sr, _sc, r, c) => {
+            evaluate: (_key, r, c) => {
                 seen.push(`${r}_${c}`);
                 return true;
             },
@@ -272,18 +272,15 @@ describe('engine/conditional-format — empty and formula rules', () => {
         expect(styles['1_0']).toBeUndefined();
     });
 
-    test('formula rules are not evaluated before the part of the grid they are given, and keep their anchor', () => {
+    test('formula rules are not evaluated before the part of the grid they are given', () => {
         const seen: string[] = [];
-        const anchors = new Set<string>();
         evaluateConditionalFormat(sheetOf([[1, 2, 3]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
-            evaluate: (_f, ar, ac, r, c) => {
+            evaluate: (_key, r, c) => {
                 seen.push(`${r}_${c}`);
-                anchors.add(`${ar}_${ac}`);
                 return true;
             },
             within: [1, 1, 2, 2],
         });
         expect(seen).toEqual(['1_1', '1_2', '2_1', '2_2']);
-        expect([...anchors]).toEqual(['0_0']);
     });
 });

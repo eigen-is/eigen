@@ -1,7 +1,7 @@
 // Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, give each cell
 // its colors and data bars, the rules applied first to last by their order keys. A rule counts what it needs over its
 // ranges once (rangeStylers) and then styles any part of them (styleRange), so a paint styles only what it paints.
-// Beside the evaluator sit the range edits a row op, a move or a paste makes to an old rule.
+// Beside the evaluator sits the cut of a range around an area (rangeWithout), which the xlsx export's rules use.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
@@ -23,13 +23,8 @@ export type CellFormatStyle = {
 
 export type ComputeMap = Record<string, CellFormatStyle>;
 
-export type ConditionalFormatFormulaEvaluator = (
-    formula: string,
-    anchorRow: number,
-    anchorCol: number,
-    targetRow: number,
-    targetCol: number,
-) => unknown;
+// A formula rule's stored key holds its references as offsets, so a cell asks it with no anchor.
+export type ConditionalFormatFormulaEvaluator = (key: string, row: number, column: number) => unknown;
 
 // A formula rule runs at every cell of its ranges `within` the part of the grid its reader reads, since Excel writes a
 // whole-column rule as A1:A1048576 and a rule such as =$A1="" is true on every empty cell.
@@ -300,12 +295,11 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             return where((v) => winners.has(Number(v)));
         }
         case 'formula': {
-            const [anchorRow, anchorColumn] = rule.ranges[0];
             const key = String(first);
             return {
                 everyCell: true,
                 style: (_read, r, c, _v, evaluate) => {
-                    const raw = evaluate?.(key, anchorRow, anchorColumn, r, c);
+                    const raw = evaluate?.(key, r, c);
                     return (typeof raw === 'boolean' ? raw : !!Number(raw)) ? styled : null;
                 },
             };

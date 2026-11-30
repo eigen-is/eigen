@@ -301,8 +301,6 @@ describe('a formula rule asked over a rectangle', () => {
         id: 1,
         sheet: 's',
         formula: '=RC>2',
-        row: 0,
-        column: 0,
         rect: [0, 0, 1, 1],
         ...part,
     });

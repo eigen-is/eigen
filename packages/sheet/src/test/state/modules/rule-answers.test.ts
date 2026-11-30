@@ -75,7 +75,7 @@ describe('a paint reads the answers held and asks for the rest', () => {
         const read = { late: false };
         expect(conditionalStyles(ctx, [SCREEN], read)).toEqual({});
         expect(read.late).toBe(true);
-        expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=RC1>5', row: 0, column: 0, rect: [0, 0, 63, 2] }]);
+        expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=RC1>5', rect: [0, 0, 63, 2] }]);
         conditionalStyles(ctx, [SCREEN]);
         conditionalStyles(ctx, [[3, 1, 5, 2]]);
         expect(asks).toHaveLength(1);

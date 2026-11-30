@@ -576,8 +576,6 @@ describe('a formula rule', () => {
             t: 'ask',
             sheet: 'S',
             formula: '=RC>2',
-            row: 0,
-            column: 0,
             rect: [0, 0, 4, 0],
         });
         // A second paint before the answer asks nothing more, and the answer's frame is a new version.

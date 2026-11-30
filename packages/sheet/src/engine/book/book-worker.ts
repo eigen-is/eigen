@@ -18,7 +18,7 @@ import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
 
 // A formula rule as typed at its anchor cell, asked at every cell of a rectangle of a sheet.
-export type RuleAsk = { id: number; sheet: string; formula: string; row: number; column: number; rect: Rect };
+export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect };
 
 export type ToWorker =
     | { t: 'load'; snapshot: string | undefined; batches: readonly (Batch | null)[] }

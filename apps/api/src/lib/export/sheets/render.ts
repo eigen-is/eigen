@@ -337,7 +337,7 @@ function firstAtOrAfter(tracks: number[], track: number): number {
 // A formula rule is asked at every cell of its ranges, so each rule's key compiles once.
 function ruleAsks(book: EngineBook, sheet: Sheet): ConditionalFormatFormulaEvaluator {
     const asks = new Map<string, (row: number, column: number) => Literal | null>();
-    return (key, _anchorRow, _anchorColumn, row, column) => {
+    return (key, row, column) => {
         let ask = asks.get(key);
         if (!ask) {
             ask = book.ask(sheet.id, key);

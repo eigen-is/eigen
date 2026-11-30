@@ -7,7 +7,6 @@ import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
-import type { RuleAsk } from '../../engine/book/book-worker';
 import type { CellFormatStyle, ComputeMap, RangeStyler } from '../../engine/conditional-format';
 import { rangeStylers, styleRange } from '../../engine/conditional-format';
 import type { Context } from '../context';
@@ -60,57 +59,47 @@ export const CF_PRESETS: Record<string, string[]> = {
 // Why the dialog's rule can't be saved, or undefined when it can. The dialog shows the reason under its fields and
 // stays open, so the check runs before the rule is written.
 export function conditionRuleError(ctx: Context, rules: ConditionRulesProps): string | undefined {
-    const values = readRuleValues(ctx, rules);
-    return typeof values === 'string' ? values : undefined;
-}
-
-// The rule's values as the dialog typed them, or the message that refuses them.
-function readRuleValues(ctx: Context, rules: ConditionRulesProps): string[] | string {
     switch (rules.rulesType) {
         case 'greaterThan':
         case 'lessThan':
-            return checkTypedValues(ctx, [rules.rulesValue], isRealNum, NUMBER_OR_CELL);
+            return typedValueError(ctx, [rules.rulesValue], isRealNum, NUMBER_OR_CELL);
         // These also compare text, so only an empty value is refused.
         case 'equal':
         case 'textContains':
-            return checkTypedValues(ctx, [rules.rulesValue], (v) => v !== '', VALUE_OR_CELL);
+            return typedValueError(ctx, [rules.rulesValue], (v) => v !== '', VALUE_OR_CELL);
         case 'between':
-            return checkTypedValues(
+            return typedValueError(
                 ctx,
                 [rules.betweenValue.value1, rules.betweenValue.value2],
                 isRealNum,
                 NUMBER_OR_CELL,
             );
         case 'occurrenceDate':
-            if (!rules.dateValue) return 'Select a date';
-            return [rules.dateValue];
-        case 'duplicateValue':
-            return [rules.repeatValue];
+            return rules.dateValue ? undefined : 'Select a date';
         case 'top10':
         case 'top10_percent':
         case 'last10':
         case 'last10_percent': {
             const n = parseInt(rules.projectValue, 10);
-            if (n.toString() !== rules.projectValue || n < 1 || n > 1000) {
-                return 'Enter a whole number from 1 to 1000';
-            }
-            return [rules.projectValue];
+            return n.toString() !== rules.projectValue || n < 1 || n > 1000
+                ? 'Enter a whole number from 1 to 1000'
+                : undefined;
         }
         default:
-            return [];
+            return undefined;
     }
 }
 
 // As in Excel and Google Sheets, a value that starts with = names one cell, such as =A1 or =Data!A1. Any other value,
 // FY2024 included, is the value itself, and `accepts` decides whether the rule takes it.
-function checkTypedValues(
+function typedValueError(
     ctx: Context,
     typed: string[],
     accepts: (value: string) => boolean,
     refusal: string,
-): string[] | string {
+): string | undefined {
     for (const value of typed) {
-        if (!isCellReference(value)) {
+        if (!value.startsWith('=')) {
             if (!accepts(value)) return refusal;
             continue;
         }
@@ -120,11 +109,7 @@ function checkTypedValues(
             return SINGLE_CELL;
         }
     }
-    return typed;
-}
-
-function isCellReference(value: string): boolean {
-    return value.startsWith('=');
+    return undefined;
 }
 
 // What each rule counted over its ranges, such as the largest number, kept by its record, which stays the same object
@@ -153,22 +138,20 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], read?: R
                     styleRange(map, sheet, styler, part);
                     continue;
                 }
-                // A formula rule's styler names its formula and its anchor cell to whoever evaluates it.
-                const typed: Pick<RuleAsk, 'formula' | 'row' | 'column'>[] = [];
-                styler.style(sheet, part[0], part[1], null, (formula, row, column) =>
-                    typed.push({ formula, row, column }),
-                );
+                // A formula rule's styler names its stored key to whoever evaluates it.
+                let formula = '';
+                styler.style(sheet, part[0], part[1], null, (key) => {
+                    formula = key;
+                });
                 for (const { bytes, top, left, width, cells } of ctx.rules.blocks(
                     sheet.id,
                     rule,
                     at,
                     part,
-                    typed[0],
+                    formula,
                     read,
                 )) {
-                    styleRange(map, sheet, styler, cells, (_formula, _anchorRow, _anchorColumn, r, c) => {
-                        return bytes[(r - top) * width + c - left] !== 0;
-                    });
+                    styleRange(map, sheet, styler, cells, (_key, r, c) => bytes[(r - top) * width + c - left] !== 0);
                 }
             }
         }
