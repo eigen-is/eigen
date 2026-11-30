@@ -2,7 +2,7 @@
 // through here. The book itself and its formula engine live in a worker, so no load or recalc holds up a frame. The
 // Session keeps one passive copy, the value view and the dress, which the worker's posts land in as they arrive, and
 // cuts one version of the Context a frame: a new handle over the copy, which is how a reader knows to read again.
-// `step` is a change of the view alone. A worker that fails is replaced by a new one, which loads the document again.
+// `step` is a change of the view alone. A worker that fails is replaced once, by one that loads the document again.
 
 import type { Batch, Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
