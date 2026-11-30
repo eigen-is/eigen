@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { Context } from '../../../state/context';
 import { goToLink, isLinkValid } from '../../../state/modules/hyperlink';
+import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 
 // Bun's test runtime has no DOM; goToLink's webpage branch only touches
@@ -32,7 +33,7 @@ function openedUrls(): string[] {
 }
 
 function webpageContext(address: string): Context {
-    const ctx = contextFactory() as Context;
+    const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].data = [[{ link: { type: 'webpage', address } }]];
     return loaded(ctx);
 }
@@ -102,8 +103,8 @@ describe('goToLink scheme allowlist', () => {
 });
 
 describe('goToLink cell-range links', () => {
-    function rangeLinkContext(): Context {
-        const ctx = contextFactory({ sheetViewRecord: {} }) as Context;
+    function rangeLinkContext(): SheetsContext {
+        const ctx = contextFactory({ sheetViewRecord: {} }) as SheetsContext;
         ctx.sheets[1].name = 'Other';
         ctx.sheets[0].data = [[{ link: { type: 'cellrange', address: 'Other!C3' } }]];
         return loaded(ctx);

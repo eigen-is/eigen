@@ -1,22 +1,23 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, clickRow, menuRows } from '@workspace/ui/test/menu-rows';
-import { stored } from '../../state/factories/stored';
+import type { SheetSpec } from '../../book';
+import { stored } from '../../book';
 
 installHappyDom();
 
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 // Tab order is `order`, not array position: the workbook opens on One, not on array-first Two or on Hidden.
-function sheets(): Sheet[] {
+// The tabs in their order: Hidden, One, Two.
+function sheets(): SheetSpec[] {
     return [
-        { id: 's2', name: 'Two', order: 2, row: 30, column: 6, celldata: [], config: {}, defaultRowHeight: 40 },
-        { id: 'hidden', name: 'Hidden', order: 0, hide: 1, row: 10, column: 5, celldata: [], config: {} },
-        { id: 's1', name: 'One', order: 1, row: 20, column: 5, celldata: [], config: {} },
+        { id: 'hidden', name: 'Hidden', fields: { hide: 1 } },
+        { id: 's1', name: 'One' },
+        { id: 's2', name: 'Two', fields: { defaultRowHeight: 40 } },
     ];
 }
 
@@ -39,7 +40,7 @@ async function mountWorkbook(props: Record<string, unknown> = {}) {
             root.render(
                 createElement(Workbook, {
                     ref,
-                    ...stored(data),
+                    ...stored(...data),
                     hooks: {},
                     ...props,
                 }),

@@ -8,13 +8,13 @@ import { describe, expect, mock, test } from 'bun:test';
 import type { CellLinkType } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import type { SheetsContext } from '../../state/factories/context';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { LinkEditCard } = await import('../../../components/LinkEditCard');
-type Context = import('../../../state').Context;
 
 const gridMouseDown = mock(() => {});
 
@@ -59,7 +59,7 @@ const openCard = async ({
                 isEditing,
             },
         },
-        (context: Context) =>
+        (context: SheetsContext) =>
             createElement(
                 'div',
                 { onMouseDown: gridMouseDown },
@@ -103,7 +103,7 @@ const pressEscape = () =>
         );
     });
 
-const link = (context: Context) => context.sheets[0].data?.[0][0]?.link;
+const link = (context: SheetsContext) => context.sheets[0].data?.[0][0]?.link;
 
 const hoverCard = (scrolling = false) => openCard({ isEditing: false, originAddress: 'https://eigen.is', scrolling });
 const shownCard = () => document.querySelector('button[aria-label="Edit link"]')?.parentElement;
@@ -159,30 +159,6 @@ test('the card goes when its cell loses the link, such as under a paste', async 
         if (cell) delete cell.link;
     });
     expect(shownCard()).toBeUndefined();
-});
-
-test('Apply saves the link, writes the display text and closes', async () => {
-    const dialog = await openCard();
-    expect(dialog.dialogs()).toHaveLength(1);
-    expect(dialog.title()).toBe('Insert link');
-    expect(dialog.footer()).toEqual(['Cancel', 'Apply']);
-    expect(dialog.button('Apply')?.dataset.size).toBe('default');
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-    await dialog.type('Display text', 'Eigen');
-    await dialog.type('Link address', 'https://eigen.is');
-    await dialog.click('Apply');
-    expect(link(dialog.context())).toEqual({ type: 'webpage', address: 'https://eigen.is' });
-    expect(dialog.context().sheets[0].data?.[0]?.[0]?.v).toBe('Eigen');
-    expect(dialog.context().linkCard).toBeUndefined();
-    expect(dialog.dialogs()).toHaveLength(0);
-});
-
-test('Enter in the address submits', async () => {
-    const dialog = await openCard();
-    await dialog.type('Link address', 'https://eigen.is');
-    await act(async () => pressEnter(dialog.field('Link address')));
-    expect(link(dialog.context())).toEqual({ type: 'webpage', address: 'https://eigen.is' });
-    expect(dialog.dialogs()).toHaveLength(0);
 });
 
 test('an address Sheets cannot open says why, and Enter keeps it as typed', async () => {
@@ -340,17 +316,5 @@ describe('the range picker', () => {
             ctx.linkCard = { ...HOVER_CARD, originAddress: '', isEditing: true };
         });
         expect(dialog.title()).toBe('Insert link');
-    });
-
-    test('a pick on another sheet comes back to the link on its own sheet', async () => {
-        const dialog = await openPicker();
-        await dialog.setContext((ctx) => {
-            ctx.currentSheetId = 'id_2';
-        });
-        await dialog.type('Cell range', 'Sheet2!A1');
-        await dialog.click('Select');
-        expect(dialog.context().currentSheetId).toBe('id_1');
-        await dialog.click('Apply');
-        expect(link(dialog.context())).toEqual({ type: 'cellrange', address: 'Sheet2!A1' });
     });
 });

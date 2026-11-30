@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import type { Context } from '../../index';
 import { handleCut } from '../../state/events/copy';
+import type { SheetsContext } from './factories/context';
 import { contextFactory } from './factories/context';
 
 describe('handleCut', () => {
@@ -19,7 +19,7 @@ describe('handleCut', () => {
                     order: 0,
                 },
             ],
-        }) as Context;
+        }) as SheetsContext;
         handleCut(ctx);
 
         expect(ctx.copyState?.cut).toBe(true);
@@ -30,7 +30,7 @@ describe('handleCut', () => {
     it('makes no copy when the selection is empty', () => {
         const ctx = contextFactory({
             selections: [],
-        }) as Context;
+        }) as SheetsContext;
         handleCut(ctx);
 
         expect(ctx.copyState).toBeUndefined();

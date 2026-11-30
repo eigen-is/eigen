@@ -1,6 +1,5 @@
-// The editor's own types: the context's parts, such as the sheet with its editor-only fields, an undo entry and the
-// caches beside the context. The sheet's stored shapes are lib's and the engine's, re-exported here so state code
-// imports from one place.
+// The editor's own types: the context's parts, such as a selection, a presence and the caches beside the context.
+// The sheet's stored shapes are lib's and the engine's, re-exported here so state code imports from one place.
 
 import type {
     CellLinkType,
@@ -12,9 +11,6 @@ import type {
     Op,
     SheetValidation,
 } from '@workspace/lib/sheets';
-import type { ChartRecord } from '@workspace/lib/sheets/ops';
-import type { ChartSpecTexts } from '@workspace/lib/types/chart';
-import type { Patch as ImmerPatch } from 'immer';
 import type {
     Cell,
     CellMatrix,
@@ -27,7 +23,6 @@ import type {
     SingleRange,
 } from '../engine/types';
 import type { ConditionRuleType } from './modules/condition-format';
-import type { EntryOptions } from './utils';
 
 export type {
     Cell,
@@ -161,15 +156,6 @@ export type FilterOptions = {
     items: (PixelRect & { col: number })[];
 };
 
-// One undo step: the edit's patches and their inverse. A cell or field path names its sheet by id,
-// ['sheets', id, field, …], so another sheet's add or delete moves nothing (recordEntry).
-export type History = {
-    patches: ImmerPatch[];
-    inversePatches: ImmerPatch[];
-    options: EntryOptions;
-    gesture?: object;
-};
-
 export type FrozenAxis = {
     // Pixels from the sheet's edge to the end of the frozen pane.
     pos: number;
@@ -185,16 +171,6 @@ export type Freeze = {
 export type GlobalCache = {
     recentTextColor?: string;
     recentBackgroundColor?: string;
-    undoList: History[];
-    redoList: History[];
-    // Which stacks a peer's batch took entries from since this tab's last own edit: an undo or redo that finds its
-    // stack empty says why.
-    cutByPeer?: { undo: boolean; redo: boolean };
-    // An open panel edit (a typed title): its writes merge into one undo entry.
-    undoGesture?: object;
-    // The chart this workbook last copied: the inline parts it put on the clipboard and the chart itself, with its
-    // ranges, which a paste of those same parts here keeps, as the wire carries only what every other app can read.
-    copiedChart?: { inline: ChartSpecTexts; chart: Readonly<ChartRecord> };
 
     // Kept outside React and immer, so a scroll tick doesn't render every reader of the context.
     scrollLeft: number;
@@ -210,10 +186,4 @@ export type GlobalCache = {
     // The last press on the grid landed while a menu was open, so it only closes the menu. Read on the mousedown,
     // after Radix has closed the menu on the press's pointerdown.
     pressClosedMenu?: boolean;
-};
-
-export type FormulaCell = {
-    r: number;
-    c: number;
-    id: string;
 };

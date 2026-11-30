@@ -12,7 +12,6 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
-    autoFitColumnWidth,
     colLocation,
     colLocationByIndex,
     computeColumnHeaderRegions,
@@ -21,6 +20,7 @@ import {
     handleColFreezeHandleMouseDown,
     handleColSizeHandleMouseDown,
     handleColumnHeaderMouseDown,
+    notYet,
     overlayRegionForCell,
     selectTitlesMap,
     selectTitlesRange,
@@ -105,12 +105,10 @@ export const ColumnHeader: React.FC = () => {
 
     const onColSizeHandleDoubleClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            setContext((draftCtx) => {
-                autoFitColumnWidth(draftCtx, hoverLocation.col_index);
-            });
+            setContext((draftCtx) => notYet(draftCtx, 'Fitting a column'));
             e.stopPropagation();
         },
-        [hoverLocation.col_index, setContext],
+        [setContext],
     );
 
     const onColFreezeHandleMouseDown = useCallback(

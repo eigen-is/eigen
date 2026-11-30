@@ -20,15 +20,14 @@ import { WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import {
-    clearSelectedContents,
     copyActiveObject,
     flushPendingCopy,
     handleCopy,
     handleCut,
     handleFormatPainter,
+    notYet,
     pasteFromClipboard,
     selectAll,
-    tryDeleteRowCol,
 } from '../../state';
 import { DataMenu } from './data-menu';
 import { FormatMenu } from './format-menu';
@@ -45,16 +44,10 @@ type Props = {
 // The bar is a size container, so the icon row folds by the bar's own width, also when a panel narrows it.
 // Below 512px the menus get less padding, so they fit beside the share buttons.
 export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
-    const { context, getContext, setContext, refs, handleUndo, handleRedo, pasteClipboard } =
-        useContext(WorkbookContext);
+    const { context, setContext, handleUndo, handleRedo, pasteClipboard } = useContext(WorkbookContext);
     const refocusCellEditor = useCellEditorRefocus();
     // Read once for the toolbar and the Format menu, so a caret move reads the editor once.
     const caret = useEditorSelectionStyle();
-
-    // A stack a peer's edit took away stays pressable: the press says why nothing happens.
-    const { undoList, redoList, cutByPeer } = refs.globalCache;
-    const canUndo = undoList.length > 0 || cutByPeer?.undo === true;
-    const canRedo = redoList.length > 0 || cutByPeer?.redo === true;
 
     // A selected chart or image cuts and copies itself, through the clipboard event the Workbook listens to.
     const cutOrCopy = (cut: boolean) => {
@@ -67,12 +60,8 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
     };
 
     // Deletes the row or the column of the selection's focused cell.
-    const deleteFocused = (type: 'row' | 'column') => {
-        const { selections, currentSheetId } = getContext();
-        const index = type === 'row' ? selections?.[0]?.row_focus : selections?.[0]?.column_focus;
-        if (index == null) return;
-        setContext((draftCtx) => tryDeleteRowCol(draftCtx, { type, start: index, end: index, id: currentSheetId }));
-    };
+    const deleteFocused = (type: 'row' | 'column') =>
+        setContext((draftCtx) => notYet(draftCtx, type === 'row' ? 'Deleting rows' : 'Deleting columns'));
 
     return (
         <div ref={ref} className="@container flex items-center h-12 app-gutter-x border-b border-border bg-background">
@@ -82,8 +71,8 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
                         {leftItems}
                         <EditMenu
                             canEdit={context.allowEdit}
-                            canUndo={canUndo}
-                            canRedo={canRedo}
+                            canUndo={false}
+                            canRedo={false}
                             onUndo={handleUndo}
                             onRedo={handleRedo}
                             contentClassName="w-56 sheet-mousedown-cancel"
@@ -110,7 +99,11 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: Props) {
                                                     <Trash2 className="h-4 w-4" /> Delete
                                                 </DropdownMenuSubTrigger>
                                                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                                                    <DropdownMenuItem onClick={() => setContext(clearSelectedContents)}>
+                                                    <DropdownMenuItem
+                                                        onClick={() =>
+                                                            setContext((ctx) => notYet(ctx, 'Clearing cells'))
+                                                        }
+                                                    >
                                                         Clear contents
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => deleteFocused('row')}>

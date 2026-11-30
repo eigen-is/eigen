@@ -11,13 +11,12 @@ import {
 import { EyeOff, Snowflake } from 'lucide-react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
-import type { Context } from '../../state';
-import { api, handleFreeze } from '../../state';
+import { notYet } from '../../state';
 
 export function ViewMenu() {
     const { context, setContext } = useContext(WorkbookContext);
 
-    const dispatch = (fn: (ctx: Context) => void) => () => setContext(fn);
+    const freeze = () => setContext((ctx) => notYet(ctx, 'Freezing'));
 
     const hidden = context.book.sheets().filter(({ fields }) => fields.hide === 1);
 
@@ -28,19 +27,11 @@ export function ViewMenu() {
                     <Snowflake className="h-4 w-4" /> Freeze
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem onClick={dispatch((ctx) => handleFreeze(ctx, 'freeze-cancel'))}>
-                        Cancel freezing
-                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze}>Cancel freezing</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={dispatch((ctx) => handleFreeze(ctx, 'freeze-row'))}>
-                        Freeze to current row
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={dispatch((ctx) => handleFreeze(ctx, 'freeze-col'))}>
-                        Freeze to current column
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={dispatch((ctx) => handleFreeze(ctx, 'freeze-row-col'))}>
-                        Freeze to current cell
-                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze}>Freeze to current row</DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze}>Freeze to current column</DropdownMenuItem>
+                    <DropdownMenuItem onClick={freeze}>Freeze to current cell</DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
@@ -55,7 +46,7 @@ export function ViewMenu() {
                             {hidden.map((sheet) => (
                                 <DropdownMenuItem
                                     key={sheet.id}
-                                    onClick={() => setContext((draftCtx) => api.showSheet(draftCtx, sheet.id))}
+                                    onClick={() => setContext((draftCtx) => notYet(draftCtx, 'Showing a sheet'))}
                                 >
                                     {sheet.fields.name}
                                 </DropdownMenuItem>

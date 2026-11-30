@@ -5,14 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../state/factories/stored';
+import { stored } from '../../book';
 
 installHappyDom();
 
 const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
-type Sheet = import('../../../state').Sheet;
 
 const OWNER = 'owner-1';
 const MOUNT = 'default';
@@ -27,18 +26,11 @@ async function mount(mediaFolderId: string | null, queryClient: QueryClient) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const data: Sheet[] = [
-        {
-            id: 's1',
-            name: 'One',
-            order: 0,
-            row: 20,
-            column: 5,
-            celldata: [],
-            config: {},
-            images: { gone: { id: 'gone', index: 'a0', mediaName: 'gone.png', x: 10, y: 10, width: 50, height: 50 } },
-        },
-    ];
+    const data = stored({
+        id: 's1',
+        name: 'One',
+        records: { image: { gone: { index: 'a0', mediaName: 'gone.png', x: 10, y: 10, width: 50, height: 50 } } },
+    });
     await act(async () => {
         root.render(
             <QueryClientProvider client={queryClient}>
@@ -48,7 +40,7 @@ async function mount(mediaFolderId: string | null, queryClient: QueryClient) {
                     mediaFolderId={mediaFolderId}
                     chatFolderId={null}
                 >
-                    <Workbook {...stored(data)} hooks={{}} />
+                    <Workbook {...data} hooks={{}} />
                 </MediaResolverProvider>
             </QueryClientProvider>,
         );

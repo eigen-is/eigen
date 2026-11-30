@@ -22,9 +22,9 @@ import {
     freezeOf,
     isLinkValid,
     normalizeSelection,
+    notYet,
     overlayAnchorToViewport,
     overlayRegionForCell,
-    saveHyperlink,
 } from '../../state';
 import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
 
@@ -97,7 +97,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                 }
                 onSubmit={() => {
                     if (!validity.isValid) return false;
-                    setContext((ctx) => saveHyperlink(ctx, r, c, linkText, linkType, linkAddress));
+                    setContext((ctx) => notYet(ctx, 'Saving a link'));
                 }}
             >
                 <LinkTextField value={linkText} onValueChange={setLinkText} autoFocus />

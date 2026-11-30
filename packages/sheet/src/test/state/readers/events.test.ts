@@ -1,6 +1,6 @@
-// The handlers' reads of the book: Ctrl+arrow runs to the edge of the values, a double click on a column edge fits the
-// column to its widest shown text, the comment under the pointer, a right-click on a merge, a header right-click inside
-// a whole-row selection, and a copy of several ranges refused by a conditional format.
+// The handlers' reads of the book: Ctrl+arrow runs to the edge of the values, the comment under the pointer, a
+// right-click on a merge, a header right-click inside a whole-row selection, and a copy of several ranges refused by a
+// conditional format.
 
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -10,12 +10,11 @@ installHappyDom();
 const { Window } = await import('happy-dom');
 const { stubMeasuringCanvas } = await import('../factories/measuring-canvas');
 const { handleGlobalKeyDown } = await import('../../../state/events/keyboard');
-const { autoFitColumnWidth } = await import('../../../state/events/mouse-resize');
 const { handleCopy } = await import('../../../state/events/copy');
 const { commentHoverAt } = await import('../../../state/modules/comment-hover');
 const { consumePendingCopy } = await import('../../../state/modules/clipboard');
 const { workbookOf } = await import('../../book');
-const { bookContext, oldBookContext } = await import('../factories/book-context');
+const { bookContext } = await import('../factories/book-context');
 type Context = import('../../../state/context').Context;
 
 stubMeasuringCanvas(new Window());
@@ -41,18 +40,6 @@ describe('the handlers read the book', () => {
         expect(ctrlArrow(ctx, 'ArrowDown')).toEqual([99, 0]);
         ctx.selections = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
         expect(ctrlArrow(ctx, 'ArrowRight')).toEqual([0, 2]);
-    });
-
-    test('a column fits its widest shown text, a merge across columns left out', () => {
-        const ctx = oldBookContext(
-            workbookOf({
-                cells: { B1: 'short', B2: 0.5, B3: 'a much longer text', B5: 'x' },
-                looks: [['B2', { fa: '0.00%' }]],
-                merges: ['B3:C3'],
-            }),
-        );
-        autoFitColumnWidth(ctx, 1);
-        expect(ctx.sheets[0].config?.columnlen?.[1]).toBe('50.00%'.length * 7 + 14);
     });
 
     test("the comment under the pointer is the book's, on a merge's first cell anywhere in the merge", () => {

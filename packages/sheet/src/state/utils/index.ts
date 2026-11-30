@@ -1,50 +1,16 @@
-// Small helpers the sheet's state modules share, such as finding a sheet by id or name, a new sheet's name, a color as
-// hex and the used extent a whole row or column stops at. The op-to-patch translation and the check whether two sets
-// of op batches commute live beside them and are re-exported here.
+// Small helpers the sheet's state modules share, such as a color as hex, a style as CSS and the used extent a whole row
+// or column stops at.
 
 import { parseRgb } from '@workspace/lib/constants/colors';
 import { BORDER_LOOK_KEYS } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { isNumber, kebabCase, map } from 'es-toolkit/compat';
-import { findSheetByName } from '../../engine/a1-notation';
 import type { Context } from '../context';
-import type { Selection, Sheet } from '../types';
-
-export * from './commute';
-export * from './patch';
-
-export function nextSheetName(sheets: Sheet[]) {
-    let index = sheets.length;
-    for (const { name } of sheets) {
-        const suffix = Math.ceil(parseFloat(name.replace('Sheet', '')));
-        if (name.includes('Sheet') && suffix > index) index = suffix;
-    }
-    return `Sheet${index + 1}`;
-}
+import type { Selection } from '../types';
 
 // A browser's rgb() or rgba() as the #rrggbb the sheet stores, its alpha dropped. Any other color comes back as it is.
 export function rgbToHex(color: string): string {
     return parseRgb(color)?.hex ?? color;
-}
-
-// A sheet without an order sorts as 0. Every reader of a sheet's place asks here, so the tab strip, find and an add
-// or a delete agree on where it is.
-export function sheetOrder(sheet: Sheet): number {
-    return sheet.order ?? 0;
-}
-
-export function getSheetIndex(ctx: Context, id: string) {
-    const index = ctx.sheets.findIndex((sheet) => sheet.id === id);
-    return index === -1 ? null : index;
-}
-
-export function getSheetIdByName(ctx: Context, name: string) {
-    return findSheetByName(ctx.sheets, name)?.id ?? null;
-}
-
-// The sheet with this id, or undefined. getSheet in the API is the one that throws for a missing sheet.
-export function findSheet(ctx: Context, id: string) {
-    return ctx.sheets.find((sheet) => sheet.id === id);
 }
 
 // A cell style object as an inline CSS declaration list, with numbers as pixels. A caller escapes the result, because

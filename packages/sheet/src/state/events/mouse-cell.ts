@@ -9,16 +9,16 @@ import type { Context } from '../context';
 import {
     caretTakesRange,
     cellFocus,
-    checkboxChange,
     createFormulaRangeSelect,
     createRangeHighlight,
     deselectFloatingObject,
     functionHTMLGenerate,
     getCellDataValidation,
+    holdsTickBox,
     rangeSetValue,
     updateFunctionHint,
 } from '../modules';
-import { cancelFunctionrangeSelected, mergeBorder, mergeMoveMain, updateCell } from '../modules/cell';
+import { cancelFunctionrangeSelected, cancelNormalSelected, mergeBorder, mergeMoveMain } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import type { CellGlyph } from '../modules/cell-glyph';
 import { cellGlyphAt } from '../modules/cell-glyph';
@@ -26,6 +26,7 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, colLocationByIndex, rowLocation, rowLocationByIndex, sheetPoint } from '../modules/location';
 import { normalizeSelection, selectAll } from '../modules/selection';
+import { notYet } from '../not-yet';
 import type { GlobalCache } from '../types';
 import { extendSelectionGeometry } from './mouse-drag';
 
@@ -41,9 +42,9 @@ function takesFormulaReference(ctx: Context): boolean {
     return (
         ctx.editingCellPosition.length > 0 &&
         Boolean(
-            ctx.formulaCache.rangestart ||
-                ctx.formulaCache.rangedrag_column_start ||
-                ctx.formulaCache.rangedrag_row_start ||
+            ctx.picker.rangestart ||
+                ctx.picker.rangedrag_column_start ||
+                ctx.picker.rangedrag_row_start ||
                 caretTakesRange(ctx),
         )
     );
@@ -115,7 +116,7 @@ export function handleCellAreaMouseDown(
     // recalculate behind the formula the user is still typing.
     const glyph = e.button !== 2 && ctx.editingCellPosition.length === 0 ? cellGlyphAt(ctx, x, y) : undefined;
 
-    if (glyph === 'checkbox') checkboxChange(ctx, row_index, col_index);
+    if (glyph === 'checkbox' && holdsTickBox(ctx, row_index, col_index)) notYet(ctx, 'Ticking a box');
 
     cellFocus(ctx, row_index, col_index);
 
@@ -155,7 +156,7 @@ export function handleCellAreaMouseDown(
             let height = row - row_pre - 1;
 
             if (e.shiftKey) {
-                const last = ctx.formulaCache.func_selectedrange;
+                const last = ctx.picker.func_selectedrange;
 
                 top = 0;
                 height = 0;
@@ -226,7 +227,7 @@ export function handleCellAreaMouseDown(
                 last.top_move = top;
                 last.height_move = height;
 
-                ctx.formulaCache.func_selectedrange = last;
+                ctx.picker.func_selectedrange = last;
             } else if (e.ctrlKey && last(cellInput.querySelectorAll('span'))?.innerText !== ',') {
                 // Ctrl held: finalize previous range
                 let vText = cellInput.innerText;
@@ -250,16 +251,16 @@ export function handleCellAreaMouseDown(
                     createRangeHighlight(ctx, vText);
                 }
 
-                ctx.formulaCache.rangestart = false;
-                ctx.formulaCache.rangedrag_column_start = false;
-                ctx.formulaCache.rangedrag_row_start = false;
+                ctx.picker.rangestart = false;
+                ctx.picker.rangedrag_column_start = false;
+                ctx.picker.rangedrag_row_start = false;
 
                 if (fxInput) fxInput.innerHTML = vText;
 
                 updateFunctionHint(ctx, cellInput);
 
                 caretTakesRange(ctx);
-                ctx.formulaCache.func_selectedrange = {
+                ctx.picker.func_selectedrange = {
                     left,
                     width,
                     top,
@@ -274,7 +275,7 @@ export function handleCellAreaMouseDown(
                     column_focus: col_index,
                 };
             } else {
-                ctx.formulaCache.func_selectedrange = {
+                ctx.picker.func_selectedrange = {
                     left,
                     width,
                     top,
@@ -300,12 +301,12 @@ export function handleCellAreaMouseDown(
                 fxInput,
             );
 
-            ctx.formulaCache.rangestart = true;
-            ctx.formulaCache.rangedrag_column_start = false;
-            ctx.formulaCache.rangedrag_row_start = false;
+            ctx.picker.rangestart = true;
+            ctx.picker.rangedrag_column_start = false;
+            ctx.picker.rangedrag_row_start = false;
 
-            const rangeIndex = ctx.formulaCache.rangechangeindex ?? 0;
-            ctx.formulaCache.selectingRangeIndex = rangeIndex;
+            const rangeIndex = ctx.picker.rangechangeindex ?? 0;
+            ctx.picker.selectingRangeIndex = rangeIndex;
             if (rangeIndex > ctx.formulaRangeHighlight.length) {
                 createRangeHighlight(ctx, cellInput.innerHTML, rangeIndex);
             }
@@ -319,7 +320,8 @@ export function handleCellAreaMouseDown(
             e.preventDefault();
             return; // skip ctx.selections to prevent clearing cellInput
         }
-        updateCell(ctx, ctx.editingCellPosition[0], ctx.editingCellPosition[1], cellInput);
+        notYet(ctx, 'Typing');
+        cancelNormalSelected(ctx);
     }
     ctx.selectionActive = true;
 
@@ -423,9 +425,9 @@ export function handleCellAreaMouseDown(
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
     if (
-        (ctx.editingCellPosition.length > 0 && ctx.formulaCache.rangestart) ||
-        ctx.formulaCache.rangedrag_column_start ||
-        ctx.formulaCache.rangedrag_row_start ||
+        (ctx.editingCellPosition.length > 0 && ctx.picker.rangestart) ||
+        ctx.picker.rangedrag_column_start ||
+        ctx.picker.rangedrag_row_start ||
         caretTakesRange(ctx)
     ) {
         return;

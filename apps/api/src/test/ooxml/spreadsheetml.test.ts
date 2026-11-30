@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { FUNCTIONS } from '@workspace/formula';
 import { SHEET_DEFAULT_DIGIT_WIDTH } from '@workspace/lib/sheets';
-import { DOTTED_FUNCTIONS } from '../../../../../packages/sheet/src/engine/parser/evaluate-by-operator/operator/formula-function';
 import { columnWidthToPx, maxDigitWidth, pxToColumnWidth, withoutFuturePrefixes } from '../../lib/ooxml/spreadsheetml';
 import { openZip } from '../../lib/ooxml/zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
@@ -54,7 +54,7 @@ describe("Excel's future functions", () => {
     test("the engine's dotted functions are Excel's, each but two added after 2007", () => {
         // ERROR.TYPE predates 2007, and ISO.CEILING is in ECMA-376 itself.
         const unprefixed = new Set(['ERROR.TYPE', 'ISO.CEILING']);
-        const names = [...DOTTED_FUNCTIONS];
+        const names = [...FUNCTIONS.keys()].filter((name) => name.includes('.'));
         expect(formulasOut(names.map((name) => `${name}(1)`))).toEqual(
             names.map((name) => (unprefixed.has(name) ? `${name}(1)` : `_xlfn.${name}(1)`)),
         );

@@ -4,23 +4,23 @@
 // suggestions and the hint of the function the caret is in.
 
 import { escapeHtml } from '@workspace/lib/html';
-import { indexOf, isEmpty, isNil, last, startsWith, trim } from 'es-toolkit/compat';
+import { indexOf, isNil, last, startsWith, trim } from 'es-toolkit/compat';
 import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
 
 import { cancelFunctionrangeSelected } from '.';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
+import { createRangeHighlight } from './formula-range';
+import type { FormulaFunctionEntry } from './function-list';
+import { FUNCTION_LIST, FUNCTIONS_BY_NAME } from './function-list';
 import {
     formulaUIState,
     resetFunctionHTMLIndex,
     resetRangeIndexes,
     setFunctionHTMLIndex,
     setRangeIndexes,
-} from './formula-cache';
-import { createRangeHighlight } from './formula-range';
-import type { FormulaFunctionEntry } from './function-list';
-import { FUNCTION_LIST } from './function-list';
+} from './range-picker';
 
 function functionHTML(txt: string) {
     if (txt[0] === '=') {
@@ -314,13 +314,7 @@ function tokenAtCaret() {
     return null;
 }
 
-function enclosingFunctionName($editor: HTMLDivElement, currSelection: Node, ctx: Context) {
-    if (isEmpty(ctx.formulaCache.functionlistMap)) {
-        for (const fn of FUNCTION_LIST) {
-            ctx.formulaCache.functionlistMap[fn.n] = fn;
-        }
-    }
-
+function enclosingFunctionName($editor: HTMLDivElement, currSelection: Node) {
     const $span = $editor.querySelectorAll('span');
     const currentIndex = indexOf(currSelection.parentNode?.childNodes, currSelection);
     if (currentIndex < 0 || !$span[currentIndex]) return null;
@@ -334,7 +328,7 @@ function enclosingFunctionName($editor: HTMLDivElement, currSelection: Node, ctx
         const $cur = $span[i];
         if (
             !$cur.classList.contains('sheet-formula-text-func') &&
-            !(trim($cur.textContent || '').toUpperCase() in ctx.formulaCache.functionlistMap)
+            !FUNCTIONS_BY_NAME.has(trim($cur.textContent || '').toUpperCase())
         ) {
             continue;
         }
@@ -367,7 +361,7 @@ export function updateFunctionHint(ctx: Context, $editor: HTMLDivElement) {
         searchFunction(ctx, currText.toUpperCase());
         ctx.functionHint = null;
     } else {
-        const funcName = enclosingFunctionName($editor, currSelection, ctx);
+        const funcName = enclosingFunctionName($editor, currSelection);
         ctx.functionHint = funcName?.toUpperCase();
         ctx.functionCandidates = [];
     }
@@ -389,10 +383,10 @@ export function caretTakesRange(ctx: Context) {
             const ahr = anchor.parentNode.previousSibling;
             txt = trim(ahr.textContent || '');
             lasttxt = txt.substring(txt.length - 1, 1);
-            ctx.formulaCache.rangeSetValueTo = anchor.parentNode;
+            ctx.picker.rangeSetValueTo = anchor.parentNode;
         } else {
             lasttxt = txt.substring(anchorOffset - 1, 1);
-            ctx.formulaCache.rangeSetValueTo = anchor.parentNode;
+            ctx.picker.rangeSetValueTo = anchor.parentNode;
         }
 
         return opensRange(lasttxt);
@@ -403,12 +397,12 @@ export function caretTakesRange(ctx: Context) {
         const spans = anchor.querySelectorAll('span');
         let txt = trim(last(spans)?.innerText);
 
-        ctx.formulaCache.rangeSetValueTo = last(spans);
+        ctx.picker.rangeSetValueTo = last(spans);
 
         if (txt.length === 0 && spans.length > 1) {
             const prev = spans[spans.length - 2];
             txt = trim(prev.innerText);
-            ctx.formulaCache.rangeSetValueTo = prev;
+            ctx.picker.rangeSetValueTo = prev;
         }
 
         return opensRange(txt.substring(txt.length - 1, 1));
@@ -423,7 +417,7 @@ export function caretTakesRange(ctx: Context) {
         const previous = anchor?.previousSibling;
         if (previous?.textContent == null) return false;
         const txt = trim(previous.textContent);
-        ctx.formulaCache.rangeSetValueTo = previous;
+        ctx.picker.rangeSetValueTo = previous;
         return opensRange(txt.substring(txt.length - 1, 1));
     }
 
@@ -472,9 +466,9 @@ export function handleFormulaInput(
                 createRangeHighlight(ctx, value);
             }
 
-            ctx.formulaCache.rangestart = false;
-            ctx.formulaCache.rangedrag_column_start = false;
-            ctx.formulaCache.rangedrag_row_start = false;
+            ctx.picker.rangestart = false;
+            ctx.picker.rangedrag_column_start = false;
+            ctx.picker.rangedrag_row_start = false;
 
             updateFunctionHint(ctx, $editor);
         }

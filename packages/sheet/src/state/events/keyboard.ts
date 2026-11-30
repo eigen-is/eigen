@@ -20,10 +20,9 @@ import { isNil } from 'es-toolkit/compat';
 import type { Sheet } from '../../engine/book/handle';
 import { moveCountPastHiddenRowCol } from '..';
 import type { Context } from '../context';
-import { cancelNormalSelected, updateCell } from '../modules/cell';
+import { cancelNormalSelected } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
-import { cellFocus, checkboxChange, getCellDataValidation } from '../modules/data-validation';
-import { fillFromEdge } from '../modules/drop-cell';
+import { cellFocus, getCellDataValidation, holdsTickBox } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { rowLocation } from '../modules/location';
 import {
@@ -34,8 +33,7 @@ import {
     normalizeSelection,
     selectAll,
 } from '../modules/selection';
-import { handleBold, handleClearFormat, handleItalic, handleUnderline } from '../modules/toolbar';
-import { clearSelectedContents } from './clear';
+import { notYet } from '../not-yet';
 import { handleCopy, handleCut } from './copy';
 
 // Mod is ⌘ on a Mac and Ctrl elsewhere. A menu row shows its shortcut with formatForDisplay. The undo, redo and
@@ -57,10 +55,12 @@ export const SHEET_HOTKEYS = {
     focusLock: 'Control+Shift+F',
 } as const satisfies Record<string, Hotkey>;
 
-// Enter and Tab commit the open edit and select the edited cell, then each moves on from it.
-function commitEdit(ctx: Context, cellInput: HTMLDivElement) {
+// Enter and Tab end the open edit and select the edited cell, then each moves on from it. No writer of typing is
+// built yet, so the edit says so and closes.
+function commitEdit(ctx: Context) {
     const [r, c] = ctx.editingCellPosition;
-    updateCell(ctx, r, c, cellInput);
+    notYet(ctx, 'Typing');
+    cancelNormalSelected(ctx);
     ctx.selections = normalizeSelection(ctx, [{ row: [r, r], column: [c, c], row_focus: r, column_focus: c }]);
 }
 
@@ -79,11 +79,11 @@ export function imeOwnsKey(e: KeyboardEvent, editing: boolean) {
     return e.isComposing || (editing && e.keyCode === 229);
 }
 
-export function handleGlobalEnter(ctx: Context, cellInput: HTMLDivElement, e: KeyboardEvent) {
+export function handleGlobalEnter(ctx: Context, e: KeyboardEvent) {
     if ((e.altKey || e.metaKey) && ctx.editingCellPosition.length > 0) {
         e.preventDefault();
     } else if (ctx.editingCellPosition.length > 0) {
-        commitEdit(ctx, cellInput);
+        commitEdit(ctx);
         moveHighlightCell(ctx, 'down', 1, 'rangeOfSelect');
         e.preventDefault();
     } else if ((ctx.selections?.length ?? 0) > 0) {
@@ -232,7 +232,7 @@ function handlePage(ctx: Context, e: KeyboardEvent) {
 
 const floatingObjectSelected = (ctx: Context) => ctx.activeObject != null;
 
-function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent, cellInput: HTMLDivElement) {
+function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent) {
     if (e.shiftKey) {
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
             handleControlPlusArrowKey(ctx, e, true);
@@ -262,22 +262,21 @@ function handleWithCtrlOrMetaKey(ctx: Context, e: KeyboardEvent, cellInput: HTML
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.bold)) {
         // Bold comes after cut, and italic after copy. The matcher falls back to the physical key, and Dvorak types
         // x on the B key and c on the I key.
-        handleBold(ctx, cellInput);
+        notYet(ctx, 'Bold');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.italic)) {
-        handleItalic(ctx, cellInput);
+        notYet(ctx, 'Italic');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.underline)) {
-        handleUnderline(ctx, cellInput);
+        notYet(ctx, 'Underline');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.clearFormatting)) {
-        handleClearFormat(ctx);
+        notYet(ctx, 'Clearing formatting');
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.selectAll)) {
         selectAll(ctx);
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.fillDown) || matchesKeyboardEvent(e, SHEET_HOTKEYS.fillRight)) {
-        const range = ctx.selections?.[0];
-        if (!range) return;
+        if (!ctx.selections?.[0]) return;
 
         e.preventDefault();
         e.stopPropagation();
-        fillFromEdge(ctx, range, matchesKeyboardEvent(e, SHEET_HOTKEYS.fillDown) ? 'down' : 'right');
+        notYet(ctx, 'Filling');
     }
 
     e.preventDefault();
@@ -337,7 +336,9 @@ function toggleFocusedCheckbox(ctx: Context, kstr: string) {
     if (ctx.editingCellPosition.length > 0) return false;
     const selection = ctx.selections?.at(-1);
     if (selection?.row_focus == null || selection.column_focus == null) return false;
-    return checkboxChange(ctx, selection.row_focus, selection.column_focus);
+    if (!holdsTickBox(ctx, selection.row_focus, selection.column_focus)) return false;
+    notYet(ctx, 'Ticking a box');
+    return true;
 }
 
 // Alt+Down opens the focused cell's list, as in Excel and Google Sheets. cellFocus positions the hidden Radix anchor,
@@ -404,9 +405,9 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
         moveHighlightCell(ctx, 'down', e.shiftKey ? -1 : 1, 'rangeOfSelect');
         e.preventDefault();
     } else if (kstr === 'Enter') {
-        handleGlobalEnter(ctx, cellInput, e);
+        handleGlobalEnter(ctx, e);
     } else if (kstr === 'Tab') {
-        if (ctx.editingCellPosition.length > 0) commitEdit(ctx, cellInput);
+        if (ctx.editingCellPosition.length > 0) commitEdit(ctx);
         moveHighlightCell(ctx, 'right', e.shiftKey ? -1 : 1, 'rangeOfSelect');
         e.preventDefault();
     } else if (kstr === 'F2') {
@@ -433,7 +434,7 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
         handlePage(ctx, e);
         e.preventDefault();
     } else if (e.ctrlKey || e.metaKey) {
-        handleWithCtrlOrMetaKey(ctx, e, cellInput);
+        handleWithCtrlOrMetaKey(ctx, e);
         return;
     } else if (
         e.shiftKey &&
@@ -441,7 +442,7 @@ export function handleGlobalKeyDown(ctx: Context, cellInput: HTMLDivElement, e: 
     ) {
         handleShiftWithArrowKey(ctx, e);
     } else if (kstr === 'Delete' || kstr === 'Backspace') {
-        clearSelectedContents(ctx);
+        notYet(ctx, 'Clearing cells');
         e.preventDefault();
     } else if (kstr === 'ArrowUp' || kstr === 'ArrowDown' || kstr === 'ArrowLeft' || kstr === 'ArrowRight') {
         handleArrowKey(ctx, e);

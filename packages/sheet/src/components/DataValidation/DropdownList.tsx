@@ -1,6 +1,6 @@
-// The list a drop-down validation rule offers, opened from the chevron the grid paints on the focus cell. Picking an
-// item writes it into the cell, and a rule that allows several values toggles each one in a comma-separated list. The
-// menu hangs off a hidden anchor the hit test moves to the cell, and the selection overlay mounts it.
+// The list a drop-down validation rule offers, opened from the chevron the grid paints on the focus cell, with the
+// items the cell holds ticked. No writer of a pick is built yet, so a pick says so. The menu hangs off a hidden anchor
+// the hit test moves to the cell, and the selection overlay mounts it.
 
 import {
     DropdownMenu,
@@ -11,7 +11,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
-import { getCellDataValidation, getDropdownList, scalarText, setDropdownValue } from '../../state';
+import { getCellDataValidation, getDropdownList, notYet, scalarText } from '../../state';
 
 export function DropdownList() {
     const { context, setContext } = useContext(WorkbookContext);
@@ -40,17 +40,7 @@ export function DropdownList() {
         });
     };
 
-    const onSelect = (value: string) => {
-        if (!cellInfo) return;
-        const next = cellInfo.allowsSeveral
-            ? cellInfo.selected.includes(value)
-                ? cellInfo.selected.filter((item) => item !== value)
-                : [...cellInfo.selected, value]
-            : [value];
-        setContext((ctx) => {
-            setDropdownValue(ctx, value, next);
-        });
-    };
+    const onSelect = () => setContext((ctx) => notYet(ctx, 'Picking from a list'));
 
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -71,7 +61,7 @@ export function DropdownList() {
                                 // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
                                 key={index}
                                 checked={cellInfo.selected.includes(label)}
-                                onCheckedChange={() => onSelect(label)}
+                                onCheckedChange={onSelect}
                                 onSelect={(e) => e.preventDefault()}
                             >
                                 {label}
@@ -82,7 +72,7 @@ export function DropdownList() {
                         <DropdownMenuItem
                             // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
                             key={index}
-                            onSelect={() => onSelect(label)}
+                            onSelect={onSelect}
                         >
                             {label}
                         </DropdownMenuItem>

@@ -21,8 +21,6 @@ const AXES: [FrozenType, { rows: boolean; columns: boolean }][] = [
 
 function frozenContext(frozen: Sheet['frozen']): { ctx: Context; cache: GlobalCache } {
     const cache: GlobalCache = {
-        undoList: [],
-        redoList: [],
         scrollLeft: 0,
         scrollTop: 0,
         scrollListeners: new Set(),
@@ -39,7 +37,6 @@ function frozenContext(frozen: Sheet['frozen']): { ctx: Context; cache: GlobalCa
             workbookContainer: ref(),
             hooks: { current: {} },
         }),
-        sheets,
         book: bookOf(sheets),
         currentSheetId: 's1',
         visibledatarow: [20, 40, 60, 80],
