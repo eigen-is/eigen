@@ -598,6 +598,14 @@ test('an emote takes its target from the members, as a pill with no space after 
     await cleanup();
 });
 
+test('an emote with nobody after it is sent as typed', async () => {
+    const { sends, send, cleanup } = await mountSending();
+    await send('/wave');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(sentTexts(sends)).toEqual(['/wave']);
+    await cleanup();
+});
+
 test('/inspect takes a member as their typed address, not a pill', async () => {
     const { sends, box, cleanup } = await mountSending();
     await typeInBox(box, '/inspect gr');
