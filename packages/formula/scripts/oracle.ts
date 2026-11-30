@@ -9,7 +9,7 @@ import * as fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Literal, SheetSource } from '../src/index';
-import { Engine, FUNCTIONS } from '../src/index';
+import { Engine, FUNCTIONS, REF } from '../src/index';
 import { isExcelFunction } from '../src/names';
 import type { FormulaNode } from '../src/text';
 import { GRID_COLUMNS, GRID_ROWS, NodeKind, printA1, RefFlag, RefKind, SheetKind, Token, toA1 } from '../src/text';
@@ -366,8 +366,7 @@ function bookMode(file: string): BookReport {
         }
     }
     const engine = new Engine(sourcesOf(book, true), 0, 0, false);
-    const { loops } = engine.recalc(Number.POSITIVE_INFINITY);
-    const looped = new Set(loops.map((loop) => keyOf(ids.indexOf(loop.sheet), loop.row, loop.column)));
+    engine.recalc(Number.POSITIVE_INFINITY);
     const value = (sheet: number, row: number, column: number) => engine.valueOf(ids[sheet], row, column);
 
     // Not comparable, then not built: the formula's own reason, or a cell it reads that has one.
@@ -377,8 +376,8 @@ function bookMode(file: string): BookReport {
             ? 'NC a 1904 workbook'
             : cell.value === null
               ? 'NC no cached value'
-              : book.iterate && looped.has(keyOf(sheet, cell.row, cell.column))
-                ? 'NC a loop under iterative calculation'
+              : book.iterate && value(sheet, cell.row, cell.column) === REF
+                ? 'NC #REF!, as a loop holds, under iterative calculation'
                 : own.own;
         if (reason !== '') excluded.set(sheet, cell.row, cell.column, reason);
     }

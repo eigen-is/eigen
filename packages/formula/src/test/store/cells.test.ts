@@ -4,7 +4,7 @@ import type { SheetSource } from '../../store/workbook';
 import { Workbook } from '../../store/workbook';
 import { GRID_ROWS } from '../../text';
 import { ERRORS } from '../../values/errors';
-import { stored } from '../recalc/support';
+import { pendingAt, stored } from '../recalc/support';
 import type { TestCell } from './support';
 import { source } from './support';
 
@@ -75,7 +75,7 @@ describe('load', () => {
             return [
                 engine.valueOf('s1', row, column),
                 engine.formulaOf('s1', row, column),
-                engine.isPending('s1', row, column),
+                pendingAt(engine, 's1', row, column),
                 engine.nextCell('s1', column, row, row),
                 walked,
             ];

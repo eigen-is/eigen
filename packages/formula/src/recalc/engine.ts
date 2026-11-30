@@ -9,7 +9,6 @@ import type { LineEdit } from '../edit/transform';
 import { sheetEdit } from '../edit/transform';
 import { Fact } from '../eval/facts';
 import { FUNCTIONS } from '../functions/library';
-import { SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { CellSink, Literal, SheetSource } from '../store/workbook';
 import { admit, admitRows, ChangeKind, Workbook } from '../store/workbook';
@@ -174,12 +173,6 @@ export class Engine {
     public isGiven(sheet: string, row: number, column: number): boolean {
         const shape = this.shapeAt(sheet, row, column);
         return shape > 0 && (this.calc.factsOf(shape) & Fact.Kept) !== 0;
-    }
-
-    // Whether a cell holds a formula that is still to be computed.
-    public isPending(sheet: string, row: number, column: number): boolean {
-        const cells = this.workbook.known(sheet).columns[column];
-        return cells !== undefined && row < cells.length && cells.kind[row] > SETTLED;
     }
 
     // Reports the cells of a block that hold a value or a formula, a column at a time and down its rows, as a load

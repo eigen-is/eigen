@@ -1,8 +1,8 @@
 // One column of one sheet: four parallel typed arrays over its rows, holding each cell's value and, for a formula,
 // the id of its shape. A column ends at its last cell, is loaded at exactly its rows and grows to an eighth more
-// than it needs. It counts its errors, its formulas still to compute and its cells on a loop, the last two for its
-// sheet too, so a loop can skip a column or a sheet, and keeps the spans of rows that may hold one to compute, which
-// a pass and the read of an area walk.
+// than it needs. It counts its errors and its formulas still to compute, the last for its sheet too, so a loop can
+// skip a column or a sheet, and keeps the spans of rows that may hold one to compute, which a pass and the read of an
+// area walk.
 
 import type { Edit } from '../edit/map';
 import { mapSpan, spanEnd } from '../edit/map';
@@ -12,7 +12,7 @@ import type { ColumnIndex } from './column-index';
 export const CellKind = { Empty: 0, Number: 1, Boolean: 2, Text: 3, Error: 4 } as const;
 
 // A kind above the mask carries a flag. Above SETTLED the formula is to be computed or is being computed. LOOP
-// says the cell is on a circular reference, and stays on a computed cell until it is computed again.
+// says a cell in progress is on a circular reference, and goes once it is computed.
 export const KIND_MASK = 15;
 export const LOOP = 32;
 export const SETTLED = 63;
@@ -27,8 +27,8 @@ const SLACK_MAX = 65_536;
 // the span below it: the spans hold more rows that are not pending, and a walk reads the flag of each.
 const SPANS = 128;
 
-// What a sheet counts over all its columns: the formulas still to compute and the cells on a loop.
-type Counts = { pending: number; loops: number };
+// What a sheet counts over all its columns: the formulas still to compute.
+type Counts = { pending: number };
 
 export class Column {
     public kind: Uint8Array;
@@ -42,7 +42,6 @@ export class Column {
     public length: number;
     public errors = 0;
     public pending = 0;
-    public loops = 0;
     // Goes up when a cell of the column is written, moved or emptied.
     public version = 0;
     // What exact lookups keep of the column, true for one version of it.
@@ -108,18 +107,8 @@ export class Column {
         this.flag(top, bottom + 1, count);
     }
 
-    // Says whether the cell is on a circular reference, and keeps the count of those cells.
-    public setLoop(row: number, loop: boolean): void {
-        const kind = this.kind[row];
-        if (((kind & LOOP) !== 0) === loop) return;
-        this.kind[row] = kind ^ LOOP;
-        this.loops += loop ? 1 : -1;
-        this.sheet.loops += loop ? 1 : -1;
-    }
-
     // The cell holds nothing to compute: no formula any more, or one that keeps the value it was given.
     public settle(row: number): void {
-        this.setLoop(row, false);
         if (this.kind[row] > SETTLED) {
             this.pending -= 1;
             this.sheet.pending -= 1;
@@ -127,9 +116,9 @@ export class Column {
         this.kind[row] &= KIND_MASK;
     }
 
-    // The formula of the cell was computed. Whether it is on a loop stays.
+    // The formula of the cell was computed.
     public computed(row: number): void {
-        this.kind[row] &= KIND_MASK | LOOP;
+        this.kind[row] &= KIND_MASK;
         this.pending -= 1;
         this.sheet.pending -= 1;
     }
@@ -259,10 +248,6 @@ export class Column {
             if (kind > SETTLED) {
                 this.pending += by;
                 this.sheet.pending += by;
-            }
-            if (kind & LOOP) {
-                this.loops += by;
-                this.sheet.loops += by;
             }
         }
     }

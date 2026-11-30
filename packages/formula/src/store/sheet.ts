@@ -1,5 +1,5 @@
 // One sheet of the store: its id, its name, its place among the sheets, its columns and what it counts over them:
-// their rows, their formulas still to compute and their cells on a loop. No column exists past the last one ever
+// their rows and their formulas still to compute. No column exists past the last one ever
 // written or past the grid, and every one that holds nothing is one shared empty column, so a sheet costs its cells
 // and a pointer per column before the last. Line edits and moves move the cells only: what a formula's text becomes
 // is the transform's work. The place is the workbook's to write, and the rows left out the host's to say.
@@ -11,7 +11,7 @@ import type { SheetEdit } from '../edit/transform';
 import { Column } from './column';
 
 // Frozen, so a write into it throws: a column is made by `reach` before a write. Its planes hold no row.
-const EMPTY = new Column(0, Object.freeze({ pending: 0, loops: 0 }));
+const EMPTY = new Column(0, Object.freeze({ pending: 0 }));
 Object.freeze(EMPTY);
 
 export class Sheet {
@@ -24,9 +24,8 @@ export class Sheet {
     private readonly held: Column[];
     // The rows the columns hold, together, measured around every change of a column.
     private total = 0;
-    // The formulas still to compute and the cells on a loop, which every column counts here as it counts its own.
+    // The formulas still to compute, which every column counts here as it counts its own.
     public pending = 0;
-    public loops = 0;
     // The rows hidden by hand, the rows a filter left out, and both together: each list is sorted pairs of a first
     // and a last row that share no row. SUBTOTAL and AGGREGATE pass over them.
     private hidden: readonly number[] = [];
@@ -138,7 +137,6 @@ export class Sheet {
             }
             this.total -= column.length;
             this.pending -= column.pending;
-            this.loops -= column.loops;
         }
         this.held.length = kept;
     }

@@ -6,7 +6,7 @@ import { DIV0, Engine, ERROR, REF } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, parseA1, sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import type { Cells } from './support';
-import { at, engineOf, stored, valueAt } from './support';
+import { at, engineOf, pendingAt, stored, valueAt } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 
@@ -40,7 +40,7 @@ function move(from: string, to: string, fromSheet = 's1', toSheet = fromSheet): 
     return { fromSheet, row, column, rows: row2 - row + 1, columns: column2 - column + 1, toSheet, toRow, toColumn };
 }
 const text = (engine: Engine, label: string, sheet = 's1') => engine.formulaOf(sheet, ...at(label));
-const pending = (engine: Engine, label: string, sheet = 's1') => engine.isPending(sheet, ...at(label));
+const pending = (engine: Engine, label: string, sheet = 's1') => pendingAt(engine, sheet, ...at(label));
 function computed(sheets: Readonly<Record<string, Cells>>): Engine {
     const engine = engineOf(sheets);
     engine.recalc(NO_CAP);
@@ -55,7 +55,7 @@ function counting(label: string, count: number): Cells {
 // How many of the cells of column C from row 1 on wait to be computed.
 function waiting(engine: Engine, count: number): number {
     let waits = 0;
-    for (let row = 0; row < count + 4; row += 1) if (engine.isPending('s1', row, 2)) waits += 1;
+    for (let row = 0; row < count + 4; row += 1) if (pendingAt(engine, 's1', row, 2)) waits += 1;
     return waits;
 }
 
@@ -257,7 +257,7 @@ describe('a block that moves', () => {
                 lost: '=RC[-2]+[s2]!RC[-2]',
             },
         ]);
-        expect(engine.isPending('s2', 3, 3)).toBe(false);
+        expect(pendingAt(engine, 's2', 3, 3)).toBe(false);
         expect(engine.valueOf('s2', 3, 3)).toBe(7);
     });
     test('one cell read by a hundred thousand formulas of one shape is a handful of classes', () => {
@@ -306,7 +306,7 @@ describe('a block that moves', () => {
             toRow: last - 1,
             toColumn: 0,
         });
-        expect(engine.isPending('s1', last - 2, 2)).toBe(false);
+        expect(pendingAt(engine, 's1', last - 2, 2)).toBe(false);
         expect([
             engine.formulaOf('s1', last - 2, 2),
             engine.valueOf('s1', last - 2, 2),
@@ -325,16 +325,13 @@ describe('rows and columns', () => {
     test('a loop keeps being one across an edit that moves its cells, with nothing computed', () => {
         const engine = computed({ s1: { A3: '=B3', B3: '=A3', D1: 1 } });
         engine.editLines(rows(true, 2, 2));
-        expect(engine.recalc(0)).toMatchObject({
-            stopped: false,
-            loops: [at('A5'), at('B5')].map(([row, column]) => ({ sheet: 's1', row, column })),
-        });
+        expect(engine.recalc(0)).toEqual({ stopped: false, changed: [] });
+        expect([valueAt(engine, 'A5'), valueAt(engine, 'B5')]).toEqual([REF, REF]);
         engine.moveCells(move('A5:B5', 'C9'));
-        expect(engine.recalc(0).loops).toEqual(
-            [at('C9'), at('D9')].map(([row, column]) => ({ sheet: 's1', row, column })),
-        );
+        expect(engine.recalc(0)).toMatchObject({ stopped: false });
+        expect([valueAt(engine, 'C9'), valueAt(engine, 'D9')]).toEqual([REF, REF]);
         engine.editLines(columns(false, 'D'));
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc(NO_CAP);
         expect([text(engine, 'C9'), valueAt(engine, 'C9')]).toEqual(['=#REF!', REF]);
     });
     test('a criteria range that is deleted, and the range a formula of another sheet reads through @', () => {
@@ -483,7 +480,7 @@ describe('sheets', () => {
         engine.removeSheet('s2');
         engine.setValue('s1', 0, 0, 2);
         engine.addSheet(sheet2(5), 1);
-        expect(engine.isPending('s2', 0, 0)).toBe(true);
+        expect(pendingAt(engine, 's2', 0, 0)).toBe(true);
         expect(engine.valueOf('s2', 0, 0)).toBe(5);
         engine.recalc(NO_CAP);
         expect([engine.valueOf('s2', 0, 0), valueAt(engine, 'B1')]).toEqual([6, 12]);
@@ -572,15 +569,15 @@ describe('sheets', () => {
         expect([placeOf(engine, 's1'), placeOf(engine, 's2')]).toEqual([0, 1]);
     });
     test('a loop through a sheet that goes is no loop any more, and is one again when the sheet returns', () => {
-        const engine = computed({ s1: { A1: '=Sheet2!A1' }, s2: { A1: '=Sheet1!A1' } });
-        expect(engine.recalc(NO_CAP).loops).toHaveLength(2);
+        const engine = computed({ s1: { A1: '=IFERROR(Sheet2!A1,"gone")' }, s2: { A1: '=Sheet1!A1' } });
+        engine.recalc(NO_CAP);
+        expect([valueAt(engine, 'A1'), engine.valueOf('s2', 0, 0)]).toEqual([REF, REF]);
         engine.removeSheet('s2');
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc(NO_CAP);
+        expect(valueAt(engine, 'A1')).toBe('gone');
         engine.addSheet(sheet2(null), 0);
-        expect(engine.recalc(NO_CAP).loops).toEqual([
-            { sheet: 's2', row: 0, column: 0 },
-            { sheet: 's1', row: 0, column: 0 },
-        ]);
+        engine.recalc(NO_CAP);
+        expect([valueAt(engine, 'A1'), engine.valueOf('s2', 0, 0)]).toEqual([REF, REF]);
     });
     test('an edit on one sheet between a write on another and the recalc, and sheets that change place', () => {
         const engine = book();
@@ -604,14 +601,12 @@ describe('what a host reads back', () => {
         engine.setValue('s1', 0, 0, 2);
         const first = engine.recalc(50);
         expect([first.stopped, first.changed]).toEqual([true, [0, 1, 0, 49]]);
-        expect([engine.isPending('s1', 49, 1), engine.isPending('s1', 50, 1), engine.isPending('s1', 0, 0)]).toEqual([
-            false,
-            true,
-            false,
-        ]);
+        expect([pendingAt(engine, 's1', 49, 1), pendingAt(engine, 's1', 50, 1), pendingAt(engine, 's1', 0, 0)]).toEqual(
+            [false, true, false],
+        );
         expect(engine.recalc(NO_CAP).changed).toEqual([0, 1, 50, 99, 0, 2, 0, 99]);
     });
-    test('a loop that came with #REF! is listed by the first pass, one that came with other values once computed', () => {
+    test('a computed load trusts a loop, with #REF! or the 0 Excel shows, until a write reaches it', () => {
         const engine = new Engine(
             [
                 {
@@ -633,23 +628,16 @@ describe('what a host reads back', () => {
             0,
             true,
         );
-        const first = [
-            { sheet: 's1', row: 0, column: 0 },
-            { sheet: 's1', row: 1, column: 0 },
-        ];
-        expect(engine.isPending('s1', 0, 0)).toBe(true);
-        // Only #REF! can stand for a loop: a formula that came with any other value is taken as computed.
-        const settled = [3, 5, 7].map((column) => engine.isPending('s1', 0, column));
-        expect(settled).toEqual([false, false, false]);
-        expect(engine.recalc(NO_CAP)).toEqual({ loops: first, stopped: false, changed: [] });
+        // A formula that came with any value is taken as computed.
+        const settled = [0, 3, 5, 7].map((column) => pendingAt(engine, 's1', 0, column));
+        expect(settled).toEqual([false, false, false, false]);
+        expect(engine.recalc(NO_CAP)).toEqual({ stopped: false, changed: [] });
         engine.setValue('s1', 0, 2, 7);
-        expect(engine.recalc(NO_CAP).loops).toEqual(first);
+        engine.recalc(NO_CAP);
+        expect([valueAt(engine, 'A1'), valueAt(engine, 'D1'), valueAt(engine, 'F1')]).toEqual([REF, 8, 0]);
         engine.setFormula('s1', 0, 5, '=R[1]C');
-        expect(engine.recalc(NO_CAP).loops).toEqual([
-            ...first,
-            { sheet: 's1', row: 0, column: 5 },
-            { sheet: 's1', row: 1, column: 5 },
-        ]);
+        engine.recalc(NO_CAP);
+        expect([valueAt(engine, 'F1'), valueAt(engine, 'F2')]).toEqual([REF, REF]);
     });
     test('the stored text of a cell, and a block filled with one', () => {
         const engine = engineOf({ s1: { A1: 4, B1: '=A1*2' } });

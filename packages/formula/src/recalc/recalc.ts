@@ -9,7 +9,7 @@ import { Evaluator, SPENT } from '../eval/evaluator';
 import { FACT_BITS, Fact, shapeFacts } from '../eval/facts';
 import type { Registry } from '../functions/registry';
 import type { Column } from '../store/column';
-import { CellKind, DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
+import { DIRTY, KIND_MASK, LOOP, RUNNING, SETTLED } from '../store/column';
 import type { Sheet } from '../store/sheet';
 import type { Change, Draft, Literal, Workbook } from '../store/workbook';
 import { ChangeKind } from '../store/workbook';
@@ -21,12 +21,7 @@ import { planEdit } from './edit-plan';
 import { Records } from './records';
 import { ReverseIndex, TABS } from './reverse-index';
 
-type CellAddress = { readonly sheet: string; readonly row: number; readonly column: number };
-
 export type RecalcResult = {
-    // Every cell of the workbook that is on a circular reference, in sheet, column, row order. Final only when
-    // `stopped` is false. Only computing finds a loop, so one loaded with other values than #REF! shows once computed.
-    readonly loops: readonly CellAddress[];
     // True when the pass met its cap or its host halted it, with formulas still to compute. What it computed stays,
     // and the next goes on.
     readonly stopped: boolean;
@@ -335,7 +330,6 @@ export class Recalc {
                 const column = this.columns[i];
                 const kind = column.kind[this.rows[i]];
                 if (kind <= SETTLED) continue;
-                column.setLoop(this.rows[i], false);
                 column.kind[this.rows[i]] = (kind & KIND_MASK) | DIRTY;
             }
             this.size = 0;
@@ -344,18 +338,7 @@ export class Recalc {
             if (thrown !== STOP) throw thrown;
             stopped = true;
         }
-        const loops: CellAddress[] = [];
-        for (const sheet of workbook.sheets) {
-            const { columns } = sheet;
-            const listed = loops.length + sheet.loops;
-            for (let c = 0; loops.length < listed && c < columns.length; c += 1) {
-                const { kind, length } = columns[c];
-                for (let row = 0; columns[c].loops > 0 && row < length; row += 1) {
-                    if (kind[row] & LOOP) loops.push({ sheet: sheet.id, row, column: c });
-                }
-            }
-        }
-        return { loops, stopped, changed: this.changed };
+        return { stopped, changed: this.changed };
     }
 
     // The value of a cell that a formula in progress reads, its own formula computed first when it is still to be.
@@ -481,11 +464,11 @@ export class Recalc {
     }
 
     // Holds the formulas of a loaded or added sheet this build cannot evaluate, a seed where that changed a computed
-    // load. A load carries no loops, so any other formula that came with #REF! is a seed, to be computed again.
+    // load.
     private hold(sheet: Sheet, computed: boolean): void {
         for (let c = 0; c < sheet.columns.length; c += 1) {
             const column = sheet.columns[c];
-            const { kind, ref, shape, length } = column;
+            const { shape, length } = column;
             // Whether the shape of the row before is one this build cannot evaluate: most rows share it.
             let last = 0;
             let kept = false;
@@ -499,9 +482,6 @@ export class Recalc {
                 if (kept) {
                     const changed = this.keep(column, row, this.workbook.value(column, row));
                     if (changed && computed) extend(this.seeds, sheet.place, c, row);
-                } else if (kind[row] === CellKind.Error && ref[row] === REF.code) {
-                    column.flagRows(row, row);
-                    extend(this.seeds, sheet.place, c, row);
                 }
             }
         }
@@ -563,8 +543,6 @@ export class Recalc {
 
     private enter(sheet: Sheet, column: Column, c: number, row: number): void {
         const at = this.size;
-        // Whether the cell is on a loop is found out again.
-        column.setLoop(row, false);
         column.kind[row] |= RUNNING;
         this.sheets[at] = sheet;
         this.columns[at] = column;
@@ -602,7 +580,7 @@ export class Recalc {
                 continue;
             }
             if (!known) {
-                joined.setLoop(this.rows[at], true);
+                joined.kind[this.rows[at]] |= LOOP;
                 if (this.workbook.put(joined, this.rows[at], REF)) {
                     extend(this.changed, this.sheets[at].place, this.places[at], this.rows[at]);
                 }

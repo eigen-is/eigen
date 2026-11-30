@@ -3,7 +3,7 @@ import type { Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH, sheetFinder } from '../../text';
 import { keyOf } from '../text/support';
-import { at } from './support';
+import { at, pendingAt } from './support';
 
 // A formula that works a reference out at run time, as OFFSET and INDIRECT do, is computed again when a cell of
 // the areas it last resolved is written, and not when another cell is. Two things are pinned for every way such an
@@ -105,7 +105,7 @@ class Book {
         this.pokes += 1;
         this.engine.setValue('first', 0, 1, this.pokes);
         this.engine.recalc(0);
-        const found = labels.filter((label) => this.engine.isPending(sheet, ...at(label)));
+        const found = labels.filter((label) => pendingAt(this.engine, sheet, ...at(label)));
         expect(this.stale()).toEqual([]);
         return found;
     }
@@ -270,7 +270,7 @@ describe('the values of formulas that resolve a reference equal a fresh load', (
         book.set('s', 'E1', 2);
         book.set('s', 'A2', 3);
         expect(book.engine.recalc(3).stopped).toBe(true);
-        expect(book.engine.isPending('s', 0, 1)).toBe(true);
+        expect(pendingAt(book.engine, 's', 0, 1)).toBe(true);
         book.set('s', 'C2', 60);
         book.engine.recalc(2);
         book.set('s', 'A3', 4);
@@ -414,7 +414,7 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
     test('a structural edit flags every one, and the next marking does not', () => {
         const book = new Book({ S: HOSTS });
         book.engine.editLines({ insert: true, spans: [[30, 30]], sheet: 's', rows: true });
-        expect(book.engine.isPending('s', 0, 2) && book.engine.isPending('s', 1, 2)).toBe(true);
+        expect(pendingAt(book.engine, 's', 0, 2) && pendingAt(book.engine, 's', 1, 2)).toBe(true);
         holds(book, 'the edit');
         expect(book.flagged('s', ['C1', 'C2'], () => book.set('s', 'F9', 9))).toEqual([]);
         expect(book.flagged('s', ['C1', 'C2'], () => book.set('s', 'A2', 9))).toEqual(['C1']);
@@ -430,7 +430,7 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
         expect(() => book.engine.editLines({ insert: true, spans: [[5, 5]], sheet: 's', rows: true })).toThrow(
             EditRefusal,
         );
-        expect(book.engine.isPending('s', 0, 2)).toBe(false);
+        expect(pendingAt(book.engine, 's', 0, 2)).toBe(false);
         book.set('s', 'A2', 9);
         holds(book, 'a write into an area after the refusal');
         expect(book.value('s', 'C1')).toBe(9);
@@ -499,7 +499,7 @@ describe('a write to a cell that no area holds leaves the formula alone', () => 
         const book = new Book({ S: cells });
         book.set('s', 'E1', 2);
         expect(book.engine.recalc(3).stopped).toBe(true);
-        expect(book.engine.isPending('s', 0, 2)).toBe(true);
+        expect(pendingAt(book.engine, 's', 0, 2)).toBe(true);
         book.set('s', 'B1', 1);
         holds(book, 'the argument changed before the pass went on');
         expect(book.flagged('s', ['C1'], () => book.set('s', 'H1', 9))).toEqual([]);

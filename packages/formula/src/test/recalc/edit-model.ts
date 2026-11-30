@@ -86,17 +86,15 @@ export function sourcesOf(model: Model): SheetSource[] {
     }));
 }
 
-type Loaded = { engine: Engine; loops: string[] };
-const LOADED = new WeakMap<Model, Loaded>();
+const LOADED = new WeakMap<Model, Engine>();
 
 // A fresh engine over the model's inputs, every formula computed from nothing. A model never changes, so it is
 // loaded once.
-export function fresh(model: Model): Loaded {
+export function fresh(model: Model): Engine {
     let loaded = LOADED.get(model);
     if (loaded === undefined) {
-        const engine = new Engine(sourcesOf(model), 0, 0, false);
-        const { loops } = engine.recalc(Number.POSITIVE_INFINITY);
-        loaded = { engine, loops: loops.map((cell) => `${cell.sheet}!${cell.row},${cell.column}`).sort() };
+        loaded = new Engine(sourcesOf(model), 0, 0, false);
+        loaded.recalc(Number.POSITIVE_INFINITY);
         LOADED.set(model, loaded);
     }
     return loaded;

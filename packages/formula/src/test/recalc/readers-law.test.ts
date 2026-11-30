@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal, SheetSource } from '../../index';
-import { EditRefusal, Engine } from '../../index';
+import { EditRefusal, Engine, REF } from '../../index';
 import { sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import { keyOf } from '../text/support';
 
 // The truth law of who reads a sheet: an engine that went through random writes and edits holds, whenever its
-// passes ran to the end, the values and the loops of an engine that loads the same cells fresh and computes them
+// passes ran to the end, the values of an engine that loads the same cells fresh and computes them
 // all. The books are small sheets whose formulas read each other across sheets, by reference, by a name no sheet
 // has yet, by a reference worked out as they run and by the place of a sheet among the tabs, while the sheets they
 // read are removed, added back under their id, renamed and moved, and new sheets shift every place. A book is
@@ -129,8 +129,15 @@ function run(seed: number, steps: number, counts: Counts): void {
             from.cells(tab.id, (row, column, value) => void values.push(`${row},${column} ${shown(value)}`));
             return `${tab.id}: ${values.join(' | ')}`;
         });
-    const loopsOf = (loops: readonly { sheet: string; row: number; column: number }[]) =>
-        loops.map((loop) => `${loop.sheet} ${loop.row},${loop.column}`);
+    // The sheets that hold #REF!, which a loop holds.
+    const refs = (from: Engine) =>
+        tabs.filter((tab) => {
+            let found = false;
+            from.cells(tab.id, (_row, _column, value) => {
+                if (value === REF) found = true;
+            });
+            return found;
+        }).length;
 
     let fresh = false;
     for (let step = 0; step < steps; step += 1) {
@@ -229,11 +236,10 @@ function run(seed: number, steps: number, counts: Counts): void {
         if (before) expect({ seed, step, changed: result.changed }).toEqual({ seed, step, changed: [] });
         expect({ seed, step, settled: engine.settled() }).toEqual({ seed, step, settled: true });
         const loaded = new Engine(held(false), now, clock, false);
-        const loops = loopsOf(loaded.recalc(NO_CAP).loops);
+        loaded.recalc(NO_CAP);
         expect({ seed, step, values: read(engine) }).toEqual({ seed, step, values: read(loaded) });
-        expect({ seed, step, loops: loopsOf(result.loops) }).toEqual({ seed, step, loops });
         bump('compares');
-        if (new Set(result.loops.map((loop) => loop.sheet)).size > 1) bump('loops on several sheets');
+        if (refs(engine) > 1) bump('#REF! on several sheets');
         if (pick(6) === 0) {
             engine = new Engine(held(true), now, clock, true);
             fresh = true;
@@ -261,7 +267,7 @@ describe('who reads a sheet', () => {
             'stopped passes': 1400,
             'computed loads': 1800,
             'written before the first pass of a computed load': 1500,
-            'loops on several sheets': 3400,
+            '#REF! on several sheets': 3400,
             refused: 1300,
         };
         for (const [what, floor] of Object.entries(floors)) {

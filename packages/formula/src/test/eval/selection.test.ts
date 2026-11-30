@@ -5,7 +5,7 @@ import * as selectionModule from '../../eval/selection';
 import { selection } from '../../eval/selection';
 import { FUNCTIONS } from '../../functions/library';
 import type { Literal, SheetSource } from '../../index';
-import { CALC, DIV0, Engine, NA, VALUE } from '../../index';
+import { CALC, DIV0, Engine, NA, REF, VALUE } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import { CellKind } from '../../store/column';
 import { ColumnIndex } from '../../store/column-index';
@@ -156,7 +156,8 @@ describe('a column compared with one value', () => {
 
     test('a comparison through the column of its own cell is a loop, as any read of it is', () => {
         const engine = engineOf({ s1: { A1: '=SUM(--(A1:A3=1))', A2: 1 } });
-        expect(engine.recalc(ALL).loops).toHaveLength(1);
+        engine.recalc(ALL);
+        expect(valueAt(engine, 'A1')).toBe(REF);
     });
 
     test('an edit of a key cell or of the key is read by the next pass', () => {

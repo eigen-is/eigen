@@ -4,6 +4,7 @@ import { EditRefusal, Engine } from '../../index';
 import { parseStored, sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import { keyOf } from '../text/support';
+import { pendingAt } from './support';
 
 // The law of formulas that work a reference out as they run: a workbook of OFFSET, INDIRECT, colons between calls
 // and SUMIF ranges sized by another, beside plain and clock formulas, under random writes, structural and sheet
@@ -229,7 +230,7 @@ function run(seed: number, steps: number, counts: Counts): void {
         for (const host of probes) {
             const { reads } = host;
             const at = host.id === id ? [0, 2].find((i) => reads[i] === row && reads[i + 1] === column) : undefined;
-            const pending = engine.isPending(host.id, host.row, host.column);
+            const pending = pendingAt(engine, host.id, host.row, host.column);
             const where = `seed ${seed} step ${step} ${host.id} ${host.row},${host.column}`;
             if (at === undefined) {
                 expect(`${where} flagged ${pending}`).toBe(`${where} flagged false`);

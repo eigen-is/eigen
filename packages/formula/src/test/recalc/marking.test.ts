@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Literal } from '../../index';
-import { Engine } from '../../index';
+import { Engine, REF } from '../../index';
 import type { TestCell } from '../store/support';
 import { random, source } from '../store/support';
 
@@ -62,7 +62,7 @@ const every = (column: string) => Array.from({ length: LINES }, (_, line) => `${
 describe('small rectangles under one tall reference', () => {
     test.each(READERS)('a first recalc computes every formula: %s', (_name, reader) => {
         const engine = new Engine([source('s', ladder(LINES, reader, null, 1))], 0, 0, false);
-        expect(engine.recalc(NO_CAP)).toMatchObject({ loops: [], stopped: false });
+        expect(engine.recalc(NO_CAP)).toMatchObject({ stopped: false });
         for (const line of [0, 1, 150, LINES - 1]) {
             expect([engine.valueOf('s', line * 2, 1), engine.valueOf('s', line * 2, 2)]).toEqual([
                 line * 2,
@@ -239,8 +239,7 @@ describe('formulas that came without a value', () => {
         );
         const result = engine.recalc(NO_CAP);
         expect(result.stopped).toBe(false);
-        expect(result.loops.map(({ row }) => row)).toEqual([3, 4]);
-        expect([0, 1, 2].map((row) => engine.valueOf('s', row, 1))).toEqual([2, 12, 15]);
+        expect([0, 1, 2, 3, 4].map((row) => engine.valueOf('s', row, 1))).toEqual([2, 12, 15, REF, REF]);
         expect(engine.valueOf('t', 0, 0)).toBe(10);
     });
 });

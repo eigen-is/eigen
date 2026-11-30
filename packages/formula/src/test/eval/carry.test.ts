@@ -343,8 +343,7 @@ describe('a loop through a growing range', () => {
         for (let row = 1; row < 6; row += 1) cells.push([row, 0, row, null]);
         const engine = new Engine([sheetOf(cells)], 0, 0, false);
         engine.fillFormula('s1', 0, 3, 5, 3, '=SUM(R1C1:RC1)');
-        const { loops } = engine.recalc(ALL);
-        expect(loops.map((cell) => `${cell.row},${cell.column}`)).toEqual(['0,0', '0,3', '1,3', '2,3']);
+        engine.recalc(ALL);
         for (let row = 0; row < 6; row += 1) expect(engine.valueOf('s1', row, 3)).toBe(REF);
         expect(engine.valueOf('s1', 0, 0)).toBe(REF);
     });

@@ -14,7 +14,7 @@ describe('after any edits, writes and recalcs the engine equals a fresh load of 
         expect(counts.undone).toBeGreaterThan(COUNT ? 0 : 150);
         expect(counts.several).toBeGreaterThan(COUNT ? 0 : 100);
         expect(counts.stopped).toBeGreaterThan(COUNT ? 0 : 100);
-        expect(counts.loops).toBeGreaterThan(COUNT ? 0 : 1000);
+        expect(counts.refs).toBeGreaterThan(COUNT ? 0 : 1000);
         expect(counts.refused).toBeGreaterThan(COUNT ? 0 : 100);
         expect(counts.slots).toBeGreaterThan(COUNT ? 0 : 3000);
     }, 120_000);

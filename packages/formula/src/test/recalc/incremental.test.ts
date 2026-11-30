@@ -307,33 +307,34 @@ describe('a formula that reads cells its references do not name', () => {
 });
 
 describe('circular references between recalcs', () => {
-    test('a loop that a write makes is reported, and its readers are computed', () => {
+    test('a loop that a write makes holds #REF!, and its readers are computed', () => {
         const { engine } = opened({ s1: { A1: 1, B1: '=A1+1', C1: '=B1+1', D1: '=IFERROR(C1,"loop")' } });
         engine.setFormula('s1', 0, 0, '=RC[2]');
-        const { loops } = engine.recalc(NO_CAP);
-        expect(loops.map(({ column }) => column).sort()).toEqual([0, 1, 2]);
+        engine.recalc(NO_CAP);
         expect(['A1', 'B1', 'C1', 'D1'].map((cell) => valueAt(engine, cell))).toEqual([REF, REF, REF, 'loop']);
         engine.setValue('s1', 0, 0, 1);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc(NO_CAP);
         expect(['B1', 'C1', 'D1'].map((cell) => valueAt(engine, cell))).toEqual([2, 3, 3]);
     });
 
-    test('a loop that no write reaches is still reported, and not computed again', () => {
+    test('a loop that no write reaches still holds #REF!, and a write that breaks it computes it again', () => {
         const { engine, computed, write } = opened({ s1: { A1: '=B1', B1: '=A1', C1: 1, D1: '=C1+1', E1: '=A1' } });
+        const values = () => ['A1', 'B1', 'E1'].map((cell) => valueAt(engine, cell));
         engine.setFormula('s1', 0, 0, '=RC[1]');
-        expect(engine.recalc(NO_CAP).loops).toEqual([
-            { sheet: 's1', row: 0, column: 0 },
-            { sheet: 's1', row: 0, column: 1 },
-        ]);
+        engine.recalc(NO_CAP);
+        expect(values()).toEqual([REF, REF, REF]);
         write('C1', 5);
-        expect(engine.recalc(NO_CAP).loops.length).toBe(2);
         expect(computed()).toEqual(['A1', 'B1', 'D1', 'E1']);
+        expect(values()).toEqual([REF, REF, REF]);
         write('B1', 3);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc(NO_CAP);
+        expect(values()).toEqual([3, 3, 3]);
         engine.setFormula('s1', 0, 1, '=RC[-1]');
-        expect(engine.recalc(NO_CAP).loops.length).toBe(2);
+        engine.recalc(NO_CAP);
+        expect(values()).toEqual([REF, REF, REF]);
         engine.clear('s1', 0, 0);
-        expect(engine.recalc(NO_CAP).loops).toEqual([]);
+        engine.recalc(NO_CAP);
+        expect(values()).toEqual([null, null, null]);
     });
 });
 
@@ -362,7 +363,7 @@ describe('the cap of an edit', () => {
     test('an edit computes the formulas of its cone, not of the workbook', () => {
         const engine = filled();
         engine.setValue('s1', 499, 1, 7);
-        expect(engine.recalc(1)).toMatchObject({ loops: [], stopped: false });
+        expect(engine.recalc(1)).toMatchObject({ stopped: false });
         expect(engine.valueOf('s1', 499, 3)).toBe(14);
     });
 
@@ -375,7 +376,7 @@ describe('the cap of an edit', () => {
         expect([499, 500].map((row) => engine.valueOf('s1', row, 3))).toEqual([14, 1000]);
         expect(engine.recalc(1).stopped).toBe(true);
         expect([engine.valueOf('s1', 500, 3), engine.valueOf('s1', 0, 4)]).toEqual([2, null]);
-        expect(engine.recalc(1)).toMatchObject({ loops: [], stopped: false });
+        expect(engine.recalc(1)).toMatchObject({ stopped: false });
         expect(engine.valueOf('s1', 0, 4)).toBe(16);
         expect(engine.recalc(0).stopped).toBe(false);
     });
@@ -395,9 +396,8 @@ describe('the cap of an edit', () => {
             expect(valueAt(engine, 'N1')).toBe(2550);
             for (let pass = 0; result.stopped && pass < 20; pass += 1) result = engine.recalc(cap);
             expect(result.stopped).toBe(false);
-            expect(result.loops).toHaveLength(2);
             expect(valueAt(engine, 'Q1')).toBe(2550 + 42925 + 1);
-            expect(valueAt(engine, 'P2')).toBe(REF);
+            expect([valueAt(engine, 'P1'), valueAt(engine, 'P2')]).toEqual([REF, REF]);
         }
     });
 
@@ -432,7 +432,7 @@ describe('the cap of an edit', () => {
             let result = engine.recalc(cap);
             for (let pass = 0; result.stopped && pass < 1000; pass += 1) result = engine.recalc(cap);
             expect(result.stopped).toBe(false);
-            expect(result.loops).toHaveLength(2);
+            expect([valueAt(engine, 'D1'), valueAt(engine, 'D2')]).toEqual([REF, REF]);
             expect(valueAt(engine, 'C1')).toBe(200 * 201);
         },
     );

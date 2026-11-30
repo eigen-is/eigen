@@ -5,6 +5,7 @@ import { DIV0, EditRefusal, Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
 import type { Reference } from '../../values/value';
 import { random } from '../store/support';
+import { pendingAt } from './support';
 
 // A carry holds through the passes of one settle: a pass that stops at its cap changes no cell a carry has passed,
 // so a running total costs its rows once however small the passes are, and every value is what one pass and a fresh
@@ -284,7 +285,7 @@ describe('what happens between two passes of a capped run', () => {
         const ask = engine.compile('s1', `=SUM(R1C1:R${ROWS}C1)`);
         const before = ask(0, 11);
         engine.setFormula('s1', 4, 0, "='[b.xlsx]S'!R1C1", 505);
-        expect(engine.isPending('s1', 4, 0)).toBe(false);
+        expect(pendingAt(engine, 's1', 4, 0)).toBe(false);
         expect([before, ask(0, 11)]).toEqual([1_491, 1_991]);
     });
 
@@ -295,7 +296,7 @@ describe('what happens between two passes of a capped run', () => {
         // The total the next pass computes first, asked as the pass will read it.
         const ahead = (engine: Engine) => {
             let row = 2;
-            while (row < ROWS - 1 && !engine.isPending('s1', row, 1)) row += 1;
+            while (row < ROWS - 1 && !pendingAt(engine, 's1', row, 1)) row += 1;
             expect(engine.compile('s1', '=SUM(R1C3:RC3)')(row, 11)).toBe(
                 engine.compile('s1', `=SUM(R[${-row}]C3:RC3)`)(row, 11),
             );
@@ -444,7 +445,7 @@ describe('the law of carries through capped passes', () => {
                     let row = pick(SIZE);
                     if (pick(2) === 0) {
                         const column = 1 + pick(5);
-                        for (row = 0; row < SIZE - 1 && !capped.isPending('s1', row, column); row += 1);
+                        for (row = 0; row < SIZE - 1 && !pendingAt(capped, 's1', row, column); row += 1);
                     }
                     const n = 1 + pick(4);
                     for (let at = row; at < row + n && at < SIZE; at += 1) {

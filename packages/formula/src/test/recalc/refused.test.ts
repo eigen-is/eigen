@@ -3,7 +3,7 @@ import type { LineEdit, Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '../../text';
 import { oneSpan } from '../edit/support';
-import { engineOf, stored } from './support';
+import { engineOf, pendingAt, stored } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 
@@ -43,7 +43,7 @@ function read(engine: Engine): string[] {
         for (let row = 0; row < 8; row += 1) {
             for (let column = 0; column < 8; column += 1) {
                 const text = engine.formulaOf(sheet, row, column);
-                const waits = engine.isPending(sheet, row, column);
+                const waits = pendingAt(engine, sheet, row, column);
                 cells.push(`${sheet} ${row},${column} ${text} ${show(engine.valueOf(sheet, row, column))} ${waits}`);
             }
         }
@@ -282,7 +282,7 @@ function held(engine: Engine, sheets: readonly string[]): string[] {
     const all: string[] = [];
     for (const sheet of sheets) {
         engine.cells(sheet, (row, column, value, formula) => {
-            const waits = engine.isPending(sheet, row, column);
+            const waits = pendingAt(engine, sheet, row, column);
             all.push(`${sheet} ${row},${column} ${formula?.length} ${formula?.slice(0, 40)} ${show(value)} ${waits}`);
         });
         for (let column = 0; column <= engine.lastColumn(sheet) + 1; column += 1) {

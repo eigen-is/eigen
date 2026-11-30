@@ -3,6 +3,7 @@ import type { SheetSource } from '../../index';
 import { Engine } from '../../index';
 import type { TestCell } from '../store/support';
 import { source } from '../store/support';
+import { pendingAt } from './support';
 
 // The door for the rows a sheet hides or filters: what it takes, which formulas a change of them computes again,
 // when it unsettles the engine, and how a load brings them. A formula loaded with the text 'kept' shows anything
@@ -53,7 +54,7 @@ function opened(s: SheetSource = source('s', S), t: SheetSource = source('t', T)
             ['t', T],
         ] as const) {
             for (const [row, column] of cells) {
-                if (column === 2 && engine.isPending(id, row, column)) pending.push(`${id}!${row + 1}`);
+                if (column === 2 && pendingAt(engine, id, row, column)) pending.push(`${id}!${row + 1}`);
             }
         }
         expect(first.stopped).toBe(pending.length > 0);

@@ -3,7 +3,7 @@
 // model of edit-model.ts and a fresh engine loaded from it.
 
 import type { Engine as EngineType, LineEdit, Move, Rewrite, SheetSource } from '../../index';
-import { EditRefusal, Engine } from '../../index';
+import { EditRefusal, Engine, REF } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, mapIndex, sheetEdit as onAxis } from '../../text';
 import { oneSpan, random } from '../edit/support';
 import { spanFault } from '../store/support';
@@ -27,6 +27,7 @@ import {
     textOf,
     written,
 } from './edit-model';
+import { pendingAt } from './support';
 
 const NO_CAP = Number.POSITIVE_INFINITY;
 
@@ -104,7 +105,7 @@ export type Counts = {
     unflagged: number;
     compared: number;
     values: number;
-    loops: number;
+    refs: number;
     stopped: number;
     undone: number;
     rewrites: number;
@@ -159,7 +160,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         unflagged: 0,
         compared: 0,
         values: 0,
-        loops: 0,
+        refs: 0,
         stopped: 0,
         undone: 0,
         rewrites: 0,
@@ -304,9 +305,9 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
         };
         // Right after an edit: a formula that is not flagged already holds what a fresh load computes.
         const unflagged = () => {
-            const { engine: loaded } = fresh(model);
+            const loaded = fresh(model);
             everyCell((sheet, row, column, cell) => {
-                if (cell === undefined || cell.formula === null || engine.isPending(sheet.id, row, column)) return;
+                if (cell === undefined || cell.formula === null || pendingAt(engine, sheet.id, row, column)) return;
                 const shown = show(engine.valueOf(sheet.id, row, column));
                 const expected = show(loaded.valueOf(sheet.id, row, column));
                 if (shown !== expected)
@@ -314,19 +315,18 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
                 counts.unflagged += 1;
             });
         };
-        const settled = (loops: readonly { sheet: string; row: number; column: number }[]) => {
+        const settled = () => {
             const loaded = fresh(model);
             everyCell((sheet, row, column) => {
-                const shown = show(engine.valueOf(sheet.id, row, column));
-                const expected = show(loaded.engine.valueOf(sheet.id, row, column));
+                const value = engine.valueOf(sheet.id, row, column);
+                const shown = show(value);
+                const expected = show(loaded.valueOf(sheet.id, row, column));
                 if (shown !== expected) fail(`${sheet.id} ${row},${column} is ${shown}, fresh ${expected}`);
-                if (engine.isPending(sheet.id, row, column)) fail(`${sheet.id} ${row},${column} is still pending`);
+                if (pendingAt(engine, sheet.id, row, column)) fail(`${sheet.id} ${row},${column} is still pending`);
                 counts.values += 1;
+                // A loop holds #REF!, as do its readers.
+                if (value === REF) counts.refs += 1;
             });
-            const found = loops.map((cell) => `${cell.sheet}!${cell.row},${cell.column}`).sort();
-            if (found.join(' ') !== loaded.loops.join(' '))
-                fail(`loops ${found.join(' ')}, fresh ${loaded.loops.join(' ')}`);
-            counts.loops += found.length;
             counts.compared += 1;
             if (edits > 1) counts.several += 1;
             edits = 0;
@@ -356,7 +356,7 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             }
             unmarked = false;
             if (result.stopped) counts.stopped += 1;
-            else settled(result.loops);
+            else settled();
         };
 
         const cover = (applied: Applied, rewrites: readonly Rewrite[]) => {
@@ -643,9 +643,9 @@ export function runLaw(seed: number, count: number, steps: number, edge: number,
             if (op.kind === 'remove') removed = removed.filter((sheet) => sheet.id !== op.id);
             model = before;
             log.push(`recalc ${NO_CAP}`);
-            const { loops } = engine.recalc(NO_CAP);
+            engine.recalc(NO_CAP);
             inputs();
-            settled(loops);
+            settled();
             counts.undone += 1;
         };
 

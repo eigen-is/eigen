@@ -3,6 +3,7 @@ import { FUNCTIONS } from '../../functions/library';
 import type { Literal, SheetSource } from '../../index';
 import { Engine } from '../../index';
 import { Recalc } from '../../recalc/recalc';
+import { SETTLED } from '../../store/column';
 import { Workbook } from '../../store/workbook';
 import { parseA1, printStored, sheetFinder } from '../../text';
 
@@ -48,6 +49,12 @@ export function engineOf(sheets: Readonly<Record<string, Cells>>): Engine {
         0,
         false,
     );
+}
+
+// Whether a cell holds a formula that is still to be computed.
+export function pendingAt(engine: Engine, sheet: string, row: number, column: number): boolean {
+    const cells = engine['workbook'].known(sheet).columns[column];
+    return cells !== undefined && row < cells.length && cells.kind[row] > SETTLED;
 }
 
 export function valueAt(engine: Engine, label: string, sheet = 's1') {

@@ -81,9 +81,9 @@ test('a formula above the rows another reads is on no loop with a cell that read
         cell(0, 1, null, '=RC[-1]+1');
     };
     const workbook = new Workbook([{ id: 's1', name: 's1', cells }], false);
-    const { loops } = new Recalc(workbook, FUNCTIONS, 0, 0, false).pass(Number.POSITIVE_INFINITY, null);
+    new Recalc(workbook, FUNCTIONS, 0, 0, false).pass(Number.POSITIVE_INFINITY, null);
     const [total, reader] = workbook.sheets[0].columns;
-    expect([loops, workbook.value(total, 0), workbook.value(reader, 0)]).toEqual([[], 45, 46]);
+    expect([workbook.value(total, 0), workbook.value(reader, 0)]).toEqual([45, 46]);
 });
 
 describe('a pending cell near the rows a formula reads costs no walk of those rows', () => {
