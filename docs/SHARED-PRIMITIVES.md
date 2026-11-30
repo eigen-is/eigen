@@ -726,7 +726,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (494)
+## Types (493)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -950,7 +950,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PathWatchStatus` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `Person` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `PublicConfig` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
-| `PublicUser` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `RecentPath` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `RecipientSummary` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `RecurrenceScope` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
@@ -1225,7 +1224,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1343)
+## Utilities & constants (1344)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2082,6 +2081,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `peopleNamedIn` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `personLabel` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `RECURRENCE_SCOPES` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `referenceKind` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `referenceOf` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `RESTART_REASONS` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SEARCH_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/search.ts |

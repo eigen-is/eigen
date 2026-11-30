@@ -77,6 +77,16 @@ export async function lookUpReferences(values: readonly string[]): Promise<Recor
     return Object.fromEntries(entries);
 }
 
+// The same for a visitor without a login, such as on a public link, who learns only a member's or a team's name and
+// photo: an address, a guest and a former member are nobody.
+export async function lookUpReferencesForVisitor(values: readonly string[]): Promise<Record<string, Person>> {
+    const entries = Object.entries(await lookUpReferences(values)).map(([value, person]): [string, Person] => {
+        if (person.kind === 'member') return [value, { ...person, email: '' }];
+        return [value, person.kind === 'team' ? person : { kind: 'nobody' }];
+    });
+    return Object.fromEntries(entries);
+}
+
 // A stored reference in words, as the browser shows it.
 export async function referenceLabel(ref: Reference): Promise<string> {
     return personLabel(await lookUpReference(ref));

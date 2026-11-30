@@ -6,7 +6,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { API_HOST } from '@workspace/lib/api';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
-import type { Person, PublicUser } from '@workspace/lib/types/public';
+import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../../happy-dom';
 import { waitUntil } from '../../../wait-until';
 
@@ -49,10 +49,10 @@ const LOOKUP: Record<string, Person> = {
     [OWN_DOMAIN]: { kind: 'email', email: OWN_DOMAIN, memberDomain: true },
     [BOSS]: { kind: 'email', email: BOSS, memberDomain: false },
 };
-// The public route knows only current members and teams, by id.
-const PUBLIC: Record<string, PublicUser> = {
-    [ANNA]: { name: 'Anna Jansen', avatar: `p/avatar/${ANNA}` },
-    [TEAM]: { name: 'Design', avatar: `p/avatar/${TEAM}` },
+// The public route knows only current members and teams, by id, and gives no address.
+const PUBLIC: Record<string, Person> = {
+    [ANNA]: { kind: 'member', name: 'Anna Jansen', email: '', avatar: `p/avatar/${ANNA}` },
+    [TEAM]: { kind: 'team', name: 'Design', avatar: `p/avatar/${TEAM}` },
 };
 const CARDS = [
     { id: 'c1', firstName: 'Jan', lastName: 'Card', email: [OUTSIDER], etag: 'e1' },
@@ -81,7 +81,7 @@ beforeEach(() => {
             if (url.endsWith('/users/lookup'))
                 return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
             if (url.endsWith('/p/users')) {
-                return Response.json(Object.fromEntries(ids.filter((id) => PUBLIC[id]).map((id) => [id, PUBLIC[id]])));
+                return Response.json(Object.fromEntries(ids.map((id) => [id, PUBLIC[id] ?? { kind: 'nobody' }])));
             }
             if (url.endsWith(`/contacts/${VIEWER.id}/contacts`)) return Response.json(CARDS);
             return new Response('Not found', { status: 404 });
