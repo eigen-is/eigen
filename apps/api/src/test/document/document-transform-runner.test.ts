@@ -57,7 +57,8 @@ function pngMedia(buffers: ArrayBuffer[]): ExportMedia[] {
 }
 
 function makeImportRequest(directive: TestDirective = {}, data: ArrayBuffer = new ArrayBuffer(0)): TestRequest {
-    return { kind: 'import', sourceFormat: 'xlsx', targetType: 'eigensheets', maxMediaBytes: 0, data, test: directive };
+    const job = { kind: 'import', sourceFormat: 'xlsx', targetType: 'eigensheets', maxMediaBytes: 0 } as const;
+    return { ...job, current: undefined, data, test: directive };
 }
 
 function makeCompactRequest(directive: TestDirective = {}): TestRequest {

@@ -10,6 +10,7 @@ export {
     toA1,
     unquoteSheetName,
 } from './a1-notation';
+export { applyOps } from './book/apply-ops';
 export type { Book, Literal, Sheet } from './book/handle';
 export { cellsOf } from './book/handle';
 export { BLANK_SHEET_ID, loadBook } from './book/load-book';

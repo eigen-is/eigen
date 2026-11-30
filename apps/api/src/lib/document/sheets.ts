@@ -1,43 +1,14 @@
 // A workbook's Yjs doc on the server, in the transform process. Every reader, such as an export, the preview and the
 // search extract, reads the book through `readBook`. `compactBook` folds the head of the log into a new snapshot when
-// the document closes, and `replaceBook` builds the book a restore writes over a document. Import… as new tabs still
-// replays the old state in `addSheetsBatch`.
+// the document closes, and `replaceBook` builds the book a restore or an import writes over a document.
 
-import type { Op, Sheet } from '@workspace/lib/sheets';
-import { batchLog, decodeSheetsSnapshot, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
+import { batchLog, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { Workbook } from '@workspace/sheet/engine';
-import {
-    copySheetName,
-    decodeOrDefault,
-    loadBook,
-    mapChartRefs,
-    renameSheetTexts,
-    replaySheetsOps,
-    sheetFinder,
-    sheetNameKey,
-} from '@workspace/sheet/engine';
+import { loadBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
-import type { SheetsWeight } from '../import/sheets/limits';
-import { assertInsertFits } from '../import/sheets/limits';
-import type { SheetsWorkbookJson, TransformWarning } from './transform/protocol';
-
-// What the old engine's recalc lets an untrusted workbook's formulas cost, in the import and in Import… as new tabs.
-// Past any bound the recalc fails like any other, and the sheets keep the values they hold.
-export const SERVER_RECALC_BUDGET = {
-    // The slots the dependency index lists each range in, the range cut to its sheet. A range lies in the 64 × 16
-    // blocks it meets, but a long range from the top or left takes one slot per column or row instead.
-    maxDependencySlots: 280_000_000,
-    // The index entries the formula cells' lookups visit, whether a range covers the cell or not. A range that covers
-    // no cell makes no link, so the links alone would not bound the time spent counting.
-    maxDependencyVisits: 90_000_000,
-    // The links between formulas, one per formula cell a formula reads. They bound the graph's memory, which the slots
-    // don't, because a whole column costs one slot but many formulas reading it make many links.
-    maxDependencyEdges: 40_000_000,
-    // The cells the evaluation of ranges reads, which bounds the recalc time.
-    maxCellsRead: 32_000_000,
-};
+import type { TransformWarning } from './transform/protocol';
 
 // The time a read gives the formulas nobody computed yet, which the shortest job that reads, a preview, has room for.
 const READ_RECALC_MS = 10_000;
@@ -108,44 +79,4 @@ export function replaceBook(
 // `until`. Formulas it did not finish hold the values they last had.
 function settle(book: Workbook, until: number): void {
     book.engine.recalc(Number.POSITIVE_INFINITY, () => performance.now() >= until);
-}
-
-// Import… as new tabs: one batch of addSheet ops, which an open tab adds live as a peer's and keeps its undo. The
-// workbook is replayed as a tab opening it shows it, so a sheet an earlier insert added holds its name.
-export function addSheetsBatch(workbook: SheetsWorkbookJson, snapshotJson: string, weight: SheetsWeight): Op[] {
-    const current = replaySheetsOps(
-        decodeOrDefault(workbook.snapshot).sheets,
-        JSON.parse(workbook.batches),
-        undefined,
-        SERVER_RECALC_BUDGET,
-    );
-    assertInsertFits(current, weight);
-    const imported = decodeSheetsSnapshot(snapshotJson);
-    const taken = current.map((sheet) => sheet.name);
-    const renames = new Map<string, string>();
-    const fresh = imported.map((sheet) => {
-        const clashes = taken.some((other) => sheetNameKey(other) === sheetNameKey(sheet.name));
-        const name = clashes ? copySheetName(sheet.name, taken) : sheet.name;
-        if (name !== sheet.name) renames.set(sheet.name, name);
-        taken.push(name);
-        return { id: crypto.randomUUID(), name };
-    });
-    const ids = new Map(imported.map((sheet, i) => [sheet.id, fresh[i].id]));
-    const findImported = sheetFinder(imported);
-
-    return imported.map((source, i): Op => {
-        const { id, name } = fresh[i];
-        const sheet = renameSheetTexts(source, findImported, renames);
-        const charts = Object.fromEntries(
-            Object.entries(sheet.charts ?? {}).map(([key, chart]) => [
-                key,
-                mapChartRefs(chart, (ref) => {
-                    const sheetId = ids.get(ref.sheetId);
-                    return sheetId ? { ...ref, sheetId } : ref;
-                }),
-            ]),
-        );
-        const value: Sheet = { ...sheet, id, name, order: current.length + i, charts };
-        return { op: 'addSheet', id, path: [], value };
-    });
 }

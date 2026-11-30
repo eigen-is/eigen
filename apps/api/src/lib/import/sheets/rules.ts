@@ -2,14 +2,8 @@
 // the 2007 schema can't hold, a rule or a list over another sheet, into the extension list, read here too. What a rule
 // emits is charged before it is built: the ranges a format or a validation holds, and their text.
 
-import type {
-    ConditionalFormatConditionName,
-    ConditionalFormatRule,
-    DataValidationRule,
-    DefaultConditionalFormatRule,
-    Sheet,
-    SingleRange,
-} from '@workspace/lib/sheets';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
+import type { ConditionalFormatConditionName, DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
     MAX_CONDITIONAL_FORMATS,
@@ -19,6 +13,7 @@ import {
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
 } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { iscelldata, parseA1Range, toA1 } from '@workspace/sheet/engine';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
@@ -43,6 +38,8 @@ import type { DxfLook, ThemePalette } from './styles';
 import { dxfLook, resolveColor } from './styles';
 
 export type RulesContext = {
+    // The sheet's id, which scopes its rules' ids in the book.
+    id: string;
     dxfs: DxfLook[];
     palette: ThemePalette;
     date1904: boolean;
@@ -55,26 +52,26 @@ export type RulesContext = {
     // Counts a rule left out: a conditional format or a validation the engine has no rule for, a conditional format
     // over no range of the grid, or a rule over more ranges than a rule may hold or past the rules a sheet may hold.
     lost: Lost;
-    // Writes the workbook's defined names into a rule's formula, so a list from a name reads the name's range.
-    inline(formula: string): string;
+    // Writes the workbook's defined names into a rule's formula, so a list from a name reads the name's range, and the
+    // sheets' names the reader repaired into a formula or a range.
+    formula(text: string): string;
 };
 
 // A conditional format as the file has it, before its place among the sheet's rules is known. Omit on all rules at
 // once would keep only the fields every kind shares, so the kinds with their own fields go apart.
-type ScaleRule = Extract<ConditionalFormatRule, { type: 'dataBar' | 'colorGradation' }>;
-type ReadFormat = Omit<DefaultConditionalFormatRule, 'order'> | Omit<ScaleRule, 'order'>;
+type ScaleRule = Extract<ConditionalFormatRecord, { type: 'dataBar' | 'colorGradation' }>;
+type ReadFormat = Omit<DefaultRuleRecord, 'order' | 'ranges'> | Omit<ScaleRule, 'order' | 'ranges'>;
 
-export function readRules(
-    rest: XmlElement | undefined,
-    context: RulesContext,
-): Pick<Sheet, 'conditionalFormats' | 'dataValidations'> {
+type Rules = Pick<SheetContent['records'], 'conditionalFormat' | 'validation'>;
+
+export function readRules(rest: XmlElement | undefined, context: RulesContext): Rules {
     if (!rest) return {};
     const extensions = (name: string) =>
         xmlChildren(rest, SML_NS, 'extLst')
             .flatMap((list) => xmlChildren(list, SML_NS, 'ext'))
             .flatMap((ext) => xmlChildren(ext, X14_NS, name));
     const elementText = (element: XmlElement | undefined) => (element ? xmlText(element) : undefined);
-    const inlined = (formula: string | undefined) => (formula === undefined ? undefined : context.inline(formula));
+    const written = (formula: string | undefined) => (formula === undefined ? undefined : context.formula(formula));
 
     // The 2007 schema's elements and Excel 2010's, which hold the same rules in their own names; read lazily, as a
     // flood of rules costs only what is charged.
@@ -96,7 +93,7 @@ export function readRules(
             lookOf: (rule: XmlElement) => dxfLook(xmlChild(rule, X14_NS, 'dxf'), context.palette),
         },
     ];
-    const formats: { priority: number; format: ReadFormat }[] = [];
+    const formats: { priority: number; ranges: Rect[]; format: ReadFormat }[] = [];
     for (const { blocks, sqrefOf, rulesOf, formulasOf, lookOf } of formatLists) {
         for (const block of blocks) {
             const rules = rulesOf(block);
@@ -114,7 +111,7 @@ export function readRules(
             }
             for (const rule of rules) {
                 const formulas = formulasOf(rule).map((formula) =>
-                    context.inline(withoutFuturePrefixes(xmlText(formula))),
+                    context.formula(withoutFuturePrefixes(xmlText(formula))),
                 );
                 context.charge(
                     0,
@@ -124,7 +121,11 @@ export function readRules(
                 const days = context.dates.has(cellKey(ranges[0].row[0], ranges[0].column[0])) ? DAYS_1904 : 0;
                 const format = mapCfRule(rule, formulas, lookOf(rule), ranges, context.palette, days);
                 if (format)
-                    formats.push({ priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10), format });
+                    formats.push({
+                        priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10),
+                        ranges: ranges.map(rectOf),
+                        format,
+                    });
                 else context.lost('conditional-formats-dropped');
             }
         }
@@ -132,10 +133,15 @@ export function readRules(
     // In Excel the lowest priority number wins a property two rules set, and in the engine the last rule does, so
     // the rules come highest number first. Past the rules a sheet may hold, the ones Excel ranks lowest go.
     formats.sort((a, b) => b.priority - a.priority);
-    const conditionalFormats: NonNullable<Sheet['conditionalFormats']> = {};
-    for (const [i, { format }] of formats.entries()) {
+    const conditionalFormat: NonNullable<Rules['conditionalFormat']> = {};
+    for (const [i, { ranges, format }] of formats.entries()) {
         if (i < formats.length - MAX_CONDITIONAL_FORMATS) context.lost('conditional-formats-dropped');
-        else conditionalFormats[`format-${i + 1}`] = { ...format, order: nextRuleOrder(conditionalFormats) };
+        else
+            conditionalFormat[`${context.id}/format-${i + 1}`] = {
+                ...format,
+                ranges,
+                order: nextRuleOrder(conditionalFormat),
+            };
     }
 
     const validationLists = [
@@ -155,24 +161,24 @@ export function readRules(
             },
         },
     ];
-    const dataValidations: NonNullable<Sheet['dataValidations']> = {};
+    const validation: NonNullable<Rules['validation']> = {};
     for (const { validations, sqrefOf, formulaOf } of validationLists) {
-        for (const validation of validations) {
+        for (const element of validations) {
             const rule = mapDataValidation(
-                validation,
-                inlined(formulaOf(validation, 'formula1')),
-                inlined(formulaOf(validation, 'formula2')),
+                element,
+                written(formulaOf(element, 'formula1')),
+                written(formulaOf(element, 'formula2')),
                 context.date1904,
             );
             if (!rule) {
                 // Excel's "Any value" lets everything in, so there is no rule to lose; its prompt alone goes.
-                if ((xmlAttr(validation, '', 'type') ?? 'none') !== 'none') context.lost('validations-dropped');
+                if ((xmlAttr(element, '', 'type') ?? 'none') !== 'none') context.lost('validations-dropped');
                 continue;
             }
             // A rule is stored once over its ranges, so its text is charged once, and each range as one cell.
             context.charge(0, rule.value1.length + rule.value2.length + (rule.hintValue ?? '').length);
             const ranges: SingleRange[] = [];
-            for (const range of rangesOf(sqrefOf(validation) ?? '', context)) {
+            for (const range of rangesOf(sqrefOf(element) ?? '', context)) {
                 context.charge(1, 0);
                 ranges.push(range);
             }
@@ -180,23 +186,27 @@ export function readRules(
             // A sqref may repeat or stack its ranges, so the rule keeps the fewest that cover the same cells. More
             // than a rule may hold leaves the rule out, as a peer's would be.
             const covered = coalescedRanges(ranges);
-            if (covered.length > MAX_RULE_RANGES || Object.keys(dataValidations).length >= MAX_VALIDATIONS) {
+            const count = Object.keys(validation).length;
+            if (covered.length > MAX_RULE_RANGES || count >= MAX_VALIDATIONS) {
                 context.lost('validations-dropped');
                 continue;
             }
             // Numbered and ordered as the file has them: a fresh sheet holds no other rule.
-            dataValidations[`validation-${Object.keys(dataValidations).length + 1}`] = {
-                ranges: covered,
-                order: nextRuleOrder(dataValidations),
+            validation[`${context.id}/validation-${count + 1}`] = {
+                ranges: covered.map(rectOf),
+                order: nextRuleOrder(validation),
                 rule,
             };
         }
     }
-
     return {
-        ...(formats.length > 0 && { conditionalFormats }),
-        ...(Object.keys(dataValidations).length > 0 && { dataValidations }),
+        ...(Object.keys(conditionalFormat).length > 0 && { conditionalFormat }),
+        ...(Object.keys(validation).length > 0 && { validation }),
     };
+}
+
+function rectOf({ row, column }: SingleRange): Rect {
+    return [row[0], column[0], row[1], column[1]];
 }
 
 // A sqref's ranges, corners in order and cut to the grid; a piece that is no reference, or starts past the grid, is
@@ -255,19 +265,17 @@ function mapCfRule(
         const stops = scale ? xmlChildren(scale, SML_NS, 'color') : [];
         const colors = stops.map((stop) => resolveColor(stop, palette)).filter((color) => color !== null);
         // A data bar is solid, as the editor's presets are.
-        if (type === 'dataBar') return colors.length > 0 ? { type, ranges, format: [colors[0]] } : undefined;
+        if (type === 'dataBar') return colors.length > 0 ? { type, format: [colors[0]] } : undefined;
         if (colors.length !== stops.length || (colors.length !== 2 && colors.length !== 3)) return undefined;
         // Excel lists a scale's stops from the minimum, the engine from the maximum.
-        return { type: 'colorGradation', ranges, format: colors.reverse() };
+        return { type: 'colorGradation', format: colors.reverse() };
     }
 
     const format = { ...(look ?? { textColor: null, cellColor: null }) };
     const condition = (conditionName: ConditionalFormatConditionName, conditionValue: string[]) => ({
         type: 'default' as const,
-        ranges,
         format,
         conditionName,
-        conditionRange: [],
         conditionValue,
     });
     const operator = xmlAttr(rule, '', 'operator') ?? '';
@@ -285,16 +293,15 @@ function mapCfRule(
         if (operator === 'between' || operator === 'notBetween') {
             if (formulas.length < 2) return undefined;
             const within = `AND(${tl}>=${formulas[0]},${tl}<=${formulas[1]})`;
-            return cfFormulaRule(operator === 'between' ? within : `NOT(${within})`, ranges, format);
+            return cfFormulaRule(operator === 'between' ? within : `NOT(${within})`, format);
         }
-        return cfFormulaRule(`${tl}${CELL_IS_FORMULA_OP.get(operator)}${formulas[0]}`, ranges, format);
+        return cfFormulaRule(`${tl}${CELL_IS_FORMULA_OP.get(operator)}${formulas[0]}`, format);
     }
     if (type === 'containsText') {
         const text = extractSearchText(formulas[0]);
         if (text !== null) return condition('textContains', [text]);
     }
-    if (FORMULA_BACKED_CF_TYPES.has(type))
-        return formulas.length > 0 ? cfFormulaRule(formulas[0], ranges, format) : undefined;
+    if (FORMULA_BACKED_CF_TYPES.has(type)) return formulas.length > 0 ? cfFormulaRule(formulas[0], format) : undefined;
     if (type === 'top10') {
         const bottom = flag('bottom') === true;
         const percent = flag('percent') === true;
@@ -312,19 +319,10 @@ function mapCfRule(
 }
 
 // Excel anchors a CF formula's relative refs at the first range's top-left, and so does the engine.
-function cfFormulaRule(
-    formula: string,
-    ranges: SingleRange[],
-    format: DefaultConditionalFormatRule['format'],
-): ReadFormat {
-    return {
-        type: 'default',
-        ranges,
-        format,
-        conditionName: 'formula',
-        conditionRange: [],
-        conditionValue: [`=${formula}`],
-    };
+// A formula past the bound a stored formula keeps is none, as no Excel writes one.
+function cfFormulaRule(formula: string, format: DefaultRuleRecord['format']): ReadFormat | undefined {
+    if (formula.length >= MAX_STORED_LENGTH) return undefined;
+    return { type: 'default', format, conditionName: 'formula', conditionValue: [`=${formula}`] };
 }
 
 // Excel wraps a string literal in double quotes and doubles the quotes inside it ('"say ""hi"""'). This gives the text

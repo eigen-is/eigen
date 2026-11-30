@@ -1,30 +1,40 @@
-import { describe, expect, mock, spyOn, test } from 'bun:test';
-import type { Sheet } from '@workspace/lib/sheets';
-import { decodeSheetsSnapshot } from '@workspace/lib/sheets';
-import * as engine from '@workspace/sheet/engine';
-import { SERVER_RECALC_BUDGET } from '../../../lib/document/sheets';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
+import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import { cellsOf, loadBook } from '@workspace/sheet/engine';
+import { workbookOf } from '../../../../../../packages/sheet/src/test/book';
+import type { SheetsImportJob, SheetsInsertJob } from '../../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../../lib/document/transform/protocol';
-import { importXlsxToSheetsSnapshot } from '../../../lib/import/sheets/transform';
+import { importXlsxBook, insertXlsxBatch } from '../../../lib/import/sheets/transform';
 import { ZipReader } from '../../../lib/ooxml/zip';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import { build, stored } from '../../fixtures/raw-zip';
-import { bookOf } from '../../fixtures/sheets-book';
-import { exportXlsx, xlsxFixture } from '../../fixtures/xlsx';
+import { exportXlsx, rowsXml, styleSheet, xlsxFixture } from '../../fixtures/xlsx';
+import { lookAt } from './imported';
 
-const JOB = { maxMediaBytes: 35 * 1024 * 1024 };
+const JOB: SheetsImportJob = {
+    kind: 'import',
+    sourceFormat: 'xlsx',
+    targetType: 'eigensheets',
+    maxMediaBytes: 35 * 1024 * 1024,
+    current: undefined,
+};
+const later = () => Date.now() + 60_000;
+const file = (data: string, name = 'Sheet1') => toTransferableBuffer(xlsxFixture({ sheets: [{ name, data }] }));
+const bookOf = (snapshot: ArrayBuffer) => decodeBook(new TextDecoder().decode(snapshot));
+
+function thrownBy(read: () => unknown): unknown {
+    try {
+        read();
+    } catch (error) {
+        return error;
+    }
+    throw new Error('expected a throw');
+}
 
 // What reading the workbook throws: a slip is a file the reader can't read, an out-of-memory the transform process's.
 describe('a throw reading the xlsx', () => {
     const xlsx = toTransferableBuffer(build([stored('[Content_Types].xml', '<Types/>')]));
-
-    function thrownBy(read: () => unknown): unknown {
-        try {
-            read();
-        } catch (error) {
-            return error;
-        }
-        throw new Error('expected a throw');
-    }
 
     test.each([
         ['a slip', new TypeError('slip'), { status: 400, message: 'Not a valid xlsx file' }],
@@ -36,7 +46,7 @@ describe('a throw reading the xlsx', () => {
         });
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            expect(thrownBy(() => importXlsxToSheetsSnapshot(xlsx, JOB))).toMatchObject(refusal);
+            expect(thrownBy(() => importXlsxBook(xlsx, JOB, later()))).toMatchObject(refusal);
         } finally {
             read.mockRestore();
             warn.mockRestore();
@@ -49,84 +59,191 @@ describe('a throw reading the xlsx', () => {
             throw outOfMemory;
         });
         try {
-            expect(thrownBy(() => importXlsxToSheetsSnapshot(xlsx, JOB))).toBe(outOfMemory);
+            expect(thrownBy(() => importXlsxBook(xlsx, JOB, later()))).toBe(outOfMemory);
         } finally {
             read.mockRestore();
         }
     });
 });
 
-// The import's recalc is the server's, under its budget: past it the recalc fails, and the import keeps Excel's values
-// uncomputed (document-transform.test.ts).
-describe("the formulas' ranges", () => {
-    test("the recalc runs under the server's budget", () => {
-        const original = { ...engine };
-        const budgets: unknown[] = [];
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: (sheets: Sheet[], options?: Parameters<typeof original.recalcSheets>[1]) => {
-                budgets.push(options);
-                return original.recalcSheets(sheets, options);
-            },
-        }));
-        try {
-            importXlsxToSheetsSnapshot(
-                toTransferableBuffer(xlsxFixture({ sheets: [{ data: '<row r="1"><c r="A1"><f>1+1</f></c></row>' }] })),
-                JOB,
-            );
-            expect(budgets).toEqual([SERVER_RECALC_BUDGET]);
-        } finally {
-            mock.module('@workspace/sheet/engine', () => original);
-        }
+describe('a replacing import', () => {
+    test('is a book every reader loads, its formulas computed once, a rich cell read through its runs', () => {
+        const xlsx = file(
+            '<row r="1"><c r="A1" t="inlineStr"><is><r><rPr><b/></rPr><t>Rich</t></r><r><t> text</t></r></is></c><c r="B1" t="str"><f>A1&amp;"!"</f><v>stale</v></c></row>',
+        );
+        const book = bookOf(importXlsxBook(xlsx, JOB, later()).snapshotJson);
+        expect(book?.computed).toBe(true);
+        expect(book?.sheets[0].cells).toEqual([
+            [0, 0, { s: [{ v: 'Rich', bl: 1 }, { v: ' text' }] }],
+            [0, 1, { f: '=RC[-1]&"!"', v: 'Rich text!' }],
+        ]);
     });
-});
 
-// A rich-text cell keeps its text in its runs alone, so the import's recalc reads it there.
-describe('an imported rich-text cell', () => {
-    test('is read by a formula through its runs', () => {
-        const xlsx = xlsxFixture({
-            sheets: [
-                {
-                    data: '<row r="1"><c r="A1" t="inlineStr"><is><r><rPr><b/></rPr><t>Rich</t></r><r><t> text</t></r></is></c><c r="B1" t="str"><f>A1&amp;"!"</f></c></row>',
-                },
-            ],
+    // Every batch written on the book it replaces is of the old generation, so every reader skips it.
+    test('is one generation past the book it replaces, or the first in a new document', () => {
+        const generation = (current: string | undefined) =>
+            bookOf(importXlsxBook(file(rowsXml([['A1', 1]])), { ...JOB, current }, later()).snapshotJson)?.g;
+        expect(generation(undefined)).toBe(1);
+        expect(generation(encodeBook({ ...workbookOf({ id: 'old' }).content(), g: 4 }))).toBe(5);
+        // A snapshot no book loads from is replaced as none.
+        expect(generation('{"v":2}')).toBe(1);
+    });
+
+    // A few cells far down their columns: the book holds each column to its last cell, so they weigh what they reach.
+    test('a book past the value slots is too many cells', () => {
+        const far = (columns: string[]) =>
+            file(rowsXml(columns.map((column): [string, number] => [`${column}1000000`, 1])));
+        expect(
+            bookOf(importXlsxBook(far(['A', 'B', 'C', 'D']), JOB, later()).snapshotJson)?.sheets[0].cells,
+        ).toHaveLength(4);
+        expect(thrownBy(() => importXlsxBook(far(['A', 'B', 'C', 'D', 'E']), JOB, later()))).toMatchObject({
+            status: 413,
+            message: 'Spreadsheet has too many cells',
         });
-        const { snapshotJson } = importXlsxToSheetsSnapshot(toTransferableBuffer(Buffer.from(xlsx)), JOB);
-        const [sheet] = decodeSheetsSnapshot(new TextDecoder().decode(snapshotJson));
-        const cell = (c: number) => sheet.celldata?.find((entry) => entry.r === 0 && entry.c === c)?.v;
-        expect(cell(0)).toEqual({ ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'Rich', bl: 1 }, { v: ' text' }] } });
-        expect(cell(1)?.v).toBe('Rich text!');
     });
-});
 
-// An insert adds the file's weight to the open workbook's, so it is counted as the reader charges the cells.
-describe("an imported workbook's weight", () => {
-    test("is its cells and their text, never the snapshot's JSON", () => {
-        const xlsx = xlsxFixture({
-            sheets: [
-                {
-                    data: '<row r="1"><c r="A1" t="inlineStr"><is><t>hello</t></is></c><c r="B1"><v>12.5</v></c><c r="C1"><f>B1*2</f><v>25</v></c></row>',
-                },
-            ],
+    // A band's run and the plain band after the last styled column end where the grid does.
+    test("a look on the grid's last row and column loads", () => {
+        const styles = styleSheet({
+            fills: ['<fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill>'],
+            xfs: ['<xf fillId="2"/>'],
         });
-        const { weight } = importXlsxToSheetsSnapshot(toTransferableBuffer(Buffer.from(xlsx)), JOB);
-        // "hello" as its value and display, "12.5" and "25" as displays, the formula, and General for each cell.
-        expect(weight).toEqual({ cells: 3, text: 5 + 5 + 4 + 2 + '=B1*2'.length + 3 * 'General'.length });
+        const xlsx = toTransferableBuffer(
+            xlsxFixture({
+                styles,
+                sheets: [
+                    {
+                        data: rowsXml([
+                            ['A1048576', 1, 1],
+                            ['XFD1', 1, 1],
+                        ]),
+                    },
+                ],
+            }),
+        );
+        const [sheet] = bookOf(importXlsxBook(xlsx, JOB, later()).snapshotJson)?.sheets ?? [];
+        expect([lookAt(sheet, 'A1048576').bg, lookAt(sheet, 'XFD1').bg, lookAt(sheet, 'B2').bg]).toEqual([
+            '#FF0000',
+            '#FF0000',
+            undefined,
+        ]);
     });
-});
 
-// The pictures cross back beside the snapshot, each the file an image names, for the main thread to write.
-describe('an imported picture', () => {
-    test('comes back as the media its image names', async () => {
+    // The pictures cross back beside the snapshot, each the file an image names, for the main thread to write.
+    test('brings back the media its images name', () => {
         const image = { index: 'a0', x: 10, y: 10, width: 40, height: 30, mediaName: 'photo.png' };
         const media = [{ name: 'photo.png', contentType: 'image/png', data: toTransferableBuffer(PIXEL_PNG) }];
-        const xlsx = exportXlsx(bookOf({ name: 'Pictures', records: { image: { photo: image } } }), { media });
-        const { snapshotJson, images } = importXlsxToSheetsSnapshot(toTransferableBuffer(xlsx), JOB);
-        const [sheet] = decodeSheetsSnapshot(new TextDecoder().decode(snapshotJson));
-        const names = Object.values(sheet.images ?? {}).map((stored) => stored.mediaName);
+        const xlsx = exportXlsx(cellsOf(workbookOf({ name: 'Pictures', records: { image: { photo: image } } })), {
+            media,
+        });
+        const { snapshotJson, images } = importXlsxBook(toTransferableBuffer(xlsx), JOB, later());
+        const names = Object.values(bookOf(snapshotJson)?.sheets[0].records.image ?? {}).map(
+            (record) => record.mediaName,
+        );
         expect(images.map(({ name, contentType, data }) => [name, contentType, [...new Uint8Array(data)]])).toEqual([
             [names[0], 'image/png', [...PIXEL_PNG]],
         ]);
         expect(images[0].data).toBeInstanceOf(ArrayBuffer);
+    });
+});
+
+describe('an inserting import', () => {
+    const open = (...specs: Parameters<typeof workbookOf>) => ({
+        snapshot: encodeBook({ ...workbookOf(...specs).content(), g: 3, now: 45_000.5, seed: 7 }),
+        entries: [],
+    });
+    const insert = (data: ArrayBuffer, workbook: SheetsInsertJob['workbook']) => {
+        const batch = readBatch(new TextDecoder().decode(insertXlsxBatch(data, { ...JOB, workbook }).batch));
+        if (!batch) throw new Error('no batch');
+        return batch;
+    };
+    const added = (batch: ReturnType<typeof insert>) => {
+        const [op] = batch.ops;
+        if (batch.ops.length !== 1 || op.kind !== 'sheet' || !('add' in op)) throw new Error('no add');
+        return op.add;
+    };
+
+    test("is one batch of one sheet op in the workbook's generation and clock, the tabs after its last", () => {
+        const workbook = open({ id: 's1', name: 'Data' }, { id: 's2', name: 'Notes' });
+        const batch = insert(file(rowsXml([['A1', 2]]), 'Data'), workbook);
+        expect([batch.g, batch.now, batch.seed]).toEqual([3, 45_000.5, 7]);
+        const [sheet] = added(batch);
+        // A fresh id, and a name no tab has.
+        expect(sheet.id).toMatch(/^[0-9a-f-]{36}$/);
+        expect(sheet.fields.name).toBe('Data (2)');
+        const book = loadBook(workbook.snapshot, [batch]);
+        if (typeof book === 'string') throw new Error(book);
+        expect(book.content().sheets.map(({ fields }) => fields.name)).toEqual(['Data', 'Notes', 'Data (2)']);
+    });
+
+    test("names the file's own sheets by their new ids and names: a formula, links, a rule, a list", () => {
+        const xlsx = toTransferableBuffer(
+            xlsxFixture({
+                sheets: [
+                    { name: 'Data', data: rowsXml([['A1', 5]]) },
+                    {
+                        name: 'Uses',
+                        data: rowsXml([['A1', { formula: 'Data!A1*2' }]]),
+                        after: `<hyperlinks><hyperlink ref="B1" location="Data!A1"/><hyperlink ref="C1" location="data"/></hyperlinks><conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>Data!A1&gt;0</formula></cfRule></conditionalFormatting><dataValidations><dataValidation type="list" sqref="A2"><formula1>Data!$A$1:$A$3</formula1></dataValidation></dataValidations>`,
+                    },
+                ],
+            }),
+        );
+        const [data, uses] = added(insert(xlsx, open({ id: 's1', name: 'DATA' })));
+        expect(data.fields.name).toBe('Data (2)');
+        expect(uses.cells).toEqual([
+            [0, 0, { f: `=[${data.id}]!RC*2` }],
+            [0, 1, { link: { type: 'cellrange', address: "'Data (2)'!A1" } }],
+            [0, 2, { link: { type: 'sheet', address: 'Data (2)' } }],
+        ]);
+        expect(Object.values(uses.records.conditionalFormat ?? {})).toMatchObject([
+            { conditionValue: ["='Data (2)'!A1>0"] },
+        ]);
+        expect(Object.values(uses.records.validation ?? {})).toMatchObject([
+            { rule: { value1: "'Data (2)'!$A$1:$A$3" } },
+        ]);
+        // Every record id is the new sheet's, so none is one the workbook holds.
+        expect(Object.keys(uses.records.conditionalFormat ?? {})).toEqual([`${uses.id}/format-1`]);
+    });
+
+    test('a tab the log added keeps its name from the tabs', () => {
+        const workbook = open({ id: 's1', name: 'Data' });
+        const notes = workbookOf({ id: 's2', name: 'Notes' }).content().sheets;
+        const entries = [JSON.stringify({ g: 3, now: 0, seed: 0, ops: [{ kind: 'sheet', add: notes }] })];
+        const [sheet] = added(insert(file(rowsXml([['A1', 1]]), 'Notes'), { ...workbook, entries }));
+        expect(sheet.fields.name).toBe('Notes (2)');
+    });
+
+    // A document no fold has written yet opens on the blank book's one sheet, whose name the tabs leave it.
+    test('a workbook with no snapshot yet keeps its Sheet1 beside the tabs', () => {
+        const [sheet] = added(insert(file(rowsXml([['A1', 1]])), { snapshot: undefined, entries: [] }));
+        expect(sheet.fields.name).toBe('Sheet1 (2)');
+    });
+
+    test('a workbook that does not load takes no tabs', () => {
+        const workbook = { snapshot: '{', entries: [] };
+        expect(thrownBy(() => insertXlsxBatch(file(rowsXml([['A1', 1]])), { ...JOB, workbook }))).toMatchObject({
+            status: 409,
+        });
+    });
+
+    test('tabs the workbook cannot hold beside its own are too large', () => {
+        const workbook = open({ id: 's1', cells: { A1000000: 1, B1000000: 1, C1000000: 1 } });
+        const xlsx = file(
+            rowsXml([
+                ['A1000000', 1],
+                ['B1000000', 1],
+            ]),
+        );
+        expect(thrownBy(() => insert(xlsx, workbook))).toMatchObject({
+            status: 413,
+            message: 'This spreadsheet is too large to import',
+        });
+    });
+
+    test('tabs past the batch bound are too large before they reach a reader', () => {
+        const text = 'a'.repeat(30_000);
+        const rows = Array.from({ length: 600 }, (_, row): [string, string] => [`A${row + 1}`, text]);
+        expect(thrownBy(() => insert(file(rowsXml(rows)), open({ id: 's1' })))).toMatchObject({ status: 413 });
     });
 });

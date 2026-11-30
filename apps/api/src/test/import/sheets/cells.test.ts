@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { PlacedCell } from '../../../lib/import/sheets/cells';
+import { parseStored, printA1, storedText } from '@workspace/formula/text';
+import type { CellLink } from '@workspace/lib/sheets';
+import type { Span } from '@workspace/lib/sheets/ops';
 import { cellKey, readGrid } from '../../../lib/import/sheets/cells';
 import { readBudget, readInBatches } from '../../../lib/import/sheets/package';
 import { readSharedStrings } from '../../../lib/import/sheets/strings';
@@ -7,7 +9,7 @@ import { readLooks } from '../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import { SML, sheetXml } from '../../fixtures/xlsx';
 
-// A worksheet's grid: each cell's value, display, type, formula and look, the borders, row heights and hidden rows.
+// A worksheet's grid: each cell's value, formula and look, the row heights and hidden rows.
 
 const PALETTE = ['#FFFFFF', '#000000'];
 const STYLES = `<numFmts><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts><fonts><font/><font><b/></font></fonts><fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills><borders><border/><border><bottom style="thin"/></border></borders><cellXfs><xf/><xf numFmtId="14"/><xf numFmtId="164"/><xf fontId="1" fillId="2"/><xf><alignment horizontal="left"/></xf><xf borderId="1"/><xf numFmtId="10" fillId="2"/></cellXfs>`;
@@ -18,33 +20,50 @@ function read(
     options: {
         strings?: string[];
         date1904?: boolean;
-        placed?: PlacedCell[];
+        links?: [row: number, column: number, link: CellLink][];
         inline?: (formula: string) => string;
+        // Column spans and the cellXfs index each names.
+        columns?: [Span, number][];
     } = {},
 ) {
     const charged: [number, number][] = [];
-    const copied: number[] = [];
+    const stored: string[] = [];
     const sst = new TextEncoder().encode(
         `<sst xmlns="${SML}">${(options.strings ?? []).map((si) => `<si>${si}</si>`).join('')}</sst>`,
     );
     const part = new TextEncoder().encode(sheetXml({ data }));
     const budget = readBudget();
+    const looks = readLooks(parseOoxml(`<styleSheet xmlns="${SML}">${STYLES}</styleSheet>`) ?? undefined, PALETTE);
     const grid = readGrid(readInBatches(part, 'sheetData', 'row', budget).children, {
-        looks: readLooks(parseOoxml(`<styleSheet xmlns="${SML}">${STYLES}</styleSheet>`) ?? undefined, PALETTE),
+        looks,
+        columns: (options.columns ?? []).map(([span, index]) => [span, looks[index]]),
         strings: readSharedStrings(sst, PALETTE, budget),
         date1904: options.date1904 ?? false,
         palette: PALETTE,
         charge: (cells, text) => charged.push([cells, text]),
-        chargeCopy: (chars) => copied.push(chars),
-        inline: options.inline ?? ((formula) => formula),
-        placed: new Map((options.placed ?? []).map((placed) => [cellKey(placed.r, placed.c), placed])),
+        stored: (formula, row, column) => {
+            stored.push(formula);
+            const key = storedText(`=${options.inline?.(formula) ?? formula}`, row, column, () => undefined);
+            return typeof key === 'string' ? key : undefined;
+        },
+        links: new Map((options.links ?? []).map(([row, column, link]) => [cellKey(row, column), link])),
     });
-    const cell = (ref: string) => {
-        const c = ref.charCodeAt(0) - 65;
-        const r = Number(ref.slice(1)) - 1;
-        return grid.celldata.find((entry) => entry.r === r && entry.c === c)?.v;
+    const at = (ref: string) => {
+        const column = ref.charCodeAt(0) - 65;
+        const row = Number(ref.slice(1)) - 1;
+        return grid.cells.find((entry) => entry.row === row && entry.column === column);
     };
-    return { grid, cell, charged, copied };
+    const cell = (ref: string) => at(ref)?.cell;
+    const look = (ref: string) => at(ref)?.look.attrs;
+    // A formula as the formula bar shows it at its cell.
+    const formula = (ref: string) => {
+        const place = at(ref);
+        const tree = place?.cell?.f === undefined ? undefined : parseStored(place.cell.f);
+        return tree && !('reason' in tree)
+            ? printA1(tree, place?.row ?? 0, place?.column ?? 0, () => undefined)
+            : undefined;
+    };
+    return { grid, cell, look, formula, charged, stored };
 }
 
 function thrown(run: () => unknown): unknown {
@@ -57,28 +76,31 @@ function thrown(run: () => unknown): unknown {
 }
 
 describe('a value', () => {
-    test('a number displays through its format, with no alignment of its own', () => {
-        const { cell } = read('<row r="1"><c r="A1"><v>1.5</v></c><c r="B1" s="6"><v>0.25</v></c></row>');
-        expect(cell('A1')).toEqual({ v: 1.5, m: '1.5', ct: { fa: 'General', t: 'n' } });
-        expect(cell('B1')).toEqual({ v: 0.25, m: '25.00%', bg: '#FFFF00', ct: { fa: '0.00%', t: 'n' } });
+    test('a number wears its format, with no alignment of its own', () => {
+        const { cell, look } = read('<row r="1"><c r="A1"><v>1.5</v></c><c r="B1" s="6"><v>0.25</v></c></row>');
+        expect(cell('A1')).toEqual({ v: 1.5 });
+        expect(look('A1')).toEqual({});
+        expect(cell('B1')).toEqual({ v: 0.25 });
+        expect(look('B1')).toEqual({ bg: '#FFFF00', fa: '0.00%' });
     });
 
     test('strings shared, inline and formula-made, a rich one in its runs alone', () => {
-        const { cell } = read(
+        const { cell, formula } = read(
             '<row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><r><rPr><b/></rPr><t>in</t></r><r><t>line</t></r></is></c><c r="C1" t="str"><f>"a"&amp;"b"</f><v>ab</v></c><c r="D1" t="s"><v>9</v></c><c r="E1" t="s"><v>0</v></c></row>',
             { strings: ['<t>zero</t>', '<r><rPr><i/></rPr><t>ri</t></r><r><t>ch</t></r>'] },
         );
         // A rich cell keeps its text in its runs alone, as the editor writes one.
-        expect(cell('A1')).toEqual({ ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'ri', it: 1 }, { v: 'ch' }] } });
-        expect(cell('B1')).toEqual({ ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'in', bl: 1 }, { v: 'line' }] } });
-        expect(cell('E1')).toEqual({ v: 'zero', m: 'zero', ct: { fa: 'General', t: 's' } });
-        expect(cell('C1')).toEqual({ v: 'ab', m: 'ab', f: '="a"&"b"', ct: { fa: 'General', t: 's' } });
+        expect(cell('A1')).toEqual({ s: [{ v: 'ri', it: 1 }, { v: 'ch' }] });
+        expect(cell('B1')).toEqual({ s: [{ v: 'in', bl: 1 }, { v: 'line' }] });
+        expect(cell('E1')).toEqual({ v: 'zero' });
+        expect(cell('C1')?.v).toBe('ab');
+        expect(formula('C1')).toBe('="a"&"b"');
         // An index past the shared strings is no value.
         expect(cell('D1')).toBeUndefined();
     });
 
     test("a run without properties is in its cell's font, one with them in its own; an empty run is none", () => {
-        const { cell } = read(
+        const { cell, look } = read(
             `<row r="1"><c r="A1" s="${BOLD_FILLED}" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>`,
             {
                 strings: [
@@ -88,62 +110,70 @@ describe('a value', () => {
             },
         );
         expect(cell('A1')).toEqual({
-            bl: 1,
-            bg: '#FFFF00',
-            ct: {
-                fa: 'General',
-                t: 'inlineStr',
-                s: [
-                    { v: 'plain', bl: 1 },
-                    { v: 'it', it: 1 },
-                ],
-            },
+            s: [
+                { v: 'plain', bl: 1 },
+                { v: 'it', it: 1 },
+            ],
         });
+        expect(look('A1')).toEqual({ bl: 1, bg: '#FFFF00' });
         // Runs with no text are a string with none.
-        expect(cell('B1')).toEqual({ v: '', m: '', ct: { fa: 'General', t: 's' } });
+        expect(cell('B1')).toEqual({ v: '' });
     });
 
-    test('booleans and errors', () => {
+    test('booleans and errors, and an error type that names no error is text', () => {
         const { cell } = read(
-            '<row r="1"><c r="A1" t="b"><v>1</v></c><c r="B1" t="b"><v>0</v></c><c r="C1" t="e"><v>#N/A</v></c></row>',
+            '<row r="1"><c r="A1" t="b"><v>1</v></c><c r="B1" t="b"><v>0</v></c><c r="C1" t="e"><v>#N/A</v></c><c r="D1" t="e"><v>#OOPS</v></c></row>',
         );
-        expect(cell('A1')).toEqual({ v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } });
-        expect(cell('B1')).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
-        expect(cell('C1')).toEqual({ v: '#N/A', m: '#N/A', ct: { fa: 'General', t: 'e' } });
+        expect(cell('A1')).toEqual({ v: true });
+        expect(cell('B1')).toEqual({ v: false });
+        expect(cell('C1')).toEqual({ v: '#N/A', e: 1 });
+        expect(cell('D1')).toEqual({ v: '#OOPS' });
     });
 
-    test('a number in a date format is a date serial; an ISO date cell too', () => {
-        const { cell } = read(
+    test('a number in a date format is a date serial; an ISO date cell too, which wears a date format', () => {
+        const { cell, look } = read(
             `<row r="1"><c r="A1" s="${DATE}"><v>45000</v></c><c r="B1" s="${CUSTOM_DATE}"><v>45000.5</v></c><c r="C1" t="d"><v>2023-03-15T12:00:00</v></c><c r="D1" t="d"><v>not a date</v></c></row>`,
         );
-        expect(cell('A1')).toEqual({ v: 45000, m: '03-15-23', ct: { fa: 'MM-dd-yy', t: 'd' } });
-        expect(cell('B1')).toEqual({ v: 45000.5, m: '2023-03-15', ct: { fa: 'yyyy\\-MM\\-dd', t: 'd' } });
-        expect(cell('C1')).toEqual({ v: 45000.5, m: '3/15/2023', ct: { fa: 'General', t: 'd' } });
+        expect(cell('A1')).toEqual({ v: 45000 });
+        expect(look('A1')).toEqual({ fa: 'MM-dd-yy' });
+        expect(cell('B1')).toEqual({ v: 45000.5 });
+        expect(look('B1')).toEqual({ fa: 'yyyy\\-MM\\-dd' });
+        expect(cell('C1')).toEqual({ v: 45000.5 });
+        expect(look('C1')).toEqual({ fa: 'M/d/yyyy' });
         expect(cell('D1')).toBeUndefined();
     });
 
     test("a 1904 workbook's dates move to the 1900 system; its other numbers stay", () => {
-        const { cell } = read(`<row r="1"><c r="A1" s="${DATE}"><v>43538</v></c><c r="B1"><v>43538</v></c></row>`, {
-            date1904: true,
-        });
+        const { cell, grid } = read(
+            `<row r="1"><c r="A1" s="${DATE}"><v>43538</v></c><c r="B1"><v>43538</v></c></row>`,
+            { date1904: true },
+        );
         expect(cell('A1')?.v).toBe(45000);
-        expect(cell('A1')?.m).toBe('03-15-23');
         expect(cell('B1')?.v).toBe(43538);
+        expect([...grid.dates]).toEqual([cellKey(0, 0)]);
     });
 
-    test('an empty cell with no look is none; a look with a format but no value has the format alone', () => {
-        const { cell, grid } = read(
-            `<row r="1"><c r="A1"/><c r="B1"><v></v></c><c r="C1" s="${PERCENT_FILLED}"/></row>`,
+    test('a negative zero is zero', () => {
+        expect(Object.is(read('<row r="1"><c r="A1"><v>-0</v></c></row>').cell('A1')?.v, 0)).toBe(true);
+    });
+
+    test('an empty cell with no look that shows is none; a fill with no value is the look alone', () => {
+        const { cell, look, grid } = read(
+            `<row r="1"><c r="A1"/><c r="B1"><v></v></c><c r="C1" s="${PERCENT_FILLED}"/><c r="D1" s="${LEFT}"/></row>`,
         );
-        expect(grid.celldata).toHaveLength(1);
-        expect(cell('C1')).toEqual({ bg: '#FFFF00', ct: { fa: '0.00%' } });
+        expect(grid.cells).toHaveLength(1);
+        expect(cell('C1')).toBeUndefined();
+        expect(look('C1')).toEqual({ bg: '#FFFF00', fa: '0.00%' });
     });
 });
 
 describe('a formula', () => {
-    test('keeps its cached value, zero too, behind the =', () => {
-        const { cell } = read('<row r="1"><c r="A1"><f>SUM(B1:B2)</f><v>0</v></c><c r="B1"><f>NOW()</f></c></row>');
-        expect(cell('A1')).toEqual({ v: 0, m: '0', f: '=SUM(B1:B2)', ct: { fa: 'General', t: 'n' } });
+    test('keeps its cached value, zero too, as its stored key', () => {
+        const { cell, formula } = read(
+            '<row r="1"><c r="A1"><f>SUM(B1:B2)</f><v>0</v></c><c r="B1"><f>NOW()</f></c></row>',
+        );
+        expect(cell('A1')).toEqual({ v: 0, f: '=SUM(RC[1]:R[1]C[1])' });
+        expect(formula('A1')).toBe('=SUM(B1:B2)');
         expect(cell('B1')).toEqual({ f: '=NOW()' });
     });
 
@@ -152,50 +182,87 @@ describe('a formula', () => {
             '<row r="1"><c r="A1" t="s"><f>B1</f><v>0</v></c><c r="B1" t="inlineStr"><f>C1</f><is><r><rPr><b/></rPr><t>in</t></r><r><t>line</t></r></is></c></row>',
             { strings: ['<r><rPr><i/></rPr><t>ri</t></r><r><t>ch</t></r>'] },
         );
-        expect(cell('A1')).toEqual({ v: 'rich', m: 'rich', f: '=B1', ct: { fa: 'General', t: 's' } });
-        expect(cell('B1')).toEqual({ v: 'inline', m: 'inline', f: '=C1', ct: { fa: 'General', t: 's' } });
+        expect(cell('A1')).toMatchObject({ v: 'rich' });
+        expect(cell('B1')).toMatchObject({ v: 'inline' });
+        expect(cell('A1')?.s).toBeUndefined();
     });
 
-    test("a shared formula's copies shift its relative references by their offset", () => {
-        const { cell } = read(
+    test("a shared formula's copies store its anchor's key, which reads from each copy's own cells", () => {
+        const { cell, formula, stored } = read(
             '<row r="1"><c r="C1"><f t="shared" ref="C1:D3" si="0">A1*$B$1+B$1</f><v>1</v></c><c r="D1"><f t="shared" si="0"/><v>2</v></c></row><row r="3"><c r="C3"><f t="shared" si="0"/><v>3</v></c><c r="D3"><f t="shared" si="7"/><v>4</v></c></row>',
         );
-        expect(cell('C1')?.f).toBe('=A1*$B$1+B$1');
-        expect(cell('D1')?.f).toBe('=B1*$B$1+C$1');
-        expect(cell('C3')?.f).toBe('=A3*$B$1+B$1');
+        expect(formula('C1')).toBe('=A1*$B$1+B$1');
+        expect(formula('D1')).toBe('=B1*$B$1+C$1');
+        expect(formula('C3')).toBe('=A3*$B$1+B$1');
+        expect(cell('D1')?.f).toBe(cell('C1')?.f);
+        // The anchor's text is read once.
+        expect(stored).toEqual(['A1*$B$1+B$1']);
         // A copy of a formula nothing defined keeps its value alone.
-        expect(cell('D3')).toEqual({ v: 4, m: '4', ct: { fa: 'General', t: 'n' } });
+        expect(cell('D3')).toEqual({ v: 4 });
     });
 
     test("an array formula sits on its anchor; a data table's cells keep their values", () => {
-        const { cell } = read(
+        const { cell, formula } = read(
             '<row r="1"><c r="A1"><f t="array" ref="A1:A2">B1:B2*2</f><v>2</v></c><c r="B1"><f t="dataTable" ref="B1:B2" dt2D="0" dtr="0" r1="C1"/><v>5</v></c></row><row r="2"><c r="A2"><v>4</v></c></row>',
         );
-        expect(cell('A1')?.f).toBe('=B1:B2*2');
-        expect(cell('A2')).toEqual({ v: 4, m: '4', ct: { fa: 'General', t: 'n' } });
-        expect(cell('B1')?.f).toBeUndefined();
-        expect(cell('B1')?.v).toBe(5);
+        expect(formula('A1')).toBe('=B1:B2*2');
+        expect(cell('A2')).toEqual({ v: 4 });
+        expect(cell('B1')).toEqual({ v: 5 });
+    });
+
+    test('an empty formula is none, and one too long to store keeps its value alone', () => {
+        const { cell } = read(
+            `<row r="1"><c r="A1"><f></f><v>1</v></c><c r="B1"><f>${'C1+'.repeat(4000)}C1</f><v>2</v></c></row>`,
+        );
+        expect(cell('A1')).toEqual({ v: 1 });
+        expect(cell('B1')).toEqual({ v: 2 });
     });
 });
 
 describe('a look', () => {
-    test("a cell carries its format's keys; an aligned number keeps its alignment; format 0 is none", () => {
-        const { cell } = read(
+    test("a cell without its own wears its custom-format row's over its column's; an empty one stays only where it shows otherwise", () => {
+        const { grid, look } = read(
+            `<row r="1" s="${BOLD_FILLED}" customFormat="1"><c r="A1"><v>1</v></c><c r="B1"/></row><row r="2" s="${LEFT}"><c r="B2"><v>2</v></c><c r="C2" s="${BORDERED}"/><c r="D2" s="0"/></row>`,
+            {
+                columns: [[[1, 3], BORDERED]],
+                links: [
+                    [0, 5, { type: 'webpage', address: 'https://example.com/' }],
+                    [4, 1, { type: 'webpage', address: 'https://example.com/' }],
+                ],
+            },
+        );
+        expect([look('A1'), look('B1'), look('B2'), look('C2'), look('D2')]).toEqual([
+            { bl: 1, bg: '#FFFF00' },
+            undefined,
+            { bdb: { style: 1, color: '#000000' } },
+            undefined,
+            {},
+        ]);
+        // A link the grid holds no cell for wears what its place does.
+        expect([look('F1'), look('B5')]).toEqual([{ bl: 1, bg: '#FFFF00' }, { bdb: { style: 1, color: '#000000' } }]);
+        expect([...grid.looks].map(([row, { attrs }]) => [row, attrs])).toEqual([[0, { bl: 1, bg: '#FFFF00' }]]);
+    });
+
+    test("a cell wears its format's keys; an aligned number keeps its alignment; format 0 is none", () => {
+        const { look } = read(
             `<row r="1"><c r="A1" s="${BOLD_FILLED}" t="s"><v>0</v></c><c r="B1" s="${LEFT}"><v>3</v></c><c r="C1" s="0"><v>4</v></c></row>`,
             { strings: ['<t>x</t>'] },
         );
-        expect(cell('A1')).toEqual({ v: 'x', m: 'x', bl: 1, bg: '#FFFF00', ct: { fa: 'General', t: 's' } });
-        expect(cell('B1')).toEqual({ v: 3, m: '3', ht: 1, ct: { fa: 'General', t: 'n' } });
-        expect(cell('C1')).toEqual({ v: 4, m: '4', ct: { fa: 'General', t: 'n' } });
+        expect(look('A1')).toEqual({ bl: 1, bg: '#FFFF00' });
+        expect(look('B1')).toEqual({ ht: 1 });
+        expect(look('C1')).toEqual({});
     });
 
-    test("a border is the sheet's, on an empty cell too", () => {
-        const { grid } = read(`<row r="2"><c r="B2" s="${BORDERED}"/><c r="C2" s="${BORDERED}"><v>1</v></c></row>`);
-        expect(grid.borderInfo).toEqual({
-            '1_1': { b: { style: 1, color: '#000000' } },
-            '1_2': { b: { style: 1, color: '#000000' } },
-        });
-        expect(grid.celldata.map(({ r, c }) => [r, c])).toEqual([[1, 2]]);
+    test('a border is worn on an empty cell too', () => {
+        const { grid, look } = read(
+            `<row r="2"><c r="B2" s="${BORDERED}"/><c r="C2" s="${BORDERED}"><v>1</v></c></row>`,
+        );
+        expect(look('B2')).toEqual({ bdb: { style: 1, color: '#000000' } });
+        expect(look('C2')).toEqual({ bdb: { style: 1, color: '#000000' } });
+        expect(grid.cells.map(({ row, column, cell }) => [row, column, cell])).toEqual([
+            [1, 1, undefined],
+            [1, 2, { v: 1 }],
+        ]);
     });
 });
 
@@ -204,7 +271,7 @@ describe('the grid', () => {
         const { grid } = read(
             '<row><c><v>1</v></c><c><v>2</v></c><c r="E1"><v>3</v></c><c><v>4</v></c></row><row r="4"><c><v>5</v></c></row><row><c r="B5"><v>6</v></c></row>',
         );
-        expect(grid.celldata.map(({ r, c, v }) => [r, c, v?.v])).toEqual([
+        expect(grid.cells.map(({ row, column, cell }) => [row, column, cell?.v])).toEqual([
             [0, 0, 1],
             [0, 1, 2],
             [0, 4, 3],
@@ -212,7 +279,6 @@ describe('the grid', () => {
             [3, 0, 5],
             [4, 1, 6],
         ]);
-        expect([grid.rows, grid.columns]).toEqual([5, 6]);
     });
 
     test('row heights as written and which are custom, and hidden rows, with cells or without; a height that draws no pixel is hidden', () => {
@@ -224,7 +290,7 @@ describe('the grid', () => {
             [1, 15],
         ]);
         expect([...grid.custom]).toEqual([0]);
-        expect(grid.rowhidden).toEqual({ 2: 0, 3: 0, 4: 0, 5: 0 });
+        expect([...grid.hidden]).toEqual([2, 3, 4, 5]);
     });
 
     test('a row or column past the grid has too many cells; a reference that is none is no valid file', () => {
@@ -236,20 +302,19 @@ describe('the grid', () => {
         expect(thrown(() => read('<row r="1"><c r="AAAAAAAAAAAAAAAAAAAA1"><v>1</v></c></row>'))).toMatchObject({
             status: 413,
         });
-        expect(read('<row r="1"><c r="XFD1"><v>1</v></c></row>').grid.columns).toBe(16_384);
+        expect(read('<row r="1"><c r="XFD1"><v>1</v></c></row>').grid.cells[0].column).toBe(16_383);
         expect(thrown(() => read('<row r="0"/>'))).toMatchObject({ status: 400, message: 'Not a valid xlsx file' });
         expect(thrown(() => read('<row r="1"><c r="11"><v>1</v></c></row>'))).toMatchObject({ status: 400 });
     });
 
-    // Its format too: the snapshot spells it per cell.
-    test('charges each cell it emits with the characters it writes, a border alone too', () => {
+    test('charges each place it emits with the characters of its value and formula, a border alone too', () => {
         const { charged } = read(
             `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><f>A1</f><v>12</v></c><c r="C1" s="${BORDERED}"/><c r="D1"/></row>`,
             { strings: ['<t>abc</t>'] },
         );
         expect(charged).toEqual([
-            [1, 6 + 'General'.length],
-            [1, 5 + 'General'.length],
+            [1, 3],
+            [1, '=RC[-1]'.length],
             [1, 0],
         ]);
     });
@@ -261,7 +326,7 @@ describe('the grid', () => {
         });
         expect(charged).toEqual([
             [2, 3],
-            [1, 'General'.length],
+            [1, 0],
         ]);
     });
 
@@ -274,38 +339,22 @@ describe('the grid', () => {
         ]);
     });
 
-    // The anchor is inlined once, so its copies shift the inlined text, the name's absolute refs staying put.
-    test("a shared formula's names are inlined at its anchor, and its copies are charged the inlined text", () => {
-        const { cell, copied } = read(
+    test("a shared formula's names are written in at its anchor, which its copies share", () => {
+        const { formula } = read(
             '<row r="1"><c r="C1"><f>Rate</f></c><c r="D1"><f t="shared" ref="D1:D2" si="0">A1*Rate</f></c></row><row r="2"><c r="D2"><f t="shared" si="0"/></c></row>',
-            { inline: (formula) => formula.replaceAll('Rate', 'Data!$B$1') },
+            { inline: (text) => text.replaceAll('Rate', 'Data!$B$1') },
         );
-        expect(cell('C1')?.f).toBe('=Data!$B$1');
-        expect(cell('D1')?.f).toBe('=A1*Data!$B$1');
-        expect(cell('D2')?.f).toBe('=A2*Data!$B$1');
-        expect(copied).toEqual(['A1*Data!$B$1'.length]);
-    });
-
-    test('charges every copy of a shared formula with its own text', () => {
-        const { charged, copied, cell } = read(
-            '<row r="1"><c r="A1"><f t="shared" ref="A1:A3" si="0">B1+1</f></c></row><row r="2"><c r="A2"><f t="shared" si="0"/></c></row><row r="3"><c r="A3"><f t="shared" si="0"/></c></row>',
-        );
-        expect(cell('A3')?.f).toBe('=B3+1');
-        expect(charged).toEqual([
-            [1, 5],
-            [1, 5],
-            [1, 5],
-        ]);
-        // The translation is weighed before it runs.
-        expect(copied).toEqual([4, 4]);
+        expect(formula('C1')).toBe('=Data!$B$1');
+        expect(formula('D1')).toBe('=A1*Data!$B$1');
+        expect(formula('D2')).toBe('=A2*Data!$B$1');
     });
 
     test("Excel's future functions lose their prefixes, in a shared formula's copies too", () => {
-        const { cell } = read(
+        const { formula } = read(
             '<row r="1"><c r="A1"><f>_xlfn.IFNA(B1,0)</f><v>0</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">_xlfn._xlws.SORT(C1:C2)</f></c></row><row r="2"><c r="B2"><f t="shared" si="0"/></c></row>',
         );
-        expect(cell('A1')?.f).toBe('=IFNA(B1,0)');
-        expect(cell('B2')?.f).toBe('=SORT(C2:C3)');
+        expect(formula('A1')).toBe('=IFNA(B1,0)');
+        expect(formula('B2')).toBe('=SORT(C2:C3)');
     });
 
     // Excel writes neither; read as written, a value that is no finite number is text.
@@ -314,62 +363,30 @@ describe('the grid', () => {
             '<row r="1"><c r="A1"><v>abc</v></c><c r="B1"><v>INF</v></c><c r="C1"><v>1e999</v></c><c r="D1"><v>0x10</v></c><c r="E1"><v> -1.5E+3 </v></c></row>',
         );
         expect(['A1', 'B1', 'C1', 'D1'].map((ref) => cell(ref)?.v)).toEqual(['abc', 'INF', '1e999', '0x10']);
-        expect(cell('A1')?.ct).toEqual({ fa: 'General', t: 's' });
         expect(cell('E1')?.v).toBe(-1500);
     });
 
     test("a cell naming another row than its row's is dropped, and a cell met again keeps the first", () => {
         const { grid, cell } = read(
             '<row r="1"><c r="A2"><v>1</v></c><c r="B1"><v>2</v></c><c r="B1"><v>3</v></c></row><row r="1"><c r="B1"><v>4</v></c><c r="C1"><v>5</v></c></row>',
-            {
-                placed: [
-                    { r: 0, c: 1, v: { mc: { r: 0, c: 1, rs: 1, cs: 2 } } },
-                    { r: 0, c: 2, v: { mc: { r: 0, c: 1 } } },
-                ],
-            },
         );
         expect(cell('A2')).toBeUndefined();
-        expect(cell('B1')).toMatchObject({ v: 2, mc: { r: 0, c: 1, rs: 1, cs: 2 } });
-        expect(cell('C1')).toMatchObject({ v: 5, mc: { r: 0, c: 1 } });
-        expect(grid.celldata).toHaveLength(2);
+        expect(cell('B1')).toEqual({ v: 2 });
+        expect(cell('C1')).toEqual({ v: 5 });
+        expect(grid.cells).toHaveLength(2);
     });
 
-    // A 1 MB formula's 20 copies were a 1 MB file that translated into 2.9 GB.
-    test("a shared formula past Excel's 8,192 characters is not translated: its copies keep their values", () => {
-        const shared = (text: string) =>
-            read(
-                `<row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="0">${text}</f><v>2</v></c></row><row r="2"><c r="A2"><f t="shared" si="0"/><v>2</v></c></row>`,
-            );
-        const longest = `${'B1+'.repeat(2730)}B1`;
-        expect(longest).toHaveLength(8192);
-        expect(shared(longest).cell('A2')?.f).toBe(`=${'B2+'.repeat(2730)}B2`);
-        const longer = shared(`${longest}0`);
-        expect(longer.cell('A2')).toMatchObject({ v: 2 });
-        expect(longer.cell('A2')?.f).toBeUndefined();
-        expect(longer.copied).toEqual([]);
-    });
-
-    test("a placed cell takes the grid's cell there, charged for its text alone, and one the grid lacks is emitted", () => {
+    test("a link takes the grid's cell there, charged for its text alone, and one the grid lacks is a cell of its own", () => {
+        const link = { type: 'sheet' as const, address: 'Other' };
         const { grid, cell, charged } = read('<row r="1"><c r="A1"><v>1</v></c><c r="B1"/></row>', {
-            placed: [
-                { r: 0, c: 0, v: { mc: { r: 0, c: 0, rs: 1, cs: 2 } } },
-                { r: 0, c: 1, v: { mc: { r: 0, c: 0 } } },
-                { r: 4, c: 2, v: { link: { type: 'sheet', address: 'Other' } } },
+            links: [
+                [0, 0, link],
+                [4, 2, link],
             ],
         });
-        expect(cell('A1')).toEqual({
-            v: 1,
-            m: '1',
-            ct: { fa: 'General', t: 'n' },
-            mc: { r: 0, c: 0, rs: 1, cs: 2 },
-        });
-        expect(cell('B1')).toEqual({ mc: { r: 0, c: 0 } });
-        expect(cell('C5')).toEqual({ link: { type: 'sheet', address: 'Other' } });
-        expect(grid.celldata).toHaveLength(3);
-        expect([grid.rows, grid.columns]).toEqual([5, 3]);
-        expect(charged).toEqual([
-            [0, 1 + 'General'.length],
-            [0, 0],
-        ]);
+        expect(cell('A1')).toEqual({ v: 1, link });
+        expect(cell('C5')).toEqual({ link });
+        expect(grid.cells).toHaveLength(2);
+        expect(charged).toEqual([[0, 0]]);
     });
 });

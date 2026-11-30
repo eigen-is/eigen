@@ -99,15 +99,17 @@ export type CollabStateJob = { kind: 'collab-state'; documentType: DriveCollabTy
 
 // A conversion of uploaded bytes, which learns of its destination only what an insert fits into. There is one arm per
 // source format, so an impossible pairing, such as xlsx into an eigendoc, does not compile.
-export type SheetsImportJob = {
+type SheetsXlsxJob = {
     kind: 'import';
     sourceFormat: 'xlsx';
     targetType: 'eigensheets';
     // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
 };
+// A replacing Import… or a Convert carries the snapshot its book replaces, none in a new document.
+export type SheetsImportJob = SheetsXlsxJob & { current: string | undefined };
 // An inserting Import… carries the open workbook it adds the file's tabs to, and gets back the batch that adds them.
-export type SheetsInsertJob = SheetsImportJob & { workbook: SheetsWorkbookJson };
+export type SheetsInsertJob = SheetsXlsxJob & { workbook: SheetsState };
 export type DocImportJob = {
     kind: 'import';
     sourceFormat: 'docx';
@@ -133,10 +135,6 @@ export type ImportTransformJob = SheetsImportJob | SheetsInsertJob | DocImportJo
 // bytes-sourced jobs (the vCard, message and calendar previews, both imports) carry their own input instead.
 export type CollabTransformJob = CollabPreviewJob | ExportTransformJob | ExtractTextJob | CollabStateJob;
 export type BytesTransformJob = BytesPreviewJob | ImportTransformJob;
-
-// A workbook read from the live doc for an inserting Import…: its snapshot and op batches as JSON text, which crosses
-// to the child much faster than objects.
-export type SheetsWorkbookJson = { snapshot: string | null; batches: string };
 
 // A workbook's state as its doc holds it: the snapshot's text, and the log's entries, null where an entry is no text.
 export type SheetsState = { snapshot: string | undefined; entries: (string | null)[] };
@@ -260,9 +258,9 @@ export type ExtractTextResult = { text: string };
 // `zoom` is the one htmlToPdf hands WeasyPrint for a PDF document laid out at 1:1: a deck's, from its width.
 export type ExportTransformResult = { data: ArrayBuffer; zoom?: number };
 export type CollabStateResult = { data: ArrayBuffer };
-// The lean Sheet[] JSON as UTF-8 bytes, which the main thread commits without parsing it, and the pictures it names.
+// The snapshot's text as UTF-8 bytes, which the main thread commits without parsing it, and the pictures it names.
 export type SheetsImportTransformResult = { snapshotJson: ArrayBuffer; images: TransformMedia[] };
-// An insert's one batch of addSheet ops as JSON in UTF-8 bytes, which the main thread pushes onto the log, and the
+// An insert's one batch as its log entry's text in UTF-8 bytes, which the main thread pushes onto the log, and the
 // pictures its sheets name.
 export type SheetsInsertTransformResult = { batch: ArrayBuffer; images: TransformMedia[] };
 // A ready Yjs update plus the images extracted from the docx, its page and its Normal: the main thread
@@ -347,19 +345,20 @@ export type ChildResponseEnvelope = {
 // with a different payload fails to compile here until it is handled.
 export function inputBytesOf(request: DocumentTransformRequest): number {
     if ('data' in request) {
-        return request.data.byteLength + ('workbook' in request ? workbookBytes(request.workbook) : 0);
+        if ('workbook' in request)
+            return request.data.byteLength + textBytes([request.workbook.snapshot, ...request.workbook.entries]);
+        return request.data.byteLength + ('current' in request ? textBytes([request.current]) : 0);
     }
     if (request.kind === 'compact' || request.kind === 'restore') {
-        const texts = [request.snapshot, ...request.entries, request.kind === 'restore' ? request.current : null];
-        return texts.reduce((sum, text) => sum + Buffer.byteLength(text ?? ''), 0);
+        return textBytes([request.snapshot, ...request.entries, request.kind === 'restore' ? request.current : null]);
     }
     let bytes = request.source.snapshot?.data.byteLength ?? 0;
     for (const update of request.source.updates) bytes += update.data.byteLength;
     return bytes;
 }
 
-function workbookBytes({ snapshot, batches }: SheetsWorkbookJson): number {
-    return Buffer.byteLength(snapshot ?? '') + Buffer.byteLength(batches);
+function textBytes(texts: readonly (string | null | undefined)[]): number {
+    return texts.reduce((sum, text) => sum + Buffer.byteLength(text ?? ''), 0);
 }
 
 export function resultBytes(result: TransformResult): number {

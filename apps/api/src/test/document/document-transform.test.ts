@@ -1,10 +1,10 @@
-import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, PAGE_ROOT, pageRecord, STYLE_ROOT } from '@workspace/lib/docs/eigendoc';
-import type { Sheet } from '@workspace/lib/sheets';
-import { decodeSheetsSnapshot, writeBookSnapshot } from '@workspace/lib/sheets';
+import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
+import { decodeBook } from '@workspace/lib/sheets/book-codec';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import {
     DRIVE_MIME_DOC,
@@ -15,7 +15,6 @@ import {
     DRIVE_TYPE_SLIDES,
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
-import * as engine from '@workspace/sheet/engine';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import * as Y from 'yjs';
@@ -38,6 +37,7 @@ import { captureCollabSource } from '../../lib/document/transform/collab-source'
 import type {
     DocumentTransformRequest,
     DocumentTransformResponse,
+    SheetsImportJob,
     TransformError,
 } from '../../lib/document/transform/protocol';
 import { toTransferableBuffer, toTransferableText } from '../../lib/document/transform/protocol';
@@ -53,8 +53,8 @@ import { docxToPmJson } from '../../lib/import/doc/from-docx';
 import type { ImportedMedia } from '../../lib/import/image-types';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { IMPORT_MESSAGES } from '../../lib/import/messages';
-import { xlsxToSheets } from '../../lib/import/sheets/from-xlsx';
-import { importXlsxToSheetsSnapshot } from '../../lib/import/sheets/transform';
+import { readXlsx } from '../../lib/import/sheets/from-xlsx';
+import { importXlsxBook } from '../../lib/import/sheets/transform';
 import type { Mount } from '../../lib/mount';
 import { MAX_DECOMPRESSED_BYTES, openZip } from '../../lib/ooxml/zip';
 import { renderEigendocPreviewBody } from '../../lib/preview/eigendoc-render';
@@ -498,20 +498,18 @@ describe('document transform (eigensheets export)', () => {
 
     test('xlsx export through the Worker returns a parseable workbook', async () => {
         const result = await exportDocument(golden.mount, golden.path, 'xlsx', 'foreground');
-        const sheets = xlsxToSheets(result.data);
-        expect(sheets.map((sheet) => sheet.name)).toEqual(['Dashboard', 'Data', 'Empty']);
-        const cell = (r: number, c: number) => sheets[0].celldata?.find((d) => d.r === r && d.c === c)?.v;
+        const { sheets } = readXlsx(new Uint8Array(result.data), {
+            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        expect(sheets.map(({ fields }) => fields.name)).toEqual(['Dashboard', 'Data', 'Empty']);
+        const cell = (r: number, c: number) => sheets[0].cells.find(([row, column]) => row === r && column === c)?.[2];
         expect(cell(1, 1)).toMatchObject({ v: 48 });
         // Recalc ran in the Worker before the workbook was written.
-        expect(cell(1, 5)).toMatchObject({ f: '=SUM(B2:E2)', v: GOLDEN_ROW1_TOTAL });
+        expect(cell(1, 5)).toMatchObject({ f: '=SUM(RC[-4]:RC[-1])', v: GOLDEN_ROW1_TOTAL });
     }, 120_000);
 });
-
-// Recorded from the import pipeline (xlsxToSheets + recalcImportedSheets +
-// encodeSheetsSnapshot) over buildImportFixture(), so the Worker and the main
-// thread are proven to emit the same bytes. Regenerate only for an intentional
-// converter or wire-format change (last moved when a link moved onto its cell).
-const GOLDEN_IMPORT_SNAPSHOT_SHA256 = '905d934e750736c33ea94e6e4393dc9cb2685d8c6ba6883a78357d99692c67aa';
 
 // Small but representative workbook: values, a stale cached formula result the
 // import recalc must correct, styles, a date format, a merge, a column width, a
@@ -697,97 +695,52 @@ async function expectFailedConvertCreatesNoDestination(fixture: ImportFormatFixt
     }
 }
 
-const XLSX_JOB = { maxMediaBytes: 35 * 1024 * 1024 };
+const XLSX_JOB: SheetsImportJob = {
+    kind: 'import',
+    sourceFormat: 'xlsx',
+    targetType: 'eigensheets',
+    maxMediaBytes: 35 * 1024 * 1024,
+    current: undefined,
+};
 
 describe('document transform (xlsx import)', () => {
-    test('Worker import equals the pre-move parse + recalc pipeline', async () => {
+    test('Worker import equals the pipeline it dispatches to, its stale cached result computed again', async () => {
         const response = await documentTransformRunner.run(
-            {
-                kind: 'import',
-                sourceFormat: 'xlsx',
-                targetType: 'eigensheets',
-                maxMediaBytes: XLSX_JOB.maxMediaBytes,
-                data: await buildImportFixture(),
-            },
+            { ...XLSX_JOB, data: await buildImportFixture() },
             EXPORT_OPTIONS,
         );
-        const snapshotJson = importSnapshot(response);
-        expect(sha256(snapshotJson)).toBe(GOLDEN_IMPORT_SNAPSHOT_SHA256);
+        const worker = decodeBook(importSnapshot(response));
         expect(response.ok && response.warnings).toEqual([]);
 
-        // The same pure pipeline the Worker dispatches to, run on this thread.
-        const direct = importXlsxToSheetsSnapshot(await buildImportFixture(), XLSX_JOB);
-        expect(snapshotJson).toBe(new TextDecoder().decode(direct.snapshotJson));
-        // The cached SUM(B2:B3)=999 is Excel's, so the import keeps it.
-        const sheets = decodeSheetsSnapshot(snapshotJson);
-        expect(sheets[0].celldata?.find((cell) => cell.r === 3 && cell.c === 1)?.v?.v).toBe(999);
+        // The same pure pipeline the Worker dispatches to, run on this thread. The clock is each import's own.
+        const direct = decodeBook(
+            new TextDecoder().decode(
+                importXlsxBook(await buildImportFixture(), XLSX_JOB, Date.now() + 60_000).snapshotJson,
+            ),
+        );
+        expect(worker && { ...worker, now: 0, seed: 0 }).toEqual(direct && { ...direct, now: 0, seed: 0 });
+        // The cached SUM(B2:B3)=999 is stale: the engine computes every formula it can evaluate once.
+        expect(worker?.computed).toBe(true);
+        expect(worker?.sheets[0].cells.find(([row, column]) => row === 3 && column === 1)?.[2]).toEqual({
+            f: '=SUM(R[-2]C:R[-1]C)',
+            v: 49,
+        });
     }, 120_000);
 
-    test('the committed snapshot is stored in the v2 wire format, flagged computed', async () => {
+    test('the committed snapshot is the eigensheets/3 text, computed, its log empty', async () => {
         const target = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/sheets`,
-            { fileName: 'import-snapshot-v2' },
+            { fileName: 'import-snapshot-v3' },
         );
         expect((await importRequest(target.id, await buildImportFixture())).status).toBe(200);
 
-        const snapshot = (await XLSX_FIXTURE.readState(target.id)) as string;
-        expect(snapshot.startsWith('{"f":"eigensheets/2"')).toBe(true);
-        // The import recalc succeeded, so no reader recalculates it.
-        expect(snapshot).toContain('"computed":true');
-    }, 120_000);
-
-    test('a recalc failure keeps the parsed values and returns a warning', async () => {
-        const original = { ...engine };
-        mock.module('@workspace/sheet/engine', () => ({
-            ...original,
-            recalcSheets: () => {
-                throw new Error('forced recalc failure');
-            },
-        }));
-        try {
-            const { snapshotJson, warnings } = importXlsxToSheetsSnapshot(await buildImportFixture(), XLSX_JOB);
-            expect(warnings).toContainEqual({ code: 'recalc-failed', message: 'forced recalc failure' });
-            const sheets = decodeSheetsSnapshot(new TextDecoder().decode(snapshotJson));
-            // Parsed values survive: the xlsx's own stale cached result, not a failure.
-            expect(sheets[0].celldata?.find((cell) => cell.r === 3 && cell.c === 1)?.v?.v).toBe(999);
-        } finally {
-            mock.module('@workspace/sheet/engine', () => original);
-        }
-    }, 120_000);
-
-    test('a recalc warning from the Worker is logged by the import orchestrator', async () => {
-        const target = await drivePost<DrivePath>(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${rootId}/create/sheets`,
-            { fileName: 'import-recalc-warning' },
-        );
-        const sheets: Sheet[] = [{ id: 'sheet-1', name: 'Warned', order: 0, celldata: [], config: {} }];
-        const runSpy = interceptRunOnce('import', async () => ({
-            ok: true as const,
-            result: {
-                snapshotJson: new TextEncoder().encode(JSON.stringify(sheets)).buffer as ArrayBuffer,
-                weight: { cells: 0, text: 0 },
-                images: [],
-            },
-            warnings: [{ code: 'recalc-failed' as const, message: 'forced' }],
-        }));
-        const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
-        try {
-            const res = await importRequest(target.id, await buildImportFixture());
-            expect(res.status).toBe(200);
-            expect(warnSpy).toHaveBeenCalledWith(
-                '[import] server recalc of imported sheets failed, persisting parsed values:',
-                'forced',
-            );
-        } finally {
-            warnSpy.mockRestore();
-            runSpy.mockRestore();
-        }
+        const snapshot = await XLSX_FIXTURE.readState(target.id);
+        expect(typeof snapshot === 'string' && snapshot.startsWith('{"f":"eigensheets/3"')).toBe(true);
+        expect(typeof snapshot === 'string' && decodeBook(snapshot)?.computed).toBe(true);
+        expect(await liveState(target.id, (doc) => batchLog(doc).length)).toBe(0);
     }, 120_000);
 
     test.each(FAILED_IMPORTS)(
