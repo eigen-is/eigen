@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, images, charts, tables, formatting, editor]
 related: [docs/format-text, docs/get-started]
 order: 50
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 You can insert images, charts, and tables anywhere in a document. Images can come from your device or from Drive. Charts start with sample data you then edit. Tables start as a 3×3 grid and you can grow them from there.
@@ -102,7 +102,9 @@ Below those, the panel sets:
 
 **Data labels**, above the series colors, writes each value on the chart: past the end of a bar, in the middle of a stacked bar, and above each point of a line. When two labels would overlap, one of them hides, and a bigger bar keeps its own. A chart with more than 200 values shows no data labels. The box shows a dash when only some series show their values, as in some imported charts; click it to show them on every series.
 
-Below them, **Labels** sets the **Color** of all the chart's text. **Fill** sets the chart's background, and its **Style** how the bars and slices are drawn: **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid bars and slices have no outline. Hatched ones get an outline in their own color. **Stroke** sets the color, width, and style of the axes and gridlines, and the width of a line chart's lines, except in a chart imported from Office, which keeps its own. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**. A new chart starts clean and solid, like a Google Docs chart. A chart with more than 200 values (for a pie, more than 200 slices) draws its bars, lines, and slices smooth and solid whatever the sketch, so it stays quick to show. The **Sketch** section says so.
+At the top of the **Series** section, or **Slices** for a pie chart, **Fill** sets how the bars, slices, and legend swatches are drawn: **None**, **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid ones have no outline. Hatched ones get an outline in their own color, and **None** draws only the outline. **Line width** sets the width of a line chart's lines and of those outlines.
+
+Below them, **Axes and gridlines** sets their **Color**, **Width**, and **Style**, and **Labels** sets the **Color** of all the chart's text. **Background** sets the color behind the chart, and its **Style** whether that color is solid or hatched. **Border** sets the **Color**, **Width**, and **Style** of a line around the chart, which a new chart doesn't have. **Shape** sets the **Corners**: **Straight**, **Curved**, or **Round**. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**. A new chart starts clean and solid, like a Google Docs chart. A chart with more than 200 values (for a pie, more than 200 slices) draws its bars, lines, and slices smooth whatever the sketch, and solid unless their **Fill** is **None**, so it stays quick to show. The **Sketch** section says so.
 
 ### Edit the numbers
 
