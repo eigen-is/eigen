@@ -12,12 +12,7 @@ import { useLatchedDocSearchTerm } from '@workspace/ui/hooks/use-latched-doc-sea
 import { SheetEditor } from '../components/sheets/editor';
 
 export const Route = createFileRoute('/sheet/$ownerId/$mountId/$pathId')({
-    beforeLoad: (match) => {
-        // The workbook's worker boots while the document syncs. The import is the editor's own chunk, so the first
-        // page keeps its size; a failed one leaves the worker to the grid's mount.
-        import('@workspace/sheet').then(({ warmBookWorker }) => warmBookWorker()).catch(() => {});
-        return guardLinkRoute(match, match.params);
-    },
+    beforeLoad: (match) => guardLinkRoute(match, match.params),
     component: SheetView,
     validateSearch: eigenDocEditorValidateSearch,
 });

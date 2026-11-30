@@ -1,12 +1,14 @@
 // A workbook's collab document in the editor: the stored snapshot plus a log of edit batches, both in one Yjs document.
-// It reads both once, at the first sync, for the Workbook to load as it mounts. The grid is read-only for now, so the
-// tab sends nothing, and it does not follow what arrives after that read.
+// It reads both once, at the first sync, for the Workbook to load as it mounts, and starts the workbook's worker
+// while the document still syncs. The grid is read-only for now, so the tab sends nothing, and it does not follow
+// what arrives after that read.
 
 import type { CollabDoc } from '@workspace/lib/collab';
 import { useCollabDoc } from '@workspace/lib/collab';
 import { readBatches, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import type { Batch } from '@workspace/lib/sheets/ops';
-import { useState } from 'react';
+import { warmBookWorker } from '@workspace/sheet';
+import { useEffect, useState } from 'react';
 
 type UseSheet = Omit<CollabDoc, 'doc' | 'undoManager'> & {
     // The document as the first sync stored it: its snapshot's text, none before the first fold, and its log, null
@@ -16,6 +18,7 @@ type UseSheet = Omit<CollabDoc, 'doc' | 'undoManager'> & {
 
 export function useSheet(ownerId: string, mountId: string, pathId: string): UseSheet {
     const [stored, setStored] = useState<UseSheet['stored']>(null);
+    useEffect(warmBookWorker, []);
 
     // useCollabDoc owns the doc and provider lifecycle. There is no UndoManager: the sheet's own edit door owns undo.
     const collab = useCollabDoc({
