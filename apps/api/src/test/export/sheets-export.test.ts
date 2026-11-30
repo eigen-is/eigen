@@ -620,7 +620,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
         const loaded = (sheets: SheetContent[]) => {
             const book = loadBook(encodeBook({ g: 0, now: 0, seed: 0, computed: false, sheets }), []);
             if (typeof book === 'string') throw new Error(book);
-            book.engine.recalc(Number.POSITIVE_INFINITY);
+            book.engine.recalc();
             return book;
         };
         // Each rule's key and the cells of its ranges, one column each, where it holds.
