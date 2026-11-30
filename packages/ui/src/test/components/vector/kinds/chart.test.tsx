@@ -1,7 +1,13 @@
 // A chart on the canvas: newChartElement's size and look for a drawing and a slide, the chart rows of the panel, the
 // Edit data dialog, one undo step for a font or a typed title, and two peers' edits on one chart kept on both.
 import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test';
-import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
+import {
+    DEFAULT_CHART_SERIES_STYLE,
+    FLAT_CHART_LOOK,
+    newChartSpecParts,
+    readChartSpec,
+    sampleChartSpec,
+} from '@workspace/lib/charts';
 import type { ChartType } from '@workspace/lib/types/chart';
 import type { StyleDefaults, VectorChartElement, VectorElement } from '@workspace/lib/vector';
 import {
@@ -71,6 +77,7 @@ const { CanvasPropertiesPanel, useCanvasDoc } = await import('../../../../compon
 function chart(id: string, type: ChartType = 'column'): VectorChartElement {
     return {
         ...DEFAULT_ELEMENT_PROPS,
+        ...FLAT_CHART_LOOK,
         id,
         type: 'chart',
         x: 0,

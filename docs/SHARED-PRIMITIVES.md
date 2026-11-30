@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2504 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2509 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (338)
+## Components (341)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -56,8 +56,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CardTile` | `@workspace/ui/components/cards` | packages/ui/src/components/cards/card-tile.tsx |
 | `ChartDataDialog` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
 | `ChartEditor` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-editor.tsx |
+| `ChartLookSections` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-look-sections.tsx |
 | `ChartSections` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-sections.tsx |
 | `InlineChartDataDialog` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
+| `SeriesLookRows` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-look-sections.tsx |
 | `ChatCreateWizard` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-create-wizard.tsx |
 | `ChatMessageInput` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-input.tsx |
 | `ChatMessageList` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-list.tsx |
@@ -293,6 +295,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertySection` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/properties-panel.tsx |
 | `PropertyTextInput` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-text-input.tsx |
 | `PropertyToggle` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-toggle.tsx |
+| `StrokeRows` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/paint-sections.tsx |
 | `TransformSection` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/transform-section.tsx |
 | `ZOrderButtons` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/z-order.tsx |
 | `RadioGroup` | `@workspace/ui/components/radio-group` | packages/ui/src/components/radio-group.tsx |
@@ -1024,7 +1027,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartLayout` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartLayoutInput` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartLook` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
-| `ChartPaint` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartPoint` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSeriesStyle` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartShape` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1117,6 +1119,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Point` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `RenderOutput` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/kind.ts |
 | `Roundness` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
+| `SeriesFillStyle` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `SlidePage` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `SlideSize` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `SnapLine` | `@workspace/lib/vector` | packages/lib/src/vector/snap.ts |
@@ -1216,7 +1219,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1324)
+## Utilities & constants (1326)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1437,7 +1440,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartFontSize` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
 | `chartLabel` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
-| `chartPaintOf` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `chartPointColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointIndex` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `chartSearchText` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
@@ -2372,6 +2374,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `serializePath` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `serializePoints` | `@workspace/lib/vector` | packages/lib/src/vector/points.ts |
 | `serializePressures` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
+| `SERIES_FILL_STYLES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `shapeAnchorPoints` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `sharpDiamondOffset` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `SLIDE_SIZE_KEYS` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
@@ -2475,6 +2478,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `pressClosesMenu` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `PREVIEW_BODY_MAX_HEIGHT` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
 | `previewFitStyle` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
+| `CORNERS_OPTIONS` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/paint-sections.tsx |
+| `FILL_STYLE_OPTIONS` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/paint-sections.tsx |
 | `getMergedValue` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-value.ts |
 | `holdCapture` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `isMixed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-value.ts |

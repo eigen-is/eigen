@@ -8,7 +8,7 @@ export { MergedNumberInput } from './merged-number-input';
 export { MergedSelect, numToStr } from './merged-select';
 export { MergedSlider } from './merged-slider';
 export { getMergedValue, isMixed, type MergedValue, MIXED } from './merged-value';
-export { PaintSections } from './paint-sections';
+export { CORNERS_OPTIONS, FILL_STYLE_OPTIONS, PaintSections, StrokeRows } from './paint-sections';
 export { PropertiesPanel, PropertyRow, PropertySection } from './properties-panel';
 export { PropertyCheckbox } from './property-checkbox';
 export {

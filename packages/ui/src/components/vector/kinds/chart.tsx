@@ -1,13 +1,14 @@
-// The chart's UI entry: the shared chart editor as the panel's Chart section, the Edit data dialog a
-// double-click opens, Convert to shapes, and the element Insert → Chart places. Every edit is a change applied
-// onto the parts as stored, so a key this build doesn't know stays, and writes only the parts it changed.
+// The chart's UI entry: the shared chart editor as the panel's Chart section, with the series look rows in its Series
+// section, the Edit data dialog a double-click opens, Convert to shapes, and the element Insert → Chart places. Every
+// edit is a change applied onto the parts as stored, so a key this build doesn't know stays, and writes only the parts
+// it changed.
 
 import { chartSpecWrites, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type { ChartType } from '@workspace/lib/types/chart';
-import type { NewVectorElement, Point, StyleDefaults, VectorElement } from '@workspace/lib/vector';
+import type { NewVectorElement, Point, StyleDefaults } from '@workspace/lib/vector';
 import { convertToShapes } from '@workspace/lib/vector';
 import { Button } from '@workspace/ui/components/button';
-import { ChartEditor, InlineChartDataDialog } from '@workspace/ui/components/charts';
+import { ChartEditor, InlineChartDataDialog, SeriesLookRows } from '@workspace/ui/components/charts';
 import { Shapes } from 'lucide-react';
 import type { KindEditDialogProps, KindPanelSectionProps } from './index';
 
@@ -33,15 +34,20 @@ export function newChartElement(
     };
 }
 
-const readChartElementSpec = (el: VectorElement | undefined) => readChartSpec(el?.type === 'chart' ? el : {});
-
-// One chart only: a spec doesn't merge across charts the way a color does.
+// One chart only: a spec doesn't merge across charts the way a color does, so several charts get their series rows in
+// the panel's own chart look sections.
 export function ChartPanelSection({ elements, onChange, onReplace }: KindPanelSectionProps) {
     const [el] = elements;
-    const { stored, spec } = readChartElementSpec(elements.length === 1 ? el : undefined);
+    if (elements.length !== 1 || el.type !== 'chart') return null;
+    const { stored, spec } = readChartSpec(el);
     if (!spec) return null;
     return (
-        <ChartEditor spec={spec} stored={stored} onChange={(change) => onChange(chartSpecWrites(stored, change))}>
+        <ChartEditor
+            spec={spec}
+            stored={stored}
+            onChange={(change) => onChange(chartSpecWrites(stored, change))}
+            seriesLook={<SeriesLookRows charts={[el]} onChange={onChange} />}
+        >
             {spec.data.source === 'inline' && (
                 // Laid out on the click, not on every render of the panel.
                 <Button
@@ -62,7 +68,7 @@ export function ChartPanelSection({ elements, onChange, onReplace }: KindPanelSe
 
 // Save applies onto the element as it is then, so a peer's edit while the dialog was open stays.
 export function ChartEditDialog({ element, onChange, onClose }: KindEditDialogProps) {
-    const { stored, spec } = readChartElementSpec(element);
+    const { stored, spec } = readChartSpec(element.type === 'chart' ? element : {});
     return (
         <InlineChartDataDialog
             spec={spec}

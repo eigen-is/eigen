@@ -288,25 +288,45 @@ describe('the panel for a chart', () => {
         return [...(heading?.parentElement?.querySelectorAll('span.w-14') ?? [])].map((s) => s.textContent?.trim());
     };
 
-    // The hatch is the bars', so its row shows over a transparent background; the label color is the chart's own.
-    test('edits its label color, fill and hatch, stroke and sketch', async () => {
+    // Its fill and stroke paint its chart area, so they read as its background and border.
+    test('edits its background, border, corners, axes, series, labels and sketch', async () => {
         const { container, sections } = await renderPanel(chart());
-        expect(sections.slice(sections.indexOf('Labels'))).toEqual([
+        expect(sections.slice(sections.indexOf('Background'))).toEqual([
+            'Background',
+            'Border',
+            'Shape',
+            'Axes and gridlines',
             'Labels',
-            'Fill',
-            'Stroke',
             'Sketch',
             'Appearance',
             'Arrange',
         ]);
+        expect(rowsOf(container, 'Shape')).toEqual(['Corners']);
+        expect(rowsOf(container, 'Axes and gridlines')).toEqual(['Color', 'Width', 'Style']);
+        expect(rowsOf(container, 'Series').slice(0, 2)).toEqual(['Fill', 'Line width']);
         expect(rowsOf(container, 'Labels')).toEqual(['Color']);
-        expect(rowsOf(container, 'Fill')).toEqual(['Style']);
         expect(container.textContent).not.toContain(`${MAX_SKETCH_POINTS} points`);
     });
 
-    test('a chart beside a shape shows only the rows they share', async () => {
+    test('a chart beside a shape shows only the rows they share, as Fill and Stroke', async () => {
         const { sections } = await renderPanel([chart(), path()]);
-        expect(sections).not.toContain('Labels');
+        expect(sections).toContain('Fill');
+        expect(sections).toContain('Stroke');
+        for (const own of ['Background', 'Border', 'Axes and gridlines', 'Series', 'Labels'])
+            expect(sections).not.toContain(own);
+    });
+
+    test('two charts share a Series section, and a row writes both in one step', async () => {
+        const { container, sections, writes } = await renderPanel([chart(), chart({ id: 'd', axisWidth: 7 })]);
+        expect(sections.filter((section) => section === 'Series')).toHaveLength(1);
+        expect(rowsOf(container, 'Series')).toEqual(['Fill', 'Line width']);
+        await focusAndType(rowInput(container, 'Line width'), '5');
+        expect(writes).toEqual([
+            [
+                { id: 'c', fields: { seriesStrokeWidth: 5 } },
+                { id: 'd', fields: { seriesStrokeWidth: 5 } },
+            ],
+        ]);
     });
 
     test('says when its data draws without the sketch', async () => {

@@ -1,22 +1,26 @@
 // The chart editor of the properties panel: its types, stacking, font, titles, axes, legend, gridlines, series and
 // slice colors, data labels and Edit data each write one change, and a typed title is one gesture until left or undone.
+// The host's series look rows sit at the top of the Series or the Slices section.
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
     applyChartSpecChange,
     chartColor,
     DEFAULT_CHART_SERIES_STYLE,
+    FLAT_CHART_LOOK,
     parseChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
 import { EIGEN_FONT_NAMES } from '@workspace/lib/constants/fonts';
 import type {
     ChartAxis,
+    ChartLook,
     ChartSpec,
     ChartSpecChange,
     ChartStacking,
     ChartType,
     StoredChartSpec,
 } from '@workspace/lib/types/chart';
+import type { ReactNode } from 'react';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 
@@ -25,7 +29,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { PropertyGestureContext, PropertyHistoryContext } = await import('../../../components/properties-panel');
-const { ChartEditor } = await import('../../../components/charts');
+const { ChartEditor, SeriesLookRows } = await import('../../../components/charts');
 
 let cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -39,7 +43,7 @@ afterEach(async () => {
 async function mount(
     spec: ChartSpec,
     beginGesture?: () => () => void,
-    host: { categories?: string[]; seriesNames?: string[]; onEditData?: () => void } = {},
+    host: { categories?: string[]; seriesNames?: string[]; onEditData?: () => void; seriesLook?: ReactNode } = {},
     history: { undo: () => void; redo: () => void } | null = null,
 ) {
     const changes: ChartSpec[] = [];
@@ -77,6 +81,10 @@ async function mount(
 
     const sectionTitles = () => [...container.querySelectorAll('h4')].map((h) => h.textContent);
     const rowLabels = () => [...container.querySelectorAll('span.w-14')].map((span) => span.textContent?.trim() ?? '');
+    const rowsIn = (section: string) => {
+        const heading = [...container.querySelectorAll('h4')].find((h) => h.textContent === section);
+        return [...(heading?.parentElement?.querySelectorAll('span.w-14') ?? [])].map((s) => s.textContent?.trim());
+    };
     // A box's label sits beside it, outside the row label column.
     const boxLabels = () =>
         [...container.querySelectorAll('label')]
@@ -189,6 +197,7 @@ async function mount(
         last,
         sectionTitles,
         rowLabels,
+        rowsIn,
         boxLabels,
         input,
         type: typeIn,
@@ -684,5 +693,25 @@ describe('ChartEditor', () => {
         await editor.type('Chart title', 'Poin');
         await editor.press('Chart title', { key: 'a', metaKey: true });
         expect(released).toBe(1);
+    });
+
+    test('the series look rows sit at the top of the Series and the Slices section and write their fields', async () => {
+        const writes: Partial<ChartLook>[] = [];
+        const seriesLook = createElement(SeriesLookRows, {
+            charts: [FLAT_CHART_LOOK],
+            onChange: (patch: Partial<ChartLook>) => writes.push(patch),
+        });
+        const column = await mount(sample('column'), undefined, { seriesLook });
+        expect(column.rowsIn('Series').slice(0, 3)).toEqual(['Fill', 'Line width', 'Sun']);
+        await column.choose('Fill', 'Hachure');
+        const width = column.row('Line width').querySelector('input');
+        if (!width) throw new Error('no Line width field');
+        await act(async () => width.focus());
+        await type(width, '3');
+
+        const pie = await mount(sample('pie'), undefined, { seriesLook });
+        expect(pie.rowsIn('Slices').slice(0, 3)).toEqual(['Fill', 'Line width', '300–400']);
+        await pie.choose('Fill', 'None');
+        expect(writes).toEqual([{ seriesFillStyle: 'hachure' }, { seriesStrokeWidth: 3 }, { seriesFillStyle: 'none' }]);
     });
 });

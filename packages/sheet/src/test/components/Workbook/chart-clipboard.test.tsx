@@ -59,12 +59,18 @@ afterEach(async () => {
 // A rough, hatched look as Vector stores it on a chart element.
 const ROUGH: ChartLook = {
     fill: serializeFill({ type: 'solid', color: '#ffeeaa', style: 'cross-hatch' }),
-    color: '#334455',
     strokeColor: '#556677',
     strokeWidth: 3,
     strokeStyle: 'dashed',
+    corners: 'curved',
     roughness: 2,
     seed: 4242,
+    color: '#334455',
+    axisColor: '#667788',
+    axisWidth: 4,
+    axisStyle: 'dotted',
+    seriesFillStyle: 'cross-hatch',
+    seriesStrokeWidth: 3,
 };
 
 async function mount({
