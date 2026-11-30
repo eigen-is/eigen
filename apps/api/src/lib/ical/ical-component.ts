@@ -116,7 +116,6 @@ export function buildResource(events: readonly EventToBuild[]): ICAL.Component {
         for (const event of overrides) vcalendar.addSubcomponent(buildVEvent(event, { master }));
     }
 
-    inheritStamps(vcalendar, userStampsOf(vcalendar));
     syncVTimezones(vcalendar);
     return vcalendar;
 }
