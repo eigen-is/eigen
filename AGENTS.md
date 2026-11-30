@@ -17,6 +17,7 @@ Eigen is a self-hosted Google Workspace alternative: a monorepo of apps sharing 
 ## Working with the owner
 
 - A question ("what is happening?") gets findings, not edits.
+- A ruling is the owner's best call with the context he had that day, not a law. Rulings pile up over many days and can miss each other. Before you build on a set of them, and at every checkpoint, have one cold, strong seat look at the design as a whole: is it the simplest, clearest, most robust Eigen way, and would other rulings give a better one? If so, propose it, with the rulings it changes. Never stack patches to obey a ruling.
 - Every question to the owner opens with a short summary in super simple English: what is asked, why it comes up now (the context, no jargon), what happens with each answer, and your recommendation. The owner should understand it without having read the session.
 - Before multi-file work ask "branch, or the current branch?" and keep the answer; a trivial fix goes on the current branch. Never push or tag without an explicit go. Work lands on `develop`; `main` moves only on the owner's word, as a fast-forward ([TESTING.md](docs/TESTING.md#work-lands-on-develop-and-main-moves-only-for-a-release)).
 - Another session may share the tree: stage by path, never `git commit -a`, `git add -A` or `git stash`; unstage files you didn't change (`git reset -- <path>`) and re-stage them after your commit. While files you never touched are dirty, run no global check.
