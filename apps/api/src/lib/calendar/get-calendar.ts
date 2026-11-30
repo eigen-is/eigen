@@ -90,9 +90,8 @@ export async function resolveListedCalendar(user: User, ownerId: string): Promis
     return (await getHome(ownerId)).calendar;
 }
 
-// It does not check the caller, so a route may read from it only what the calendar's own shares give them.
-// Only a user's or a team's id reaches the disk, and an owner with no home folder or no calendar answers null:
-// asking reads no path outside the homes, creates no home and does not tell who exists.
+// It does not check the caller, so a route reads only what the calendar's own shares give them. Null for any other
+// owner: asking reads no path outside the homes, creates no home and does not tell who exists.
 export async function routedCalendar(ownerId: string): Promise<Calendar | null> {
     const { type } = parseOwnerId(ownerId);
     if (type !== 'user' && type !== 'team') return null;

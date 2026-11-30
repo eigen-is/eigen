@@ -151,9 +151,8 @@ async function withTodaysAddress<Named extends Organizer>(organizer: Named): Pro
     return member ? { ...organizer, email: member.email } : organizer;
 }
 
-// Where a guest line reaches: a stamped member's Home, or for a line with no stamp the address's mailbox, as an
-// outsider's. A stamp whose account is gone reaches nobody, as the new holder of its address is someone else. So does
-// a line with no stamp whose mailbox this server hosts: a person here gets a copy in their calendar, never a mail.
+// A stamp whose account is gone reaches nobody, as its address may be someone else's now, and so does an unstamped line
+// whose mailbox this server hosts: a person here gets a copy in their calendar, never a mail.
 async function reachOf(attendee: Attendee): Promise<{ by: 'home'; member: User } | { by: 'mail' } | null> {
     if (!attendee.ref) return isHostedAddress(attendee.email) ? null : { by: 'mail' };
     const [member] = await resolveReference(attendee.ref);

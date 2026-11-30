@@ -365,9 +365,8 @@ function heldStamps(
     return userStampsOf(resource && storedComponent(calendar, resource));
 }
 
-// The file a guest would get, minus what no save changes for them: the revision, which moves with every write, and the
-// ORGANIZER, which stays while the event has guests. The file leaves out each line's stamp, which decides who the line
-// reaches, so it is added. An instant reads the same in any zone, unless a rule repeats in that zone's wall clock.
+// The file a guest would get, minus the revision and the ORGANIZER, which no save changes for them, plus each line's
+// stamp, which decides who the line reaches. The zone counts only where a rule repeats in its wall clock.
 function guestView(event: CalendarEvent, series: CalendarEvent | null): string {
     const never = new Date(0);
     const timezone = event.rrule ? event.timezone : null;
