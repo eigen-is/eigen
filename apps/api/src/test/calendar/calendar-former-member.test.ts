@@ -2,12 +2,14 @@
 // edits, cancellations and answers follow the stamp on the line, so none of them reaches the new holder, by copy or by
 // mail. An own-domain address that never had a stamp gets nothing on a server that hosts its mailbox, and the
 // invitation by mail and nothing else on one that sends through a relay. No invitation waits for an account. A member
-// still on the event answers by mail for their own line.
+// still on the event answers by mail for their own line. An organizer who swaps the deleted guest for the new holder in
+// one save invites the new holder, as a new guest.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { processInboundImip } from '../../lib/calendar/imip';
+import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
@@ -199,6 +201,40 @@ describe('a guest whose account was deleted', () => {
         expect(res.status).toBe(200);
         await controlMailed(watcher);
         expect(mailsTo(bea.email)).toBe(0);
+    });
+});
+
+describe('a deleted guest the organizer swaps for the new holder of her address in one save', () => {
+    // Olivia picks new Anna for the line of the deleted one, and changes nothing else.
+    async function swapAnna(title: string): Promise<{ anna: TestUser; newAnna: TestUser; event: CalendarEvent }> {
+        const anna = await createTestUser(`former-swap-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Anna Swap');
+        const event = await createEvent(title, [anna.email]);
+        const newAnna = await replaceAnna(anna);
+        sent.mockClear();
+        const res = await saveEvent(event, {
+            data: { ...event.data, attendees: [{ ...guest(anna.email), ref: newAnna.id }] },
+        });
+        const saved = await assertJson<CalendarEvent>(res);
+        expect(saved.data?.attendees).toHaveLength(1);
+        expect<string | undefined>(saved.data?.attendees?.[0].ref).toBe(newAnna.id);
+        return { anna, newAnna, event };
+    }
+
+    test('gives the new holder her copy', async () => {
+        const { newAnna, event } = await swapAnna('Swapped Anna');
+        const copy = await eventually(
+            async () => (await eventsOf(newAnna)).find((e) => e.uid === event.uid),
+            "new Anna's copy",
+        );
+        expect(copy.title).toBe('Swapped Anna');
+    });
+
+    test('mails the new holder the notice of a new invitation, not of an update', async () => {
+        await updateServerSettings({ notifications: { email: { userOnCalendarInvite: true } } });
+        const { anna } = await swapAnna('Swapped Anna, mailed');
+        await eventually(async () => mailsTo(anna.email) || undefined, 'the notice mail to new Anna');
+        const subjects = sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address === anna.email));
+        expect(subjects.map(([mail]) => mail.subject)).toEqual(['Invitation: Swapped Anna, mailed']);
     });
 });
 

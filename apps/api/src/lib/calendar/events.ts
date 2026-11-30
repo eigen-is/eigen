@@ -366,14 +366,15 @@ function heldStamps(
 }
 
 // The file a guest would get, minus what no save changes for them: the revision, which moves with every write, and the
-// ORGANIZER, which stays while the event has guests. An instant reads the same in any zone, unless a rule repeats in
-// that zone's wall clock.
+// ORGANIZER, which stays while the event has guests. The file leaves out each line's stamp, which decides who the line
+// reaches, so it is added. An instant reads the same in any zone, unless a rule repeats in that zone's wall clock.
 function guestView(event: CalendarEvent, series: CalendarEvent | null): string {
     const never = new Date(0);
     const timezone = event.rrule ? event.timezone : null;
     const data = { ...event.data, organizer: undefined };
     const view = { ...event, timezone, data, sequence: 0, createdAt: never, updatedAt: never };
-    return serializeEventForImip(view, 'REQUEST', series ?? undefined);
+    const stamps = event.data?.attendees?.map((a) => a.ref);
+    return serializeEventForImip(view, 'REQUEST', series ?? undefined) + JSON.stringify(stamps);
 }
 
 // Caller holds the write lock, so the row the patch is computed against is the row the write overwrites.

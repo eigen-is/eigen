@@ -35,14 +35,15 @@ export async function propagateInvitation(
     exceptions: readonly CalendarEvent[] = [],
 ): Promise<void> {
     const named = await withTodaysAddress(organizer);
-    const oldEmails = new Set(oldAttendees.map((a) => a.email.toLowerCase()));
     const newEmails = new Set(newAttendees.map((a) => a.email.toLowerCase()));
     const selves = [user, organizerHome.user].map(calendarPersonOf);
     const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
     let request: OutboundICalEvent | undefined;
 
     for (const attendee of newAttendees.filter(notSelf)) {
-        const updated = oldEmails.has(attendee.email.toLowerCase());
+        // A line whose stamp changed reaches someone new, who gets the event as a new invitation.
+        const address = attendee.email.toLowerCase();
+        const updated = oldAttendees.some((a) => a.ref === attendee.ref && a.email.toLowerCase() === address);
         try {
             const reach = await reachOf(attendee);
             if (reach?.by === 'mail') {
