@@ -4,7 +4,7 @@
 // never waits for the worker, and a post lands in it as a whole column, taken as it is, or as rows copied in.
 
 import type { FormulaError, Given, Literal, News, Tell } from '@workspace/formula';
-import { errorOf } from '@workspace/formula';
+import { CellKind, errorOf, KIND_MASK } from '@workspace/formula';
 
 // Rows of one column as the engine gave them, from `top` down.
 export type Run = Given & { sheet: string; column: number; top: number };
@@ -13,12 +13,6 @@ export type Run = Given & { sheet: string; column: number; top: number };
 export type ValuePost = { all?: string[]; runs: Run[]; news: News };
 
 type Column = Given;
-
-const KIND_MASK = 15;
-const NUMBER = 1;
-const BOOLEAN = 2;
-const TEXT = 3;
-const ERROR = 4;
 
 // The texts under their ids. One is cut out of its string when it is read, so a million texts are a few strings.
 class Texts {
@@ -109,13 +103,13 @@ export class ValueView {
         const cells = this.sheets.get(sheet)?.[column];
         if (cells === undefined || row >= cells.length) return null;
         switch (cells.kind[row] & KIND_MASK) {
-            case NUMBER:
+            case CellKind.Number:
                 return cells.num[row];
-            case BOOLEAN:
+            case CellKind.Boolean:
                 return cells.num[row] !== 0;
-            case TEXT:
+            case CellKind.Text:
                 return this.texts.at(cells.num[row]);
-            case ERROR:
+            case CellKind.Error:
                 return this.errors[cells.num[row]];
             default:
                 return null;
