@@ -7,6 +7,7 @@ import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName, isOnMailDomain } from '@workspace/lib/types/contact';
+import { emailReference } from '@workspace/lib/types/owner';
 import type { MyTeam } from '@workspace/lib/types/settings';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
@@ -42,11 +43,7 @@ export function useContactSuggestions(
     }, [myTeams]);
 
     const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
-    // An address matches in any case; an id keeps its case.
-    const excluded = useMemo(
-        () => new Set(excludeIds.map((id) => (id.includes('@') ? id.toLowerCase() : id))),
-        [excludeIds],
-    );
+    const excluded = useMemo(() => new Set(excludeIds.map((id) => emailReference(id) ?? id)), [excludeIds]);
 
     const suggestions = useMemo(() => {
         if (!lowerQuery || lowerQuery.length < 2) return [];
