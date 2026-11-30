@@ -49,17 +49,13 @@ export function rectToA1([top, left, bottom, right]: Rect, absolute = false): st
     return rangeToA1({ row: [top, bottom], column: [left, right] }, absolute);
 }
 
-// The cells that hold a value or a formula, each once as row * REFERENCE_COLUMN_COUNT + column, ascending.
-function valueKeys(sheet: Sheet): Float64Array {
-    const keys: number[] = [];
-    for (const { r, c } of sheet.values()) keys.push(r * REFERENCE_COLUMN_COUNT + c);
-    return Float64Array.from(keys).sort();
-}
-
 const NO_LOOKS: LookRows = { first: Number.POSITIVE_INFINITY, last: Number.POSITIVE_INFINITY, cells: [] };
 
 export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
-    const values = valueKeys(sheet);
+    // The cells that hold a value or a formula, each once as row * REFERENCE_COLUMN_COUNT + column, ascending.
+    const keys: number[] = [];
+    for (const { r, c } of sheet.values()) keys.push(r * REFERENCE_COLUMN_COUNT + c);
+    const values = Float64Array.from(keys).sort();
     const layout = lookLayout(sheet);
     const rowOf = (key: number) => Math.floor(key / REFERENCE_COLUMN_COUNT);
     let [top, left, bottom, right] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, -1, -1];

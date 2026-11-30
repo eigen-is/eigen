@@ -59,31 +59,6 @@ export function lookLayout(sheet: Sheet): LookLayout {
         else columns.push({ first, last, look });
     }
 
-    // A run of rows where the same exceptions hold: the style that leaves the fewest cells to write, the row's most worn
-    // look against the columns' own, and the cells neither covers.
-    const rowsOf = (first: number, last: number, held: readonly (Exception | undefined)[]): LookRows => {
-        const widths = new Map<Look, number>();
-        let offColumns = 0;
-        for (const [b, band] of bands.entries()) {
-            const look = held[b]?.look ?? band.look;
-            const width = band.last - band.first + 1;
-            widths.set(look, (widths.get(look) ?? 0) + width);
-            if (held[b]) offColumns += width;
-        }
-        let worn = bands[0].look;
-        for (const [look, width] of widths) if (width > (widths.get(worn) ?? 0)) worn = look;
-        const style = REFERENCE_COLUMN_COUNT - (widths.get(worn) ?? 0) < offColumns ? worn : undefined;
-        const cells: LookColumns[] = [];
-        for (const [b, band] of bands.entries()) {
-            const look = held[b]?.look ?? band.look;
-            if (look === (style ?? band.look)) continue;
-            const previous = cells.at(-1);
-            if (previous?.last === band.first - 1 && previous.look === look) previous.last = band.last;
-            else cells.push({ first: band.first, last: band.last, look });
-        }
-        return { first, last, style, cells };
-    };
-
     function* rows(): Generator<LookRows> {
         const starts = exceptions.toSorted((a, b) => a.first - b.first);
         const ends = exceptions.toSorted((a, b) => a.last - b.last);
@@ -99,7 +74,27 @@ export function lookLayout(sheet: Sheet): LookLayout {
                 }
                 const next = started < starts.length ? starts[started].first : REFERENCE_ROW_COUNT;
                 const last = Math.min(next - 1, ends[ended].last);
-                yield rowsOf(row, last, held);
+                // The style that leaves the fewest cells to write: the rows' most worn look, or the columns' own.
+                const widths = new Map<Look, number>();
+                let offColumns = 0;
+                for (const [b, band] of bands.entries()) {
+                    const look = held[b]?.look ?? band.look;
+                    const width = band.last - band.first + 1;
+                    widths.set(look, (widths.get(look) ?? 0) + width);
+                    if (held[b]) offColumns += width;
+                }
+                let worn = bands[0].look;
+                for (const [look, width] of widths) if (width > (widths.get(worn) ?? 0)) worn = look;
+                const style = REFERENCE_COLUMN_COUNT - (widths.get(worn) ?? 0) < offColumns ? worn : undefined;
+                const cells: LookColumns[] = [];
+                for (const [b, band] of bands.entries()) {
+                    const look = held[b]?.look ?? band.look;
+                    if (look === (style ?? band.look)) continue;
+                    const previous = cells.at(-1);
+                    if (previous?.last === band.first - 1 && previous.look === look) previous.last = band.last;
+                    else cells.push({ first: band.first, last: band.last, look });
+                }
+                yield { first: row, last, style, cells };
                 for (; ended < ends.length && ends[ended].last === last; ended += 1) held[ends[ended].band] = undefined;
                 row = last + 1;
             } while (ended < started);
