@@ -6,7 +6,6 @@ import { MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftAttachmentUpload, Email } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
-import type { Reference } from '@workspace/lib/types/owner';
 import { getMailUploadMaxSize, getUploadMaxSize } from '../config/enforcement';
 import { isRoleAddress } from '../config/server-config';
 import { ApiError, payloadTooLarge } from '../core/errors';
@@ -44,16 +43,12 @@ export async function messageGet(user: User, messageId: string): Promise<Email> 
     if (!message) {
         throw new ApiError(404, `Message '${messageId}' not found`);
     }
-    return { ...message, senderRef: await senderReference(message) };
-}
-
-// The one place an address becomes a person for display: the member who holds a message's From address, only when
-// the message arrived once their account existed. The arrival is the server's stamp, so old mail from a deleted member
-// never shows the next holder of the address. A forged From on our own domain still names the member.
-async function senderReference(message: Email): Promise<Reference | undefined> {
+    // The sender is a member only for mail that arrived once their account existed, so old mail from a deleted member
+    // never names the next holder of the address.
     const address = message.from?.value[0]?.address;
     const member = address ? await getUserByEmail(address) : null;
-    return member && !isGuest(member) && message.receivedAt >= member.createdAt ? referenceOfUser(member) : undefined;
+    const isMember = member && !isGuest(member) && message.receivedAt >= member.createdAt;
+    return { ...message, senderRef: isMember ? referenceOfUser(member) : undefined };
 }
 
 export async function messageMoveToTrash(user: User, messageId: string): Promise<void> {
@@ -104,7 +99,6 @@ export async function saveAttachmentsToDrive(
     const maxSize = await getUploadMaxSize(targetOwnerId, targetMountId);
 
     // Indexes refer to positions in the raw parsed EML attachment list (including calendar parts).
-    // Parse the EML once and index into the result — avoids re-parsing on every iteration.
     const attachments = await mail.messageGetAttachments(messageId);
     for (const index of indexes) {
         if (index >= attachments.length) throw new ApiError(404, `Attachment ${index} not found`);
