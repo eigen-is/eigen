@@ -2,6 +2,7 @@
 // for pickers such as the mail and calendar guest fields and the command palette. Team members come first, and
 // an address that both lists hold shows once.
 
+import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
@@ -18,6 +19,8 @@ export function useContactSuggestions(
     // What a list holds already: addresses in any case, or references, such as a share list's member ids.
     excludeIds: readonly string[] = [],
 ): { suggestions: readonly ContactSuggestion[]; isLoading: boolean } {
+    const myEmail = useAuth().user?.email.toLowerCase();
+    const myRef = useMyReference();
     const { data: contacts, isLoading: contactsLoading } = useContacts();
     const { data: myTeams } = useMyTeams();
     const { data: config } = usePublicConfig();
@@ -70,6 +73,9 @@ export function useContactSuggestions(
             });
         }
 
+        // A list that holds a person by reference also leaves out a contact card with their address, where it is known.
+        const refOf = (email: string) => (email === myEmail ? myRef : teamMembers.get(email)?.ref);
+
         if (contacts) {
             for (const contact of contacts) {
                 const fullName = contactFullName(contact);
@@ -82,11 +88,13 @@ export function useContactSuggestions(
                 const eigenIsMail = contact.email.find((e) => e.endsWith(`@${domain}`));
                 if (eigenIsMail && !emailMatch) bestEmail = eigenIsMail;
                 if (onlyInternalMails && !bestEmail.endsWith(`@${domain}`)) continue;
-                if (excluded.has(bestEmail.toLowerCase())) continue;
+                const emailKey = bestEmail.toLowerCase();
+                const ref = refOf(emailKey);
+                if (excluded.has(emailKey) || (ref && excluded.has(ref))) continue;
                 if (query.includes(bestEmail)) continue;
-                if (seenEmails.has(bestEmail.toLowerCase())) continue;
+                if (seenEmails.has(emailKey)) continue;
 
-                seenEmails.add(bestEmail.toLowerCase());
+                seenEmails.add(emailKey);
                 results.push({
                     kind: 'personal',
                     id: contact.id,
@@ -97,7 +105,7 @@ export function useContactSuggestions(
         }
 
         return results;
-    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain]);
+    }, [contacts, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, myEmail, myRef]);
 
     return {
         suggestions,

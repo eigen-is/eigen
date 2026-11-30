@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
-import type { ContactSuggestion } from '@workspace/lib/types/contact';
+import type { Contact, ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -51,7 +51,7 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realHome = { ...(await import('@workspace/lib/home')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useMyReference: () => ME }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
     useCreateCalendar: () => createCalendar,
@@ -61,10 +61,14 @@ mock.module('@workspace/lib/calendar', () => ({
 let myTeams: { id: string; name: string }[] = [];
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 let suggestions: ContactSuggestion[] = [];
+// A test that sets it gets the real suggestions, from these contact cards.
+let realSuggestions = false;
+let contactCards: Contact[] = [];
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
-    useContacts: () => ({ data: [], isLoading: false }),
-    useContactSuggestions: () => ({ suggestions, isLoading: false }),
+    useContacts: () => ({ data: contactCards, isLoading: false }),
+    useContactSuggestions: (...args: Parameters<typeof realContacts.useContactSuggestions>) =>
+        realSuggestions ? realContacts.useContactSuggestions(...args) : { suggestions, isLoading: false },
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -104,6 +108,8 @@ beforeEach(() => {
     unhandled.length = 0;
     myTeams = [];
     suggestions = [];
+    realSuggestions = false;
+    contactCards = [];
     // Who the signed-in lookup says each share names.
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
@@ -349,4 +355,25 @@ test('a member picked in the share field is shared with by reference', async () 
             { targetId: BEA, permission: 'read' },
         ],
     });
+});
+
+test('a contact card with your own address is not suggested in the share field', async () => {
+    realSuggestions = true;
+    const card = (id: string, firstName: string, email: string): Contact => ({
+        id,
+        etag: id,
+        firstName,
+        lastName: '',
+        email: [email],
+        phone: [],
+    });
+    contactCards = [card('me', 'Me', 'me@test.eigen.is'), card('mei', 'Mei', 'mei@example.org')];
+    await open(calendar({}));
+    await settle();
+    await type(shareField(), 'me');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    const shown = [...(dialogTitled('Edit calendar')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
+    expect(shown.some((text) => text?.includes('mei@example.org'))).toBe(true);
+    expect(shown.some((text) => text?.includes('me@test.eigen.is'))).toBe(false);
 });
