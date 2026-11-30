@@ -1,21 +1,19 @@
 // An event's guests, read-only: the organizer first, then everyone else with their reply, under a tally of the replies,
 // or their count when the tally is unknown, with a button that copies the addresses. It also owns how a guest and a
 // reply read, for other views of the guests such as the editor that collects them: a stamped line is the person its
-// stamp names, a former member included, and a bare one only what the line says. It shows wherever someone reads an
-// event's guests, such as its detail card.
+// stamp names, a former member included, and a bare one as any address reads, never as who holds it now. It shows
+// wherever someone reads an event's guests, such as its detail card.
 
-import { getPublicAvatarUrl } from '@workspace/lib/api';
 import { isAttendee } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { usePeople } from '@workspace/lib/public';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
-import { cn } from '@workspace/ui/lib/utils';
+import { emailReference } from '@workspace/lib/types/owner';
 import { Check, CircleDashed, ClipboardCopy, HelpCircle, X as XIcon } from 'lucide-react';
-import { Avatar, AvatarImage } from '../avatar';
 import { Badge } from '../badge';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { CollapsibleUserList } from '../user/collapsible-user-list';
-import { USER_ITEM_AVATAR_SIZE, UserItem } from '../user/user-item';
+import { UserItem } from '../user/user-item';
 
 export const ATTENDEE_STATUS_ICON: Record<Attendee['status'], typeof Check> = {
     accepted: Check,
@@ -104,21 +102,8 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     );
 }
 
-// A bare line asks no lookup, which would show whoever holds its address now.
 export function AttendeeItem({ person }: { person: Attendee | Organizer }) {
-    if (person.ref) return <UserItem reference={person.ref} />;
-    const name = person.name || person.email;
-    return (
-        <div className="flex min-w-0 items-center">
-            <Avatar className={cn(USER_ITEM_AVATAR_SIZE, 'print-exact select-none')}>
-                <AvatarImage src={getPublicAvatarUrl('')} alt={name} />
-            </Avatar>
-            <div className="ml-3 min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">{name}</p>
-                {person.name && <p className="truncate text-xs text-muted-foreground">{person.email}</p>}
-            </div>
-        </div>
-    );
+    return <UserItem reference={person.ref ?? emailReference(person.email)} name={person.name} email={person.email} />;
 }
 
 function buildAttendeeSummary(statuses: readonly Attendee['status'][]): string {
