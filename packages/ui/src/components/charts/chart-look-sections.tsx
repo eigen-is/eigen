@@ -68,7 +68,7 @@ export function SeriesLookRows({ charts, onChange }: ChartLookProps) {
                 />
             </PropertyRow>
             <WidthRow
-                label="Line width"
+                label="Width"
                 value={getMergedValue(charts, (chart) => chart.seriesStrokeWidth)}
                 onChange={(seriesStrokeWidth) => onChange({ seriesStrokeWidth })}
             />

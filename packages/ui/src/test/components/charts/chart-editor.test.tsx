@@ -703,15 +703,15 @@ describe('ChartEditor', () => {
             onChange: (patch: Partial<ChartLook>) => writes.push(patch),
         });
         const column = await mount(sample('column'), undefined, { seriesLook });
-        expect(column.rowsIn('Series').slice(0, 3)).toEqual(['Fill', 'Line width', 'Sun']);
+        expect(column.rowsIn('Series').slice(0, 3)).toEqual(['Fill', 'Width', 'Sun']);
         await column.choose('Fill', 'Hachure');
-        const width = column.row('Line width').querySelector('input');
-        if (!width) throw new Error('no Line width field');
+        const width = column.row('Width').querySelector('input');
+        if (!width) throw new Error('no Width field');
         await act(async () => width.focus());
         await type(width, '3');
 
         const pie = await mount(sample('pie'), undefined, { seriesLook });
-        expect(pie.rowsIn('Slices').slice(0, 3)).toEqual(['Fill', 'Line width', '300–400']);
+        expect(pie.rowsIn('Slices').slice(0, 3)).toEqual(['Fill', 'Width', '300–400']);
         await pie.choose('Fill', 'None');
         expect(writes).toEqual([{ seriesFillStyle: 'hachure' }, { seriesStrokeWidth: 3 }, { seriesFillStyle: 'none' }]);
     });

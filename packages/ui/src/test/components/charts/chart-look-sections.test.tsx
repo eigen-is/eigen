@@ -92,7 +92,7 @@ describe('ChartLookSections', () => {
     test('several charts get a Series section, its fill offering None and the four fill styles', async () => {
         const { container, sections } = await mount([FLAT_CHART_LOOK, FLAT_CHART_LOOK]);
         expect(sections).toEqual(['Axes and gridlines', 'Series', 'Labels']);
-        expect(rowsOf(container, 'Series')).toEqual(['Fill', 'Line width']);
+        expect(rowsOf(container, 'Series')).toEqual(['Fill', 'Width']);
         const options = await openSelect(container, 'Series', 'Fill');
         expect(options.map((el) => el.textContent?.trim())).toEqual([
             'None',
@@ -114,7 +114,7 @@ describe('ChartLookSections', () => {
         await typeInRow(container, 'Axes and gridlines', 'Width', '3');
         await choose(container, 'Axes and gridlines', 'Style', 'Dotted');
         await choose(container, 'Series', 'Fill', 'None');
-        await typeInRow(container, 'Series', 'Line width', '4');
+        await typeInRow(container, 'Series', 'Width', '4');
         expect(onChange.mock.calls.map(([patch]) => patch)).toEqual([
             { axisColor },
             { axisWidth: 3 },

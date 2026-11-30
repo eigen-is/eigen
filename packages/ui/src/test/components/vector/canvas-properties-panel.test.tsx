@@ -303,10 +303,13 @@ describe('the stroke width', () => {
 });
 
 describe('the panel for a chart', () => {
-    const rowsOf = (container: HTMLElement, section: string) => {
+    const sectionOf = (container: HTMLElement, section: string) => {
         const heading = [...container.querySelectorAll('h4')].find((h) => h.textContent === section);
-        return [...(heading?.parentElement?.querySelectorAll('span.w-14') ?? [])].map((s) => s.textContent?.trim());
+        if (!heading?.parentElement) throw new Error(`no ${section} section`);
+        return heading.parentElement;
     };
+    const rowsOf = (container: HTMLElement, section: string) =>
+        [...sectionOf(container, section).querySelectorAll('span.w-14')].map((s) => s.textContent?.trim());
 
     // Its fill and stroke paint its chart area, so they read as its background and border.
     test('edits its chart, axes, labels, background, border, corners and sketch, in that order', async () => {
@@ -327,7 +330,7 @@ describe('the panel for a chart', () => {
         ]);
         expect(rowsOf(container, 'Shape')).toEqual(['Corners']);
         expect(rowsOf(container, 'Axes and gridlines')).toEqual(['Color', 'Width', 'Style']);
-        expect(rowsOf(container, 'Series').slice(0, 2)).toEqual(['Fill', 'Line width']);
+        expect(rowsOf(container, 'Series').slice(0, 2)).toEqual(['Fill', 'Width']);
         expect(rowsOf(container, 'Labels')).toEqual(['Color']);
         expect(container.textContent).not.toContain(`${MAX_SKETCH_POINTS} points`);
     });
@@ -375,8 +378,8 @@ describe('the panel for a chart', () => {
             'Arrange',
             'Align',
         ]);
-        expect(rowsOf(container, 'Series')).toEqual(['Fill', 'Line width']);
-        await focusAndType(rowInput(container, 'Line width'), '5');
+        expect(rowsOf(container, 'Series')).toEqual(['Fill', 'Width']);
+        await focusAndType(rowInput(sectionOf(container, 'Series'), 'Width'), '5');
         expect(writes).toEqual([
             [
                 { id: 'c', fields: { seriesStrokeWidth: 5 } },
