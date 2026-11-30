@@ -1,19 +1,20 @@
 // An imported event keeps its organizer as one inert line, X-EIGEN-IMPORTED-ORGANIZER, so that organizer's own
 // invitation can claim it later. When a member holds the address at the import, the line names them with a stamp,
-// and only that person may claim the event: never the next holder of the address, and on a team event the member
-// who wrote the line rather than the team.
+// and only that person may claim the event, or a delegate's save in their calendar: never the next holder of the
+// address, and on a team event the member who wrote the line rather than the team.
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
+import { makeSyntheticUser } from '../../lib/user';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
 
 const PASSWORD = 'testpassword123';
 
@@ -106,6 +107,28 @@ describe('an imported organizer', () => {
             `team_${getServerConfig()?.defaultTeamId}`,
         );
         expect(await claimed(uid)).toBe(true);
+    });
+
+    test("is claimed by a delegate's save in the stamped member's calendar", async () => {
+        const pia = await createTestUser(`imported-pia-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Pia');
+        const uid = await imported(olivia.email);
+        const { calendar } = await getHome(olivia.id);
+        const oliviasCalendar = findOrFail(await calendar.getCalendars(), (c) => c.isDefault);
+        await calendar.createEvent(
+            oliviasCalendar.id,
+            {
+                uid,
+                title: 'Saved by Pia',
+                startTime: new Date('2027-09-01T09:00:00Z'),
+                endTime: new Date('2027-09-01T10:00:00Z'),
+                allDay: false,
+                data: { attendees: [{ email: mira.email, status: 'pending', role: 'required' }] },
+            },
+            makeSyntheticUser(pia.id, pia.name, pia.email),
+        );
+        expect(await eventually(async () => (await claimed(uid)) || undefined, "Pia's save to claim the import")).toBe(
+            true,
+        );
     });
 
     test('is not claimed by a sender whose message names the stamped member', async () => {
