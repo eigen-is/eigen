@@ -294,7 +294,11 @@ export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart
         const day = weekdays[0];
         const { weekday, n } =
             day instanceof Weekday ? day : typeof day === 'number' ? new Weekday(day) : Weekday.fromStr(day);
-        options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, n ? nthInMonth(n, toDay) : undefined);
+        // A prefix counted from the end of the month still counts from there.
+        const daysLeft =
+            new Date(Date.UTC(toDay.getUTCFullYear(), toDay.getUTCMonth() + 1, 0)).getUTCDate() - toDay.getUTCDate();
+        const nth = !n ? undefined : n < 0 ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
+        options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, nth);
     }
     const monthDays = [options.bymonthday ?? []].flat();
     if (monthDays.length === 1 && monthDays[0] === fromDay.getUTCDate()) {
@@ -309,15 +313,6 @@ export function shiftRRuleDays(rrule: string, from: SeriesStart, to: SeriesStart
 function seriesDay({ startTime, allDay, timezone }: SeriesStart): Date {
     const { year, month, day } = utcToLocal(startTime, allDay || !timezone ? 'UTC' : timezone);
     return new Date(Date.UTC(year, month - 1, day));
-}
-
-// Counts from the end of the month the old prefix counted from.
-function nthInMonth(n: number, day: Date): number {
-    if (n < 0) {
-        const daysInMonth = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
-        return -Math.ceil((daysInMonth - day.getUTCDate() + 1) / 7);
-    }
-    return nthWeekdayOfMonth(day.getUTCDate());
 }
 
 // Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since
