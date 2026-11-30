@@ -436,6 +436,52 @@ describe('Sheets xlsx import/convert', () => {
         expect(cellAt(restored[0], 'A1')?.v).toBe('Before');
     });
 
+    // The replace reads the snapshot before the transform and writes only over the one it read. `meanwhile` changes
+    // the open document between the read and the write, as the version is saved.
+    async function replaceWhile(name: string, meanwhile: (doc: Y.Doc, g: number) => void) {
+        const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Old' }], 'Old'), name);
+        const home = await getHome(ctx.alice.user.id);
+        const { path } = await home.drive.resolveFile(mountId, sheetsDoc.id);
+        const { doc } = await home.drive.getCollabDocument(mountId, sheetsDoc.id);
+        const realSave = home.drive.saveVersion.bind(home.drive);
+        const saveSpy = spyOn(home.drive, 'saveVersion').mockImplementation(async (id, containerId) => {
+            const version = await realSave(id, containerId);
+            meanwhile(doc, decodeBook(readSheetsSnapshotJson(doc) ?? '')?.g ?? 0);
+            return version;
+        });
+        const replacement = Buffer.from(dataAndSummary());
+        try {
+            await importIntoDocument(home.drive, path, replacement, { mode: 'replace' }, home.user, 'foreground');
+            return { id: sheetsDoc.id, doc, error: undefined };
+        } catch (error) {
+            return { id: sheetsDoc.id, doc, error };
+        } finally {
+            saveSpy.mockRestore();
+        }
+    }
+
+    test('a replace over a snapshot written since its read is refused, and the newer snapshot stays', async () => {
+        let newer = '';
+        const { doc, error } = await replaceWhile('replaced-meanwhile.xlsx', (open, g) => {
+            const base = readSheetsSnapshotJson(open);
+            newer = encodeBook({ ...workbookOf({ id: 'newer', name: 'Newer' }).content(), g: g + 1 });
+            expect(writeBookSnapshot(open, newer, base, null)).toBe(true);
+        });
+        expect(error).toMatchObject({ status: 409, message: 'The workbook changed during the import' });
+        expect(readSheetsSnapshotJson(doc)).toBe(newer);
+    }, 60_000);
+
+    // The replacement is one generation past the snapshot it read, so a peer's batch written since is replaced too.
+    test('a replace takes a batch written since its read with the rest of the log', async () => {
+        const peer = workbookOf({ id: 'peer', name: 'Peer' }).content().sheets;
+        const { id, doc, error } = await replaceWhile('edited-meanwhile.xlsx', (open, g) => {
+            batchLog(open).push([JSON.stringify({ g, now: 0, seed: 0, ops: [{ kind: 'sheet', add: peer }] })]);
+        });
+        expect(error).toBeUndefined();
+        expect(batchLog(doc).length).toBe(0);
+        expect(names(await readLive(id))).toEqual(['Data', 'Summary']);
+    }, 60_000);
+
     // A workbook of one picture, as the export writes it: a sheet's image over B2, and the cells given.
     async function pictureWorkbook(celldata: CellWithRowAndCol[] = []): Promise<ArrayBuffer> {
         const image = { id: 'photo', index: 'a0', x: 100, y: 20, width: 40, height: 30, mediaName: 'photo.png' };
