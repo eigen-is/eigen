@@ -10,7 +10,7 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '../../charts';
-import { parseFill, TRANSPARENT_COLOR } from '../fill';
+import { parseFill, serializeFill, TRANSPARENT_COLOR, TRANSPARENT_FILL } from '../fill';
 import { hitTestBox } from '../geometry';
 import { cornerRadius, rectOutline } from '../outline';
 import type { VectorChartElement } from '../types';
@@ -33,11 +33,11 @@ export const chartKind = defineKind<VectorChartElement>({
         silhouette: 'box',
         creation: 'none',
     },
-    // The host's font goes into the spec, which every label reads it from. The axes draw in the host's stroke, and the
-    // bars take the host fill's hatch.
+    // The host's font goes into the spec, which every label reads it from. The axes take the host's stroke and the bars
+    // its hatch, but the chart area starts solid, so the first background color a user picks draws solid.
     defaults: (style) => ({
         ...newChartSpecParts(sampleChartSpec('column', style.fontFamily)),
-        fill: style.fill,
+        fill: serializeFill(TRANSPARENT_FILL),
         corners: style.corners,
         color: style.color,
         axisColor: style.strokeColor,

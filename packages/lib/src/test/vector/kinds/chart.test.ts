@@ -148,10 +148,10 @@ describe('chart read', () => {
     test.each([
         ['Vector', VECTOR_STYLE_DEFAULTS, 'cross-hatch'],
         ['Slides', SLIDES_STYLE_DEFAULTS, 'solid'],
-    ] as const)('a new %s chart takes its look from the host table, its border off', (_, style, hatch) => {
+    ] as const)('a new %s chart takes the host look, background and border off', (_, style, hatch) => {
         const look = { ...baseDefaultsFor('chart', style), ...ELEMENT_KINDS.chart.defaults(style) };
         expect(look).toMatchObject({
-            fill: style.fill,
+            fill: serializeFill(TRANSPARENT_FILL),
             strokeColor: 'transparent',
             strokeStyle: 'solid',
             corners: style.corners,
