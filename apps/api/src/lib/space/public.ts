@@ -13,7 +13,8 @@ import { avatarFileName } from '../user/profile';
 export async function getAvatarById(id: string): Promise<BunFile | null> {
     switch (parseReference(id)?.kind) {
         case 'team': {
-            // Most teams have no avatar, so the file is checked before the team, whose deleted avatar must not be served.
+            // Most teams have no avatar, so the file is checked first, and then the team, as a deleted team's avatar
+            // must not be served.
             const file = Bun.file(path.join(getAvatarsDir(), avatarFileName(id)));
             if (!(await file.exists())) return null;
             return (await getTeamExists(parseOwnerId(id).id)) ? file : null;

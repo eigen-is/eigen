@@ -1,7 +1,7 @@
-// The server's half of references: which accounts stand behind a stored reference now, who it is shown as, whether
-// a reference a request adds names someone who may be added, and the border where a typed address or a mail recipient
-// becomes one. Code that stores, mails or names a person calls these, such as a share or a chat notification. A member
-// is only ever their id, so an address on a member domain is never stored.
+// The server's half of references: which accounts stand behind a stored reference now and where mail to it goes, who
+// it is shown as to a member or a visitor, whether a reference a request adds names someone who may be added, and the
+// border where a typed address or a mail recipient becomes one. Code that stores, mails or names a person calls these,
+// such as a share or a chat notification. A member is only ever their id, so an own-domain address is never stored.
 
 import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
@@ -69,8 +69,7 @@ export function mailAddressOf(ref: Reference, accounts: readonly User[]): string
     }
 }
 
-// Each value asked, as the browser shows it. A former member's last address stays on the server, and an address
-// answers only for itself, so asking never tells who holds an address now. A value that is no reference is nobody.
+// Each value asked, as lookUpReference answers it.
 export async function lookUpReferences(values: readonly string[]): Promise<Record<string, Person>> {
     const entries = await Promise.all(values.map(async (value) => [value, await lookUpReference(value)] as const));
     return Object.fromEntries(entries);
@@ -86,7 +85,8 @@ export async function lookUpReferencesForVisitor(values: readonly string[]): Pro
     return Object.fromEntries(entries);
 }
 
-// One value asked, as the browser shows it.
+// One value asked, as the browser shows it. A former member's last address stays on the server, and an address
+// answers only for itself, so asking never tells who holds an address now. A value that is no reference is nobody.
 export async function lookUpReference(value: string): Promise<Person> {
     const parsed = parseReference(value);
     switch (parsed?.kind) {
