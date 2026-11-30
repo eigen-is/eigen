@@ -1,13 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-    a1RangeRef,
-    parseA1Range,
-    rangeToA1,
-    rowIndexToLabel,
-    rowLabelToIndex,
-    sheetRefName,
-    toA1,
-} from '../../engine/a1-notation';
+import { parseOffGridRange, rangeToA1, rowIndexToLabel, sheetRefName, toA1 } from '../../engine/a1-notation';
 
 // Excel's own files quote every sheet named like a cell or starting with a digit: 93 and 961 refs in the xlsx corpus,
 // none bare. The R1C1 forms and the booleans follow the same reading, and quotes are always legal.
@@ -41,14 +33,6 @@ describe('engine/a1-notation — sheetRefName', () => {
     });
 });
 
-describe('engine/a1-notation — rowLabelToIndex', () => {
-    test('"1" → 0', () => expect(rowLabelToIndex('1')).toBe(0));
-    test('"10" → 9', () => expect(rowLabelToIndex('10')).toBe(9));
-    test('"100" → 99', () => expect(rowLabelToIndex('100')).toBe(99));
-    test('invalid string → -1', () => expect(rowLabelToIndex('abc')).toBe(-1));
-    test('empty string → -1', () => expect(rowLabelToIndex('')).toBe(-1));
-});
-
 describe('engine/a1-notation — rowIndexToLabel', () => {
     test('0 → "1"', () => expect(rowIndexToLabel(0)).toBe('1'));
     test('9 → "10"', () => expect(rowIndexToLabel(9)).toBe('10'));
@@ -56,45 +40,20 @@ describe('engine/a1-notation — rowIndexToLabel', () => {
     test('negative → ""', () => expect(rowIndexToLabel(-1)).toBe(''));
 });
 
-describe('engine/a1-notation — parseA1Range', () => {
-    test('simple range A1:B3', () =>
-        expect(parseA1Range('A1:B3')).toEqual({
-            sheet: undefined,
-            start: { col: 0, row: 0 },
-            end: { col: 1, row: 2 },
-        }));
+// The xlsx rules import cuts a range that reaches past the grid to it, so a corner past the grid is read here.
+describe('engine/a1-notation — parseOffGridRange', () => {
+    test.each([
+        ['A1:B3', { start: { col: 0, row: 0 }, end: { col: 1, row: 2 } }],
+        ['C5', { start: { col: 2, row: 4 }, end: { col: 2, row: 4 } }],
+        ["'My Sheet'!$A$1:B2", { start: { col: 0, row: 0 }, end: { col: 1, row: 1 } }],
+        ['C5:A2', { start: { col: 2, row: 4 }, end: { col: 0, row: 1 } }],
+        ['B2:A99999999', { start: { col: 1, row: 1 }, end: { col: 0, row: 99999998 } }],
+        ['XFE1', { start: { col: 16384, row: 0 }, end: { col: 16384, row: 0 } }],
+    ])('%s', (text, expected) => expect(parseOffGridRange(text)).toEqual(expected));
 
-    test('range with sheet name Sheet1!A1:B3', () =>
-        expect(parseA1Range('Sheet1!A1:B3')).toEqual({
-            sheet: 'Sheet1',
-            start: { col: 0, row: 0 },
-            end: { col: 1, row: 2 },
-        }));
-
-    test('single cell as range C5', () =>
-        expect(parseA1Range('C5')).toEqual({
-            sheet: undefined,
-            start: { col: 2, row: 4 },
-            end: { col: 2, row: 4 },
-        }));
-
-    test("quoted sheet name 'My Sheet'!A1:B2", () =>
-        expect(parseA1Range("'My Sheet'!A1:B2")).toEqual({
-            sheet: 'My Sheet',
-            start: { col: 0, row: 0 },
-            end: { col: 1, row: 1 },
-        }));
-
-    test('absolute refs in range $A$1:$B$3', () =>
-        expect(parseA1Range('$A$1:$B$3')).toEqual({
-            sheet: undefined,
-            start: { col: 0, row: 0 },
-            end: { col: 1, row: 2 },
-        }));
-
-    test('invalid range → null', () => expect(parseA1Range('notarange')).toBeNull());
-
-    test('empty string → null', () => expect(parseA1Range('')).toBeNull());
+    test.each(['notarange', '', 'A:A', 'A0', 'A1:'])('%p is no range', (text) =>
+        expect(parseOffGridRange(text)).toBeNull(),
+    );
 });
 
 describe('engine/a1-notation — toA1', () => {
@@ -112,21 +71,5 @@ describe('engine/a1-notation — rangeToA1', () => {
     test("absolute is Excel's $A$1 form", () => {
         expect(rangeToA1({ row: [1, 1], column: [2, 2] }, true)).toBe('$C$2');
         expect(rangeToA1({ row: [0, 1048575], column: [1, 1] }, true)).toBe('$B$1:$B$1048576');
-    });
-});
-
-describe('engine/a1-notation — a1RangeRef', () => {
-    const ref = (text: string) => {
-        const range = parseA1Range(text);
-        return range && a1RangeRef(range);
-    };
-    test('orders each pair, whichever corner comes first', () => {
-        expect(ref('C5:A2')).toEqual({ row: [1, 4], column: [0, 2] });
-        expect(ref('B3')).toEqual({ row: [2, 2], column: [1, 1] });
-    });
-    test("a range past Excel's grid is null", () => {
-        expect(ref('A1:XFD1048576')).toEqual({ row: [0, 1048575], column: [0, 16383] });
-        expect(ref('A1:A1048577')).toBeNull();
-        expect(ref('A1:XFE1')).toBeNull();
     });
 });

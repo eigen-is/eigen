@@ -4,6 +4,7 @@
 // caller to show instead. The writer shares this module's tables of OOXML names.
 
 import { numberDisplay } from '@workspace/formula/format';
+import { parseA1Range } from '@workspace/formula/text';
 import { gradientStops } from '@workspace/lib/background';
 import {
     chartColor,
@@ -30,7 +31,7 @@ import type {
 } from '@workspace/lib/types/chart';
 import { CHART_BLANKS } from '@workspace/lib/types/chart';
 import { solidFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import { a1RangeRef, parseA1Range, unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
+import { unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
 import type { XmlElement } from '../core/xml';
 import {
     hasXmlName,
@@ -487,10 +488,9 @@ function refOfFormula(formula: string, sheetId: (sheetName: string) => string | 
     if (formula.includes('#REF!')) return null;
     const bang = formula.lastIndexOf('!');
     if (bang < 1 || formula.startsWith('(')) unsupported();
-    const range = parseA1Range(formula.slice(bang + 1));
-    const ref = (range && a1RangeRef(range)) ?? unsupported();
+    const { start, end } = parseA1Range(formula.slice(bang + 1)) ?? unsupported();
     const id = sheetId(unquoteSheetName(formula.slice(0, bang))) ?? unsupported();
-    return { sheetId: id, ...ref };
+    return { sheetId: id, row: [start.row, end.row], column: [start.column, end.column] };
 }
 
 // The Latin typeface of the chart-wide text properties, as a bundled font. A theme font (+mn-lt) or a font Eigen

@@ -86,7 +86,6 @@
     "packages/sheet/src/test/engine/book/apply-input.test.ts": 2,
     "packages/sheet/src/test/engine/book/extras.test.ts": 4,
     "packages/sheet/src/test/engine/book/workbook.test.ts": 2,
-    "packages/sheet/src/test/engine/sheet-name.test.ts": 2,
     "packages/ui/src/test/components/charts/chart-data-grid.test.ts": 2,
     "packages/ui/src/test/hooks/use-keyboard-list-navigation.test.ts": 1
   }
