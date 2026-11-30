@@ -7,19 +7,18 @@ import { pendingAt } from './support';
 
 // The door for the rows a sheet hides or filters: what it takes, which formulas a change of them computes again,
 // when it unsettles the engine, and how a load brings them. A formula loaded with the text 'kept' shows anything
-// else once it was computed; which formulas a change flags is read off a pass that stops after its first formula.
+// else once it was computed; which formulas a change flags is read off a pass halted inside its first formula.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const KEPT = 'kept';
 const GRID_ROWS = 1048576;
 
 const NUMBERS: TestCell[] = [1, 2, 4, 8, 16].map((number, row) => [row, 0, number]);
 // On s: a SUBTOTAL of its own sheet, a SUM, a reader of the SUBTOTAL, a SUBTOTAL of t, an AGGREGATE, and two that
 // work their range out. On t: a SUBTOTAL of s and one of t. B1 of s is the first formula of every pass here: one
-// that leaves rows out and works its range out, so every change of rows flags it.
+// that leaves rows out and works its range out, so every change of rows flags it, and does a stride of work.
 const S: TestCell[] = [
     ...NUMBERS,
-    [0, 1, KEPT, '=SUBTOTAL(109,INDIRECT("R1C1",FALSE))'],
+    [0, 1, KEPT, '=SUBTOTAL(109,INDIRECT("R1C1",FALSE))+0*SUM(ROW(R1:R2000))'],
     [0, 2, KEPT, '=SUBTOTAL(109,R1C1:R5C1)'],
     [1, 2, KEPT, '=SUM(R1C1:R5C1)'],
     [2, 2, KEPT, '=R1C3+1'],
@@ -46,8 +45,8 @@ function withRows(sheet: SheetSource, hidden: readonly number[], filtered: reado
 function opened(s: SheetSource = source('s', S), t: SheetSource = source('t', T)) {
     const engine = new Engine([s, t], 0, 0, true);
     const flagged = (): string[] => {
-        // The pass flags, computes B1 of s and stops: what else it flagged is still to be computed.
-        const first = engine.recalc(0);
+        // The pass flags, starts B1 of s and stops: what else it flagged is still to be computed.
+        engine.recalc(() => true);
         const pending: string[] = [];
         for (const [id, cells] of [
             ['s', S],
@@ -57,8 +56,7 @@ function opened(s: SheetSource = source('s', S), t: SheetSource = source('t', T)
                 if (column === 2 && pendingAt(engine, id, row, column)) pending.push(`${id}!${row + 1}`);
             }
         }
-        expect(first.stopped).toBe(pending.length > 0);
-        expect(engine.recalc(NO_CAP).stopped).toBe(false);
+        engine.recalc();
         return pending;
     };
     // The first marking after a computed load flags every formula that resolves, once: out of the way.
@@ -87,7 +85,7 @@ describe('setRowsOut takes two lists of rows, each as sorted pairs of a first an
         expect(() => engine.setRowsOut('s', [2, 2], rows)).toThrow(RangeError);
         expect(engine.settled()).toBe(true);
         engine.setFormula('s', 0, 2, '=SUBTOTAL(109,R1C1:R5C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([before, engine.valueOf('s', 0, 2)]).toEqual([30, 30]);
     });
 
@@ -98,7 +96,7 @@ describe('setRowsOut takes two lists of rows, each as sorted pairs of a first an
     test('pairs that touch, the first row and the last row of the grid are taken', () => {
         const { engine } = opened();
         engine.setRowsOut('s', [0, 0, 1, 2], [GRID_ROWS - 1, GRID_ROWS - 1]);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 2)).toBe(24);
     });
 
@@ -108,7 +106,7 @@ describe('setRowsOut takes two lists of rows, each as sorted pairs of a first an
         engine.setRowsOut('s', hidden, []);
         hidden[1] = 4;
         engine.setFormula('s', 0, 2, '=SUBTOTAL(109,R1C1:R5C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 2)).toBe(30);
         // And the same rows again are still the same rows.
         engine.setRowsOut('s', [0, 0], []);
@@ -156,29 +154,19 @@ describe('a change of the rows of a sheet computes again every formula that leav
         engine.setRowsOut('s', [1, 2], [4, 4]);
         expect(flagged()).toContain('s!1');
         for (const id of ['s', 't']) engine.setFormula(id, 0, 2, '=SUBTOTAL(109,[s]!R1C1:R5C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.setRowsOut('s', [1, 2], [4, 4]);
         engine.setRowsOut('t', [], []);
         expect(engine.settled()).toBe(true);
-        expect(engine.recalc(NO_CAP).changed).toEqual([]);
+        expect(engine.recalc().changed).toEqual([]);
     });
 
     test('a formula written after the change and before the pass is computed with the new rows', () => {
         const { engine } = opened();
         engine.setRowsOut('s', [0, 0], []);
         engine.setFormula('s', 0, 4, '=SUBTOTAL(109,R1C1:R5C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 4)).toBe(30);
-    });
-
-    test('a pass that stops goes on, and every formula ends with the new rows', () => {
-        const { engine } = opened();
-        engine.setRowsOut('s', [0, 0], [4, 4]);
-        let passes = 0;
-        while (engine.recalc(1).stopped) passes += 1;
-        expect(passes).toBeGreaterThan(3);
-        expect([engine.valueOf('s', 0, 2), engine.valueOf('s', 8, 2), engine.valueOf('t', 0, 2)]).toEqual([14, 15, 14]);
-        expect(engine.settled()).toBe(true);
     });
 });
 
@@ -188,26 +176,26 @@ describe('the rows left out are part of what a value depends on, so a change uns
         expect(engine.settled()).toBe(true);
         engine.setRowsOut('s', [1, 1], []);
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.settled()).toBe(true);
         const plain = new Engine([source('s', NUMBERS)], 0, 0, true);
         plain.setRowsOut('s', [], [2, 3]);
         expect(plain.settled()).toBe(false);
-        plain.recalc(NO_CAP);
+        plain.recalc();
         expect(plain.settled()).toBe(true);
     });
 
     test('a computed load takes its rows with its cells: it is settled, trusts every value and computes nothing', () => {
         const engine = new Engine([withRows(source('s', S), [1, 1], [3, 3]), source('t', T)], 0, 0, true);
         expect(engine.settled()).toBe(true);
-        expect(engine.recalc(NO_CAP).changed).toEqual([]);
+        expect(engine.recalc().changed).toEqual([]);
         expect(engine.valueOf('s', 0, 2)).toBe(KEPT);
         // The host says the rows it loaded with again, after a batch that changed none: still settled.
         engine.setRowsOut('s', [1, 1], [3, 3]);
         expect(engine.settled()).toBe(true);
         // The first formula that runs reads the rows the load brought.
         engine.setFormula('s', 0, 4, '=SUBTOTAL(109,R1C1:R5C1)&"/"&SUBTOTAL(9,R1C1:R5C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 4)).toBe('21/23');
     });
 
@@ -221,15 +209,15 @@ describe('the rows left out are part of what a value depends on, so a change uns
 
     test('a load that is not computed computes with the rows it brought', () => {
         const engine = new Engine([withRows(source('s', S), [0, 0], [4, 4]), source('t', T)], 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.valueOf('s', 0, 2), engine.valueOf('s', 8, 2), engine.valueOf('t', 0, 2)]).toEqual([14, 15, 14]);
     });
 
     test('an added sheet brings its rows, for its own formulas and for those that name it', () => {
         const engine = new Engine([source('t', T)], 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         engine.addSheet(withRows(source('s', S), [0, 0], []), 0);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.valueOf('s', 0, 2), engine.valueOf('t', 0, 2)]).toEqual([30, 30]);
     });
 
@@ -248,13 +236,13 @@ describe('the rows left out are part of what a value depends on, so a change uns
     test('the engine moves no row of its lists: after a line edit they name the rows they named, until the host says', () => {
         const engine = new Engine([withRows(source('s', NUMBERS), [1, 1], [])], 0, 0, false);
         engine.setFormula('s', 0, 2, '=SUBTOTAL(109,R1C1:R9C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 2)).toBe(29);
         engine.editLines({ sheet: 's', rows: true, insert: true, spans: [[0, 0]] });
         // The 2 sits on row 3 now, and the engine still leaves out row 2, where the 1 is.
         engine.setRowsOut('s', [2, 2], []);
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 1, 2)).toBe(29);
     });
 
@@ -263,15 +251,15 @@ describe('the rows left out are part of what a value depends on, so a change uns
         const engine = new Engine([withRows(source('s', NUMBERS), [1, 1], [])], 0, 0, false);
         engine.setFormula('s', 0, 2, '=SUBTOTAL(109,C1:C1)');
         engine.setFormula('s', 1, 2, '=SUBTOTAL(109,R1C1:R9C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.valueOf('s', 0, 2), engine.valueOf('s', 1, 2)]).toEqual([29, 29]);
         engine.editLines({ sheet: 's', rows: true, insert: true, spans: [[1, 1]] });
         engine.setRowsOut('s', [1, 1], []);
         expect(engine.settled()).toBe(false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.valueOf('s', 0, 2), engine.valueOf('s', 2, 2)]).toEqual([31, 31]);
         engine.editLines({ sheet: 's', rows: true, insert: false, spans: [[0, 0]] });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 1, 2)).toBe(28);
     });
 
@@ -288,30 +276,30 @@ describe('the rows left out are part of what a value depends on, so a change uns
     test('a block that a move takes to other rows is read with the rows it lands on, on its sheet and on another', () => {
         const engine = new Engine([withRows(source('s', NUMBERS), [1, 1], []), source('t', [])], 0, 0, false);
         engine.setFormula('s', 0, 2, '=SUBTOTAL(109,R1C1:R5C1)');
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 2)).toBe(29);
         const block = { fromSheet: 's', row: 0, column: 0, rows: 5, columns: 1 };
         engine.moveCells({ ...block, toSheet: 's', toRow: 10, toColumn: 0 });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.formulaOf('s', 0, 2), engine.valueOf('s', 0, 2)]).toEqual(['=SUBTOTAL(109,R11C1:R15C1)', 31]);
         engine.moveCells({ ...block, row: 10, toSheet: 's', toRow: 1, toColumn: 0 });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 2)).toBe(30);
         engine.moveCells({ ...block, row: 1, toSheet: 't', toRow: 1, toColumn: 0 });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('s', 0, 2)).toBe(31);
         engine.moveCells({ ...block, fromSheet: 't', row: 1, toSheet: 's', toRow: 0, toColumn: 1 });
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect([engine.formulaOf('s', 0, 2), engine.valueOf('s', 0, 2)]).toEqual(['=SUBTOTAL(109,[s]!R1C2:R5C2)', 29]);
     });
 
     test('a sheet that was removed and comes back holds the rows it comes with, not those it left with', () => {
         const engine = new Engine([withRows(source('s', S), [0, 0], []), source('t', T)], 0, 0, false);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('t', 0, 2)).toBe(30);
         engine.removeSheet('s');
         engine.addSheet(source('s', S), 0);
-        engine.recalc(NO_CAP);
+        engine.recalc();
         expect(engine.valueOf('t', 0, 2)).toBe(31);
     });
 });

@@ -40,7 +40,7 @@ function answers(formulas: readonly string[], cells: Cells = DATA, hidden = [1, 
     const hosts = Object.fromEntries(formulas.map((formula, at) => [`N${at + 1}`, formula]));
     const engine = engineOf({ s1: { ...cells, ...hosts }, s2: { A1: 5, A2: 6, A3: 7 } });
     engine.setRowsOut('s1', hidden, filtered);
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     return formulas.map((_, at) => valueAt(engine, `N${at + 1}`));
 }
 
@@ -103,7 +103,7 @@ describe('SUBTOTAL leaves out the rows a filter left out, and from 101 on the ro
         const engine = engineOf({ s1: { A1: '=SUBTOTAL(109,Sheet2!A1:A3)', A2: 9 }, s2: { A1: 5, A2: 6, A3: 7 } });
         engine.setRowsOut('s1', [0, 2], []);
         engine.setRowsOut('s2', [1, 1], []);
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         expect(valueAt(engine, 'A1')).toBe(12);
     });
 

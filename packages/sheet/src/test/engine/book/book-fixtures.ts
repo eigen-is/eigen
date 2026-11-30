@@ -30,7 +30,7 @@ export const TAB_PLACE = '=SHEET()';
 
 // The sheets in the engine's tab order, each placed by its `TAB_PLACE` cell once computed.
 export function engineTabs(book: Workbook): string[] {
-    while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    book.engine.recalc();
     const place = (sheet: string) => {
         let at = 0;
         book.engine.cells(sheet, (_row, _column, value, formula) => {

@@ -54,7 +54,7 @@ const UNLOADABLE: readonly (readonly [name: string, text: string, key: RefusalKe
 
 // What "the same bytes" means: the snapshot text of a book once every formula is computed.
 function bytes(book: Workbook): string {
-    while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    book.engine.recalc();
     return encodeBook(book.content());
 }
 

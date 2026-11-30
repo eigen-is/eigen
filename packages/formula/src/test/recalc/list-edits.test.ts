@@ -6,7 +6,6 @@ import { random } from '../edit/support';
 import type { Cells } from './support';
 import { engineOf } from './support';
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 40;
 const COLUMNS = 8;
 const SHEETS = ['s1', 's2'];
@@ -104,8 +103,8 @@ describe('one edit of many spans is its spans one by one', () => {
             const book = bookOf(pick);
             const once = engineOf(book);
             const stepped = engineOf(book);
-            once.recalc(NO_CAP);
-            stepped.recalc(NO_CAP);
+            once.recalc();
+            stepped.recalc();
             for (let step = 0; step < 3; step += 1) {
                 const rows = pick(3) > 0;
                 const insert = pick(2) === 0;
@@ -132,15 +131,15 @@ describe('one edit of many spans is its spans one by one', () => {
                 }
                 counts.landed += 1;
                 if (spans.length > 20) counts.many += 1;
-                once.recalc(NO_CAP);
-                stepped.recalc(NO_CAP);
+                once.recalc();
+                stepped.recalc();
                 expect([where, read(once)]).toEqual([where, read(stepped)]);
                 // The same spans the other way, on both, give one book again.
                 if (!insert) continue;
                 once.editLines({ ...edit, insert: false });
-                once.recalc(NO_CAP);
+                once.recalc();
                 for (const one of each.toReversed()) stepped.editLines({ ...one, insert: false });
-                stepped.recalc(NO_CAP);
+                stepped.recalc();
                 expect([where, read(once)]).toEqual([where, read(stepped)]);
             }
         }
@@ -157,7 +156,7 @@ describe('hosts side by side that get one text are one block, however many spans
         const cells: Record<string, string> = {};
         for (let row = 1; row <= FILLED; row += 1) cells[`A${row}`] = `=B${row + 1}+B${row + 2}`;
         const made = engineOf({ s1: cells, s2: { A1: '=SUM(Sheet1!B2:B3)' } });
-        made.recalc(NO_CAP);
+        made.recalc();
         return made;
     };
     const spans = Array.from({ length: FILLED / 2 }, (_, at): [number, number] => [2 * at + 1, 2 * at + 1]);
@@ -210,7 +209,7 @@ describe('hosts side by side that get one text are one block, however many spans
 describe('the spans of a line edit stand in one form, or the edit is no edit', () => {
     const engine = () => {
         const made = engineOf({ s1: { A1: 1, A5: '=A1+A9', A9: 3 }, s2: {} });
-        made.recalc(NO_CAP);
+        made.recalc();
         return made;
     };
     test.each<[string, [number, number][]]>([
@@ -259,7 +258,7 @@ describe('the spans of a line edit stand in one form, or the edit is no edit', (
         const made = engine();
         const spans = Array.from({ length: GRID_ROWS / 2 }, (_, at): [number, number] => [2 * at + 1, 2 * at + 1]);
         made.editLines({ insert: false, spans, sheet: 's1', rows: true });
-        made.recalc(NO_CAP);
+        made.recalc();
         // Rows 1, 5 and 9 stay and close up to rows 1, 3 and 5.
         expect(read(made)).toEqual(['s1 0,0 null number:1', 's1 2,0 =R[-2]C+R[2]C number:4', 's1 4,0 null number:3']);
     });

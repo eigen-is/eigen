@@ -94,7 +94,7 @@ export function fresh(model: Model): Engine {
     let loaded = LOADED.get(model);
     if (loaded === undefined) {
         loaded = new Engine(sourcesOf(model), 0, 0, false);
-        loaded.recalc(Number.POSITIVE_INFINITY);
+        loaded.recalc();
         LOADED.set(model, loaded);
     }
     return loaded;

@@ -140,10 +140,10 @@ export class Engine {
         this.calc.edit({ kind: ChangeKind.MoveSheet, sheet, place });
     }
 
-    // Computes the formulas the writes and edits since the last recalc reach, and what a load left to compute. After
-    // `cap` formulas the pass stops, and so it does, inside a formula too, once `halt` says so; the next one goes on.
-    public recalc(cap: number, halt: (() => boolean) | null = null): RecalcResult {
-        return this.calc.pass(cap, halt);
+    // Computes the formulas the writes and edits since the last recalc reach, and what a load left to compute. Once
+    // `halt` says so the pass stops, inside a formula too, and the next one goes on: `settled` tells whether it did.
+    public recalc(halt: (() => boolean) | null = null): RecalcResult {
+        return this.calc.pass(halt);
     }
 
     // The rows `top` to `bottom` of a column as copies, cut at the column's end, for a copy of the values kept

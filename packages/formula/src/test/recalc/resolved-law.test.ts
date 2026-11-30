@@ -4,16 +4,13 @@ import { EditRefusal, Engine } from '../../index';
 import { parseStored, sheetFinder } from '../../text';
 import { oneSpan } from '../edit/support';
 import { keyOf } from '../text/support';
-import { pendingAt } from './support';
 
 // The law of formulas that work a reference out as they run: a workbook of OFFSET, INDIRECT, colons between calls
 // and SUMIF ranges sized by another, beside plain and clock formulas, under random writes, structural and sheet
-// edits, clocks and capped passes, loaded again as computed when it is settled. Whenever its passes have run to the
+// edits, clocks and passes, loaded again as computed when it is settled. Whenever its passes have run to the
 // end, every cell holds what a fresh load of the same cells computes under the same clock. Half of the steps are
-// followed by no pass. And the marking is exact for a formula whose one area the law can tell: a write to that
-// area flags it, and a write elsewhere does not.
+// followed by no pass. And a formula whose one area the law can tell is computed again by a write to that area.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 10;
 const COLUMNS = 6;
 const NAMES = ['Alpha', 'Beta', 'Gam ma', 'Delta', 'Eps'];
@@ -182,11 +179,11 @@ function run(seed: number, steps: number, counts: Counts): void {
         seeded = false;
     };
     const compare = (step: number, what: string) => {
-        while (engine.recalc(NO_CAP).stopped);
+        engine.recalc();
         passed();
         finished = true;
         const fresh = new Engine(walk(engine, false), now, clock, false);
-        fresh.recalc(NO_CAP);
+        fresh.recalc();
         bump('compares');
         for (const { id, name } of tabs) {
             const last = Math.max(engine.lastRow(id), fresh.lastRow(id));
@@ -205,7 +202,7 @@ function run(seed: number, steps: number, counts: Counts): void {
         }
     };
     // One number written to one cell of a finished engine whose records are whole, aimed half of the time at
-    // the cell a probe resolved. A pass capped at 0 marks and computes the first formula it flagged, no other.
+    // the cell a probe resolved.
     const probe = (step: number) => {
         const probes: { id: string; row: number; column: number; reads: readonly number[] }[] = [];
         for (const { id } of tabs) {
@@ -226,20 +223,14 @@ function run(seed: number, steps: number, counts: Counts): void {
         if (engine.formulaOf(id, row, column) !== null) return;
         const written = 1000 + step;
         engine.setValue(id, row, column, written);
-        engine.recalc(0);
+        engine.recalc();
         for (const host of probes) {
             const { reads } = host;
-            const at = host.id === id ? [0, 2].find((i) => reads[i] === row && reads[i + 1] === column) : undefined;
-            const pending = pendingAt(engine, host.id, host.row, host.column);
+            if (host.id !== id || reads[0] !== row || reads[1] !== column) continue;
             const where = `seed ${seed} step ${step} ${host.id} ${host.row},${host.column}`;
-            if (at === undefined) {
-                expect(`${where} flagged ${pending}`).toBe(`${where} flagged false`);
-                bump('a probe not flagged by a write elsewhere');
-            } else if (at === 0) {
-                const computed = engine.valueOf(host.id, host.row, host.column) === written;
-                expect(`${where} flagged ${pending || computed}`).toBe(`${where} flagged true`);
-                bump('a probe flagged by a write to its area');
-            }
+            const computed = engine.valueOf(host.id, host.row, host.column) === written;
+            expect(`${where} computed ${computed}`).toBe(`${where} computed true`);
+            bump('a probe flagged by a write to its area');
         }
     };
     compare(-1, 'the load');
@@ -351,7 +342,7 @@ function run(seed: number, steps: number, counts: Counts): void {
             what = 'an edit refused';
         }
         bump(what);
-        // Then no pass, a capped pass, or passes to the end and a compare, after which a settled engine may be
+        // Then no pass, a pass, or a pass and a compare, after which a settled engine may be
         // loaded again as computed.
         const then = pick(10);
         if (then < 5) {
@@ -359,7 +350,7 @@ function run(seed: number, steps: number, counts: Counts): void {
             continue;
         }
         if (then < 7) {
-            if (engine.recalc(1 + pick(6)).stopped) bump('a pass stopped');
+            engine.recalc();
             passed();
             continue;
         }
@@ -404,10 +395,8 @@ describe('formulas that resolve a reference, held against a fresh load', () => {
             setClock: 800,
             'no write': 800,
             'no pass before the next step': 4000,
-            'a pass stopped': 1000,
             'a load as computed': 600,
             'a probe flagged by a write to its area': 250,
-            'a probe not flagged by a write elsewhere': 700,
         };
         for (const [what, floor] of Object.entries(floors)) {
             expect([what, (counts[what] ?? 0) >= (floor * seeds) / 300]).toEqual([what, true]);

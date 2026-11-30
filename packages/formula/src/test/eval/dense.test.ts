@@ -172,7 +172,7 @@ function check(seed: number, formulas: number): number {
             cells[label(SIZE + 5 + Math.floor(i / SIZE), i % SIZE)] = formula;
         });
         const engine = engineOf({ s1: cells });
-        engine.recalc(Number.POSITIVE_INFINITY);
+        engine.recalc();
         asked.forEach(([formula, expected], i) => {
             const got = engine.valueOf('s1', SIZE + 5 + Math.floor(i / SIZE), i % SIZE);
             if (!Object.is(got, expected)) {

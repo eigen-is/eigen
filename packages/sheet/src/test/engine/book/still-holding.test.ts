@@ -681,7 +681,7 @@ describe('engine/book/still-holding — stillHolding', () => {
             json(content && { ...content, link: undefined, s: content.s?.map((run) => run.v) });
         const facets = (book: Workbook): Facets => {
             // A kept formula with no value reads #REF! once computed.
-            while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+            book.engine.recalc();
             const read: Facets = { cells: new Map(), lines: new Map(), records: new Map() };
             for (const [sheet, part] of book.sheets) {
                 for (let row = 0; row < ROWS; row += 1) {

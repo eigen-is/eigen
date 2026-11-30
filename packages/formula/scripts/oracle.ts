@@ -368,7 +368,7 @@ function bookMode(file: string): BookReport {
         }
     }
     const engine = new Engine(sourcesOf(book, true), 0, 0, false);
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     const value = (sheet: number, row: number, column: number) => engine.valueOf(ids[sheet], row, column);
 
     // Not comparable, then not built: the formula's own reason, or a cell it reads that has one.
@@ -562,7 +562,7 @@ function blankResults(book: Book, engine: Engine, candidates: readonly Formula[]
         },
     }));
     const probe = new Engine(sources, 0, 0, false);
-    probe.recalc(Number.POSITIVE_INFINITY);
+    probe.recalc();
     const blank = candidates.filter(
         ({ sheet, cell }) => probe.valueOf(book.sheets[sheet].id, cell.row, cell.column) === true,
     );

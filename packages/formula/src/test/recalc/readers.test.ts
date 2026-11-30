@@ -10,8 +10,6 @@ import { ShapeTable } from '../../text/shapes';
 // blocks that name them, and lists again what the formulas of those sheets read: so neither grows with the sheets
 // of the book, nor with the blocks of a sheet the edit does not name.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
-
 type Typed = readonly [row: number, column: number, value: number | null, formula: string | null];
 type Work = Record<string, readonly [visited: number, listed: number]>;
 
@@ -28,7 +26,7 @@ function source(id: string, cells: readonly Typed[]): SheetSource {
 // What each step visits and lists, once a clock had the first pass build the index.
 function work(engine: Engine, steps: Readonly<Record<string, () => void>>): Work {
     engine.setClock(0, 0);
-    engine.recalc(NO_CAP);
+    engine.recalc();
     const shape = ShapeTable.prototype.shape;
     const Plain = Int32Array;
     let visited = 0;
@@ -53,7 +51,7 @@ function work(engine: Engine, steps: Readonly<Record<string, () => void>>): Work
             listed = 0;
             step();
             // The pass after it brings the index up to date, and computes: a formula it runs reads its shape too.
-            engine.recalc(NO_CAP);
+            engine.recalc();
             counted[what] = [visited, listed];
         }
     } finally {
@@ -155,7 +153,7 @@ describe('what an edit visits and lists', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         const move = { fromSheet: 'a', row: 0, column: 0, rows: 1, columns: 1, toSheet: 'b', toRow: 4, toColumn: 4 };
         expect(engine.moveCells(move).rewrites).toEqual([
             { sheet: 'c', top: 0, left: 0, bottom: 0, right: 0, formula: '=[b]!R5C5+[b]!R1C1', lost: null },
@@ -240,7 +238,7 @@ describe('what a load and a sheet add ask of the shapes', () => {
             const engine = new Engine([distinct('a', shapes, 0)], 0, 0, false);
             // A clock has the first pass build the index.
             engine.setClock(0, 0);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             const cells = [...Array(rows).keys()].map((row): Typed => [row, 1, null, '=R1C1*2']);
             return asked(() => void engine.addSheet(source('b', cells), 1));
         };
@@ -277,15 +275,15 @@ describe('the readers of a key', () => {
             0,
             false,
         );
-        engine.recalc(NO_CAP);
+        engine.recalc();
         for (let k = 0; k < 1000; k += 1) {
             engine.addSheet(source(`x${k}`, [[0, 0, null, '=[t0]!R1C1+1']]), 1);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             engine.removeSheet(`x${k}`);
-            engine.recalc(NO_CAP);
+            engine.recalc();
             // A formula on t0 that reads another sheet no sheet is, each time.
             engine.setFormula('t0', 3, 3, `=[q${k}]!R1C1+1`);
-            engine.recalc(NO_CAP);
+            engine.recalc();
         }
         // What the index holds is private, and only its size is in question here.
         const index = Reflect.get(Reflect.get(engine, 'calc'), 'index');

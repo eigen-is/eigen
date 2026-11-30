@@ -65,7 +65,7 @@ export function valueAt(engine: Engine, label: string, sheet = 's1') {
 // The value of one formula typed at `host` on a sheet that holds `cells`.
 export function evaluate(formula: string, cells: Cells = {}, host = 'N1') {
     const engine = engineOf({ s1: { ...cells, [host]: formula }, s2: { D3: 300 } });
-    engine.recalc(Number.POSITIVE_INFINITY);
+    engine.recalc();
     return valueAt(engine, host);
 }
 
@@ -74,7 +74,7 @@ export function evaluate(formula: string, cells: Cells = {}, host = 'N1') {
 export function valuesWith(rows: readonly Entry[], cells: Cells, hosts: readonly string[]) {
     const workbook = new Workbook([source('s1', cells)], false);
     const functions = new Map([...FUNCTIONS, ...rows.map((entry) => [entry.name, entry] as const)]);
-    new Recalc(workbook, functions, 0, 0, false).pass(Number.POSITIVE_INFINITY, null);
+    new Recalc(workbook, functions, 0, 0, false).pass(null);
     return hosts.map((host) => workbook.value(workbook.sheets[0].columns[at(host)[1]], at(host)[0]));
 }
 

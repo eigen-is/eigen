@@ -5,8 +5,6 @@ import { Engine, NA, Telling } from '../../index';
 // `give` hands a host copies of a column's rows for a copy of the values kept elsewhere, and tells it the text behind
 // each id the copies name, once: a text, a formula's shape and an error travel as ids, the texts as one string.
 
-const ALL = Number.POSITIVE_INFINITY;
-
 const engineOf = (cells: [row: number, column: number, value: number | string | boolean | typeof NA][] = []) =>
     new Engine(
         [
@@ -117,7 +115,7 @@ describe('Engine.give', () => {
         engine.setFormula('s', 2, 1, "='[b.xlsx]S'!R1C1", 9);
         engine.setFormula('s', 3, 1, '=1/0');
         engine.setValue('s', 4, 1, NA);
-        engine.recalc(ALL);
+        engine.recalc();
         const telling = new Telling();
         const given = engine.give('s', 1, 0, 9, telling);
         expect([...given.kind]).toEqual([1, 1, 1, 4, 4]);
@@ -142,7 +140,7 @@ describe('Engine.give', () => {
         const before = engine.give('s', 1, 0, 0, new Telling());
         expect(before.kind[0] & 15).toBe(0);
         expect(before.kind[0]).toBeGreaterThan(63);
-        engine.recalc(ALL);
+        engine.recalc();
         expect([...engine.give('s', 1, 0, 0, new Telling()).kind]).toEqual([1]);
     });
 });

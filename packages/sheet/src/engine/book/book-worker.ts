@@ -58,7 +58,7 @@ export class BookWorker {
         if (!this.due) return;
         this.due = false;
         const { book } = this;
-        const { changed } = book.engine.recalc(Number.POSITIVE_INFINITY);
+        const { changed } = book.engine.recalc();
         const ids = [...book.sheets.keys()];
         const runs: Run[] = [];
         for (let at = 0; at < changed.length; at += 4) {

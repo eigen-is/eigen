@@ -68,7 +68,7 @@ function read(book: Book) {
 function computed(snapshot: string | undefined, batches: readonly (Batch | null)[] = []): Book {
     const book = loadBook(snapshot, batches);
     if (typeof book === 'string') throw new Error(`refused: ${book}`);
-    book.engine.recalc(Number.POSITIVE_INFINITY);
+    book.engine.recalc();
     return cellsOf(book, book.engine);
 }
 

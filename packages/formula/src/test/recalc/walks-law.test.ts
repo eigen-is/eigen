@@ -8,13 +8,11 @@ import { pendingAt } from './support';
 // The truth law of what the recalc keeps between edits: the blocks of formulas of each sheet, which a rebuild finds
 // again only on the sheets an edit named or rewrote, and the count of flagged formulas of each sheet. A workbook of
 // narrow sheets and of sheets that reach the last columns, whose formulas read across sheets, resolve references
-// and leave rows out, goes through every door of the engine and the inverse of each. Whenever its passes ran to
-// the end, every cell equals that of a fresh load of the same cells, which finds every block and
-// counts every flag from scratch. And `settled()` says true exactly when no pass is owed: after a pass that ran
-// to the end, with no formula flagged and every value already that of the fresh load, and never after a write, an
-// edit, a clock, other rows left out or a pass that stopped.
+// and leave rows out, goes through every door of the engine and the inverse of each. After a pass every cell
+// equals that of a fresh load of the same cells, which finds every block and counts every flag from scratch. And
+// `settled()` says true exactly when no pass is owed: after a pass, with no formula flagged and every value already
+// that of the fresh load, and never after a write, an edit, a clock or other rows left out.
 
-const NO_CAP = Number.POSITIVE_INFINITY;
 const ROWS = 10;
 const NEAR = 6;
 const FAR = 3;
@@ -185,7 +183,7 @@ function run(seed: number, steps: number, counts: Counts): void {
     // The engine against a fresh load of its cells that ran one full pass.
     const against = (step: number, what: string) => {
         const fresh = new Engine(walk(engine, false), now, clock, false);
-        fresh.recalc(NO_CAP);
+        fresh.recalc();
         const mine = held(engine);
         const theirs = held(fresh);
         for (const key of new Set([...mine.keys(), ...theirs.keys()])) {
@@ -213,13 +211,12 @@ function run(seed: number, steps: number, counts: Counts): void {
         if (sheets > 1) bump('loops on two sheets or more');
     };
     const compare = (step: number, what: string) => {
-        let result = engine.recalc(NO_CAP);
-        while (result.stopped) result = engine.recalc(NO_CAP);
-        if (!engine.settled()) fail(step, what, 'not settled after a pass that ran to the end');
+        engine.recalc();
+        if (!engine.settled()) fail(step, what, 'not settled after a pass');
         against(step, what);
         bump('compares');
     };
-    // Whether a pass is owed for sure: something went through since the last pass that ran to the end.
+    // Whether a pass is owed for sure: something went through since the last pass.
     let owed = false;
     const settled = (step: number, what: string) => {
         const said = engine.settled();
@@ -390,16 +387,13 @@ function run(seed: number, steps: number, counts: Counts): void {
         }
         bump(what);
         settled(step, what);
-        // Then no pass, a pass that may stop, or passes to the end and a compare.
+        // Then no pass, a pass, or a pass and a compare.
         const then = pick(10);
         if (then < 3) bump('no pass before the next step');
         else if (then < 5) {
-            const result = engine.recalc(1 + pick(6));
-            if (result.stopped) {
-                owed = true;
-                bump('a pass stopped');
-            } else owed = false;
-            settled(step, 'a capped pass');
+            engine.recalc();
+            owed = false;
+            settled(step, 'a pass');
         } else {
             compare(step, what);
             owed = false;
@@ -453,7 +447,6 @@ describe('what the recalc keeps between edits equals what a fresh load builds', 
             'a sheet added': 140,
             'a clear': 170,
             'a typed value': 710,
-            'a pass stopped': 700,
             'a typed formula': 380,
             'a fill': 180,
             'no write': 210,

@@ -153,7 +153,7 @@ export function contentOfModel(model: Model): Book {
 // clock. A formula's value is the engine's, so it is left out on the workbook's side, but for a given one, which
 // reads as given once every formula is computed.
 export function expectReads(book: Workbook, model: Model): void {
-    while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    book.engine.recalc();
     const content = book.content();
     const read = {
         ...content,

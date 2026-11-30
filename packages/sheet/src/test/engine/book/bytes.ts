@@ -10,14 +10,14 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 
 export function bytes(book: Workbook): string {
-    while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
+    book.engine.recalc();
     return encodeBook(book.content());
 }
 
 // A snapshot's text with the batches after it folded in: decoded and loaded, each batch landed with its clock and a
 // refused one skipped, passes of `cap` formulas until one does not stop, and the content encoded. It counts the
 // passes that stopped into `stops`.
-export function fold(text: string, batches: readonly Batch[], cap = Number.MAX_SAFE_INTEGER, stops = { n: 0 }): string {
+export function fold(text: string, batches: readonly Batch[]): string {
     const book = new Workbook(decoded(text));
     for (const { ops, now, seed } of batches) {
         try {
@@ -28,7 +28,7 @@ export function fold(text: string, batches: readonly Batch[], cap = Number.MAX_S
         }
         book.setClock(now, seed);
     }
-    while (book.engine.recalc(cap).stopped) stops.n += 1;
+    book.engine.recalc();
     return encodeBook(book.content());
 }
 

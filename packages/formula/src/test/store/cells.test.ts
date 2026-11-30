@@ -6,8 +6,6 @@ import { pendingAt, stored } from '../recalc/support';
 import type { TestCell } from './support';
 import { source } from './support';
 
-const ALL = Number.POSITIVE_INFINITY;
-
 describe('load', () => {
     test('every kind of value comes back as it went in', () => {
         const engine = new Engine(
@@ -34,7 +32,7 @@ describe('load', () => {
         expect(engine.valueOf('s1', 7, 0)).toMatchObject({ text: '#BUSY!' });
         expect(engine.valueOf('s1', 7, 0)).toBe(engine.valueOf('s1', 7, 0));
         expect(engine.valueOf('s2', 2, 1)).toBe('other');
-        engine.recalc(ALL);
+        engine.recalc();
         expect(read()).toEqual([1.5, 'text', true, false, NA, '', 7]);
     });
 
@@ -79,7 +77,7 @@ describe('load', () => {
             ];
         };
         expect(read()).toEqual([null, null, false, -1, []]);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(read()).toEqual([null, null, false, -1, []]);
     });
 
@@ -114,7 +112,7 @@ describe('load', () => {
             0,
         );
         engine.setValue('s2', 1, 0, errorOf('#BLOCKED!'));
-        engine.recalc(ALL);
+        engine.recalc();
         const texts = (sheet: string, rows: number[]) =>
             rows
                 .map((row) => engine.valueOf(sheet, row, 0))
@@ -221,7 +219,7 @@ describe('load', () => {
             false,
         );
         expect([engine.valueOf('s1', 0, 0), engine.valueOf('s1', 1, 0)]).toEqual([null, 5]);
-        engine.recalc(ALL);
+        engine.recalc();
         expect([engine.valueOf('s1', 0, 0), engine.valueOf('s1', 1, 0)]).toEqual([2, 2]);
     });
 
@@ -259,12 +257,12 @@ describe('load', () => {
             return values;
         };
         expect(read(padded)).toEqual(read(plain));
-        plain.recalc(ALL);
-        padded.recalc(ALL);
+        plain.recalc();
+        padded.recalc();
         expect(read(padded)).toEqual(read(plain));
         for (const engine of [plain, padded]) engine.setValue('s1', 3, 3, 10);
-        plain.recalc(ALL);
-        padded.recalc(ALL);
+        plain.recalc();
+        padded.recalc();
         expect(read(padded)).toEqual(read(plain));
     });
 });
@@ -278,7 +276,7 @@ describe('writes', () => {
         const read = () => [9, 10, 50, 99, 100].map((row) => engine.valueOf('s1', row, 0));
         expect(read()).toEqual([1, 2, null, 3, null]);
         expect([engine.valueOf('s1', 3, 4), engine.valueOf('s1', 3, 3)]).toEqual(['far', null]);
-        engine.recalc(ALL);
+        engine.recalc();
         expect(read()).toEqual([1, 2, null, 3, null]);
     });
 
@@ -286,16 +284,16 @@ describe('writes', () => {
         const engine = new Engine([source('s1', [[0, 0, 5]])], 0, 0, false);
         engine.setFormula('s1', 0, 0, '=1+1');
         expect(engine.valueOf('s1', 0, 0)).toBeNull();
-        engine.recalc(ALL);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).toBe(2);
         engine.setValue('s1', 0, 0, 'typed');
         expect(engine.valueOf('s1', 0, 0)).toBe('typed');
-        engine.recalc(ALL);
+        engine.recalc();
         expect(engine.valueOf('s1', 0, 0)).toBe('typed');
         engine.setFormula('s1', 0, 0, '=1+1');
         engine.clear('s1', 0, 0);
         engine.clear('s1', 500, 9);
-        engine.recalc(ALL);
+        engine.recalc();
         expect([engine.valueOf('s1', 0, 0), engine.valueOf('s1', 500, 9)]).toEqual([null, null]);
     });
 });
