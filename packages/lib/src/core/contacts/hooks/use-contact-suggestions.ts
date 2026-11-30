@@ -6,7 +6,7 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName, isOnMailDomain } from '@workspace/lib/types/contact';
 import type { MyTeam } from '@workspace/lib/types/settings';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
@@ -58,7 +58,7 @@ export function useContactSuggestions(
             if (excluded.has(emailKey) || excluded.has(member.ref)) continue;
             const name = member.name.toLowerCase();
             if (!name.includes(lowerQuery) && !emailKey.includes(lowerQuery)) continue;
-            if (onlyInternalMails && !emailKey.endsWith(`@${domain}`)) continue;
+            if (onlyInternalMails && !isOnMailDomain(emailKey, domain)) continue;
             if (query.includes(member.email)) continue;
 
             seenEmails.add(emailKey);
@@ -85,7 +85,7 @@ export function useContactSuggestions(
                 if (!nameMatch && !emailMatch) continue;
 
                 const bestEmail = emailMatch || contactAddress(contact, domain);
-                if (onlyInternalMails && !bestEmail.endsWith(`@${domain}`)) continue;
+                if (onlyInternalMails && !isOnMailDomain(bestEmail, domain)) continue;
                 const emailKey = bestEmail.toLowerCase();
                 const ref = refOf(emailKey);
                 if (excluded.has(emailKey) || (ref && excluded.has(ref))) continue;

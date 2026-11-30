@@ -65,7 +65,12 @@ export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>
 // listed first on the card.
 export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: string | undefined): string {
     const addresses = contact.email.map((email) => email.trim()).filter((email) => email.length > 0);
-    return (mailDomain && addresses.find((email) => email.endsWith(`@${mailDomain}`))) || addresses[0] || '';
+    return addresses.find((email) => isOnMailDomain(email, mailDomain)) || addresses[0] || '';
+}
+
+// Mail domains compare without case. Before the config loads there is no domain, and no address is on it.
+export function isOnMailDomain(address: string, mailDomain: string | undefined): boolean {
+    return !!mailDomain && address.toLowerCase().endsWith(`@${mailDomain.toLowerCase()}`);
 }
 
 // Mail addresses compare without case, so a contact saved as Grace@example.com is grace@example.com. The user's own
