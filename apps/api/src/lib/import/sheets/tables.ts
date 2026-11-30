@@ -1,7 +1,7 @@
 // The tables of a workbook's sheets, as a finder of the table a formula's table reference names. The engine has no
 // tables, so the xlsx reader stores each reference, such as Sales[[#Totals],[Qty]], as the plain range it names,
 // through resolveTables with this finder. Every sheet's tables are read before any grid, since a formula may name a
-// table on another sheet.
+// table on another sheet. A reference with no table name, which Excel never writes, stays as written.
 
 import type { Table, TableFinder } from '@workspace/formula/text';
 import { parseA1Range } from '@workspace/formula/text';
@@ -17,7 +17,6 @@ export function tableFinder(
     pkg: OoxmlPackage,
     sheets: readonly { id: string; rels: ReadonlyMap<string, Relationship> }[],
 ): TableFinder {
-    const tables: Table[] = [];
     // Excel names a table by its display name; a file may name one by its name too. Both compare without case.
     const byName = new Map<string, Table>();
     for (const { id, rels } of sheets) {
@@ -40,22 +39,11 @@ export function tableFinder(
                     decodeEscapes(xmlAttr(column, '', 'name') ?? ''),
                 ),
             };
-            tables.push(table);
             for (const key of ['displayName', 'name']) {
                 const name = xmlAttr(root, '', key)?.toLowerCase();
-                if (name !== undefined && !byName.has(name)) byName.set(name, table);
+                if (name && !byName.has(name)) byName.set(name, table);
             }
         }
     }
-    return (name, sheet, row, column) =>
-        name === ''
-            ? tables.find(
-                  (table) =>
-                      table.sheet === sheet &&
-                      row >= table.top &&
-                      row <= table.bottom &&
-                      column >= table.left &&
-                      column <= table.right,
-              )
-            : byName.get(name.toLowerCase());
+    return (name) => byName.get(name.toLowerCase());
 }
