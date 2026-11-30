@@ -565,6 +565,8 @@ The ruling says the pass deletes every existing sheet. The fact beside it: to de
 
 **No build with the new sheet format and without the identity change is released or deployed anywhere.** The migration lists every sheet it finds, so a sheet such a build made would be deleted by the update. That holds for eigen.is, for any release, and for any other install.
 
+**No build with the identity change and without the new sheet format is released or deployed either.** Its update would delete every sheet while the old engine still writes sheets of the old format. Between the identity merge and the formula engine's switch, `develop` serves development installs only. A sheet one of them makes in that window is not on the list, so it keeps the old format.
+
 What this shape gives:
 
 - **A sheet of the new format can never be deleted.** Only the migration writes the list, and it runs on a `metadata.db` once. A sheet made later is not on it.
@@ -693,7 +695,7 @@ All three pieces land before 0.5.0, in this order:
 
 Then the leftovers: the answers and hooks that still carry a member's address go, and a contact card is matched only to show a name. Then the docs and the changelog. The eigen.is scripts come last, and run after eigen.is has updated.
 
-The rich message box changes no stored format, so it reaches `develop` by itself. Everything else reaches `develop` in one merge. That merge waits for the formula engine rewrite, which also lands in 0.5.0, because the pass deletes every sheet of the old format. SSO starts when the identity change is on `develop`, built by Tobias (issue #16) or by us. It ships in 0.5.0 if it is ready and reviewed in time, and otherwise in a 0.5.x ([PROPOSAL_SSO.md](PROPOSAL_SSO.md)).
+The rich message box changes no stored format, so it reaches `develop` by itself. Everything else reaches `develop` in one merge. That merge does not wait for the formula engine rewrite (30 November). Both land in 0.5.0, and no build that holds one without the other is released or deployed ([5.12](#512-how-the-sheets-are-deleted)). SSO starts when the identity change is on `develop`, built by Tobias (issue #16) or by us. It ships in 0.5.0 if it is ready and reviewed in time, and otherwise in a 0.5.x ([PROPOSAL_SSO.md](PROPOSAL_SSO.md)).
 
 ## 8. Costs and open questions
 
@@ -817,6 +819,7 @@ The update to 0.5.0:
 - [x] 0.5.0 marks every document with its content format. One migration of a document's `data.db` writes format 1 into every document.
 - [x] No code is written for a member who already has an address outside the member domain. None exists.
 - [x] Every existing sheet is deleted in the same pass. The formula engine rewrite lands in 0.5.0 itself.
+- [x] The identity merge into `develop` does not wait for the formula engine rewrite. No build that holds one without the other is released or deployed, eigen.is included (30 November).
 - [x] Chat, comment and Stickies data keep their addresses, on every install, and read as written by outside guests.
 - [x] On eigen.is only, scripts run by hand convert its chats, comment databases and card creators right after its update. No address on eigen.is ever had two holders, so there is no date check. The dry run proves it first. They convert the fields (author, whisper target, assignee, the target of a stored built-in emote), never the message text.
 - [x] The eigen.is scripts convert the `creator` of every comment card, Stickies card and Stickies column. So "who made this card" keeps working there (30 November).
