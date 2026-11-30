@@ -664,6 +664,23 @@ describe('the look', () => {
         expect(lookOf(sampleChartSpec('column'), { ...LOOK, axisWidth: 0 }).axisWidth).toBe(0);
     });
 
+    test('series lines, markers and outlines of no width draw no line, and keep their width', () => {
+        const line = sampleChartSpec('line');
+        const marked = styled(null, { marker: { visible: true } });
+        const markers = { ...line, series: Object.fromEntries(line.data.series.map(({ id }) => [id, marked])) };
+        const thin = { ...LOOK, seriesStrokeWidth: 0 };
+        for (const [spec, look] of [
+            [markers, thin],
+            [sampleChartSpec('column'), { ...thin, seriesFillStyle: 'hachure' }],
+            [sampleChartSpec('pie'), { ...thin, seriesFillStyle: 'none' }],
+        ] as const) {
+            const lines = find(write(spec, look), 'ser').flatMap((ser) => find(ser, 'ln', A_NS));
+            expect(lines.length).toBeGreaterThan(0);
+            for (const drawn of lines)
+                expect([widthOf(drawn), find(drawn, 'solidFill', A_NS).length]).toEqual(['0', 0]);
+        }
+    });
+
     test('a bar or slice is filled with no outline; a hatched one keeps an outline in its colour; both keep the series width', () => {
         const shapes = (type: 'column' | 'pie', look: ChartLook) =>
             find(write(sampleChartSpec(type), look), 'ser').flatMap((ser) => find(ser, 'spPr'));

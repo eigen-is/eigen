@@ -25,7 +25,7 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { isBordered, isTransparentFill, parseFill } from '@workspace/lib/vector';
+import { isBordered, isTransparentFill, parseFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
 import { rangeToA1, sheetRefName } from '@workspace/sheet/engine/a1-notation';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
@@ -315,9 +315,9 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
             const labels = style.labels.visible ? labelsXml(spec) : '';
             if (type === 'line') {
                 const marker = style.marker.visible
-                    ? `<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>${solidFillXml(color)}<a:ln w="${marks.width}">${solidFillXml(color)}</a:ln></c:spPr></c:marker>`
+                    ? `<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>${solidFillXml(color)}${lineXml(marks.width, color)}</c:spPr></c:marker>`
                     : '<c:marker><c:symbol val="none"/></c:marker>';
-                const line = `<c:spPr><a:ln w="${marks.width}" cap="rnd">${solidFillXml(color)}<a:round/></a:ln></c:spPr>`;
+                const line = `<c:spPr>${lineXml(marks.width, color, { round: true })}</c:spPr>`;
                 return `<c:ser>${head}${line}${marker}${labels}${source.data}<c:smooth val="${style.line.smooth ? 1 : 0}"/></c:ser>`;
             }
             if (type === 'pie') {
@@ -360,8 +360,7 @@ function slicesXml(spec: ChartSpec, id: string, points: number, marks: Marks): s
 // is written solid. The outline keeps the series width even when it is none, so the width reads back.
 function markShapeXml(color: string, { width, style }: Marks): string {
     const fill = style === 'none' ? '<a:noFill/>' : solidFillXml(color);
-    const outline = style === 'solid' ? '<a:noFill/>' : solidFillXml(color);
-    return `<c:spPr>${fill}<a:ln w="${width}">${outline}</a:ln></c:spPr>`;
+    return `<c:spPr>${fill}${lineXml(width, style === 'solid' ? TRANSPARENT_COLOR : color)}</c:spPr>`;
 }
 
 // x, the category axis, then y, the value axis. A bar chart lies on its side. The category axis runs maxMin when
@@ -372,7 +371,7 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
     const { type } = spec.chart;
     const sideways = type === 'bar';
     const maxMin = sideways !== categoryAxis.scale.reversed;
-    const stroke = (opacity = 1) => lineXml(width, look.axisColor, opacity);
+    const stroke = (opacity = 1) => lineXml(width, look.axisColor, { opacity });
     const deleted = (visible: boolean) => `<c:delete val="${visible ? 0 : 1}"/>`;
     const noTicks = '<c:majorTickMark val="none"/><c:minorTickMark val="none"/>';
     const scaling = (orientation: string, bounds = '') =>
@@ -403,9 +402,10 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
 }
 
 // Office draws a line of width 0 as a hairline where Eigen draws none, so such a line is unfilled. It keeps its width,
-// so the width reads back.
-function lineXml(width: number, color: string, opacity = 1): string {
-    return `<a:ln w="${width}">${width > 0 ? solidFillXml(color, opacity) : '<a:noFill/>'}</a:ln>`;
+// so the width reads back. A line series is round at its ends and joins, as Eigen draws it.
+function lineXml(width: number, color: string, { opacity = 1, round = false } = {}): string {
+    const fill = width > 0 ? solidFillXml(color, opacity) : '<a:noFill/>';
+    return round ? `<a:ln w="${width}" cap="rnd">${fill}<a:round/></a:ln>` : `<a:ln w="${width}">${fill}</a:ln>`;
 }
 
 // An axis title is drawn at the labels' size, as Eigen draws it.
