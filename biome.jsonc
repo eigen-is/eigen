@@ -186,6 +186,7 @@
                   "@workspace/formula/text": {
                     "allowImportNames": [
                       "MAX_STORED_LENGTH",
+                      "MOST_TEXT",
                       "GRID_ROWS",
                       "GRID_COLUMNS",
                       "ERROR_LITERALS",

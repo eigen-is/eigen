@@ -79,6 +79,7 @@ const REFUSAL_NOTICE: Record<RefusalKey, string> = {
     unreadable: 'This spreadsheet was saved in a format this version of Eigen cannot read.',
     'too-many-cells': 'This spreadsheet has more cells than Eigen can open.',
     'too-many-formats': 'This spreadsheet has more cell formatting than Eigen can open.',
+    'too-much-text': 'This spreadsheet holds more text than Eigen can open.',
     'too-many-records':
         'This spreadsheet has more merged cells, rules, comments, images or charts on one sheet than Eigen can open.',
     'too-many-sheets': 'This spreadsheet has more sheets than Eigen can open.',

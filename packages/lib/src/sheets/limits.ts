@@ -1,9 +1,10 @@
 // The limits of a workbook and of what enters one: how many sheets, value slots and style runs a workbook may hold,
-// with what its cells hold beyond a value weighed beside the runs, how many records and rich-text runs a sheet's parts
-// may hold, and how long an id, an order key, a text and a batch of ops may be. The op validators check the bounds on
-// what a peer or a file wrote, and the workbook's load and its appliers weigh the result with `fits`, so every
-// reader refuses one edit.
+// with what its cells hold beyond a value weighed beside the runs, how much value text, how many records and
+// rich-text runs a sheet's parts may hold, and how long an id, an order key, a text and a batch of ops may be. The op
+// validators check the bounds on what a peer or a file wrote, and the workbook's load and its appliers weigh the
+// result with `fits`, so every reader refuses one edit.
 
+import { MOST_TEXT } from '@workspace/formula/text';
 import type { RefusalKey } from './refusal';
 
 // Slots count each column's length, never its capacity.
@@ -32,12 +33,14 @@ export const MAX_SHEETS = 1_000;
 // are together at most twice a limit, so a write is weighed without what its op frees.
 export const MIDWAY = 2;
 
-// `extras` is the units of what cells hold beyond a value; `records` is the most records of one type on one sheet.
+// `extras` is the units of what cells hold beyond a value; `text` the characters of value text the cells hold, which
+// the engine counts and bounds by `MOST_TEXT`; `records` the most records of one type on one sheet.
 export type WorkbookWeight = {
     readonly slots: number;
     readonly runs: number;
     readonly bands: number;
     readonly extras: number;
+    readonly text: number;
     readonly records: number;
     readonly sheets: number;
 };
@@ -52,6 +55,7 @@ export function formatsOf({ runs, bands, extras }: Pick<WorkbookWeight, 'runs' |
 export function fits(weight: WorkbookWeight, times = 1): RefusalKey | null {
     if (weight.slots > times * MAX_VALUE_SLOTS) return 'too-many-cells';
     if (formatsOf(weight) > times * MAX_STYLE_RUNS) return 'too-many-formats';
+    if (weight.text > times * MOST_TEXT) return 'too-much-text';
     if (weight.records > times * MAX_RECORDS_PER_TYPE) return 'too-many-records';
     if (weight.sheets > times * MAX_SHEETS) return 'too-many-sheets';
     return null;

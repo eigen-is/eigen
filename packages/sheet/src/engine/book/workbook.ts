@@ -58,8 +58,13 @@ export class Workbook {
         const ordered = sheets.toSorted((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
         const parts = ordered.map((sheet) => this.partsOf(sheet));
         let slots = 0;
-        for (const sheet of ordered) slots += slotsOf(sheet);
-        const refusal = fits({ slots, ...this.held, records: this.records.weight(), sheets: parts.length });
+        let text = 0;
+        for (const sheet of ordered) {
+            const cells = cellsWeight(sheet);
+            slots += cells.slots;
+            text += cells.text;
+        }
+        const refusal = fits({ slots, text, ...this.held, records: this.records.weight(), sheets: parts.length });
         if (refusal) throw new Refusal(refusal);
 
         // The rows a sheet hides and filters come with its cells, as the values of a computed load were computed
@@ -169,7 +174,7 @@ export class Workbook {
         }
         const part = this.partsOf(sheet);
         try {
-            const over = checked ? this.over({ slots: slotsOf(sheet) }) : null;
+            const over = checked ? this.over(cellsWeight(sheet)) : null;
             if (over) throw new Refusal(over);
             const result = this.engine.addSheet(sourceOf(sheet), place);
             this.place(sheet.id, part, place);
@@ -212,17 +217,27 @@ export class Workbook {
         }
     }
 
-    // What the limits count: the engine's slots, the runs, bands and extras of every sheet, its records, the sheets.
+    // What the limits count: the engine's slots and text, the runs, bands and extras of every sheet, its records, the
+    // sheets. The text is what the cells hold now, computed text with it, so a formula still to compute counts what
+    // it held last.
     public weight(): WorkbookWeight {
-        return { slots: this.engine.slots(), ...this.held, records: this.records.weight(), sheets: this.parts.size };
+        const { engine, held, records, parts } = this;
+        return { slots: engine.slots(), text: engine.text(), ...held, records: records.weight(), sheets: parts.size };
     }
 
     // The limit the workbook would be over inside a batch, where each holds `MIDWAY` times, with this much more, or
     // null. Records are weighed at the end of a batch only, and the frame counts the sheets before its first op.
-    public over({ slots = 0, runs = 0, bands = 0, extras = 0 }: Partial<WorkbookWeight> = {}): RefusalKey | null {
-        const { held } = this;
+    public over({
+        slots = 0,
+        runs = 0,
+        bands = 0,
+        extras = 0,
+        text = 0,
+    }: Partial<WorkbookWeight> = {}): RefusalKey | null {
+        const { held, engine } = this;
         const more = { runs: held.runs + runs, bands: held.bands + bands, extras: held.extras + extras };
-        return fits({ slots: this.engine.slots() + slots, ...more, records: 0, sheets: 0 }, MIDWAY);
+        const cells = { slots: engine.slots() + slots, text: engine.text() + text, records: 0, sheets: 0 };
+        return fits({ ...cells, ...more }, MIDWAY);
     }
 
     // Forgets the looks no cell wears once the table holds twice the looks its last sweep left, renumbering the rest in
@@ -291,9 +306,11 @@ export function reachesEngine({ v, f, s }: CellContent): boolean {
     return v !== undefined || f !== undefined || s !== undefined;
 }
 
-// The slots the engine gives a sheet's cells: they come in column order, so a column's last cell says its length.
-function slotsOf({ cells }: SheetContent): number {
+// The slots the engine gives a sheet's cells, which come in column order, so a column's last cell says its length,
+// and the characters of the texts they hold.
+function cellsWeight({ cells }: SheetContent): { slots: number; text: number } {
     let slots = 0;
+    let text = 0;
     let column = -1;
     let length = 0;
     for (const [row, at, cell] of cells) {
@@ -301,8 +318,10 @@ function slotsOf({ cells }: SheetContent): number {
         if (at !== column) slots += length;
         column = at;
         length = row + 1;
+        const value = literalOf(cell);
+        if (typeof value === 'string') text += value.length;
     }
-    return slots + length;
+    return { slots: slots + length, text };
 }
 
 // A sheet's cells as the engine reads them: only a value, a formula or a rich text reaches it.

@@ -39,7 +39,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
     test('a sheet with nothing on it walks back plain', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         expect(book.content()).toEqual({ ...bookOf(sheetOf('a', { bands: [0, 0] })), computed: true });
-        expect(book.weight()).toEqual({ slots: 0, runs: 0, bands: 1, extras: 0, records: 0, sheets: 1 });
+        expect(book.weight()).toEqual({ slots: 0, runs: 0, bands: 1, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
     test('every kind of cell walks back as it came, in column order', () => {
@@ -93,7 +93,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
         expect(book.content().sheets[0]).toEqual(
             sheetOf('a', { looks: [bold, { it: 1 }], bands: [0, 3, 0, 0, 2, 1, 6, 0, 5, 0, 7, 2, 0, 0, 3, 2] }),
         );
-        expect(book.weight()).toEqual({ slots: 0, runs: 5, bands: 3, extras: 0, records: 0, sheets: 1 });
+        expect(book.weight()).toEqual({ slots: 0, runs: 5, bands: 3, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
     test('line keys the bytes say in pieces load joined, and a line with no key is in no run', () => {
@@ -264,7 +264,7 @@ describe('engine/book/workbook — the limits at the door', () => {
                 }),
             ),
         );
-        expect(book.weight()).toEqual({ slots: 1 + 5, runs: 3, bands: 3, extras: 0, records: 0, sheets: 2 });
+        expect(book.weight()).toEqual({ slots: 1 + 5, runs: 3, bands: 3, extras: 0, text: 0, records: 0, sheets: 2 });
     });
 
     test('the weight counts the most records of a type on one sheet, so a write past the loader’s cap is refused', () => {
@@ -313,7 +313,7 @@ describe('engine/book/workbook — the limits at the door', () => {
     test('the limits weigh the bands as rebuilt: runs the bytes say twice count once', () => {
         const twice = stripes.map((n, at) => (at % (2 + MAX_STYLE_RUNS / 2) > 1 && at % 2 === 1 ? 1 : n));
         const book = new Workbook(bookOf(sheetOf('a', { ...striped, bands: twice })));
-        expect(book.weight()).toEqual({ slots: 0, runs: 1, bands: 1, extras: 0, records: 0, sheets: 1 });
+        expect(book.weight()).toEqual({ slots: 0, runs: 1, bands: 1, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
     test('the limits are weighed before the engine reads a sheet: a book over one with two sheets of one id is refused for its weight', () => {

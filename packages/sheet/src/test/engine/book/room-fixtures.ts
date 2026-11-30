@@ -41,9 +41,9 @@ export function refusalOf(run: () => unknown): RefusalKey | undefined {
 }
 
 // What the limits count of a book, walked from what its parts and its engine list: per column the row after its
-// last cell, per band its runs, per entry the units of what it holds.
+// last cell, per band its runs, per entry the units of what it holds, per cell the characters of its text.
 export function walked(book: Workbook): Omit<WorkbookWeight, 'records' | 'sheets'> {
-    const weight = { slots: 0, runs: 0, bands: 0, extras: 0 };
+    const weight = { slots: 0, runs: 0, bands: 0, extras: 0, text: 0 };
     for (const [id, { bands, extras }] of book.sheets) {
         const flat = bands.content().bands;
         for (let at = 0; at < flat.length; at += 2 + 2 * flat[at + 1]) {
@@ -55,7 +55,8 @@ export function walked(book: Workbook): Omit<WorkbookWeight, 'records' | 'sheets
         }
         let column = -1;
         let length = 0;
-        book.engine.cells(id, (row, at) => {
+        book.engine.cells(id, (row, at, value) => {
+            if (typeof value === 'string') weight.text += value.length;
             if (at !== column) weight.slots += length;
             column = at;
             length = row + 1;
