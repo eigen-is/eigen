@@ -1,5 +1,5 @@
 // The types of the sheet engine: the cell and range shapes it shares with the rest of Eigen, the editor's extra
-// sheet settings and filter criteria, and the engine's own types for formulas, their dependencies and the parser.
+// sheet settings and filter criteria, and the cells a reference in a formula covers.
 
 // The stored sheet shapes live in lib, which can't import this package, and the engine reads them from here.
 export type {
@@ -69,10 +69,3 @@ export type FormulaDependency = {
     column: [number, number];
     sheetId: string | undefined;
 };
-
-// A scalar in a formula or a cell, an error a cell holds included.
-export type FormulaValue = string | number | boolean | null | undefined | Error;
-
-// What an operator or function takes: a scalar for a cell, an array for a range. A scalar may be an Error, since an
-// operand is another operator's output, which IF, IFERROR, AND and OR inspect to decide what to return.
-export type FormulaArg = FormulaValue | FormulaValue[] | FormulaValue[][];

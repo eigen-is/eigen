@@ -242,7 +242,6 @@ Both sides already work on the raw SpreadsheetML: the import reads it itself (`a
 
 ## Formula engine
 
-- [ ] **A range split by whitespace isn't a reference to the walker**: `=SUM(A1\n:A2)`, `A1\t:B2` and `A1:\nB2` evaluate as a range (3 for 1 and 2), but `walkFormulaRefs` (`engine/formula-shift.ts`) never hands them to its callback, so a row op leaves them unmoved and the dependency index lists no cell for them. The walker and the evaluator should read one grammar. **S**
 - [ ] **A function name followed by a space reads as a cell**: in `LOG10 (A1)` the walker takes `LOG10` for a cell, so an insert writes `LOG11 (A2)`. The engine already answers `#ERROR!` for `=LOG10 (100)`, so it is minor. **S**
 
 - [ ] **A formula's text result that reads as an error is stored as one**: `=A1` over a cell holding the text `#DIV/0!` (typed with an apostrophe), and `="#N/A"`, give the error where Excel gives the text. `inferType` (`engine/formula-engine.ts`) and the editor's `setCellValue` (`state/modules/cell.ts`) type a result by its value, and `execFunctionGroup` keeps only the value, so the next cell reads it as an error too. The parser already tells the two apart (`Parser.evaluate`'s `error` against its `result`); carry that type into the cache entry and the cell write. **S**
@@ -307,7 +306,7 @@ Open rows of `packages/formula` ([FORMULA.md](FORMULA.md)), which step 1a of [PR
 
 ### Typed formula text
 
-- [ ] **Text Excel accepts and the parser refuses**: `=A1:C2!A1#`, `=A1:b6_x2!B2`, `=(A1,@B1:B3)` (the A1 grammar binds `@` looser than a union), and a bare sheet name with a combining mark, such as Thai or Hindi vowel signs (`=กข้!A1`; quoted it works). **S**
+- [ ] **Text Excel accepts and the parser refuses**: `=A1:C2!A1#`, `=A1:b6_x2!B2`, `=(A1,@B1:B3)` (the A1 grammar binds `@` looser than a union), and a bare sheet name or a defined name with a combining mark, such as Thai or Hindi vowel signs (`=กข้!A1`; quoted it works) or an i with a combining dot (`=i̇ndex*2`, which the xlsx reader then neither inlines nor parses). **S**
 - [ ] **A tiny number prints in plain digits**: `=1.23456789012345E-18` reads back as `=0.00000000000000000123456789012345`, where Excel keeps the exponent (`PLAIN_EXPONENT_MIN` in `text/printer.ts`); check Excel from 1E-13 to 1E-19. **S**
 - [ ] **A sheet named like a cell, first in a 3-D prefix**: the A1 text `='B2:Sheet2'!A1:B2:Sheet2!C3` reads back as another formula, so re-editing it in the formula bar changes it (stored text is safe). One condition in `text/printer.ts` quotes it. **S**
 - [ ] **A space before a comma is dropped**: `=SUM(A1 ,B1)` comes back as `=SUM(A1,B1)`. **S**

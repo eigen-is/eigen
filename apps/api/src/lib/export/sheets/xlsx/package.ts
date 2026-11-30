@@ -3,9 +3,10 @@
 
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { legalSheetNames, quoteSheetName } from '@workspace/sheet/engine';
+import { quoteSheetName } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
+import { legalSheetNames } from '../../../ooxml/spreadsheetml';
 import { rectToA1 } from './cells';
 import { filterArea } from './worksheet';
 

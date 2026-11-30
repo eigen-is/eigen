@@ -2,12 +2,12 @@
 // formats, theme colors and tints. It also reads the conditional formats' looks (dxf). The xlsx reader calls it once
 // per workbook. Other readers, such as the rich strings and the rules, reuse its font and color readers.
 
+import { isDateFormat } from '@workspace/formula/format';
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { bundledFont } from '@workspace/lib/constants/fonts';
 import type { BorderSide } from '@workspace/lib/sheets';
 import { BORDER_STYLES } from '@workspace/lib/sheets';
 import type { CellAttrs, DefaultRuleRecord, RunStyle } from '@workspace/lib/sheets/ops';
-import { is_date, isValidNumberFormat } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
@@ -87,9 +87,11 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
         if (resolved.size >= MAX_NUMBER_FORMATS) throw new ApiError(413, IMPORT_MESSAGES.xlsx.tooLarge);
         const code = formats.get(id);
         const numFmt = code === 'General' || (code?.length ?? 0) > MAX_NUMBER_FORMAT_LENGTH ? undefined : code;
-        // numfmt parses a format it can't read again on every display, to throw; it shows General.
-        const drawn = numFmt && isValidNumberFormat(numFmt) ? numFmt : undefined;
-        const format = { fa: numFmt && googleMonthMinute(numFmt), isDate: drawn !== undefined && is_date(drawn) };
+        // numfmt reads a format it can't parse as no date.
+        const format = {
+            fa: numFmt && googleMonthMinute(numFmt),
+            isDate: numFmt !== undefined && isDateFormat(numFmt),
+        };
         resolved.set(id, format);
         return format;
     };
