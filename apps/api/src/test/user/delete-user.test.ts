@@ -11,6 +11,7 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { getOwnerExists } from '../../lib/user/user';
 import { FakeS3Server } from '../fake-s3-server';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
@@ -106,6 +107,12 @@ describe('Delete user', () => {
         // Deleted user can no longer authenticate
         const authRes = await authedRequest(deleteTarget.sessionToken, `/home/${deleteTarget.id}/size`);
         expect(authRes.status).toBe(401);
+    });
+
+    test("a deleted user no longer exists as an owner, and an address never does, even a living member's", async () => {
+        expect(await getOwnerExists(deleteTarget.id)).toBe(false);
+        expect(await getOwnerExists(ctx.alice.user.id)).toBe(true);
+        expect(await getOwnerExists(ctx.alice.user.email)).toBe(false);
     });
 
     test('admin retains admin rights after deleting a user', async () => {
