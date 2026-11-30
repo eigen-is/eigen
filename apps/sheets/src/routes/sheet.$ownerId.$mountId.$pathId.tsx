@@ -5,7 +5,6 @@
 // in.
 
 import { createFileRoute } from '@tanstack/react-router';
-import { warmBookWorker } from '@workspace/sheet';
 import { eigenDocEditorValidateSearch } from '@workspace/ui/components/drive';
 import { EigenDocEditorRoute } from '@workspace/ui/components/layout/app';
 import { guardLinkRoute } from '@workspace/ui/components/layout/pages';
@@ -14,8 +13,9 @@ import { SheetEditor } from '../components/sheets/editor';
 
 export const Route = createFileRoute('/sheet/$ownerId/$mountId/$pathId')({
     beforeLoad: (match) => {
-        // The workbook's worker boots while the document syncs.
-        warmBookWorker();
+        // The workbook's worker boots while the document syncs. The import is the editor's own chunk, so the first
+        // page keeps its size; a failed one leaves the worker to the grid's mount.
+        import('@workspace/sheet').then(({ warmBookWorker }) => warmBookWorker()).catch(() => {});
         return guardLinkRoute(match, match.params);
     },
     component: SheetView,
