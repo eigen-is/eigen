@@ -45,18 +45,13 @@ export type JoinedEvent = {
     series: { id: string; data: EventData | null } | null;
 };
 
-// `ownerId` is the Home the event is stored in.
-export function toEvent(row: JoinedEvent, ownerId: string): CalendarEvent {
-    const judged = row.series ? row.series.data : row.events.data;
-    return dbEventToCalendarEvent(row.events, row.resources, isInvitation(judged, ownerId));
-}
-
 // An event is the owner's own while its organizer's stamp names them, and one with no organizer is everyone's own. A
 // team names no person, so there the invitation link decides: an event a member organized carries the member's stamp.
-function isInvitation(data: EventData | null, ownerId: string): boolean {
-    if (!data?.organizer) return false;
-    if (parseOwnerId(ownerId).type === 'team') return !!data.organizerEventId;
-    return data.organizer.ref !== ownerId;
+export function toEvent(row: JoinedEvent, ownerId: string): CalendarEvent {
+    const data = row.series ? row.series.data : row.events.data;
+    const team = parseOwnerId(ownerId).type === 'team';
+    const invitation = !!data?.organizer && (team ? !!data.organizerEventId : data.organizer.ref !== ownerId);
+    return dbEventToCalendarEvent(row.events, row.resources, invitation);
 }
 
 export function dbCalendarToCalendarItem(row: typeof schema.calendars.$inferSelect): CalendarItem {

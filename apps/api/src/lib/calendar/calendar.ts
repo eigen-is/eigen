@@ -422,7 +422,7 @@ export class Calendar {
         const sseEvent = buildCalendarEvent(type, this.home.user.id);
         this.home.broadcast(sseEvent);
         const cal = this.calendarById(calendarId);
-        if (cal) notifySharedCalendarUsers(this.home, cal, sseEvent).catch(console.error);
+        if (cal) notifySharedCalendarUsers(this.home, cal, sseEvent);
     }
 
     // --- Events (writes) ---
