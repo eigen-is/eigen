@@ -141,8 +141,8 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
         ]);
     }, 15_000);
 
-    // A render holds GBs, as a transform child does, so one runs at a time: each stub render takes a lock dir and
-    // reports whether another render held it.
+    // A render holds GBs, as a transform child does, so it holds the runner's one slot: each stub render takes a lock
+    // dir and reports whether another render held it.
     test('renders run one at a time', async () => {
         const { result } = await runWithStubPython(
             'echo 70.0; exit 0',
@@ -153,8 +153,7 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
         expect(result).toEqual(Array(4).fill({ pdf: 'alone' }));
     }, 15_000);
 
-    // A waiting render holds its document and its connection, so past MAX_WAITING_RENDERS the export is the
-    // runner's 503, as a full transform queue is.
+    // A waiting render is priced as an export in the runner's queue: the sixth predicts 150 s of wait, past the bound.
     test('past the waiting renders an export answers 503 busy', async () => {
         const { result } = await runWithStubPython(
             'echo 70.0; exit 0',
