@@ -80,10 +80,11 @@ export async function convertToDocument(
     if (sourcePath.size > maxBytes) throw payloadTooLarge();
 
     // The row's size is only a claim, so the read stops one byte past the lower cap and refuses what passes it, without
-    // the rest ever being buffered. Past the byte cap, the check before the transform refuses it.
+    // the rest ever being buffered.
     const bytes = await mount.readBytes(sourcePath.id, Math.min(maxBytes, MAX_DECOMPRESSED_BYTES) + 1);
     if (!bytes) throw new ApiError(404, 'File not found');
     if (bytes.byteLength > maxBytes) throw payloadTooLarge();
+    assertWithinByteCap(bytes.byteLength, format);
     const buffer = Buffer.from(bytes);
     const name = sourcePath.name.slice(0, -`.${format}`.length);
 
@@ -132,14 +133,16 @@ export async function importIntoDocument(
     const containerMime = isCollabType(path.type) ? path.mimeType : '';
     const commit = { drive, path, user, signal };
     if (containerMime === DRIVE_MIME_SHEETS) {
+        // A job the runner won't admit is refused before the workbook is read and before the upload is copied: a view
+        // over a larger pool is copied out, and IPC copies it again. The runner checks again when it runs the job.
+        documentTransformRunner.assertAdmissible(priority);
+        assertWithinByteCap(buffer.byteLength, 'xlsx');
         if (mode === 'insert') {
             const { batch, images, warnings } = await insertXlsxSheets(drive, path, buffer, priority, signal);
             await commitImport(commit, images, false, (doc) => batchLog(doc).push([batch]));
             return lossSummary(warnings, 'import');
         }
-        // The book is one generation past the one it replaces, which is read once the job would be admitted.
-        documentTransformRunner.assertAdmissible(priority);
-        assertWithinByteCap(buffer.byteLength, 'xlsx');
+        // The book is one generation past the one it replaces.
         const current = readSheetsSnapshotJson((await drive.getCollabDocument(path.mountId, path.id)).doc);
         const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, current, priority, signal);
         await commitImport(commit, images, true, (doc) => {
@@ -152,6 +155,8 @@ export async function importIntoDocument(
     if (containerMime === DRIVE_MIME_DOC) {
         // The file's page setup, Normal style and bands can't sit beside the doc's, so a docx only ever replaces.
         if (mode !== 'replace') throw new ApiError(400, 'A document import replaces the document');
+        documentTransformRunner.assertAdmissible(priority);
+        assertWithinByteCap(buffer.byteLength, 'docx');
         const { update, page, style, images, warnings } = await importDocxUpdate(buffer, priority, signal);
         await commitImport(commit, images, true, (doc) => {
             commitEigendocImport(doc, { update: new Uint8Array(update), page, style });
@@ -195,16 +200,13 @@ async function commitImport(
     write((await drive.getCollabDocument(path.mountId, path.id)).doc);
 }
 
-// A job the runner won't admit is refused before the copy: a view over a larger pool is copied out, and IPC copies the
-// upload again. The runner checks again when it runs the job.
+// The transforms below run a job their caller admitted and found within the byte cap.
 function importXlsxSnapshot(
     buffer: Buffer,
     current: string | undefined,
     priority: TransformPriority,
     signal?: AbortSignal,
 ): Promise<SheetsImportSnapshot> {
-    documentTransformRunner.assertAdmissible(priority);
-    assertWithinByteCap(buffer.byteLength, 'xlsx');
     const job: SheetsImportJob = {
         kind: 'import',
         sourceFormat: 'xlsx',
@@ -222,8 +224,7 @@ function writeImportedBook(doc: Y.Doc, snapshot: string, base: string | undefine
         throw new ApiError(409, 'The workbook changed during the import');
 }
 
-// The workbook is read only once the job would be admitted. The transform loads it, builds the tabs and lands them on
-// it, so the load never holds the main thread.
+// The transform loads the workbook, builds the tabs and lands them on it, so the load never holds the main thread.
 async function insertXlsxSheets(
     drive: DriveLike,
     path: DrivePath,
@@ -231,8 +232,6 @@ async function insertXlsxSheets(
     priority: TransformPriority,
     signal?: AbortSignal,
 ): Promise<SheetsInsertBatch> {
-    documentTransformRunner.assertAdmissible(priority);
-    assertWithinByteCap(buffer.byteLength, 'xlsx');
     const { doc } = await drive.getCollabDocument(path.mountId, path.id);
     return runInsertToSheetsBatch(
         { kind: 'import', sourceFormat: 'xlsx', targetType: 'eigensheets', maxMediaBytes: getMaxUploadSize() },
@@ -243,8 +242,6 @@ async function insertXlsxSheets(
 }
 
 function importDocxUpdate(buffer: Buffer, priority: TransformPriority, signal?: AbortSignal): Promise<DocImportResult> {
-    documentTransformRunner.assertAdmissible(priority);
-    assertWithinByteCap(buffer.byteLength, 'docx');
     const job: DocImportJob = {
         kind: 'import',
         sourceFormat: 'docx',
@@ -261,8 +258,6 @@ function importPptxUpdate(
     priority: TransformPriority,
     signal?: AbortSignal,
 ): Promise<SlidesImportTransformResult & { warnings: TransformWarning[] }> {
-    documentTransformRunner.assertAdmissible(priority);
-    assertWithinByteCap(buffer.byteLength, 'pptx');
     return runImportToSlidesUpdate(
         { kind: 'import', sourceFormat: 'pptx', targetType: 'eigenslides', deck, maxMediaBytes: getMaxUploadSize() },
         toTransferableBuffer(buffer),

@@ -282,6 +282,30 @@ describe('Convert to Slides', () => {
         expect(await listing(parent.id)).toEqual(['understated.pptx']);
     }, 60_000);
 
+    test('a source past the byte cap under a smaller size claim is refused before the transform', async () => {
+        const parent = await folder('convert-past-cap');
+        const uploaded = await upload(PPTX, 'past-cap.pptx', parent.id);
+        const alice = await getUserById(ctx.alice.user.id);
+        if (!alice) throw new Error('alice missing');
+        const drive = await getSharedDrive(ctx.alice.user.id, alice);
+        const { mount, path } = await drive.resolveFile(mountId, uploaded.id);
+        const readSpy = spyOn(mount, 'readBytes').mockImplementation(
+            async (_id, limit) =>
+                new ArrayBuffer(Math.min(limit ?? Number.MAX_SAFE_INTEGER, MAX_DECOMPRESSED_BYTES + 1)),
+        );
+        const runSpy = spyOn(documentTransformRunner, 'run');
+        try {
+            await expect(convertToDocument(drive, mount, path, 'eigenslides', alice, Infinity)).rejects.toMatchObject({
+                status: 413,
+                message: 'This presentation is too large to import',
+            });
+            expect(runSpy).not.toHaveBeenCalled();
+        } finally {
+            readSpy.mockRestore();
+            runSpy.mockRestore();
+        }
+    }, 60_000);
+
     test('a .pptx that is no zip is refused before anything is created', async () => {
         const parent = await folder('convert-garbage');
         const uploaded = await upload('not a presentation', 'garbage.pptx', parent.id);
