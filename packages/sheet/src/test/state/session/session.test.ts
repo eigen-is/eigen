@@ -552,6 +552,24 @@ describe('a worker that fails', () => {
         expect(session.context().refusal).toBeUndefined();
         expect(session.context().book.sheet('S')?.value(0, 1)).toBe(4);
     });
+    test("a stopped worker's late error after a failure shows nothing", () => {
+        const { next, stop } = running(documentOf(text.replace('"computed":true', '"computed":false')));
+        frames.run();
+        workers.started.at(-1)?.fail();
+        stop();
+        const [second] = next;
+        workers.hold(true);
+        const stopSecond = second.run(kept);
+        try {
+            frames.run();
+            stopSecond();
+            workers.started.at(-1)?.fail();
+            frames.run();
+            expect(second.context().refusal).toBeUndefined();
+        } finally {
+            workers.hold(false);
+        }
+    });
 });
 
 describe('the document changed under the grid', () => {
@@ -599,6 +617,23 @@ describe('the document changed under the grid', () => {
         frames.run();
         expect(second.context().refusal).toBe('unreadable');
         document.again();
+        expect(more).toHaveLength(1);
+        stopSecond();
+    });
+
+    test('a Session made after a book fell behind its log loads once more when its worker fails before it settled', () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        frames.run();
+        workers.started.at(-1)?.take({ t: 'log', at: 7, entries: [null], own: false });
+        stop();
+        const [second] = next;
+        const more: Session[] = [];
+        workers.breakAt(({ t }) => t === 'load');
+        const stopSecond = second.run((again) => more.push(again));
+        workers.breakAt(null);
         expect(more).toHaveLength(1);
         stopSecond();
     });
