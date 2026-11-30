@@ -17,11 +17,15 @@ mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useAddTeamMembers: () => ({ isPending: running !== undefined, variables: running, mutate: addMembers }),
 }));
-// The avatars read the address book, which this test has no server for.
+// Each member as a user id the server makes, and the name a row shows for it: the rows ask the lookup, which this
+// test has no server for.
+const ADA = 'ada'.padEnd(32, '0');
+const GRACE = 'grace'.padEnd(32, '0');
+const NAMES: Record<string, string> = { [ADA]: 'Ada', [GRACE]: 'Grace' };
 const realUser = { ...(await import('@workspace/ui/components/user')) };
 mock.module('@workspace/ui/components/user', () => ({
     ...realUser,
-    UserItem: ({ name }: { name: string }) => name,
+    UserItem: ({ reference }: { reference: string }) => NAMES[reference],
 }));
 afterAll(() => {
     mock.module('@workspace/lib/admin', () => realAdmin);
@@ -53,7 +57,7 @@ async function open() {
             open: true,
             onOpenChange: () => {},
             teamId: 'team-1',
-            availableMembers: [member('u2', 'Grace'), member('u1', 'Ada')],
+            availableMembers: [member(GRACE, 'Grace'), member(ADA, 'Ada')],
         }),
     ));
 }
@@ -81,13 +85,13 @@ test('a click adds that user to the team, clears the search and keeps the dialog
     });
     expect(row('Grace')).toBeUndefined();
     await act(async () => row('Ada')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(addMembers.mock.calls).toEqual([[{ teamId: 'team-1', userIds: ['u1'] }]]);
+    expect(addMembers.mock.calls).toEqual([[{ teamId: 'team-1', userIds: [ADA] }]]);
     expect(search().value).toBe('');
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 });
 
 test('while an add runs its row is busy, a click adds nothing more, and the other rows wait', async () => {
-    running = { teamId: 'team-1', userIds: ['u1'] };
+    running = { teamId: 'team-1', userIds: [ADA] };
     await open();
     const ada = row('Ada');
     const grace = row('Grace');

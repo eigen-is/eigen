@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import * as Y from 'yjs';
 import type { ChatAttachment } from '../../../types/chat';
 import type { CommentCard, CommentMapName } from '../../../types/comments';
+import { parseReference } from '../../../types/owner';
 import { getItemMapRoot } from '../../collab/yjs-utils';
 import { sanitizeCommentCardHtml } from '../../html-dom';
 
@@ -70,7 +71,7 @@ function readCards(map: Y.Map<unknown>): Record<string, CommentCard> {
             description: typeof description === 'string' ? sanitizeCommentCardHtml(description) : '',
             color: typeof color === 'string' ? color : undefined,
             chatName,
-            creator: typeof creator === 'string' ? creator : undefined,
+            creator: typeof creator === 'string' ? parseReference(creator)?.ref : undefined,
             createdAt: typeof createdAt === 'number' ? createdAt : undefined,
             // A peer can write anything into the list, and sameAttachments and the chips read each entry as a file name
             // or a reference, so anything else would crash the render.

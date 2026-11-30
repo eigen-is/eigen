@@ -1,7 +1,7 @@
-// An occurrence saved at a scope: "this" writes an override into the master, "this and following" truncates the series
-// and starts a new one, and "all" saves the change on the master as a delta. Every write answers to the held etag, a
-// split that fails at its second write retries on the etag its first one answered, and a 412 reloads and says so. An
-// "all" on a series loads the master it saves on, every time, so a second save starts from the first one's result.
+// An occurrence saved at a scope: "this" writes an override into the master, "this and following" starts a new series
+// and then truncates the old one, and "all" saves the change on the master as a delta. Every write answers to the held
+// etag, a split whose new series is refused leaves the old one whole, and a 412 reloads and says so. An "all" on a
+// series loads the master it saves on, every time, so a second save starts from the first one's result.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, SaveOccurrenceInput } from '../../../../types/calendar';
 import { hasKey, installTransferHarness, OWNER, toasts, trackingClient } from '../../../transfer-harness';
@@ -75,7 +75,8 @@ const master: CalendarEvent = {
     sequence: 0,
     etag: 'v1',
     data: null,
-    createByUserId: OWNER,
+    createByUserId: null,
+    invitation: false,
     createdAt: new Date(0),
     updatedAt: new Date(0),
 };
@@ -162,18 +163,18 @@ describe('a save at each scope', () => {
         expect(Object.keys(sent[0].body)).not.toContain('uid');
     });
 
-    test('this and following truncates the series on the held etag, then starts a new one with the rule', async () => {
+    test('this and following starts a new series with the rule, then truncates the old one on the held etag', async () => {
         const { save } = await mount();
         await save({ occurrence, scope: 'this-and-following', edited: anHourLater(occurrence) });
 
         expect(sent.map(({ write, id, body }) => [write, id, body.etag])).toEqual([
-            ['put', 's1', 'v1'],
             ['post', undefined, undefined],
+            ['put', 's1', 'v1'],
         ]);
-        expect(sent[0].body.rrule).toContain('UNTIL=');
-        expect(sent[1].body.rrule).toBe('FREQ=WEEKLY');
-        expect(sent[1].body.startTime).toEqual(new Date('2026-10-15T10:00:00Z'));
-        expect(sent[1].body.parentEventId).toBeUndefined();
+        expect(sent[0].body.rrule).toBe('FREQ=WEEKLY');
+        expect(sent[0].body.startTime).toEqual(new Date('2026-10-15T10:00:00Z'));
+        expect(sent[0].body.parentEventId).toBeUndefined();
+        expect(sent[1].body.rrule).toContain('UNTIL=');
     });
 
     test('all saves the change on the master as a delta, so the series keeps its own start', async () => {
@@ -248,8 +249,7 @@ describe('a save at each scope', () => {
 
         expect(sent).toHaveLength(1);
         expect(loaded).toEqual(['s1']);
-        expect(sent[0]).toMatchObject({ write: 'put', id: 's1', body: { data: seriesData } });
-        expect(sent[0].body.rrule).toBeUndefined();
+        expect(sent[0]).toMatchObject({ write: 'put', id: 's1', body: { data: seriesData, rrule: 'FREQ=WEEKLY' } });
     });
 
     test('all on a single event sends its fields whole', async () => {
@@ -268,37 +268,104 @@ describe('a save at each scope', () => {
     });
 });
 
+// A series on Mondays from 7 December, opened on Monday 14 December and moved to Wednesday 16 December.
+describe('a move to another day', () => {
+    const mondays: CalendarEvent = {
+        ...master,
+        startTime: new Date('2026-12-07T08:00:00Z'),
+        endTime: new Date('2026-12-07T08:15:00Z'),
+        rrule: 'FREQ=WEEKLY;BYDAY=MO',
+    };
+    const onMonday: CalendarEventOccurrence = {
+        ...mondays,
+        startTime: new Date('2026-12-14T08:00:00Z'),
+        endTime: new Date('2026-12-14T08:15:00Z'),
+        occurrenceDate: '2026-12-14',
+    };
+    const toWednesday = (event: CalendarEventOccurrence): SaveOccurrenceInput['edited'] => ({
+        ...event,
+        startTime: new Date('2026-12-16T08:00:00Z'),
+        endTime: new Date('2026-12-16T08:15:00Z'),
+    });
+    beforeEach(() => {
+        stored = mondays;
+    });
+
+    test('this and following starts the new series on Wednesdays', async () => {
+        const { save } = await mount();
+        await save({ occurrence: onMonday, scope: 'this-and-following', edited: toWednesday(onMonday) });
+
+        expect(sent[0].body.rrule).toBe('FREQ=WEEKLY;BYDAY=WE');
+        expect(sent[1].body.rrule).toContain('BYDAY=MO;UNTIL=');
+    });
+
+    test('all moves the series to Wednesdays', async () => {
+        const { save } = await mount();
+        await save({ occurrence: onMonday, scope: 'all', edited: toWednesday(onMonday) });
+
+        expect(sent[0].body.rrule).toBe('FREQ=WEEKLY;BYDAY=WE');
+        expect(sent[0].body.startTime).toEqual(new Date('2026-12-09T08:00:00Z'));
+    });
+
+    test("all from an override moves the master's rule", async () => {
+        const moved = { ...onMonday, id: 'o1', rrule: null, parentEventId: 's1' };
+        const { save } = await mount();
+        await save({ occurrence: moved, scope: 'all', edited: toWednesday(moved) });
+
+        expect(sent[0].body.rrule).toBe('FREQ=WEEKLY;BYDAY=WE');
+    });
+
+    test('a rule the user picked anew is sent as picked', async () => {
+        const { save } = await mount();
+        const edited = { ...toWednesday(onMonday), rrule: 'FREQ=WEEKLY;BYDAY=WE' };
+        await save({ occurrence: onMonday, scope: 'this-and-following', edited });
+        await save({ occurrence: onMonday, scope: 'all', edited });
+
+        // The split sends the new series, then cuts the old one; the series save comes last.
+        expect([sent[0], sent[2]].map(({ body }) => body.rrule)).toEqual([
+            'FREQ=WEEKLY;BYDAY=WE',
+            'FREQ=WEEKLY;BYDAY=WE',
+        ]);
+    });
+});
+
 describe('a save that fails', () => {
-    test('this and following failing at its new series retries from what the truncation answered', async () => {
-        answers = [ok('v2'), refused(500)];
+    test('this and following refused at its new series leaves the old series whole', async () => {
+        answers = [refused(400)];
+        const { save } = await mount();
+        expect(await save({ occurrence, scope: 'this-and-following', edited: anHourLater(occurrence) })).not.toBeNull();
+
+        expect(sent.map(({ write }) => write)).toEqual(['post']);
+    });
+
+    test('this and following failing at its truncation retries on the held etag', async () => {
+        answers = [ok('n1'), refused(500)];
         const { save } = await mount();
         const edited = anHourLater(occurrence);
-        // The truncation took the occurrence out of the list: the live etag stays the one it opened with.
         expect(await save({ occurrence, scope: 'this-and-following', edited })).not.toBeNull();
 
-        answers = [ok('v3'), ok('v4')];
         expect(await save({ occurrence, scope: 'this-and-following', edited })).toBeNull();
         expect(sent.map(({ write, body }) => [write, body.etag])).toEqual([
+            ['post', undefined],
             ['put', 'v1'],
             ['post', undefined],
-            ['put', 'v2'],
-            ['post', undefined],
+            ['put', 'v1'],
         ]);
         expect(toasts).not.toContain(STALE_TOAST);
     });
 
-    test('a 412 reloads the events and says so, writes nothing more, and the retry answers to the reload', async () => {
-        answers = [refused(412)];
+    test('a 412 reloads the events and says so, and the retry answers to the reload', async () => {
+        answers = [ok('n1'), refused(412)];
         const { save, render, invalidated } = await mount();
         const failure = await save({ occurrence, scope: 'this-and-following', edited: anHourLater(occurrence) });
 
         expect(wasToasted(failure)).toBe(true);
         expect(toasts).toEqual([STALE_TOAST]);
         expect(hasKey(invalidated, calendarKeys.events(OWNER))).toBe(true);
-        expect(sent.map(({ write }) => write)).toEqual(['put']);
+        expect(sent.map(({ write }) => write)).toEqual(['post', 'put']);
 
         await render('v2');
         await save({ occurrence, scope: 'all', edited: anHourLater(occurrence) });
-        expect(sent.map(({ body }) => body.etag)).toEqual(['v1', 'v2']);
+        expect(sent.map(({ body }) => body.etag)).toEqual([undefined, 'v1', 'v2']);
     });
 });

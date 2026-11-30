@@ -56,11 +56,12 @@ mock.module('@workspace/lib/collab', () => ({
     }),
 }));
 // A writer signed in, without the session check.
+const WRITER_ID = 'u1'.padEnd(32, '0');
 const auth = {
     isAuthenticated: true,
     isLoading: false,
     user: {
-        id: 'u1',
+        id: WRITER_ID,
         name: 'Ada',
         email: 'ada@example.com',
         emailVerified: true,
@@ -305,7 +306,7 @@ test("a page-less doc draws no paper and no bands, never scales, and its text co
 
 test('each reader draws a page-less doc at their own text width, which the doc never holds', async () => {
     doc.getMap(PAGE_ROOT).set('pageless', true);
-    localStorage.setItem('eigen-docs-text-width:u1', 'wide');
+    localStorage.setItem(`eigen-docs-text-width:${WRITER_ID}`, 'wide');
     await render(WRITER);
     expect(pageStyles()).toContain('max-width: 1056px');
     expect(Object.keys(doc.getMap(PAGE_ROOT).toJSON())).toEqual(['pageless']);
@@ -325,7 +326,7 @@ async function pagelessColumnAt(width: number) {
 
 test('the outline over the left of a page-less doc narrows its column, at Wide and at Full', async () => {
     doc.getMap(PAGE_ROOT).set('pageless', true);
-    localStorage.setItem('eigen-docs-text-width:u1', 'full');
+    localStorage.setItem(`eigen-docs-text-width:${WRITER_ID}`, 'full');
     await render(WRITER);
     expect(await pagelessColumnAt(1440)).toEqual({ left: 48, width: 1344 });
     await unmount();
@@ -336,7 +337,7 @@ test('the outline over the left of a page-less doc narrows its column, at Wide a
     expect(await pagelessColumnAt(1440)).toEqual({ left: 256, width: 1136 });
     await unmount();
 
-    localStorage.setItem('eigen-docs-text-width:u1', 'wide');
+    localStorage.setItem(`eigen-docs-text-width:${WRITER_ID}`, 'wide');
     await render(WRITER);
     expect(await pagelessColumnAt(1440)).toEqual({ left: 256, width: 992 });
     // Room enough beside it, a Wide column stays centred.

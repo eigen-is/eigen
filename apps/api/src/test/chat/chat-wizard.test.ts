@@ -3,9 +3,6 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
-import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import {
@@ -14,6 +11,7 @@ import {
     assertJson,
     authedRequest,
     createTeam,
+    createTestGuest,
     driveDelete,
     driveGet,
     driveGetList,
@@ -50,8 +48,8 @@ function updateAcl(
     });
 }
 
-async function byMembers(token: string, ownerId: string, emails: string): Promise<ChatMatch[]> {
-    const res = await authedRequest(token, `/chat/${ownerId}/rooms/by-members?emails=${encodeURIComponent(emails)}`);
+async function byMembers(token: string, ownerId: string, members: string): Promise<ChatMatch[]> {
+    const res = await authedRequest(token, `/chat/${ownerId}/rooms/by-members?members=${encodeURIComponent(members)}`);
     expect(res.status).toBe(200);
     return ((await res.json()) as { matches: ChatMatch[] }).matches;
 }
@@ -257,6 +255,17 @@ describe('Chat wizard — by-members matching', () => {
         expect(subset.some((m) => m.path.id === oneToOneId)).toBe(true);
     });
 
+    test('an own-domain address no member holds is refused', async () => {
+        const ghost = `ghost-${crypto.randomUUID()}@${bobEmail.split('@')[1]}`;
+        for (const members of [`${bobEmail},${ghost}`, ghost]) {
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/chat/${ctx.alice.user.id}/rooms/by-members?members=${encodeURIComponent(members)}`,
+            );
+            expect(res.status).toBe(400);
+        }
+    });
+
     test('excludes team-ACL, non-private, and trashed chats', async () => {
         // A chat with a team_* ACL entry — dynamic membership, never a fixed set of people.
         const teamChatId = await createChat(
@@ -354,19 +363,19 @@ describe('Chat wizard — by-members matching', () => {
         if (firstReadonly >= 0) expect(lastWritable).toBeLessThan(firstReadonly);
     });
 
-    test('returns 400 when emails is missing or empty', async () => {
+    test('returns 400 when members is missing or empty', async () => {
         const missing = await authedRequest(ctx.alice.user.sessionToken, `/chat/${ctx.alice.user.id}/rooms/by-members`);
         expect(missing.status).toBe(400);
 
         const empty = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/chat/${ctx.alice.user.id}/rooms/by-members?emails=`,
+            `/chat/${ctx.alice.user.id}/rooms/by-members?members=`,
         );
         expect(empty.status).toBe(400);
 
         const blank = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/chat/${ctx.alice.user.id}/rooms/by-members?emails=${encodeURIComponent(' , ')}`,
+            `/chat/${ctx.alice.user.id}/rooms/by-members?members=${encodeURIComponent(' , ')}`,
         );
         expect(blank.status).toBe(400);
     });
@@ -438,7 +447,7 @@ describe('Chat wizard — create with members', () => {
         const chat = await assertJson<DrivePath>(res);
         expect(chat.parentId).toBe(chatsFolderId);
         expect(chat.type).toBe('chat');
-        expect(chat.acl).toEqual([{ id: bobEmail, read: true, write: true }]);
+        expect<unknown>(chat.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: true }]);
 
         // Bob resolves the same chat through his shared-with-me mirror once the fan-out drains.
         const matches = await byMembers(ctx.bob.user.sessionToken, ctx.bob.user.id, aliceEmail);
@@ -557,17 +566,10 @@ describe('Chat wizard — create with members', () => {
     });
 
     test('rejects guest callers with 403', async () => {
-        const email = `wizard-guest-${crypto.randomUUID()}@external.com`;
-        const password = crypto.randomUUID();
-        const created = await auth.api.createUser({ body: { email, password, name: 'Wizard Guest', role: 'user' } });
-        // Set to 'guest' directly — the admin plugin only allows 'user'/'admin' via the API.
-        getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, created.user.id)).run();
-        const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password } });
-        const guestToken =
-            (signIn.headers.get('set-cookie') ?? '').match(/better-auth\.session_token=([^;]+)/)?.[1] ?? '';
+        const { id: guestId, sessionToken: guestToken } = await createTestGuest('Wizard Guest');
 
         // Valid body so schema validation passes and the request reaches the requireNonGuest guard.
-        const res = await createRoom(guestToken, created.user.id, 'default', {
+        const res = await createRoom(guestToken, guestId, 'default', {
             fileName: 'Guest chat',
             members: [aliceEmail],
         });
@@ -590,19 +592,19 @@ describe('Chat wizard — create with members', () => {
         expect(res.status).toBe(422);
     });
 
-    test('rejects a non-email member with 422 before creating anything', async () => {
+    test('rejects a team as a member with 400 before creating anything', async () => {
         const before = await driveGetList(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${chatsFolderId}`,
         );
-        // Owner-shaped ids pass the generic ACL validator — the route must reject them as members.
+        // A team passes the share route, but a person chat takes people only.
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: 'Owner-shaped member',
-            members: [`team_${'a'.repeat(32)}`],
+            fileName: 'Team member',
+            members: [teamOwnerId(getServerConfig()?.defaultTeamId ?? '')],
         });
-        expect(res.status).toBe(422);
+        expect(res.status).toBe(400);
 
         const after = await driveGetList(
             ctx.alice.user.sessionToken,
@@ -613,12 +615,12 @@ describe('Chat wizard — create with members', () => {
         expect(after.length).toBe(before.length);
     });
 
-    test('by-members rejects a non-email target with 422', async () => {
+    test('by-members rejects a team with 400', async () => {
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/chat/${ctx.alice.user.id}/rooms/by-members?emails=${encodeURIComponent(`team_${'a'.repeat(32)}`)}`,
+            `/chat/${ctx.alice.user.id}/rooms/by-members?members=${encodeURIComponent(`team_${'a'.repeat(32)}`)}`,
         );
-        expect(res.status).toBe(422);
+        expect(res.status).toBe(400);
     });
 
     test('a plain PUT acl share still emails when userOnAclAdd is on (suppression is opt-in)', async () => {

@@ -77,7 +77,7 @@ export async function openTestHome<T extends TestHomeDomain>(
 export function makeTestHome<T extends TestHomeDomain>(create: (home: Home) => T, root: string): Promise<TestHome<T>> {
     const n = counter++;
     return openTestHome(create, join(root, `home-${n}`), {
-        id: crypto.randomUUID(),
+        id: crypto.randomUUID().replaceAll('-', ''),
         email: `me-${n}@test.local`,
         name: 'Ada Lovelace',
     });

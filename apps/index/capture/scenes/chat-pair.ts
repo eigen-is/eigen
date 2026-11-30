@@ -9,6 +9,8 @@ import { typeLikeAPerson } from '../lib/type';
 
 // The empty end of the room's title bar, where the resting pointer lights up no message.
 const REST = { x: 585, y: 71 };
+// The emote as he reads it: "Anouk de Wit thanks Timo Jansen."
+const THANKS = /thanks Timo Jansen/;
 
 export const chatPair = {
     name: 'chat-pair',
@@ -31,7 +33,7 @@ export const chatPair = {
     },
     run: async ({ pages: [joris, anouk], cursors: [, anoukCursor] }) => {
         await Bun.sleep(1000);
-        await anoukCursor.click(await pointOn(anouk.getByPlaceholder('Message production')));
+        await anoukCursor.click(await pointOn(anouk.getByRole('combobox', { name: 'Message production' })));
         await Bun.sleep(500);
         await typeLikeAPerson(anouk, '/thank ti');
         await Bun.sleep(1000);
@@ -40,7 +42,7 @@ export const chatPair = {
         await anouk.keyboard.press('Enter');
         const sent = anouk.getByText(/^You thank /);
         await sent.waitFor();
-        await joris.getByText(/thanks Timo Jansen/).waitFor();
+        await joris.getByText(THANKS).waitFor();
         await Bun.sleep(2500);
         await anoukCursor.moveTo(await pointOn(sent));
         await Bun.sleep(600);
@@ -48,7 +50,7 @@ export const chatPair = {
         await anoukCursor.click(await pointOn(row.getByRole('button', { name: 'Delete' })));
         await Bun.sleep(700);
         await anoukCursor.click(await pointOn(anouk.getByRole('dialog').getByRole('button', { name: 'Delete' })));
-        await joris.getByText(/thanks Timo Jansen/).waitFor({ state: 'detached' });
+        await joris.getByText(THANKS).waitFor({ state: 'detached' });
         await Bun.sleep(800);
         await anoukCursor.moveTo(REST, { duration: 900 });
         await Bun.sleep(800);

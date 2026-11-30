@@ -23,7 +23,7 @@ export async function broadcastCommentIndexUpdated(
     ownerId: string,
     mountId: string,
     containerId: string,
-    members?: EffectiveMember[],
+    members?: readonly EffectiveMember[],
 ): Promise<void> {
     await broadcastToOwnerAndMembers(
         ownerId,

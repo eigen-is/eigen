@@ -121,7 +121,6 @@ export function CanvasDocumentShell({
                     onSave={comments.handleSaveNew}
                     allowAttachments={!!mediaFolderId}
                     members={comments.lifecycle.members}
-                    currentUserEmail={comments.currentUserEmail}
                     dialogTitle="New comment"
                     submitLabel="Add comment"
                 />

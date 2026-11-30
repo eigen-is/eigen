@@ -1,9 +1,10 @@
 // The User type and the lookups in the server-wide users database, such as a user by email or id, their org and
 // team memberships and their org role. Routes, homes and the auth hooks read users through here.
 
-import { parseOwnerId } from '@workspace/lib/types/owner';
-import { and, eq, gt, inArray } from 'drizzle-orm';
-import { member, session, teamMember, user } from '../../../auth-schema';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
+import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
+import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { getServerConfig } from '../config/server-config';
@@ -23,18 +24,48 @@ export async function getUserByEmail(email: string): Promise<User | null> {
     return (await db.select().from(user).where(eq(user.email, email.toLowerCase())).get()) ?? null;
 }
 
-// One query for many addresses, such as everyone a change is relayed to. An address without an account
-// has no row.
-export async function getUsersByEmails(emails: string[]): Promise<User[]> {
-    if (emails.length === 0) return [];
-    const db = getAuthDrizzleDb();
-    const lowered = emails.map((email) => email.toLowerCase());
-    return db.select().from(user).where(inArray(user.email, lowered)).all();
-}
-
 export async function getUserById(id: string): Promise<User | null> {
     const db = getAuthDrizzleDb();
     return (await db.select().from(user).where(eq(user.id, id)).get()) ?? null;
+}
+
+// The accounts whose id or address is one of the values, in one read however many there are.
+export async function getUsersByIdOrEmail(values: readonly string[]): Promise<User[]> {
+    const db = getAuthDrizzleDb();
+    return await db
+        .select()
+        .from(user)
+        .where(or(inArray(user.id, [...values]), inArray(user.email, [...values])))
+        .all();
+}
+
+export async function getFormerMemberName(id: string): Promise<string | null> {
+    const db = getAuthDrizzleDb();
+    const row = await db.select({ name: formerMember.name }).from(formerMember).where(eq(formerMember.id, id)).get();
+    return row?.name ?? null;
+}
+
+// The member who held an address last before their account was deleted, null when no deleted member held it.
+export async function getFormerMemberIdByEmail(email: string): Promise<Reference | null> {
+    const db = getAuthDrizzleDb();
+    const row = await db
+        .select({ id: formerMember.id })
+        .from(formerMember)
+        .where(eq(formerMember.email, email.toLowerCase()))
+        .orderBy(desc(formerMember.deletedAt))
+        .get();
+    return row ? referenceOf({ id: row.id, email, isGuest: false }) : null;
+}
+
+// Whether a deleted member held this address when their account was deleted.
+export async function isFormerHolder(id: string, email: string): Promise<boolean> {
+    const db = getAuthDrizzleDb();
+    const row = await db
+        .select({ id: formerMember.id })
+        .from(formerMember)
+        .where(and(eq(formerMember.id, id), eq(formerMember.email, email.toLowerCase())))
+        .get();
+    return row !== undefined;
 }
 
 // A session's user as the row is now, or null once the session is gone or past its expiry.
@@ -49,12 +80,13 @@ export async function getSessionUser(sessionId: string): Promise<User | null> {
     return row?.user ?? null;
 }
 
-// Whether the user or team an owner id names still has its row. No other kind of owner is ever deleted.
+// Whether the user or team an owner id names still has its row. The org is never deleted, and what is no owner id,
+// such as an address, names no owner.
 export async function getOwnerExists(ownerId: string): Promise<boolean> {
     const owner = parseOwnerId(ownerId);
     if (owner.type === 'user') return (await getUserById(owner.id)) !== null;
     if (owner.type === 'team') return getTeamExists(owner.id);
-    return true;
+    return owner.type === 'org';
 }
 
 export async function updateUser(userId: string, name: string, image: string): Promise<void> {
@@ -90,8 +122,8 @@ export async function getMemberships(userId: string): Promise<Memberships> {
     const teamMembers = await db.select().from(teamMember).where(eq(teamMember.userId, userId)).all();
 
     return {
-        orgIds: orgMembers.map((m) => m.organizationId),
-        teamIds: teamMembers.map((m) => m.teamId),
+        orgIds: orgMembers.map((row) => row.organizationId),
+        teamIds: teamMembers.map((row) => row.teamId),
     };
 }
 

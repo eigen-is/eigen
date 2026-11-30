@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import { testRef } from '../reference-test-helpers';
 import { assertJson, authedRequest, driveGet, drivePost, drivePut, findOrFail, getTestContext } from '../setup';
 
 type TestCtx = Awaited<ReturnType<typeof getTestContext>>;
@@ -42,7 +43,7 @@ describe('Effective Members', () => {
             const res = await getEffectiveMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, folderId);
             const members = await assertJson<EffectiveMember[]>(res);
             expect(members).toHaveLength(1);
-            expect(members[0].email).toBe(ctx.alice.user.email);
+            expect(members[0].ref).toBe(testRef(ctx.alice.user.id));
             expect(members[0].read).toBe(true);
             expect(members[0].write).toBe(true);
         });
@@ -74,9 +75,9 @@ describe('Effective Members', () => {
             const members = await assertJson<EffectiveMember[]>(res);
             expect(members).toHaveLength(3);
 
-            const alice = findOrFail(members, (m) => m.email === ctx.alice.user.email);
-            const bob = findOrFail(members, (m) => m.email === BOB_EMAIL);
-            const charlie = findOrFail(members, (m) => m.email === CHARLIE_EMAIL);
+            const alice = findOrFail(members, (m) => m.ref === ctx.alice.user.id);
+            const bob = findOrFail(members, (m) => m.ref === ctx.bob.user.id);
+            const charlie = findOrFail(members, (m) => m.ref === ctx.charlie.user.id);
 
             expect(alice.write).toBe(true);
 
@@ -125,7 +126,7 @@ describe('Effective Members', () => {
             const res = await getEffectiveMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, childId);
             const members = await assertJson<EffectiveMember[]>(res);
 
-            const bob = findOrFail(members, (m) => m.email === BOB_EMAIL);
+            const bob = findOrFail(members, (m) => m.ref === ctx.bob.user.id);
             expect(bob.read).toBe(true);
             expect(bob.write).toBe(true);
         });
@@ -186,14 +187,14 @@ describe('Effective Members', () => {
             const res = await getEffectiveMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, chatId);
             const members = await assertJson<EffectiveMember[]>(res);
 
-            findOrFail(members, (m) => m.email === ctx.alice.user.email);
-            findOrFail(members, (m) => m.email === BOB_EMAIL);
+            findOrFail(members, (m) => m.ref === ctx.alice.user.id);
+            findOrFail(members, (m) => m.ref === ctx.bob.user.id);
         });
 
         test('shared user can query chat effective members', async () => {
             const res = await getEffectiveMembers(ctx.bob.user.sessionToken, ctx.alice.user.id, mountId, chatId);
             const members = await assertJson<EffectiveMember[]>(res);
-            findOrFail(members, (m) => m.email === BOB_EMAIL);
+            findOrFail(members, (m) => m.ref === ctx.bob.user.id);
         });
     });
 
@@ -233,7 +234,7 @@ describe('Effective Members', () => {
             const res = await getEffectiveMembers(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, folderId);
             const members = await assertJson<EffectiveMember[]>(res);
 
-            const bobs = members.filter((m) => m.email === BOB_EMAIL);
+            const bobs = members.filter((m) => m.ref === ctx.bob.user.id);
             expect(bobs).toHaveLength(1);
             expect(bobs[0].write).toBe(true);
         });

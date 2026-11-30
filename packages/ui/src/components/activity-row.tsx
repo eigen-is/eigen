@@ -1,11 +1,15 @@
+// One row of activity, shared by the notification bell and the Drive activity panel: who acted, what they did, the
+// item and one detail, and when. A row that opens something is a link or a button.
+
 import { formatTimeAgo } from '@workspace/lib/date';
+import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { UserAvatar } from './user/user-avatar';
 
 export type ActivityRowProps = {
-    actorEmail: string | null;
-    actorUserId?: string;
+    // Nobody for a row no person caused, such as a mail or a team's share.
+    actor: Reference | null;
     badge?: ReactNode;
     action: ReactNode;
     primary?: ReactNode;
@@ -20,10 +24,8 @@ export type ActivityRowProps = {
     className?: string;
 };
 
-// One row anatomy shared by the notification bell and the drive activity panel.
 export function ActivityRow({
-    actorEmail,
-    actorUserId,
+    actor,
     badge,
     action,
     primary,
@@ -45,7 +47,7 @@ export function ActivityRow({
     const content = (
         <>
             <div className="relative shrink-0 pt-0.5">
-                <UserAvatar email={actorEmail ?? undefined} userId={actorUserId} size="sm" />
+                <UserAvatar reference={actor ?? undefined} size="sm" />
                 {badge ? <div className="absolute -right-0.5 -bottom-0.5">{badge}</div> : null}
             </div>
             <div className="min-w-0 flex-1">

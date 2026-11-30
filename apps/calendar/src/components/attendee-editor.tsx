@@ -1,16 +1,19 @@
-// The guest list of the event dialogs: a field that adds a guest by address or from the contacts it suggests, and the
-// guests below it with their reply and a button that removes one. A typed address takes the name of the user's contact
-// for it, if there is one. Inviting yourself or a guest already listed is refused under the field. The dialog owns the
-// list and, through useGuestInput, the field's text, so its Save counts typed text as a change and adds it first.
+// The guest list of the event dialogs: a field that adds a guest by address or from the suggestions, and the guests
+// below it with their reply and a Remove button. A picked member keeps their reference, which the server stamps, and a
+// typed address takes the name of the user's contact for it. Yourself or a guest already listed is refused under the
+// field, but a member picked for the address of a guest stamped with someone else, a former member, replaces them. The
+// dialog owns the list and, through useGuestInput, the field's text, so its Save adds typed text first.
 
 import { useAuth } from '@workspace/lib/auth';
+import { isAttendee } from '@workspace/lib/calendar';
 import type { Attendee } from '@workspace/lib/types/calendar';
+import type { Reference } from '@workspace/lib/types/owner';
 import { Badge } from '@workspace/ui/components/badge';
-import { ATTENDEE_STATUS_ICON, ATTENDEE_STATUS_LABEL } from '@workspace/ui/components/calendar';
+import { ATTENDEE_STATUS_ICON, ATTENDEE_STATUS_LABEL, AttendeeItem } from '@workspace/ui/components/calendar';
+import type { AddedPerson } from '@workspace/ui/components/contacts';
 import { ContactAddRow, useContactInput } from '@workspace/ui/components/contacts';
 import { Label } from '@workspace/ui/components/label';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { UserItem } from '@workspace/ui/components/user';
 import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import { X as XIcon } from 'lucide-react';
 
@@ -27,12 +30,15 @@ type GuestInput = ReturnType<typeof useContactInput> & {
 
 export function useGuestInput({ attendees, onChange }: GuestList): GuestInput {
     const { user } = useAuth();
-    const withGuest = ({ email, displayName }: { email: string; displayName?: string }): Attendee[] => [
-        ...attendees,
-        { email, name: displayName, status: 'pending', role: 'required' },
+    const withGuest = (guest: AddedPerson): Attendee[] => [
+        ...attendees.filter((a) => a.email.toLowerCase() !== guest.email),
+        { email: guest.email, name: guest.displayName, status: 'pending', role: 'required', ref: guest.ref },
     ];
     const input = useContactInput({
         listed: attendees.map((a) => a.email),
+        listedRefs: new Map(
+            attendees.flatMap((a): [string, Reference][] => (a.ref ? [[a.email.toLowerCase(), a.ref]] : [])),
+        ),
         onAdd: (contact) => {
             if (contact.email === user?.email?.toLowerCase()) return 'You cannot invite yourself';
             onChange(withGuest(contact));
@@ -59,6 +65,7 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                 value={input.value}
                 onChange={input.handleChange}
                 onSubmit={input.submit}
+                onPick={input.pick}
                 error={input.error}
                 placeholder="Add guests"
             />
@@ -68,8 +75,11 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                     {attendees.map((attendee) => {
                         const StatusIcon = ATTENDEE_STATUS_ICON[attendee.status];
                         return (
-                            <div key={attendee.email} className="flex items-center justify-between group">
-                                <UserItem email={attendee.email} name={attendee.name} />
+                            <div
+                                key={attendee.ref ?? attendee.email}
+                                className="flex items-center justify-between group"
+                            >
+                                <AttendeeItem person={attendee} />
                                 <div className="flex items-center gap-1">
                                     <Badge variant="outline" className="text-xs gap-1">
                                         <StatusIcon className="h-3 w-3" />
@@ -79,7 +89,7 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                                         icon={XIcon}
                                         tooltipText={`Remove ${attendee.email}`}
                                         className={cn(HOVER_REVEAL_CLASS, 'h-6 w-6')}
-                                        onClick={() => onChange(attendees.filter((a) => a.email !== attendee.email))}
+                                        onClick={() => onChange(attendees.filter((a) => !isAttendee(a, attendee)))}
                                     />
                                 </div>
                             </div>

@@ -3,7 +3,7 @@
 // unauthenticated: do not add `auth: true` or `.use(betterAuth)`.
 
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
-import type { PublicConfig, PublicUser } from '@workspace/lib/types/public';
+import type { Person, PublicConfig } from '@workspace/lib/types/public';
 import { MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { isDemo, isMailAppEnabled } from '../lib/config/env';
@@ -11,19 +11,20 @@ import { getPublicConfig } from '../lib/config/server-config';
 import { arePublicLinksEnabled, getServerSettings } from '../lib/config/server-settings';
 import { ApiError } from '../lib/core/errors';
 import { setCacheHeaders } from '../lib/core/http';
-import { generateFallbackSvg, getAvatarByEmailOrId, getBatchPublicInfo } from '../lib/space/public';
+import { generateFallbackSvg, getAvatarById } from '../lib/space/public';
+import { lookUpReferencesForVisitor } from '../lib/user/references';
 import { registerFromInvite, submitWaitlist, validateInviteToken } from '../lib/waitlist/waitlist';
 
 export const publicRouter = new Elysia({ name: 'public' })
-    // Avatar URLs built from an empty email/id (e.g. a new contact without email) hit `/p/avatar/` —
-    // serve the generic fallback instead of a 404.
-    .get('/p/avatar', async ({ set }) => {
+    // An avatar URL built from an empty id, such as the plain picture of a person with no photo, ends at `/p/avatar/`,
+    // which serves the generic picture rather than a 404.
+    .get('/p/avatar', ({ set }) => {
         setCacheHeaders(set, 3600, 'public');
         set.headers['Content-Type'] = 'image/svg+xml';
-        return await generateFallbackSvg('');
+        return generateFallbackSvg('');
     })
-    .get('/p/avatar/:emailOrId', async ({ params, set }) => {
-        const avatar = await getAvatarByEmailOrId(params.emailOrId);
+    .get('/p/avatar/:id', async ({ params, set }) => {
+        const avatar = await getAvatarById(params.id);
 
         if (avatar) {
             setCacheHeaders(set, 86400, 'public');
@@ -33,9 +34,9 @@ export const publicRouter = new Elysia({ name: 'public' })
 
         setCacheHeaders(set, 3600, 'public');
         set.headers['Content-Type'] = 'image/svg+xml';
-        return await generateFallbackSvg(params.emailOrId);
+        return generateFallbackSvg(params.id);
     })
-    .post('/p/users', async ({ body }): Promise<Record<string, PublicUser>> => await getBatchPublicInfo(body.ids), {
+    .post('/p/users', async ({ body }): Promise<Record<string, Person>> => lookUpReferencesForVisitor(body.ids), {
         body: t.Object({ ids: t.Array(t.String(), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }) }),
     })
     .post(

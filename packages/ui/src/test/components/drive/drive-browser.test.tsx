@@ -16,7 +16,8 @@ import { renderInDocument } from '../../render-in-document';
 installHappyDom();
 
 const ME = 'me';
-const TEAM = 'team_team-design';
+const TEAM_ID = 'design0123456789abcdefghijklmnop';
+const TEAM = `team_${TEAM_ID}`;
 const TEAM_MOUNT = 'design-drive';
 const folder = (id: string, name: string, parentId: string | null, ownerId = ME, mountId = 'default') =>
     drivePath({ id, name, parentId, ownerId, mountId, mimeType: DRIVE_MIME_FOLDER, type: 'folder' });
@@ -55,7 +56,7 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 const realHome = { ...(await import('@workspace/lib/home')) };
 const session = { user: { id: ME } };
-const teams = [{ id: 'team-design', name: 'Design', mounts: [{ id: TEAM_MOUNT, name: 'Design drive' }], members: [] }];
+const teams = [{ id: TEAM_ID, name: 'Design', mounts: [{ id: TEAM_MOUNT, name: 'Design drive' }], members: [] }];
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,

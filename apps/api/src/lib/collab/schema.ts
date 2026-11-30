@@ -1,4 +1,4 @@
-// The two tables of a collab document's data.db, for Drizzle. Both hold Yjs state as blobs that may be
+// The tables of a collab document's data.db that Drizzle reads, both holding Yjs state as blobs that may be
 // zstd-compressed: one row per update, and one row for the snapshot the updates fold into.
 
 import { sql } from 'drizzle-orm';

@@ -126,7 +126,7 @@ describe('Trash revokes access', () => {
             MOUNT,
             `path/${doc.id}`,
         );
-        expect(after.acl?.map((entry) => entry.id)).toEqual([ctx.bob.user.email]);
+        expect<string[] | undefined>(after.acl?.map((entry) => entry.id)).toEqual([ctx.bob.user.id]);
     });
 
     test('the owner can not share a trashed doc either', async () => {

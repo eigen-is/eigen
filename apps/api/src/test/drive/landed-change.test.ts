@@ -7,9 +7,9 @@ import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import type { Mount } from '../../lib/mount';
 import * as thumbnails from '../../lib/shared/thumbnails';
-import * as publicInfo from '../../lib/space/public';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
+import * as references from '../../lib/user/references';
 import { getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // A change that has landed in the tree stays a success when the work after it fails, such as
@@ -38,7 +38,7 @@ describe('a change that has landed', () => {
     test('a copy from another drive stays created when its watchers cannot be told', async () => {
         mount.history.addWatcher(rootId, bobId);
         const before = await settledTempFiles();
-        const lookup = spyOn(publicInfo, 'getBatchPublicInfo').mockRejectedValue(new Error('auth db down'));
+        const lookup = spyOn(references, 'lookUpReferences').mockRejectedValue(new Error('auth db down'));
         try {
             const created = await home.drive.createFileFromData(
                 mount.id,
@@ -49,6 +49,7 @@ describe('a change that has landed', () => {
                 alice,
             );
 
+            expect(lookup).toHaveBeenCalled();
             expect((await home.drive.getPath(mount.id, created.id))?.size).toBe(5);
             expect(await settledTempFiles()).toEqual(before);
         } finally {

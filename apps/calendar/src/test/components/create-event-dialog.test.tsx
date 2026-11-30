@@ -3,7 +3,7 @@
 // goes out with the event, and one the field refuses keeps the dialog open with the reason. The guest row's buttons are
 // named and save nothing. A save the server refuses keeps the dialog open with no unhandled rejection, every opening
 // starts empty, and there is no form until the calendars have loaded.
-import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -36,7 +36,6 @@ const noSuggestions = { suggestions: [], isLoading: false };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
@@ -45,21 +44,20 @@ mock.module('@workspace/lib/calendar', () => ({
     useCreateEvent: () => createEvent,
 }));
 mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContactSuggestions: () => noSuggestions }));
-// A guest row names the guest by address, without looking up who it is.
-mock.module('@workspace/lib/public', () => ({
-    ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
-}));
+// The lookup and the address book know no one, so a guest row shows the address it was given.
+const realFetch = globalThis.fetch;
+const lookup = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+        async (input: URL | RequestInfo, init?: RequestInit) =>
+            /\/(users\/lookup|contacts)$/.test(String(input)) ? Response.json([]) : realFetch(input, init),
+        { preconnect: fetch.preconnect },
+    ),
+);
 afterAll(() => {
+    lookup.mockRestore();
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
     mock.module('@workspace/lib/contacts', () => realContacts);
-    mock.module('@workspace/lib/public', () => realPublic);
 });
 
 // A rejected save the dialog leaves unhandled would surface here, after the toast the hook already showed.
@@ -134,7 +132,11 @@ const named = (label: string) => {
 };
 
 const enter = (field: HTMLInputElement) => act(async () => pressEnter(field));
-const guests = () => [...(dialog()?.querySelectorAll('.group') ?? [])].map((row) => row.textContent);
+// A guest row shows once the lookup has answered for its address.
+const guests = async () => {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    return [...(dialog()?.querySelectorAll('.group') ?? [])].map((row) => row.textContent);
+};
 const errorText = () => dialog()?.querySelector('[data-slot="field-error"]')?.textContent;
 const titles = () => [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
 const ada: Attendee = { email: 'ada@example.org', name: undefined, status: 'pending', role: 'required' };
@@ -166,7 +168,7 @@ test('Enter in the guest field adds the guest and saves nothing, and the guest g
     await type(titleField(), 'Dentist');
     await type(guestField(), 'ada@example.org');
     await enter(guestField());
-    expect(guests()).toEqual(['ada@example.orgPending']);
+    expect(await guests()).toEqual(['ada@example.orgPending']);
     expect(guestField().value).toBe('');
     expect(createEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -209,13 +211,13 @@ test("the guest row's add and remove buttons are named and save nothing", async 
     await type(titleField(), 'Dentist');
     await type(guestField(), 'ada@example.org');
     await act(async () => named('Add').click());
-    expect(guests()).toEqual(['ada@example.orgPending']);
+    expect(await guests()).toEqual(['ada@example.orgPending']);
     await type(guestField(), 'bob@example.org');
     await act(async () => named('Add').click());
     await act(async () => named('Remove ada@example.org').click());
-    expect(guests()).toEqual(['bob@example.orgPending']);
+    expect(await guests()).toEqual(['bob@example.orgPending']);
     await act(async () => named('Remove bob@example.org').click());
-    expect(guests()).toEqual([]);
+    expect(await guests()).toEqual([]);
     expect(createEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
 });
@@ -276,7 +278,7 @@ test('closing and reopening starts empty', async () => {
     await act(async () => setOpen(false));
     await act(async () => setOpen(true));
     expect(titleField().value).toBe('');
-    expect(guests()).toEqual([]);
+    expect(await guests()).toEqual([]);
 });
 
 test('there is no form until the calendars have loaded', async () => {

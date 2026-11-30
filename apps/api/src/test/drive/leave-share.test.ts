@@ -48,7 +48,7 @@ describe('Delete of a direct share leaves it', () => {
             `path/${folderId}`,
         );
         expect(folder.trashedAt).toBeNull();
-        expect(folder.acl?.map((entry) => entry.id)).toEqual([BOB_EMAIL]);
+        expect<string[] | undefined>(folder.acl?.map((entry) => entry.id)).toEqual([ctx.bob.user.id]);
     });
 
     test('a read-only recipient deleting a direct share leaves it, even when sharing is restricted', async () => {

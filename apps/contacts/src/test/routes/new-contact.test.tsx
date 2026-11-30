@@ -10,7 +10,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
 // The book and the create, stubbed: one object each, so the effects that depend on them settle.
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 const contacts = { data: [], isLoading: false, error: null };
 const labels = { data: [] };
 const addContact = { mutateAsync: mock(async (_input: CreateContactInput) => 'c-new'), isPending: false };

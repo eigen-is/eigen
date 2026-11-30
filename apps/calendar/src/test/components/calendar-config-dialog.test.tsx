@@ -1,19 +1,34 @@
 // Edit calendar keeps the dialog contract, opening on its name rather than the color beside it. New calendar says
 // Create and Edit calendar Save, a name of only spaces says "Add a name" under the field, and the button creates or
 // updates the calendar with the name trimmed and closes. A person typed but not added is shared with on Save, and
-// your own address is refused with the reason. A save the server refuses stays open with no unhandled rejection.
+// your own address, or a listed member's, is refused with the reason. A save the server refuses stays open with no unhandled rejection.
 // Delete asks first, on top of the open dialog, so a cancelled delete keeps the user's edits. The default calendar has
 // no Delete. Share with team sits in the footer after the trash, as in the Share dialog.
-import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
+import type { Contact, ContactSuggestion } from '@workspace/lib/types/contact';
+import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+
+// Team ids as the server makes them, so each team's owner id is a reference.
+const CREW = 'crew'.padEnd(32, '0');
 
 installHappyDom();
 
+// A stored share names a member by id, a former member's included, and a member the field suggests is picked by id.
+const ADA = testRef('Ada'.padEnd(32, '0'));
+const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const BEA = testRef('bea'.padEnd(32, '0'));
+const ME = testRef('me'.padEnd(32, '0'));
+const LOOKUP: Record<string, Person> = {
+    [ADA]: { kind: 'member', name: 'Ada Lovelace', email: 'ada@test.eigen.is', avatar: `p/avatar/${ADA}` },
+    [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
+};
 const created = new Date('2026-10-01T00:00:00Z');
 const calendar = (p: Partial<CalendarItem>): CalendarItem => ({
     id: 'work',
@@ -22,12 +37,12 @@ const calendar = (p: Partial<CalendarItem>): CalendarItem => ({
     isDefault: false,
     visible: true,
     ctag: 1,
-    shares: [{ targetId: 'ada@example.org', permission: 'read' }],
+    shares: [{ targetId: ADA, permission: 'read' }],
     createdAt: created,
     updatedAt: created,
     ...p,
 });
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const createCalendar = { mutateAsync: mock(async (_input: unknown) => {}), isPending: false };
 const updateCalendar = { mutateAsync: mock(async (_input: unknown) => {}), isPending: false };
 const deleteCalendar = { mutateAsync: mock(async (_id: string) => {}), isPending: false };
@@ -36,8 +51,7 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realHome = { ...(await import('@workspace/lib/home')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-const realPublic = { ...(await import('@workspace/lib/public')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useMyReference: () => ME }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
     useCreateCalendar: () => createCalendar,
@@ -46,26 +60,21 @@ mock.module('@workspace/lib/calendar', () => ({
 }));
 let myTeams: { id: string; name: string }[] = [];
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
+let suggestions: ContactSuggestion[] = [];
+// A test that sets it gets the real suggestions, from these contact cards.
+let realSuggestions = false;
+let contactCards: Contact[] = [];
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
-    useContactSuggestions: () => ({ suggestions: [], isLoading: false }),
-}));
-// A share row names the person by address, without looking up who it is.
-mock.module('@workspace/lib/public', () => ({
-    ...realPublic,
-    useResolvedUser: ({ email }: { email?: string }) => ({
-        displayName: email ?? '',
-        resolvedEmail: email,
-        avatarSrc: undefined,
-        isLoading: false,
-    }),
+    useContacts: () => ({ data: contactCards, isLoading: false }),
+    useContactSuggestions: (...args: Parameters<typeof realContacts.useContactSuggestions>) =>
+        realSuggestions ? realContacts.useContactSuggestions(...args) : { suggestions, isLoading: false },
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
     mock.module('@workspace/lib/home', () => realHome);
     mock.module('@workspace/lib/contacts', () => realContacts);
-    mock.module('@workspace/lib/public', () => realPublic);
 });
 
 // A rejected save the dialog leaves unhandled would surface here, after the toast the hook already showed.
@@ -98,7 +107,23 @@ beforeEach(() => {
     onOpenChange.mockClear();
     unhandled.length = 0;
     myTeams = [];
+    suggestions = [];
+    realSuggestions = false;
+    contactCards = [];
+    // Who the signed-in lookup says each share names.
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
+                return String(input).endsWith('/users/lookup')
+                    ? Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])))
+                    : Response.json({});
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
 });
+afterEach(() => mock.restore());
 
 // The dialog under a parent that owns `open`, as the sidebar does.
 function Harness({ item }: { item: CalendarItem | null }) {
@@ -185,7 +210,7 @@ test('a person typed but not added is shared with on Save', async () => {
     await settle();
     expect(updateCalendar.mutateAsync.mock.calls.at(-1)?.[0]).toMatchObject({
         shares: [
-            { targetId: 'ada@example.org', permission: 'read' },
+            { targetId: ADA, permission: 'read' },
             { targetId: 'bea@example.org', permission: 'read' },
         ],
     });
@@ -205,6 +230,15 @@ test('your own address is refused under the share field, and Save stays open wit
     expect(document.activeElement).toBe(shareField());
 });
 
+test("a listed member's address today is refused under the share field, as she is in the list already", async () => {
+    await open(calendar({}));
+    await settle();
+    await type(shareField(), 'Ada@test.eigen.is');
+    await act(async () => pressEnter(shareField()));
+    const message = dialogTitled('Edit calendar')?.querySelector('[data-slot="field-error"]')?.textContent;
+    expect(message).toBe('ada@test.eigen.is is already in the list');
+});
+
 test('Edit calendar starts from the calendar and saves its name, color and shares', async () => {
     await open(calendar({}));
     const dialog = dialogTitled('Edit calendar');
@@ -219,7 +253,7 @@ test('Edit calendar starts from the calendar and saves its name, color and share
                 id: 'work',
                 name: 'Office',
                 color: '#3b82f6',
-                shares: [{ targetId: 'ada@example.org', permission: 'read' }],
+                shares: [{ targetId: ADA, permission: 'read' }],
             },
         ],
     ]);
@@ -268,7 +302,7 @@ test('the default calendar has no Delete', async () => {
 });
 
 test('Share with team sits in the footer after the trash, as in the Share dialog', async () => {
-    myTeams = [{ id: 'crew', name: 'Crew' }];
+    myTeams = [{ id: CREW, name: 'Crew' }];
     await open(calendar({}));
     const footer = dialogTitled('Edit calendar')?.querySelector('[data-slot="dialog-footer"]');
     expect(
@@ -277,7 +311,7 @@ test('Share with team sits in the footer after the trash, as in the Share dialog
 });
 
 test("a phone's footer shows only the icon of Share with team, and a screen reader still reads its name", async () => {
-    myTeams = [{ id: 'crew', name: 'Crew' }];
+    myTeams = [{ id: CREW, name: 'Crew' }];
     await open(calendar({}));
     const label = [
         ...(dialogTitled('Edit calendar')?.querySelectorAll('[data-slot="dialog-footer"] button span') ?? []),
@@ -293,4 +327,69 @@ test('the color swatch sits inside the name field, which its label names', async
     expect(document.querySelector<HTMLLabelElement>(`label[for="${nameField().id}"]`)?.textContent).toBe(
         'Calendar name',
     );
+});
+
+test('a calendar shared with a former member shows her as deleted, and a rename sends her share back as stored', async () => {
+    const shares = [
+        { targetId: ADA, permission: 'read' as const },
+        { targetId: OLD_ANNA, permission: 'write' as const },
+    ];
+    await open(calendar({ shares }));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    const text = dialogTitled('Edit calendar')?.textContent;
+    expect(text).toContain('Ada Lovelace');
+    expect(text).toContain('Anna Jansen (deleted)');
+    await type(nameField(), 'Office');
+    await click(button(dialogTitled('Edit calendar'), 'Save'));
+    await settle();
+    expect(updateCalendar.mutateAsync.mock.calls).toEqual([[{ id: 'work', name: 'Office', color: '#3b82f6', shares }]]);
+});
+
+test('a member picked in the share field is shared with by reference', async () => {
+    suggestions = [
+        {
+            kind: 'team',
+            id: 'bea@test.eigen.is',
+            displayName: 'Bea de Wit',
+            email: 'bea@test.eigen.is',
+            teamId: 't',
+            ref: BEA,
+        },
+    ];
+    await open(calendar({}));
+    await type(shareField(), 'bea');
+    await act(async () => {
+        dialogTitled('Edit calendar')
+            ?.querySelector('li')
+            ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    await click(button(dialogTitled('Edit calendar'), 'Save'));
+    await settle();
+    expect(updateCalendar.mutateAsync.mock.calls.at(-1)?.[0]).toMatchObject({
+        shares: [
+            { targetId: ADA, permission: 'read' },
+            { targetId: BEA, permission: 'read' },
+        ],
+    });
+});
+
+test('a contact card with your own address is not suggested in the share field', async () => {
+    realSuggestions = true;
+    const card = (id: string, firstName: string, email: string): Contact => ({
+        id,
+        etag: id,
+        firstName,
+        lastName: '',
+        email: [email],
+        phone: [],
+    });
+    contactCards = [card('me', 'Me', 'me@test.eigen.is'), card('mei', 'Mei', 'mei@example.org')];
+    await open(calendar({}));
+    await settle();
+    await type(shareField(), 'me');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    const shown = [...(dialogTitled('Edit calendar')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
+    expect(shown.some((text) => text?.includes('mei@example.org'))).toBe(true);
+    expect(shown.some((text) => text?.includes('me@test.eigen.is'))).toBe(false);
 });

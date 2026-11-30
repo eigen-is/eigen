@@ -7,16 +7,18 @@ import { driveApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
 import type {
-    DriveACL,
+    DriveACLDelta,
     DriveAccessCheckResult,
     DrivePathPermissions,
     DriveVisibility,
 } from '@workspace/lib/types/drive-access';
+import { isPersonRefusal } from '@workspace/lib/validation';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateAclUpdated, invalidateViewerLists } from './keys';
 
-// The path names its own owner and mount, so one instance shares an item from any drive.
+// The path names its own owner and mount, so one instance shares an item from any drive. An added id is a reference or
+// a typed address, and a removed one is the reference the path stores.
 export function useUpdateACL(viewerId: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -28,8 +30,8 @@ export function useUpdateACL(viewerId: string) {
             sharingRestricted,
         }: {
             path: DrivePath;
-            add?: DriveACL[];
-            remove?: string[];
+            add?: DriveACLDelta['add'];
+            remove?: DriveACLDelta['remove'];
             visibility?: DriveVisibility;
             sharingRestricted?: boolean;
         }) => {
@@ -45,8 +47,17 @@ export function useUpdateACL(viewerId: string) {
             if (viewerId !== variables.path.ownerId) invalidateViewerLists(queryClient, viewerId);
             toast.success('Sharing updated');
         },
-        onError: onMutationError,
+        // The Share dialog shows a person the server refuses under its people field, so a toast would say it twice.
+        onError: (error) => {
+            if (isRefusedPerson(error)) return;
+            onMutationError(error);
+        },
     });
+}
+
+// A 400 that names a person the server won't take, such as an address no account holds yet.
+export function isRefusedPerson(error: unknown): error is AppError {
+    return error instanceof AppError && error.status === 400 && isPersonRefusal(error.message);
 }
 
 export function useEmailCollaborators(ownerId: string, mountId: string) {

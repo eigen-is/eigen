@@ -106,7 +106,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
                 expect(res.status).toBe(403);
                 const after = await stored(open.id);
                 expect(after.visibility).toBe('public-write');
-                expect(after.acl).toEqual([READER]);
+                expect<unknown>(after.acl).toEqual([READER]);
             });
         }
 
@@ -153,7 +153,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: OTHER.id }),
+                    body: JSON.stringify({ member: OTHER.id }),
                 },
             );
             expect(invite.status).toBe(403);

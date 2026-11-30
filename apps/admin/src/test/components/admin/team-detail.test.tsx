@@ -7,6 +7,10 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
+// Team ids as the server makes them, so each team's owner id is a reference.
+const ACME = 'team0'.padEnd(32, '0');
+const DESIGN = 'team1'.padEnd(32, '0');
+
 installHappyDom();
 
 // The public config names the default team. The toolbar's navigate after a delete is a spy, and the
@@ -15,7 +19,7 @@ installHappyDom();
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { orgId: 'org-1', defaultTeamId: 'team-0' } }),
+    usePublicConfig: () => ({ data: { orgId: 'org-1', defaultTeamId: ACME } }),
 }));
 const navigate = mock(async (_options: NavigateOptions) => {});
 const realRouter = { ...(await import('@tanstack/react-router')) };
@@ -61,24 +65,24 @@ async function render(element: Parameters<typeof renderInDocument>[0]) {
 
 test('a team an admin made has a delete button and no note', async () => {
     const toolbar = await render(
-        createElement(TeamDetailToolbar, { team: team('team-1', 'Design'), organizationId: 'org-1' }),
+        createElement(TeamDetailToolbar, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }),
     );
     expect(toolbar.querySelectorAll('button')).toHaveLength(1);
 
     await unmount();
-    const detail = await render(createElement(TeamDetail, { team: team('team-1', 'Design'), organizationId: 'org-1' }));
+    const detail = await render(createElement(TeamDetail, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }));
     expect(detail.textContent).toContain('TeamMembersSection');
     expect(detail.textContent).not.toContain(note);
 });
 
 test('the default team has no delete button, and its detail says it is the default team', async () => {
     const toolbar = await render(
-        createElement(TeamDetailToolbar, { team: team('team-0', 'Acme'), organizationId: 'org-1' }),
+        createElement(TeamDetailToolbar, { team: team(ACME, 'Acme'), organizationId: 'org-1' }),
     );
     expect(toolbar.querySelectorAll('button')).toHaveLength(0);
 
     await unmount();
-    const detail = await render(createElement(TeamDetail, { team: team('team-0', 'Acme'), organizationId: 'org-1' }));
+    const detail = await render(createElement(TeamDetail, { team: team(ACME, 'Acme'), organizationId: 'org-1' }));
     expect(detail.textContent).toContain(note);
 });
 
@@ -86,7 +90,7 @@ test('Delete keeps its question busy until the page has left for the teams list'
     const { promise: left, resolve: leave } = Promise.withResolvers<void>();
     navigate.mockImplementation(() => left);
     const toolbar = await render(
-        createElement(TeamDetailToolbar, { team: team('team-1', 'Design'), organizationId: 'org-1' }),
+        createElement(TeamDetailToolbar, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }),
     );
     await act(async () => toolbar.querySelector('button')?.click());
     const confirm = () =>
@@ -94,7 +98,7 @@ test('Delete keeps its question busy until the page has left for the teams list'
             b.textContent?.includes('Delete'),
         );
     await act(async () => confirm()?.click());
-    expect(removeTeam.mock.calls).toEqual([['team-1']]);
+    expect(removeTeam.mock.calls).toEqual([[DESIGN]]);
     expect(navigate.mock.calls).toEqual([[{ to: '/teams', search: {} }]]);
     expect(confirm()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => leave());

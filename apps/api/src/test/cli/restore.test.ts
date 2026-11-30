@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import {
     chmodSync,
     chownSync,
@@ -41,10 +41,12 @@ import {
     ORG_HOMES_DIR,
     PATHS,
     SERVER_DATABASES,
+    SERVER_DIR,
     SERVER_RUNTIME_FILES,
 } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
+import { runUpdatePass } from '../../lib/home/update-pass';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
 import type { Mount } from '../../lib/mount/mount';
 import type { RealShapeHome } from '../backup/backup-test-helpers';
@@ -56,6 +58,7 @@ import {
     removeServerRecords,
     waitForJob,
 } from '../backup/backup-test-helpers';
+import { runOn, schemaVersionAt } from '../db-test-helpers';
 import type { FaultStorage } from '../fault-storage-helpers';
 import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
@@ -70,6 +73,14 @@ import {
     openMountMetadata,
     TEST_DATA_DIR,
 } from '../setup';
+import {
+    ageMountToV9,
+    ageNotificationsToV2,
+    onDataRoot,
+    registryPath,
+    share,
+    sharesIn,
+} from '../update-pass-test-helpers';
 
 // ./eigen restore as the launcher runs it: `restore <archive> --stage` as uid 1000 while Eigen runs, on the data
 // root the API uses, then `restore --swap` as root in the install folder with Eigen stopped. Both run here as
@@ -295,6 +306,25 @@ async function serverMemberWithEpochs(archive: string): Promise<Record<string, s
         const sha256 = new Bun.CryptoHasher('sha256').update(body).digest('hex');
         manifest.entries.push({ path: `server/${name}`, bytes: body.length, sha256 });
     }
+    writeFileSync(join(root, ARCHIVE_MANIFEST_FILE), JSON.stringify(manifest));
+    await packFolder(root, join(work, SERVER_ARCHIVE_SERVER_MEMBER));
+    return { [SERVER_ARCHIVE_SERVER_MEMBER]: join(work, SERVER_ARCHIVE_SERVER_MEMBER) };
+}
+
+// server.tar.zst of `archive` with its eigen.db stamped as before the update pass of 0.5.0 ran.
+async function serverMemberBeforeTheMark(archive: string): Promise<Record<string, string>> {
+    const { members } = await readServerManifest(archive);
+    const work = scratch('restore-server-before-mark-');
+    await extractArtifact(members.find((member) => member.name === SERVER_ARCHIVE_SERVER_MEMBER)!, join(work, 'tree'));
+    const [folder] = readdirSync(join(work, 'tree'));
+    const root = join(work, 'tree', folder);
+    const registry = `${SERVER_DIR}/${SERVER_DATABASES.shares}`;
+    runOn(join(root, registry), 'UPDATE __schema_version SET version = 1');
+    const manifest = JSON.parse(readFileSync(join(root, ARCHIVE_MANIFEST_FILE), 'utf8'));
+    const body = readFileSync(join(root, registry));
+    const entry = manifest.entries.find((candidate: { path: string }) => candidate.path === registry);
+    entry.bytes = body.length;
+    entry.sha256 = new Bun.CryptoHasher('sha256').update(body).digest('hex');
     writeFileSync(join(root, ARCHIVE_MANIFEST_FILE), JSON.stringify(manifest));
     await packFolder(root, join(work, SERVER_ARCHIVE_SERVER_MEMBER));
     return { [SERVER_ARCHIVE_SERVER_MEMBER]: join(work, SERVER_ARCHIVE_SERVER_MEMBER) };
@@ -726,6 +756,41 @@ describe('restore --stage and --swap', () => {
             expect(statSync(home).mode & 0o7777).toBe(0o700);
             expect(statSync(join(home, 'mounts')).mode & 0o7777).toBe(0o700);
             expect(statSync(join(home, 'settings.json')).mode & 0o7777).toBe(0o600);
+        },
+        JOB_TIMEOUT_MS,
+    );
+
+    // The floor for an archive from before 0.5.0 is the per-home restore's alone. A whole-server archive brings its
+    // own accounts and its own eigen.db below the mark, so the update pass converts it at the next start. A rollback
+    // stages the backup from before the update this way.
+    test(
+        'an archive whose homes are from before 0.5.0 stages and swaps in, and the next start converts it with its own accounts',
+        async () => {
+            const dir = install();
+            const bob = (await getTestContext()).bob.user;
+            const aliceMetadata = join('home/mounts', aliceMountId, PATHS.DRIVE.METADATA_DB);
+            const replace = {
+                ...(await editedMember(fullArchive, alice.id, (folder) => {
+                    ageMountToV9(join(folder, aliceMetadata), [share(bob.email)]);
+                    ageNotificationsToV2(join(folder, 'home', PATHS.NOTIFICATIONS.DB));
+                })),
+                ...(await serverMemberBeforeTheMark(fullArchive)),
+            };
+
+            await stageAndSwap(dir, await craft(fullArchive, { replace }));
+            const restored = join(dir, 'data/home', alice.id, 'mounts', aliceMountId, PATHS.DRIVE.METADATA_DB);
+            expect(sharesIn(restored)).toEqual({ 'shared-file': [bob.email] });
+
+            const logged = spyOn(console, 'log').mockImplementation(() => {});
+            try {
+                await onDataRoot(join(dir, 'data'), runUpdatePass);
+            } finally {
+                logged.mockRestore();
+            }
+
+            expect(sharesIn(restored)).toEqual({ 'shared-file': [bob.id] });
+            expect(schemaVersionAt(join(dir, 'data/home', alice.id, PATHS.NOTIFICATIONS.DB))).toBe(3);
+            expect(schemaVersionAt(registryPath(join(dir, 'data')))).toBe(2);
         },
         JOB_TIMEOUT_MS,
     );

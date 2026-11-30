@@ -9,13 +9,10 @@ import { setCredentialPassword } from '../auth/credential-password';
 import { ApiError } from '../core/errors';
 import { isGuest } from './guest';
 import type { User } from './user';
-import { getUserByEmail } from './user';
 
 export type ResetPasswordResult = { email: string };
 
-export async function resetUserPassword(email: string, password: string): Promise<User> {
-    const user = await getUserByEmail(email.trim());
-    if (!user) throw new ApiError(404, `No account uses ${email}.`);
+export async function resetUserPassword(user: User, password: string): Promise<void> {
     if (isGuest(user)) {
         throw new ApiError(400, `${user.email} is a guest. Guests sign in with a code by email, not a password.`);
     }
@@ -30,5 +27,4 @@ export async function resetUserPassword(email: string, password: string): Promis
     await setCredentialPassword(user.id, password);
     await context.internalAdapter.deleteUserSessions(user.id);
     getAuthDrizzleDb().delete(apikey).where(eq(apikey.referenceId, user.id)).run();
-    return user;
 }

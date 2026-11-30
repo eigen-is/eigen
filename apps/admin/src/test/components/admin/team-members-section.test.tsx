@@ -8,20 +8,31 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-// The members and the public config are stubbed so the section needs no server. Copies, because
+// User ids as the server makes them, since each row asks who its member is by reference.
+const U1 = 'u1'.padEnd(32, '0');
+const U2 = 'u2'.padEnd(32, '0');
+
+// The members, who they are and the public config are stubbed so the section needs no server. Copies, because
 // mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({ data: { orgId: 'org-1', defaultTeamId: 'team-0' } }),
+    usePerson: (ref?: string) => ({
+        kind: 'member',
+        displayName: ref === U1 ? 'Ada' : 'nameless@test.eigen.is',
+        resolvedEmail: ref === U1 ? 'ada@test.eigen.is' : 'nameless@test.eigen.is',
+        avatarSrc: '',
+        isLoading: false,
+    }),
 }));
 const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
     useTeamMembers: () => ({
         data: [
-            { userId: 'u1', name: 'Ada', email: 'ada@test.eigen.is' },
-            { userId: 'u2', name: '', email: 'nameless@test.eigen.is' },
+            { userId: U1, ref: U1, name: 'Ada', email: 'ada@test.eigen.is' },
+            { userId: U2, ref: U2, name: '', email: 'nameless@test.eigen.is' },
         ],
     }),
 }));
@@ -87,5 +98,5 @@ test('the remove button asks first, and Remove takes the member out of the team'
 
     const remove = [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Remove');
     await act(async () => remove?.click());
-    expect(removeMember.mock.calls).toEqual([[{ teamId: 'team-1', userId: 'u1' }]]);
+    expect(removeMember.mock.calls).toEqual([[{ teamId: 'team-1', userId: U1 }]]);
 });

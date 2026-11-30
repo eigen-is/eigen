@@ -36,7 +36,7 @@ If you have no rooms yet, Chat shows a **Create your first chat** button in the 
 
 Type in the box at the bottom of the room and press Enter to send. Shift+Enter adds a new line without sending.
 
-URLs and email addresses in messages are turned into links automatically.
+Web addresses in messages are turned into links automatically.
 
 ## Mention someone
 

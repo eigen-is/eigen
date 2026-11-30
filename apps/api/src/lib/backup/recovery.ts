@@ -1,8 +1,8 @@
 // What a restart does about the backup work the last process left behind, before the API listens. A per-home restore
 // killed before its install was done leaves a note beside the home that says how to undo it; a home it cannot put back
-// stays shut until a later boot does. The staging folder in backups/ is wiped, and a server backup left running is
-// marked failed. A restore writes and removes its note, and undoes a failed install, through here. This module loads
-// the API's jobs and settings, so ./eigen restore's stage must not import it.
+// stays shut until a later boot does. The staging folder in backups/ is wiped, and, once the update pass has run, a
+// server backup left running is marked failed. A restore writes and removes its note, and undoes a failed install,
+// through here. This module loads the API's jobs and settings, so ./eigen restore's stage must not import it.
 
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
@@ -20,12 +20,20 @@ const RESTORING_MARKER = 'restoring.json';
 // home. `parkName` is the name that unfinished folder goes aside under.
 type RestoringMarker = { ownerId: string; preRestoreName: string | null; parkName: string };
 
-// Before the server listens, so no request opens a half-written home folder mid-recovery. A step that throws is logged
-// and leaves the rest to the next boot: scratch space is no reason to keep the API down.
-export async function recoverBackupsAfterRestart(): Promise<void> {
+// Before the update pass and the listen, so neither converts nor opens a half-written home folder. A step that throws
+// is logged and leaves the rest to the next boot: scratch space is no reason to keep the API down.
+export function recoverRestoresAfterRestart(): void {
     try {
         recoverInterruptedRestores();
         wipeBackupStaging();
+    } catch (error) {
+        console.error('[backup] the recovery stopped, the next boot tries again:', error);
+    }
+}
+
+// After the update pass, because the alert of a server backup left running opens the owner's home.
+export async function recoverServerBackupsAfterRestart(): Promise<void> {
+    try {
         await recoverInterruptedServerBackups();
     } catch (error) {
         console.error('[backup] the recovery stopped, the next boot tries again:', error);

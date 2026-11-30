@@ -1,0 +1,67 @@
+// A person's row with its mail link, by the real lookup over a fake fetch. A stored own-domain address, such as one
+// left in a share, never has an account, so its row offers no address to mail: it would reach today's holder of the
+// mailbox. The same address held by the caller itself, such as a contact card's, keeps its link, as does an outside
+// address.
+import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import type { Person } from '@workspace/lib/types/public';
+import type { UserItemProps } from '@workspace/ui/components/user/user-item';
+import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
+import { renderInDocument } from '../../render-in-document';
+
+installHappyDom();
+
+const session = { user: { id: 'viewer'.padEnd(32, '0'), email: 'viewer@acme.com' }, isLoading: false };
+const realAuth = await import('@workspace/lib/auth');
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
+
+const OWN_DOMAIN = testRef('old-anna@acme.com');
+const OUTSIDER = testRef('jan@other.org');
+const LOOKUP: Record<string, Person> = {
+    [OWN_DOMAIN]: { kind: 'email', email: OWN_DOMAIN, memberDomain: true },
+    [OUTSIDER]: { kind: 'email', email: OUTSIDER, memberDomain: false },
+};
+
+beforeEach(() => {
+    spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+            async (input: URL | RequestInfo, init?: RequestInit) => {
+                if (!String(input).endsWith('/users/lookup')) return Response.json([]);
+                const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
+                return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
+            },
+            { preconnect: fetch.preconnect },
+        ),
+    );
+});
+afterEach(() => mock.restore());
+
+const { act, createElement } = await import('react');
+const { UserItem } = await import('../../../components/user/user-item');
+
+// The row once the lookup has answered: its text, and the address its mail link opens, if it has one.
+async function row(props: UserItemProps): Promise<{ text: string; mailTo: string | null }> {
+    const { container, unmount } = await renderInDocument(createElement(UserItem, { mailLink: true, ...props }));
+    for (let i = 0; i < 50 && !container.querySelector('p'); i++) {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+    const text = container.textContent ?? '';
+    const href = container.querySelector('a')?.getAttribute('href') ?? null;
+    await unmount();
+    return { text, mailTo: href && new URL(href, 'http://localhost').searchParams.get('to') };
+}
+
+test('a stored own-domain address, such as a share entry, shows the address and gets no mail link', async () => {
+    expect(await row({ reference: OWN_DOMAIN })).toEqual({ text: OWN_DOMAIN, mailTo: null });
+});
+
+test("the same address on the caller's own contact card keeps its mail link", async () => {
+    expect(await row({ reference: OWN_DOMAIN, name: 'Anna', email: 'Old-Anna@acme.com' })).toEqual({
+        text: `Anna${OWN_DOMAIN}`,
+        mailTo: OWN_DOMAIN,
+    });
+});
+
+test('a stored outside address keeps its mail link', async () => {
+    expect((await row({ reference: OUTSIDER })).mailTo).toBe(OUTSIDER);
+});

@@ -82,10 +82,9 @@ describe('comment-db v5 migration', () => {
         expect(ftsMatch(db, 'alpha')).toBe('t.eigenchat');
     });
 
-    test('fresh database ends at v5 with assignee and title present', () => {
+    test('fresh database at v5 has assignee and title', () => {
         const db = new Database(':memory:');
-        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) m.up(db);
-        expect(COMMENT_INDEX_DB_CONFIG.currentVersion).toBe(5);
+        migrateUpTo(db, 5);
         expect(columnNames(db)).toContain('assignee');
         expect(columnNames(db)).toContain('title');
     });

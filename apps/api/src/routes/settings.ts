@@ -330,7 +330,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             if (target.id !== user.id && (await getOrgRole(target.id)) === 'owner') {
                 throw new ApiError(403, "Only the owner can change the owner's password");
             }
-            await resetUserPassword(target.email, body.password);
+            await resetUserPassword(target, body.password);
             return { success: true };
         },
         { body: t.Object({ password: t.String() }), auth: true },

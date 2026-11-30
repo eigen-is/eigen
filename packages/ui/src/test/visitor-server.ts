@@ -32,6 +32,8 @@ const VISITOR_ROUTES = [
 export const isVisitorRoute = (pathname: string) => VISITOR_ROUTES.some((route) => route.test(pathname));
 
 export const OWNER = 'alice'.padEnd(32, '0');
+export const BOB = 'bob'.padEnd(32, '0');
+const CAROL = 'carol'.padEnd(32, '0');
 
 // The signed-in user of a test, or null for a visitor; a guest is a user with that role. `viaLink` says the user reads
 // the document only through its link, as someone no ACL names.
@@ -246,7 +248,7 @@ export function editorVisitorTests({
     });
 
     test(`a signed-in writer's ${noun} is editable, offers Share and reads the comment index`, async () => {
-        session.user = { id: 'bob', email: 'bob@test.eigen.is', name: 'Bob' };
+        session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
         await open(urlOf('pub'));
         expect(labelled('Share')).not.toBeNull();
         expect(labelled('Activity')).not.toBeNull();
@@ -255,7 +257,7 @@ export function editorVisitorTests({
     });
 
     test(`someone signed in who reads a ${noun} only through its link loads it over HTTP, with no socket`, async () => {
-        session.user = { id: 'carol', email: 'carol@test.eigen.is', name: 'Carol' };
+        session.user = { id: CAROL, email: 'carol@test.eigen.is', name: 'Carol' };
         session.viaLink = true;
         await open(urlOf('pub'));
         expect(labelled(READ_ONLY)).not.toBeNull();

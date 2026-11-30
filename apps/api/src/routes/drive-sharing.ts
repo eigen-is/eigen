@@ -85,7 +85,9 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
                         { maxItems: MAX_SEND_RECIPIENTS },
                     ),
                 ),
-                remove: t.Optional(t.Array(t.String())),
+                remove: t.Optional(
+                    t.Array(t.String({ maxLength: MAX_EMAIL_LENGTH }), { maxItems: MAX_SEND_RECIPIENTS }),
+                ),
                 visibility: t.Optional(visibilitySchema),
                 sharingRestricted: t.Optional(t.Boolean()),
             }),

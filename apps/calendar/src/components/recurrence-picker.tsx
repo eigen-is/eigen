@@ -1,7 +1,7 @@
 // The Repeat select in the event form: presets built from the start date, such as weekly on its weekday, and any
 // other rule shown as a sentence. The form owns the rule and the zone its last date reads in.
 
-import { rruleToText } from '@workspace/lib/calendar';
+import { nthWeekdayOfMonth, rruleToText } from '@workspace/lib/calendar';
 import { formatMonth } from '@workspace/lib/date';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import type { Options } from 'rrule';
@@ -19,7 +19,7 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 
 export function RecurrencePicker({ value, onChange, startDate, timezone, disabled }: RecurrencePickerProps) {
     const weekdayIndex = getWeekdayIndex(startDate);
-    const nth = getNthInMonth(startDate);
+    const nth = nthWeekdayOfMonth(startDate.getDate());
     const dayName = DAY_NAMES[weekdayIndex];
     const monthName = formatMonth(startDate, 'long');
     const dayOfMonth = startDate.getDate();
@@ -88,12 +88,6 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
 function getWeekdayIndex(date: Date): number {
     const day = date.getDay();
     return day === 0 ? 6 : day - 1;
-}
-
-// A fifth weekday repeats as the last one, as Google Calendar does, so the event comes back every month.
-function getNthInMonth(date: Date): number {
-    const week = Math.ceil(date.getDate() / 7);
-    return week === 5 ? -1 : week;
 }
 
 // A saved rule comes back as the server's iCal reader prints it, with no "RRULE:" prefix, so a preset is written that

@@ -6,6 +6,7 @@
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import {
+    isAttendee,
     isSeriesOccurrence,
     isTransferableCalendarHome,
     occurrenceScopes,
@@ -13,7 +14,7 @@ import {
     useCreateEvent,
     useDeleteEvent,
     useExportCalendar,
-    useIsInvitationFromOthers,
+    useMyCalendarPerson,
     useRsvp,
     useSharedCalendarLabel,
     useUpdateEvent,
@@ -32,7 +33,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ProgressDialog } from '@workspace/ui/components/drive';
 import { DetailColumn, DetailSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { UserName } from '@workspace/ui/components/user';
+import { UserNameCard } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { Calendar, Check, Download, HelpCircle, Pencil, Trash2, X as XIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -59,6 +60,7 @@ type EventDetailProps = {
 
 export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose, onSaved }: EventDetailProps) {
     const { user } = useAuth();
+    const me = useMyCalendarPerson();
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showRecurringDeleteDialog, setShowRecurringDeleteDialog] = useState(false);
     const [showRsvpScopeDialog, setShowRsvpScopeDialog] = useState(false);
@@ -76,19 +78,17 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
     const isGuest = useIsGuest();
     const sharedCalendars = useMemo(() => (sharedCalendar ? [sharedCalendar] : []), [sharedCalendar]);
     const sharedCalendarLabel = useSharedCalendarLabel(sharedCalendars);
-    const isFromOthers = useIsInvitationFromOthers(ownerId);
 
     const isException = !!event.parentEventId;
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
     const canExport = !isGuest && isTransferableCalendarHome(ownerId, user?.id ?? '');
-    const isLinkedEvent = isFromOthers(event);
     const attendees = event.data?.attendees ?? [];
-    const myAttendeeStatus = attendees.find((a) => a.email.toLowerCase() === user?.email?.toLowerCase())?.status;
+    const myAttendeeStatus = attendees.find((a) => isAttendee(a, me))?.status;
 
     const handleRecurringDelete = async (scope: RecurrenceScope) => {
-        if (isLinkedEvent && isPartOfSeries) {
+        if (event.invitation && isPartOfSeries) {
             const eventId = event.parentEventId || event.id;
             if (scope === 'all') {
                 await deleteEvent.mutateAsync({ id: eventId, calendarId: event.calendarId, etag: event.etag });
@@ -236,10 +236,10 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                                 <Calendar className="h-3 w-3 shrink-0" />
                                 <span className="min-w-0 truncate">
                                     {calendarName}
-                                    {sharedCalendar && !isLinkedEvent && (
+                                    {sharedCalendar && !event.invitation && event.createByUserId && (
                                         <>
                                             {' '}
-                                            · Created by <UserName userId={event.createByUserId || undefined} />
+                                            · Created by <UserNameCard reference={event.createByUserId} />
                                         </>
                                     )}
                                 </span>
@@ -247,7 +247,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                         )
                     }
                 >
-                    {isLinkedEvent && myAttendeeStatus && (
+                    {event.invitation && myAttendeeStatus && (
                         <DetailSection label="RSVP">
                             <div className="flex gap-2">
                                 {RSVP_CHOICES.map(({ status, icon: Icon, label }) => (
@@ -288,8 +288,9 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                 onOpenChange={setShowRecurringDeleteDialog}
                 title="Delete recurring event"
                 onConfirm={handleRecurringDelete}
-                // An invitation's this and following goes to the series on the server, so even a changed date offers it.
-                options={isLinkedEvent ? RECURRENCE_SCOPES : occurrenceScopes(event)}
+                // An invitation's this and following goes to the series on the server, so even a changed date offers
+                // it.
+                options={event.invitation ? RECURRENCE_SCOPES : occurrenceScopes(event)}
             />
 
             <RecurringActionDialog

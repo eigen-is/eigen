@@ -1,14 +1,15 @@
-// A chat's messages, oldest at the top: each with its author and time, its attachments, and, for the one being
-// edited, the message box in its place. A message's own actions, such as Edit and Delete, sit in a bar shown on hover
-// and in the menu a right-click or a long press opens. The list scrolls to a new message at the end and asks for older
-// ones near the top. Its caller, such as the chat page or a comment thread, passes in the messages and the handlers,
-// and may put content above them that scrolls with them, such as the card a comment thread belongs to.
+// A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and,
+// for the one being edited, the message box in its place. A message's own actions, such as Edit and Delete on the
+// viewer's own messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list
+// scrolls to a new message at the end and asks for older ones near the top. Its caller, such as the chat page or a
+// comment thread, passes the messages and handlers, and may put content above them, such as a comment's card.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
 import type { ChatMessage, RoomMember } from '@workspace/lib/types/chat';
 import { isAttachmentReference } from '@workspace/lib/types/chat';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
+import type { Reference } from '@workspace/lib/types/owner';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import { Check, Download, Pencil, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -33,7 +34,7 @@ import { RichContent } from './rich-content';
 type ChatMessageListProps = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
-    currentUserEmail: string;
+    viewer: Reference | undefined;
     ownerId?: string;
     mountId?: string;
     mediaFolderId?: string | null;
@@ -50,15 +51,14 @@ type ChatMessageListProps = {
     editingMessageId?: string | null;
     onSaveEdit?: (messageId: string, content: string) => void;
     onCancelEdit?: () => void;
-    // The people the lists of the box a message is edited in offer.
-    roomMembers?: readonly RoomMember[];
+    roomMembers: readonly RoomMember[];
 };
 
 // The menu opens on a message, and on the attachment chip under the pointer when there is one.
 type ChatMenuTarget = { message: ChatMessage; attachment?: FileSubject };
 
 function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
-    if (prev.authorEmail !== curr.authorEmail) return false;
+    if (prev.author !== curr.author) return false;
     const diff = new Date(curr.createdAt).getTime() - new Date(prev.createdAt).getTime();
     return diff < 5 * 60 * 1000;
 }
@@ -66,7 +66,7 @@ function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
 export function ChatMessageList({
     messages,
     isLoading,
-    currentUserEmail,
+    viewer,
     ownerId,
     mountId,
     mediaFolderId,
@@ -81,7 +81,7 @@ export function ChatMessageList({
     editingMessageId,
     onSaveEdit,
     onCancelEdit,
-    roomMembers = [],
+    roomMembers,
 }: ChatMessageListProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const lastMessageIdRef = useRef('');
@@ -89,8 +89,7 @@ export function ChatMessageList({
     const { subjectOf, subjectsOf } = useAttachmentSubjects(ownerId ?? '', mountId ?? '', mediaFolderId ?? '');
 
     // A right-click or a long press opens one shared menu. It holds the message's own actions, such as Edit and
-    // Delete, and the file actions of the attachment chip under the pointer. The card dialog and the mail reader wire
-    // their menus the same way.
+    // Delete, and the file actions of the attachment chip under the pointer.
     const toMenuTarget = useCallback(
         (chipKey: string | null, message: ChatMessage): ChatMenuTarget => ({ message, attachment: subjectOf(chipKey) }),
         [subjectOf],
@@ -105,7 +104,7 @@ export function ChatMessageList({
     // The hover bar and the menu both ask this for a message's actions, so they always offer the same ones.
     const getMessageActions = useCallback(
         (message: ChatMessage) => {
-            const isOwn = message.authorEmail === currentUserEmail;
+            const isOwn = message.author === viewer;
             const hasFileAttachments = !!message.attachments?.some((a) => typeof a === 'string');
             return {
                 canSaveAttachments: hasFileAttachments && !!ownerId && !!mountId,
@@ -113,7 +112,7 @@ export function ChatMessageList({
                 canDelete: isOwn && !!onDeleteMessage,
             };
         },
-        [currentUserEmail, ownerId, mountId, onEditMessage, onDeleteMessage],
+        [viewer, ownerId, mountId, onEditMessage, onDeleteMessage],
     );
 
     const scrollToBottom = useCallback(() => {
@@ -132,8 +131,7 @@ export function ChatMessageList({
     }, [messages.length, opensAtTop, scrollToBottom]);
 
     // A new message at the end scrolls the list down when the user sent it or was near the bottom. The scroll handler
-    // records whether the user was near the bottom. Measuring here would include the message just drawn, and a tall
-    // one would push the distance past the limit, so the list would never scroll.
+    // measures that, because here the distance would include the new message, and a tall one would never scroll.
     const wasNearBottomRef = useRef(true);
     useEffect(() => {
         const lastMessage = messages[messages.length - 1];
@@ -143,10 +141,10 @@ export function ChatMessageList({
 
         if (!prevLastId || lastId === prevLastId) return;
 
-        if (lastMessage?.authorEmail === currentUserEmail || wasNearBottomRef.current) {
+        if (lastMessage?.author === viewer || wasNearBottomRef.current) {
             scrollToBottom();
         }
-    }, [messages, currentUserEmail, scrollToBottom]);
+    }, [messages, viewer, scrollToBottom]);
 
     const onLoadMoreRef = useRef(onLoadMore);
     onLoadMoreRef.current = onLoadMore;
@@ -231,8 +229,7 @@ export function ChatMessageList({
                 const isWhisper = message.type === 'whisper';
                 const isEmote = message.type === 'emote';
                 const isSystem = message.type === 'system';
-                const isDeleted = !!message.deletedAt;
-                if (isDeleted) return null;
+                if (message.deletedAt) return null;
                 const prev = i > 0 ? messages[i - 1] : null;
                 const grouped =
                     prev &&
@@ -264,9 +261,8 @@ export function ChatMessageList({
                 const actions = getMessageActions(message);
                 const hasActions = actions.canSaveAttachments || actions.canEdit || actions.canDelete;
                 const actionProps = hasActions ? bind(message) : {};
-                // A mouse user sees the bar while the pointer is over the message, and Tab reaches and shows it. Until
-                // then it takes no click, so a click there lands on the message, even where the bar hangs over the
-                // next one. A touch screen never shows it, since a long press opens the same actions in the menu.
+                // The bar takes no click until the pointer is over the message or Tab reaches it, so a click lands on
+                // the message, even where the bar hangs over the next one. Touch has the long-press menu instead.
                 const hoverActions = hasActions ? (
                     <div className="absolute right-(--app-gutter-x) top-1 z-10 flex items-center rounded-md border bg-background shadow-sm pointer-events-none opacity-0 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100">
                         {actions.canSaveAttachments && (
@@ -311,12 +307,7 @@ export function ChatMessageList({
                         >
                             <div className="w-9 shrink-0 pt-0.5">
                                 {!grouped ? (
-                                    <UserAvatar
-                                        name={message.authorEmail}
-                                        email={message.authorEmail}
-                                        userId={message.authorEmail}
-                                        size="sm"
-                                    />
+                                    <UserAvatar reference={message.author} size="sm" />
                                 ) : (
                                     <div className="flex items-start justify-center">
                                         <span className="text-muted-foreground text-xs">✦</span>
@@ -327,7 +318,7 @@ export function ChatMessageList({
                                 {!grouped && (
                                     <div className="flex items-baseline gap-2">
                                         <UserNameCard
-                                            email={message.authorEmail}
+                                            reference={message.author}
                                             className="text-sm font-medium text-foreground"
                                         />
                                         <span className="text-xs text-muted-foreground">
@@ -337,6 +328,7 @@ export function ChatMessageList({
                                 )}
                                 <RichContent
                                     text={message.content}
+                                    plainNames
                                     className="text-sm text-muted-foreground italic whitespace-pre-wrap"
                                 />
                                 {renderAttachments(message)}
@@ -357,20 +349,13 @@ export function ChatMessageList({
                             {...actionProps}
                         >
                             <div className="w-9 shrink-0 pt-0.5">
-                                {!grouped && (
-                                    <UserAvatar
-                                        name={message.authorEmail}
-                                        email={message.authorEmail}
-                                        userId={message.authorEmail}
-                                        size="sm"
-                                    />
-                                )}
+                                {!grouped && <UserAvatar reference={message.author} size="sm" />}
                             </div>
                             <div className="flex-1 min-w-0 pb-1">
                                 {!grouped && (
                                     <div className="flex items-baseline gap-2">
                                         <UserNameCard
-                                            email={message.authorEmail}
+                                            reference={message.author}
                                             className="text-sm font-medium text-foreground"
                                         />
                                         <span className="text-xs text-muted-foreground">
@@ -401,20 +386,13 @@ export function ChatMessageList({
                         {...actionProps}
                     >
                         <div className="w-9 shrink-0 pt-0.5">
-                            {!grouped && (
-                                <UserAvatar
-                                    name={message.authorEmail}
-                                    email={message.authorEmail}
-                                    userId={message.authorEmail}
-                                    size="sm"
-                                />
-                            )}
+                            {!grouped && <UserAvatar reference={message.author} size="sm" />}
                         </div>
                         <div className="flex-1 min-w-0 pb-1">
                             {!grouped && (
                                 <div className="flex items-baseline gap-2">
                                     <UserNameCard
-                                        email={message.authorEmail}
+                                        reference={message.author}
                                         className="text-sm font-medium text-foreground"
                                     />
                                     <span className="text-xs text-muted-foreground">
@@ -429,7 +407,7 @@ export function ChatMessageList({
                                 <MessageEdit
                                     message={message}
                                     roomMembers={roomMembers}
-                                    currentUserEmail={currentUserEmail}
+                                    viewer={viewer}
                                     onSave={(content) => onSaveEdit(message.id, content)}
                                     onCancel={onCancelEdit}
                                 />
@@ -508,13 +486,13 @@ export function ChatMessageList({
 function MessageEdit({
     message,
     roomMembers,
-    currentUserEmail,
+    viewer,
     onSave,
     onCancel,
 }: {
     message: ChatMessage;
     roomMembers: readonly RoomMember[];
-    currentUserEmail: string;
+    viewer: Reference | undefined;
     onSave: (content: string) => void;
     onCancel: () => void;
 }) {
@@ -532,7 +510,7 @@ function MessageEdit({
                 label="Edit message"
                 initialText={message.content}
                 roomMembers={roomMembers}
-                currentUserEmail={currentUserEmail}
+                viewer={viewer}
                 autoFocus
                 onChange={setContent}
                 onSubmit={handleSave}

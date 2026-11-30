@@ -32,6 +32,7 @@ const resizeCallbacks: (() => void)[] = [];
 const { happyDOM } = installHappyDom({ onResizeObserver: (callback) => resizeCallbacks.push(callback) });
 happyDOM.setViewport({ width: 1440, height: 900 });
 
+const ME = 'u1'.padEnd(32, '0');
 const created = new Date('2026-10-01T00:00:00Z');
 const calendar = (id: string, name: string, visible: boolean): CalendarItem => ({
     id,
@@ -61,7 +62,8 @@ const event = (p: Partial<CalendarEventOccurrence> & { title: string; startTime:
     sequence: 0,
     etag: 'e1',
     data: null,
-    createByUserId: 'u1',
+    createByUserId: null,
+    invitation: false,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: p.startTime.toISOString().slice(0, 10),
@@ -84,7 +86,7 @@ const shared: SharedCalendar = {
 };
 
 // The route's data, stubbed: one object per hook, so the effects that depend on them settle.
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 // Work is the default calendar but not the first, so a new event that lands in it was put there on purpose.
 const calendars = {
     data: [calendar('personal', 'Personal', true), calendar('work', 'Work', true), calendar('hidden', 'Hidden', false)],
@@ -374,7 +376,7 @@ test('a click on a day opens New event there, and Create makes it in the default
     const { container } = await open();
     const input = await createOnDay(container, '9');
 
-    expect(createOwners.at(-1)).toBe('u1');
+    expect(createOwners.at(-1)).toBe(ME);
     expect(input).toMatchObject({
         calendarId: 'work',
         title: 'Dentist',
@@ -906,6 +908,7 @@ test('a declined invitation is struck through', async () => {
         event({
             title: 'Offsite',
             startTime: at(13, 11),
+            invitation: true,
             data: {
                 organizer: { email: 'boss@test.eigen.is' },
                 attendees: [{ email: 'me@test.eigen.is', status: 'declined', role: 'required' }],

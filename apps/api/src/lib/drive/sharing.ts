@@ -3,6 +3,7 @@
 // team too. Drive methods such as getEffectiveMembers and inviteToChat call these, and the routes reach those
 // through SharedDrive.
 
+import { CHAT_MEMBER_KINDS } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
     DriveAccessCheckResult,
@@ -10,8 +11,9 @@ import type {
     EffectiveMember,
     InviteResult,
 } from '@workspace/lib/types/drive-access';
-import { parseOwnerId } from '@workspace/lib/types/owner';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import type { Reference } from '@workspace/lib/types/owner';
+import { emailReference, parseReference, referenceKind } from '@workspace/lib/types/owner';
+import { isMemberDomainAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
 import { composeCollaboratorsEmail } from '../mailer/mail-composers';
@@ -20,8 +22,14 @@ import type { Mount } from '../mount';
 import { getEntriesForTarget } from '../share';
 import type { User } from '../user';
 import { getUserByEmail } from '../user';
-import { canonicalACLId, grantsPublicRead, isTrashedChain } from './acl';
-import { addEffectiveMember, resolveACLToEmails } from './acl-propagation';
+import {
+    acceptReference,
+    mailAddressOf,
+    referenceForAddress,
+    referenceOfUser,
+    resolveReferences,
+} from '../user/references';
+import { canReadByLink, grantsPublicRead, isTrashedChain } from './acl';
 import type { Drive } from './drive';
 
 // Takes the paths whose ACLs count, the breadcrumb first, so a caller that read one already reads no second. A
@@ -29,21 +37,32 @@ import type { Drive } from './drive';
 export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
     const allACL = isTrashedChain(crumbs) ? [] : crumbs.flatMap((crumb) => crumb.acl ?? []);
 
-    // Every member of a team has full access to the team's drive. So the team goes in as one more
-    // ACL entry, and resolveACLToEmails turns it into its members.
-    const parsed = parseOwnerId(owner.id);
-    if (parsed.type === 'team') {
-        allACL.push({ id: owner.id, read: true, write: true });
-    }
+    // Every member of a team has full access to the team's drive, so the team goes in as one more entry.
+    const ownerRef = parseReference(owner.id);
+    if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
 
-    const members = await resolveACLToEmails(allACL);
-    if (parsed.type !== 'team' && owner.email) {
-        addEffectiveMember(members, owner.email, true, true);
+    const accounts = await resolveReferences(allACL.map((acl) => acl.id));
+    // A team counts as its members and a member by id. An outside address counts before it has an account, as its guest
+    // can sign in, and an own-domain address is nobody.
+    const members = new Map<Reference, EffectiveMember>();
+    for (const acl of allACL) {
+        if (referenceKind(acl.id) === 'email') {
+            if (!isMemberDomainAddress(acl.id)) {
+                addEffectiveMember(members, acl.id, acl.read, acl.write);
+            }
+            continue;
+        }
+        for (const user of accounts.get(acl.id) ?? []) {
+            addEffectiveMember(members, referenceOfUser(user), acl.read, acl.write);
+        }
+    }
+    if (ownerRef?.kind !== 'team') {
+        addEffectiveMember(members, referenceOfUser(owner), true, true);
     }
     return [...members.values()];
 }
 
-// For the dialog that mails a link: for each address, whether that person can already read the path and whether an
+// For the dialog that mails a link: who each address names, whether they can read the path already, and whether an
 // admin must let them in as a guest first. The owner may always share.
 export async function checkAccessForEmails(
     owner: User,
@@ -57,27 +76,30 @@ export async function checkAccessForEmails(
     if (crumbs.length === 0) throw new ApiError(404, 'Path not found');
 
     const members = await membersFromCrumbs(owner, crumbs);
-    const memberByEmail = new Map(members.map((m) => [m.email, m]));
+    const memberByRef = new Map(members.map((m) => [m.ref, m]));
     const ancestorPublic =
         !isTrashedChain(crumbs) && crumbs.some((crumb) => grantsPublicRead(crumb.visibility, publicLinks));
+    const readByLink = publicLinks && canReadByLink(crumbs) !== null;
     const openSignup = getServerSettings().guests.openSignup;
 
     const recipients: DriveAccessRecipient[] = [];
     const seen = new Set<string>();
     for (const rawEmail of emails) {
-        const email = rawEmail.toLowerCase();
         // Sending accepts some addresses that sharing refuses, such as a domain without a dot.
         // Sharing with those would only fail.
-        if (!validateEmailAddress(email) || seen.has(email)) continue;
-        seen.add(email);
-        // An entry may grant write without read, so only the read flag counts here.
-        const hasReadAccess = ancestorPublic || (memberByEmail.get(email)?.read ?? false);
-        // Only an unknown address can need an admin, and only when signup is closed.
+        const address = emailReference(rawEmail);
+        if (!address || seen.has(address)) continue;
+        seen.add(address);
+        const ref = await referenceForAddress(address);
+        // An address that names nobody reads only what a visitor without a login may. An entry may grant write
+        // without read, so only the read flag counts.
+        const hasReadAccess = ref === null ? readByLink : ancestorPublic || (memberByRef.get(ref)?.read ?? false);
+        // Only an outside address without an account can need an admin, and only when signup is closed.
         let needsGuestAdmission = false;
-        if (!openSignup && !(await getUserByEmail(email))) {
-            needsGuestAdmission = (await getEntriesForTarget(email)).length === 0;
+        if (ref === address && !openSignup && !(await getUserByEmail(ref))) {
+            needsGuestAdmission = (await getEntriesForTarget(ref)).length === 0;
         }
-        recipients.push({ email, hasReadAccess, needsGuestAdmission });
+        recipients.push({ email: address, ref, hasReadAccess, needsGuestAdmission });
     }
 
     return { canShare: true, recipients };
@@ -96,28 +118,30 @@ export async function emailCollaborators(
     if (!path) throw new ApiError(404, 'Path not found');
 
     const members = await drive.getEffectiveMembers(mountId, pathId);
-    const self = sender.email.toLowerCase();
-    const recipients = members.filter((m) => sendCopyToSelf || m.email !== self);
+    const self = referenceOfUser(sender);
+    const recipients = members.filter((m) => sendCopyToSelf || m.ref !== self);
 
+    const accounts = await resolveReferences(recipients.map((m) => m.ref));
+    const addresses = recipients.map(({ ref }) => mailAddressOf(ref, accounts.get(ref) ?? []));
     const results = await Promise.allSettled(
-        recipients.map((member) => sendMail(composeCollaboratorsEmail(path, subject, message, sender, member.email))),
+        addresses.flatMap((address) =>
+            address ? [sendMail(composeCollaboratorsEmail(path, subject, message, sender, address))] : [],
+        ),
     );
     return { sent: results.filter((r) => r.status === 'fulfilled' && r.value).length };
 }
 
-// Gives someone access to a chat: a chat inside a document shares the document, whose ACL is the one that counts.
-// A checked target is shared as it is, so a move in between can't share a document nobody checked.
+// A chat inside a document is shared by sharing the document, whose ACL counts. A checked target is shared as it is,
+// so a move in between can't share a document nobody checked.
 export async function inviteToChat(
     drive: Drive,
     mountId: string,
     chatId: string,
-    email: string,
+    member: string,
     actor: User | null,
     checkedTarget?: DrivePath,
 ): Promise<InviteResult> {
-    if (!validateEmailAddress(email)) {
-        throw new ApiError(400, 'Invalid email address');
-    }
+    const id = await acceptReference(member, CHAT_MEMBER_KINDS);
 
     let targetPath = checkedTarget;
     if (!targetPath) {
@@ -126,8 +150,7 @@ export async function inviteToChat(
         targetPath = (await drive.findContainerPath(mountId, chatPath.parentId ?? '')) ?? chatPath;
     }
 
-    const id = canonicalACLId(email);
-    if (targetPath.acl?.some((entry) => canonicalACLId(entry.id) === id)) {
+    if (targetPath.acl?.some((entry) => entry.id === id)) {
         return { alreadyHasAccess: true, targetPathId: targetPath.id };
     }
 
@@ -140,4 +163,20 @@ export async function inviteToChat(
         actor,
     );
     return { alreadyHasAccess: false, targetPathId: targetPath.id };
+}
+
+// The map is keyed by reference, and the most permissive entry wins.
+function addEffectiveMember(
+    members: Map<Reference, EffectiveMember>,
+    ref: Reference,
+    read: boolean,
+    write: boolean,
+): void {
+    const existing = members.get(ref);
+    if (existing) {
+        existing.read = existing.read || read;
+        existing.write = existing.write || write;
+    } else {
+        members.set(ref, { ref, read, write });
+    }
 }

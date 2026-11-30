@@ -4,19 +4,19 @@
 
 import type { ActivityLines } from '@workspace/lib/types/file-history';
 import type { Notification } from '@workspace/lib/types/notification';
+import type { ChatPreviewOpts } from '../chat/format-preview';
 import { formatChatPreview } from '../chat/format-preview';
 import { formatDayMonth, formatTime } from '../date';
 import { CHAT_NOTIFICATION_TYPES } from './tags';
 
-// Types whose body is raw chat text, with emotes in their wire form and bare emails, which reads right only through
-// formatChatPreview.
-export const CHAT_TEXT_NOTIFICATION_TYPES = new Set<string>(CHAT_NOTIFICATION_TYPES.filter((t) => t !== 'assigned'));
+// Types whose body is raw chat text, with emotes in their wire form and people as mention tokens, which reads right
+// only through formatChatPreview.
+export const CHAT_TEXT_NOTIFICATION_TYPES: ReadonlySet<string> = new Set(
+    CHAT_NOTIFICATION_TYPES.filter((t) => t !== 'assigned'),
+);
 
 // Notification.type is a plain string, so the details narrow by `in` rather than by the type.
-export function describeNotification(
-    n: Notification,
-    opts?: { resolveName?: (email: string) => string | undefined; viewerEmail?: string },
-): ActivityLines {
+export function describeNotification(n: Notification, opts: ChatPreviewOpts): ActivityLines {
     const details = n.details;
     let secondary: string | undefined;
     let primary = n.body ?? undefined;
@@ -41,10 +41,6 @@ export function describeNotification(
                 break;
         }
     }
-    // A file event is chat text only when it names a chat: other file-event bodies hold card titles and file names.
-    const chatDerived =
-        CHAT_TEXT_NOTIFICATION_TYPES.has(n.type) ||
-        (n.type === 'file-event' && !!details && 'chatName' in details && !!details.chatName);
-    if (primary && chatDerived) primary = formatChatPreview(primary, opts);
+    if (primary && CHAT_TEXT_NOTIFICATION_TYPES.has(n.type)) primary = formatChatPreview(primary, opts);
     return { action: n.title, primary, secondary };
 }

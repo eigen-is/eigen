@@ -6,7 +6,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 const window = installHappyDom();
 window.happyDOM.setViewport({ width: 1440, height: 900 });
 
-const ME = 'new-menu-viewer';
+const ME = 'newmenuviewer'.padEnd(32, '0');
 const SHARER = 'new-menu-sharer';
 
 // The page's data, stubbed: one object per hook, so the effects that depend on them settle.

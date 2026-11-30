@@ -7,8 +7,6 @@ import { eigenMediaHref } from '@workspace/lib/vector';
 import { eq } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { withCommentIndex } from '../../lib/chat';
-import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
-import * as commentSchema from '../../lib/chat/comment-schema';
 import type { Drive } from '../../lib/drive/drive';
 import { sweepDocument } from '../../lib/drive/sweep';
 import { getHome } from '../../lib/home/get-home';
@@ -207,7 +205,7 @@ describe('the sweep', () => {
         ]);
     });
 
-    test('an unnamed idle thread goes with its row, its mentions and its search hit', async () => {
+    test('an unnamed idle thread goes with its row and its search hit', async () => {
         const { path, collab } = await openDoc(mount, M, 'ThreadGone', [paragraph(marked('c-kept'))]);
         const kept = await addThread(mount, M, path.id, { messages: [{ content: 'needle kept' }] });
         const gone = await addThread(mount, M, path.id, {
@@ -222,12 +220,6 @@ describe('the sweep', () => {
         expect(await commentRows(M, path.id)).toEqual([kept.name]);
         const hits = await withCommentIndex(drive, M, path.id, (index) => index.searchComments('needle'));
         expect(hits.map((hit) => hit.id)).toEqual([kept.name]);
-        const commentsDb = await mount.getChildByName(path.id, 'comments.db');
-        if (!commentsDb) throw new Error('no comments.db');
-        const mentions = await drive.withDatabase(M, COMMENT_INDEX_DB_CONFIG, commentsDb.id, async (db) =>
-            db.db.select().from(commentSchema.commentMentions).all(),
-        );
-        expect(mentions.map((mention) => mention.chatName)).not.toContain(gone.name);
     });
 
     test('a thread written in during the grace stays, by its creation or its last reply', async () => {
@@ -261,8 +253,7 @@ describe('the sweep', () => {
     test('a row without its thread goes', async () => {
         const { path } = await openDoc(mount, M, 'ThreadOrphan', [paragraph()]);
         await withCommentIndex(drive, M, path.id, async (index) => {
-            await index.ensureComment('ghost.eigenchat', home.user.email);
-            await index.addMention('ghost.eigenchat', home.user.email);
+            await index.ensureComment('ghost.eigenchat');
         });
         await addThread(mount, M, path.id, { ageHours: 1 });
 

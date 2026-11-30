@@ -1,9 +1,9 @@
 // Dragging an event in the time grid and the month, through the real hooks against a server stub that judges etags as
 // the API does. A mouse or pen moves a block across days and minutes, resizes its end and moves a bar or chip by days;
 // a press that never travels opens the detail, Escape snaps back, and a finger or an event the viewer may not change
-// never drags. A drop of one event saves at once with the list's etag, a series asks which events first, by the
-// owner's rule for another day, and an event with guests asks before it mails them. A refused drop reloads and toasts,
-// and inside the recurring choice the next OK sends the reloaded etag. A saved drop hands back where the event is now.
+// never drags. A drop of one event saves at once with the list's etag, a series asks which events first, on its day or
+// another, and an event with guests asks before it mails them. A refused drop reloads and toasts, and inside the
+// recurring choice the next OK sends the reloaded etag. A saved drop hands back where the event is now.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type {
     CalendarEvent,
@@ -12,6 +12,7 @@ import type {
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { EventSave } from '../../components/hooks/use-event-detail-state';
 import { dialogTitles } from '../dialog-titles';
@@ -20,7 +21,7 @@ import { dialogTitles } from '../dialog-titles';
 const resizeCallbacks: (() => void)[] = [];
 installHappyDom({ onResizeObserver: (callback) => resizeCallbacks.push(callback) });
 
-const USER = 'u1';
+const USER = 'me'.padEnd(32, '0');
 const created = new Date('2026-10-01T00:00:00Z');
 const work: CalendarItem = {
     id: 'work',
@@ -52,7 +53,8 @@ const event = (p: Partial<CalendarEventOccurrence> & { title: string; startTime:
     sequence: 0,
     etag: 'v1',
     data: null,
-    createByUserId: USER,
+    createByUserId: null,
+    invitation: false,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: p.startTime.toISOString().slice(0, 10),
@@ -60,6 +62,7 @@ const event = (p: Partial<CalendarEventOccurrence> & { title: string; startTime:
 });
 const review = event({ title: 'Review', startTime: at(13, 10) });
 const standup = event({ title: 'Standup', startTime: at(13, 9), rrule: 'FREQ=DAILY' });
+const weekly = event({ title: 'Weekly', startTime: at(12, 9), rrule: 'FREQ=WEEKLY;BYDAY=MO' });
 const withGuests = event({
     title: 'Planning',
     startTime: at(13, 10),
@@ -71,6 +74,7 @@ const withGuests = event({
 const invitation = event({
     title: 'Offsite',
     startTime: at(13, 10),
+    invitation: true,
     data: {
         organizer: { email: 'boss@else.test' },
         attendees: [{ email: 'me@test.eigen.is', status: 'accepted', role: 'required' }],
@@ -95,7 +99,13 @@ const freeBusy = event({ title: 'Busy', id: '', calendarId: 'their', etag: '', s
 const server = {
     events: [] as CalendarEventOccurrence[],
     revision: 1,
-    writes: [] as { write: string; etag: string | undefined; startTime?: Date; endTime?: Date }[],
+    writes: [] as {
+        write: string;
+        etag: string | undefined;
+        startTime?: Date;
+        endTime?: Date;
+        rrule?: string | null;
+    }[],
     // A write waits for this before it answers, so a test can look while it runs.
     held: Promise.resolve(),
 };
@@ -116,6 +126,13 @@ const writeEvent = async (write: string, id: string, etag: string | undefined, f
     server.events = server.events.map((e) => (e.id === id ? saved : e));
     return answered(saved);
 };
+// A new series, such as the second half of a split, is stored apart and keeps the rule it carried.
+const createSeries = async (fields: Partial<CalendarEvent>) => {
+    server.writes.push({ write: 'create', etag: undefined, ...fields });
+    await server.held;
+    server.revision += 1;
+    return answered({ ...fields, id: `new-${server.revision}`, etag: `v${server.revision}` });
+};
 const calendarApi = () => ({
     'event-range': () => () => ({ get: async () => answered(server.events.map((e) => ({ ...e }))) }),
     calendars: () => ({
@@ -126,13 +143,16 @@ const calendarApi = () => ({
             }),
             {
                 // An override is judged against its series and lands in it; its times stay the stub's own.
-                post: ({ etag, parentEventId, startTime, endTime }: Partial<CalendarEvent>) =>
-                    writeEvent('override', parentEventId ?? '', etag, { startTime, endTime }),
+                post: ({ etag, parentEventId, startTime, endTime, rrule }: Partial<CalendarEvent>) =>
+                    parentEventId
+                        ? writeEvent('override', parentEventId, etag, { startTime, endTime })
+                        : createSeries({ startTime, endTime, rrule }),
             },
         ),
     }),
 });
 
+const ME = testRef(USER);
 const session = { user: { id: USER, email: 'me@test.eigen.is', name: 'Me' } };
 const toasts: string[] = [];
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -140,7 +160,12 @@ const realApi = { ...(await import('@workspace/lib/api')) };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realSonner = { ...(await import('sonner')) };
 mock.module('@workspace/lib/api', () => ({ ...realApi, calendarApi }));
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => session,
+    useIsGuest: () => false,
+    useMyReference: () => ME,
+}));
 mock.module('sonner', () => ({
     ...realSonner,
     toast: { ...realSonner.toast, error: (message: string) => toasts.push(message) },
@@ -356,12 +381,20 @@ test('an all-day bar in the grid moves by days', async () => {
     ]);
 });
 
-test('a series occurrence moved to another day offers only this event', async () => {
-    await open([standup]);
-    await drag(block('Standup'), tuesday(9.2), [250, 9.2 * HOUR]);
+// Monday 12 October is the week's first column and Wednesday 14 its third.
+test('a weekly series moved from Monday to Wednesday offers every scope, and the following ones repeat on Wednesday', async () => {
+    await open([weekly]);
+    await drag(block('Weekly'), [50, 9.2 * HOUR], [250, 9.2 * HOUR]);
     expect(dialogTitles()).toEqual(['Edit recurring event']);
-    expect(scopeOptions()).toEqual(['This event']);
+    expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
     expect(server.writes).toEqual([]);
+    await act(async () => document.querySelector<HTMLButtonElement>('#recurring-this-and-following')?.click());
+    await click('OK');
+    expect(server.writes).toEqual([
+        { write: 'create', etag: undefined, startTime: at(14, 9), endTime: at(14, 10), rrule: 'FREQ=WEEKLY;BYDAY=WE' },
+        { write: 'update', etag: 'v1' },
+    ]);
+    expect(dialogTitles()).toEqual([]);
 });
 
 test('a series occurrence moved within its day offers what its occurrence allows, and Cancel snaps back', async () => {
@@ -406,6 +439,21 @@ test('an event whose only guest is the one moving it saves at once, as nobody el
             data: {
                 ...withGuests.data,
                 attendees: [{ email: 'Me@test.eigen.is', status: 'accepted', role: 'required' }],
+            },
+        },
+    ]);
+    await drag(block('Planning'), tuesday(10.2), tuesday(11.2));
+    expect(dialogTitles()).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
+});
+
+test('my own line is the one my stamp names, so a guest list of only me under an old address saves at once', async () => {
+    await open([
+        {
+            ...withGuests,
+            data: {
+                ...withGuests.data,
+                attendees: [{ email: 'old@test.eigen.is', status: 'accepted', role: 'required', ref: ME }],
             },
         },
     ]);
@@ -472,6 +520,17 @@ test("a free/busy block and someone else's invitation don't drag, and the invita
     expect(server.writes).toEqual([]);
     // The route opens nothing for the free/busy block's click.
     expect(openedTitles()).toEqual(['Busy', 'Offsite']);
+});
+
+test('the server says what is an invitation, whatever address the organizer line holds', async () => {
+    await open([
+        { ...invitation, data: { ...invitation.data, organizer: { email: 'me@test.eigen.is' } } },
+        { ...review, data: { organizer: { email: 'boss@else.test' } } },
+    ]);
+    await drag(block('Offsite'), tuesday(10.2), tuesday(12.2));
+    expect(server.writes).toEqual([]);
+    await drag(block('Review'), tuesday(10.2), tuesday(11.2));
+    expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
 });
 
 test("a finger doesn't drag: its tap opens the detail", async () => {

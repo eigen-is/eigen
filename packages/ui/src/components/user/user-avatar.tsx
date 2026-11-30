@@ -1,15 +1,25 @@
-import { useResolvedUser } from '@workspace/lib/public';
+// The round picture of a person or a team, with their name as its tooltip or a popover of who they are, such as a
+// Drive item's owner or a mail's sender. It shows what usePerson says of the reference, with the name and photo the
+// caller holds, such as a mail header's name or a photo being edited, which is drawn with no reference.
+
+import { usePerson } from '@workspace/lib/public';
+import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { HTMLAttributes } from 'react';
 import { Avatar, AvatarImage } from '../avatar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
 import { OwnerInfoPopover } from './owner-info-popover';
 
+const SIZE_CLASSES = {
+    sm: 'h-6 w-6',
+    md: 'h-8 w-8',
+    lg: 'h-10 w-10',
+};
+
 export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
+    reference?: Reference;
     name?: string;
-    email?: string;
-    imageUrl?: string;
-    userId?: string;
+    avatar?: string;
     className?: string;
     size?: 'sm' | 'md' | 'lg';
     tooltip?: boolean;
@@ -17,26 +27,19 @@ export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & 
 };
 
 export function UserAvatar({
+    reference,
     name,
-    email,
-    imageUrl,
-    userId,
+    avatar,
     className,
     size = 'md',
     tooltip = false,
     popover = false,
     ...props
 }: UserAvatarProps) {
-    const { displayName, avatarSrc } = useResolvedUser({ userId, email, name, imageUrl });
+    const { displayName, avatarSrc } = usePerson(reference, { name, avatar });
 
-    const sizeClasses = {
-        sm: 'h-6 w-6',
-        md: 'h-8 w-8',
-        lg: 'h-10 w-10',
-    };
-
-    const avatar = (
-        <Avatar className={cn(sizeClasses[size], className, 'print-exact select-none')} {...props}>
+    const picture = (
+        <Avatar className={cn(SIZE_CLASSES[size], className, 'print-exact select-none')} {...props}>
             <AvatarImage src={avatarSrc} alt={displayName} />
         </Avatar>
     );
@@ -44,13 +47,13 @@ export function UserAvatar({
     if (popover) {
         return (
             <OwnerInfoPopover
-                userId={userId}
-                email={email}
+                reference={reference}
                 name={name}
+                avatar={avatar}
                 tooltipText={tooltip ? displayName : undefined}
                 triggerClassName="rounded-full"
             >
-                {avatar}
+                {picture}
             </OwnerInfoPopover>
         );
     }
@@ -58,11 +61,11 @@ export function UserAvatar({
     if (tooltip) {
         return (
             <Tooltip delayDuration={300}>
-                <TooltipTrigger asChild>{avatar}</TooltipTrigger>
+                <TooltipTrigger asChild>{picture}</TooltipTrigger>
                 <TooltipContent>{displayName}</TooltipContent>
             </Tooltip>
         );
     }
 
-    return avatar;
+    return picture;
 }

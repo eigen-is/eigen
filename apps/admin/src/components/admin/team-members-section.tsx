@@ -60,12 +60,7 @@ export function TeamMembersSection({ team, organizationId }: TeamMembersSectionP
                         .sort((a, b) => a.name.localeCompare(b.name))
                         .map((member) => (
                             <div key={member.userId} className="flex items-center gap-3 py-2">
-                                <UserItem
-                                    name={member.name}
-                                    email={member.email}
-                                    userId={member.userId}
-                                    className="flex-1 min-w-0"
-                                />
+                                <UserItem reference={member.ref} className="flex-1 min-w-0" />
                                 {!isDefaultTeam && (
                                     <TooltipButton
                                         icon={X}

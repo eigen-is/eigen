@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { externalOwnerId, isExternalOwnerId, orgOwnerId, parseOwnerId, teamOwnerId } from '../../types/owner';
+import type { ReferenceKind } from '../../types/owner';
+import { emailReference, orgOwnerId, parseOwnerId, parseReference, referenceOf, teamOwnerId } from '../../types/owner';
 
 const ALNUM_32 = 'abcdef0123456789ABCDEFghijklmnop';
 
@@ -12,8 +13,10 @@ describe('parseOwnerId', () => {
         expect(parseOwnerId(ALNUM_32)).toEqual({ type: 'user', id: ALNUM_32 });
     });
 
-    test('email → user with lowercased email id', () => {
-        expect(parseOwnerId('Reinder@INFI.nl')).toEqual({ type: 'user', id: 'reinder@infi.nl' });
+    // A Home is owned by an id, so an address names no owner, whoever holds it.
+    test('an address is no owner id', () => {
+        expect(parseOwnerId('Reinder@INFI.nl')).toEqual({ type: 'invalid', id: '' });
+        expect(parseOwnerId('reinder@infi.nl')).toEqual({ type: 'invalid', id: '' });
     });
 
     test('team_<32-alnum> → team', () => {
@@ -24,11 +27,8 @@ describe('parseOwnerId', () => {
         expect(parseOwnerId(`org_${ALNUM_32}`)).toEqual({ type: 'org', id: ALNUM_32 });
     });
 
-    test('external_<email> → external (prefix wins over email regex)', () => {
-        expect(parseOwnerId('external_alice@example.com')).toEqual({
-            type: 'external',
-            id: 'alice@example.com',
-        });
+    test('external_<email> is no owner id', () => {
+        expect(parseOwnerId('external_alice@example.com')).toEqual({ type: 'invalid', id: '' });
     });
 
     test('invalid input returns type:"invalid", id:"" silently (no throw)', () => {
@@ -45,12 +45,51 @@ describe('parseOwnerId', () => {
         expect(parseOwnerId(userId)).toEqual({ type: 'user', id: userId });
         expect(parseOwnerId(teamOwnerId(userId))).toEqual({ type: 'team', id: userId });
         expect(parseOwnerId(orgOwnerId(userId))).toEqual({ type: 'org', id: userId });
-        expect(parseOwnerId(externalOwnerId('a@b.com'))).toEqual({ type: 'external', id: 'a@b.com' });
+    });
+});
+
+describe('parseReference', () => {
+    // A reference is always the value itself, so an id keeps its case.
+    const rows: [string, ReferenceKind | null][] = [
+        ['jan@other.org', 'email'],
+        ['team_lead@other.org', 'email'],
+        ['Jan@other.org', null],
+        [' jan@other.org', null],
+        ['external_x@y.z', null],
+        [`team_${ALNUM_32}`, 'team'],
+        [`team_${ALNUM_32.slice(1)}`, null],
+        [`team_${ALNUM_32}x`, null],
+        [`org_${ALNUM_32}`, 'org'],
+        [ALNUM_32, 'person'],
+        [ALNUM_32.slice(1), null],
+        ['', null],
+        ['jan@', null],
+    ];
+    for (const [value, kind] of rows) {
+        test(`${JSON.stringify(value)} → ${kind ?? 'null'}`, () => {
+            const parsed: { kind: ReferenceKind; ref: string } | null = parseReference(value);
+            expect(parsed).toEqual(kind ? { kind, ref: value } : null);
+        });
+    }
+});
+
+describe('emailReference', () => {
+    test('a written address is its reference in lower case, without the space around it', () => {
+        expect(emailReference(' Jan@Other.org ')).toBe(parseReference('jan@other.org')?.ref);
     });
 
-    test('isExternalOwnerId only true for external_ prefix', () => {
-        expect(isExternalOwnerId(externalOwnerId('a@b.com'))).toBe(true);
-        expect(isExternalOwnerId(ALNUM_32)).toBe(false);
-        expect(isExternalOwnerId(`team_${ALNUM_32}`)).toBe(false);
+    test("what is no address is no reference, an id's shape included", () => {
+        expect(emailReference('')).toBeUndefined();
+        expect(emailReference('a'.repeat(32))).toBeUndefined();
+        expect(emailReference('team_lead')).toBeUndefined();
+    });
+});
+
+describe('referenceOf', () => {
+    test('a member is their id, a guest their address', () => {
+        const member: string = referenceOf({ id: ALNUM_32, email: 'anna@acme.com', isGuest: false });
+        const guest: string = referenceOf({ id: ALNUM_32, email: 'jan@other.org', isGuest: true });
+        expect(member).toBe(ALNUM_32);
+        expect(guest).toBe('jan@other.org');
     });
 });

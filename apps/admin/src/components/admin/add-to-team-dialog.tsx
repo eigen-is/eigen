@@ -108,7 +108,7 @@ function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPicke
                                 className="h-auto w-full justify-start gap-3 px-2 py-2 text-left"
                                 onClick={() => handleAdd(team.id)}
                             >
-                                <UserAvatar userId={teamOwnerId(team.id)} name={team.name} size="sm" />
+                                <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
                                 <span className="flex-1 min-w-0 truncate">{team.name}</span>
                                 {!adding && <Plus className="text-muted-foreground" />}
                             </Button>

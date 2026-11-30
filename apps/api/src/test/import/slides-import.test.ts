@@ -477,7 +477,7 @@ describe('Import… into a deck', () => {
             async (...args: Parameters<Drive['createFileFromData']>) => {
                 const created = await realCreate(...args);
                 await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${deck.id}/acl`, {
-                    add: [{ id: ctx.bob.user.email, read: true, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: false }],
                 });
                 return created;
             },
@@ -507,7 +507,7 @@ describe('Import… into a deck', () => {
         const realGet = bobDrive.getCollabDocument.bind(bobDrive);
         const getSpy = spyOn(bobDrive, 'getCollabDocument').mockImplementation(async (id, pathId) => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${deck.id}/acl`, {
-                add: [{ id: ctx.bob.user.email, read: true, write: false }],
+                add: [{ id: ctx.bob.user.id, read: true, write: false }],
             });
             return realGet(id, pathId);
         });

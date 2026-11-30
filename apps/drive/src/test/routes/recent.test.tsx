@@ -13,7 +13,7 @@ const window = installHappyDom();
 // window is this file's own, so the stub goes with it.
 Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 900 });
 
-const OWNER = 'recent-owner';
+const OWNER = 'recentowner'.padEnd(32, '0');
 const PREFERENCE_KEY = `eigen-drive-view:${OWNER}`;
 
 const recentPath = (name: string, editedDay: number, activityDay: number): RecentPath => ({

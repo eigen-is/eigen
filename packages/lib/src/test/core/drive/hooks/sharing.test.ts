@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { driveKeys } from '../../../../core/drive/hooks/keys';
 import type { DrivePath } from '../../../../types/drive';
+import { PERSON_REFUSALS } from '../../../../validation';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, trackingClient } from '../../../transfer-harness';
 
@@ -90,6 +91,28 @@ describe('useUpdateACL', () => {
     test("the owner's own share leaves the viewer lists alone", async () => {
         const invalidated = await updateACL(path(VIEWER));
         expect(hasKey(invalidated, driveKeys.recent(VIEWER))).toBe(false);
+    });
+
+    test('a person the server refuses is left to the people field, and any other failure, a 400 too, is toasted', async () => {
+        const { act } = await import('react');
+        const { useUpdateACL } = await import('../../../../core/drive/hooks/sharing');
+        const { wasToasted } = await import('../../../../core/api-error');
+        const failures: unknown[] = [];
+        for (const [status, message] of [
+            [400, PERSON_REFUSALS.noAccountYet],
+            [400, 'Cannot change the inside of a document'],
+            [500, PERSON_REFUSALS.noAccountYet],
+        ] as const) {
+            g.fetch = async () => new Response(message, { status });
+            const { latest, unmount } = await renderHook(() => useUpdateACL(VIEWER), trackingClient().queryClient);
+            await act(async () => {
+                await latest
+                    .mutateAsync({ path: path(TEAM), add: [{ id: 'anna@test.eigen.is', read: true, write: true }] })
+                    .catch((error) => failures.push(error));
+            });
+            await unmount();
+        }
+        expect(failures.map(wasToasted)).toEqual([false, true, true]);
     });
 });
 

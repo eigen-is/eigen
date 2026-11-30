@@ -2,6 +2,7 @@
 // owns the matches and the highlighted row; a row is picked on mouse down, before the field's blur closes the list.
 
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
+import { emailReference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import { useRef } from 'react';
 import { useScrollToIndex } from '../../hooks/use-scroll-to-index';
@@ -38,7 +39,12 @@ export function ContactSuggestList({ items, selectedIndex, onSelect, className }
                         onSelect(suggestion);
                     }}
                 >
-                    <UserItem name={suggestion.displayName} email={suggestion.email} userId={suggestion.id} />
+                    <UserItem
+                        reference={suggestion.ref ?? emailReference(suggestion.email)}
+                        name={suggestion.displayName}
+                        avatar={suggestion.avatar}
+                        email={suggestion.email}
+                    />
                 </li>
             ))}
         </ul>

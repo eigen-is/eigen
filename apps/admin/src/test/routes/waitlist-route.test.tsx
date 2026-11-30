@@ -8,7 +8,8 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 // A desktop window, where the list and the detail sit side by side.
 installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
-const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const ME = 'u1'.padEnd(32, '0');
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const entry: WaitlistEntry = {
     id: 'w1',
     email: 'ada@example.com',
@@ -42,7 +43,7 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useSetupStatus: () => ({ data: { setupRequired: false }, isLoading: false, error: null }),
-    useMembers: () => ({ data: [{ userId: 'u1', role: 'owner' }], isLoading: false }),
+    useMembers: () => ({ data: [{ userId: ME, role: 'owner' }], isLoading: false }),
     useIsOrgOwner: () => true,
     useWaitlistEntries: () => ({ data: [entry], isLoading: false }),
     useAcceptWaitlistEntry: mutation,

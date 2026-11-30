@@ -465,7 +465,7 @@ describe('a share that goes', () => {
         shareeSocket.ws.send(new Uint8Array(editFrame('while shared')));
         await waitFor(() => probe.has('while shared'), 5_000);
 
-        await drive.updateACLDelta(mountId, docId, { remove: [sharee.email] });
+        await drive.updateACLDelta(mountId, docId, { remove: [sharee.id] });
 
         expect(shareeSocket.ws.readyState).toBe(WebSocket.OPEN);
         shareeSocket.ws.send(new Uint8Array(editFrame('after the share went')));
@@ -488,8 +488,8 @@ describe('a share that goes', () => {
         const demotedSocket = await openSocket(demoted, owner.id, changed.mountId, changed.docId);
 
         await drive.updateACLDelta(changed.mountId, changed.docId, {
-            add: [{ id: demoted.email, read: true, write: false }],
-            remove: [revoked.email],
+            add: [{ id: demoted.id, read: true, write: false }],
+            remove: [revoked.id],
         });
         await tick();
 
@@ -532,7 +532,7 @@ describe('a share that goes', () => {
         await expectStillReceiving(ownerSocket, owner.id, mountId, doc.id);
     });
 
-    test('a new email closes the socket that the old address in the ACL let in', async () => {
+    test('a new email keeps the socket, as the ACL names the person by id', async () => {
         const sharee = await newUser('sharee');
         const owner = ctx.alice.user;
         const { mountId, docId } = await docNaming(owner, sharee);
@@ -544,7 +544,7 @@ describe('a share that goes', () => {
             .where(eq(userTable.id, sharee.id));
         await tick();
 
-        expect(await socket.closed).toEqual(REVOKED);
+        await expectStillReceiving(socket, owner.id, mountId, docId);
     });
 });
 
@@ -611,7 +611,7 @@ describe('an open that is still loading the document', () => {
         const drive = (await getHome(ctx.alice.user.id)).drive;
 
         const socket = await revokeDuringLoad(removed, doc, syncStep1Frame(), () =>
-            drive.updateACLDelta(doc.mountId, doc.docId, { remove: [removed.email] }),
+            drive.updateACLDelta(doc.mountId, doc.docId, { remove: [removed.id] }),
         );
 
         expect(contentFrames(socket)).toEqual([]);
@@ -663,7 +663,7 @@ describe('the tick', () => {
         const owner = ctx.alice.user;
         const { mountId, docId } = await docNaming(owner, sharee);
         const socket = await openSocket(sharee, owner.id, mountId, docId);
-        await (await getHome(owner.id)).drive.updateACLDelta(mountId, docId, { remove: [sharee.email] });
+        await (await getHome(owner.id)).drive.updateACLDelta(mountId, docId, { remove: [sharee.id] });
         const canRead = spyOn(Drive.prototype, 'readerAccess').mockImplementationOnce(() => {
             throw new Error('a mount that fails');
         });

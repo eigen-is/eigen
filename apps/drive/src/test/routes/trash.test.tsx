@@ -17,6 +17,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
+const OWNER = 'trashowner'.padEnd(32, '0');
 const window = installHappyDom();
 window.happyDOM.setViewport({ width: 1440, height: 900 });
 // happy-dom lays nothing out, so the list's virtualizer would see a scroller 0 px tall and draw no row. The
@@ -24,12 +25,12 @@ window.happyDOM.setViewport({ width: 1440, height: 900 });
 Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 900 });
 // The view preferences this user keeps: newest first by "Modified".
 window.localStorage.setItem(
-    'eigen-drive-view:trash-owner',
+    `eigen-drive-view:${OWNER}`,
     JSON.stringify({ mode: 'list', sortKey: 'modified', sortDir: 'desc' }),
 );
 
-const OWN = { ownerId: 'trash-owner', mountId: 'default' };
-const TEAM = { ownerId: 'team_design', mountId: 'shared' };
+const OWN = { ownerId: OWNER, mountId: 'default' };
+const TEAM = { ownerId: 'team_design0123456789abcdefghijklmnop', mountId: 'shared' };
 
 const trashed = (name: string, editedDay: number, trashedDay: number, drive = OWN): DrivePath =>
     drivePath({
@@ -42,7 +43,7 @@ const trashed = (name: string, editedDay: number, trashedDay: number, drive = OW
     });
 
 // The page's data, stubbed: one object per hook, so the effects that depend on them settle.
-const session = { user: { id: 'trash-owner', email: 'me@test.eigen.is', name: 'Me' } };
+const session = { user: { id: OWNER, email: 'me@test.eigen.is', name: 'Me' } };
 const root = { data: drivePath({ id: 'root', name: 'My Drive', type: 'folder', mimeType: 'inode/directory' }) };
 const trash: { items: DrivePath[]; failedDrives: readonly string[]; isLoading: boolean; error: Error | null } = {
     items: [],
@@ -63,8 +64,8 @@ mock.module('@workspace/lib/drive', () => ({
 // An owner's avatar reads its name from the server: the team is Design, the viewer Me.
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    useResolvedUser: ({ userId }: { userId?: string }) => ({
-        displayName: userId === TEAM.ownerId ? 'Design' : 'Me',
+    usePerson: (ref?: string) => ({
+        displayName: ref === TEAM.ownerId ? 'Design' : 'Me',
         resolvedEmail: '',
         avatarSrc: undefined,
         isLoading: false,
@@ -85,7 +86,7 @@ g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     if (route.endsWith('/b.txt')) return new Response('No access', { status: 403 });
     return Response.json({ success: true });
 };
-const EMPTIED = ['DELETE /drive/trash-owner/archive/trash', 'DELETE /drive/trash-owner/default/trash'];
+const EMPTIED = [`DELETE /drive/${OWNER}/archive/trash`, `DELETE /drive/${OWNER}/default/trash`];
 
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -278,7 +279,7 @@ test('Restore on a team drive’s item restores it in that team’s drive', asyn
     const container = await open();
     await openRowMenu(container, 'team.txt');
     await clickRow('Restore');
-    expect(writes).toEqual(['POST /drive/team_design/shared/trash/team.txt/restore']);
+    expect(writes).toEqual([`POST /drive/${TEAM.ownerId}/shared/trash/team.txt/restore`]);
 });
 
 test('Delete permanently on a team drive’s item deletes it from that team’s drive', async () => {
@@ -287,7 +288,7 @@ test('Delete permanently on a team drive’s item deletes it from that team’s 
     await openRowMenu(container, 'team.txt');
     await clickRow('Delete permanently');
     await click(button(dialog() ?? document, 'Delete permanently'));
-    expect(writes).toEqual(['DELETE /drive/team_design/shared/trash/team.txt']);
+    expect(writes).toEqual([`DELETE /drive/${TEAM.ownerId}/shared/trash/team.txt`]);
 });
 
 test('Delete permanently names a trashed document without its extension, as Move to trash does', async () => {
@@ -308,9 +309,7 @@ test('Restore on a selection restores every item, the refused one included', asy
         rows[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     });
     await act(async () => palette.actions?.find(({ action }) => action.id === 'restore')?.run());
-    expect(writes).toEqual(
-        ['a.txt', 'b.txt', 'c.txt'].map((id) => `POST /drive/trash-owner/default/trash/${id}/restore`),
-    );
+    expect(writes).toEqual(['a.txt', 'b.txt', 'c.txt'].map((id) => `POST /drive/${OWNER}/default/trash/${id}/restore`));
 });
 
 test('the palette offers a trashed item only Restore and Delete permanently', async () => {
@@ -360,9 +359,9 @@ test('confirming Delete permanently again after a partial failure sends only the
     await act(async () => palette.actions?.find(({ action }) => action.id === 'delete-permanently')?.run());
     const confirm = () => click(button(dialog() ?? document, 'Delete permanently'));
     await confirm();
-    expect(writes).toEqual(['a.txt', 'b.txt', 'c.txt'].map((id) => `DELETE /drive/trash-owner/default/trash/${id}`));
+    expect(writes).toEqual(['a.txt', 'b.txt', 'c.txt'].map((id) => `DELETE /drive/${OWNER}/default/trash/${id}`));
     expect(dialog()?.textContent).toContain('b.txt');
     writes.length = 0;
     await confirm();
-    expect(writes).toEqual(['DELETE /drive/trash-owner/default/trash/b.txt']);
+    expect(writes).toEqual([`DELETE /drive/${OWNER}/default/trash/b.txt`]);
 });

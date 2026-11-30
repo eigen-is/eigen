@@ -11,6 +11,7 @@ import { renderHook } from '../../../render-hook';
 
 installHappyDom();
 
+const BOB = 'bob'.padEnd(32, '0');
 const session: { user: { id: string; email: string; role?: string } | null } = { user: null };
 const realAuthContextModule = { ...(await import('../../../../core/auth/auth-context')) };
 mock.module('../../../../core/auth/auth-context', () => ({ ...realAuthContextModule, useAuth: () => session }));
@@ -79,12 +80,12 @@ test('a visitor is offered nothing on a file that does not open, or on a multi-s
 });
 
 test('a signed-in user keeps every row the view allows', async () => {
-    session.user = { id: 'bob', email: 'bob@test.eigen.is' };
+    session.user = { id: BOB, email: 'bob@test.eigen.is' };
     expect(await idsFor([note])).toEqual(expect.arrayContaining(['open', 'rename', 'share', 'copy-link', 'trash']));
 });
 
 test('a guest keeps every row but those a guest is denied', async () => {
-    session.user = { id: 'bob', email: 'bob@test.eigen.is' };
+    session.user = { id: BOB, email: 'bob@test.eigen.is' };
     const member = await idsFor([note]);
     session.user = { id: 'guest', email: 'guest@test.eigen.is', role: 'guest' };
     expect(member).toContain('email-collaborators');

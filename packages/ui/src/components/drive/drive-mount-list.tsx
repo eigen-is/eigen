@@ -5,6 +5,7 @@
 import { useAuth } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import {
     Select,
@@ -27,6 +28,8 @@ type DriveMountListProps = {
 };
 
 type MountEntry = { ownerId: string; mountId: string; name: string };
+
+type TeamMountEntry = MountEntry & { ownerId: Reference };
 
 const DRIVE_NAME = 'Drive';
 
@@ -65,7 +68,7 @@ export function DriveMountList({ activeMountId, activeOwnerId, onMountSelect, ow
                             className={cn(baseClass, isActive(entry) && activeClass)}
                             onClick={() => onMountSelect(entry.ownerId, entry.mountId)}
                         >
-                            <UserAvatar email={entry.ownerId} className="h-4 w-4 shrink-0" />
+                            <UserAvatar reference={entry.ownerId} className="h-4 w-4 shrink-0" />
                             <span className="truncate">{entry.name}</span>
                         </button>
                     ))}
@@ -121,7 +124,7 @@ function useMountEntries(ownMountsOnly: boolean | undefined) {
 }
 
 // A drive's label needs only the teams, so it reads them without the signed-in user.
-function useTeamMounts(): MountEntry[] {
+function useTeamMounts(): TeamMountEntry[] {
     const { data: myTeams = [] } = useMyTeams();
     return myTeams.flatMap((team) =>
         team.mounts.map((mount) => ({ ownerId: teamOwnerId(team.id), mountId: mount.id, name: mount.name })),

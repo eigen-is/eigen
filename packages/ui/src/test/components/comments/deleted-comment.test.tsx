@@ -6,6 +6,7 @@ import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -13,7 +14,7 @@ installHappyDom();
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: 'me', email: 'me@test.eigen.is' } }),
+    useAuth: () => ({ user: { id: 'me'.padEnd(32, '0'), email: 'me@test.eigen.is' } }),
     useIsGuest: () => false,
 }));
 // The document's history holds one row, a resolve of the comment of a card since deleted from its board.
@@ -22,8 +23,7 @@ const resolvedRow: FileEvent = {
     pathId: 'doc-1',
     pathName: 'Board',
     pathType: 'stickies',
-    actorUserId: 'user-2',
-    actorEmail: 'ada@example.com',
+    actor: testRef('ada@example.com'),
     createdAt: new Date(0),
     eventType: 'resolved',
     details: { card: 'Ship it', chatName: 'removed.eigenchat' },
@@ -57,7 +57,7 @@ const card: CommentCard = {
     description: '<p>The second paragraph</p>',
     color: '#fde68a',
     chatName: 'thread-1.eigenchat',
-    creator: 'ada@example.com',
+    creator: testRef('ada@example.com'),
     createdAt: 1,
 };
 const entry: CommentEntry = {
@@ -65,14 +65,14 @@ const entry: CommentEntry = {
     status: 'open',
     resolvedBy: null,
     resolvedAt: null,
-    lastAuthorEmail: null,
+    lastAuthor: null,
     lastActivityAt: null,
     messageCount: 3,
     createdAt: new Date(0),
-    assignee: 'ada@example.com',
+    assignee: testRef('ada@example.com'),
     title: 'Check this',
 };
-const member = { email: 'ada@example.com', read: true, write: true };
+const member = { ref: testRef('ada@example.com'), email: 'ada@example.com', read: true, write: true };
 
 const text = () => document.body.textContent ?? '';
 const buttons = () =>
@@ -97,7 +97,6 @@ async function renderDialog(deleted: boolean, shown: CommentCard | null = card) 
             isEditing: false,
             onEditingChange: () => {},
             members: [member],
-            currentUserEmail: 'ada@example.com',
             onUpdate: () => {},
             onResolve: () => {},
             onAssign: () => {},
@@ -178,7 +177,6 @@ test('the pane card of a re-anchored comment whose thread was swept shows the de
             activeCardIds: new Set([card.id]),
             isCardDeleted: () => true,
             pathId: 'doc-1',
-            currentUserEmail: 'ada@example.com',
             filter,
         }),
     ));

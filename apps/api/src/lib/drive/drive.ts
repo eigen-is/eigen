@@ -37,11 +37,11 @@ import type {
     PathWatchStatus,
 } from '@workspace/lib/types/file-history';
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
-import { validateACLEntries } from '@workspace/lib/validation';
 import { ChatRoom } from '../chat';
 import { CollabDocument } from '../collab/collab-document';
 import { enforceMaxUploadSize, enforceMountQuota } from '../config/enforcement';
@@ -66,6 +66,7 @@ import { restoreContainer } from '../versioning/restore';
 import { saveVersion } from '../versioning/save';
 import type { ReaderAccess } from './acl';
 import {
+    callerOf,
     canReadFromAncestors,
     canWriteFromAncestors,
     filterRedundantACL,
@@ -73,7 +74,6 @@ import {
     isInsideDocument,
     isTrashedChain,
     mergeACLDelta,
-    normalizeACL,
     readerAccess,
     refuseDocumentWrite,
 } from './acl';
@@ -358,7 +358,7 @@ export class Drive {
         try {
             if (type === DRIVE_TYPE_CHAT) {
                 await ChatRoom.create(this, mount, pathId);
-                await seedCommentRow(this, mountId, pathId, parentId, user.email);
+                await seedCommentRow(this, mountId, pathId, parentId);
             } else {
                 await CollabDocument.create(this, mount, pathId);
             }
@@ -861,13 +861,14 @@ export class Drive {
     public async canRead(mountId: string, pathId: string, user: User, memberships?: Memberships): Promise<boolean> {
         const ancestors = await this.getMount(mountId).getBreadcrumb(pathId);
         if (ancestors.length === 0) return false;
-        return canReadFromAncestors(ancestors, user, memberships ?? (await getMemberships(user.id)), this.publicLinks);
+        const caller = callerOf(user, memberships ?? (await getMemberships(user.id)));
+        return canReadFromAncestors(ancestors, caller, this.publicLinks);
     }
 
     public async canWrite(mountId: string, pathId: string, user: User, memberships?: Memberships): Promise<boolean> {
         const ancestors = await this.getMount(mountId).getBreadcrumb(pathId);
         if (ancestors.length === 0) return false;
-        return canWriteFromAncestors(ancestors, user, memberships ?? (await getMemberships(user.id)));
+        return canWriteFromAncestors(ancestors, callerOf(user, memberships ?? (await getMemberships(user.id))));
     }
 
     // One read of the chain and the memberships answers everything a route asks about one reader of a path.
@@ -876,7 +877,7 @@ export class Drive {
             this.getMount(mountId).getBreadcrumb(pathId),
             getMemberships(user.id),
         ]);
-        return readerAccess(chain, user, memberships, this.publicLinks);
+        return readerAccess(chain, callerOf(user, memberships), this.publicLinks);
     }
 
     // Merged onto the ACL as it is now, one change per path at a time, or the later write would drop the other's
@@ -907,17 +908,10 @@ export class Drive {
                 }
             }
 
-            const acl = mergeACLDelta(item.acl, delta);
-            const aclError = validateACLEntries(acl);
-            if (aclError) throw new ApiError(400, aclError);
+            const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
+            const newACL = filtered.length > 0 ? filtered : null;
 
-            let normalizedACL = normalizeACL(acl);
-            if (normalizedACL) {
-                const filtered = filterRedundantACL(normalizedACL, item, ancestors);
-                normalizedACL = filtered.length > 0 ? filtered : null;
-            }
-
-            const updates: Partial<DrivePath> = { acl: normalizedACL };
+            const updates: Partial<DrivePath> = { acl: newACL };
             if (visibility !== undefined) updates.visibility = visibility;
             if (sharingRestricted !== undefined) updates.sharingRestricted = sharingRestricted;
             const oldACL = item.acl;
@@ -925,7 +919,7 @@ export class Drive {
             const members = this.membersToTell(mountId, pathId);
             this.emit(SSEventType.DRIVE_ACL_UPDATED, updatedItem, { members });
             if (actor) {
-                const { added, removed } = diffACLPrincipals(oldACL, normalizedACL);
+                const { added, removed } = diffACLPrincipals(oldACL, newACL);
                 if (added.length || removed.length) {
                     const details = { added, removed };
                     await this.recordFileEvent(
@@ -938,7 +932,7 @@ export class Drive {
                 }
             }
             // The homes of the people it is shared with hear last, as that reaches other homes.
-            await propagateSharedPathChange(updatedItem, oldACL, normalizedACL, actor ?? null, options);
+            await propagateSharedPathChange(updatedItem, oldACL, newACL, actor ?? null, options);
         });
     }
 
@@ -992,18 +986,18 @@ export class Drive {
     public async inviteToChat(
         mountId: string,
         chatId: string,
-        email: string,
-        actor: User | null = null,
+        member: string,
+        actor: User,
         checkedTarget?: DrivePath,
     ): Promise<InviteResult> {
-        return inviteToChat(this, mountId, chatId, email, actor, checkedTarget);
+        return inviteToChat(this, mountId, chatId, member, actor, checkedTarget);
     }
 
     // The paths of this owner whose own ACL lets the user read them, directly or through a team. Trashed paths are
     // included, because a restore pushes nothing: a pointer to one stays out of Shared with me until then.
     public async getAllSharedWith(user: User): Promise<DrivePath[]> {
-        const memberships = await getMemberships(user.id);
-        return (await this.pathsWithACL()).filter((path) => aclGrants(path.acl, user, memberships.teamIds, 'read'));
+        const caller = callerOf(user, await getMemberships(user.id));
+        return (await this.pathsWithACL()).filter((path) => aclGrants(path.acl, caller, 'read'));
     }
 
     // Every live path of this owner that has an ACL. Only the owner may see this list, so SharedDrive has
@@ -1034,10 +1028,10 @@ export class Drive {
     public async receiveSharedPathChange(
         path: DrivePath,
         newACL: DriveACL[] | null,
-        actorEmail?: string,
+        actor?: Reference,
         actorName?: string,
     ): Promise<void> {
-        return receiveSharedPathChange(this.sharedDb, this.home, path, newACL, actorEmail, actorName);
+        return receiveSharedPathChange(this.sharedDb, this.home, path, newACL, actor, actorName);
     }
 
     // ---- Recent ----
@@ -1060,6 +1054,7 @@ export class Drive {
         mimeTypePrefix: string,
     ): Promise<DrivePath[]> {
         const found: DrivePath[] = [];
+        const caller = callerOf(user, memberships);
         for (const [mountId, mountRows] of Map.groupBy(rows, (row) => row.mountId)) {
             const mount = this.mounts.get(mountId);
             if (!mount) continue;
@@ -1068,7 +1063,7 @@ export class Drive {
                 const path = chain.at(-1);
                 if (!path || path.parentId === null || !path.mimeType.startsWith(mimeTypePrefix)) continue;
                 if (isTrashedChain(chain) || isInsideDocument(chain)) continue;
-                if (!canReadFromAncestors(chain, user, memberships, this.publicLinks)) continue;
+                if (!canReadFromAncestors(chain, caller, this.publicLinks)) continue;
                 found.push(path);
             }
         }
@@ -1094,11 +1089,11 @@ export class Drive {
         mountId: string,
         pathId: string,
         chatName: string,
-        assigneeEmail: string | null,
+        assignee: string | null,
         user: User,
         title?: string,
     ): Promise<void> {
-        return assignComment(this, this.owner.id, mountId, pathId, chatName, assigneeEmail, user, title);
+        return assignComment(this, this.owner.id, mountId, pathId, chatName, assignee, user, title);
     }
 
     public async setCommentStatus(
@@ -1179,7 +1174,7 @@ export class Drive {
         actor: User,
         event: FileEventRecord,
         opts?: {
-            excludeEmails?: Set<string>;
+            notified?: ReadonlySet<Reference>;
             dedupeWindowMs?: number;
             burst?: boolean;
             members?: Promise<EffectiveMember[]>;
@@ -1195,7 +1190,7 @@ export class Drive {
             path,
             chainRootIds: [path.parentId],
             burst: opts?.burst,
-            excludeEmails: opts?.excludeEmails,
+            notified: opts?.notified,
             details: event.details,
             verifyAncestors: () => mount.getBreadcrumb(pathId),
         });
@@ -1238,12 +1233,12 @@ export class Drive {
 
     // A revoked share keeps its watch rows, so the paths the user can no longer read drop out here.
     public async getWatches(user: User): Promise<DrivePath[]> {
-        const memberships = await getMemberships(user.id);
+        const caller = callerOf(user, await getMemberships(user.id));
         const watched: DrivePath[] = [];
         for (const mount of this.mounts.values()) {
             // Each breadcrumb ends in the watched path. A path that no longer exists has an empty one.
             for (const ancestors of await mount.getBreadcrumbs(mount.history.listWatchedPathIds(user.id))) {
-                if (canReadFromAncestors(ancestors, user, memberships, this.publicLinks)) {
+                if (canReadFromAncestors(ancestors, caller, this.publicLinks)) {
                     watched.push(...ancestors.slice(-1));
                 }
             }

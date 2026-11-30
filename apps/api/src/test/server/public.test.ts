@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import type { PublicUser } from '@workspace/lib/types/public';
+import type { Person } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
 import type { getPublicConfig } from '../../lib/config/server-config';
+import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { assertJson, authedRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { assertJson, authedRequest, createTestGuest, createTestUser, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
 // Do not gate them (see routes/public.ts).
@@ -121,8 +123,24 @@ describe('Public Routes', () => {
     });
 
     describe('/p/users', () => {
-        test('resolves a user by email and by id, and omits an id without an account', async () => {
-            const ids = [ctx.alice.user.email, ctx.alice.user.id, 'nobody@test.eigen.is'];
+        test('a visitor gets a member and a team by name and photo, and never an address', async () => {
+            const leaver = await createTestUser(
+                `p-leaver-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'P',
+            );
+            await deleteUserCompletely(leaver.id, null);
+            const guest = await createTestGuest('Public Guest');
+            const team = `team_${getServerConfig()?.defaultTeamId}`;
+            const ids = [
+                ctx.alice.user.id,
+                leaver.id,
+                team,
+                guest.id,
+                guest.email,
+                ctx.alice.user.email,
+                'jan@other.org',
+            ];
             const response = await ctx.app.handle(
                 new Request('http://localhost/p/users', {
                     method: 'POST',
@@ -130,15 +148,28 @@ describe('Public Routes', () => {
                     body: JSON.stringify({ ids }),
                 }),
             );
-            const users = await assertJson<Record<string, PublicUser>>(response);
-            const alice = { name: 'Alice Test', email: 'alice@test.eigen.is', avatar: `p/avatar/${ctx.alice.user.id}` };
-            expect(users).toEqual({ [ctx.alice.user.email]: alice, [ctx.alice.user.id]: alice });
+            const people = await assertJson<Record<string, Person>>(response);
+            expect(JSON.stringify(Object.values(people))).not.toContain('@');
+            expect(people).toEqual({
+                [ctx.alice.user.id]: {
+                    kind: 'member',
+                    name: 'Alice Test',
+                    email: '',
+                    avatar: `p/avatar/${ctx.alice.user.id}`,
+                },
+                [leaver.id]: { kind: 'nobody' },
+                [team]: { kind: 'team', name: expect.any(String), avatar: `p/avatar/${team}` },
+                [guest.id]: { kind: 'nobody' },
+                [guest.email]: { kind: 'nobody' },
+                [ctx.alice.user.email]: { kind: 'nobody' },
+                'jan@other.org': { kind: 'nobody' },
+            });
         });
     });
 
-    describe('/p/avatar/:emailOrId', () => {
+    describe('/p/avatar/:id', () => {
         test('returns fallback SVG avatar for user without image', async () => {
-            const response = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.email}`));
+            const response = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.id}`));
             expect(response.status).toBe(200);
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
 
@@ -152,8 +183,21 @@ describe('Public Routes', () => {
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
         });
 
+        test('the fallback for an id is drawn from the id, so it gives no hash of the address away', async () => {
+            const fallbackOf = async (id: string) =>
+                (await ctx.app.handle(new Request(`http://localhost/p/avatar/${id}`))).text();
+            const leaver = await createTestUser(
+                `fallback-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'Fallback Leaver',
+            );
+            const whileMember = await fallbackOf(leaver.id);
+            await deleteUserCompletely(leaver.id, null);
+            expect(await fallbackOf(leaver.id)).toBe(whileMember);
+        });
+
         // A contact without an email renders src="/p/avatar/" — the empty id must serve the fallback, not 404.
-        test('returns fallback SVG for empty emailOrId', async () => {
+        test('returns fallback SVG for an empty id', async () => {
             const response = await ctx.app.handle(new Request('http://localhost/p/avatar/'));
             expect(response.status).toBe(200);
             expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
@@ -198,6 +242,12 @@ describe('Public Routes', () => {
             const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.id}`));
             expect(avatarRes.status).toBe(200);
             expect(avatarRes.headers.get('Content-Type')).toBe('image/webp');
+
+            // Asked by address, the route gives the generic picture: never the photo of who holds the address now.
+            const generic = await (await ctx.app.handle(new Request('http://localhost/p/avatar/'))).text();
+            const byAddress = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.email}`));
+            expect(byAddress.headers.get('Content-Type')).toBe('image/svg+xml');
+            expect(await byAddress.text()).toBe(generic);
         });
 
         test('returns fallback SVG after avatar removal', async () => {

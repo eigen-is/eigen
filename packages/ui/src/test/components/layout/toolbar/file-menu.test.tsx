@@ -9,6 +9,7 @@ import type { PaletteSelectionActions } from '@workspace/lib/types/command-palet
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { installHappyDom } from '../../../happy-dom';
 import { openSubmenu } from '../../../menu-rows';
+import { testRef } from '../../../reference';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
@@ -30,7 +31,7 @@ g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
 };
 
 let isGuest = false;
-const EDITOR = { id: 'user-1', email: 'editor@example.com' };
+const EDITOR = { id: 'Editor0123456789abcdefABCDEFghij', email: 'editor@example.com' };
 const session: { user: typeof EDITOR | null } = { user: EDITOR };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => isGuest }));
@@ -58,13 +59,13 @@ afterEach(async () => {
     session.user = EDITOR;
 });
 
-const plan = drivePath({ name: 'Plan', mimeType: DRIVE_MIME_DOC, ownerId: 'user-1', parentId: 'root' });
+const plan = drivePath({ name: 'Plan', mimeType: DRIVE_MIME_DOC, ownerId: EDITOR.id, parentId: 'root' });
 const sharedWithMe = drivePath({
     name: 'Their plan',
     mimeType: DRIVE_MIME_DOC,
     ownerId: 'user-2',
     parentId: 'root',
-    acl: [{ id: 'editor@example.com', read: true, write: true }],
+    acl: [{ id: testRef(EDITOR.id), read: true, write: true }],
 });
 
 // Opens the File menu on the item and returns its rows, and the ids of the rows it handed the palette.
@@ -198,7 +199,7 @@ test('Make a copy copies the file beside itself as "Copy of" its name', async ()
     expect(copies).toEqual([
         {
             sourceId: plan.id,
-            body: { targetOwnerId: 'user-1', targetMountId: 'default', targetParentId: 'root', name: 'Copy of Plan' },
+            body: { targetOwnerId: EDITOR.id, targetMountId: 'default', targetParentId: 'root', name: 'Copy of Plan' },
         },
     ]);
 });
