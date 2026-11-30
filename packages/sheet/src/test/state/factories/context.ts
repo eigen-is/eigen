@@ -1,9 +1,12 @@
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { produce } from 'immer';
-import { bookOf } from '../../../engine/book/old-sheets';
+import { BookWorker } from '../../../engine/book/book-worker';
+import { bookContentOf, bookOf } from '../../../engine/book/old-sheets';
 import type { FormulaGraph } from '../../../engine/formula-graph';
 import type { Context, SheetConfig } from '../../../state/index';
 import { defaultContext, FormulaCache } from '../../../state/index';
 import { execFunctionGroup } from '../../../state/modules/formula-exec';
+import { RuleAnswers } from '../../../state/rule-answers';
 import { settleView } from '../../../state/view';
 
 // The formula graph the editor holds, built as the first recompute builds it.
@@ -102,10 +105,19 @@ export function contextFactory({
         ],
         ...rest
     } = params;
-    return {
+    // A formula rule is answered at once, by a worker's body that loads the sheets as they stand at the ask.
+    const rules = new RuleAnswers((ask) => {
+        const body = new BookWorker((message) => {
+            if (message.t === 'answers') rules.land(message.id, message.bytes);
+        });
+        body.take({ t: 'load', snapshot: encodeBook(bookContentOf(ctx.sheets ?? [])), batches: [] });
+        body.take({ t: 'ask', ...ask });
+    });
+    const ctx: Partial<Context> = {
         getRefs: () => refs,
         sheets,
         book: bookOf(sheets),
+        rules,
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: [
@@ -125,6 +137,7 @@ export function contextFactory({
         formulaCache: new FormulaCache(),
         ...rest,
     };
+    return ctx;
 }
 
 // A whole context, for code typed to take one: the editor's defaults under contextFactory's fields.

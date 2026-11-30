@@ -2,21 +2,19 @@
 // with every batch landed in log order out, or the key of the reason there is none. A document with no snapshot yet
 // starts from the blank book, so its first edits name that book's one sheet on every reader; the editor shows the same
 // blank book for a document it refuses. The formulas the log wrote are left to compute, since each host runs the
-// engine at its own pace: the editor's session, and the server's read, fold and replacement of a document.
+// engine at its own pace: the editor's worker, and the server's read, fold and replacement of a document.
 
 import { decodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import { generateKeyBetween } from '@workspace/lib/vector';
 import { applyOps } from './apply-ops';
+import { blankSheet } from './dress';
 import { Workbook } from './workbook';
 
 // The book of a document with no snapshot yet: one empty sheet, Sheet1.
 export function blankBook(): Workbook {
-    const fields = { name: 'Sheet1', order: generateKeyBetween(null, null) };
-    const sheet = { id: 'sheet-1', fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {} };
-    return new Workbook({ g: 0, now: 0, seed: 0, computed: true, sheets: [sheet] });
+    return new Workbook({ g: 0, now: 0, seed: 0, computed: true, sheets: [blankSheet()] });
 }
 
 // `batches` is the log from its first entry, null where an entry is no batch, each taken as the one before has landed;

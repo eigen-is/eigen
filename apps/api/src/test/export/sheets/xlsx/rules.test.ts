@@ -11,8 +11,7 @@ import { MAX_RULE_RANGES, orderedRules, REFERENCE_ROW_COUNT } from '@workspace/l
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { generateNKeysBetween } from '@workspace/lib/vector';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
+import { reader, workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { rulesXml } from '../../../../lib/export/sheets/xlsx/rules';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
@@ -57,7 +56,7 @@ async function roundTrip(
             { ranges: ranges.map(rectOf), order, rule },
         ]),
     );
-    const [sheet] = cellsOf(workbookOf({ records: { conditionalFormat, validation } })).sheets();
+    const [sheet] = reader(workbookOf({ records: { conditionalFormat, validation } })).sheets();
     let xml = '';
     const checks = await countCalls(
         maxChecks,

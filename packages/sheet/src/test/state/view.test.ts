@@ -34,7 +34,7 @@ const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): Conditiona
 function version(ctx: Context, workbook: Workbook, ops: Op[], changed: Changed) {
     applyOps(workbook, ops);
     while (workbook.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
-    ctx.book = cellsOf(workbook);
+    ctx.book = cellsOf(workbook, workbook.engine);
     settleView(ctx, changed);
 }
 

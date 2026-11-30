@@ -1,15 +1,12 @@
 // The open sheet's grid: the canvas the cells are painted on and the overlay above it. It sizes the canvas to its
 // placeholder and repaints at most once a frame. An edit draws the frame whole; a scroll alone moves the frame drawn
-// before and paints what came into view. A frame that ran out of time for its formula rules is drawn whole again on
-// the next frame, until one is on time.
+// before and paints what came into view.
 
 import type React from 'react';
 import { memo, useCallback, useContext, useEffect, useRef } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Context } from '../../state';
 import { freezeOf, updateContextWithCanvas, watchFontFaces } from '../../state';
-import type { RuleFrame } from '../../state/modules/condition-format';
-import { FRAME_WORK_MS } from '../../state/modules/condition-format';
 import type { ScrollPos } from '../../state/render/frame';
 import { drawFrame, scrollFrame } from '../../state/render/frame';
 import { SheetOverlay } from '../SheetOverlay';
@@ -76,7 +73,7 @@ export const Sheet: React.FC = () => {
     }, [refs.canvas, setContext]);
 
     const scheduleRedraw = useCallback(() => {
-        const draw = (time: number) => {
+        const draw = () => {
             if (!visibleRef.current) return;
             const ctx = contextRef.current;
             const canvas = refs.canvas.current;
@@ -87,14 +84,10 @@ export const Sheet: React.FC = () => {
                 scrollTop: refs.globalCache.scrollTop,
             };
             const drawn = drawnRef.current;
-            // The frame's work time starts with the frame, so the rules ask in what the session's passes left.
-            const rules: RuleFrame = { until: time + FRAME_WORK_MS, late: false };
-            if (drawn?.ctx !== ctx || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll, rules)) {
-                drawFrame(canvas, ctx, scroll, freeze, rules);
+            if (drawn?.ctx !== ctx || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll)) {
+                drawFrame(canvas, ctx, scroll, freeze);
             }
-            // A late frame is not kept: the next one is drawn whole and asks the cells still to ask.
-            drawnRef.current = rules.late ? undefined : { ctx, scroll };
-            if (rules.late) rafIdRef.current = requestAnimationFrame(draw);
+            drawnRef.current = { ctx, scroll };
         };
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = requestAnimationFrame(draw);

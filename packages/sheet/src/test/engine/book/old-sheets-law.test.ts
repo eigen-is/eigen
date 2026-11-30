@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import { cellsOf } from '../../../engine/book/handle';
 import { bookContentOf } from '../../../engine/book/old-sheets';
 import { Workbook } from '../../../engine/book/workbook';
 import { replaySheetsOps, withMaterializedData } from '../../../engine/replay-ops';
+import { reader } from '../../book';
 import { peerState } from './peer-states';
 
 // A random state has no honest twin to compare its cost with: the run's timeout bounds the states together, and the
@@ -16,7 +16,7 @@ describe('engine/book/old-sheets law', () => {
             const { sheets, batches } = peerState(seed);
             const replayed = replaySheetsOps(sheets, batches, () => {}).map(withMaterializedData);
             try {
-                const book = cellsOf(new Workbook(bookContentOf(replayed)));
+                const book = reader(new Workbook(bookContentOf(replayed)));
                 for (const sheet of book.sheets()) [...sheet.values([0, 0, 9, 9])];
             } catch (error) {
                 expect({ seed, error: error instanceof Refusal ? 'refused' : String(error) }).toEqual({

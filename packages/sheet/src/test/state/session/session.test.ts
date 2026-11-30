@@ -1,6 +1,7 @@
 // The Session's load in the editor's terms: the stored text and the log in, and a Context whose book reads what the
-// book of that document holds, computed a capped pass a frame, with the view laid out on its first shown sheet. A
-// document the book refuses, or a text that is no book, gives the blank book with the reason, and never a throw.
+// book of that document holds once the worker has loaded and computed it, a version a frame, with the view laid out on
+// its first shown sheet. A document the book refuses, or a text that is no book, gives the blank book with the reason,
+// and a worker that fails is replaced once.
 
 import { describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
 import type { Context } from '../../../state/context';
 import { sheetChartSvg } from '../../../state/modules/chart';
-import { conditionalStyles, FRAME_WORK_MS } from '../../../state/modules/condition-format';
+import { conditionalStyles } from '../../../state/modules/condition-format';
 import { Session } from '../../../state/session';
 import * as view from '../../../state/view';
 import { workbookOf } from '../../book';
@@ -21,6 +22,7 @@ import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batch
 import { randomOf } from '../../engine/book/book-fixtures';
 import { modelOf } from '../../engine/book/model';
 import { bookOf, sheetOf } from '../../engine/book/room-fixtures';
+import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
 
 const frames = installFrames();
@@ -45,9 +47,10 @@ function read(book: Book) {
         rows: sheet.lines('rows'),
         columns: sheet.lines('columns'),
         extent: sheet.extent(),
-        merges: [...sheet.records('merge')],
+        // A map lists its records in the order they came, which is the history's and no reader's contract.
+        merges: [...sheet.records('merge')].sort(([a], [b]) => a.localeCompare(b)),
         rules: sheet.rules('conditionalFormat'),
-        charts: [...sheet.records('chart')],
+        charts: [...sheet.records('chart')].sort(([a], [b]) => a.localeCompare(b)),
         cells: [...sheet.values()].map(({ r, c }) => [
             r,
             c,
@@ -64,8 +67,8 @@ function read(book: Book) {
 function computed(snapshot: string | undefined, batches: readonly (Batch | null)[] = []): Book {
     const book = loadBook(snapshot, batches);
     if (typeof book === 'string') throw new Error(`refused: ${book}`);
-    while (book.engine.recalc(Number.MAX_SAFE_INTEGER).stopped);
-    return cellsOf(book);
+    book.engine.recalc(Number.POSITIVE_INFINITY);
+    return cellsOf(book, book.engine);
 }
 
 function expectViewOf(ctx: Context) {
@@ -102,52 +105,137 @@ describe('Session.load', () => {
         expect(ctx.book.sheet('S')?.value(0, 0)).toBe(5);
         expect(ctx.book.sheet('S')?.value(0, 1)).toBe(10);
         expect(ctx.book.sheet('S')?.formula(0, 1)).toBe('=A1*2');
+        expect(ctx.computing).toBe(false);
     });
 
-    test('paints before it computed, and each pass that changed a value hands the readers a new book', () => {
+    test('shows the blank book until the load lands, the document at once, and the recalc in the next frame', () => {
         const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
         const typed: Batch = {
             g: 0,
             now: 45_001,
             seed: 1,
-            ops: [{ kind: 'input', sheet: 'S', cells: [[0, 1, { f: '=RC[-1]+1' }]] }],
+            ops: [
+                {
+                    kind: 'input',
+                    sheet: 'S',
+                    cells: [
+                        [0, 1, { f: '=RC[-1]+1' }],
+                        [1, 1, { f: '=R[-1]C+1' }],
+                    ],
+                },
+            ],
         };
         const session = Session.load(blankView(), text, [typed]);
         const first = session.context();
-        expect(first.book.sheet('S')?.hasFormula(0, 1)).toBe(true);
-        expect(first.book.sheet('S')?.value(0, 1)).not.toBe(2);
+        expect(first.book.sheets().map(({ id }) => id)).toEqual(['sheet-1']);
+        expect(first.computing).toBe(true);
         let versions = 0;
         session.subscribe(() => {
             versions += 1;
         });
         const stop = session.run();
+        // The load showed with no frame; the values the recalc changed wait for one.
+        expect(versions).toBe(1);
+        const loaded = session.context();
+        expect(loaded.currentSheetId).toBe('S');
+        expect(loaded.book.sheet('S')?.hasFormula(0, 1)).toBe(true);
+        expect(frames.run()).toBe(1);
+        stop();
+        expect(versions).toBe(2);
+        expect(session.context().book).not.toBe(loaded.book);
+        expect(session.context().book.sheet('S')?.value(1, 1)).toBe(3);
+    });
+
+    test('the posts of one frame are one version', () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
+        const rule: ConditionalFormatRecord = {
+            type: 'default',
+            order: 'a0',
+            format: { textColor: null, cellColor: '#ff0000' },
+            conditionName: 'formula',
+            conditionValue: ['=TRUE'],
+            ranges: [
+                [0, 0, 1, 0],
+                [0, 2, 1, 2],
+            ],
+        };
+        const ruled = encodeBook(workbookOf({ id: 'S', records: { conditionalFormat: { rule } } }).content());
+        expect(ruled).not.toBe(text);
+        const session = Session.load(blankView(), ruled, []);
+        const stop = session.run();
+        let versions = 0;
+        session.subscribe(() => {
+            versions += 1;
+        });
+        // Two asks, two answers, one frame.
+        conditionalStyles(session.context(), [[0, 0, 5, 5]]);
+        expect(versions).toBe(0);
         expect(frames.run()).toBe(1);
         stop();
         expect(versions).toBe(1);
-        expect(session.context().book).not.toBe(first.book);
-        expect(session.context().book.sheet('S')?.value(0, 1)).toBe(2);
     });
 
-    test('a load that changes no value keeps its book, and a hidden tab computes on its return', () => {
+    test('is computing from the load until the recalc has posted its values', () => {
         const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1, B1: '=A1+1' } }).content());
-        const session = Session.load(blankView(), text, []);
-        const { book } = session.context();
-        frames.setHidden(true);
+        const uncomputed = text.replace('"computed":true', '"computed":false');
+        expect(uncomputed).not.toBe(text);
+        workers.hold(true);
+        const session = Session.load(blankView(), uncomputed, []);
         const stop = session.run();
-        expect(frames.run()).toBe(0);
-        frames.setHidden(false);
-        expect(frames.run()).toBe(1);
-        stop();
-        expect(session.context().book).toBe(book);
+        try {
+            frames.run();
+            expect(session.context().book.sheet('S')?.hasFormula(0, 1)).toBe(true);
+            expect(session.context().computing).toBe(true);
+            workers.started.at(-1)?.recalc();
+            frames.run();
+            expect(session.context().book.sheet('S')?.value(0, 1)).toBe(2);
+            expect(session.context().computing).toBe(false);
+        } finally {
+            workers.hold(false);
+            stop();
+        }
     });
 
-    test('a stopped session runs no frame it asked for', () => {
-        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: '=1+1' } }).content());
+    test('a computed document is not computing once it has loaded', () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1, B1: '=A1+1' } }).content());
+        workers.hold(true);
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        workers.hold(false);
+        stop();
+        expect(session.context().book.sheet('S')?.value(0, 1)).toBe(2);
+        expect(session.context().computing).toBe(false);
+    });
+
+    test('a stopped session ends its worker, takes no post from it and runs no frame it asked for', () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
+        const formula: Batch = {
+            g: 0,
+            now: 45_001,
+            seed: 1,
+            ops: [{ kind: 'input', sheet: 'S', cells: [[0, 1, { f: '=RC[-1]+1' }]] }],
+        };
+        workers.hold(true);
+        const session = Session.load(blankView(), text, [formula]);
+        const stop = session.run();
+        workers.hold(false);
+        stop();
+        const worker = workers.started.at(-1);
+        expect(worker?.terminated).toBe(true);
+        worker?.recalc();
+        expect(frames.run()).toBe(0);
+        expect(session.context().book.sheet('S')?.value(0, 1)).toBeNull();
+    });
+
+    test('a session run again, as a remount does, loads the document in a new worker', () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 7 } }).content());
         const session = Session.load(blankView(), text, []);
         session.run()();
-        expect(frames.run()).toBe(0);
-        frames.setHidden(false);
-        expect(frames.run()).toBe(0);
+        const stop = session.run();
+        frames.run();
+        stop();
+        expect(session.context().book.sheet('S')?.value(0, 0)).toBe(7);
     });
 
     test('a step changes the view alone and tells the readers', () => {
@@ -168,53 +256,7 @@ describe('Session.load', () => {
         expect(told).toBe(1);
     });
 
-    test('a frame passes until its work time is used, and the next frame goes on where it stopped', () => {
-        const formulas: Batch = {
-            g: 0,
-            now: 45_001,
-            seed: 1,
-            ops: [{ kind: 'input', sheet: 'S', runs: [[[0, 1, 999, 1], { f: '=RC[-1]+1' }]] }],
-        };
-        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
-        const session = Session.load(blankView(), text, [formulas]);
-        let versions = 0;
-        session.subscribe(() => {
-            versions += 1;
-        });
-        const computed = () => {
-            const sheet = session.context().book.sheet('S');
-            return Array.from({ length: 1000 }, (_, row) => sheet?.value(row, 1)).filter((v) => v !== null).length;
-        };
-        // Every read of the clock takes 1 ms, so a frame of 8 ms runs 8 passes of 16 formulas; one that takes the
-        // whole time still runs one.
-        const counts: number[] = [];
-        const settles = spyOn(view, 'settleView');
-        const named: view.Changed[] = [];
-        settles.mockImplementation((_ctx, changed) => {
-            named.push(changed);
-        });
-        const stop = session.run();
-        try {
-            for (const cost of [1, 1, FRAME_WORK_MS, 1, 1, 1, 1, 1, 1]) {
-                frames.setReadCost(cost);
-                expect(frames.frame()).toBe(1);
-                counts.push(computed());
-            }
-            frames.setReadCost(0);
-            expect(frames.frame()).toBe(0);
-        } finally {
-            stop();
-            settles.mockRestore();
-        }
-        expect(counts).toEqual([128, 256, 272, 400, 528, 656, 784, 912, 1000]);
-        // The runs of a frame's passes down one column reach the readers as one.
-        expect(named.slice(0, 2)).toEqual([[['S', [0, 1, 127, 1]]], [['S', [128, 1, 255, 1]]]]);
-        expect(versions).toBe(9);
-        const sheet = session.context().book.sheet('S');
-        expect([sheet?.value(0, 1), sheet?.value(999, 1)]).toEqual([2, 1]);
-    });
-
-    test("a run in the next column, right below the last one's rows, is a run of its own", () => {
+    test('a version names the runs of cells the recalc changed, after the load that changed all', () => {
         const formulas: Batch = {
             g: 0,
             now: 45_001,
@@ -230,6 +272,7 @@ describe('Session.load', () => {
                 },
             ],
         };
+        workers.hold(true);
         const session = Session.load(blankView(), encodeBook(workbookOf({ id: 'S' }).content()), [formulas]);
         const named: view.Changed[] = [];
         const settles = spyOn(view, 'settleView').mockImplementation((_ctx, changed) => {
@@ -238,11 +281,15 @@ describe('Session.load', () => {
         const stop = session.run();
         try {
             frames.run();
+            workers.started.at(-1)?.recalc();
+            frames.run();
         } finally {
+            workers.hold(false);
             stop();
             settles.mockRestore();
         }
         expect(named).toEqual([
+            'all',
             [
                 ['S', [0, 1, 9, 1]],
                 ['S', [10, 2, 19, 2]],
@@ -258,8 +305,114 @@ describe('Session.load', () => {
     });
 });
 
-// A pass names the runs of cells it changed by sheet; the counts a rule keeps and the drawings a chart keeps on another
-// sheet than the first, below the first row of the run, must be dropped by it.
+describe('a worker that fails', () => {
+    const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 3, B1: '=A1+1' } }).content());
+
+    test('is replaced by a new one, which loads the document again', () => {
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        const count = workers.started.length;
+        workers.started.at(-1)?.fail();
+        expect(workers.started).toHaveLength(count + 1);
+        expect(workers.started[count - 1].terminated).toBe(true);
+        expect(workers.started[count].taken.map(({ t }) => t)).toEqual(['load']);
+        frames.run();
+        stop();
+        expect(session.context().refusal).toBeUndefined();
+        expect(session.context().book.sheet('S')?.value(0, 1)).toBe(4);
+        expect(session.context().computing).toBe(false);
+    });
+
+    test('a document that fails a second worker too is shown blank and read-only, and is no longer computing', () => {
+        workers.breakAt(({ t }) => t === 'load');
+        const session = Session.load(blankView(), text, []);
+        const count = workers.started.length;
+        const stop = session.run();
+        try {
+            expect(workers.started).toHaveLength(count + 2);
+            frames.run();
+            const ctx = session.context();
+            expect(ctx.refusal).toBe('unreadable');
+            expect(ctx.allowEdit).toBe(false);
+            expect(ctx.computing).toBe(false);
+            expect(ctx.book.sheets().map(({ id }) => id)).toEqual(['sheet-1']);
+        } finally {
+            workers.breakAt(null);
+            stop();
+        }
+    });
+
+    test('a worker that settled and fails later gets its one new worker again', () => {
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        workers.started.at(-1)?.fail();
+        frames.run();
+        workers.started.at(-1)?.fail();
+        frames.run();
+        stop();
+        expect(session.context().refusal).toBeUndefined();
+        expect(session.context().book.sheet('S')?.value(0, 1)).toBe(4);
+    });
+});
+
+describe('a formula rule', () => {
+    const rule: ConditionalFormatRecord = {
+        type: 'default',
+        order: 'a0',
+        format: { textColor: null, cellColor: '#ff0000' },
+        conditionName: 'formula',
+        conditionValue: ['=A1>2'],
+        ranges: [[0, 0, 4, 0]],
+    };
+    const text = encodeBook(
+        workbookOf({
+            id: 'S',
+            cells: { A1: 1, A2: 2, A3: 3, A4: 4, A5: '=A1+10' },
+            records: { conditionalFormat: { rule } },
+        }).content(),
+    );
+    const styled = (session: Session) => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]])).sort();
+
+    test('paints without its colors until the worker has answered, then with them', () => {
+        const session = Session.load(blankView(), text, []);
+        const stop = session.run();
+        frames.run();
+        const before = session.context();
+        const read = { late: false };
+        workers.keep(true);
+        expect(Object.keys(conditionalStyles(before, [[0, 0, 9, 3]], read))).toEqual([]);
+        expect(read.late).toBe(true);
+        expect(workers.started.at(-1)?.taken.at(-1)).toMatchObject({
+            t: 'ask',
+            sheet: 'S',
+            formula: '=A1>2',
+            row: 0,
+            column: 0,
+            rect: [0, 0, 4, 0],
+        });
+        // A second paint before the answer asks nothing more, and the answer's frame is a new version.
+        const asked = workers.started.at(-1)?.taken.length;
+        expect(styled(session)).toEqual([]);
+        expect(workers.started.at(-1)?.taken.length).toBe(asked);
+        expect(frames.run()).toBe(0);
+        workers.keep(false);
+        workers.deliver();
+        expect(frames.run()).toBe(1);
+        expect(session.context()).not.toBe(before);
+        const after = { late: false };
+        expect(Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]], after)).sort()).toEqual([
+            '2_0',
+            '3_0',
+            '4_0',
+        ]);
+        expect(after.late).toBe(false);
+        expect(workers.started.at(-1)?.taken.length).toBe(asked);
+        stop();
+    });
+});
+
 describe('what a pass computed reaches the kept counts and drawings', () => {
     const chart = {
         index: 'a0',
@@ -309,31 +462,45 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
         ).content(),
     );
 
-    test('a top-N rule on the second sheet counts again once the pass changed the cells it reads', () => {
+    test('a top-N rule on the second sheet counts again once the recalc changed the cells it reads', () => {
+        workers.hold(true);
         const session = Session.load(blankView(), text, [formulas]);
-        session.step((ctx) => view.changeSheet(ctx, 'T'));
-        const styled = () => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]]));
-        // The formulas are pending, so the first paint counts nothing.
-        expect(styled()).toEqual([]);
         const stop = session.run();
-        frames.run();
-        stop();
-        expect(styled()).toEqual(['4_1']);
+        try {
+            frames.run();
+            session.step((ctx) => view.changeSheet(ctx, 'T'));
+            const styled = () => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]]));
+            // The formulas are pending, so the first paint counts nothing.
+            expect(styled()).toEqual([]);
+            workers.started.at(-1)?.recalc();
+            frames.run();
+            expect(styled()).toEqual(['4_1']);
+        } finally {
+            workers.hold(false);
+            stop();
+        }
     });
 
-    test('a chart over formulas on the second sheet draws again once the pass changed them', () => {
+    test('a chart over formulas on the second sheet draws again once the recalc changed them', () => {
+        workers.hold(true);
         const session = Session.load(blankView(), text, [formulas]);
-        const drawn = () => {
-            const ctx = session.context();
-            const record = ctx.book.sheet('T')?.records('chart').get('c');
-            if (!record) throw new Error('no chart');
-            return sheetChartSvg(ctx, 'c', record);
-        };
-        const before = drawn();
         const stop = session.run();
-        frames.run();
-        stop();
-        expect(drawn()).not.toBe(before);
+        try {
+            frames.run();
+            const drawn = () => {
+                const ctx = session.context();
+                const record = ctx.book.sheet('T')?.records('chart').get('c');
+                if (!record) throw new Error('no chart');
+                return sheetChartSvg(ctx, 'c', record);
+            };
+            const before = drawn();
+            workers.started.at(-1)?.recalc();
+            frames.run();
+            expect(drawn()).not.toBe(before);
+        } finally {
+            workers.hold(false);
+            stop();
+        }
     });
 });
 

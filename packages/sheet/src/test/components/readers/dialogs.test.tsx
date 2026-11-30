@@ -4,7 +4,7 @@
 // ticks the values the cell holds, and the filter menu opens on the column's saved condition and offers no color to
 // filter by when a rule is too slow to give them.
 
-import { expect, spyOn, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -21,6 +21,7 @@ const { CustomNumberFormats } = await import('../../../components/FormatDialogs/
 const { CustomDateTimeFormats } = await import('../../../components/FormatDialogs/CustomDateTimeFormats');
 const { FilterMenu } = await import('../../../components/ContextMenu/FilterMenu');
 const { SLOW_RULE_FILTER } = await import('../../../state/modules/filter');
+const { RuleAnswers } = await import('../../../state/rule-answers');
 const { workbookOf } = await import('../../book');
 const { bookParams } = await import('./book-params');
 type SheetSpec = import('../../book').SheetSpec;
@@ -202,7 +203,7 @@ test("the filter menu opens on the column's saved condition", async () => {
     expect(document.querySelector<HTMLInputElement>('input[placeholder="Enter filter value"]')?.value).toBe('10');
 });
 
-test('the filter by color says the colors cannot be worked out when a rule is too slow', async () => {
+test('the filter by color says the colors cannot be worked out while a rule still answers', async () => {
     const cells: Record<string, number> = { C1: 0 };
     for (let r = 2; r <= 5000; r += 1) cells[`C${r}`] = r % 2;
     const workbook = workbookOf({
@@ -221,31 +222,18 @@ test('the filter by color says the colors cannot be worked out when a rule is to
             },
         },
     });
-    // Each ask takes a millisecond of a clock only the asks move.
-    let now = 0;
-    const clock = spyOn(performance, 'now').mockImplementation(() => now);
-    const compile = workbook.engine.compile.bind(workbook.engine);
-    spyOn(workbook.engine, 'compile').mockImplementation((sheet, stored) => {
-        const ask = compile(sheet, stored);
-        return (row, column) => {
-            now += 1;
-            return ask(row, column);
-        };
-    });
-    try {
-        await renderSheetDialog(
-            () => {},
-            {
-                ...bookParams(workbook),
-                filterContextMenu: { x: 0, y: 0, col: 2, startRow: 0, endRow: 4999, startCol: 2, endCol: 2 },
-            },
-            () => createElement(FilterMenu),
-        );
-        const byColor = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Filter by color');
-        await act(async () => byColor?.click());
-        expect(document.body.textContent).toContain(SLOW_RULE_FILTER);
-        expect(document.body.textContent).not.toContain('Filter by cell color');
-    } finally {
-        clock.mockRestore();
-    }
+    await renderSheetDialog(
+        () => {},
+        {
+            ...bookParams(workbook),
+            // A worker that has not answered yet.
+            rules: new RuleAnswers(() => {}),
+            filterContextMenu: { x: 0, y: 0, col: 2, startRow: 0, endRow: 4999, startCol: 2, endCol: 2 },
+        },
+        () => createElement(FilterMenu),
+    );
+    const byColor = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Filter by color');
+    await act(async () => byColor?.click());
+    expect(document.body.textContent).toContain(SLOW_RULE_FILTER);
+    expect(document.body.textContent).not.toContain('Filter by cell color');
 });

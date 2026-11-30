@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
+import { reader, workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { activeTabOf, sheetNames, workbookXml } from '../../../../lib/export/sheets/xlsx/package';
 
@@ -64,7 +63,7 @@ describe("a sheet's name in the workbook", () => {
 });
 
 describe('the workbook part', () => {
-    const sheets = cellsOf(
+    const sheets = reader(
         workbookOf(
             { name: 'Hidden', fields: { hide: 1 } },
             { name: 'Shown', records: { filter: { f: { rect: [1, 1, 9, 3] } } } },
@@ -74,7 +73,7 @@ describe('the workbook part', () => {
 
     test('opens on the first sheet shown; with every sheet hidden, on the first, shown', () => {
         expect(activeTabOf(sheets)).toBe(1);
-        expect(activeTabOf(cellsOf(workbookOf({ fields: { hide: 1 } }, { fields: { hide: 1 } })).sheets())).toBe(0);
+        expect(activeTabOf(reader(workbookOf({ fields: { hide: 1 } }, { fields: { hide: 1 } })).sheets())).toBe(0);
     });
 
     test('lists its sheets, the hidden ones hidden, and a filter database name per filtered sheet', () => {

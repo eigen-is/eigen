@@ -6,7 +6,6 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_RULE_RANGES, MAX_VALIDATIONS, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
-import { cellsOf } from '../../../engine/book/handle';
 import { dateToSerial } from '../../../engine/parser/helper/number';
 import type { Context } from '../../../state/context';
 import {
@@ -29,7 +28,7 @@ import {
 } from '../../../state/modules/data-validation';
 import { addValidation, clearValidations, validationAt } from '../../../state/modules/validation-rules';
 import type { Cell, DataValidationDraft, DataValidationRule, Sheet } from '../../../state/types';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { contextFactory, editInPlace, loaded, workbookContextFactory } from '../factories/context';
 import { cellsWithRules, validationsByCell } from '../factories/validations';
 
@@ -54,9 +53,7 @@ describe('getDropdownList', () => {
 
 // A cell that holds `value` against its rule, as the painter checks a cell of the book.
 function passes(ctx: Context, rule: DataValidationRule, value: Scalar | null, look: CellAttrs = {}) {
-    const sheet = cellsOf(workbookOf({ cells: value === null ? {} : { A1: value }, looks: [['A1', look]] })).sheet(
-        's1',
-    );
+    const sheet = reader(workbookOf({ cells: value === null ? {} : { A1: value }, looks: [['A1', look]] })).sheet('s1');
     if (!sheet) throw new Error('no sheet');
     return sheetCellPassesRule(ctx, rule, sheet, 0, 0, sheet.display(0, 0));
 }

@@ -4,6 +4,7 @@
 // records go when lines are inserted or deleted or a block moves, with the record ops undo puts after the inverse
 // edit; the workbook's appliers call it, and it checks and plans first and writes only once nothing can refuse.
 
+import type { Move } from '@workspace/formula';
 import { firstPushed, transformMove } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import { compareRules } from '@workspace/lib/sheets';
@@ -20,7 +21,6 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { covers, within } from '@workspace/lib/sheets/rect';
 import { mapChartRefs } from '../chart-data';
-import { moveOf } from './apply-move';
 import type { LineMap } from './record-lines';
 import {
     chartAfter,
@@ -565,6 +565,12 @@ function restoreOp<T extends ChangedKind>(
     gone: boolean,
 ): RecordOp {
     return gone ? wholeOp(type, sheet, id, old) : CHANGE_OP[type]({ sheet, id, set: old });
+}
+
+// The engine's move of the op's block.
+export function moveOf({ sheet, from: [top, left, bottom, right], toSheet, toRow, toColumn }: MoveOp): Move {
+    const rows = bottom - top + 1;
+    return { fromSheet: sheet, row: top, column: left, rows, columns: right - left + 1, toSheet, toRow, toColumn };
 }
 
 // The ops in the one order every reader lists them, whatever order its records were made in: the sheet's own fields

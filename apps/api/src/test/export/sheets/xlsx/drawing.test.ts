@@ -9,9 +9,8 @@ import {
 import type { Cell, Sheet, SheetChart, SheetFloatingObject, SheetImage } from '@workspace/lib/sheets';
 import { floatingItems, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { serializeFill, solidFill } from '@workspace/lib/vector';
-import { cellsOf as bookOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
 import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
+import { reader, workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { XmlElement } from '../../../../lib/core/xml';
 import { hasXmlName, xmlElements, xmlTrimmedText } from '../../../../lib/core/xml';
 import type { CountedWarningCode, TransformWarning } from '../../../../lib/document/transform/protocol';
@@ -121,7 +120,7 @@ function drawingIn(
     pictures: OfficeImages,
     lost: (code: CountedWarningCode) => void,
 ) {
-    const book = bookOf(workbookOf(...specs));
+    const book = reader(workbookOf(...specs));
     return drawingOf(book.sheets()[0], number, {
         book,
         sheetName: (id) => book.sheet(id)?.fields.name,

@@ -20,8 +20,8 @@ import type { Context } from '../context';
 import { styleObjectToCss } from '../utils';
 import { carriedLines } from './carry';
 import { getStyleByCell, scalarText } from './cell';
-import type { RuleFrame } from './condition-format';
-import { conditionalStyles, READ_BUDGET_MS } from './condition-format';
+import type { RuleRead } from './condition-format';
+import { conditionalStyles } from './condition-format';
 import { hexColor } from './inline-string';
 
 // Marks clipboard HTML as copied from a sheet.
@@ -53,8 +53,8 @@ export function copyActiveObject(cut: boolean) {
 }
 
 // A copy or cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
-// the text unquoted, since a consumer reads it as text rather than as TSV. A formula rule too slow to answer every
-// cell in READ_BUDGET_MS leaves the colors of the cells it did not reach out, and the copy says so.
+// the text unquoted, since a consumer reads it as text rather than as TSV. A formula rule whose answers are still on
+// their way leaves the colors of those cells out, and the copy says so.
 export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
     const ranges = ctx.selections ?? [];
     const sheetId = ctx.currentSheetId;
@@ -71,8 +71,8 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         rect[1] = Math.min(rect[1], range.column[0]);
         rect[3] = Math.max(rect[3], range.column[1]);
     }
-    const frame: RuleFrame = { until: performance.now() + READ_BUDGET_MS, late: false };
-    const cfCompute = conditionalStyles(ctx, [rect], frame);
+    const read: RuleRead = { late: false };
+    const cfCompute = conditionalStyles(ctx, [rect], read);
 
     let colgroup = '';
     let body = '';
@@ -122,7 +122,7 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
         plainText: cellsToTsv(text),
         cellText: text.map((row) => row.join('\t')).join('\n'),
     };
-    if (frame.late) ctx.warning = SLOW_RULE_COPY;
+    if (read.late) ctx.warning = SLOW_RULE_COPY;
 }
 
 // A merge's td carries the sides of its cells on its outer edge, the cells inside the copied rectangle read row by row,

@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { cellsOf } from '../../../engine/book/handle';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 
 describe('the test factory', () => {
-    const book = cellsOf(
+    const book = reader(
         workbookOf(
             {
                 cells: { A1: 2, B1: '=A1*3', C1: '=Data!A1&"x"', A2: { s: [{ v: 'rich', bl: 1 }] }, A3: 'text' },

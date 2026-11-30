@@ -14,6 +14,7 @@ import type { Book } from '../engine/book/handle';
 import { FormulaCache } from './modules';
 import type { CellGlyph } from './modules/cell-glyph';
 import type { FloatingRef } from './modules/floating';
+import { RuleAnswers } from './rule-answers';
 import type { Hooks } from './settings';
 import type {
     FilterOptions,
@@ -54,6 +55,10 @@ export type Context = {
     book: Book;
     // Why the document could not be loaded. The book is then the blank one, shown read-only.
     refusal?: RefusalKey;
+    // Whether a value on screen may still change with no further edit: the book loads or computes.
+    computing: boolean;
+    // What the book's formula rules answered at the cells asked so far.
+    rules: RuleAnswers;
     devicePixelRatio: number;
     activeObject?: FloatingRef;
     presences?: Presence[];
@@ -167,6 +172,8 @@ export function defaultContext(refs: RefValues): Context {
     return {
         sheets: [],
         book: { sheets: () => [], sheet: () => undefined },
+        computing: false,
+        rules: new RuleAnswers(() => {}),
         devicePixelRatio: globalThis.devicePixelRatio,
 
         currentSheetId: '',

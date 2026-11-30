@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
 import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
+import { reader, workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sheetGrid } from '../../../../lib/export/sheets/xlsx/cells';
 import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
@@ -11,7 +10,7 @@ function gridOf(...specs: SheetSpec[]) {
     const lost: CountedWarningCode[] = [];
     const record = (code: CountedWarningCode) => lost.push(code);
     const strings = sharedStringTable(record);
-    const book = cellsOf(workbookOf(...specs));
+    const book = reader(workbookOf(...specs));
     const [sheet] = book.sheets();
     const grid = sheetGrid(sheet, {
         styles: styleRegistry(record),

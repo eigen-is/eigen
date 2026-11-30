@@ -4,13 +4,13 @@
 // lands on is replaced, comments included. Its inverse moves the block back, then writes back what the cells it landed
 // on outside it held, the records the move removed or changed, and the formulas it made lossy.
 
-import type { Move } from '@workspace/formula';
 import type { FormatOp, InputOp, MoveOp, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { covers, intersect, outsideOf, within } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { wornLooks } from './apply-format';
 import type { Gathered } from './apply-input';
 import { inputOf, inputOfBlocks, lostInputs } from './apply-input';
+import { moveOf } from './records';
 import type { Workbook } from './workbook';
 
 // `checked`, it throws before a write when the block could leave the workbook over a limit inside a batch where it
@@ -71,12 +71,6 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     inverse.push(...plan.restore);
     inverse.push(...movedBack(lostInputs(book, result), op, target));
     return inverse;
-}
-
-// The engine's move of the op's block.
-export function moveOf({ sheet, from: [top, left, bottom, right], toSheet, toRow, toColumn }: MoveOp): Move {
-    const rows = bottom - top + 1;
-    return { fromSheet: sheet, row: top, column: left, rows, columns: right - left + 1, toSheet, toRow, toColumn };
 }
 
 // The lossy formulas are read where the move left them, and written back after the move back: those in the block go

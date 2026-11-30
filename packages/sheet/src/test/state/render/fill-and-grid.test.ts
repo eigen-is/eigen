@@ -5,11 +5,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { ConditionalFormatRecord } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { cellsOf } from '../../../engine/book/handle';
 import { Canvas } from '../../../state/canvas';
 import type { Context } from '../../../state/context';
 import type { SheetSpec } from '../../book';
-import { workbookOf } from '../../book';
+import { reader, workbookOf } from '../../book';
 import { workbookContextFactory } from '../factories/context';
 
 installHappyDom();
@@ -54,7 +53,7 @@ function painted(ctx: Context): Painted {
         },
     });
     const element = Object.assign(document.createElement('canvas'), { getContext: () => context });
-    new Canvas(element, ctx, { until: Number.POSITIVE_INFINITY, late: false }).drawMain({
+    new Canvas(element, ctx).drawMain({
         scrollWidth: 0,
         scrollHeight: 0,
         drawWidth: 148,
@@ -73,7 +72,7 @@ const grid = (spec: SheetSpec, params: Partial<Context> = {}) => {
         devicePixelRatio: 1,
         ...params,
     });
-    ctx.book = cellsOf(workbookOf({ id: ctx.currentSheetId, ...spec }));
+    ctx.book = reader(workbookOf({ id: ctx.currentSheetId, ...spec }));
     return ctx;
 };
 

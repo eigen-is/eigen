@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { CellLink } from '@workspace/lib/sheets';
-import { cellsOf } from '../../../../../../../packages/sheet/src/engine/book/handle';
 import type { SheetSpec } from '../../../../../../../packages/sheet/src/test/book';
-import { workbookOf } from '../../../../../../../packages/sheet/src/test/book';
+import { reader, workbookOf } from '../../../../../../../packages/sheet/src/test/book';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
@@ -11,7 +10,7 @@ import { worksheetPart } from '../../../../lib/export/sheets/xlsx/worksheet';
 function partOf(spec: SheetSpec, options: { selected?: boolean; names?: Map<string, string>; drawing?: string } = {}) {
     const lost: CountedWarningCode[] = [];
     const record = (code: CountedWarningCode) => lost.push(code);
-    const book = cellsOf(workbookOf(spec));
+    const book = reader(workbookOf(spec));
     const part = worksheetPart(book.sheets()[0], {
         writtenName: (name) => options.names?.get(name),
         sheetName: (id) => book.sheet(id)?.fields.name,

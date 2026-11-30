@@ -1,51 +1,72 @@
-// One open workbook in a tab: the Session owns the book and the Context every part of the grid reads, and every change
-// of either goes through it. `load` builds the book from the stored snapshot and the log, and small passes compute it
-// in each frame's work time, so a large workbook paints before its last formula is done; `step` is a change of the
-// view alone. Each version of the book gives the Context a new handle, which is how a reader knows to read again. It
-// knows no React and no Yjs.
+// One open workbook in a tab: the Session owns the Context every part of the grid reads, and every change of it goes
+// through here. The book itself and its formula engine live in a worker, so no load or recalc holds up a frame. The
+// Session keeps one passive copy, the value view and the dress, which the worker's posts land in as they arrive, and
+// cuts one version of the Context a frame: a new handle over the copy, which is how a reader knows to read again.
+// `step` is a change of the view alone. A worker that fails is replaced by a new one, which loads the document again.
 
 import type { Batch, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { produce } from 'immer';
+import type { FromWorker, ToWorker } from '../engine/book/book-worker';
+import { blankSheet, Dress } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
-import { blankBook, loadBook } from '../engine/book/load-book';
-import type { Workbook } from '../engine/book/workbook';
+import { ValueView } from '../engine/book/value-view';
 import type { Context } from './context';
-import { FRAME_WORK_MS } from './modules/condition-format';
+import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
 
-// The formulas of one pass, so a frame's clock is read often enough to end its work near its time.
-const PASS_FORMULAS = 16;
+// A worker started ahead of its Session, by an editor whose document still syncs: its boot is over at the load.
+let spare: Worker | undefined;
+
+function startWorker(): Worker {
+    return new Worker(new URL('../engine/book/worker-entry.ts', import.meta.url), { type: 'module' });
+}
+
+export function warmBookWorker(): void {
+    spare ??= startWorker();
+}
 
 export class Session {
-    private readonly workbook: Workbook;
+    private readonly snapshot: string | undefined;
+    private readonly batches: readonly (Batch | null)[];
+    private readonly rules = new RuleAnswers((ask) => this.send({ t: 'ask', ...ask }));
+    private worker: Worker | undefined;
+    private view = new ValueView();
+    // Until the load lands: the blank book.
+    private dress = new Dress([blankSheet()]);
     private ctx: Context;
+    private refusal: RefusalKey | undefined;
+    private settled = false;
+    // Whether a worker failed and none has settled since: a second failure then ends the retries.
+    private failed = false;
     private frame = 0;
+    // What the posts since the last version changed, or null when none landed.
+    private changed: Changed | null = null;
     private readonly listeners = new Set<() => void>();
 
-    private constructor(view: Context, workbook: Workbook, refusal: RefusalKey | undefined) {
-        this.workbook = workbook;
-        this.ctx = view;
-        this.version('all', refusal);
+    private constructor(view: Context, snapshot: string | undefined, batches: readonly (Batch | null)[]) {
+        this.snapshot = snapshot;
+        this.batches = batches;
+        this.ctx = { ...view, rules: this.rules };
+        this.version('all');
     }
 
-    // The document as stored, its snapshot's text and its log from the first entry, shown in `view`. A load the book
-    // refuses, or a text that is no book, shows the blank book read-only, with the reason in the Context.
+    // The document as stored, its snapshot's text and its log from the first entry, shown in `view`: blank until the
+    // worker has loaded it. A load the book refuses, or a text that is no book, shows the blank book read-only, with
+    // the reason in the Context.
     public static load(view: Context, snapshot: string | undefined, batches: readonly (Batch | null)[]): Session {
-        const loaded = loadBook(snapshot, batches);
-        if (typeof loaded === 'string') return new Session(view, blankBook(), loaded);
-        return new Session(view, loaded, undefined);
+        return new Session(view, snapshot, batches);
     }
 
-    // Starts computing what the load left, and returns the function that stops it, for the tab's unmount.
+    // Starts the worker on the document, and returns the function that stops it, for the tab's unmount.
     public readonly run = (): (() => void) => {
-        document.addEventListener('visibilitychange', this.recalcSoon);
-        this.recalcSoon();
+        this.start();
         return () => {
-            document.removeEventListener('visibilitychange', this.recalcSoon);
             cancelAnimationFrame(this.frame);
             this.frame = 0;
+            this.worker?.terminate();
+            this.worker = undefined;
         };
     };
 
@@ -62,54 +83,84 @@ export class Session {
         this.commit(produce(this.ctx, recipe));
     };
 
-    // Passes until the frame's work time is used, and none while the tab is hidden: the book keeps what is left to
-    // compute, and the tab's return goes on. The paints of the frame ask their formula rules in the time left.
-    private readonly recalcSoon = (): void => {
-        if (this.frame !== 0 || document.hidden) return;
-        this.frame = requestAnimationFrame((time) => {
-            this.frame = 0;
-            // Each pass names its runs of changed cells, a sheet, a column, a first and a last row: a run right
-            // below the last one, as the next pass down a column gives, goes on with it.
-            const runs: number[] = [];
-            let stopped: boolean;
-            // A frame that starts past its time still runs one pass, so a load goes on whatever runs before it.
-            do {
-                const pass = this.workbook.engine.recalc(PASS_FORMULAS);
-                const { changed } = pass;
-                for (let at = 0; at < changed.length; at += 4) {
-                    const last = runs.length - 4;
-                    if (
-                        last >= 0 &&
-                        runs[last] === changed[at] &&
-                        runs[last + 1] === changed[at + 1] &&
-                        runs[last + 3] + 1 === changed[at + 2]
-                    ) {
-                        runs[last + 3] = changed[at + 3];
-                    } else {
-                        runs.push(changed[at], changed[at + 1], changed[at + 2], changed[at + 3]);
-                    }
-                }
-                stopped = pass.stopped;
-            } while (stopped && performance.now() < time + FRAME_WORK_MS);
-            if (runs.length > 0) {
-                const ids = [...this.workbook.sheets.keys()];
-                const cells: [string, Rect][] = [];
-                for (let at = 0; at < runs.length; at += 4) {
-                    const column = runs[at + 1];
-                    cells.push([ids[runs[at]], [runs[at + 2], column, runs[at + 3], column]]);
-                }
-                this.version(cells, this.ctx.refusal);
-            }
-            if (stopped) this.recalcSoon();
-        });
+    private start(): void {
+        const worker = spare ?? startWorker();
+        spare = undefined;
+        worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.take(data);
+        worker.onerror = this.restart;
+        worker.onmessageerror = this.restart;
+        this.worker = worker;
+        this.send({ t: 'load', snapshot: this.snapshot, batches: this.batches });
+    }
+
+    // A throw in the worker left its book in no known state. A new worker loads the document again, once: a
+    // document that fails a second worker too is shown as one that cannot be read.
+    private readonly restart = (): void => {
+        this.worker?.terminate();
+        if (!this.failed) {
+            this.failed = true;
+            this.start();
+            return;
+        }
+        this.worker = undefined;
+        this.view = new ValueView();
+        this.dress = new Dress([blankSheet()]);
+        this.refusal = 'unreadable';
+        this.settled = true;
+        this.note('all');
     };
 
+    private send(message: ToWorker): void {
+        this.worker?.postMessage(message);
+    }
+
+    // A post lands in the copy at once.
+    private take(message: FromWorker): void {
+        if (message.t === 'answers') {
+            this.rules.land(message.id, message.bytes);
+            this.note([]);
+            return;
+        }
+        const { fresh, dress, values } = message;
+        if (fresh) {
+            this.view = new ValueView();
+            this.dress = new Dress([]);
+            this.refusal = message.refusal;
+        }
+        if (dress) this.dress.wear(dress);
+        this.view.land(values);
+        this.settled = message.settled;
+        if (message.settled) this.failed = false;
+        const cells: [string, Rect][] = [];
+        for (const { sheet, column, top, kind } of values.runs) {
+            if (kind.length > 0) cells.push([sheet, [top, column, top + kind.length - 1, column]]);
+        }
+        // A load shows at once: the grid's first paint of the document waits for no frame.
+        if (fresh) this.version('all');
+        else this.note(dress || values.all ? 'all' : cells);
+    }
+
+    // The versions of a frame's posts are cut as one.
+    private note(changed: Changed): void {
+        const { changed: before } = this;
+        this.changed = before === 'all' || changed === 'all' ? 'all' : [...(before ?? []), ...changed];
+        if (this.frame !== 0) return;
+        this.frame = requestAnimationFrame(() => {
+            this.frame = 0;
+            const cut = this.changed ?? [];
+            this.changed = null;
+            this.version(cut);
+        });
+    }
+
     // A new version of the book: a new handle, and the view settled on what the version changed.
-    private version(changed: Changed, refusal: RefusalKey | undefined): void {
+    private version(changed: Changed): void {
+        const { refusal, settled } = this;
         this.commit(
             produce(this.ctx, (ctx: Context) => {
-                ctx.book = cellsOf(this.workbook);
+                ctx.book = cellsOf(this.dress, this.view);
                 ctx.refusal = refusal;
+                ctx.computing = !settled;
                 if (refusal) ctx.allowEdit = false;
                 settleView(ctx, changed);
             }),

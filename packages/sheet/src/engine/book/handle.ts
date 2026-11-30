@@ -1,11 +1,12 @@
 // The one way to read a workbook: what a cell holds and shows, the look it wears, its lines, merges and records,
 // sheet by sheet in tab order. A reader takes a book from `cellsOf` and reads through it, never through the workbook's
-// parts. A read hands out what the parts hold, such as the interned look or a stored record, and builds only what it
-// returns, so a screen of reads stays cheap.
+// parts. The values come from the engine where the workbook lives, and from a view of them on an editor's painting
+// thread. A read hands out what the parts hold, such as the interned look or a stored record, and builds only what
+// it returns, so a screen of reads stays cheap.
 
-import type { Literal } from '@workspace/formula';
+import type { Engine, Literal } from '@workspace/formula';
 import { isDateFormat, isError, numberDisplay } from '@workspace/formula/format';
-import { parseStored, printA1, sheetFinder, storedText } from '@workspace/formula/text';
+import { parseStored, printA1 } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type {
     CellAttrs,
@@ -21,10 +22,9 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
-import { cellAt } from './apply-input';
 import type { LookSpan } from './bands';
-import { textOf } from './extras';
-import type { BookSheet, Workbook } from './workbook';
+import type { BookSheet, Dress } from './dress';
+import { contentOf, textOf } from './extras';
 
 // What a cell holds, for a reader outside the engine's folder, which cannot import the engine.
 export type { Literal };
@@ -34,10 +34,16 @@ export type Book = {
     readonly sheet: (id: string) => Sheet | undefined;
 };
 
+// The reads a book makes of its cells' values.
+export type Values = Pick<
+    Engine,
+    'valueOf' | 'formulaOf' | 'isGiven' | 'nextCell' | 'nextInRow' | 'lastRow' | 'lastColumn'
+>;
+
 // The workbook as it is now. A book holds no copy, so it reads every later edit too, but its sheets are the ones the
-// workbook held when it was made: one deleted since throws at a read, as the engine does, and reads again once added.
-export function cellsOf(book: Workbook): Book {
-    const sheets = [...book.sheets.keys()].map((id) => new Sheet(id, book));
+// workbook held when it was made: one deleted since throws at a read, and reads again once added.
+export function cellsOf(book: Dress, values: Values): Book {
+    const sheets = [...book.sheets.keys()].map((id) => new Sheet(id, book, values));
     const byId = new Map(sheets.map((sheet) => [sheet.id, sheet]));
     return { sheets: () => sheets, sheet: (id) => byId.get(id) };
 }
@@ -55,7 +61,8 @@ export function shown(value: Literal, look: Readonly<CellAttrs>): string {
 export class Sheet {
     public constructor(
         public readonly id: string,
-        private readonly book: Workbook,
+        private readonly book: Dress,
+        private readonly cells: Values,
     ) {}
 
     public get fields(): Readonly<SheetFields> {
@@ -70,7 +77,7 @@ export class Sheet {
     }
 
     public value(row: number, column: number): Literal | null {
-        return this.book.engine.valueOf(this.id, row, column);
+        return this.cells.valueOf(this.id, row, column);
     }
 
     // The value a rule, a filter or a sum compares, an error as its own text.
@@ -87,31 +94,25 @@ export class Sheet {
 
     // What an input op would say to put the cell back.
     public content(row: number, column: number): CellContent | null {
-        return cellAt(this.book, this.id, this.parts.extras, row, column);
+        const { cells, id } = this;
+        const formula = cells.formulaOf(id, row, column);
+        const given = formula !== null && cells.isGiven(id, row, column);
+        return contentOf(cells.valueOf(id, row, column), formula, given, this.parts.extras.at(row, column));
     }
 
     public hasFormula(row: number, column: number): boolean {
-        return this.book.engine.formulaOf(this.id, row, column) !== null;
+        return this.cells.formulaOf(this.id, row, column) !== null;
     }
 
     // The cell's formula as a person types it there, with its =, or null. Text that never parsed is as it was typed.
     public formula(row: number, column: number): string | null {
-        const stored = this.book.engine.formulaOf(this.id, row, column);
+        const stored = this.cells.formulaOf(this.id, row, column);
         if (stored === null) return null;
         const tree = parseStored(stored);
         if ('reason' in tree) return stored.slice(1);
         return printA1(tree, row, column, (id) =>
             this.book.sheets.has(id) ? this.book.records.fields(id).name : undefined,
         );
-    }
-
-    // A formula as a person types it at a cell of this sheet, compiled once. An ask is its value as if it sat in the
-    // asked cell, its relative references reading from there, against the values the cells hold now. A formula too
-    // long to store has no value anywhere.
-    public ask(typed: string, row: number, column: number): (row: number, column: number) => Literal | null {
-        const named = [...this.book.sheets.keys()].map((id) => ({ id, name: this.book.records.fields(id).name }));
-        const stored = storedText(typed, row, column, sheetFinder(named));
-        return typeof stored === 'string' ? this.book.engine.compile(this.id, stored) : () => null;
     }
 
     // An empty cell shows nothing whatever its format, so a screen of them formats nothing.
@@ -147,13 +148,13 @@ export class Sheet {
 
     // The cells that hold a value or a formula, in column order then row order.
     public *values([top, left, bottom, right]: Rect = WHOLE_GRID): Generator<{ r: number; c: number }> {
-        const { engine } = this.book;
-        const last = Math.min(right, engine.lastColumn(this.id));
+        const { cells } = this;
+        const last = Math.min(right, cells.lastColumn(this.id));
         for (let c = left; c <= last; c += 1) {
             for (
-                let r = engine.nextCell(this.id, c, top, bottom);
+                let r = cells.nextCell(this.id, c, top, bottom);
                 r >= 0;
-                r = engine.nextCell(this.id, c, r + 1, bottom)
+                r = cells.nextCell(this.id, c, r + 1, bottom)
             ) {
                 yield { r, c };
             }
@@ -163,17 +164,16 @@ export class Sheet {
     // The first column from `column` toward `last`, to either side, where a row holds a value or a formula, or -1:
     // the cells `values` walks, read along a row.
     public nextInRow(row: number, column: number, last: number): number {
-        return this.book.engine.nextInRow(this.id, row, column, last);
+        return this.cells.nextInRow(this.id, row, column, last);
     }
 
     // The used range: the styled part joined with the last row and column that hold a value or a formula, -1 for
     // none. A cell that holds only a link or a mark shows nothing, so it is not counted.
     public extent(): { lastRow: number; lastColumn: number } {
-        const { engine } = this.book;
         const styled = this.parts.bands.extent();
         return {
-            lastRow: Math.max(styled.lastRow, engine.lastRow(this.id)),
-            lastColumn: Math.max(styled.lastColumn, engine.lastColumn(this.id)),
+            lastRow: Math.max(styled.lastRow, this.cells.lastRow(this.id)),
+            lastColumn: Math.max(styled.lastColumn, this.cells.lastColumn(this.id)),
         };
     }
 

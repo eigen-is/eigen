@@ -14,8 +14,8 @@ import type { Context } from '../context';
 import type { FilterCondition, FilterConditionName, FilterOptions, SingleRange } from '../types';
 import { rgbToHex } from '../utils';
 import { scalarText } from './cell';
-import type { RuleFrame } from './condition-format';
-import { checkCF, conditionalStyles, READ_BUDGET_MS } from './condition-format';
+import type { RuleRead } from './condition-format';
+import { checkCF, conditionalStyles } from './condition-format';
 import { normalizeSelection } from './selection';
 import { sortDataRange } from './sort';
 import { isRealNull, isRealNum } from './validation';
@@ -453,16 +453,16 @@ export type FilterColor = {
 export const SLOW_RULE_FILTER = 'The colors of this column cannot be worked out fast enough to filter by.';
 
 // The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none. A
-// formula rule too slow to answer every row in READ_BUDGET_MS makes the column `late`, offering no color at all, since
-// a row it did not reach would be filtered by the wrong one.
+// formula rule whose answers are still on their way makes the column `late`, offering no color at all, since a row
+// with no answer yet would be filtered by the wrong one.
 export function getFilterColumnColors(ctx: Context, col: number, startRow: number, endRow: number) {
     const bgMap: Map<string, FilterColor> = new Map();
     const fcMap: Map<string, FilterColor> = new Map();
 
-    const frame: RuleFrame = { until: performance.now() + READ_BUDGET_MS, late: false };
-    const cfCompute = conditionalStyles(ctx, [[startRow + 1, col, endRow, col]], frame);
+    const read: RuleRead = { late: false };
+    const cfCompute = conditionalStyles(ctx, [[startRow + 1, col, endRow, col]], read);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (sheet == null || frame.late) return { bgColors: [], fcColors: [], late: frame.late };
+    if (sheet == null || read.late) return { bgColors: [], fcColors: [], late: read.late };
 
     for (let r = startRow + 1; r <= endRow; r += 1) {
         const look = sheet.look(r, col);

@@ -4,6 +4,8 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
+// The workbook's worker, on this thread.
+await import('../../../../../../../packages/sheet/src/test/workers');
 
 const Y = await import('yjs');
 const { WebsocketProvider } = await import('y-websocket');

@@ -21,7 +21,7 @@ import { normalizeSelection } from './modules/selection';
 export type Changed = 'all' | readonly (readonly [sheet: string, rect: Rect])[];
 
 export function settleView(ctx: Context, changed: Changed): void {
-    forgetRules(ctx.book, changed);
+    forgetRules(ctx, changed);
     forgetChartDrawings(ctx.book, changed);
     if (changed !== 'all') return;
     settleCurrentSheet(ctx);

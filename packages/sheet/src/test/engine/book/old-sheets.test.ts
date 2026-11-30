@@ -4,7 +4,6 @@ import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { Cell, CellBorderSides, MergeCell, SheetChart, SheetImage } from '@workspace/lib/sheets';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { generateKeyBetween } from '@workspace/lib/vector';
-import { cellsOf } from '../../../engine/book/handle';
 import { bookContentOf, bookOf, oldId, scopedId } from '../../../engine/book/old-sheets';
 import { Workbook } from '../../../engine/book/workbook';
 import { createDefaultSheets } from '../../../engine/defaults';
@@ -12,6 +11,7 @@ import { booleanDisplay } from '../../../engine/format';
 import { replaySheetsOps } from '../../../engine/replay-ops';
 import type { Sheet } from '../../../state';
 import { initSheetData } from '../../../state/modules/sheet';
+import { reader } from '../../book';
 import type { Random } from '../../state/factories/workbook-fuzz';
 import { fresh, nextBatch, random, workbook } from '../../state/factories/workbook-fuzz';
 import type { Difference } from './old-conformance';
@@ -20,7 +20,7 @@ import { overlappingMerges, wideMatrix } from './peer-states';
 
 function conform(sheets: readonly Sheet[]): Difference[] {
     const content = bookContentOf(sheets);
-    return differences(sheets, cellsOf(new Workbook(content)), content.sheets).filter(({ allowed }) => !allowed);
+    return differences(sheets, reader(new Workbook(content)), content.sheets).filter(({ allowed }) => !allowed);
 }
 
 const FORMATS = ['General', '0.00', '#,##0', '0%', 'yyyy-mm-dd', '"$"#,##0.00', '0.0E+00'];
@@ -29,7 +29,7 @@ const SIDE = { style: 1, color: '#000000' };
 const ERRORS = ['#DIV/0!', '#N/A', '#VALUE!', '#REF!'];
 
 // The book the old sheets load as.
-const loaded = (sheets: Parameters<typeof bookContentOf>[0]) => cellsOf(new Workbook(bookContentOf(sheets)));
+const loaded = (sheets: Parameters<typeof bookContentOf>[0]) => reader(new Workbook(bookContentOf(sheets)));
 
 // A side of a cost ratio: the sheets loaded `count` times, so a reading is long enough to compare.
 const rounds = (count: number, sheets: Parameters<typeof bookContentOf>[0]) => ({
@@ -257,7 +257,7 @@ describe('engine/book/old-sheets', () => {
             { id: 'a', name: 'A', data: [[{ v: 2 }, { f: '=A1*100', v: 3 }, { f: '=SUM(', v: 'old' }]] },
         ];
         const content = bookContentOf(sheets);
-        const sheet = cellsOf(new Workbook(content)).sheet('a');
+        const sheet = reader(new Workbook(content)).sheet('a');
         expect(content.computed).toBe(true);
         expect([sheet?.value(0, 1), sheet?.value(0, 2)]).toEqual([3, 'old']);
         expect(sheet?.content(0, 2)?.f).toBe('==SUM(');
@@ -281,7 +281,7 @@ describe('engine/book/old-sheets', () => {
                 ],
             },
         ];
-        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
+        const sheet = reader(new Workbook(bookContentOf(sheets))).sheet('a');
         expect(sheet?.content(0, 0)?.f).toBe(fits);
         expect([sheet?.content(0, 1), sheet?.content(0, 2)]).toEqual([{ v: 2 }, { v: 'old' }]);
     });
@@ -305,7 +305,7 @@ describe('engine/book/old-sheets', () => {
                 },
             }));
         const ids = (sheets: Sheet[]) => {
-            const book = cellsOf(new Workbook(bookContentOf(sheets)));
+            const book = reader(new Workbook(bookContentOf(sheets)));
             return ['a', 'b', 'c'].map((id) => [
                 ...(book.sheet(id)?.records('conditionalFormat').keys() ?? []),
                 ...(book.sheet(id)?.records('validation').keys() ?? []),
@@ -328,7 +328,7 @@ describe('engine/book/old-sheets', () => {
         };
         const sheets: Sheet[] = [{ id: sheet, name: 'A', data: [[{ v: 1 }]], conditionalFormats: { [id]: rule } }];
         const content = bookContentOf(sheets);
-        const book = cellsOf(new Workbook(content));
+        const book = reader(new Workbook(content));
         const [held] = book.sheet(sheet)?.records('conditionalFormat').keys() ?? [];
         expect([held, oldId(held ?? '')]).toEqual([scopedId(sheet, id), id]);
         const found = differences(sheets, book, content.sheets);
@@ -366,7 +366,7 @@ describe('engine/book/old-sheets', () => {
             },
         ];
         const content = bookContentOf(sheets);
-        const book = cellsOf(new Workbook(content));
+        const book = reader(new Workbook(content));
         const b = book.sheet('b');
         expect([...(b?.records('comment') ?? [])]).toEqual([
             [other, { row: 0, column: 0 }],
@@ -411,7 +411,7 @@ describe('engine/book/old-sheets', () => {
             },
         ];
         const content = bookContentOf(sheets);
-        const found = differences(sheets, cellsOf(new Workbook(content)), content.sheets);
+        const found = differences(sheets, reader(new Workbook(content)), content.sheets);
         expect(found.map(({ at, read, allowed }) => [at, read, allowed])).toEqual([
             ['2,0', 'display', 'G m without v'],
             ['row 6', 'row', 'a row a filter column hides outside the filter range'],
@@ -422,7 +422,7 @@ describe('engine/book/old-sheets', () => {
         const image: SheetImage = { id: 'i', index: 'a0', x: 0, y: 0, width: 1, height: 1, mediaName: 'i.png' };
         const images = JSON.parse(JSON.stringify({ bad: 7 }));
         const sheets: Sheet[] = [{ id: 'a', name: 'A', data: [], images: { ...images, i: image } }];
-        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
+        const sheet = reader(new Workbook(bookContentOf(sheets))).sheet('a');
         expect([...(sheet?.records('image') ?? [])]).toEqual([['i', image]]);
         expect(sheet?.records('image').get('i')).toBe(image);
     });
@@ -438,7 +438,7 @@ describe('engine/book/old-sheets', () => {
         const sheets: Sheet[] = [
             { id: 'a', name: 'A', data: [[null]], config: { rowlen: { ...sizes, 5: Infinity }, columnlen: sizes } },
         ];
-        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('a');
+        const sheet = reader(new Workbook(bookContentOf(sheets))).sheet('a');
         expect([0, 1, 2, 3, 4, 5, 6].map((line) => sheet?.row(line).size)).toEqual([
             undefined,
             undefined,
@@ -510,7 +510,7 @@ describe('engine/book/old-sheets', () => {
             '[[{"v":{"a":1},"m":"x"},{"v":"#N/A","ct":{"fa":"@","t":"s"}},{"v":"#N/A","ct":{"fa":"General","t":"e"}},' +
                 '{"f":"=1/0","v":"#DIV/0!"},{"v":"#REF!"}]]',
         );
-        const sheet = cellsOf(new Workbook(bookContentOf([{ id: 'a', name: 'A', data }]))).sheet('a');
+        const sheet = reader(new Workbook(bookContentOf([{ id: 'a', name: 'A', data }]))).sheet('a');
         const read = (column: number) => {
             const value = sheet?.value(0, column);
             return typeof value === 'object' && value !== null ? { error: value.text } : value;
@@ -522,7 +522,7 @@ describe('engine/book/old-sheets', () => {
         const data = JSON.parse(
             '[[{"v":2,"ct":{"fa":7}},{"ct":{"t":"inlineStr","s":[{"v":"a","bl":1},null]}},{"ct":{"t":"inlineStr","s":[null]}}]]',
         );
-        const sheet = cellsOf(new Workbook(bookContentOf([{ id: 'a', name: 'A', data }]))).sheet('a');
+        const sheet = reader(new Workbook(bookContentOf([{ id: 'a', name: 'A', data }]))).sheet('a');
         expect([sheet?.look(0, 0).fa, sheet?.value(0, 0)]).toEqual([undefined, 2]);
         expect([sheet?.content(0, 1)?.s, sheet?.content(0, 2)]).toEqual([[{ v: 'a', bl: 1 }], null]);
     });
@@ -588,7 +588,7 @@ describe('engine/book/old-sheets', () => {
             [1, 0, { v: 2 }],
             [1, 1, { v: 3 }],
         ]);
-        const sheet = cellsOf(new Workbook(content)).sheet('s');
+        const sheet = reader(new Workbook(content)).sheet('s');
         expect([sheet?.look(0, 0).bdt, sheet?.look(1, 1).bdt, sheet?.look(1, 2).bdt]).toEqual([
             SIDE,
             undefined,
@@ -628,7 +628,7 @@ describe('engine/book/old-sheets', () => {
                 '{"ct":{"t":"inlineStr","s":[{"v":5,"ff":{}},{"v":"b","ff":"Arial"}]}}]]',
         );
         const content = bookContentOf([{ id: 'a', name: 'A', data }]);
-        const sheet = cellsOf(new Workbook(content)).sheet('a');
+        const sheet = reader(new Workbook(content)).sheet('a');
         expect(content.sheets[0]?.records.comment).toEqual({});
         expect([sheet?.value(0, 1), sheet?.content(0, 2)?.s]).toEqual([null, [{ v: '' }, { v: 'b', ff: 'Arial' }]]);
     });
@@ -652,7 +652,7 @@ describe('engine/book/old-sheets', () => {
         const added = { id: 'b', name: 'B', order: 1, data };
         const sheets = replaySheetsOps(base, [[{ op: 'addSheet', id: 'b', path: [], value: added }]]);
         expect(sheets[1].data?.[1]).toBeNull();
-        const sheet = cellsOf(new Workbook(bookContentOf(sheets))).sheet('b');
+        const sheet = reader(new Workbook(bookContentOf(sheets))).sheet('b');
         expect([sheet?.value(0, 0), sheet?.value(1, 0), sheet?.value(2, 1)]).toEqual([1, null, 2]);
         expect([...(sheet?.records('comment').keys() ?? [])]).toEqual(['c']);
     });

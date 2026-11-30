@@ -8,8 +8,8 @@ import type { SingleRange } from '../../engine/types';
 import type { Context } from '../context';
 import { movedLines } from '../modules/carry';
 import { copy } from '../modules/clipboard';
-import type { RuleFrame } from '../modules/condition-format';
-import { conditionalStyles, READ_BUDGET_MS } from '../modules/condition-format';
+import type { RuleRead } from '../modules/condition-format';
+import { conditionalStyles } from '../modules/condition-format';
 import { selectIsOverlap } from '../modules/selection';
 import { cancelPaintModel } from '../modules/toolbar';
 
@@ -32,10 +32,10 @@ export function handleCut(ctx: Context) {
     handleCopy(ctx, { cut: ctx.allowEdit });
 }
 
-// A formula rule too slow to answer every cell in READ_BUDGET_MS may color one the rest did not reach, so it refuses.
+// A formula rule whose answers are still on their way may color a cell, so it refuses.
 function holdsConditionalFormat(ctx: Context, rects: readonly Rect[]): boolean {
-    const frame: RuleFrame = { until: performance.now() + READ_BUDGET_MS, late: false };
-    return Object.keys(conditionalStyles(ctx, rects, frame)).length > 0 || frame.late;
+    const read: RuleRead = { late: false };
+    return Object.keys(conditionalStyles(ctx, rects, read)).length > 0 || read.late;
 }
 
 // Several ranges paste as one block only when they all span the same rows or the same columns.

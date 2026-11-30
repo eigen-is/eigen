@@ -15,6 +15,8 @@ import type {
     SheetFields,
 } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
+import type { Book } from '../engine/book/handle';
+import { cellsOf } from '../engine/book/handle';
 import { Workbook } from '../engine/book/workbook';
 import { LooksGrid } from './engine/book/looks-grid';
 
@@ -30,6 +32,11 @@ export type SheetSpec = {
     merges?: readonly string[];
     records?: SheetContent['records'];
 };
+
+// A workbook as a reader holds it, its values read from its engine.
+export function reader(book: Workbook): Book {
+    return cellsOf(book, book.engine);
+}
 
 export function workbookOf(...specs: SheetSpec[]): Workbook {
     const named = specs.map((spec, at) => ({ id: spec.id ?? `s${at + 1}`, name: spec.name ?? `Sheet${at + 1}` }));

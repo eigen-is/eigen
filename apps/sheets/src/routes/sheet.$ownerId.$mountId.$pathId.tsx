@@ -5,6 +5,7 @@
 // in.
 
 import { createFileRoute } from '@tanstack/react-router';
+import { warmBookWorker } from '@workspace/sheet';
 import { eigenDocEditorValidateSearch } from '@workspace/ui/components/drive';
 import { EigenDocEditorRoute } from '@workspace/ui/components/layout/app';
 import { guardLinkRoute } from '@workspace/ui/components/layout/pages';
@@ -12,7 +13,11 @@ import { useLatchedDocSearchTerm } from '@workspace/ui/hooks/use-latched-doc-sea
 import { SheetEditor } from '../components/sheets/editor';
 
 export const Route = createFileRoute('/sheet/$ownerId/$mountId/$pathId')({
-    beforeLoad: (match) => guardLinkRoute(match, match.params),
+    beforeLoad: (match) => {
+        // The workbook's worker boots while the document syncs.
+        warmBookWorker();
+        return guardLinkRoute(match, match.params);
+    },
     component: SheetView,
     validateSearch: eigenDocEditorValidateSearch,
 });

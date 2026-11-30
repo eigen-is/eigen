@@ -2,12 +2,11 @@
 // order. drawFrame paints a frame whole, as after an edit or a resize. After a scroll alone, scrollFrame moves the
 // pixels of each pane that scrolled and repaints what came into view, plus a thin band at the pane's ends. Every
 // painter places the sheet by a plain offset, and each pane of cells is clipped to its own rect, so both give the same
-// picture. The panes share the frame's time for formula rules, and `frame.late` says cells are left to ask.
+// picture.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { Canvas } from '../canvas';
 import type { Context } from '../context';
-import type { RuleFrame } from '../modules/condition-format';
 import type { Freeze } from '../types';
 
 export type ScrollPos = { scrollLeft: number; scrollTop: number };
@@ -41,16 +40,10 @@ const EDGE = 4;
 const MARGIN = 8;
 const HEADER_MARGIN = 32;
 
-export function drawFrame(
-    canvas: HTMLCanvasElement,
-    ctx: Context,
-    scroll: ScrollPos,
-    freeze: Freeze | undefined,
-    frame: RuleFrame,
-) {
+export function drawFrame(canvas: HTMLCanvasElement, ctx: Context, scroll: ScrollPos, freeze: Freeze | undefined) {
     const renderCtx = canvas.getContext('2d');
     if (!renderCtx) return;
-    const painter = new Canvas(canvas, ctx, frame);
+    const painter = new Canvas(canvas, ctx);
     renderCtx.clearRect(0, 0, canvas.width, canvas.height);
     for (const layer of frameLayers(ctx, scroll, freeze)) {
         paintLayer(painter, renderCtx, ctx, layer, layer.box);
@@ -66,7 +59,6 @@ export function scrollFrame(
     freeze: Freeze | undefined,
     from: ScrollPos,
     to: ScrollPos,
-    frame: RuleFrame,
 ): boolean {
     const renderCtx = canvas.getContext('2d');
     const plan = planScroll(ctx, freeze, from, to, canvas.width, canvas.height);
@@ -74,7 +66,7 @@ export function scrollFrame(
     for (const { box, shiftX, shiftY } of plan.copies) {
         copyBox(renderCtx, canvas, box, shiftX, shiftY);
     }
-    const painter = new Canvas(canvas, ctx, frame);
+    const painter = new Canvas(canvas, ctx);
     const layers = frameLayers(ctx, to, freeze);
     for (const box of plan.stale) {
         repaint(painter, renderCtx, ctx, freeze, layers, box);
