@@ -9,8 +9,8 @@ import { random } from '../store/support';
 import { pendingAt } from './support';
 
 // An ask of a formula that aggregates a fixed range goes on from what the last ask or pass found in it, as a stored
-// formula does within a pass, and is never stale: whatever was written, edited or half computed in between, it
-// answers what the same text asked with no carry does, and what the text stored in a cell computes.
+// formula does within a pass, but only on a settled engine. It is never stale: whatever was written or edited in
+// between, it answers what the same text asked with no carry does, and what the text stored in a cell computes.
 
 const ROWS = 2_000;
 
@@ -93,9 +93,8 @@ describe('the asks of one screen read a fixed range about once', () => {
                 for (let row = 0; row < 800; row += 1) ask(row, 3);
             };
             expect(work(screen)).toBeLessThan(8 * ROWS);
-            // A write starts the range over, once for the screen.
+            // A write and its pass start the range over, once for the screen.
             engine.setValue('s1', 5, 0, 77);
-            expect(work(screen)).toBeLessThan(8 * ROWS);
             engine.recalc();
             expect(work(screen)).toBeLessThan(8 * ROWS);
         });
@@ -108,20 +107,44 @@ describe('the asks of one screen read a fixed range about once', () => {
         expect(work(() => expect(ask(0, 3)).toBe(450 * 11_000))).toBeLessThan(8 * ROWS);
     });
 
-    // An ask reads a formula still to be computed as it is, so it never takes a pass's carry, nor a pass an ask's.
-    test('an ask goes on from what an earlier ask found, never from a pass, nor a pass from an ask', () => {
+    test('on a settled engine an ask goes on from what the pass found, and from what an earlier ask found', () => {
         const engine = numbers();
         engine.setFormula('s1', 0, 5, '=SUM(R1C1:R2000C1)');
         engine.setValue('s1', 0, 0, 2);
         engine.recalc();
         const ask = engine.compile('s1', '=SUM(R1C1:R2000C1)');
-        const other = engine.compile('s1', '=SUM(R1C1:R2000C1)>RC1');
-        expect(work(() => expect(ask(3, 3)).toBe(11_001))).toBe(2 * ROWS);
-        expect(work(() => expect(other(4, 3)).toBe(true))).toBeLessThan(ROWS / 2);
+        const other = engine.compile('s1', '=MAX(R1C1:R2000C1)>RC1');
+        expect(work(() => expect(ask(3, 3)).toBe(11_001))).toBe(0);
+        expect(work(() => expect(other(4, 3)).toBe(true))).toBe(2 * ROWS);
+        expect(work(() => expect(other(5, 3)).toBe(true))).toBe(0);
         engine.setValue('s1', 0, 0, 3);
         expect(ask(3, 3)).toBe(11_002);
         engine.recalc();
         expect(engine.valueOf('s1', 0, 5)).toBe(11_002);
+    });
+
+    // A formula still to be computed is read as it is, which no pass may go on from.
+    test('on an engine still to settle an ask carries nothing, and the pass after it computes what a fresh one does', () => {
+        const engine = numbers();
+        engine.fillFormula('s1', 0, 2, ROWS - 1, 2, '=SUM(R1C1:RC1)');
+        engine.setFormula('s1', 0, 5, `=SUM(R1C3:R${ROWS}C3)`);
+        engine.recalc();
+        engine.setValue('s1', 0, 0, 50);
+        expect(engine.settled()).toBe(false);
+        const ask = engine.compile('s1', `=SUM(R1C3:R${ROWS}C3)`);
+        const plain = engine.compile('s1', `=SUM(R[-4]C3:R[${ROWS - 5}]C3)`);
+        const stale = plain(4, 3);
+        for (let twice = 0; twice < 2; twice += 1) {
+            expect(work(() => expect(ask(4, 3)).toBe(stale))).toBe(2 * ROWS);
+        }
+        engine.recalc();
+        const fresh = numbers();
+        fresh.setValue('s1', 0, 0, 50);
+        fresh.fillFormula('s1', 0, 2, ROWS - 1, 2, '=SUM(R1C1:RC1)');
+        fresh.setFormula('s1', 0, 5, `=SUM(R1C3:R${ROWS}C3)`);
+        fresh.recalc();
+        expect(engine.valueOf('s1', 0, 5)).toBe(fresh.valueOf('s1', 0, 5));
+        expect(ask(4, 3)).toBe(fresh.valueOf('s1', 0, 5));
     });
 });
 

@@ -46,7 +46,7 @@ export function look(ctx: Evaluator, entry: Entry, frame: Frame, count: number, 
         else if (family !== null) {
             // Most often the one argument is one range: its cells are computed and looked at in one go.
             const one = to === at + 1 && isReference(value) && value.next === null ? value : null;
-            if (one !== null && ctx.anchored) {
+            if (one !== null && ctx.anchored && ctx.recalc.carrying) {
                 const error = lookPastCarry(ctx, frame, p, at, one, family);
                 if (error !== null) return error;
             } else {

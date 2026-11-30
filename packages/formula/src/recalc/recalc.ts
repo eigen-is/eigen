@@ -84,11 +84,8 @@ export class Recalc {
     private readonly drew: number[] = [];
     // The area each cell in progress is having computed, which a throw for depth leaves for the pass, or null.
     private readonly areas: (Reference | null)[] = [];
-    // The era of the carries: whatever can change a cell a carry has passed moves it, and a pass never does, so
-    // the passes of one settle go on from the same carries.
+    // The era of the carries: whatever can change a cell a carry has passed moves it, and a pass never does.
     private moves = 0;
-    // An ask reads a formula still to be computed as it is, so what it carries holds until the next pass at most.
-    private passes = 0;
     // The clock of the last batch of edits: its author's date and time as a serial, and what its draws are made
     // of beside the cell that draws.
     public now: number;
@@ -115,10 +112,14 @@ export class Recalc {
         }
     }
 
-    // The era of what is running, a formula of a pass or an ask: an ask's is below 0, so neither takes a carry of
-    // the other.
     public get era(): number {
-        return this.asking ? -1 - this.moves - this.passes : this.moves;
+        return this.moves;
+    }
+
+    // Whether what is running may take and leave carries: a formula of a pass, and an ask on a settled engine. An ask
+    // reads a formula still to be computed as it is, which no pass may go on from.
+    public get carrying(): boolean {
+        return !this.asking || this.settled();
     }
 
     // An ask runs while no cell of a pass is in progress: it is halted by nothing and computes no cell it reads.
@@ -238,7 +239,6 @@ export class Recalc {
     public pass(halt: (() => boolean) | null): RecalcResult {
         const { workbook } = this;
         workbook.sweep();
-        this.passes += 1;
         if (!this.stamped) {
             // A clock formula is flagged here and is a seed, as a marking flags only what reads one.
             this.reach();
