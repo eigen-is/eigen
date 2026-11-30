@@ -61,10 +61,19 @@ export function applyOps(book: Workbook, ops: readonly Op[]): Op[] {
     return landed.reverse().flat();
 }
 
-// What ends a batch, landed or taken back, when no applier holds a look id: the sweep renumbers the looks, and the
-// engine is told the rows the sheets hide and filter, which only an input and a format of cells cannot change.
+// What ends a batch, landed or taken back, when no applier holds a look id: the sweep renumbers the looks, the sheets
+// whose tab place it can have changed go to their places, an added one or one a take-back added again after the last
+// tab, and the engine is told the rows the sheets hide and filter, which only an input and a format of cells cannot
+// change.
 function close(book: Workbook, ops: readonly Op[]): void {
     book.sweepLooks();
+    const moved = new Set<string>();
+    for (const op of ops) {
+        if (op.kind === 'record' && op.type === 'sheet' && op.set.order) moved.add(op.sheet);
+        if (op.kind === 'sheet')
+            for (const id of 'add' in op ? op.add.map((sheet) => sheet.id) : op.delete) moved.add(id);
+    }
+    if (moved.size > 0) book.orderSheets(moved);
     if (ops.some((op) => op.kind !== 'input' && !(op.kind === 'format' && 'ranges' in op))) book.setRowsOut();
 }
 

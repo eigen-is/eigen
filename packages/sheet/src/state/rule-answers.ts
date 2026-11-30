@@ -33,13 +33,13 @@ export class RuleAnswers {
     public constructor(private readonly ask: (ask: RuleAsk) => void) {}
 
     // The blocks that cover `part` of the rule's range `at`, asking the worker for each that holds no answer of this
-    // era. `formula` is the rule as typed at its anchor cell. `read.late` is set when a block still waits for one.
+    // era. `formula` is the rule's stored key. `read.late` is set when a block still waits for one.
     public blocks(
         sheet: string,
         rule: Readonly<ConditionalFormatRecord>,
         at: number,
         part: Rect,
-        formula: Pick<RuleAsk, 'formula' | 'row' | 'column'>,
+        formula: string,
         read: { late: boolean } | undefined,
     ): AnswerBlock[] {
         if (this.bytes > ANSWERS_CAP_BYTES) {
@@ -66,7 +66,7 @@ export class RuleAnswers {
                     this.lastAsk += 1;
                     this.asks.set(this.lastAsk, { block, era: this.era });
                     const rect: Rect = [first, start, first + height - 1, start + width - 1];
-                    this.ask({ id: this.lastAsk, sheet, ...formula, rect });
+                    this.ask({ id: this.lastAsk, sheet, formula, rect });
                 }
                 if (read && block.landed !== this.era) read.late = true;
                 const cells: Rect = [

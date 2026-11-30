@@ -26,7 +26,7 @@ const rule = (): ConditionalFormatRecord => ({
     order: 'a0',
     format: { textColor: null, cellColor: RED },
     conditionName: 'formula',
-    conditionValue: ['=A1>5'],
+    conditionValue: ['=RC>5'],
     ranges: [[0, 0, ROWS - 1, COLUMNS - 1]],
 });
 function grid(rows = ROWS, at = alternate): Workbook {

@@ -6,6 +6,7 @@ import { Refusal } from '@workspace/lib/sheets/refusal';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -268,15 +269,13 @@ describe('engine/book/shift-ops — an undo entry against a peer’s op of many 
 
     test('a typed cell follows its row, a run is cut to the rows that stay, a hidden span closes up', () => {
         const entry: Op[] = [
-            {
-                kind: 'input',
-                sheet: 'a',
+            inputOp('a', {
                 cells: [
                     [11, 0, { v: 'kept' }],
                     [9, 0, { v: 'gone' }],
                 ],
-            },
-            { kind: 'input', sheet: 'a', runs: [[[1, 1, 10, 1], { v: 7 }]] },
+            }),
+            inputOp('a', { runs: [[[1, 1, 10, 1], { v: 7 }]] }),
             {
                 kind: 'format',
                 sheet: 'a',
@@ -289,8 +288,8 @@ describe('engine/book/shift-ops — an undo entry against a peer’s op of many 
             },
         ];
         expect(shiftOps(entry, peer)).toEqual([
-            { kind: 'input', sheet: 'a', cells: [[8, 0, { v: 'kept' }]] },
-            { kind: 'input', sheet: 'a', runs: [[[1, 1, 7, 1], { v: 7 }]] },
+            inputOp('a', { cells: [[8, 0, { v: 'kept' }]] }),
+            inputOp('a', { runs: [[[1, 1, 7, 1], { v: 7 }]] }),
             // Rows 5 to 9 stand right under rows 1 to 2 now: two spans that touch are one.
             { kind: 'format', sheet: 'a', lines: 'rows', spans: [[0, 6]], set: { hidden: 1 } },
         ]);
@@ -298,19 +297,17 @@ describe('engine/book/shift-ops — an undo entry against a peer’s op of many 
 
     test('against an insert, a run and a span part around every new row', () => {
         const entry: Op[] = [
-            { kind: 'input', sheet: 'a', runs: [[[1, 1, 10, 1], { v: 7 }]] },
+            inputOp('a', { runs: [[[1, 1, 10, 1], { v: 7 }]] }),
             { kind: 'format', sheet: 'a', lines: 'rows', spans: [[0, 4]], clear: ['hidden'] },
         ];
         expect(shiftOps(entry, { ...peer, insert: true })).toEqual([
-            {
-                kind: 'input',
-                sheet: 'a',
+            inputOp('a', {
                 runs: [
                     [[1, 1, 1, 1], { v: 7 }],
                     [[4, 1, 8, 1], { v: 7 }],
                     [[10, 1, 13, 1], { v: 7 }],
                 ],
-            },
+            }),
             {
                 kind: 'format',
                 sheet: 'a',
@@ -325,9 +322,9 @@ describe('engine/book/shift-ops — an undo entry against a peer’s op of many 
     });
 
     test('a formula of the entry reads through all the spans at once', () => {
-        const entry: Op[] = [{ kind: 'input', sheet: 'b', cells: [[0, 0, { f: '=SUM([a]!R1C1:R12C1)+[a]!R11C1' }]] }];
+        const entry: Op[] = [inputOp('b', { cells: [[0, 0, { f: '=SUM([a]!R1C1:R12C1)+[a]!R11C1' }]] })];
         expect(shiftOps(entry, peer)).toEqual([
-            { kind: 'input', sheet: 'b', cells: [[0, 0, { f: '=SUM([a]!R1C1:R9C1)+[a]!R8C1' }]] },
+            inputOp('b', { cells: [[0, 0, { f: '=SUM([a]!R1C1:R9C1)+[a]!R8C1' }]] }),
         ]);
     });
 });

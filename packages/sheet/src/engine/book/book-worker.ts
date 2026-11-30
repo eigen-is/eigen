@@ -18,7 +18,7 @@ import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
 
 // A formula rule as typed at its anchor cell, asked at every cell of a rectangle of a sheet.
-export type RuleAsk = { id: number; sheet: string; formula: string; row: number; column: number; rect: Rect };
+export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect };
 
 export type ToWorker =
     | { t: 'load'; snapshot: string | undefined; batches: readonly (Batch | null)[] }
@@ -151,9 +151,9 @@ export class BookWorker {
 
     // An ask reads settled values, so what is left to compute is computed first. A rule's formula colors a cell where
     // its answer is TRUE or a number other than 0, as the styler of a formula rule reads an answer.
-    private answer({ id, sheet, formula, row, column, rect: [top, left, bottom, right] }: RuleAsk): void {
+    private answer({ id, sheet, formula, rect: [top, left, bottom, right] }: RuleAsk): void {
         this.recalc();
-        const ask = this.book.ask(sheet, formula, row, column);
+        const ask = this.book.ask(sheet, formula);
         const bytes = new Uint8Array((bottom - top + 1) * (right - left + 1));
         let at = 0;
         for (let r = top; r <= bottom; r += 1) {

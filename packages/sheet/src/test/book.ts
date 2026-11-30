@@ -9,12 +9,14 @@ import type {
     CellAttrs,
     CellContent,
     CellRecord,
+    InputOp,
     Placed,
     Rect,
     Scalar,
     SheetContent,
     SheetFields,
 } from '@workspace/lib/sheets/ops';
+import { textIndex } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Book } from '../engine/book/handle';
 import { cellsOf } from '../engine/book/handle';
@@ -33,6 +35,31 @@ export type SheetSpec = {
     merges?: readonly string[];
     records?: SheetContent['records'];
 };
+
+// The runs and cells of an input op, each formula said by its text.
+export type InputParts = {
+    runs?: readonly (readonly [Rect, CellContent | null])[];
+    cells?: readonly Placed<CellContent | null>[];
+};
+
+// An input op from contents that say each formula by its text, as the op lists it: each text once, named by index.
+export function inputOp(sheet: string, { runs = [], cells = [] }: InputParts): InputOp {
+    const texts = new Map<string, number>();
+    const named = (content: CellContent | null) => {
+        if (content === null) return null;
+        const { f, ...rest } = content;
+        return f === undefined ? rest : { ...rest, f: textIndex(texts, f) };
+    };
+    const written = runs.map(([rect, content]) => [rect, named(content)] as const);
+    const listed = cells.map(([row, column, content]) => [row, column, named(content)] as const);
+    return {
+        kind: 'input',
+        sheet,
+        ...(texts.size > 0 && { texts: [...texts.keys()] }),
+        ...(written.length > 0 && { runs: written }),
+        ...(listed.length > 0 && { cells: listed }),
+    };
+}
 
 // A workbook as a reader holds it, its values read from its engine.
 export function reader(book: Workbook): Book {

@@ -2,7 +2,6 @@
 // the 2007 schema can't hold, a rule or a list over another sheet, into the extension list, read here too. What a rule
 // emits is charged before it is built: the ranges a format or a validation holds, and their text.
 
-import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { ConditionalFormatConditionName, DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
@@ -52,9 +51,12 @@ export type RulesContext = {
     // Counts a rule left out: a conditional format or a validation the engine has no rule for, a conditional format
     // over no range of the grid, or a rule over more ranges than a rule may hold or past the rules a sheet may hold.
     lost: Lost;
-    // Writes the workbook's defined names into a rule's formula, so a list from a name reads the name's range, and the
-    // sheets' names the reader repaired into a formula or a range.
+    // Writes the workbook's defined names into a list's or a bound's formula, so a list from a name reads the name's
+    // range, and the sheets' names the reader repaired into a formula or a range.
     formula(text: string): string;
+    // The stored key of a conditional format's formula as the file writes it, read at a cell with the workbook's
+    // names written in, or undefined when it can't be stored.
+    key(text: string, row: number, column: number): string | undefined;
 };
 
 // A conditional format as the file has it, before its place among the sheet's rules is known. Omit on all rules at
@@ -110,16 +112,14 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 continue;
             }
             for (const rule of rules) {
-                const formulas = formulasOf(rule).map((formula) =>
-                    context.formula(withoutFuturePrefixes(xmlText(formula))),
-                );
+                const formulas = formulasOf(rule).map((formula) => withoutFuturePrefixes(xmlText(formula)));
                 context.charge(
                     0,
                     formulas.reduce((text, formula) => text + formula.length, 0),
                 );
                 // A comparison with a date in a 1904 workbook counts from 1904, as its cells' serials did.
                 const days = context.dates.has(cellKey(ranges[0].row[0], ranges[0].column[0])) ? DAYS_1904 : 0;
-                const format = mapCfRule(rule, formulas, lookOf(rule), ranges, context.palette, days);
+                const format = mapCfRule(rule, formulas, lookOf(rule), ranges, context, days);
                 if (format)
                     formats.push({
                         priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10),
@@ -255,7 +255,7 @@ function mapCfRule(
     formulas: string[],
     look: DxfLook | undefined,
     ranges: SingleRange[],
-    palette: ThemePalette,
+    { palette, key }: RulesContext,
     days: number,
 ): ReadFormat | undefined {
     const type = xmlAttr(rule, '', 'type') ?? '';
@@ -278,6 +278,15 @@ function mapCfRule(
         conditionName,
         conditionValue,
     });
+    // Excel reads a formula's relative references from the first range's top-left cell, where its key is made.
+    const {
+        row: [row],
+        column: [column],
+    } = ranges[0];
+    const formulaRule = (formula: string): ReadFormat | undefined => {
+        const stored = key(formula, row, column);
+        return stored === undefined ? undefined : condition('formula', [stored]);
+    };
     const operator = xmlAttr(rule, '', 'operator') ?? '';
     const comparison = CF_CELL_IS_CONDITION.get(operator);
     if (type === 'cellIs' && comparison) {
@@ -289,19 +298,19 @@ function mapCfRule(
                 literals.map((value) => (days > 0 && NUMERIC.test(value) ? String(Number(value) + days) : value)),
             );
         // The engine's comparisons hold literals only, so a reference compares in a formula.
-        const tl = toA1(ranges[0].row[0], ranges[0].column[0]);
+        const tl = toA1(row, column);
         if (operator === 'between' || operator === 'notBetween') {
             if (formulas.length < 2) return undefined;
             const within = `AND(${tl}>=${formulas[0]},${tl}<=${formulas[1]})`;
-            return cfFormulaRule(operator === 'between' ? within : `NOT(${within})`, format);
+            return formulaRule(operator === 'between' ? within : `NOT(${within})`);
         }
-        return cfFormulaRule(`${tl}${CELL_IS_FORMULA_OP.get(operator)}${formulas[0]}`, format);
+        return formulaRule(`${tl}${CELL_IS_FORMULA_OP.get(operator)}${formulas[0]}`);
     }
     if (type === 'containsText') {
         const text = extractSearchText(formulas[0]);
         if (text !== null) return condition('textContains', [text]);
     }
-    if (FORMULA_BACKED_CF_TYPES.has(type)) return formulas.length > 0 ? cfFormulaRule(formulas[0], format) : undefined;
+    if (FORMULA_BACKED_CF_TYPES.has(type)) return formulas.length > 0 ? formulaRule(formulas[0]) : undefined;
     if (type === 'top10') {
         const bottom = flag('bottom') === true;
         const percent = flag('percent') === true;
@@ -316,13 +325,6 @@ function mapCfRule(
     // An icon set has no evaluator, a blank or error rule without its formula nothing to evaluate: a dropped rule is
     // honest, a wrong one is not.
     return undefined;
-}
-
-// Excel anchors a CF formula's relative refs at the first range's top-left, and so does the engine.
-// A formula past the bound a stored formula keeps is none, as no Excel writes one.
-function cfFormulaRule(formula: string, format: DefaultRuleRecord['format']): ReadFormat | undefined {
-    if (formula.length >= MAX_STORED_LENGTH) return undefined;
-    return { type: 'default', format, conditionName: 'formula', conditionValue: [`=${formula}`] };
 }
 
 // Excel wraps a string literal in double quotes and doubles the quotes inside it ('"say ""hi"""'). This gives the text

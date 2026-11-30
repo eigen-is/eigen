@@ -2,7 +2,15 @@
 // warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
 // file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
-import { MOST_TEXT, parseA1, printA1, sheetNameKey, storedText } from '@workspace/formula/text';
+import {
+    MOST_TEXT,
+    parseA1,
+    printA1,
+    resolveTables,
+    sheetNameKey,
+    storedKey,
+    storedText,
+} from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
@@ -29,6 +37,7 @@ import { readRules } from './rules';
 import { readSharedStrings } from './strings';
 import type { Look } from './styles';
 import { defaultFontDigitWidth, readDxfs, readLooks, themePalette } from './styles';
+import { tableFinder } from './tables';
 import type { Worksheet } from './worksheet';
 import { readWorksheet } from './worksheet';
 
@@ -74,8 +83,8 @@ export function readXlsx(
             options.reserved,
         );
         // The file's formulas and a chart's refs name sheets as the file writes them, so a repaired name is read under
-        // the name it had, and two of one name mean the first. A cell's stored key names a sheet by its id; a rule's
-        // formula, a list and a link by its name.
+        // the name it had, and two of one name mean the first. A stored key, a cell's or a conditional format's, names a
+        // sheet by its id; a list and a link by its name.
         const byKey = new Map<string, { id: string }>();
         for (const [index, { name }] of read.entries())
             if (!byKey.has(sheetNameKey(name))) byKey.set(sheetNameKey(name), { id: ids[index] });
@@ -87,6 +96,12 @@ export function readXlsx(
             const tree = parseA1(typed, 0, 0, findWritten);
             return 'reason' in tree ? typed : printA1(tree, 0, 0, (id) => nameOf.get(id));
         };
+        // A damaged rels part costs the sheet's external links and tables, not the workbook.
+        const relsOf = read.map(({ path }) => optional(() => book.pkg.relationships(path)) ?? new Map());
+        const findTable = tableFinder(
+            book.pkg,
+            ids.map((id, index) => ({ id, rels: relsOf[index] })),
+        );
         const sheets: SheetContent[] = [];
         const drawings: Drawing[] = [];
         let order: string | null = null;
@@ -94,10 +109,18 @@ export function readXlsx(
             const part = book.pkg.zip.read(path);
             if (!part) continue;
             const id = ids[index];
+            const keyOf = (formula: string, row: number, column: number) => {
+                const typed = `=${inline(formula, written)}`;
+                const tree = parseA1(typed, row, column, findWritten);
+                const key =
+                    'reason' in tree
+                        ? storedText(typed, row, column, findWritten)
+                        : storedKey(resolveTables(tree, id, row, findTable));
+                return typeof key === 'string' ? key : undefined;
+            };
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
-            // A damaged rels part costs the external links, not the workbook.
-            const rels = optional(() => book.pkg.relationships(path)) ?? new Map();
+            const rels = relsOf[index];
             const worksheet = readWorksheet(rest, { digitWidth, rels, palette, looks, charge });
             for (const [key, link] of repaired ? worksheet.links : []) {
                 const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
@@ -115,10 +138,9 @@ export function readXlsx(
                 chargeValue: emitted.values.charge,
                 links: worksheet.links,
                 stored: (formula, row, column) => {
-                    const key = storedText(`=${inline(formula, written)}`, row, column, findWritten);
-                    if (typeof key === 'string') return key;
-                    losses.lost('formulas-dropped');
-                    return undefined;
+                    const key = keyOf(formula, row, column);
+                    if (key === undefined) losses.lost('formulas-dropped');
+                    return key;
                 },
             });
             order = generateKeyBetween(order, null);
@@ -142,6 +164,7 @@ export function readXlsx(
                         chargeElements: reads.elements.charge,
                         lost: losses.lost,
                         formula: (formula) => rename(`=${inline(formula, written)}`).slice(1),
+                        key: keyOf,
                     }),
                 },
             };

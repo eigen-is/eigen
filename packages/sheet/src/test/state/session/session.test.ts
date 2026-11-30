@@ -17,7 +17,7 @@ import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
-import { workbookOf } from '../../book';
+import { inputOp, workbookOf } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { randomOf } from '../../engine/book/book-fixtures';
 import { modelOf } from '../../engine/book/model';
@@ -100,7 +100,7 @@ describe('Session.load', () => {
             g: 0,
             now: 45_001,
             seed: 1,
-            ops: [{ kind: 'input', sheet: 'S', cells: [[0, 0, { v: 5 }]] }],
+            ops: [inputOp('S', { cells: [[0, 0, { v: 5 }]] })],
         };
         const ctx = settled(text, [typed, null]);
         expect(ctx.book.sheet('S')?.value(0, 0)).toBe(5);
@@ -116,14 +116,12 @@ describe('Session.load', () => {
             now: 45_001,
             seed: 1,
             ops: [
-                {
-                    kind: 'input',
-                    sheet: 'S',
+                inputOp('S', {
                     cells: [
                         [0, 1, { f: '=RC[-1]+1' }],
                         [1, 1, { f: '=R[-1]C+1' }],
                     ],
-                },
+                }),
             ],
         };
         const session = Session.load(blankView(), text, [typed]);
@@ -216,7 +214,7 @@ describe('Session.load', () => {
             g: 0,
             now: 45_001,
             seed: 1,
-            ops: [{ kind: 'input', sheet: 'S', cells: [[0, 1, { f: '=RC[-1]+1' }]] }],
+            ops: [inputOp('S', { cells: [[0, 1, { f: '=RC[-1]+1' }]] })],
         };
         workers.hold(true);
         const session = Session.load(blankView(), text, [formula]);
@@ -277,14 +275,12 @@ describe('Session.load', () => {
             now: 45_001,
             seed: 1,
             ops: [
-                {
-                    kind: 'input',
-                    sheet: 'S',
+                inputOp('S', {
                     runs: [
                         [[0, 1, 9, 1], { f: '=ROW()' }],
                         [[10, 2, 19, 2], { f: '=ROW()' }],
                     ],
-                },
+                }),
             ],
         };
         workers.hold(true);
@@ -551,7 +547,7 @@ describe('a formula rule', () => {
         order: 'a0',
         format: { textColor: null, cellColor: '#ff0000' },
         conditionName: 'formula',
-        conditionValue: ['=A1>2'],
+        conditionValue: ['=RC>2'],
         ranges: [[0, 0, 4, 0]],
     };
     const text = encodeBook(
@@ -575,9 +571,7 @@ describe('a formula rule', () => {
         expect(workers.started.at(-1)?.taken.at(-1)).toMatchObject({
             t: 'ask',
             sheet: 'S',
-            formula: '=A1>2',
-            row: 0,
-            column: 0,
+            formula: '=RC>2',
             rect: [0, 0, 4, 0],
         });
         // A second paint before the answer asks nothing more, and the answer's frame is a new version.
@@ -614,7 +608,7 @@ describe('a formula rule', () => {
         try {
             worker?.take({
                 t: 'batch',
-                batch: { g: 0, now: 45_000, seed: 1, ops: [{ kind: 'input', sheet: 'S', cells: [[0, 3, { v: 99 }]] }] },
+                batch: { g: 0, now: 45_000, seed: 1, ops: [inputOp('S', { cells: [[0, 3, { v: 99 }]] })] },
             });
             worker?.take({
                 t: 'batch',
@@ -676,7 +670,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
         g: 0,
         now: 45_001,
         seed: 1,
-        ops: [{ kind: 'input', sheet: 'T', runs: [[[0, 1, 4, 1], { f: '=RC[-1]*10' }]] }],
+        ops: [inputOp('T', { runs: [[[0, 1, 4, 1], { f: '=RC[-1]*10' }]] })],
     };
     const text = encodeBook(
         workbookOf(

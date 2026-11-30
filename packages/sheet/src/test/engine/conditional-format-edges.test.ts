@@ -260,7 +260,7 @@ describe('engine/conditional-format edges — whole-column rules', () => {
     test('a whole-column formula rule is evaluated up to its end only', () => {
         const seen: string[] = [];
         evaluateConditionalFormat(sheetOf([[1], [2], [3]], [when('formula', ['=A1>0'], [[0, 0, 1048575, 0]])]), {
-            evaluate: (_f, _sr, _sc, r, c) => {
+            evaluate: (_key, r, c) => {
                 seen.push(`${r}_${c}`);
                 return false;
             },
@@ -271,15 +271,15 @@ describe('engine/conditional-format edges — whole-column rules', () => {
 });
 
 describe('engine/conditional-format edges — formula scan', () => {
-    test('the evaluator runs per cell from the first range anchor, empty cells included, and "=" is prefixed', () => {
-        const calls: [string, number, number, number, number][] = [];
+    test("the evaluator runs per cell with the rule's key, empty cells included", () => {
+        const calls: [string, number, number][] = [];
         const styles = evaluateConditionalFormat(
             sheetOf(
                 [[1], [2]],
                 [
                     when(
                         'formula',
-                        ['A1>0'],
+                        ['=RC>0'],
                         [
                             [0, 0, 0, 1],
                             [1, 0, 1, 0],
@@ -288,24 +288,24 @@ describe('engine/conditional-format edges — formula scan', () => {
                 ],
             ),
             {
-                evaluate: (formula, anchorRow, anchorCol, targetRow, targetCol) => {
-                    calls.push([formula, anchorRow, anchorCol, targetRow, targetCol]);
+                evaluate: (key, row, column) => {
+                    calls.push([key, row, column]);
                     return true;
                 },
                 within: [0, 0, 1, 1],
             },
         );
         expect(calls).toEqual([
-            ['=A1>0', 0, 0, 0, 0],
-            ['=A1>0', 0, 0, 0, 1],
-            ['=A1>0', 0, 0, 1, 0],
+            ['=RC>0', 0, 0],
+            ['=RC>0', 0, 1],
+            ['=RC>0', 1, 0],
         ]);
         expect(styles).toEqual({ '0_0': RED, '0_1': RED, '1_0': RED });
     });
 
     test('non-boolean evaluator results pass through !!Number(): "2" applies, "0" and "x" do not', () => {
         const styles = evaluateConditionalFormat(sheetOf([[1, 1, 1]], [when('formula', ['=X'], [[0, 0, 0, 2]])]), {
-            evaluate: (_formula, _ar, _ac, _r, c) => (c === 0 ? '2' : c === 1 ? '0' : 'x'),
+            evaluate: (_key, _r, c) => (c === 0 ? '2' : c === 1 ? '0' : 'x'),
             within: [0, 0, 0, 2],
         });
         expect(styles).toEqual({ '0_0': RED });

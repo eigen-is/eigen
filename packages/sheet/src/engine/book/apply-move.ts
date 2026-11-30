@@ -9,7 +9,7 @@ import { covers, intersect, outsideOf, within } from '@workspace/lib/sheets/rect
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { wornLooks } from './apply-format';
 import type { Gathered } from './apply-input';
-import { inputOf, inputOfBlocks, lostInputs } from './apply-input';
+import { inputOf, inputOfBlocks, lostInputs, named } from './apply-input';
 import { moveOf } from './records';
 import type { Workbook } from './workbook';
 
@@ -82,20 +82,25 @@ function movedBack(ops: readonly InputOp[], op: MoveOp, target: Rect): InputOp[]
     const of = (sheet: string) => {
         let gathered = bySheet.get(sheet);
         if (!gathered) {
-            gathered = { runs: [], cells: [] };
+            gathered = { texts: new Map(), runs: [], cells: [] };
             bySheet.set(sheet, gathered);
         }
         return gathered;
     };
-    for (const { sheet, runs = [], cells = [] } of ops) {
+    for (const lost of ops) {
+        const { sheet, runs = [], cells = [] } = lost;
         for (const [rect, content] of runs) {
             const [t, l, b, r] = rect;
-            if (sheet !== op.toSheet || !within(rect, target)) of(sheet).runs.push([rect, content]);
-            else of(op.sheet).runs.push([[t - rowShift, l - columnShift, b - rowShift, r - columnShift], content]);
+            const stays = sheet !== op.toSheet || !within(rect, target);
+            const into = of(stays ? sheet : op.sheet);
+            const at: Rect = stays ? rect : [t - rowShift, l - columnShift, b - rowShift, r - columnShift];
+            into.runs.push([at, named(into.texts, lost, content)]);
         }
         for (const [row, column, content] of cells) {
-            if (sheet !== op.toSheet || !covers(target, row, column)) of(sheet).cells.push([row, column, content]);
-            else of(op.sheet).cells.push([row - rowShift, column - columnShift, content]);
+            const stays = sheet !== op.toSheet || !covers(target, row, column);
+            const into = of(stays ? sheet : op.sheet);
+            const written = named(into.texts, lost, content);
+            into.cells.push(stays ? [row, column, written] : [row - rowShift, column - columnShift, written]);
         }
     }
     return [...bySheet].flatMap(([sheet, gathered]) => inputOf(sheet, gathered) ?? []);

@@ -1757,7 +1757,7 @@ describe('Sheets xlsx conversion fidelity', () => {
                 ],
                 format: { textColor: '#0000FF', cellColor: null },
                 conditionName: 'formula',
-                conditionValue: ['=SUM(B2:$C$3)>2'],
+                conditionValue: ['=SUM(RC:R3C3)>2'],
             },
         ]);
     });
