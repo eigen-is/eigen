@@ -20,12 +20,10 @@ import { comments } from '../../lib/chat/comment-schema';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { isMemberDomainAddress } from '../../lib/config/server-config';
-import { ApiError } from '../../lib/core';
 import type { Home } from '../../lib/home';
 import { evictHome, openHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount';
 import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
-import { errnoOf } from '../../lib/storage/deadline';
 import { isGuest } from '../../lib/user/guest';
 import { referenceOfUser } from '../../lib/user/references';
 import { getUserByEmail } from '../../lib/user/user';
@@ -94,12 +92,10 @@ async function convertHome(ownerId: string, home: Home, run: ConversionRun): Pro
     if (run.report.containers > before) run.report.homes++;
 }
 
-// Throws when a folder does not list, or when the drive's first container fails on its storage, such as an unreachable
-// bucket: every other container there would wait out the same retries and deadlines.
+// Throws when a folder does not list. A container that fails is named and the walk goes on.
 async function convertMount(home: Home, mount: Mount, run: ConversionRun): Promise<void> {
     const root = await mount.getRootFolder();
     if (!root) return;
-    let reached = false;
     const walk = async (folder: DrivePath, trail: string): Promise<void> => {
         for (const path of await mount.listFolderAll(folder.id)) {
             const place = `${trail}/${path.name}`;
@@ -113,9 +109,7 @@ async function convertMount(home: Home, mount: Mount, run: ConversionRun): Promi
                 const changes: Changes = { rows: 0, cards: 0 };
                 try {
                     await convertContainer(home, mount, path, label, run, changes);
-                    reached = true;
                 } catch (error) {
-                    if (!reached && isStorageError(error)) throw error;
                     run.report.skipped.push(`${label}: ${describeError(error)}`);
                 } finally {
                     // A container that failed halfway still counts what it wrote.
@@ -134,14 +128,6 @@ function record(label: string, { rows, cards }: Changes, run: ConversionRun): vo
     run.report.rows += rows;
     run.report.cards += cards;
     console.log(`[eigen-is] ${run.dryRun ? 'would change' : 'changed'} ${label}: ${rows} rows, ${cards} cards`);
-}
-
-// A storage outage reaches here as a 503, or as the bucket's own error with a code no local failure has. The codes of a
-// failure on this machine are the ones the backup tells apart the same way.
-function isStorageError(error: unknown): boolean {
-    if (error instanceof ApiError) return error.status === 503;
-    const code = errnoOf(error);
-    return code !== null && !/^(SQLITE_[A-Z]+|ENOSPC|EACCES|EDQUOT|EROFS|EIO|ENOENT)$/.test(code);
 }
 
 async function convertContainer(
