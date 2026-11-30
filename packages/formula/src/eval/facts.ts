@@ -1,8 +1,8 @@
 // What a shape's tree says about every cell that holds it, worked out from the tree and the function list alone,
-// without evaluating: whether this build can evaluate it at all, whether it reads the clock, what the workbook
-// itself says or a reference it works out as it runs, whether a structural edit can change its answer through a
-// place or a size, whether a sum or count of it can go on from the cell above, and how much of the stack its
-// evaluation can take. They are packed into one number, the depth above the flags.
+// without evaluating: whether this build can evaluate it at all or lacks a function it calls, whether it reads the
+// clock, what the workbook itself says or a reference it works out as it runs, whether a structural edit can change
+// its answer through a place or a size, whether a sum or count of it can go on from the cell above, and how much of
+// the stack its evaluation can take. They are packed into one number, the depth above the flags.
 
 import type { Registry } from '../functions/registry';
 import { CellKind } from '../store/column';
