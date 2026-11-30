@@ -1,7 +1,7 @@
 // New Anna gets nothing. A member who was on an event is deleted and someone new gets the address: the organizer's
 // edits, cancellations and answers follow the stamp on the line, so none of them reaches the new holder, by copy or by
 // mail. An own-domain address that never had a stamp gets the invitation by mail and nothing else, and no invitation
-// waits for an account.
+// waits for an account. A member still on the event answers by mail for their own line.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
@@ -86,6 +86,30 @@ async function replaceAnna(anna: TestUser): Promise<TestUser> {
     return createTestUser(anna.email, PASSWORD, 'New Anna');
 }
 
+// `from` accepts Olivia's event by a mailed iMIP REPLY, as a mail client sends it, the sender verified.
+async function mailReply(event: CalendarEvent, from: TestUser): Promise<void> {
+    const reply = vcal([
+        'METHOD:REPLY',
+        'BEGIN:VEVENT',
+        `UID:${event.uid}`,
+        'DTSTART:20270601T090000Z',
+        'DTEND:20270601T100000Z',
+        `SUMMARY:${event.title}`,
+        `ORGANIZER:mailto:${olivia.email}`,
+        `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${from.email}`,
+        'END:VEVENT',
+    ]);
+    const content = new TextEncoder().encode(reply);
+    await processInboundImip(
+        await getHome(olivia.id),
+        {
+            attachments: [{ contentType: 'text/calendar; method=REPLY', content, index: 0, size: content.length }],
+            from: { text: from.email, value: [{ name: from.name, address: from.email }] },
+        },
+        { verified: true, reason: 'test' },
+    );
+}
+
 describe('a guest whose account was deleted', () => {
     let anna: TestUser;
     let newAnna: TestUser;
@@ -130,28 +154,9 @@ describe('a guest whose account was deleted', () => {
     });
 
     test('an answer the new holder mails changes nothing', async () => {
-        const reply = vcal([
-            'METHOD:REPLY',
-            'BEGIN:VEVENT',
-            `UID:${event.uid}`,
-            'DTSTART:20270601T090000Z',
-            'DTEND:20270601T100000Z',
-            'SUMMARY:Planning with Anna',
-            `ORGANIZER:mailto:${olivia.email}`,
-            `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${anna.email}`,
-            'END:VEVENT',
-        ]);
-        const home = await getHome(olivia.id);
-        const content = new TextEncoder().encode(reply);
-        await processInboundImip(
-            home,
-            {
-                attachments: [{ contentType: 'text/calendar; method=REPLY', content, index: 0, size: content.length }],
-                from: { text: newAnna.email, value: [{ name: 'New Anna', address: newAnna.email }] },
-            },
-            { verified: true, reason: 'test' },
-        );
-        const stored = await home.calendar.getEventById(calendarId, event.id);
+        await mailReply(event, newAnna);
+        const { calendar } = await getHome(olivia.id);
+        const stored = await calendar.getEventById(calendarId, event.id);
         expect(stored?.data?.attendees?.[0].status).toBe('pending');
     });
 
@@ -319,5 +324,18 @@ describe('a write that copies the people of an event with a deleted guest', () =
             }),
         });
         expect(res.status).toBe(400);
+    });
+});
+
+describe('a member on the event', () => {
+    test('who answers by mail sets the status on their own stamped line', async () => {
+        const bea = await createTestUser(`former-bea-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Bea Member');
+        const event = await createEvent('Planning with Bea', [bea.email]);
+        expect<string | undefined>(event.data?.attendees?.[0].ref).toBe(bea.id);
+
+        await mailReply(event, bea);
+        const { calendar } = await getHome(olivia.id);
+        const stored = await calendar.getEventById(calendarId, event.id);
+        expect(stored?.data?.attendees?.[0].status).toBe('accepted');
     });
 });
