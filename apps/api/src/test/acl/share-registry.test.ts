@@ -83,6 +83,18 @@ describe('Share Registry', () => {
             );
             expect(res.status).toBe(200);
             expect(await getEntriesForTarget(ctx.charlie.user.id)).toEqual([]);
+
+            // The pull-route tests below need Charlie unshared again.
+            const restored = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ shares: [{ targetId: ctx.bob.user.email, permission: 'read' }] }),
+                },
+            );
+            expect(restored.status).toBe(200);
         });
 
         test('share drive path with existing user propagates ACL', async () => {
