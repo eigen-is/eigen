@@ -18,7 +18,6 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { serializeFill } from '@workspace/lib/vector';
 import { createArrayResolver } from '../../engine/cell-resolver';
 import { inlineChartSpec, mapChartRefs, renderSheetChartSvg, resolveRangeChartData } from '../../engine/chart-data';
 import type { Cell } from '../../engine/types';
@@ -232,8 +231,10 @@ describe('renderSheetChartSvg', () => {
     });
 
     test('draws the look the chart stores, a hatch inside a clip of its outline, and flat without one', () => {
-        const fill = serializeFill({ type: 'solid', color: 'transparent', style: 'cross-hatch' });
-        const svg = renderSheetChartSvg({ ...chart(null), fill, color: '#334455', roughness: 1 }, shares);
+        const svg = renderSheetChartSvg(
+            { ...chart(null), seriesFillStyle: 'cross-hatch', color: '#334455', roughness: 1 },
+            shares,
+        );
         expect(svg).toContain('<clipPath id="');
         expect(svg).toContain('<g clip-path="url(#');
         expect(svg).toContain('fill="#334455"');
