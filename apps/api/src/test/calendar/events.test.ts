@@ -191,7 +191,7 @@ describe("the first web save of a client's event", () => {
 
         const text = (await resourceTextOf(calendar, calendarId, 'client.ics')).replaceAll('\r\n ', '');
         expect(text).toContain(`ATTENDEE;RSVP=TRUE;PARTSTAT=ACCEPTED;ROLE=REQ-PARTICIPANT:mailto:${GUEST}`);
-        expect(text).toContain(';RSVP=FALSE;PARTSTAT=ACCEPTED;ROLE=CHAIR:mailto:');
+        expect(text).toContain(';RSVP=FALSE;PARTSTAT=ACCEPTED;ROLE=CHAIR;X-EIGEN-USER=');
     });
 
     test('the same wall clock in another zone is another time, so the TZID still counts', async () => {

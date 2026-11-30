@@ -77,15 +77,15 @@ const ROLE: Record<Attendee['role'], string> = {
 
 const STAMP_HORIZON_MS = 24 * 60 * 60 * 1000;
 
-type Exclusion = { key: string; exclusion: CalendarEvent };
+type Exclusion = { key: string; exclusion: EventToBuild };
 
 type BuildOptions = { master?: ICAL.Component; exclusions?: Exclusion[] };
 
 export type Revision = { sequence: number; dtstamp?: Date | null };
 
-// A row about to be written. An occurrence without its master carries the RECURRENCE-ID a message or the stored file
-// stated, since it holds no master to name its occurrence through.
-export type EventToBuild = CalendarEvent & { recurrenceId?: RecurrenceId | null };
+// A row about to be written, which nobody has judged yet. An occurrence without its master carries the RECURRENCE-ID a
+// message or the stored file stated, since it holds no master to name its occurrence through.
+export type EventToBuild = Omit<CalendarEvent, 'invitation'> & { recurrenceId?: RecurrenceId | null };
 
 export function buildResource(events: readonly EventToBuild[]): ICAL.Component {
     const vcalendar = newVCalendar();
@@ -136,8 +136,8 @@ export function serializeResource(resource: ICAL.Component): string {
 export function serializeEventForImip(
     event: EventToBuild,
     method: ImipMethod,
-    series?: CalendarEvent,
-    exceptions: readonly CalendarEvent[] = [],
+    series?: EventToBuild,
+    exceptions: readonly EventToBuild[] = [],
 ): string {
     const vcalendar = series ? newVCalendar() : buildResource([event, ...exceptions]);
     if (series) {

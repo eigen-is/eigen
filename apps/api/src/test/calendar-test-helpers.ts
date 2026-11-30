@@ -2,23 +2,31 @@ import { join } from 'node:path';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { externalOwnerId } from '@workspace/lib/types/owner';
 import { and, eq, sql } from 'drizzle-orm';
+import { user as userSchema } from '../../auth-schema';
+import { getAuthDrizzleDb } from '../lib/auth/auth';
 import { Calendar } from '../lib/calendar/calendar';
-import { toEvent } from '../lib/calendar/mappers';
 import * as schema from '../lib/calendar/schema';
 import type { ParsedEvent } from '../lib/ical/ical-parse';
 import type { TestHome } from './home-test-helpers';
-import { makeTestHome } from './home-test-helpers';
+import { openTestHome } from './home-test-helpers';
 import { ensureServer } from './setup';
 
 // One scratch root per test run, wiped by each test file's beforeAll.
 export const CALENDAR_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-calendar-${Date.now()}`);
 
 // Isolated Calendar instance over a temp home dir — see home-test-helpers.ts for the stub Home under it, and
-// `reopen()` on the harness for the restart simulation. A write looks up the people it adds, so the server's users
-// database is set up first.
+// `reopen()` on the harness for the restart simulation. A write looks up the people it adds, so the owner is a member
+// in the server's users database, as every calendar's owner is.
 export async function makeCalendar(): Promise<TestHome<Calendar>> {
     await ensureServer();
-    return makeTestHome((home) => new Calendar(home), CALENDAR_TEST_ROOT);
+    const id = crypto.randomUUID().replaceAll('-', '');
+    const owner = { id, email: `me-${id}@test.local`, name: 'Ada Lovelace' };
+    const now = new Date();
+    getAuthDrizzleDb()
+        .insert(userSchema)
+        .values({ ...owner, emailVerified: true, createdAt: now, updatedAt: now })
+        .run();
+    return openTestHome((home) => new Calendar(home), join(CALENDAR_TEST_ROOT, `home-${id}`), owner);
 }
 
 // The stored bytes of a resource, which are the truth every calendar assertion reads.
@@ -30,7 +38,11 @@ export async function resourceTextOf(calendar: Calendar, calendarId: string, uri
 
 // Every row the projection holds for one calendar, overrides and cancelled occurrences included.
 export const storedEvents = (calendar: Calendar, calendarId: string): CalendarEvent[] =>
-    calendar.joinedEvents().where(eq(schema.events.calendarId, calendarId)).all().map(toEvent);
+    calendar
+        .joinedEvents()
+        .where(eq(schema.events.calendarId, calendarId))
+        .all()
+        .map((row) => calendar.toEvent(row));
 
 // One VEVENT's lines, the body a store test PUTs.
 export const vevent = (uid: string, summary: string, extra: string[] = []): string[] => [

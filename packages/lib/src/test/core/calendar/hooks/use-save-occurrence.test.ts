@@ -76,6 +76,7 @@ const master: CalendarEvent = {
     etag: 'v1',
     data: null,
     createByUserId: OWNER,
+    invitation: false,
     createdAt: new Date(0),
     updatedAt: new Date(0),
 };

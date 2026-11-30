@@ -49,6 +49,7 @@ const dentist: CalendarEventOccurrence = {
     etag: '1',
     data: null,
     createByUserId: 'u1',
+    invitation: false,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: '2026-10-09',

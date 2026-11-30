@@ -97,6 +97,9 @@ export type CalendarEvent = {
     etag: string;
     data: EventData | null;
     createByUserId: string | null;
+    // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
+    // the series for an override.
+    invitation: boolean;
     createdAt: Date;
     updatedAt: Date;
 };

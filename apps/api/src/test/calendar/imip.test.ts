@@ -63,6 +63,7 @@ const MOCK_EVENT: CalendarEvent = {
         organizer: { userId: 'alice-id', email: 'alice@eigen.example', name: 'Alice' },
     },
     createByUserId: 'alice-id',
+    invitation: false,
     createdAt: new Date(),
     updatedAt: new Date(),
 };

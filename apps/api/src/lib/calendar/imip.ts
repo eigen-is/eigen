@@ -3,14 +3,9 @@
 // delivery hands it each calendar part that arrives, acted on only when our MTA verified the sender, and only for a
 // message's first events.
 
-import {
-    formatEventWhen,
-    isInvitationFromOthers,
-    normalizeTimezone,
-    rruleToText,
-} from '@workspace/lib/calendar/calendar-utils';
+import { formatEventWhen, normalizeTimezone, rruleToText } from '@workspace/lib/calendar/calendar-utils';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Attendee, CalendarEvent, ImipMethod, Organizer } from '@workspace/lib/types/calendar';
+import type { Attendee, ImipMethod, Organizer } from '@workspace/lib/types/calendar';
 import type { AddressObject, Attachment, CalendarInvite } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { externalOwnerId } from '@workspace/lib/types/owner';
@@ -41,10 +36,10 @@ const STATUS_LABELS: Record<Attendee['status'], string> = {
 // The calendar file of one save's invitation mails. Nothing in it differs per guest, and its size is guests ×
 // exceptions, so a save builds it once.
 export function composeInviteRequest(
-    event: CalendarEvent,
+    event: EventToBuild,
     organizer: Organizer,
-    series?: CalendarEvent,
-    exceptions: readonly CalendarEvent[] = [],
+    series?: EventToBuild,
+    exceptions: readonly EventToBuild[] = [],
 ): OutboundICalEvent {
     return icalEvent(
         withOrganizer(event, organizer),
@@ -55,7 +50,7 @@ export function composeInviteRequest(
 }
 
 export function composeInviteEmail(
-    event: CalendarEvent,
+    event: EventToBuild,
     organizer: Organizer,
     attendees: readonly Attendee[],
     request?: OutboundICalEvent,
@@ -73,10 +68,10 @@ export function composeInviteEmail(
 }
 
 export function composeCancelEmail(
-    event: CalendarEvent,
+    event: EventToBuild,
     organizer: Organizer,
     attendees: Attendee[],
-    series?: CalendarEvent,
+    series?: EventToBuild,
 ): OutboundMail {
     const footer = `Invitation from ${organizer.name || organizer.email}`;
     return {
@@ -232,7 +227,7 @@ export async function processInboundImip(
             if (!attendee) continue;
             // Exceptions share the UID, so a REPLY binds to the organizer's own master and never to an exception row.
             const ownerEvent = (await calendar.getEventsByUid(parsed.uid)).find(
-                (e) => !isInvitationFromOthers(e, home.user.email) && !e.parentEventId,
+                (e) => !e.invitation && !e.parentEventId,
             );
             if (!ownerEvent) continue;
             if (recurrenceDate) {
@@ -247,7 +242,7 @@ export async function processInboundImip(
     }
 }
 
-function withOrganizer(event: CalendarEvent, organizer: Organizer): CalendarEvent {
+function withOrganizer(event: EventToBuild, organizer: Organizer): EventToBuild {
     return { ...event, data: { ...event.data, organizer } };
 }
 
@@ -256,13 +251,13 @@ function withOrganizer(event: CalendarEvent, organizer: Organizer): CalendarEven
 function icalEvent(
     event: EventToBuild,
     method: 'REQUEST' | 'REPLY' | 'CANCEL',
-    series?: CalendarEvent,
-    exceptions?: readonly CalendarEvent[],
+    series?: EventToBuild,
+    exceptions?: readonly EventToBuild[],
 ): OutboundICalEvent {
     return { method, content: serializeEventForImip(event, method, series, exceptions) };
 }
 
-function buildEventSummary(event: CalendarEvent): string {
+function buildEventSummary(event: EventToBuild): string {
     const repeats = rruleToText(event.rrule, event.timezone);
     const lines = [`What: ${event.title}`, `When: ${buildEventWhen(event)}`];
     if (repeats) lines.push(`Repeats: ${repeats}`);
@@ -273,13 +268,13 @@ function buildEventSummary(event: CalendarEvent): string {
 
 // Invitation mail has no viewer, so a timed event names the zone it renders in, UTC when it stores none rather than the
 // server's.
-function buildEventWhen(event: CalendarEvent): string {
+function buildEventWhen(event: EventToBuild): string {
     const timezone = normalizeTimezone(event.timezone) ?? 'UTC';
     const when = formatEventWhen(event.startTime, event.endTime, event.allDay, timezone, 'UTC');
     return event.allDay ? when : `${when} (${timezone})`;
 }
 
-function buildEventHtml(event: CalendarEvent, footerLine: string, banner?: string): string {
+function buildEventHtml(event: EventToBuild, footerLine: string, banner?: string): string {
     const repeats = rruleToText(event.rrule, event.timezone);
     const sections = [buildSection('When', escapeHtml(buildEventWhen(event)))];
     if (repeats) sections.push(buildSection('Repeats', escapeHtml(repeats)));

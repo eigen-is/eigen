@@ -77,6 +77,7 @@ const event = (calendarId: string, data: EventData | null = null, id = 'e1'): Ca
     etag: 'v1',
     data,
     createByUserId: VIEWER,
+    invitation: false,
     createdAt: at,
     updatedAt: at,
     occurrenceDate: '2026-10-13',

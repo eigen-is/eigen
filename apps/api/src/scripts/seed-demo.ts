@@ -21,7 +21,7 @@ import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
 import { stripTagsServer } from '@workspace/lib/html';
 import { formatReplyQuote } from '@workspace/lib/mail/reply-quote';
-import type { Attendee, CalendarEvent, EventData } from '@workspace/lib/types/calendar';
+import type { Attendee, EventData } from '@workspace/lib/types/calendar';
 import type { ChatAttachment } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { CreateContactInput } from '@workspace/lib/types/contact';
@@ -38,6 +38,7 @@ import MailComposer from 'nodemailer/lib/mail-composer';
 import * as Y from 'yjs';
 import type { Contacts } from '../lib/contacts/contacts';
 import type { Drive } from '../lib/drive';
+import type { EventToBuild } from '../lib/ical/ical-component';
 import { textToHtml } from '../lib/mail/mail-parser/html';
 import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from '../lib/mount/container-dbs';
 import { writeTempWithHash } from '../lib/storage';
@@ -841,7 +842,7 @@ async function main(): Promise<void> {
         });
         const data: EventData = {
             attendees,
-            organizer: { userId: organizer.id, email: organizer.email, name: organizer.name },
+            organizer: { email: organizer.email, name: organizer.name },
         };
         await teamHome.calendar.createEvent(defaultCalendar.id, {
             ...eventSlot(event),
@@ -893,7 +894,7 @@ async function main(): Promise<void> {
     };
     // An invitation as an outside calendar sends one: the shipped iMIP writer over the event its organizer holds.
     const inviteIcs = (invite: SeededInvite, organizer: { name: string; email: string }, attendee: User): string => {
-        const event: CalendarEvent = {
+        const event: EventToBuild = {
             ...eventSlot(invite),
             id: crypto.randomUUID(),
             calendarId: '',

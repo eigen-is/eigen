@@ -284,6 +284,7 @@ export function useAllSharedCalendarEvents(
                         etag: '',
                         data: null,
                         createByUserId: null,
+                        invitation: false,
                         createdAt: new Date(0),
                         updatedAt: new Date(0),
                         occurrenceDate: occurrenceDateToString(item.startTime),

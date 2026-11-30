@@ -2,7 +2,6 @@
 // other side: guests hear about an invitation or a cancellation, and the organizer hears about an answer. Calendar
 // hands its event changes to it, so the routes and the invitation code share one path.
 
-import { isInvitationFromOthers } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -28,7 +27,6 @@ import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import { eventForResource, stampPeople, validateEventInput } from './event-input';
 import { answerOrganizer, organizerOf, propagateCancellation, propagateInvitation } from './invite-propagation';
-import { toEvent } from './mappers';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
 import type { CreateEventArgs, CreateEventRequest, EventPatchRequest } from './types';
@@ -122,7 +120,7 @@ export async function deleteEvent(
     const { existing, dates } = erased;
 
     const series = existing.parentEventId ? eventById(calendar, existing.parentEventId) : null;
-    const invitation = isInvitationFromOthers(series ?? existing, calendar.home.user.email);
+    const { invitation } = existing;
     // A cancelled master cancels nothing more: the web save that cancelled it already told its guests.
     const { held, stored } = heldGuests(existing, dates);
     const declining = user && held.some((a) => a.email.toLowerCase() === user.email.toLowerCase());
@@ -202,7 +200,7 @@ export async function eraseStoredEvent(
     calendarId: string,
     id: string,
     expectedEtag?: string,
-): Promise<EventToBuild | null> {
+): Promise<(CalendarEvent & Pick<EventToBuild, 'recurrenceId'>) | null> {
     const existing = eventById(calendar, id);
     // A cancelled date is gone already, so deleting its row again changes nothing, as a second delete does.
     if (!existing || (existing.parentEventId && existing.status === 'cancelled')) return null;
@@ -211,8 +209,7 @@ export async function eraseStoredEvent(
     if (!resource) throw new ApiError(404, 'Event not found');
     assertEtag(resource, expectedEtag);
 
-    const series = existing.parentEventId ? requireEvent(calendar, existing.parentEventId) : existing;
-    const ctx = writeContext(!isInvitationFromOthers(series, calendar.home.user.email));
+    const ctx = writeContext(!existing.invitation);
     const component = storedComponent(calendar, resource);
     if (!existing.recurrenceDate) {
         // The purge leaves no file to hold the revision, so the series' CANCEL or the guest's REPLY takes it here.
@@ -244,7 +241,7 @@ export function storedComponent(calendar: Calendar, resource: Pick<StoredResourc
 
 export function eventById(calendar: Calendar, id: string): CalendarEvent | null {
     const row = calendar.joinedEvents().where(eq(schema.events.id, id)).get();
-    return row ? toEvent(row) : null;
+    return row ? calendar.toEvent(row) : null;
 }
 
 export function resourceOf(calendar: Calendar, eventId: string): StoredResource | null {
@@ -309,12 +306,16 @@ export function exceptionOf(
         .joinedEvents()
         .where(and(eq(schema.events.parentEventId, parentEventId), eq(schema.events.recurrenceDate, recurrenceDate)))
         .get();
-    return row ? toEvent(row) : null;
+    return row ? calendar.toEvent(row) : null;
 }
 
 // Every exception a master holds, overrides and cancellations alike, in the order the file lists them.
 export function exceptionsOf(calendar: Calendar, parentEventId: string): CalendarEvent[] {
-    return calendar.joinedEvents().where(eq(schema.events.parentEventId, parentEventId)).all().map(toEvent);
+    return calendar
+        .joinedEvents()
+        .where(eq(schema.events.parentEventId, parentEventId))
+        .all()
+        .map((row) => calendar.toEvent(row));
 }
 
 // An override is one occurrence of its series, so every message about it names the series' id.
@@ -324,8 +325,8 @@ async function propagateWrite(
     user: User,
     previous: CalendarEvent | null,
 ): Promise<void> {
+    if (event.invitation) return;
     const series = event.parentEventId ? eventById(calendar, event.parentEventId) : null;
-    if (isInvitationFromOthers(series ?? event, calendar.home.user.email)) return;
     // An occurrence write is itself one exception and carries none.
     const exceptions = series ? [] : exceptionsOf(calendar, event.id);
     if (event.status === 'cancelled') {
@@ -391,8 +392,7 @@ async function patchStoredEvent(
     // 404 (not 403) on calendar mismatch so a share on one calendar can't oracle event ids in another.
     if (!existing || existing.calendarId !== calendarId) throw new ApiError(404, 'Event not found');
 
-    const series = existing.parentEventId ? requireEvent(calendar, existing.parentEventId) : existing;
-    const organizer = !isInvitationFromOthers(series, calendar.home.user.email);
+    const organizer = !existing.invitation;
     if (!organizer) input = { data: guestData(existing.data, input.data) };
 
     // The stored rule passed these checks when it was projected, so it is checked again only beside a moved start.
@@ -468,7 +468,7 @@ async function writeOverride(
         rrule: null,
         recurrenceDate: key,
     };
-    const organizer = !isInvitationFromOthers(parent, calendar.home.user.email);
+    const organizer = !parent.invitation;
     const own = organizer ? input : { ...replaced, data: guestData(replaced.data, input.data) };
     const ctx = writeContext(organizer);
     const edit = exceptionEdit(parent, own, ctx);

@@ -7,7 +7,6 @@ import { occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { and, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Calendar } from './calendar';
-import { toEvent } from './mappers';
 import { expandRecurrence } from './recurrence';
 import * as schema from './schema';
 
@@ -27,7 +26,7 @@ export async function getEventsInRange(
         .joinedEvents()
         .where(and(...scoped, isNull(schema.events.rrule), isNull(schema.events.parentEventId), overlaps))
         .all()
-        .map(toEvent);
+        .map((row) => calendar.toEvent(row));
 
     // A series starting after the window has no occurrence inside it; rrule never steps back before DTSTART.
     const isMasterInWindow = and(
@@ -39,7 +38,7 @@ export async function getEventsInRange(
         .joinedEvents()
         .where(and(...scoped, isMasterInWindow))
         .all()
-        .map(toEvent);
+        .map((row) => calendar.toEvent(row));
 
     // An override is read twice: as the occurrence it replaces, and where it was moved to when its own times overlap.
     // The parents ride as a subquery: one bound variable per master would pass SQLite's cap on a large home.
@@ -57,7 +56,7 @@ export async function getEventsInRange(
             ),
         )
         .all()
-        .map(toEvent);
+        .map((row) => calendar.toEvent(row));
 
     const replacedByParent = new Map<string, Set<string>>();
     for (const { recurrenceDate, parentEventId } of exceptions) {

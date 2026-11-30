@@ -4,7 +4,7 @@
 // answer back, and the organizer's Home records it through receiveAttendeeStatus and receiveRsvpForOccurrence.
 // Callers, such as the home relay and inbound mail, use Calendar.
 
-import { isInvitationFromOthers, truncateRRule } from '@workspace/lib/calendar/calendar-utils';
+import { truncateRRule } from '@workspace/lib/calendar/calendar-utils';
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
 import type { Attendee, CalendarEvent, Organizer, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -34,7 +34,6 @@ import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
 import { answerOrganizer } from './invite-propagation';
-import { toEvent } from './mappers';
 import { constrainRRule, expandRecurrence } from './recurrence';
 import { prepareResource } from './resource-store';
 import * as schema from './schema';
@@ -173,7 +172,7 @@ export async function rsvp(
 ): Promise<void> {
     const event = events.eventById(calendar, eventId);
     if (!event) throw new ApiError(404, 'Event not found');
-    if (!event.data?.organizer || !isInvitationFromOthers(event, calendar.home.user.email)) {
+    if (!event.data?.organizer || !event.invitation) {
         throw new ApiError(400, 'Not a linked event');
     }
 
@@ -247,7 +246,11 @@ async function decideInboundRequest(
     link: InvitationLink,
 ): Promise<InboundRequestOutcome> {
     const master = requested.find((e) => !e.recurrenceDate);
-    const stored = calendar.joinedEvents().where(eq(schema.events.uid, requested[0].uid)).all().map(toEvent);
+    const stored = calendar
+        .joinedEvents()
+        .where(eq(schema.events.uid, requested[0].uid))
+        .all()
+        .map((row) => calendar.toEvent(row));
     // An exception inherits the link and would answer for the series, so only own VEVENTs count.
     const series =
         stored.find((e) => !e.parentEventId && e.data?.organizerEventId) ?? stored.find((e) => !e.parentEventId);
@@ -514,7 +517,7 @@ function findLinkedEvents(calendar: Calendar, organizerEventId: string, organize
             ),
         )
         .all()
-        .map(toEvent);
+        .map((row) => calendar.toEvent(row));
 }
 
 // The caller holds the write lock. A CANCEL's revision is stored, so a stale redelivery can be ordered against it; the

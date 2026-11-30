@@ -19,6 +19,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
@@ -34,6 +35,7 @@ import * as davStore from './dav-store';
 import { CALENDAR_DB_CONFIG } from './db-config';
 import * as events from './events';
 import * as invitations from './invitations';
+import type { JoinedEvent } from './mappers';
 import { dbCalendarToCalendarItem, toEvent } from './mappers';
 import * as occurrences from './occurrences';
 import type { CalendarCollection, PreparedResource, PurgedResource, Tx } from './resource-store';
@@ -374,25 +376,36 @@ export class Calendar {
 
     // --- Events (reads) ---
 
+    // An override's series rides along, because the series decides whose event the override is.
     public joinedEvents() {
+        const series = alias(schema.events, 'series');
         return this.db
             .select({
                 events: getTableColumns(schema.events),
                 resources: { uri: schema.resources.uri, etag: schema.resources.etag },
+                series: { id: series.id, data: series.data },
             })
             .from(schema.events)
-            .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id));
+            .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id))
+            .leftJoin(series, eq(series.id, schema.events.parentEventId));
+    }
+
+    public toEvent(row: JoinedEvent): CalendarEvent {
+        return toEvent(row, this.home.user.id);
     }
 
     public async getEventById(calendarId: string, id: string): Promise<CalendarEvent | null> {
         const row = this.joinedEvents()
             .where(and(eq(schema.events.calendarId, calendarId), eq(schema.events.id, id)))
             .get();
-        return row ? toEvent(row) : null;
+        return row ? this.toEvent(row) : null;
     }
 
     public async getEventsByUid(uid: string): Promise<CalendarEvent[]> {
-        return this.joinedEvents().where(eq(schema.events.uid, uid)).all().map(toEvent);
+        return this.joinedEvents()
+            .where(eq(schema.events.uid, uid))
+            .all()
+            .map((row) => this.toEvent(row));
     }
 
     public async getEventsInRange(from: Date, to: Date, calendarId?: string): Promise<CalendarEventOccurrence[]> {
