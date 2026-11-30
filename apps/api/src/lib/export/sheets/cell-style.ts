@@ -5,6 +5,7 @@
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Span } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '@workspace/sheet/engine';
+import { MAX_PDF_PAGE_PX } from '../weasyprint';
 
 export const HORIZONTAL_ALIGN: Record<number, 'left' | 'center' | 'right'> = {
     0: 'center',
@@ -36,7 +37,6 @@ export type Axis = {
 // a pixel or longer than the largest PDF page, 200 inches, is no length a sheet has: a peer can store one. A length
 // like 1e-300 would take a walk to a track no count reaches.
 const MIN_TRACK_PX = 1;
-const MAX_TRACK_PX = 19_200;
 
 // The one rule from a stored length to pixels: the stored length when a sheet can have it, else the sheet's default,
 // else Eigen's. The HTML's table and the xlsx's anchors walk the same pixels.
@@ -53,8 +53,9 @@ export function sheetAxis(sheet: Sheet, lines: 'rows' | 'columns'): Axis {
     };
 }
 
-function trackLength(length: number | undefined): number | undefined {
-    return length !== undefined && length >= MIN_TRACK_PX && length <= MAX_TRACK_PX ? length : undefined;
+// A stored length when a sheet can have it: what both writers lay out and the xlsx writes as a size.
+export function trackLength(length: number | undefined): number | undefined {
+    return length !== undefined && length >= MIN_TRACK_PX && length <= MAX_PDF_PAGE_PX ? length : undefined;
 }
 
 // The track `px` falls in, at most `last`, which takes the rest, and the pixels before it. Every line of a run is one

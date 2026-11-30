@@ -15,6 +15,7 @@ import type { Literal, Sheet } from '@workspace/sheet/engine';
 import { rangeToA1, unquoteSheetName, wrapsText } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import { DEFAULT_FONT_SIZE_PT, MAX_FORMULA_LENGTH } from '../../../ooxml/spreadsheetml';
+import { trackLength } from '../cell-style';
 import type { LookColumns, LookRows } from './looks';
 import { lookLayout } from './looks';
 import type { SharedStringTable } from './strings';
@@ -96,7 +97,7 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
     // custom to its content on open, so a row whose content they would grow is written custom at the default.
     const defaultHeight = sheetDefaultRowHeight(sheet.fields);
     const rowAttributes = ({ size, hidden }: Readonly<LineAttrs>, style: number | undefined, refits: boolean) => {
-        const px = size ?? (refits ? defaultHeight : 0);
+        const px = trackLength(size) ?? (refits ? defaultHeight : 0);
         const s = style === undefined ? '' : ` s="${style}" customFormat="1"`;
         return `${s}${px ? ` ht="${pxToPt(px)}" customHeight="1"` : ''}${hidden ? ' hidden="1"' : ''}`;
     };

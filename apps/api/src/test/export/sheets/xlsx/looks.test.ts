@@ -130,3 +130,30 @@ describe('a look over whole rows or columns', () => {
         expect(data.byteLength).toBeLessThan(10_000);
     });
 });
+
+describe('a stored size no sheet has', () => {
+    test('is written as no size, as the anchors read it', () => {
+        const xml = writtenSheet(
+            exportXlsx(
+                bookOf({
+                    cells: { A1: 1, A2: 2, A3: 3 },
+                    columns: [
+                        [[0, 0], { size: 1e9 }],
+                        [[1, 1], { size: 19_201 }],
+                        [[2, 2], { size: 19_200 }],
+                    ],
+                    rows: [
+                        [[0, 0], { size: 19_201 }],
+                        [[1, 1], { size: 0.25 }],
+                        [[2, 2], { size: 19_200 }],
+                    ],
+                }),
+            ),
+        );
+        // The largest a sheet has is the largest PDF page, 19,200 px.
+        expect(xml).toContain('<cols><col min="3" max="3" width="2133.33203125" customWidth="1"/></cols>');
+        expect(xml).toContain(
+            '<row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row><row r="3" ht="14400" customHeight="1">',
+        );
+    });
+});

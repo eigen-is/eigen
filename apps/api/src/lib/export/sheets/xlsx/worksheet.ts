@@ -20,6 +20,7 @@ import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
+import { trackLength } from '../cell-style';
 import type { GridContext } from './cells';
 import { rectToA1, respelled, sheetGrid } from './cells';
 import type { LookColumns } from './looks';
@@ -112,7 +113,7 @@ function colsXml(sheet: Sheet, styled: readonly LookColumns[], styles: StyleRegi
         while (look < styled.length && styled[look].last < min) look += 1;
         const { size, hidden } = line < sized.length && sized[line][0][0] <= min ? sized[line][1] : NO_LINE;
         const s = look < styled.length && styled[look].first <= min ? styles.xf(styled[look].look) : 0;
-        const px = size;
+        const px = trackLength(size);
         const width = px
             ? ` width="${pxToColumnWidth(px, SHEET_DEFAULT_DIGIT_WIDTH)}" customWidth="1"`
             : s
