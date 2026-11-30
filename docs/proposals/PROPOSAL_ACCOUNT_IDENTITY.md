@@ -675,7 +675,7 @@ All three pieces land before 0.5.0, in this order:
 
 Then the leftovers: the answers and hooks that still carry a member's address go, and a contact card is matched only to show a name. Then the docs and the changelog. The eigen.is scripts come last, and run after eigen.is has updated.
 
-The rich message box changes no stored format, so it reaches `develop` by itself. Everything else reaches `develop` in one merge. That merge waits for the formula engine rewrite, which also lands in 0.5.0, because the pass deletes every sheet of the old format. SSO starts after 0.5.0 and ships in a 0.5.x, built by Tobias (issue #16) or by us.
+The rich message box changes no stored format, so it reaches `develop` by itself. Everything else reaches `develop` in one merge. That merge waits for the formula engine rewrite, which also lands in 0.5.0, because the pass deletes every sheet of the old format. SSO starts when the identity change is on `develop`, built by Tobias (issue #16) or by us. It ships in 0.5.0 if it is ready and reviewed in time, and otherwise in a 0.5.x ([PROPOSAL_SSO.md](PROPOSAL_SSO.md)).
 
 ## 8. Costs and open questions
 
@@ -797,7 +797,7 @@ The update to 0.5.0:
 The order:
 
 - [x] All inside 0.5.0: first the identity core, the most important part, which must be stable; then chat works fully (mentions, emotes, whispers); then calendar works.
-- [x] SSO starts after the identity change and ships in a 0.5.x, built by Tobias or by us.
+- [x] SSO starts when the identity change is on `develop`, built by Tobias or by us. It ships in 0.5.0 if it is ready and reviewed in time, and otherwise in a 0.5.x; 0.5.0 does not wait for it (30 November).
 
 SSO choices:
 
