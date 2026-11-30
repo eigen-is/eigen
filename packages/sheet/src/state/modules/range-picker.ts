@@ -2,7 +2,7 @@
 // covers into the formula. RangePicker holds which range the picker writes and how the press started, and
 // formulaUIState the hint and range indexes the formula editor's modules share.
 
-import type { Selection } from '../types';
+import type { PickedRange } from '../types';
 
 // The formula editor's hint and range state, which several modules of the formula editor share. It sits in an object,
 // so a write in one module is seen by the others.
@@ -30,7 +30,7 @@ export function resetRangeIndexes() {
 // A class, because immer freezes the plain objects of a context but leaves a class instance alone, and the formula
 // editor writes the picker outside a recipe.
 export class RangePicker {
-    public func_selectedrange?: Selection;
+    public func_selectedrange?: PickedRange;
 
     public rangechangeindex?: number;
 

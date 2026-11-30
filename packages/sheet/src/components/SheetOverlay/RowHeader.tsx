@@ -1,6 +1,6 @@
 // The row header strip left of the grid: the row numbers, the hovered and selected rows, the resize
 // handle and the freeze handle. Its mouse handlers hand the press to the state layer, such as
-// handleRowHeaderMouseDown, and a right click or long press opens the row menu. A read-only grid resizes
+// handleHeaderMouseDown, and a right click or long press opens the row menu. A read-only grid resizes
 // and freezes nothing. ColumnHeader is its twin on the other axis.
 
 import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
@@ -13,8 +13,8 @@ import {
     computeRowHeaderRegions,
     freezeOf,
     getFrozenHandleTop,
+    handleHeaderMouseDown,
     handleRowFreezeHandleMouseDown,
-    handleRowHeaderMouseDown,
     handleRowSizeHandleMouseDown,
     overlayRegionForCell,
     rowLocation,
@@ -65,13 +65,14 @@ export const RowHeader: React.FC = () => {
                 const cellArea = refs.cellArea.current;
                 const cellInput = refs.cellInput.current;
                 if (!cellArea || !cellInput) return;
-                handleRowHeaderMouseDown(
+                handleHeaderMouseDown(
                     draftCtx,
                     refs.globalCache,
                     nativeEvent,
                     cellArea,
                     cellInput,
                     refs.fxInput.current,
+                    'row',
                 );
             });
         },

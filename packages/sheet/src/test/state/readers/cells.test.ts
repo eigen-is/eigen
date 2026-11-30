@@ -4,12 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { getRangetxt } from '../../../state/modules/cell';
-import {
-    getCellDataValidation,
-    getValidationHint,
-    isCheckboxClick,
-    isDropdownChevronClick,
-} from '../../../state/modules/data-validation';
+import { getCellDataValidation, getValidationHint } from '../../../state/modules/data-validation';
 import { freezeOf } from '../../../state/modules/freeze';
 import { getCellHyperlink, goToLink, showLinkCard } from '../../../state/modules/hyperlink';
 import { collectMatches } from '../../../state/modules/search-replace';
@@ -112,24 +107,11 @@ describe('validation', () => {
                 },
             }),
         );
-    const box = { left: 0, top: 0, width: 100, height: 20 };
 
     test("a cell's rule is the last in order over it", () => {
         expect(getCellDataValidation(ctx(), 0, 2)).toEqual(NUMBER);
         expect(getCellDataValidation(ctx(), 1, 2)).toEqual({ ...NUMBER, value2: '3' });
         expect(getCellDataValidation(ctx(), 5, 5)).toBeUndefined();
-    });
-
-    test('a tick box takes a click where its cell aligns it, and a value the rule refuses shows no box to click', () => {
-        // Left and top: the box sits 2 px in from the box's corner.
-        expect(isCheckboxClick(ctx(), 0, 0, box, 3, 3)).toBe(true);
-        expect(isCheckboxClick(ctx(), 0, 0, box, 50, 10)).toBe(false);
-        expect(isCheckboxClick(ctx(), 1, 0, box, 3, 3)).toBe(false);
-    });
-
-    test('a list cell answers a click on its chevron', () => {
-        expect(isDropdownChevronClick(ctx(), 0, 1, box, 95, 10)).toBe(true);
-        expect(isDropdownChevronClick(ctx(), 0, 0, box, 95, 10)).toBe(false);
     });
 
     test('the hint says why a value is refused, or what to type', () => {

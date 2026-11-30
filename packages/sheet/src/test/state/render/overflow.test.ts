@@ -6,7 +6,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
-import { clearMeasureTextCache } from '../../../state/modules/text';
+import { clearMeasureTextCache } from '../../../state/modules/fonts';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowAt } from '../../../state/render/overflow';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';

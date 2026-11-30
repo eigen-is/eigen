@@ -7,7 +7,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
-const { getcellrange } = await import('../../../state/modules/cell');
+const { referenceRange } = await import('../../../state/modules/cell');
 const { holdsTickBox } = await import('../../../state/modules/data-validation');
 const { rangeSetValue } = await import('../../../state/modules/formula-range');
 const { FUNCTIONS_BY_NAME } = await import('../../../state/modules/function-list');
@@ -44,8 +44,8 @@ describe('the cells a reference covers', () => {
     test('a whole column stops at the last row the sheet shows, and a reversed range reads in order', () => {
         const ctx = bookContext(workbookOf({ cells: { A1: 1 } }));
         const rows = ctx.visibledatarow.length;
-        expect(getcellrange(ctx, 'A:A')).toEqual({ row: [0, rows - 1], column: [0, 0], sheetId: ctx.currentSheetId });
-        expect(getcellrange(ctx, 'C3:A1')).toEqual({ row: [0, 2], column: [0, 2], sheetId: ctx.currentSheetId });
+        expect(referenceRange(ctx, 'A:A')).toEqual({ row: [0, rows - 1], column: [0, 0], sheetId: ctx.currentSheetId });
+        expect(referenceRange(ctx, 'C3:A1')).toEqual({ row: [0, 2], column: [0, 2], sheetId: ctx.currentSheetId });
     });
 });
 

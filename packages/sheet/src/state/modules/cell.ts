@@ -1,5 +1,6 @@
-// Reads of single cells and ranges in the open sheet: a cell's value as text, the merge around it, the CSS the editor
-// box shows it in, and range text such as getRangeByTxt and selectionName. cancelNormalSelected ends the open edit.
+// Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
+// merges, the CSS the editor box shows a cell in, and range text such as getRangeByTxt and selectionName.
+// cancelNormalSelected ends the open edit.
 
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
@@ -206,7 +207,7 @@ export function selectionName(context: Context): string {
 
 // The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
 // sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
-export function getcellrange(ctx: Context, txt: string): FormulaDependency | null {
+export function referenceRange(ctx: Context, txt: string): FormulaDependency | null {
     const named = sheetNames(ctx.book);
     const range = resolveCellRange((name) => findSheetByName(named, name), txt, ctx.currentSheetId);
     const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
@@ -224,7 +225,7 @@ export function getRangeByTxt(ctx: Context, txt: string) {
         const arr = txt.split(',');
         for (let i = 0; i < arr.length; i += 1) {
             if (iscelldata(arr[i])) {
-                range.push(getcellrange(ctx, arr[i]));
+                range.push(referenceRange(ctx, arr[i]));
             } else {
                 range = [];
                 break;
@@ -232,7 +233,7 @@ export function getRangeByTxt(ctx: Context, txt: string) {
         }
     } else {
         if (iscelldata(txt)) {
-            range.push(getcellrange(ctx, txt));
+            range.push(referenceRange(ctx, txt));
         }
     }
     return range;
