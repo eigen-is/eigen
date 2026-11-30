@@ -244,7 +244,7 @@ export function readStamp(vevent: ICAL.Component, name: EigenName): string | nul
 }
 
 // A stamp that names a person, a team or a mailbox, such as who created the event. One that names none reads as absent.
-function readReferenceStamp(vevent: ICAL.Component, name: EigenName): Reference | null {
+export function readReferenceStamp(vevent: ICAL.Component, name: EigenName): Reference | null {
     return parseReference(readStamp(vevent, name) ?? '')?.ref ?? null;
 }
 
