@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { chartColor, DEFAULT_CHART_SERIES_STYLE, MAX_CHART_POINTS, MAX_CHART_SERIES } from '@workspace/lib/charts';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { ChartSpec } from '@workspace/lib/types/chart';
+import { TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { ApiError } from '../../lib/core/errors';
 import type { XmlElement } from '../../lib/core/xml';
 import { XmlError } from '../../lib/core/xml';
@@ -10,7 +11,7 @@ import type { DrawingTheme } from '../../lib/ooxml/drawingml';
 import { IDENTITY_COLOR_MAP } from '../../lib/ooxml/drawingml';
 import * as ooxml from '../../lib/ooxml/ooxml';
 import { A_NS, C_NS, MC_NS, parseOoxml } from '../../lib/ooxml/ooxml';
-import type { ChartRead } from '../../lib/ooxml/ooxml-chart';
+import type { ChartHost, ChartRead } from '../../lib/ooxml/ooxml-chart';
 import {
     CHART_CONTENT_TYPE,
     CHART_NOT_IMPORTED,
@@ -18,6 +19,7 @@ import {
     chartPart,
     droppedChart,
     readChart,
+    readChartPartLook,
 } from '../../lib/ooxml/ooxml-chart';
 import type { Relationship } from '../../lib/ooxml/opc';
 
@@ -962,5 +964,72 @@ describe('a chart with no spec, in words', () => {
     test('names its kind and keeps its title; one with no name is a chart', () => {
         expect(droppedChart({ title: 'Spread', name: 'Scatter' })).toEqual(['Scatter chart not imported', 'Spread']);
         expect(droppedChart({ title: '', name: '' })).toEqual([CHART_NOT_IMPORTED]);
+    });
+});
+
+describe("the chart area's look, as Office draws it", () => {
+    const look = (xml: string, host: ChartHost = 'xlsx') => {
+        const root = parseOoxml(xml);
+        if (!root) throw new Error('no root');
+        return readChartPartLook(root, { theme, emuPerPx: 9525, host });
+    };
+    const corners = (before: string) => look(space(bar(), { before })).corners;
+    // A bar chart whose chart area has the shape properties `shape`.
+    const area = (shape: string) => space(bar()).replace('</c:chartSpace>', `${shape}</c:chartSpace>`);
+
+    test('c:roundedCorners val 0 reads straight; val 1, no val or no element reads curved, as Excel draws one', () => {
+        expect(corners('<c:roundedCorners val="0"/>')).toBe('straight');
+        expect(corners('<c:roundedCorners val="1"/>')).toBe('curved');
+        expect(corners('<c:roundedCorners/>')).toBe('curved');
+        expect(corners('')).toBe('curved');
+    });
+
+    test("a part that states no border draws Excel's and Word's 0.75 pt light gray one, and none on a slide", () => {
+        for (const shape of ['', '<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></c:spPr>']) {
+            const xml = area(shape);
+            expect(look(xml, 'xlsx')).toMatchObject({ strokeColor: '#d9d9d9', strokeWidth: 1 });
+            expect(look(xml, 'docx')).toMatchObject({ strokeColor: '#d9d9d9', strokeWidth: 1 });
+            expect(look(xml, 'pptx')).toMatchObject({ strokeColor: TRANSPARENT_COLOR, strokeWidth: 1 });
+        }
+    });
+
+    test("a border of the part's own is read, a width without a colour drawn in the automatic one", () => {
+        const border = (line: string) => area(`<c:spPr>${line}</c:spPr>`);
+        const red = '<a:ln w="19050"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>';
+        expect(look(border(red), 'pptx')).toMatchObject({ strokeColor: '#ff0000', strokeWidth: 2 });
+        expect(look(border('<a:ln><a:noFill/></a:ln>'), 'xlsx').strokeColor).toBe(TRANSPARENT_COLOR);
+        expect(look(border('<a:ln w="19050"/>'), 'xlsx')).toMatchObject({ strokeColor: '#d9d9d9', strokeWidth: 2 });
+    });
+
+    test("an unfilled series with a line reads as no series fill, its colour its line's; a pattern reads solid", () => {
+        const unfilled =
+            '<c:spPr><a:noFill/><a:ln w="28575"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>';
+        const plot = bar([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra: unfilled }]);
+        expect(look(space(plot))).toMatchObject({ seriesFillStyle: 'none', seriesStrokeWidth: 3 });
+        expect(colors(spec(space(plot)))).toEqual(['#112233']);
+        const hidden = '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>';
+        const pattern =
+            '<c:spPr><a:pattFill prst="pct5"><a:fgClr><a:srgbClr val="FF0000"/></a:fgClr></a:pattFill></c:spPr>';
+        for (const extra of [hidden, pattern, '']) {
+            const series = bar([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra }]);
+            expect(look(space(series)).seriesFillStyle).toBe('solid');
+        }
+    });
+
+    test('an unfilled line series with a drawn line reads solid, since its line is its look; an unfilled bar reads none', () => {
+        const unfilled =
+            '<c:spPr><a:noFill/><a:ln w="28575"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>';
+        const series = ser({ idx: 0, name: 'Trend', values: [1, 2, 3], extra: unfilled });
+        const line = `<c:lineChart><c:grouping val="standard"/>${series}<c:axId val="1"/><c:axId val="2"/></c:lineChart>`;
+        expect(look(space(line + AXES)).seriesFillStyle).toBe('solid');
+        expect(look(space(bar([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra: unfilled }]))).seriesFillStyle).toBe(
+            'none',
+        );
+    });
+
+    test("a bar chart whose series state no line width reads its series width as its axes'", () => {
+        const axis = '<c:spPr><a:ln w="28575"/></c:spPr>';
+        const plot = `${bar()}${AXES.replace('<c:crossAx val="2"/>', `${axis}<c:crossAx val="2"/>`)}`;
+        expect(look(space(plot))).toMatchObject({ axisWidth: 3, seriesStrokeWidth: 3 });
     });
 });

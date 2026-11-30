@@ -88,7 +88,8 @@ describe('a chart', () => {
             slides: [{ shapes: frame(), rels: rel('rId5', 'chart', '../charts/chart1.xml'), after: OVERRIDE }],
         });
         expect(element).toMatchObject({ x: 100, y: 50, width: 600, height: 300, angle: 0 });
-        expect(element).toMatchObject({ strokeStyle: 'solid', roughness: 0 });
+        // A chart part paints no sketch or dash, so the reader reads them flat.
+        expect(element).toMatchObject({ strokeStyle: 'solid', axisStyle: 'solid', roughness: 0 });
         expect(element.fill && JSON.parse(element.fill)).toMatchObject({ color: TRANSPARENT_COLOR });
         expect(spec).toMatchObject({
             chart: { type: 'column', fontFamily: 'Inter' },
@@ -127,22 +128,32 @@ describe('a chart', () => {
         );
     });
 
-    test("its stroke is the category axis's line at the slide's scale and its background the chart's; one the part doesn't say is PowerPoint's", () => {
-        // No background on a slide, and a 0.75 pt line of tx1 at a 75% tint.
+    test("its axes are the category axis's line at the slide's scale, its background and border the chart's; one the part doesn't say is PowerPoint's", () => {
+        // No background or border on a slide, curved corners, and a 0.75 pt axis of tx1 at a 75% tint.
+        const point = Math.round((9525 / PX) * 100) / 100;
         expect(chartOf(COLUMN).element).toMatchObject({
             fill: FLAT_CHART_LOOK.fill,
-            strokeColor: '#8c8c8c',
-            strokeWidth: Math.round((9525 / PX) * 100) / 100,
+            strokeColor: TRANSPARENT_COLOR,
+            corners: 'curved',
+            axisColor: '#8c8c8c',
+            axisWidth: point,
+            seriesStrokeWidth: point,
         });
         // PowerPoint's own: tx1 at 15% lightened by 85%, three quarters of a point, on a white chart.
         const styled = COLUMN.replace(
             '<c:axPos val="b"/>',
             '<c:axPos val="b"/><c:spPr><a:ln w="9525"><a:solidFill><a:schemeClr val="tx1"><a:lumMod val="15000"/><a:lumOff val="85000"/></a:schemeClr></a:solidFill></a:ln></c:spPr>',
-        ).replace('</c:chart>', '</c:chart><c:spPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill></c:spPr>');
-        expect(chartOf(styled).element).toMatchObject({
+        ).replace(
+            '</c:chart>',
+            '</c:chart><c:spPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:ln w="19050"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>',
+        );
+        expect(chartOf(styled.replace('<c:chart>', '<c:roundedCorners val="0"/><c:chart>')).element).toMatchObject({
             fill: solidFill('#ffffff'),
-            strokeColor: '#d9d9d9',
-            strokeWidth: Math.round((9525 / PX) * 100) / 100,
+            strokeColor: '#112233',
+            strokeWidth: 2 * point,
+            corners: 'straight',
+            axisColor: '#d9d9d9',
+            axisWidth: point,
         });
     });
 

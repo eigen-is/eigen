@@ -36,7 +36,7 @@ export {
     MAX_CHART_SPEC_BYTES,
     newChartSeriesId,
 } from './limits';
-export { chartPaintOf, FLAT_CHART_LOOK, readChartLook } from './look';
+export { FLAT_CHART_LOOK, readChartLook } from './look';
 export { chartLabel, chartSearchText, holdsUnknownChartData, isCellRangeShape } from './resolve';
 export { BAR_GROUP_WIDTH } from './scales';
 export {

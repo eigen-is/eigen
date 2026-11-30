@@ -76,7 +76,7 @@ const TYPE_BY_GROUP = new Map<string, ChartType>([
     ['pie3DChart', 'pie'],
 ]);
 
-// The groups a line chart is drawn from, whose series' line has a width of its own.
+// The groups a line chart is drawn from. Their series are lines, with a width of their own and no fill.
 const LINE_GROUPS = new Set([...TYPE_BY_GROUP].flatMap(([local, type]) => (type === 'line' ? [local] : [])));
 
 export const STACKING_BY_GROUPING: ReadonlyMap<string, ChartStacking> = new Map<string, ChartStacking>([
@@ -218,8 +218,11 @@ function chartSpec(
         const slot = index < 6 ? colors.map.get(`accent${index + 1}`) : undefined;
         return (slot && colors.scheme.get(slot)) ?? chartColor(index);
     };
-    const fillColor = (shape: XmlElement | undefined) =>
-        drawingColor(shape && xmlChild(shape, A_NS, 'solidFill'), colors);
+    // An unfilled mark shows its color in its outline.
+    const fillColor = (shape: XmlElement | undefined) => {
+        const paint = shape && (xmlChild(shape, A_NS, 'noFill') ? xmlChild(shape, A_NS, 'ln') : shape);
+        return drawingColor(paint && xmlChild(paint, A_NS, 'solidFill'), colors);
+    };
     // Eigen's writer writes an automatic color as the palette's color at its place, so that color reads back as
     // automatic.
     const automatic = (color: string, index: number) => (color === chartColor(index) ? null : color);
@@ -587,11 +590,11 @@ function chartName(groups: readonly XmlElement[]): string {
 // Where a part states no look of its own, Office draws chart style 2's automatic look: a bg1 background, but none
 // on a slide, and every line tx1 at a 75% tint, 9525 EMU wide.
 const BG1 = automaticShape('<a:solidFill><a:schemeClr val="bg1"/></a:solidFill>');
-const AUTOMATIC_BACKGROUND: Record<ChartHost, XmlElement | undefined> = {
-    docx: BG1,
-    xlsx: BG1,
-    pptx: automaticShape('<a:noFill/>'),
-};
+const NONE = automaticShape('<a:noFill/>');
+const AUTOMATIC_BACKGROUND: Record<ChartHost, XmlElement | undefined> = { docx: BG1, xlsx: BG1, pptx: NONE };
+// Excel and Word border the chart area in 0.75 pt of #D9D9D9, which PowerPoint leaves out.
+const D9D9D9 = automaticShape('<a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill>');
+const AUTOMATIC_BORDER: Record<ChartHost, XmlElement | undefined> = { docx: D9D9D9, xlsx: D9D9D9, pptx: NONE };
 const AUTOMATIC_LINE = automaticShape(
     '<a:solidFill><a:schemeClr val="tx1"><a:tint val="75000"/></a:schemeClr></a:solidFill>',
 );
@@ -602,12 +605,12 @@ function automaticShape(fill: string): XmlElement | undefined {
     return parseXml(`<a:spPr xmlns:a="${A_NS}">${fill}</a:spPr>`) ?? undefined;
 }
 
-// The look writeChart maps onto the part, read back from where the writer puts each piece, with Office's automatic
-// look where the part states none. `emuPerPx` is how many EMU one px of the chart's own box is in the file.
+// The look writeChart maps onto the part, read back from where the writer puts it, Office's automatic look where the
+// part states none and flat where no part can say, such as a sketch. `emuPerPx` is EMU per px of the chart's box.
 export function readChartPartLook(
     root: XmlElement,
     { theme, emuPerPx, host }: { theme: DrawingTheme; emuPerPx: number; host: ChartHost },
-): Pick<ChartLook, 'fill' | 'color' | 'strokeColor' | 'strokeWidth' | 'seriesStrokeWidth'> {
+): Omit<ChartLook, 'seed'> {
     const colors = chartColors(root, theme);
     const drawn = (shape: XmlElement | undefined): string | undefined => {
         if (!shape) return undefined;
@@ -621,31 +624,40 @@ export function readChartPartLook(
         const shape = child(owner, 'spPr');
         return shape && xmlChild(shape, A_NS, 'ln');
     };
-    const widthOf = (line: XmlElement | undefined, fallbackEmu: number) => {
-        const width = lineWidthEmu(line && xmlAttr(line, '', 'w')) ?? fallbackEmu;
-        return Math.round((width / emuPerPx) * 100) / 100;
-    };
+    const emuOf = (line: XmlElement | undefined) => lineWidthEmu(line && xmlAttr(line, '', 'w'));
+    const px = (emu: number) => Math.round((emu / emuPerPx) * 100) / 100;
     let text = child(root, 'txPr');
     for (const local of ['p', 'pPr', 'defRPr']) text = text && xmlChild(text, A_NS, local);
     const tx1 = colors.map.get('tx1');
     const background = drawn(child(root, 'spPr')) ?? drawn(AUTOMATIC_BACKGROUND[host]);
+    const border = lineOf(root);
     const plotArea = child(child(root, 'chart'), 'plotArea');
     const axis = child(plotArea, 'catAx') ?? child(plotArea, 'dateAx');
     const gridlines = child(child(plotArea, 'valAx'), 'majorGridlines');
     const axisLine = lineOf(axis);
     const line = gridlines && drawn(axisLine) === TRANSPARENT_COLOR ? lineOf(gridlines) : axisLine;
-    const strokeWidth = axis ? widthOf(line, DEFAULT_LINE_WIDTH_EMU) : FLAT_CHART_LOOK.strokeWidth;
-    const lineGroup = elements(plotArea).find((group) => group.ns === C_NS && LINE_GROUPS.has(group.local));
-    const seriesWidth = lineGroup && widthOf(lineOf(child(lineGroup, 'ser')), AUTOMATIC_SERIES_WIDTH);
+    const axisWidth = axis ? px(emuOf(line) ?? DEFAULT_LINE_WIDTH_EMU) : FLAT_CHART_LOOK.axisWidth;
+    const group = elements(plotArea).find((element) => element.ns === C_NS && element.local.endsWith('Chart'));
+    const series = child(group, 'ser');
+    const seriesShape = child(series, 'spPr');
+    const seriesLine = lineOf(series);
+    const lines = group !== undefined && LINE_GROUPS.has(group.local);
+    const seriesWidth = emuOf(seriesLine) ?? (lines ? AUTOMATIC_SERIES_WIDTH : undefined);
+    // A line series is its line, so its shape's fill says nothing about the fill of bars.
+    const unfilled = !lines && seriesShape && xmlChild(seriesShape, A_NS, 'noFill');
     return {
         fill: background ? solidFill(background) : FLAT_CHART_LOOK.fill,
+        strokeColor: drawn(border) ?? drawn(AUTOMATIC_BORDER[host]) ?? TRANSPARENT_COLOR,
+        strokeWidth: px(emuOf(border) ?? DEFAULT_LINE_WIDTH_EMU),
+        strokeStyle: FLAT_CHART_LOOK.strokeStyle,
+        corners: isOnElement(child(root, 'roundedCorners')) === false ? 'straight' : 'curved',
+        roughness: FLAT_CHART_LOOK.roughness,
         color: drawn(text) ?? (tx1 && colors.scheme.get(tx1)) ?? FLAT_CHART_LOOK.color,
-        strokeWidth,
-        // A series drawn at the stroke's width is left unset, so the Stroke row still moves it.
-        ...(seriesWidth !== undefined && seriesWidth !== strokeWidth && { seriesStrokeWidth: seriesWidth }),
-        strokeColor: axis
-            ? (drawn(line) ?? drawn(AUTOMATIC_LINE) ?? FLAT_CHART_LOOK.strokeColor)
-            : FLAT_CHART_LOOK.strokeColor,
+        axisColor: (axis && (drawn(line) ?? drawn(AUTOMATIC_LINE))) ?? FLAT_CHART_LOOK.axisColor,
+        axisWidth,
+        axisStyle: FLAT_CHART_LOOK.axisStyle,
+        seriesFillStyle: unfilled && seriesLine && drawn(seriesLine) !== TRANSPARENT_COLOR ? 'none' : 'solid',
+        seriesStrokeWidth: seriesWidth === undefined ? axisWidth : px(seriesWidth),
     };
 }
 

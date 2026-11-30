@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { chartColor } from '../../charts';
-import { solidFill } from '../../vector/fill';
+import { serializeFill, solidFill, TRANSPARENT_FILL } from '../../vector/fill';
 import { labelBounds, layout, overlaps, rects, series, slices } from './layout-fixtures';
 
 describe('pie', () => {
@@ -17,6 +17,25 @@ describe('pie', () => {
         const [first] = pie;
         expect(first.width).toBe(first.height);
         for (const slice of pie) expect(slice.x).toBe(first.x);
+    });
+
+    test('a hatched or unfilled slice is outlined in its own color at the series width', () => {
+        const hatched = slices(layout('pie', {}, { look: { seriesFillStyle: 'zigzag', seriesStrokeWidth: 5 } }));
+        expect(hatched.map((slice) => [slice.fill, slice.strokeWidth])).toEqual(
+            hatched.map((_, i) => [solidFill(chartColor(i), 'zigzag'), 5]),
+        );
+        const unfilled = slices(layout('pie', {}, { look: { seriesFillStyle: 'none', seriesStrokeWidth: 5 } }));
+        expect(unfilled.map((slice) => [slice.fill, slice.strokeColor, slice.strokeWidth])).toEqual(
+            unfilled.map((_, i) => [serializeFill(TRANSPARENT_FILL), chartColor(i), 5]),
+        );
+    });
+
+    test('one unfilled slice draws one full slice, outlined', () => {
+        const data = { categories: ['All'], series: [series('S', [5])] };
+        const pie = slices(layout('pie', {}, { data, look: { seriesFillStyle: 'none', seriesStrokeWidth: 3 } }));
+        expect(pie.map((slice) => [slice.sweepAngle, slice.fill, slice.strokeColor, slice.strokeWidth])).toEqual([
+            [360, serializeFill(TRANSPARENT_FILL), chartColor(0), 3],
+        ]);
     });
 
     test("slices take their first series' points, then the palette, and the legend shows the same", () => {

@@ -1,14 +1,15 @@
 // The canvas's properties panel, mounted whenever the user can edit: with nothing selected it edits the canvas
 // background, otherwise every selected element at once, showing a mixed value as '—'. Each row gates on a capability,
-// never on a type list, and a kind adds what no capability expresses through its own PanelSection. A control change is
-// one undo step, and a control the user drags or types into holds one gesture open over the whole edit.
+// never on a type list, and a kind adds what no capability expresses through its own PanelSection. The one chart
+// exception: a selection of only charts titles Fill and Stroke as Background and Border, and its Sketch says when the
+// data draws without it. A control change is one undo step, and a control the user drags or types into holds one
+// gesture open over the whole edit.
 
 import { isInlineSketchCapped, readChartSpec } from '@workspace/lib/charts';
 import type { Fill } from '@workspace/lib/types/background';
 import type {
     ArrangeOp,
     Box,
-    Corners,
     NewVectorElement,
     VectorArrowElement,
     VectorElement,
@@ -27,6 +28,7 @@ import {
 } from '@workspace/lib/vector';
 import {
     AlignSection,
+    CornersRow,
     getMergedValue,
     holdCapture,
     MergedSelect,
@@ -46,13 +48,6 @@ import type * as Y from 'yjs';
 import { applyZOrder, convertElementToShapes } from './hooks/selection-ops';
 import { ELEMENT_KIND_UI, elementLabel } from './kinds';
 import { RichTextPanelSection } from './kinds/rich-text';
-
-// The box kinds' corners. A shaft's curvature is a different question, so it has a row of its own.
-const CORNERS_OPTIONS: { value: Corners; label: string }[] = [
-    { value: 'straight', label: 'Straight' },
-    { value: 'curved', label: 'Curved' },
-    { value: 'round', label: 'Round' },
-];
 
 type CanvasPropertiesPanelProps = {
     // The elements the canvas shows. A z-order change moves the selection relative to the rest, so in frame mode this
@@ -210,7 +205,7 @@ export function CanvasPropertiesPanel({
     // The fill merges as the stored string and is parsed once, so a gradient survives the merge whole.
     const fill = getMergedValue(selectedElements, (el) => ('fill' in el ? el.fill : undefined));
     const fillStyle = getMergedValue(selectedElements, (el) => ('fill' in el ? parseFill(el.fill).style : undefined));
-    // A chart's own fields: its labels' color, and whether its data draws past the sketch.
+    // A selection of charts only: their fill and stroke paint their chart areas.
     const charts = soleKind === 'chart' ? selectedElements.filter((el) => el.type === 'chart') : [];
     const sketchCapped = charts.some((el) => {
         const { spec } = readChartSpec(el);
@@ -271,7 +266,8 @@ export function CanvasPropertiesPanel({
                     <PaintSections
                         fill={showFill ? fill : undefined}
                         fillStyle={showFillStyle ? fillStyle : undefined}
-                        marksHatch={soleKind === 'chart'}
+                        fillTitle={charts.length ? 'Background' : undefined}
+                        strokeTitle={charts.length ? 'Border' : undefined}
                         strokeColor={getMergedValue(selectedElements, (el) => el.strokeColor)}
                         strokeWidth={getMergedValue(selectedElements, (el) => el.strokeWidth)}
                         strokeStyle={
@@ -279,7 +275,6 @@ export function CanvasPropertiesPanel({
                         }
                         strokeOptional={strokeOptional}
                         roughness={getMergedValue(selectedElements, (el) => el.roughness)}
-                        color={charts.length ? getMergedValue(charts, (el) => el.color) : undefined}
                         sketchCapped={sketchCapped}
                         onFill={applyFill}
                         onChange={applyToAll}
@@ -287,13 +282,7 @@ export function CanvasPropertiesPanel({
                         {showShape && (
                             <PropertySection title="Shape">
                                 {showCorners && (
-                                    <PropertyRow label="Corners">
-                                        <MergedSelect
-                                            value={corners}
-                                            onChange={(v) => applyToAll({ corners: v })}
-                                            options={CORNERS_OPTIONS}
-                                        />
-                                    </PropertyRow>
+                                    <CornersRow value={corners} onChange={(v) => applyToAll({ corners: v })} />
                                 )}
                                 {showEdges && (
                                     <PropertyRow label="Edges">

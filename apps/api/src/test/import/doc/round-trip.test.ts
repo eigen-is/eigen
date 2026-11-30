@@ -5,6 +5,7 @@ import type { JSONContent } from '@tiptap/core';
 import { FLAT_CHART_LOOK, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP, isStoryNode } from '@workspace/lib/docs/eigendoc';
 import type { ChartStacking } from '@workspace/lib/types/chart';
+import { CHART_LOOK_FIELDS } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
 import { readOmml, writeMathml } from '@workspace/math';
 import { xmlChild, xmlChildren, xmlElements } from '../../../lib/core/xml';
@@ -67,9 +68,9 @@ function expected(source: JSONContent, imported: JSONContent | undefined): JSONC
         if (source.type === 'footnote' || source.type === 'textBox') attrs['id'] = imported?.attrs?.['id'] ?? null;
         if (attrs['textAlign'] === 'left') attrs['textAlign'] = null;
         if (source.type === 'equation') attrs['mathml'] = writeMathml(readStoredEquation(attrs).row);
+        // A chart's look comes back whole, flat where it stored none, but for its seed.
         if (source.type === 'chart')
-            for (const name of ['fill', 'color', 'strokeColor', 'strokeWidth'] as const)
-                attrs[name] ??= FLAT_CHART_LOOK[name];
+            for (const name of CHART_LOOK_FIELDS) if (name !== 'seed') attrs[name] ??= FLAT_CHART_LOOK[name];
     }
     const small = source.marks?.some((mark) => mark.type === 'small');
     const styled = source.marks?.some((mark) => mark.type === 'textStyle');
@@ -220,25 +221,36 @@ describe('a chart', () => {
         expect(media).toEqual([]);
     });
 
-    test('a sketched one comes back as the same chart, flat, as a chart part paints no sketch', async () => {
-        const chart = { type: 'chart', attrs: { ...sampleChartParts('column'), roughness: 1, strokeStyle: 'dashed' } };
+    test('a sketched one comes back as the same chart, flat and solid, as a chart part paints no sketch or dash', async () => {
+        const look = { roughness: 1, strokeStyle: 'dashed', axisStyle: 'dotted' };
+        const chart = { type: 'chart', attrs: { ...sampleChartParts('column'), ...look } };
         const { json } = await exported(chart);
         const [back] = json.content?.[0]?.content ?? [];
         expect(specOf(back?.attrs)).toEqual(specOf(chart.attrs));
-        expect(back?.attrs).toMatchObject({ roughness: null, strokeStyle: null });
+        expect(back?.attrs).toMatchObject({ roughness: 0, strokeStyle: 'solid', axisStyle: 'solid' });
     });
 
     test("a line series' own width comes back as it was, the axes keeping theirs", async () => {
-        const look = { strokeWidth: 1, seriesStrokeWidth: 3.5 };
+        const look = { axisWidth: 1, seriesStrokeWidth: 3.5 };
         const chart = { type: 'chart', attrs: { ...sampleChartParts('line'), ...look, width: 480, height: 300 } };
         const { json } = await exported(chart);
         const [back] = json.content?.[0]?.content ?? [];
         expect(back?.attrs).toMatchObject(look);
     });
 
-    test('its background, label colour and stroke come back as they were', async () => {
-        const look = { fill: solidFill('#fafaf0'), color: '#112233', strokeColor: '#44556680', strokeWidth: 3 };
-        const chart = { type: 'chart', attrs: { ...sampleChartParts('line'), ...look, width: 480, height: 300 } };
+    test('its background, border, corners, label colour, axes and unfilled series come back as they were', async () => {
+        const look = {
+            fill: solidFill('#fafaf0'),
+            strokeColor: '#99887780',
+            strokeWidth: 4,
+            corners: 'curved',
+            color: '#112233',
+            axisColor: '#44556680',
+            axisWidth: 3,
+            seriesFillStyle: 'none',
+            seriesStrokeWidth: 1.5,
+        };
+        const chart = { type: 'chart', attrs: { ...sampleChartParts('column'), ...look, width: 480, height: 300 } };
         const { json } = await exported(chart);
         const [back] = json.content?.[0]?.content ?? [];
         expect(back?.attrs).toMatchObject(look);

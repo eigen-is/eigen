@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
     chartColor,
+    FLAT_CHART_LOOK,
     layoutChart,
     MAX_CHART_SPEC_BYTES,
     newChartSpecParts,
@@ -10,14 +11,20 @@ import {
 import { getFontFamily } from '../../../constants/fonts';
 import { escapeXml } from '../../../core/xml';
 import type { ChartLayout, ChartSpec, ChartType } from '../../../types/chart';
-import { CHART_SPEC_PART_KEYS } from '../../../types/chart';
+import { CHART_LOOK_FIELDS, CHART_SPEC_PART_KEYS } from '../../../types/chart';
 import { parseFill, serializeFill, TRANSPARENT_FILL } from '../../../vector/fill';
-import { ELEMENT_FIELDS, ELEMENT_KINDS, SLIDES_STYLE_DEFAULTS, VECTOR_STYLE_DEFAULTS } from '../../../vector/kinds';
+import {
+    baseDefaultsFor,
+    ELEMENT_FIELDS,
+    ELEMENT_KINDS,
+    SLIDES_STYLE_DEFAULTS,
+    VECTOR_STYLE_DEFAULTS,
+} from '../../../vector/kinds';
 import { svgTextLine } from '../../../vector/kinds/render-utils';
 import { readElementFromFields } from '../../../vector/read-vector';
 import type { VectorChartElement, VectorElement } from '../../../vector/types';
-import { DEFAULT_ELEMENT_PROPS } from '../../../vector/types';
-import { chart, elementSvg, textBox } from '../element-factories';
+import { CORNERS } from '../../../vector/types';
+import { chart, elementSvg, shape, textBox } from '../element-factories';
 
 const specOf = (over: Partial<ChartSpec> = {}, type: ChartType = 'column'): ChartSpec => ({
     ...sampleChartSpec(type),
@@ -51,28 +58,10 @@ function readChart(record: Record<string, unknown>): VectorChartElement {
     return el;
 }
 
-// The layout the painter should draw, its paint read off the element by hand rather than by the kind.
+// The layout the painter should draw: the element's own fields are its look.
 function layoutOf(el: VectorChartElement, spec: ChartSpec): ChartLayout {
     if (spec.data.source !== 'inline') throw new Error('expected inline data');
-    const fill = parseFill(el.fill);
-    return layoutChart({
-        id: el.id,
-        spec,
-        data: spec.data,
-        width: el.width,
-        height: el.height,
-        paint: {
-            color: el.color,
-            background: el.fill,
-            strokeColor: el.strokeColor,
-            strokeWidth: el.strokeWidth,
-            seriesStrokeWidth: el.seriesStrokeWidth ?? el.strokeWidth,
-            strokeStyle: el.strokeStyle,
-            roughness: el.roughness,
-            seed: el.seed,
-            fillStyle: fill.style,
-        },
-    });
+    return layoutChart({ id: el.id, spec, data: spec.data, width: el.width, height: el.height, look: el });
 }
 
 const textCount = (svg: string): number => svg.split('<text ').length - 1;
@@ -126,22 +115,65 @@ describe('chart read', () => {
         expect(el?.type === 'chart' && CHART_SPEC_PART_KEYS.map((key) => el[key])).toEqual(Object.values(parts()));
     });
 
-    test('color and background go through the shared field readers; the font is the spec’s, not a field', () => {
-        const el = readChart({ ...parts(), fontFamily: 'Inter', color: 'url(#x)', fill: 'nope' });
-        expect(el.color).toBe(DEFAULT_ELEMENT_PROPS.strokeColor);
+    test('the look goes through the chart look reader; the font is the spec’s, not a field', () => {
+        const el = readChart({ ...parts(), fontFamily: 'Inter', color: 'url(#x)', fill: 'nope', axisWidth: -3 });
+        expect(el.color).toBe(FLAT_CHART_LOOK.color);
         expect(el.fill).toBe(serializeFill(TRANSPARENT_FILL));
+        expect(el.axisWidth).toBe(0);
         expect('fontFamily' in el).toBe(false);
         expect(ELEMENT_KINDS.chart.fields).not.toContain('fontFamily');
     });
 
-    test('a new chart is the column sample in the host font, color and fill', () => {
+    test('a chart that stores no look reads flat', () => {
+        const el = readChart(parts());
+        expect(Object.fromEntries(CHART_LOOK_FIELDS.map((field) => [field, el[field]]))).toEqual(FLAT_CHART_LOOK);
+    });
+
+    test('every look field is a default of the chart kind, so the canvas writes it', () => {
+        const style = VECTOR_STYLE_DEFAULTS;
+        const defaults = { ...baseDefaultsFor('chart', style), ...ELEMENT_KINDS.chart.defaults(style) };
+        expect(Object.keys(defaults)).toEqual(expect.arrayContaining([...CHART_LOOK_FIELDS]));
+    });
+
+    test('a new chart is the column sample in the host font', () => {
         const el = chart({ id: 'c1' });
         expect(readChartSpec(el).spec).toEqual(sampleChartSpec('column', 'Excalifont'));
-        expect(parseFill(el.fill).style).toBe('cross-hatch');
         const slide = ELEMENT_KINDS.chart.defaults(SLIDES_STYLE_DEFAULTS);
         expect(readChartSpec(slide).spec?.chart.fontFamily).toBe(SLIDES_STYLE_DEFAULTS.fontFamily);
         expect(readChartSpec(ELEMENT_KINDS.chart.defaults(VECTOR_STYLE_DEFAULTS)).spec?.chart.fontFamily).toBe(
             'Excalifont',
+        );
+    });
+
+    test.each([
+        ['Vector', VECTOR_STYLE_DEFAULTS, 'cross-hatch'],
+        ['Slides', SLIDES_STYLE_DEFAULTS, 'solid'],
+    ] as const)('a new %s chart takes the host look, background and border off', (_, style, hatch) => {
+        const look = { ...baseDefaultsFor('chart', style), ...ELEMENT_KINDS.chart.defaults(style) };
+        expect(look).toMatchObject({
+            fill: serializeFill(TRANSPARENT_FILL),
+            strokeColor: 'transparent',
+            strokeStyle: 'solid',
+            corners: style.corners,
+            roughness: style.roughness,
+            color: style.color,
+            axisColor: style.strokeColor,
+            axisWidth: style.strokeWidth,
+            axisStyle: 'solid',
+            seriesFillStyle: hatch,
+            seriesStrokeWidth: style.strokeWidth,
+        });
+    });
+
+    test('its outline rounds with its corners, as a rectangle does', () => {
+        const box = { x: 0, y: 0, width: 640, height: 400 };
+        for (const corners of CORNERS) {
+            const el = chart({ id: 'c1', ...box, corners });
+            const rect = shape({ id: 'r1', type: 'rectangle', ...box, corners });
+            expect(ELEMENT_KINDS.chart.outline(el, 0)).toEqual(ELEMENT_KINDS.rectangle.outline(rect, 0));
+        }
+        expect(ELEMENT_KINDS.chart.outline(chart({ id: 'c1', ...box, corners: 'curved' }), 0)).not.toEqual(
+            ELEMENT_KINDS.chart.outline(chart({ id: 'c1', ...box, corners: 'straight' }), 0),
         );
     });
 });
@@ -235,10 +267,9 @@ describe('chart painter', () => {
         expect(elementSvg(el).split('opacity="0.4"')).toHaveLength(2);
     });
 
-    test('the fill style hatches the bars and the slices', () => {
-        const hatched = serializeFill({ ...TRANSPARENT_FILL, style: 'hachure' });
+    test('the series fill style hatches the bars and the slices', () => {
         for (const type of ['column', 'pie'] as const) {
-            const el = chart({ id: 'c1', fill: hatched }, specOf({}, type));
+            const el = chart({ id: 'c1', seriesFillStyle: 'hachure' }, specOf({}, type));
             const marks = layoutOf(el, sampleChartSpec(type)).shapes.filter(
                 (shape) => shape.id.includes(':bar:') || shape.id.includes(':slice:'),
             );

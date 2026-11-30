@@ -7,7 +7,7 @@
 export const MIXED = 'mixed' as const;
 export type MergedValue<T> = T | typeof MIXED | undefined;
 
-export function getMergedValue<O, T>(objects: O[], getter: (obj: O) => T | undefined): MergedValue<T> {
+export function getMergedValue<O, T>(objects: readonly O[], getter: (obj: O) => T | undefined): MergedValue<T> {
     const values = objects.map(getter).filter((v): v is T => v !== undefined);
     if (values.length === 0) return undefined;
     if (values.every((v) => v === values[0])) return values[0];

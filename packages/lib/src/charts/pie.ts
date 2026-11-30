@@ -4,14 +4,13 @@
 // the frame the title and legend leave.
 
 import type { ChartLabel, ChartShape, ChartSpec } from '../types/chart';
-import { serializeFill } from '../vector/fill';
 import { normalizeAngle } from '../vector/outline';
 import { DEG_TO_RAD } from '../vector/points';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
 import { chartColor, chartPointColor } from './defaults';
 import { fit, keepUntouched, label, labelBox, measure } from './labels';
-import { outlineOf, pieSlice } from './shapes';
+import { markPaint, pieSlice } from './shapes';
 
 // A thin slice goes unlabeled rather than colliding.
 const MIN_LABELED_SLICE = 0.05;
@@ -74,10 +73,9 @@ export function layoutPie(
     if (!labeled) radius = full;
 
     const shapes = slices.map((slice) => {
-        const color = sliceColor(spec, id, slice.c);
-        const fill = serializeFill({ type: 'solid', color, style: ctx.paint.fillStyle });
         const box = { x: cx - radius, y: cy - radius, width: 2 * radius, height: 2 * radius };
-        return pieSlice(ctx, `slice:0:${slice.c}`, box, outlineOf(ctx, color), fill, slice.start, slice.sweep);
+        const paint = markPaint(ctx, sliceColor(spec, id, slice.c), 2 * radius);
+        return pieSlice(ctx, `slice:0:${slice.c}`, box, paint, slice.start, slice.sweep);
     });
     if (labeled) {
         // Largest slices first, as Highcharts ranks its data labels.

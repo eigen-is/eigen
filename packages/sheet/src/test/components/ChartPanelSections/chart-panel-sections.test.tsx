@@ -11,7 +11,6 @@ import {
 } from '@workspace/lib/charts';
 import type { SheetChart } from '@workspace/lib/sheets';
 import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
-import { parseFill } from '@workspace/lib/vector';
 import { type as typeText } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
@@ -180,13 +179,21 @@ test('a selected chart shows the shared sections, its data range rows inside the
         'Horizontal axis',
         'Vertical axis',
         'Series',
+        'Axes and gridlines',
         'Labels',
-        'Fill',
-        'Stroke',
+        'Background',
+        'Border',
+        'Shape',
         'Sketch',
     ]);
     const section = field('input[aria-label="Data range"]').closest('.border-b');
     expect(section?.querySelector('h4')?.textContent).toBe('Chart');
+});
+
+test('a pie has no axes, so it shows no axes and gridlines rows', async () => {
+    const { container } = await mount({ ...rangeChart(), ...newChartSpecParts(sampleChartSpec('pie')) });
+    const headings = [...container.querySelectorAll('h4')].map((h) => h.textContent);
+    expect(headings).toEqual(['Chart', 'Slices', 'Labels', 'Background', 'Border', 'Shape', 'Sketch']);
 });
 
 test('the data range shows the chart’s block and how it reads', async () => {
@@ -355,19 +362,23 @@ test("Edit data's Apply keeps a peer's colours and title written while it was op
 test("the paint rows write the chart's own look fields, each one undo step, and the chart draws them", async () => {
     const { container, spec, stored, drawn, choose, undo } = await mount(rangeChart());
     const sections = [...container.querySelectorAll('h4')].map((h) => h.textContent);
-    expect(sections).toEqual(expect.arrayContaining(['Labels', 'Fill', 'Stroke', 'Sketch']));
+    expect(sections).toEqual(expect.arrayContaining(['Background', 'Border', 'Axes and gridlines', 'Sketch']));
     const before = spec();
     const flat = drawn();
 
     await choose('Sketch', 'Style', 'Cartoonist');
     expect(stored()?.roughness).toBe(2);
     expect(drawn()).not.toBe(flat);
-    await choose('Fill', 'Style', 'Cross-hatch');
-    expect(parseFill(stored()?.fill ?? '').style).toBe('cross-hatch');
+    await choose('Series', 'Fill', 'Cross-hatch');
+    expect(stored()?.seriesFillStyle).toBe('cross-hatch');
+    await choose('Shape', 'Corners', 'Curved');
+    expect(stored()?.corners).toBe('curved');
     expect(spec()).toEqual(before);
 
     await undo();
-    expect(stored()?.fill).toBeUndefined();
+    expect(stored()?.corners).toBeUndefined();
+    await undo();
+    expect(stored()?.seriesFillStyle).toBeUndefined();
     expect(stored()?.roughness).toBe(2);
     await undo();
     expect(stored()?.roughness).toBeUndefined();

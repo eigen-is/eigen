@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, charts, graphs]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 147
-updated: 2026-11-17
+updated: 2026-11-30
 ---
 
 You can turn a table of numbers into a chart that floats over the grid. The chart reads its cells, so it changes as soon as you change a value.
@@ -43,9 +43,11 @@ Below that you pick:
 - The gridlines.
 - A color for each series or pie slice, which reads **Automatic** until you pick one.
 
-**Data labels**, at the top of the **Series** section, writes each value on the chart in the cells' number format: past the end of a bar, in the middle of a stacked bar, and above each point of a line. When two labels would overlap, one of them hides, and a bigger bar keeps its own. A chart with more than 200 values shows no data labels. The box shows a dash when only some series show their values, as in some imported charts; click it to show them on every series. A pie always labels its slices with their names and shares.
+**Data labels**, in the **Series** section, writes each value on the chart in the cells' number format: past the end of a bar, in the middle of a stacked bar, and above each point of a line. When two labels would overlap, one of them hides, and a bigger bar keeps its own. A chart with more than 200 values shows no data labels. The box shows a dash when only some series show their values, as in some imported charts; click it to show them on every series. A pie always labels its slices with their names and shares.
 
-Below them, **Labels** sets the **Color** of all the chart's text. **Fill** sets the chart's background, and its **Style** how the bars and slices are drawn: **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid bars and slices have no outline. Hatched ones get an outline in their own color. **Stroke** sets the color, width, and style of the axes and gridlines, and the width of a line chart's lines, except in a chart imported from Office, which keeps its own. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**. A new chart starts clean and solid, like a Google Sheets chart. A chart with more than 200 values (for a pie, more than 200 slices) draws its bars, lines, and slices smooth and solid whatever the sketch, so it stays quick to show. The **Sketch** section says so. The chart prints and downloads in its look.
+At the top of the **Series** section, or **Slices** for a pie chart, **Fill** sets how the bars, slices, and legend swatches are drawn: **None**, **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid ones have no outline. Hatched ones get an outline in their own color, and **None** draws only the outline. **Width** sets the width of a line chart's lines and of those outlines.
+
+Below them, **Axes and gridlines** sets their **Color**, **Width**, and **Style** (a pie chart has no axes, so it has no such section), and **Labels** sets the **Color** of all the chart's text. **Background** sets the color behind the chart, and its **Style** whether that color is solid or hatched. **Border** sets the **Color**, **Width**, and **Style** of a line around the chart, which a new chart doesn't have. **Shape** sets the **Corners**: **Straight**, **Curved**, or **Round**. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**. A new chart starts clean and solid, like a Google Sheets chart. A chart with more than 200 values (for a pie, more than 200 slices) draws its bars, lines, and slices smooth whatever the sketch, and solid unless their **Fill** is **None**, so it stays quick to show. The **Sketch** section says so. The chart prints and downloads in its look.
 
 Click a cell to deselect the chart and close the panel. On a phone the chart panel doesn't open.
 

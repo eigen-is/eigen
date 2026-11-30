@@ -6,7 +6,7 @@
 import { numberDisplay } from '@workspace/formula/format';
 import type { ChartLabel, ChartSeriesStyle, ChartShape, ChartSpec, InlineChartSeries } from '../types/chart';
 import { isStackingChartType } from '../types/chart';
-import { serializeFill } from '../vector/fill';
+import { solidFill } from '../vector/fill';
 import type { Point } from '../vector/geometry';
 import type { VectorLinearElement } from '../vector/types';
 import type { Context, Frame } from './context';
@@ -14,7 +14,8 @@ import { LABEL_SHARE } from './context';
 import { fit, hideCrowded, keepUntouched, label, labelBox, measure } from './labels';
 import type { Band, ChartTickFormat, ValueAxis } from './scales';
 import { bandScale, MAX_TICK_COUNT, shares, valueAxis, valueExtent } from './scales';
-import { ellipse, isOutlined, line, outlineOf, rectangle } from './shapes';
+import type { ShapePaint } from './shapes';
+import { ellipse, line, markPaint, rectangle } from './shapes';
 import { formatPercentTick, formatTickValue } from './ticks';
 
 // Excalidraw's faint range; Google's gridlines are a light gray.
@@ -177,7 +178,8 @@ export function layoutCartesian(
                   { x: plot.left, y: at },
                   { x: plot.right, y: at },
               ];
-        return { ...line(ctx, key, ends, ctx.paint.strokeColor, 'sharp', opacity), strokeStyle: ctx.paint.strokeStyle };
+        const { axisColor, axisWidth, axisStyle } = ctx.look;
+        return line(ctx, key, ends, axisColor, axisWidth, axisStyle, 'sharp', opacity);
     };
     const band = horizontal
         ? bandScale(count, plot.top, plot.bottom, reversed, edge)
@@ -272,11 +274,11 @@ function barMarks(
     const ups: number[] = [];
     const downs: number[] = [];
     const slot = stacked ? band.width : band.width / series.length;
-    // An outline straddles its bar's edges, so a bar narrows by its outline to keep its slot. Bars side by side then
-    // meet outline to outline. A slot thinner than two outlines thins the outline. A solid bar has none.
-    const stroke = isOutlined(ctx) ? Math.min(ctx.paint.strokeWidth, slot / 2) : 0;
     for (const [si, s] of series.entries()) {
-        const fill = serializeFill({ type: 'solid', color: s.color, style: ctx.paint.fillStyle });
+        // An outline straddles its bar's edges, so a bar narrows by its outline to keep its slot, and bars side by
+        // side meet outline to outline.
+        const paint = markPaint(ctx, s.color, slot);
+        const stroke = paint.strokeWidth;
         for (const [c, raw] of values[si].entries()) {
             const value = raw ?? (spec.chart.blanks === 'zero' ? 0 : null);
             if (value === null) continue;
@@ -294,10 +296,7 @@ function barMarks(
             const box = horizontal
                 ? { x: Math.min(a, b), y: offset, width: Math.abs(b - a), height: slot - stroke }
                 : { x: offset, y: Math.min(a, b), width: slot - stroke, height: Math.abs(b - a) };
-            shapes.push({
-                ...rectangle(ctx, `bar:${si}:${c}`, box, outlineOf(ctx, s.color), fill),
-                strokeWidth: stroke,
-            });
+            shapes.push(rectangle(ctx, `bar:${si}:${c}`, box, paint, 'straight'));
             // A data label sits past the bar's end, on the far side of the axis for a negative bar. A stacked segment
             // centers its label inside, and shows none when the label doesn't fit.
             const text = texts[si][c];
@@ -347,8 +346,15 @@ function lineMarks(
     const markers: ChartShape[] = [];
     const diameter = Math.max(8, ctx.fontSize * 0.6);
     const radius = diameter / 2;
+    // A marker's outline straddles its edge, so it is held to the radius, as a mark's is.
+    const outline = Math.min(ctx.look.seriesStrokeWidth, radius);
     for (const [si, s] of series.entries()) {
-        const markerFill = serializeFill({ type: 'solid', color: s.color, style: 'solid' });
+        const marker: ShapePaint = {
+            fill: solidFill(s.color),
+            strokeColor: s.color,
+            strokeWidth: outline,
+            strokeStyle: 'solid',
+        };
         const runs: { first: number; points: Point[] }[] = [];
         let open = false;
         for (const [c, raw] of values[si].entries()) {
@@ -366,14 +372,14 @@ function lineMarks(
             if (text) valueLabels.push(valueLabel(ctx, text, point.x, above, 'middle', 0));
             if (s.style.marker.visible) {
                 const box = { x: point.x - radius, y: point.y - radius, width: diameter, height: diameter };
-                markers.push(ellipse(ctx, `marker:${si}:${c}`, box, s.color, markerFill));
+                markers.push(ellipse(ctx, `marker:${si}:${c}`, box, marker));
             }
         }
         for (const run of runs) {
             if (run.points.length < 2) continue;
             const roundness = s.style.line.smooth ? 'round' : 'sharp';
-            const drawn = line(ctx, `line:${si}:${run.first}`, run.points, s.color, roundness);
-            lines.push({ ...drawn, strokeWidth: ctx.paint.seriesStrokeWidth });
+            const key = `line:${si}:${run.first}`;
+            lines.push(line(ctx, key, run.points, s.color, ctx.look.seriesStrokeWidth, 'solid', roundness));
         }
     }
     return [...lines, ...markers];

@@ -4,7 +4,6 @@
 
 import {
     CHART_MESSAGES,
-    chartPaintOf,
     DEFAULT_CHART_FONT,
     FLAT_CHART_LOOK,
     layoutChart,
@@ -45,7 +44,7 @@ export function renderChartSpecSvg({
     sourceFormat,
     ...rest
 }: ChartSpecSvgInput): string {
-    const box = { ...rest, paint: chartPaintOf(look) };
+    const box = { ...rest, look };
     const resolved = data ?? (spec?.data.source === 'inline' ? spec.data : null);
     let body: string;
     if (spec === null || resolved === null) body = chartBodySvg(box, null);
@@ -75,7 +74,7 @@ function chartBodySvg(box: ChartBox, layout: ChartLayout | null): string {
 
 // The element's own fields are its look; the font is the spec's.
 function chartBox(el: VectorChartElement): ChartBox {
-    return { id: el.id, width: el.width, height: el.height, paint: chartPaintOf(el) };
+    return { id: el.id, width: el.width, height: el.height, look: el };
 }
 
 // Shape ids are `${chartId}:…`, so each one's scoped defs ids stay unique on the page.
