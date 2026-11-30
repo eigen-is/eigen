@@ -1,6 +1,6 @@
-// The rules a new event or occurrence must meet before the store writes it, and the row its file is built from. The
-// event writes check and shape a create or an override here, and the invitation receiver shapes a filed copy the same
-// way, so each new VEVENT starts from one row shape.
+// The rules a new event or occurrence must meet before the store writes it, the row its file is built from, and the
+// person behind each address a save names. The event writes check and shape a create, a patch or an override here, and
+// the invitation receiver shapes a filed copy the same way, so each new VEVENT starts from one row shape.
 
 import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
 import type { EventData } from '@workspace/lib/types/calendar';

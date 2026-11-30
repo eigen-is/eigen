@@ -1,3 +1,6 @@
+// The shapes the calendar routes answer with, made from stored rows: an event, with whether it is an invitation for the
+// Home it is stored in, a calendar and a calendar someone shared. Every read of the store passes its rows through here.
+
 import type { CalendarEvent, CalendarItem, EventData, SharedCalendar } from '@workspace/lib/types/calendar';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type * as schema from './schema';

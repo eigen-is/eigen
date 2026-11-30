@@ -1,8 +1,8 @@
 // The sending side of an invitation. When the organizer of an event invites, changes or cancels, this tells each
-// guest: a guest on this server gets the change in their own Home, a REQUEST taking the decision a mailed one takes,
-// and an external guest gets an email. Every message about a repeating event carries its moved and removed
-// occurrences. The event writes call it once they commit, such as a save or a delete, and a guest's answer to an
-// organizer on this server goes back the same way.
+// guest as the stamp on their line says: a member gets the change in their own Home, a REQUEST taking the decision a
+// mailed one takes, a line with no stamp gets an email, and a stamp whose account is gone reaches nobody. Every message
+// about a repeating event carries its moved and removed occurrences. The event writes call it once they commit, such
+// as a save or a delete, and a guest's answer goes back to the organizer as their copy's link says.
 
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -63,7 +63,41 @@ export async function propagateInvitation(
     }
 
     const removed = oldAttendees.filter((a) => notSelf(a) && !newEmails.has(a.email.toLowerCase()));
-    await tellRemoved(organizerHome, organizer, removed, event, series);
+    await propagateCancellation(organizerHome, organizer, event, removed, series);
+}
+
+// `attendees` is who held the event, because a cancelled occurrence is an EXDATE with no guest list of its own. A
+// member's copy goes, and a mailbox gets a CANCEL.
+export async function propagateCancellation(
+    organizerHome: Home,
+    organizer: Organizer,
+    event: CalendarEvent,
+    attendees: readonly Attendee[],
+    series?: CalendarEvent,
+): Promise<void> {
+    const occurrence = occurrenceRevision(event, series);
+    for (const attendee of attendees) {
+        try {
+            const reach = await reachOf(attendee);
+            if (reach?.by === 'mail') {
+                if (!organizer.email) {
+                    console.warn(`Skipped the iMIP cancel to ${attendee.email}: the organizer has no address`);
+                    continue;
+                }
+                const mail = composeCancelEmail(event, organizer, [attendee], series);
+                sendMail(mail).catch((err) => console.error('Failed to send iMIP cancel:', err));
+            } else if (reach) {
+                await pushToHomes([reach.member.id], {
+                    type: 'calendar:invitation-removal',
+                    orgEventId: series?.id ?? event.id,
+                    orgUserId: organizerHome.user.id,
+                    occurrence,
+                });
+            }
+        } catch (error) {
+            console.error('Failed to cancel invitation:', error);
+        }
+    }
 }
 
 // The link a guest's copy carries decides who hears the answer: a sender by mail hears by mail, a Home on this server
@@ -92,28 +126,11 @@ export function answerOrganizer(
     });
 }
 
-// `attendees` is who held the event, because a cancelled occurrence is an EXDATE with no guest list of its own.
-export function propagateCancellation(
-    organizerHome: Home,
-    organizer: Organizer,
-    cancelled: CalendarEvent,
-    attendees: readonly Attendee[],
-    series?: CalendarEvent,
-): Promise<void> {
-    return tellRemoved(organizerHome, organizer, attendees, cancelled, series);
-}
-
 // Whether an attendee line is `who`: by its stamp when it has one and `who` names a person, else by its address. A
 // line with a stamp is never someone else who holds its address now.
 export function isAttendee(attendee: Attendee, who: Answerer): boolean {
     if (attendee.ref && who.ref) return attendee.ref === who.ref;
     return !!who.email && attendee.email.toLowerCase() === who.email.toLowerCase();
-}
-
-// Set only for a copy that is one occurrence of a series the guest does not hold. An exception answers through the
-// master it hangs on.
-function answeredOccurrence(event: EventToBuild): string | undefined {
-    return event.parentEventId ? undefined : (event.recurrenceDate ?? undefined);
 }
 
 // The organizer as the Home that holds the event names it: its own id, whatever the file stores.
@@ -128,6 +145,14 @@ export function organizerOf(organizerHome: Home, user: User | undefined, stored?
     return named
         ? { userId, email: named.email, name: named.name, ref: referenceOfUser(named) }
         : { userId, email: '' };
+}
+
+// Where a guest line reaches: a stamped member's Home, or for a line with no stamp the address's mailbox, as an
+// outsider's. A stamp whose account is gone reaches nobody, as the new holder of its address is someone else.
+async function reachOf(attendee: Attendee): Promise<{ by: 'home'; member: User } | { by: 'mail' } | null> {
+    if (!attendee.ref) return { by: 'mail' };
+    const [member] = await resolveReference(attendee.ref);
+    return member ? { by: 'home', member } : null;
 }
 
 // The REQUEST one guest on this server gets. A series carries its master and every exception, and an occurrence the
@@ -191,46 +216,10 @@ function requestedEvent(
     };
 }
 
-// Each guest who no longer holds the event, or the one occurrence `series` names: a member's copy goes, and a mailbox
-// gets a CANCEL.
-async function tellRemoved(
-    organizerHome: Home,
-    organizer: Organizer,
-    attendees: readonly Attendee[],
-    event: CalendarEvent,
-    series: CalendarEvent | undefined,
-): Promise<void> {
-    const occurrence = occurrenceRevision(event, series);
-    for (const attendee of attendees) {
-        try {
-            const reach = await reachOf(attendee);
-            if (reach?.by === 'mail') {
-                if (!organizer.email) {
-                    console.warn(`Skipped the iMIP cancel to ${attendee.email}: the organizer has no address`);
-                    continue;
-                }
-                const mail = composeCancelEmail(event, organizer, [attendee], series);
-                sendMail(mail).catch((err) => console.error('Failed to send iMIP cancel:', err));
-            } else if (reach) {
-                await pushToHomes([reach.member.id], {
-                    type: 'calendar:invitation-removal',
-                    orgEventId: series?.id ?? event.id,
-                    orgUserId: organizerHome.user.id,
-                    occurrence,
-                });
-            }
-        } catch (error) {
-            console.error('Failed to cancel invitation:', error);
-        }
-    }
-}
-
-// Where a guest line reaches: a stamped member's Home, or for a line with no stamp the address's mailbox, as an
-// outsider's. A stamp whose account is gone reaches nobody, as the new holder of its address is someone else.
-async function reachOf(attendee: Attendee): Promise<{ by: 'home'; member: User } | { by: 'mail' } | null> {
-    if (!attendee.ref) return { by: 'mail' };
-    const [member] = await resolveReference(attendee.ref);
-    return member ? { by: 'home', member } : null;
+// Set only for a copy that is one occurrence of a series the guest does not hold. An exception answers through the
+// master it hangs on.
+function answeredOccurrence(event: EventToBuild): string | undefined {
+    return event.parentEventId ? undefined : (event.recurrenceDate ?? undefined);
 }
 
 // The revision its receiver orders the removal against; undefined for a message about the whole series.
