@@ -1,5 +1,5 @@
-// One sheet of the store: its columns, with the rows they hold and their formulas still to compute counted over
-// them. No column exists past the last one ever written or past the grid, and every one that holds nothing is one
+// One sheet of the store: its columns, with the rows they hold, their formulas still to compute and the characters
+// of those formulas' texts counted over them. No column exists past the last one ever written or past the grid, and every one that holds nothing is one
 // shared empty column, so a sheet costs its cells and a pointer per column before the last. Line edits and moves
 // move the cells only: what a formula's text becomes is the transform's work. The place is the workbook's to write,
 // and the rows left out the host's to say.
@@ -9,9 +9,10 @@ import { firstPushed, spanEnd } from '../edit/map';
 import type { Move } from '../edit/move';
 import type { SheetEdit } from '../edit/transform';
 import { Column } from './column';
+import { StringTable } from './strings';
 
 // Frozen, so a write into it throws: a column is made by `reach` before a write. Its planes hold no row.
-const EMPTY = new Column(0, Object.freeze({ pending: 0 }));
+const EMPTY = new Column(0, Object.freeze({ pending: 0, text: 0, strings: new StringTable() }));
 Object.freeze(EMPTY);
 
 export class Sheet {
@@ -24,8 +25,12 @@ export class Sheet {
     private readonly held: Column[];
     // The rows the columns hold, together, measured around every change of a column.
     private total = 0;
-    // The formulas still to compute, which every column counts here as it counts its own.
+    // The formulas still to compute, and the characters of their texts, which every column counts here as it
+    // counts its own.
     public pending = 0;
+    public text = 0;
+    // The workbook's string table, where a column finds how long a formula's text is.
+    public readonly strings: StringTable;
     // The rows hidden by hand, the rows a filter left out, and both together: each list is sorted pairs of a first
     // and a last row that share no row. SUBTOTAL and AGGREGATE pass over them.
     private hidden: readonly number[] = [];
@@ -33,9 +38,10 @@ export class Sheet {
     public out: readonly number[] = [];
 
     // One column per length, as a load measured them.
-    public constructor(id: string, name: string, lengths: readonly number[]) {
+    public constructor(id: string, name: string, lengths: readonly number[], strings: StringTable) {
         this.id = id;
         this.name = name;
+        this.strings = strings;
         let salt = 0x811c9dc5;
         for (let i = 0; i < id.length; i += 1) salt = Math.imul(salt ^ id.charCodeAt(i), 0x01000193);
         this.salt = salt;
@@ -137,6 +143,7 @@ export class Sheet {
             }
             this.total -= column.length;
             this.pending -= column.pending;
+            this.text -= column.text;
         }
         this.held.length = kept;
     }

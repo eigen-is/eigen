@@ -96,7 +96,7 @@ export class Workbook {
         const sheets = sources.map((source) => {
             this.checkId(source.id);
             this.checkName(source.name, null);
-            const sheet = sized(source);
+            const sheet = sized(source, this.strings);
             this.insert(sheet, this.held.length);
             return sheet;
         });
@@ -114,6 +114,13 @@ export class Workbook {
         let slots = 0;
         for (const sheet of this.held) slots += sheet.slots;
         return slots;
+    }
+
+    // The characters of the texts the formulas hold, each counted per cell, as a reader writes it per cell.
+    public get text(): number {
+        let text = 0;
+        for (const sheet of this.held) text += sheet.text;
+        return text;
     }
 
     public sheet(id: string): Sheet | undefined {
@@ -147,7 +154,7 @@ export class Workbook {
     // Reads a sheet to add from its description, its texts and formulas interned and its formulas to compute.
     // Nothing may forget a text or a shape before `apply` adds the sheet, as no cell of the workbook holds them yet.
     public read(source: SheetSource): Sheet {
-        const sheet = sized(source);
+        const sheet = sized(source, this.strings);
         this.fill(sheet, source, false);
         return sheet;
     }
@@ -291,7 +298,7 @@ export class Workbook {
             sheetNameKey(name) === own ? sheet.id : this.named(name)?.id;
         walk(source, (row, column, value, formula) => {
             const held = sheet.columns[column];
-            if (formula !== null) held.shape[row] = this.shapes.intern(formula, named);
+            if (formula !== null) held.setShape(row, this.shapes.intern(formula, named));
             // An error only a file knows is carried from here on, even for an added sheet the edit then refuses: the
             // list has no sweep, a small leak accepted for that one path.
             if (typeof value === 'object' && value !== null) {
@@ -321,13 +328,13 @@ export class Workbook {
 }
 
 // A sheet with columns of the rows its source reports, and the rows it leaves out.
-function sized(source: SheetSource): Sheet {
+function sized(source: SheetSource, strings: StringTable): Sheet {
     const lengths: number[] = [];
     walk(source, (row, column) => {
         while (lengths.length <= column) lengths.push(0);
         if (row >= lengths[column]) lengths[column] = row + 1;
     });
-    const sheet = new Sheet(source.id, source.name, lengths);
+    const sheet = new Sheet(source.id, source.name, lengths, strings);
     const { hidden = [], filtered = [] } = source;
     admitRows(hidden);
     admitRows(filtered);
