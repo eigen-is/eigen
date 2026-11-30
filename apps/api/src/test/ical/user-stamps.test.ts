@@ -214,6 +214,20 @@ describe('a CalDAV PUT', () => {
         expect(stampsOf(incoming)[0]['attendee mailto:alice@eigen.example']).toBe(ALICE);
     });
 
+    test('a stamp on the imported organizer line survives a body that strips it', () => {
+        const imported = (stamp: string) => `X-EIGEN-IMPORTED-ORGANIZER${stamp}:jan@other.org`;
+        const stored = parseResource(vcal(master(...people(true), imported(`;X-EIGEN-USER=${NEW_ANNA}`))));
+        const incoming = parseResource(vcal(master(...people(false), imported(''))));
+        restampResource(incoming, stored, {}, new Map());
+
+        const lines = parseResource(serializeResource(incoming))
+            .getFirstSubcomponent('vevent')
+            ?.getAllProperties('x-eigen-imported-organizer');
+        expect(lines?.map((line) => [line.getFirstValue(), line.getFirstParameter('x-eigen-user')])).toEqual([
+            ['jan@other.org', NEW_ANNA],
+        ]);
+    });
+
     test('a new resource has no stored event, so only the people found are stamped', () => {
         const incoming = parseResource(vcal(master(...people(true))));
         restampResource(incoming, null, {}, new Map([['anna@eigen.example', ANNA]]));
