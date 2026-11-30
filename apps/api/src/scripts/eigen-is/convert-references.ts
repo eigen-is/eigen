@@ -30,7 +30,7 @@ import { isGuest } from '../../lib/user/guest';
 import { referenceOfUser } from '../../lib/user/references';
 import { getUserByEmail } from '../../lib/user/user';
 
-export type ConversionReport = {
+type ConversionReport = {
     // The homes that opened.
     walked: number;
     // What changed, or in a dry run what would.
@@ -44,7 +44,7 @@ export type ConversionReport = {
     skipped: string[];
 };
 
-export type ConversionRun = {
+type ConversionRun = {
     dryRun: boolean;
     report: ConversionReport;
     // Each address asked about, and the member's id it becomes, or null when it stays.
