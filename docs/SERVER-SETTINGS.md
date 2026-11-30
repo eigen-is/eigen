@@ -141,7 +141,7 @@ Outbound mail goes on without mailboxes, as long as a relay is set. Share notifi
 - No Mail app, no IMAP and no inbound mail. A Home opens no Maildir and starts no watcher, and a mail search finds nothing.
 - Every `/mail/` route, the local delivery route included, answers 403 (`requireMailEnabled()`, `apps/api/src/lib/auth/access.ts`). The UI hides them.
 - No welcome mail, since nobody would ever read it.
-- Calendar invitations go out, but an outside attendee's reply goes to the organizer's own mailbox and Eigen never updates their status, because inbound iMIP needs hosted mail.
+- No calendar mail comes in: inbound iMIP rides on the local delivery route, so only a server that hosts mail reads an invitation, an update or an answer from outside ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Invitations still go out, an address on the mail domain included, but an outside attendee's reply lands in the organizer's own mailbox elsewhere and Eigen never updates their status.
 - The role addresses `postmaster@`, `abuse@` and `noreply@` stay unclaimable, and an address on the server's own mail domain is never a guest, even when its mailbox lives elsewhere.
 
 ## See also
