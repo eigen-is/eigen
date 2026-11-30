@@ -10,7 +10,7 @@ import type ICAL from 'ical.js';
 import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { adoptAlarms, parseResource, restampResource, userStampsOf } from '../ical';
-import type { ImportedOrganizer } from '../ical/ical-component';
+import type { StoredOrganizer } from '../ical/ical-component';
 import { EIGEN, readStamp, uidOf } from '../ical/ical-parse';
 import { acceptStamp, personForAddress } from '../user/references';
 import type { Calendar } from './calendar';
@@ -153,7 +153,7 @@ export async function getResource(
 export type PutResourceOptions = ResourcePreconditions & {
     actor?: string | null;
     // Set by a whole-file import alone: it files one UID once per Home, where a device owns only the calendar it syncs.
-    import?: { organizer: ImportedOrganizer | null };
+    import?: { organizer: StoredOrganizer | null };
 };
 
 export async function putResource(

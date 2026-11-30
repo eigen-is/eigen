@@ -301,8 +301,7 @@ export type ParsedEvent = {
 };
 
 // A row of a STORED resource: what any reader gets, plus the facts only a file Eigen wrote can state.
-type StoredEvent = ParsedEvent &
-    Pick<EventStamps, 'eventId' | 'createByUserId' | 'importedOrganizer' | 'createdAt' | 'updatedAt'>;
+type StoredEvent = ParsedEvent & Pick<EventStamps, 'eventId' | 'createByUserId' | 'createdAt' | 'updatedAt'>;
 
 export type IcsParseResult = {
     method?: ImipMethod;
@@ -323,7 +322,6 @@ type ProjectedResource = {
 type EventStamps = {
     eventId: string | null;
     createByUserId: string | null;
-    importedOrganizer: string | null;
     createdAt: Date | null;
     updatedAt: Date | null;
     organizerUserId: string | null;
@@ -339,7 +337,6 @@ type EventStamps = {
 const NO_STAMPS: EventStamps = {
     eventId: null,
     createByUserId: null,
-    importedOrganizer: null,
     createdAt: null,
     updatedAt: null,
     organizerUserId: null,
@@ -388,7 +385,6 @@ function stamped({ event, stamps }: ReadEvent): StoredEvent {
         data,
         eventId: stamps.eventId,
         createByUserId: stamps.createByUserId,
-        importedOrganizer: stamps.importedOrganizer,
         createdAt: stamps.createdAt,
         updatedAt: stamps.updatedAt,
     };
@@ -514,7 +510,6 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                     ...NO_STAMPS,
                     eventId: readStamp(vevent, EIGEN.eventId),
                     createByUserId: readStamp(vevent, EIGEN.createdBy),
-                    importedOrganizer: readStamp(vevent, EIGEN.importedOrganizer),
                     createdAt: readTimestamp(vevent, 'created'),
                     updatedAt: readTimestamp(vevent, 'last-modified'),
                     organizerUserId: readStamp(vevent, EIGEN.organizerUser),

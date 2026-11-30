@@ -53,14 +53,14 @@ export type WriteContext = { now: Date; actorIsOrganizer: boolean; sequence?: nu
 
 export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
 
-// An imported event's organizer: its address, and the person a lookup found behind it at the import.
-export type ImportedOrganizer = { address: string; ref?: Reference };
+// An organizer as an event names it: its address, and the person its stamp names.
+export type StoredOrganizer = { address: string; ref?: Reference };
 
 type TrustedStamps = {
     createByUserId?: string | null;
     organizerEventId?: string | null;
     organizerUserId?: string | null;
-    importedOrganizer?: ImportedOrganizer | null;
+    importedOrganizer?: StoredOrganizer | null;
 };
 
 // ical.js types every jCal array as `any[]`; narrowed once here to the shape RFC 5545 gives it.
@@ -330,7 +330,7 @@ export function storedRecurrenceIds(resource: ICAL.Component): Map<string | null
 
 // The inbound-REQUEST rule matches the sender against this, so the imported organizer wins over the ORGANIZER the
 // file carries. Either line names its person by its stamp, and an outsider by the address alone.
-export function storedOrganizer(resource: ICAL.Component): ImportedOrganizer | null {
+export function storedOrganizer(resource: ICAL.Component): StoredOrganizer | null {
     const vevent = keyVEvents(resource).get(null);
     const line = vevent?.getFirstProperty(EIGEN.importedOrganizer) ?? vevent?.getFirstProperty('organizer');
     if (!line) return null;
@@ -364,21 +364,25 @@ export function restampResource(
     const storedStarts = seriesStarts(storedVEvents);
     const storedByKey = new Map<
         string,
-        TrustedStamps & { eventId: string | null; color: string | null; guestCut: string | null }
+        Omit<TrustedStamps, 'importedOrganizer'> & {
+            eventId: string | null;
+            color: string | null;
+            guestCut: string | null;
+            imported: ICAL.Property | null;
+        }
     >();
     const storedStamps = new Map<string, ExclusionStamp>();
     for (const vevent of storedVEvents) {
         const uid = uidOf(vevent);
         const key = recurrenceKeyOf(vevent, storedStarts);
-        const imported = vevent.getFirstProperty(EIGEN.importedOrganizer);
         storedByKey.set(occurrenceMatchKey(uid, key), {
             eventId: readStamp(vevent, EIGEN.eventId),
             createByUserId: readStamp(vevent, EIGEN.createdBy),
             organizerEventId: readStamp(vevent, EIGEN.organizerEvent),
             organizerUserId: readStamp(vevent, EIGEN.organizerUser),
             color: readStamp(vevent, EIGEN.color),
-            importedOrganizer: imported && { address: String(imported.getFirstValue()), ref: readUserStamp(imported) },
             guestCut: readStamp(vevent, EIGEN.guestCut),
+            imported: vevent.getFirstProperty(EIGEN.importedOrganizer),
         });
         for (const [exKey, stamp] of readExclusionStamps(vevent))
             storedStamps.set(occurrenceMatchKey(uid, exKey), stamp);
@@ -392,6 +396,11 @@ export function restampResource(
         return id;
     };
 
+    // The imported organizer rides as an inert line of its own, which no client reads as an ORGANIZER.
+    const organizer = trusted.importedOrganizer;
+    const importedLine = organizer && rawProperty(EIGEN.importedOrganizer, organizer.address);
+    if (importedLine && organizer.ref) importedLine.setParameter(EIGEN.user, organizer.ref);
+
     const incomingVEvents = incoming.getAllSubcomponents('vevent');
     const incomingStarts = seriesStarts(incomingVEvents);
     for (const vevent of incomingVEvents) {
@@ -403,8 +412,8 @@ export function restampResource(
         addStamp(vevent, EIGEN.organizerEvent, trusted.organizerEventId ?? match?.organizerEventId);
         addStamp(vevent, EIGEN.organizerUser, trusted.organizerUserId ?? match?.organizerUserId);
         addStamp(vevent, EIGEN.color, match?.color);
-        const imported = trusted.importedOrganizer ?? match?.importedOrganizer;
-        if (imported) vevent.addProperty(addressStamp(imported));
+        const imported = importedLine ?? match?.imported;
+        if (imported) vevent.addProperty(new ICAL.Property(structuredClone(imported.toJSON())));
         addStamp(vevent, EIGEN.guestCut, match?.guestCut);
 
         // Read once: the scan for SEQUENCE lengthens with every stamp this loop adds.
@@ -1030,7 +1039,7 @@ function rawProperty(name: string, value: string): ICAL.Property {
     return prop;
 }
 
-function addressProperty(name: string, person: { email: string; name?: string; ref?: Reference }): ICAL.Property {
+function addressProperty(name: string, person: Organizer | Attendee): ICAL.Property {
     const prop = new ICAL.Property(name);
     prop.setValue(`mailto:${stripLineBreaks(person.email)}`);
     if (person.name) prop.setParameter('cn', stripLineBreaks(person.name));
@@ -1039,7 +1048,7 @@ function addressProperty(name: string, person: { email: string; name?: string; r
 }
 
 function attendeeProperty(attendee: Attendee): ICAL.Property {
-    const prop = addressProperty('attendee', { email: attendee.email, ref: attendee.ref });
+    const prop = addressProperty('attendee', attendee);
     prop.setParameter('cutype', 'INDIVIDUAL');
     for (const [name, value] of attendeeParameters(attendee)) {
         if (value) prop.setParameter(name, stripLineBreaks(value));
@@ -1078,13 +1087,6 @@ function alarmComponent(reminder: Reminder, title: string, recipient: string): I
         alarm.addProperty(addressProperty('attendee', { email: recipient }));
     }
     return alarm;
-}
-
-// The imported organizer as an inert line of its own, which no client reads as an ORGANIZER.
-function addressStamp(organizer: ImportedOrganizer): ICAL.Property {
-    const prop = rawProperty(EIGEN.importedOrganizer, organizer.address);
-    if (organizer.ref) prop.setParameter(EIGEN.user, organizer.ref);
-    return prop;
 }
 
 function addStamp(vevent: ICAL.Component, name: string, value: string | null | undefined): void {

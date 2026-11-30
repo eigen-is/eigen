@@ -18,6 +18,7 @@ import {
     restampResource,
     serializeEventForImip,
     serializeResource,
+    storedOrganizer,
     storedRecurrenceIds,
 } from '../../lib/ical';
 import type { WriteContext } from '../../lib/ical/ical-component';
@@ -531,7 +532,6 @@ describe('stamp trust', () => {
         expect(master.data?.color).toBeUndefined();
         expect(Object.keys(master)).not.toContain('eventId');
         expect(Object.keys(master)).not.toContain('createByUserId');
-        expect(Object.keys(master)).not.toContain('importedOrganizer');
         // The forged exclusion stamp named id `forged-exc` and SEQUENCE 99; an untrusted EXDATE inherits
         // the master's.
         expect(exclusion.recurrenceDate).toBe('2026-04-29');
@@ -563,7 +563,7 @@ describe('stamp trust', () => {
         expect(master.data?.organizer?.userId).toBe('mallory');
         expect(master.data?.organizerEventId).toBe('forged-org-event');
         expect(master.data?.color).toBe('#000000');
-        expect(master.importedOrganizer).toBe('mallory@evil.example');
+        expect(storedOrganizer(parseResource(vcal(VTZ_AMS, forged)))?.address).toBe('mallory@evil.example');
         expect(exclusion.eventId).toBe('forged-exc');
         expect(exclusion.sequence).toBe(99);
     });
@@ -613,7 +613,7 @@ describe('stamp trust', () => {
         restampResource(incoming, storedImport, {}, new Map());
 
         expect(masterOf(incoming).getFirstPropertyValue('x-eigen-imported-organizer')).toBe('ada@external.com');
-        expect(projectResource(incoming).events[0].importedOrganizer).toBe('ada@external.com');
+        expect(storedOrganizer(incoming)?.address).toBe('ada@external.com');
     });
 
     test('two VEVENTs that key alike never share one stored id', () => {
