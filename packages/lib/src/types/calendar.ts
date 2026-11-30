@@ -59,7 +59,8 @@ export type CalendarShareInput = {
     permission: CalendarSharePermission;
 };
 
-// A calendar another owner shares with a user, with the strongest permission the user holds on it.
+// One of an owner's calendars as the caller sees it in that owner's list of calendars shared with them, with the
+// strongest permission the caller holds on it.
 export type SharedWithMeCalendar = {
     calendarId: string;
     name: string;
