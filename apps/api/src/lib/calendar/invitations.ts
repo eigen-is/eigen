@@ -8,7 +8,7 @@ import { isInvitationFromOthers, truncateRRule } from '@workspace/lib/calendar/c
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
 import type { Attendee, CalendarEvent, Organizer, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { isExternalOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
@@ -28,14 +28,12 @@ import {
 import type { EventPatch, Revision, VEventEdit } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn } from '../ical/wall-clock';
-import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import { actorDisplayName } from '../user';
 import type { Calendar } from './calendar';
 import { eventForResource } from './event-input';
 import * as events from './events';
-import { composeRsvpReply } from './imip';
-import { answeredOccurrence, propagateRsvp } from './invite-propagation';
+import { answerOrganizer } from './invite-propagation';
 import { toEvent } from './mappers';
 import { constrainRRule, expandRecurrence } from './recurrence';
 import { prepareResource } from './resource-store';
@@ -161,7 +159,7 @@ export function receiveRsvpForOccurrence(
     );
 }
 
-// The guest answers an invitation. The organizer hears it by mail, or through their Home when they are on this server.
+// The guest answers an invitation, and the organizer hears it as the copy's link says.
 export async function rsvp(
     calendar: Calendar,
     eventId: string,
@@ -184,32 +182,18 @@ export async function rsvp(
 
     // A copy without a rule has one occurrence, so an answer for this one is an answer for all of it.
     const scope = input.scope === 'this' && !event.rrule ? 'all' : (input.scope ?? 'all');
-    const organizerUserId = event.data.organizer.userId;
-    const organizerEventId = event.data.organizerEventId;
-    const isExternalOrganizer = !!organizerUserId && isExternalOwnerId(organizerUserId);
-    // A copy of one occurrence answers for that occurrence. The organizer keeps its guest list on their override.
-    const ownOccurrence = answeredOccurrence(event);
-
-    const sendRsvpReply = (status: Attendee['status'], recurrenceDate?: string) => {
-        // Only the stored file names the occurrence as the organizer did: a copy of one date has no series to ask.
+    // Only the stored file names the occurrence as the organizer did: a copy of one date has no series to ask.
+    const tell = (status: Attendee['status'], recurrenceDate?: string) => {
         const key = recurrenceDate ?? event.recurrenceDate;
         const resource = events.resourceOf(calendar, eventId);
         const stored =
             key && resource ? storedRecurrenceIds(events.storedComponent(calendar, resource)).get(key) : null;
-        const answered = { ...event, recurrenceId: stored };
-        const mail = composeRsvpReply(answered, user.email, user.name ?? user.email, status, recurrenceDate);
-        sendMail(mail).catch(console.error);
-    };
-    // An event a CalDAV client stored can name an organizer but link to no Home or event of theirs. Nobody hears it then.
-    const relayRsvp = (status: Attendee['status'], recurrenceDate?: string) => {
-        if (!organizerUserId || !organizerEventId) return;
-        propagateRsvp(organizerUserId, organizerEventId, user.email, status, recurrenceDate);
+        answerOrganizer({ ...event, recurrenceId: stored }, user, status, recurrenceDate);
     };
 
     if (scope === 'this' && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
-        const status = input.remove ? 'declined' : input.status;
         if (input.remove) {
             await calendar.writeLock.run(() => removeOccurrence(calendar, eventId, recurrenceDate));
             calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, event.calendarId);
@@ -217,20 +201,17 @@ export async function rsvp(
             const occurrence = { recurrenceDate, recurrenceId: null };
             await rsvpForOccurrence(calendar, eventId, user.email, input.status, occurrence, true);
         }
-        if (isExternalOrganizer) sendRsvpReply(status, recurrenceDate);
-        else relayRsvp(status, recurrenceDate);
+        tell(input.remove ? 'declined' : input.status, recurrenceDate);
     } else if (scope === 'this-and-following' && input.remove && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
         await removeThisAndFuture(calendar, eventId, recurrenceDate);
-        if (isExternalOrganizer) sendRsvpReply('declined');
-        else relayRsvp('declined');
+        tell('declined');
     } else if (input.remove) {
         await events.deleteEvent(calendar, event.calendarId, eventId, user);
     } else {
         await updateAttendeeStatus(calendar, eventId, user.email, input.status);
-        if (isExternalOrganizer) sendRsvpReply(input.status);
-        else relayRsvp(input.status, ownOccurrence);
+        tell(input.status);
     }
 }
 

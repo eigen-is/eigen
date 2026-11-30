@@ -4,7 +4,6 @@
 
 import { isInvitationFromOthers } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, EventData } from '@workspace/lib/types/calendar';
-import { isExternalOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { and, eq } from 'drizzle-orm';
 import type ICAL from 'ical.js';
@@ -23,19 +22,11 @@ import {
 } from '../ical';
 import type { EventPatch, EventToBuild, Revision, VEventEdit, WriteContext } from '../ical/ical-component';
 import { computeOccurrenceTimes, parseRecurrenceKey } from '../ical/wall-clock';
-import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import { eventForResource, validateEventInput } from './event-input';
-import { composeRsvpReply } from './imip';
-import {
-    answeredOccurrence,
-    organizerOf,
-    propagateCancellation,
-    propagateInvitation,
-    propagateRsvp,
-} from './invite-propagation';
+import { answerOrganizer, organizerOf, propagateCancellation, propagateInvitation } from './invite-propagation';
 import { toEvent } from './mappers';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
@@ -126,18 +117,12 @@ export async function deleteEvent(
     const { existing, dates } = erased;
 
     const series = existing.parentEventId ? eventById(calendar, existing.parentEventId) : null;
-    const invitation = isInvitationFromOthers(series ?? existing, calendar.home.user.email) ? existing.data : null;
+    const invitation = isInvitationFromOthers(series ?? existing, calendar.home.user.email);
     // A cancelled master cancels nothing more: the web save that cancelled it already told its guests.
     const { held, stored } = heldGuests(existing, dates);
     const declining = user && held.some((a) => a.email.toLowerCase() === user.email.toLowerCase());
-    if (declining && invitation?.organizer) {
-        const orgUserId = invitation.organizer.userId;
-        if (!orgUserId || isExternalOwnerId(orgUserId)) {
-            const mail = composeRsvpReply(existing, user.email, user.name ?? user.email, 'declined');
-            sendMail(mail).catch(console.error);
-        } else if (invitation.organizerEventId) {
-            propagateRsvp(orgUserId, invitation.organizerEventId, user.email, 'declined', answeredOccurrence(existing));
-        }
+    if (declining && invitation) {
+        answerOrganizer(existing, user, 'declined');
     } else if (!invitation) {
         // An event nobody else organizes is this calendar's own, and its organizer's delete cancels it.
         const organizer = organizerOf(calendar.home, user, stored);

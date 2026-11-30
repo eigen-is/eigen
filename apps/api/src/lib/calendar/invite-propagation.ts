@@ -5,10 +5,11 @@
 // organizer on this server goes back the same way.
 
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
-import { parseReference } from '@workspace/lib/types/owner';
+import { isExternalOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
+import type { EventToBuild } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
 import type { OutboundICalEvent } from '../mailer/mailer';
@@ -16,7 +17,7 @@ import { sendMail } from '../mailer/mailer';
 import { addRegistryEntry } from '../share';
 import type { User } from '../user';
 import { getUserByEmail, isGuest } from '../user';
-import { composeCancelEmail, composeInviteEmail, composeInviteRequest } from './imip';
+import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
 import type { InvitationRequest } from './types';
 
 // `series` set means `event` is one occurrence, and the messages name the series id plus its key. Every message about
@@ -84,19 +85,29 @@ export async function propagateInvitation(
     }
 }
 
-export async function propagateRsvp(
-    organizerUserId: string,
-    organizerEventId: string,
-    attendeeEmail: string,
-    newStatus: Attendee['status'],
+// The link a guest's copy carries decides who hears the answer: a sender by mail hears by mail, a Home on this server
+// through it. A copy with no link, such as an invitation a phone stored, tells nobody: its ORGANIZER is only text.
+// `recurrenceDate` names the one occurrence answered; a copy of one date answers for it over the relay anyway.
+export function answerOrganizer(
+    event: EventToBuild,
+    user: User,
+    status: Attendee['status'],
     recurrenceDate?: string,
-): Promise<void> {
-    await pushToHomes([organizerUserId], {
+): void {
+    const link = event.data?.organizer?.userId;
+    const organizerEventId = event.data?.organizerEventId;
+    if (!link || !organizerEventId) return;
+    if (isExternalOwnerId(link)) {
+        const mail = composeRsvpReply(event, user.email, user.name ?? user.email, status, recurrenceDate);
+        sendMail(mail).catch((err) => console.error('Failed to send iMIP reply:', err));
+        return;
+    }
+    pushToHomes([link], {
         type: 'calendar:rsvp',
         eventId: organizerEventId,
-        attendeeEmail,
-        status: newStatus,
-        recurrenceDate,
+        attendeeEmail: user.email,
+        status,
+        recurrenceDate: recurrenceDate ?? answeredOccurrence(event),
     });
 }
 
@@ -135,7 +146,7 @@ export async function propagateCancellation(
 
 // Set only for a copy that is one occurrence of a series the guest does not hold. An exception answers through the
 // master it hangs on.
-export function answeredOccurrence(event: CalendarEvent): string | undefined {
+function answeredOccurrence(event: EventToBuild): string | undefined {
     return event.parentEventId ? undefined : (event.recurrenceDate ?? undefined);
 }
 

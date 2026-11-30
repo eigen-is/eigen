@@ -4,7 +4,9 @@ import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@work
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
+import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
+import { receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { assertJson, authedRequest, collectSSE, eventually, findOrFail, getTestContext } from '../setup';
 
@@ -1013,7 +1015,7 @@ describe('Calendar Invites', () => {
 // A decline is an RSVP, and only an attendee has one to give. A file or a CalDAV client can hang any
 // ORGANIZER on an event the user wrote themselves; without the guard, deleting it mails a stranger a
 // REPLY saying the user declined a meeting they were never invited to.
-describe('Delete-as-decline is for attendees only', () => {
+describe('Who hears an answer', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
     let calendarId: string;
 
@@ -1028,11 +1030,8 @@ describe('Delete-as-decline is for attendees only', () => {
     // against a mail that arrived rather than against nothing at all.
     const CONTROL = 'control@external.com';
 
-    // The web app cannot name an organizer (EventDataSchema strips it), so the event comes in as a CalDAV PUT would.
-    const seed = async (title: string, attendeeEmail: string, organizer = STRANGER) => {
-        const { calendar } = await getHome(ctx.bob.user.id);
-        const uid = crypto.randomUUID();
-        const body = vcal([
+    const invitation = (uid: string, title: string, attendeeEmail: string, organizer: string) =>
+        vcal([
             'BEGIN:VEVENT',
             `UID:${uid}`,
             'DTSTART:20261201T090000Z',
@@ -1042,6 +1041,21 @@ describe('Delete-as-decline is for attendees only', () => {
             `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${attendeeEmail}`,
             'END:VEVENT',
         ]);
+
+    // A copy that came by mail, linked to its verified sender, as inbound mail files it.
+    const mailed = async (title: string, attendeeEmail: string, organizer = STRANGER) => {
+        const { calendar } = await getHome(ctx.bob.user.id);
+        const uid = crypto.randomUUID();
+        const [parsed] = parseIcs(invitation(uid, title, attendeeEmail, organizer)).events;
+        await receiveMailed(calendar, parsed, organizer);
+        return findOrFail(await calendar.getEventsByUid(uid), () => true);
+    };
+
+    // An invitation a phone stored over CalDAV: it names its organizer and links to nobody.
+    const phoned = async (title: string, attendeeEmail: string, organizer: string) => {
+        const { calendar } = await getHome(ctx.bob.user.id);
+        const uid = crypto.randomUUID();
+        const body = invitation(uid, title, attendeeEmail, organizer);
         expect(
             (await calendar.putResource(calendarId, `${uid}.ics`, body, { ifMatch: null, ifNoneMatch: null })).ok,
         ).toBe(true);
@@ -1053,32 +1067,54 @@ describe('Delete-as-decline is for attendees only', () => {
             method: 'DELETE',
         });
 
-    const declinesTo = async (id: string): Promise<number> => {
+    const answer = (id: string) =>
+        authedRequest(
+            ctx.bob.user.sessionToken,
+            `/calendar/${ctx.bob.user.id}/calendars/${calendarId}/events/${id}/rsvp`,
+            {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'accepted' }),
+            },
+        );
+
+    // How many mails `act` sends to `organizer`, counted once a control's decline has arrived behind it.
+    const mailsAfter = async (act: () => Promise<Response>, organizer: string): Promise<number> => {
         const mailer = await import('../../lib/mailer/mailer');
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear();
         const mailsTo = (address: string) =>
             spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === address)).length;
 
-        expect((await removeEvent(id)).status).toBe(200);
-        // Deleted second, so its decline is composed behind whatever the first delete owed.
-        const control = await seed('Control meeting', ctx.bob.user.email, CONTROL);
+        expect((await act()).status).toBe(200);
+        // Deleted second, so its decline is composed behind whatever the first act owed.
+        const control = await mailed('Control meeting', ctx.bob.user.email, CONTROL);
         expect((await removeEvent(control.id)).status).toBe(200);
         await eventually(async () => mailsTo(CONTROL) || undefined, "the control delete's decline");
 
-        const count = mailsTo(STRANGER);
+        const count = mailsTo(organizer);
         spy.mockRestore();
         return count;
     };
 
     test('deleting an event the user is not an attendee of mails the organizer nothing', async () => {
-        const event = await seed('Not my meeting', 'someone.else@external.com');
-        expect(await declinesTo(event.id)).toBe(0);
+        const event = await mailed('Not my meeting', 'someone.else@external.com');
+        expect(await mailsAfter(() => removeEvent(event.id), STRANGER)).toBe(0);
     });
 
-    test('deleting one the user is an attendee of still declines, whatever case the file spells', async () => {
-        const event = await seed('My meeting', ctx.bob.user.email.toUpperCase());
-        expect(await declinesTo(event.id)).toBe(1);
+    test('deleting a mailed copy the user is an attendee of declines, whatever case the file spells', async () => {
+        const event = await mailed('My meeting', ctx.bob.user.email.toUpperCase());
+        expect(await mailsAfter(() => removeEvent(event.id), STRANGER)).toBe(1);
+    });
+
+    // The ORGANIZER of a copy that links to nobody is only text a phone wrote, and in 0.5.0 an own-domain address
+    // there can belong to someone new.
+    test('deleting an invitation a phone stored tells nobody, as an answer to it does', async () => {
+        const organizer = 'phone-organizer@test.eigen.is';
+        const deleted = await phoned('Phoned meeting', ctx.bob.user.email, organizer);
+        expect(await mailsAfter(() => removeEvent(deleted.id), organizer)).toBe(0);
+        const answered = await phoned('Phoned answer', ctx.bob.user.email, organizer);
+        expect(await mailsAfter(() => answer(answered.id), organizer)).toBe(0);
     });
 });
 
