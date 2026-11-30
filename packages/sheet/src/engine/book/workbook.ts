@@ -227,7 +227,7 @@ export class Workbook extends Dress {
 }
 
 // A cell with a value, a formula or a rich text is the engine's; one with only a link or a mark is not.
-export function reachesEngine({ v, f, s }: CellContent): boolean {
+export function reachesEngine({ v, f, s }: CellContent<string | number>): boolean {
     return v !== undefined || f !== undefined || s !== undefined;
 }
 

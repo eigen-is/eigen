@@ -11,6 +11,8 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { Bands } from '../../../engine/book/bands';
 import { Extras } from '../../../engine/book/extras';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -33,8 +35,8 @@ import {
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
 const ENGINE_WRITES = ['setValue', 'setFormula', 'fillFormula', 'clear', 'editLines', 'moveCells', 'addSheet'] as const;
 
-function input(runs: InputOp['runs'], cells?: InputOp['cells']): InputOp {
-    return { kind: 'input', sheet: 'S', ...(runs && { runs }), ...(cells && { cells }) };
+function input(runs: InputParts['runs'], cells?: InputParts['cells']): InputOp {
+    return inputOp('S', { ...(runs && { runs }), ...(cells && { cells }) });
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count: number, sheet = 'S'): Op {
@@ -140,7 +142,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
     }, 60_000);
 
     test('an input of rectangles, two in one column counted once', () => {
-        const runs = (last: number): InputOp['runs'] => [
+        const runs = (last: number): InputParts['runs'] => [
             [[0, 10, 99, 12], { v: 1 }],
             [[100, 10, LAST_ROW, 12], { f: '=1' }],
             [[0, 13, last, 13], { v: 2 }],

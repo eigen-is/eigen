@@ -11,8 +11,8 @@ import { sheetFloatingBox, writeBookSnapshot } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type {
     CellAttrs,
-    CellContent,
     ConditionalFormatRecord,
+    InputContent,
     LineAttrs,
     Op,
     Placed,
@@ -20,6 +20,7 @@ import type {
     SheetContent,
     Span,
 } from '@workspace/lib/sheets/ops';
+import { textIndex } from '@workspace/lib/sheets/ops';
 import type { BorderSide } from '@workspace/lib/sheets/types';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -75,7 +76,8 @@ export function buildWorkbookDoc(doc: Y.Doc, specs: readonly SheetSpec[]): void 
 }
 
 function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, chartsBefore: number): Op[] {
-    const cells: Placed<CellContent>[] = [];
+    const cells: Placed<InputContent>[] = [];
+    const texts = new Map<string, number>();
     const looks: Op[] = [];
     const last = spec.columns.length - 1;
     for (const [r, row] of spec.rows.entries()) {
@@ -86,7 +88,7 @@ function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, charts
             const f =
                 typeof value === 'string' && value.startsWith('=') ? storedText(value, r, c, findSheet) : undefined;
             if (typeof f === 'object') throw new Error(`The demo formula ${value} does not read (${f.reason})`);
-            cells.push([r, c, f === undefined ? { v: value } : { f }]);
+            cells.push([r, c, f === undefined ? { v: value } : { f: textIndex(texts, f) }]);
         }
     }
     // A column's format shows on its numbers and formulas; a text keeps General.
@@ -98,7 +100,7 @@ function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, charts
         if (ranges.length > 0) looks.push({ kind: 'format', sheet, ranges, set: { fa: format } });
     }
     return [
-        { kind: 'input', sheet, cells },
+        { kind: 'input', sheet, ...(texts.size > 0 && { texts: [...texts.keys()] }), cells },
         ...looks,
         ...rulesOf(spec, sheet),
         ...chartsOf(spec, sheet, findSheet, chartsBefore),

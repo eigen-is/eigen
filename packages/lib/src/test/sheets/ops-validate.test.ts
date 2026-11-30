@@ -37,7 +37,12 @@ const SPEC = {
 const RANGE: Rect = [0, 0, 5, 0];
 
 const input = (fields: object) => ({ kind: 'input', sheet: 's1', ...fields });
-const cell = (content: unknown) => input({ cells: [[0, 0, content]] });
+// One cell of an input: a formula it holds is the op's one text.
+const cell = (content: object) => {
+    if (!('f' in content)) return input({ cells: [[0, 0, content]] });
+    const { f, ...rest } = content;
+    return input({ texts: [f], cells: [[0, 0, { ...rest, f: 0 }]] });
+};
 const record = (type: string, fields: object) => ({ kind: 'record', sheet: 's1', type, id: 'r1', ...fields });
 const lines = (fields: object) => ({
     kind: 'lines',
@@ -185,9 +190,10 @@ const EXAMPLES: Batch[] = [
             {
                 kind: 'input',
                 sheet: 's1',
+                texts: ['=R[-1]C*2'],
                 cells: [
                     [0, 3, { v: 1 }],
-                    [1, 3, { f: '=R[-1]C*2' }],
+                    [1, 3, { f: 0 }],
                     [0, 4, { v: 'x', link: { type: 'webpage', address: 'https://eigen.is' } }],
                     [1, 4, null],
                 ],
@@ -198,7 +204,7 @@ const EXAMPLES: Batch[] = [
         g: 0,
         ...CLOCK,
         ops: [
-            { kind: 'input', sheet: 's1', runs: [[[1, 0, 100000, 0], { f: '=R[-1]C+1' }]] },
+            { kind: 'input', sheet: 's1', texts: ['=R[-1]C+1'], runs: [[[1, 0, 100000, 0], { f: 0 }]] },
             { kind: 'format', sheet: 's1', ranges: [[1, 1, 1, 1]], clear: ['link', 'fc', 'un'] },
         ],
     },
@@ -480,6 +486,75 @@ describe('4. values and formulas', () => {
         expect(accepts(cell({ f: '' }))).toBe(false);
         expect(accepts(cell({ f: '=NOW()', v: 4, e: undefined }))).toBe(true);
         expect(accepts(cell({ f: '=1/0', v: '#DIV/0!', e: 1 }))).toBe(true);
+    });
+
+    test('an input lists each formula text once, and a cell names its text by index', () => {
+        const filled = {
+            texts: ['=R[-1]C+1', '=1'],
+            runs: [[[0, 0, 9, 0], { f: 0 }]],
+            cells: [[0, 1, { f: 1, v: 2 }]],
+        };
+        expect(accepts(input(filled))).toBe(true);
+        // A text no cell names is refused, so an op has one form and no text a reader parses for nothing.
+        expect(accepts(input({ ...filled, texts: ['=R[-1]C+1', '=1', '=2'] }))).toBe(false);
+        expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { v: 1 }]] }))).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1', '=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(input({ ...filled, texts: ['=R[-1]C+1'] }))).toBe(false);
+        expect(accepts(input({ ...filled, texts: undefined }))).toBe(false);
+        expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { f: -1 }]] }))).toBe(false);
+        expect(accepts(input({ texts: ['=1'], cells: [[0, 0, { f: 0.5 }]] }))).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 0.5 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: -1 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        expect(accepts(input({ texts: ['=1'], runs: [[[0, 0, 1, 1], { f: 1 }]] }))).toBe(false);
+        expect(
+            accepts(
+                input({
+                    texts: ['=1'],
+                    cells: [
+                        [0, 0, { f: 0 }],
+                        [1, 0, { f: 1 }],
+                    ],
+                }),
+            ),
+        ).toBe(false);
+        // The text is the cell's no more: a formula said in place is no input.
+        expect(accepts(input({ cells: [[0, 0, { f: '=1' }]] }))).toBe(false);
+        expect(accepts(input({ texts: [], cells: [[0, 0, { v: 1 }]] }))).toBe(false);
+        expect(accepts(input({ texts: ['1'], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
+        expect(accepts(input({ texts: [`=${'1'.repeat(8192)}`], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
+        expect(accepts(input({ texts: [1], cells: [[0, 0, { f: 0 }]] }))).toBe(false);
+        // A sheet's cells keep their formula as text.
+        expect(accepts(added({ cells: [[0, 0, { f: 0, v: 1 }]] }))).toBe(false);
     });
 
     test('rich text stands with neither a value nor a formula', () => {

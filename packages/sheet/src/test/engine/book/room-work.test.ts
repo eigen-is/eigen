@@ -12,6 +12,8 @@ import { Bands } from '../../../engine/book/bands';
 import { Extras } from '../../../engine/book/extras';
 import { RunList } from '../../../engine/book/run-list';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { bookOf, format, LAST_COLUMN, LAST_ROW, refusalOf, sheetOf, striped, WHOLE } from './room-fixtures';
@@ -22,8 +24,8 @@ const ENGINE_WRITES = ['setValue', 'setFormula', 'fillFormula', 'clear', 'editLi
 const EXTRAS_WRITES = ['write', 'fill', 'link', 'move', 'lines'] as const;
 const BANDS_WRITES = ['write', 'move', 'lines'] as const;
 
-function input(runs: InputOp['runs'], cells?: InputOp['cells'], sheet = 'S'): InputOp {
-    return { kind: 'input', sheet, ...(runs && { runs }), ...(cells && { cells }) };
+function input(runs: InputParts['runs'], cells?: InputParts['cells'], sheet = 'S'): InputOp {
+    return inputOp(sheet, { ...(runs && { runs }), ...(cells && { cells }) });
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count: number): Op {

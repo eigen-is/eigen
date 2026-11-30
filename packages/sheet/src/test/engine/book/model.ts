@@ -31,6 +31,7 @@ import type {
     CellRecord,
     FieldsOf,
     FormatOp,
+    InputContent,
     InputOp,
     LineAttrs,
     LinesOp,
@@ -374,18 +375,22 @@ function applyInput(model: Model, op: InputOp): null {
     const sheet = model.sheets.get(op.sheet);
     if (!sheet) return null;
     const named = namedOf(model);
+    const { texts = [] } = op;
+    const authored = ({ f, ...rest }: InputContent): CellContent => (f === undefined ? rest : { ...rest, f: texts[f] });
     const put = (row: number, column: number, content: CellContent | null) => {
         if (content === null) sheet.cells.delete(key(row, column));
         else sheet.cells.set(key(row, column), content);
     };
     for (const [[top, left, bottom, right], content] of op.runs ?? []) {
-        const cell = content && entering(content, named);
+        const cell = content && entering(authored(content), named);
         for (let row = top; row <= bottom; row += 1) {
             for (let column = left; column <= right; column += 1) put(row, column, cell);
         }
     }
     // A listed cell inside a run lands after it, so the cell wins.
-    for (const [row, column, content] of op.cells ?? []) put(row, column, content && entering(content, named));
+    for (const [row, column, content] of op.cells ?? []) {
+        put(row, column, content && entering(authored(content), named));
+    }
     return null;
 }
 

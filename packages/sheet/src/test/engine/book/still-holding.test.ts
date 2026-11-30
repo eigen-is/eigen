@@ -18,6 +18,8 @@ import { cellAt } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { stillHolding } from '../../../engine/book/still-holding';
 import { Workbook } from '../../../engine/book/workbook';
+import type { InputParts } from '../../book';
+import { inputOp } from '../../book';
 import { LATER, randomBookContent, randomFormatOp, randomInputOp, randomLineReaderOp, randomRecordOp } from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
@@ -60,7 +62,7 @@ function edited(written: readonly Op[], ...peers: Op[]): { book: Workbook; apply
     return { book, apply, before };
 }
 
-const input = (cells: InputOp['cells'], sheet = 'a'): InputOp => ({ kind: 'input', sheet, cells });
+const input = (cells: InputParts['cells'], sheet = 'a'): InputOp => inputOp(sheet, { cells });
 const format = (ranges: Rect[], set: Extract<FormatOp, { ranges: unknown }>['set'], sheet = 'a'): FormatOp => ({
     kind: 'format',
     sheet,
@@ -94,7 +96,7 @@ describe('engine/book/still-holding — stillHolding', () => {
                     [3, 3, { f: "='[b.xlsx]S'!R1C1" }],
                     [4, 4, { f: '=R[1]C+1', v: 5 }],
                 ]),
-                { kind: 'input', sheet: 'a', runs: [[[10, 0, 14, 2], { v: 7 }]] },
+                inputOp('a', { runs: [[[10, 0, 14, 2], { v: 7 }]] }),
                 rows(2, 5, { size: 30, hidden: 1 }),
                 { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9 } },
                 { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { row: 1, column: 1 }, whole: 1 },
@@ -145,9 +147,7 @@ describe('engine/book/still-holding — stillHolding', () => {
 
     describe('content', () => {
         test('my listed cell inside my run: it holds what the cell said, and a peer’s typing cuts both', () => {
-            const written: Op[] = [
-                { kind: 'input', sheet: 'a', runs: [[[0, 2, 3, 3], { v: 7 }]], cells: [[1, 3, { v: 9 }]] },
-            ];
+            const written: Op[] = [inputOp('a', { runs: [[[0, 2, 3, 3], { v: 7 }]], cells: [[1, 3, { v: 9 }]] })];
             const whole = edited(written);
             expect(stillHolding(whole.book, whole.apply, written)).toEqual(whole.apply);
             applyOps(whole.book, whole.apply);
@@ -179,21 +179,19 @@ describe('engine/book/still-holding — stillHolding', () => {
         });
 
         test('a peer’s typing in one cell of my run cuts the run around it, into four rectangles', () => {
-            const written: Op[] = [{ kind: 'input', sheet: 'a', runs: [[[10, 2, 19, 8], { v: 7 }]] }];
+            const written: Op[] = [inputOp('a', { runs: [[[10, 2, 19, 8], { v: 7 }]] })];
             const { book, apply } = edited(written, input([[14, 5, { v: 'peer' }]]));
-            expect(apply).toEqual([{ kind: 'input', sheet: 'a', runs: [[[10, 2, 19, 8], null]] }]);
+            expect(apply).toEqual([inputOp('a', { runs: [[[10, 2, 19, 8], null]] })]);
             const held = stillHolding(book, apply, written);
             expect(held).toEqual([
-                {
-                    kind: 'input',
-                    sheet: 'a',
+                inputOp('a', {
                     runs: [
                         [[10, 2, 19, 4], null],
                         [[10, 5, 13, 5], null],
                         [[15, 5, 19, 5], null],
                         [[10, 6, 19, 8], null],
                     ],
-                },
+                }),
             ]);
             applyOps(book, held);
             expect(contentAt(book, 14, 5)).toEqual({ v: 'peer' });
