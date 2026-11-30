@@ -208,6 +208,16 @@ describe('ChartPanelSection', () => {
         expect(headings(broken.container)).toEqual(['Axes and gridlines', 'Labels']);
     });
 
+    // A pie has no axes, so its axes rows show only beside a chart that has them.
+    test('a pie shows no axes and gridlines rows', async () => {
+        const pie = await section([chart('c1', 'pie')]);
+        expect(headings(pie.container)).toEqual(['Chart', 'Slices', 'Labels']);
+        const pies = await section([chart('c1', 'pie'), chart('c2', 'pie')]);
+        expect(headings(pies.container)).toEqual(['Series', 'Labels']);
+        const mixed = await section([chart('c1', 'pie'), chart('c2')]);
+        expect(headings(mixed.container)).toEqual(['Axes and gridlines', 'Series', 'Labels']);
+    });
+
     test('an edit writes the one part it changed', async () => {
         const { container, writes } = await section([chart('c1')]);
         await focusAndType(container.querySelector('input[placeholder="Chart title"]'), 'Goals');

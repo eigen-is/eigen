@@ -1,7 +1,8 @@
 // A chart's own look rows, the parts that are not its chart area: the axes and gridlines, the series and the labels,
 // each merged across the selected charts. They follow the chart editor wherever a chart is edited, such as the canvas
-// panel's chart section. One chart's series rows sit in its editor's Series or Slices section, through the editor's
-// slot, so only several charts get a Series section here.
+// panel's chart section. The axes rows show while one of the charts has axes, which a pie has not. One chart's series
+// rows sit in its editor's Series or Slices section, through the editor's slot, so only several charts get a Series
+// section here.
 
 import type { ChartLook } from '@workspace/lib/types/chart';
 import type { SeriesFillStyle } from '@workspace/lib/vector';
@@ -26,19 +27,21 @@ type ChartLookProps = {
     onChange: (patch: Partial<ChartLook>) => void;
 };
 
-export function ChartLookSections({ charts, onChange }: ChartLookProps) {
+export function ChartLookSections({ charts, hasAxes, onChange }: ChartLookProps & { hasAxes: boolean }) {
     return (
         <>
-            <PropertySection title="Axes and gridlines">
-                <StrokeRows
-                    color={getMergedValue(charts, (chart) => chart.axisColor)}
-                    width={getMergedValue(charts, (chart) => chart.axisWidth)}
-                    style={getMergedValue(charts, (chart) => chart.axisStyle)}
-                    onColor={(axisColor) => onChange({ axisColor })}
-                    onWidth={(axisWidth) => onChange({ axisWidth })}
-                    onStyle={(axisStyle) => onChange({ axisStyle })}
-                />
-            </PropertySection>
+            {hasAxes && (
+                <PropertySection title="Axes and gridlines">
+                    <StrokeRows
+                        color={getMergedValue(charts, (chart) => chart.axisColor)}
+                        width={getMergedValue(charts, (chart) => chart.axisWidth)}
+                        style={getMergedValue(charts, (chart) => chart.axisStyle)}
+                        onColor={(axisColor) => onChange({ axisColor })}
+                        onWidth={(axisWidth) => onChange({ axisWidth })}
+                        onStyle={(axisStyle) => onChange({ axisStyle })}
+                    />
+                </PropertySection>
+            )}
             {charts.length > 1 && (
                 <PropertySection title="Series">
                     <SeriesLookRows charts={charts} onChange={onChange} />

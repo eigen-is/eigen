@@ -1,5 +1,6 @@
 // A chart's own look rows: its axes and gridlines and its label color, merged across the selected charts, with a
 // Series section of its own for several charts. Each row writes its own field, and charts that disagree show '—'.
+// The axes rows show only while a chart has axes, which a pie has not.
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { FLAT_CHART_LOOK } from '@workspace/lib/charts';
 import type { ChartLook } from '@workspace/lib/types/chart';
@@ -15,12 +16,12 @@ const { ChartLookSections } = await import('../../../components/charts');
 let unmount = async () => {};
 afterEach(() => unmount());
 
-async function mount(charts: ChartLook[]) {
+async function mount(charts: ChartLook[], hasAxes = true) {
     const onChange = mock((_patch: Partial<ChartLook>) => {});
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    await act(async () => root.render(createElement(ChartLookSections, { charts, onChange })));
+    await act(async () => root.render(createElement(ChartLookSections, { charts, hasAxes, onChange })));
     unmount = async () => {
         await act(async () => root.unmount());
         container.remove();
@@ -87,6 +88,12 @@ describe('ChartLookSections', () => {
         expect(sections).toEqual(['Axes and gridlines', 'Labels']);
         expect(rowsOf(container, 'Axes and gridlines')).toEqual(['Color', 'Width', 'Style']);
         expect(rowsOf(container, 'Labels')).toEqual(['Color']);
+    });
+
+    test('a chart with no axes, such as a pie, has no axes and gridlines rows', async () => {
+        expect((await mount([FLAT_CHART_LOOK], false)).sections).toEqual(['Labels']);
+        await unmount();
+        expect((await mount([FLAT_CHART_LOOK, FLAT_CHART_LOOK], false)).sections).toEqual(['Series', 'Labels']);
     });
 
     test('several charts get a Series section, its fill offering None and the four fill styles', async () => {

@@ -64,7 +64,11 @@ export function ChartPanelSection({ elements, onChange, onReplace }: KindPanelSe
                     )}
                 </ChartEditor>
             )}
-            <ChartLookSections charts={charts} onChange={onChange} />
+            <ChartLookSections
+                charts={charts}
+                hasAxes={charts.some((chart) => readChartSpec(chart).spec?.chart.type !== 'pie')}
+                onChange={onChange}
+            />
         </>
     );
 }

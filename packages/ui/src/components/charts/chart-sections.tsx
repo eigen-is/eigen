@@ -50,7 +50,7 @@ export function ChartSections({
             >
                 {children}
             </ChartEditor>
-            <ChartLookSections charts={[look]} onChange={onLookChange} />
+            <ChartLookSections charts={[look]} hasAxes={spec.chart.type !== 'pie'} onChange={onLookChange} />
             <PaintSections
                 fill={look.fill}
                 fillStyle={parseFill(look.fill).style}

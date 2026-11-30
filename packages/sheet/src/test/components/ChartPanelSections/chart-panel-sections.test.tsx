@@ -190,6 +190,12 @@ test('a selected chart shows the shared sections, its data range rows inside the
     expect(section?.querySelector('h4')?.textContent).toBe('Chart');
 });
 
+test('a pie has no axes, so it shows no axes and gridlines rows', async () => {
+    const { container } = await mount({ ...rangeChart(), ...newChartSpecParts(sampleChartSpec('pie')) });
+    const headings = [...container.querySelectorAll('h4')].map((h) => h.textContent);
+    expect(headings).toEqual(['Chart', 'Slices', 'Labels', 'Background', 'Border', 'Shape', 'Sketch']);
+});
+
 test('the data range shows the chart’s block and how it reads', async () => {
     const { field, toggle } = await mount(rangeChart());
     expect(field('input[aria-label="Data range"]').value).toBe('A1:B4');

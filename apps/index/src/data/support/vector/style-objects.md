@@ -109,7 +109,8 @@ Sections show only where they mean something for the object you picked.
 |---|---|
 | **Transform**, **Stroke**, **Sketch**, **Appearance** | Every object |
 | **Fill** | Shapes, text, and charts, plus a closed line or drawing |
-| **Axes and gridlines**, **Labels** | Charts |
+| **Axes and gridlines** | Charts other than pie charts, which have no axes |
+| **Labels** | Charts |
 | **Text**, **Spacing** | Text boxes, rectangles, diamonds, ellipses, pie slices, and closed freeform shapes from an imported file |
 | **Image** | Images |
 | **Shape** (**Corners**) | Rectangles, diamonds, text, images, and charts |
