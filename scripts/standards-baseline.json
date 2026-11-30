@@ -23,7 +23,6 @@
     "apps/api/src/lib/mail/maildir-store.ts": 2,
     "apps/api/src/lib/mount/mount.ts": 2,
     "apps/api/src/lib/notification-center/notification-center.ts": 2,
-    "packages/sheet/src/state/events/mouse-header.ts": 6,
     "packages/ui/src/lib/eigenAppRouter.tsx": 1
   },
   "interface-decls": 1,
