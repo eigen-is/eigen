@@ -20,7 +20,7 @@ Mail opens a new message with the contact already filled in as the recipient.
 
 You can do the same from a contact's own page. Click the contact to open their details, then use the **⋮** button in the toolbar.
 
-Contacts uses the card's address on your organization's own domain, if it has one, and otherwise the first email address on the card. If a contact has no email address at all, **Send email** is not shown.
+Contacts uses the card's address on your organization's own domain, if it has one, and otherwise the first email address on the card. **Send email** is not shown for a contact with no email address, for your own card, or when Mail is turned off on your server.
 
 ## Start a chat
 

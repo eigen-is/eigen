@@ -92,7 +92,7 @@ There are three ways out:
 
 1. Repair the file the log names, then run `./eigen restart`.
 2. Run `./eigen rollback`. See [Going back after 0.5.0](#going-back-after-050).
-3. Move the folder of that account out of `data/`, then run `./eigen restart`. Don't count on putting it back later. A drive in it with a file shared with an email address does not open. A drive without one opens, and its spreadsheets are deleted. Its calendars open empty. Eigen also refuses the backups of that account from before 0.5.0.
+3. Move the folder of that account out of `data/`, then run `./eigen restart`. Don't count on putting it back later. A drive in it with any file history, or with a file shared with an email address, does not open. A drive without either opens, and its spreadsheets are deleted. If one of its notifications names a person, the whole account does not open. Its calendars open empty. Eigen also refuses the backups of that account from before 0.5.0.
 
 ### Going back after 0.5.0
 
