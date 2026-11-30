@@ -3,7 +3,8 @@
 // keeps a passive copy the worker's posts land in, and cuts one version of the Context a frame. `step` changes the
 // view alone. `apply` appends an edit to the document's log and tells the worker the index it took, as a peer's
 // entries reach it, and undo is pressed here and made in the worker. A Session ends with its worker: when that fails,
-// or its book falls behind the log, the host loads the document again into a new one.
+// its book falls behind the log or the host says the document changed under it, it hands the grid a new Session that
+// loads the document again.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
@@ -20,20 +21,20 @@ import { RuleAnswers } from './rule-answers';
 import type { Changed } from './view';
 import { settleView } from './view';
 
-// The tab's document as a Session reaches it, which the host builds over its collab document. The host hands the
-// grid a new one to load the document again, which is the one way a Session ends: `failed` then says a worker's
-// failure asked for it.
+// The tab's document as a Session reaches it, which the host builds once over its collab document.
 export type BookDocument = {
-    failed: boolean;
     // The stored snapshot's text, none before the first fold, and the log's entries as they are now, null where one
-    // is no text. From then on `peers` gets the entries others insert, with the index they took.
-    open: (peers: (at: number, entries: (string | null)[]) => void) => {
+    // is no text. From then on `peers` gets the entries others insert, with the index they took, and `again` is
+    // called when the snapshot changes or entries leave the log, which the book cannot follow.
+    open: (
+        peers: (at: number, entries: (string | null)[]) => void,
+        again: () => void,
+    ) => {
         snapshot: string | undefined;
         entries: (string | null)[];
     };
     // Appends the tab's own entry to the log, and answers the index it took.
     append: (text: string) => number;
-    reload: (failed: boolean) => void;
 };
 
 const NOTICES: Record<Notice, string> = {
@@ -94,9 +95,8 @@ export class Session {
     // of the log until then: an edit made after a press lands after it.
     private pressed = 0;
     private readonly held: string[] = [];
-    // Whether a worker's failure started this Session and no settled post has landed since: the next failure ends the
-    // tries.
-    private retried: boolean;
+    // Where the grid takes the Session that loads the document again, while it runs this one and none was handed yet.
+    private replace: ((next: Session) => void) | undefined;
     private notice: string | undefined;
     private frame = 0;
     // What the posts since the last version changed, or null when none landed, and whether one changed the dress.
@@ -104,28 +104,27 @@ export class Session {
     private laysOut = false;
     private readonly listeners = new Set<() => void>();
 
+    // `retried` says a worker's failure started this Session: a failure before a settled post ends the tries.
     private constructor(
         view: Context,
         private readonly document: BookDocument,
+        private retried: boolean,
     ) {
-        this.retried = document.failed;
         this.ctx = { ...view, rules: this.rules };
     }
 
     // The document, shown in `view`: blank until the worker has loaded it. A load the book refuses, or a text that is
     // no book, shows the blank book read-only, with the reason in the Context.
     public static load(view: Context, document: BookDocument): Session {
-        const session = new Session(view, document);
+        const session = new Session(view, document, false);
         session.version('all', true);
         return session;
     }
 
-    // The Session that loads the document again in place of this one: it shows what this one shows until its own
-    // load lands, and keeps the view.
-    public readonly again = (document: BookDocument): Session => new Session(this.ctx, document);
-
     // Starts the worker on the document as it is now, and returns the function that stops it, for the tab's unmount.
-    public readonly run = (): (() => void) => {
+    // `replace` takes the Session that loads the document again in place of this one, which shows what this one
+    // shows until its own load lands.
+    public readonly run = (replace: (next: Session) => void): (() => void) => {
         const worker = spare ?? startWorker();
         spare = undefined;
         // A worker stopped may still have an error or a post on its way: the Session takes neither.
@@ -135,12 +134,18 @@ export class Session {
         worker.onerror = () => this.fail(worker);
         worker.onmessageerror = () => this.fail(worker);
         this.worker = worker;
+        this.replace = replace;
         this.sent = 0;
         this.taken = 0;
-        this.send({ t: 'load', ...this.document.open((at, entries) => this.log(at, entries, false)) });
+        const opened = this.document.open(
+            (at, entries) => this.log(at, entries, false),
+            () => this.again(false),
+        );
+        this.send({ t: 'load', ...opened });
         return () => {
             cancelAnimationFrame(this.frame);
             this.frame = 0;
+            this.replace = undefined;
             this.end();
         };
     };
@@ -200,15 +205,24 @@ export class Session {
         this.worker = undefined;
     }
 
-    // A throw in the worker left its book in no known state, so the host loads the document again. A document that
-    // fails that worker too, before it settles, is shown as one that cannot be read.
+    // Ends this Session and hands the grid the one that loads the document again, at most once.
+    private again(failed: boolean): void {
+        const { replace } = this;
+        if (!replace) return;
+        this.replace = undefined;
+        this.end();
+        replace(new Session(this.ctx, this.document, failed));
+    }
+
+    // A throw in the worker left its book in no known state, so the document loads again. A document that fails that
+    // worker too, before it settles, is shown as one that cannot be read.
     private fail(worker: Worker): void {
         if (worker !== this.worker) return;
-        this.end();
         if (!this.retried) {
-            this.document.reload(true);
+            this.again(true);
             return;
         }
+        this.end();
         this.view = new ValueView();
         this.dress = new DressCopy([blankSheet()]);
         this.refusal = 'unreadable';
@@ -228,8 +242,7 @@ export class Session {
             return;
         }
         if (message.t === 'reload') {
-            this.end();
-            this.document.reload(false);
+            this.again(false);
             return;
         }
         const { fresh, dress, values, made } = message;

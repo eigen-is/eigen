@@ -1,8 +1,8 @@
 // A workbook's collab document in the editor: the stored snapshot plus a log of edit batches, both in one Yjs document.
-// It hands the Workbook that document as the grid's Session reaches it: what it stores now, an append to its log, and
-// every entry a peer inserts, with the index it took. A new one is the document to load again, in a new worker: after
-// a failed worker, a book that fell behind its log, a new snapshot such as the server's fold or a restore, and
-// entries deleted from the log. The first worker starts while the document still syncs.
+// It hands the Workbook that document, once, as the grid's Session reaches it: what it stores now, an append to its
+// log, and every entry a peer inserts, with the index it took. A new snapshot, such as the server's fold or a restore,
+// and entries deleted from the log are changes the book cannot follow: the Session is told to load the document
+// again. The first worker starts while the document still syncs.
 
 import type { CollabDoc } from '@workspace/lib/collab';
 import { useCollabDoc } from '@workspace/lib/collab';
@@ -22,14 +22,15 @@ const textOf = (entry: unknown): string | null => (typeof entry === 'string' ? e
 
 export function useSheet(ownerId: string, mountId: string, pathId: string): UseSheet {
     const [stored, setStored] = useState<BookDocument | null>(null);
-    // Where the Session that last opened the document takes the entries of peers.
+    // Where the Session that last opened the document takes the entries of peers, and the word to load again.
     const peersRef = useRef<Parameters<BookDocument['open']>[0] | null>(null);
+    const againRef = useRef<Parameters<BookDocument['open']>[1] | null>(null);
     useEffect(warmBookWorker, []);
 
-    const documentOf = (doc: Y.Doc, failed: boolean): BookDocument => ({
-        failed,
-        open: (peers) => {
+    const documentOf = (doc: Y.Doc): BookDocument => ({
+        open: (peers, again) => {
             peersRef.current = peers;
+            againRef.current = again;
             return { snapshot: readSheetsSnapshotJson(doc), entries: batchLog(doc).map(textOf) };
         },
         append: (text) => {
@@ -37,7 +38,6 @@ export function useSheet(ownerId: string, mountId: string, pathId: string): UseS
             log.push([text]);
             return log.length - 1;
         },
-        reload: (afterFailure) => setStored(documentOf(doc, afterFailure)),
     });
 
     // useCollabDoc owns the doc and provider lifecycle. There is no UndoManager: the sheet's own edit door owns undo.
@@ -47,8 +47,7 @@ export function useSheet(ownerId: string, mountId: string, pathId: string): UseS
         pathId,
         onInit: ({ doc }) => {
             const log = batchLog(doc);
-            // Before the first sync there is no grid to load again.
-            const replace = () => setStored((held) => held && documentOf(doc, false));
+            const again = () => againRef.current?.();
             // Yjs calls this once per transaction, with the entries it inserted and, in its retains, their places in
             // the log. The tab's own entry reached its Session at the append.
             const follow = (event: Y.YArrayEvent<unknown>) => {
@@ -57,7 +56,7 @@ export function useSheet(ownerId: string, mountId: string, pathId: string): UseS
                 for (const change of event.changes.delta) {
                     if (change.retain) at += change.retain;
                     // Entries deleted with no new snapshot would leave the grid with cells no joiner has.
-                    if (change.delete) return replace();
+                    if (change.delete) return again();
                     if (Array.isArray(change.insert)) {
                         peersRef.current?.(at, change.insert.map(textOf));
                         at += change.insert.length;
@@ -65,16 +64,17 @@ export function useSheet(ownerId: string, mountId: string, pathId: string): UseS
                 }
             };
             log.observe(follow);
-            sheetsStateMap(doc).observe(replace);
+            sheetsStateMap(doc).observe(again);
             return () => {
                 log.unobserve(follow);
-                sheetsStateMap(doc).unobserve(replace);
+                sheetsStateMap(doc).unobserve(again);
                 peersRef.current = null;
+                againRef.current = null;
                 setStored(null);
             };
         },
         onSync: ({ doc }, isSynced) => {
-            if (isSynced) setStored((held) => held ?? documentOf(doc, false));
+            if (isSynced) setStored((held) => held ?? documentOf(doc));
         },
     });
     const { docRef, provider, synced, offline, loaded, storageUnavailable, storageGone, loadError, unsyncedEdits } =

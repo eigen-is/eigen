@@ -28,6 +28,8 @@ import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
 
 const frames = installFrames();
+// A grid that keeps the Session it runs: one handed in its place is never run.
+const kept = (_next: Session) => {};
 const none = { texts: [], shapes: [], kept: [], errors: [] };
 const SEEDS = Number(process.env['SESSION_LAW_SEEDS'] ?? 60);
 // The folder of real workbooks as eigensheets/3 texts, which only a machine with the program's scratch holds.
@@ -35,7 +37,7 @@ const FIXTURES = process.env['V3_FIXTURES'];
 
 function settled(snapshot: string | undefined, batches: readonly (Batch | null)[] = []): Context {
     const session = Session.load(blankView(), documentOf(snapshot, batches).stored);
-    const stop = session.run();
+    const stop = session.run(kept);
     frames.run();
     stop();
     return session.context();
@@ -135,7 +137,7 @@ describe('Session.load', () => {
         session.subscribe(() => {
             versions += 1;
         });
-        const stop = session.run();
+        const stop = session.run(kept);
         // The load showed with no frame; the values the recalc changed wait for one.
         expect(versions).toBe(1);
         const loaded = session.context();
@@ -164,7 +166,7 @@ describe('Session.load', () => {
         const ruled = encodeBook(workbookOf({ id: 'S', records: { conditionalFormat: { rule } } }).content());
         expect(ruled).not.toBe(text);
         const session = Session.load(blankView(), documentOf(ruled, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         let versions = 0;
         session.subscribe(() => {
             versions += 1;
@@ -183,7 +185,7 @@ describe('Session.load', () => {
         expect(uncomputed).not.toBe(text);
         workers.hold(true);
         const session = Session.load(blankView(), documentOf(uncomputed, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         try {
             frames.run();
             expect(session.context().book.sheet('S')?.hasFormula(0, 1)).toBe(true);
@@ -202,7 +204,7 @@ describe('Session.load', () => {
         const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1, B1: '=A1+1' } }).content());
         workers.hold(true);
         const session = Session.load(blankView(), documentOf(text, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         frames.run();
         workers.hold(false);
         stop();
@@ -220,7 +222,7 @@ describe('Session.load', () => {
         };
         workers.hold(true);
         const session = Session.load(blankView(), documentOf(text, [formula]).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         workers.hold(false);
         stop();
         const worker = workers.started.at(-1);
@@ -237,7 +239,7 @@ describe('Session.load', () => {
             blankView(),
             documentOf(text.replace('"computed":true', '"computed":false')).stored,
         );
-        const stop = session.run();
+        const stop = session.run(kept);
         workers.hold(false);
         workers.started.at(-1)?.recalc();
         const loaded = session.context();
@@ -249,8 +251,8 @@ describe('Session.load', () => {
     test('a session run again, as a remount does, loads the document in a new worker', () => {
         const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 7 } }).content());
         const session = Session.load(blankView(), documentOf(text, []).stored);
-        session.run()();
-        const stop = session.run();
+        session.run(kept)();
+        const stop = session.run(kept);
         frames.run();
         stop();
         expect(session.context().book.sheet('S')?.value(0, 0)).toBe(7);
@@ -297,7 +299,7 @@ describe('Session.load', () => {
         const settles = spyOn(view, 'settleView').mockImplementation((_ctx, changed) => {
             named.push(changed);
         });
-        const stop = session.run();
+        const stop = session.run(kept);
         try {
             frames.run();
             workers.started.at(-1)?.recalc();
@@ -319,7 +321,7 @@ describe('Session.load', () => {
     test('a format alone renews the book, and a row height lays the view out anew', () => {
         const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
         const session = Session.load(blankView(), documentOf(text, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         frames.run();
         const loaded = session.context().book;
         const worker = workers.started.at(-1);
@@ -359,7 +361,7 @@ describe('Session.load', () => {
         const liveAndLoaded = (ops: Op[]) => {
             const document = documentOf(text);
             const session = Session.load(blankView(), document.stored);
-            const stop = session.run();
+            const stop = session.run(kept);
             frames.run();
             document.peers(0, { g: 0, now: 45_000, seed: 1, ops });
             frames.run();
@@ -411,16 +413,21 @@ describe('Session.load', () => {
 
 describe('a worker that fails', () => {
     const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 3, B1: '=A1+1' } }).content());
-
-    test('ends, and the host is asked to load the document again after a failure', () => {
-        const document = documentOf(text);
+    // A Session running on the document, and the Sessions it handed the grid in its place.
+    const running = (document = documentOf(text)) => {
         const session = Session.load(blankView(), document.stored);
-        const stop = session.run();
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        return { document, session, next, stop };
+    };
+
+    test('ends, and hands the grid a Session that loads the document again', () => {
+        const { session, next, stop } = running();
         frames.run();
         const count = workers.started.length;
         const shown = session.context();
         workers.started.at(-1)?.fail();
-        expect(document.reloads).toEqual([true]);
+        expect(next).toHaveLength(1);
         // The Session starts no worker itself, and keeps showing what it showed.
         expect(workers.started).toHaveLength(count);
         expect(workers.started[count - 1].terminated).toBe(true);
@@ -430,20 +437,19 @@ describe('a worker that fails', () => {
     });
 
     test('the Session that loads the document again shows what the last one showed until its load lands', () => {
-        const document = documentOf(text);
-        const first = Session.load(blankView(), document.stored);
-        const stop = first.run();
+        const { document, session: first, next, stop } = running();
         frames.run();
         first.step((ctx) => {
             ctx.scrollTop = 40;
         });
+        workers.started.at(-1)?.fail();
         stop();
-        const again = documentOf(text, [
-            { g: 0, now: 45_001, seed: 1, ops: [inputOp('S', { cells: [[0, 0, { v: 10 }]] })] },
-        ]);
+        document.log.push(
+            JSON.stringify({ g: 0, now: 45_001, seed: 1, ops: [inputOp('S', { cells: [[0, 0, { v: 10 }]] })] }),
+        );
         workers.keep(true);
-        const second = first.again(again.stored);
-        const stopSecond = second.run();
+        const [second] = next;
+        const stopSecond = second.run(kept);
         try {
             expect(second.context().book).toBe(first.context().book);
             expect(second.context().currentSheetId).toBe('S');
@@ -460,16 +466,20 @@ describe('a worker that fails', () => {
     });
 
     test('a document that fails the worker after a failure too, before it settled, is shown blank and read-only', () => {
-        const document = documentOf(text, [], true);
+        const { next, stop } = running();
+        frames.run();
+        workers.started.at(-1)?.fail();
+        stop();
+        const [second] = next;
+        const more: Session[] = [];
         workers.breakAt(({ t }) => t === 'load');
-        const session = Session.load(blankView(), document.stored);
         const count = workers.started.length;
-        const stop = session.run();
+        const stopSecond = second.run((again) => more.push(again));
         try {
             expect(workers.started).toHaveLength(count + 1);
-            expect(document.reloads).toEqual([]);
+            expect(more).toEqual([]);
             frames.run();
-            const ctx = session.context();
+            const ctx = second.context();
             expect(ctx.refusal).toBe('unreadable');
             expect(ctx.allowEdit).toBe(false);
             expect(ctx.computing).toBe(false);
@@ -477,44 +487,50 @@ describe('a worker that fails', () => {
             expect(ctx.book.sheets().map(({ id }) => id)).toEqual(['sheet-1']);
         } finally {
             workers.breakAt(null);
-            stop();
+            stopSecond();
         }
     });
 
     test('a worker that settled after a failure and fails later is one more load, not the end', () => {
-        const document = documentOf(text, [], true);
-        const session = Session.load(blankView(), document.stored);
-        const stop = session.run();
+        const { next, stop } = running();
         frames.run();
-        expect(session.context().computing).toBe(false);
         workers.started.at(-1)?.fail();
         stop();
-        expect(document.reloads).toEqual([true]);
-        expect(session.context().refusal).toBeUndefined();
+        const [second] = next;
+        const more: Session[] = [];
+        const stopSecond = second.run((again) => more.push(again));
+        frames.run();
+        expect(second.context().computing).toBe(false);
+        workers.started.at(-1)?.fail();
+        stopSecond();
+        expect(more).toHaveLength(1);
+        expect(second.context().refusal).toBeUndefined();
     });
 
     test('a worker that loaded but never settled after a failure ends the tries', () => {
-        const document = documentOf(text.replace('"computed":true', '"computed":false'), [], true);
+        const { next, stop } = running(documentOf(text.replace('"computed":true', '"computed":false')));
+        frames.run();
+        workers.started.at(-1)?.fail();
+        stop();
+        const [second] = next;
+        const more: Session[] = [];
         workers.hold(true);
-        const session = Session.load(blankView(), document.stored);
-        const stop = session.run();
+        const stopSecond = second.run((again) => more.push(again));
         try {
             frames.run();
-            expect(session.context().computing).toBe(true);
+            expect(second.context().computing).toBe(true);
             workers.started.at(-1)?.fail();
             frames.run();
-            expect(document.reloads).toEqual([]);
-            expect(session.context().refusal).toBe('unreadable');
+            expect(more).toEqual([]);
+            expect(second.context().refusal).toBe('unreadable');
         } finally {
             workers.hold(false);
-            stop();
+            stopSecond();
         }
     });
 
     test('a worker it ended no longer reaches the session', () => {
-        const document = documentOf(text);
-        const session = Session.load(blankView(), document.stored);
-        const stop = session.run();
+        const { session, next, stop } = running();
         frames.run();
         const first = workers.started.at(-1);
         first?.fail();
@@ -532,9 +548,76 @@ describe('a worker that fails', () => {
         });
         frames.run();
         stop();
-        expect(document.reloads).toEqual([true]);
+        expect(next).toHaveLength(1);
         expect(session.context().refusal).toBeUndefined();
         expect(session.context().book.sheet('S')?.value(0, 1)).toBe(4);
+    });
+});
+
+describe('the document changed under the grid', () => {
+    const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 3, B1: '=A1+1' } }).content());
+
+    test("the host's word ends the Session and hands the grid one that loads the document again, once", () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        frames.run();
+        const worker = workers.started.at(-1);
+        document.again();
+        document.again();
+        expect(next).toHaveLength(1);
+        expect(worker?.terminated).toBe(true);
+        expect(next[0].context().book).toBe(session.context().book);
+        stop();
+    });
+
+    test('a Session the grid stopped takes no word of the host', () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        frames.run();
+        stop();
+        document.again();
+        expect(next).toEqual([]);
+    });
+
+    test("a document shown as unreadable loads again at the host's word, as a new snapshot may be readable", () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        frames.run();
+        workers.started.at(-1)?.fail();
+        const [second] = next;
+        stop();
+        workers.breakAt(({ t }) => t === 'load');
+        const more: Session[] = [];
+        const stopSecond = second.run((again) => more.push(again));
+        workers.breakAt(null);
+        frames.run();
+        expect(second.context().refusal).toBe('unreadable');
+        document.again();
+        expect(more).toHaveLength(1);
+        stopSecond();
+    });
+
+    test('a Session made after a reload, not a failure, loads once more when its worker fails before it settled', () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        frames.run();
+        document.again();
+        stop();
+        const [second] = next;
+        const more: Session[] = [];
+        workers.breakAt(({ t }) => t === 'load');
+        const stopSecond = second.run((again) => more.push(again));
+        workers.breakAt(null);
+        expect(more).toHaveLength(1);
+        stopSecond();
     });
 });
 
@@ -545,7 +628,7 @@ describe('the log', () => {
     const open = (entries: Batch[] = []) => {
         const document = documentOf(text, entries);
         const session = Session.load(blankView(), document.stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         frames.run();
         const worker = workers.started.at(-1);
         if (!worker) throw new Error('no worker');
@@ -587,7 +670,7 @@ describe('the log', () => {
         workers.keep(true);
         const early = documentOf(text);
         const session = Session.load(blankView(), early.stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         session.apply([typed(0, 'early')]);
         session.undo(false);
         workers.keep(false);
@@ -597,7 +680,7 @@ describe('the log', () => {
         expect(workers.started.at(-1)?.taken.map(({ t }) => t)).toEqual(['load']);
         const refused = documentOf('{');
         const blank = Session.load(blankView(), refused.stored);
-        const stopBlank = blank.run();
+        const stopBlank = blank.run(kept);
         frames.run();
         blank.apply([inputOp('sheet-1', { cells: [[0, 0, { v: 1 }]] })]);
         stopBlank();
@@ -712,8 +795,15 @@ describe('the log', () => {
         expect(logged()).toEqual([[typed(0, 'typo')], [typed(0, 'right')]]);
     });
 
-    test('a book that fell behind its log asks the host to load again, with the held edits in the log', () => {
-        const { document, session, stop, worker, logged } = open();
+    test('a book that fell behind its log hands the grid a Session that loads again, with the held edits in the log', () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        frames.run();
+        const worker = workers.started.at(-1);
+        if (!worker) throw new Error('no worker');
+        const logged = () => document.log.map((entry) => (entry === null ? null : JSON.parse(entry).ops));
         workers.keep(true);
         session.undo(false);
         session.apply([typed(0, 'held')]);
@@ -721,7 +811,7 @@ describe('the log', () => {
         workers.deliver();
         // An entry before the ones the worker can take back.
         worker.take({ t: 'log', at: 7, entries: [null], own: false });
-        expect(document.reloads).toEqual([false]);
+        expect(next).toHaveLength(1);
         expect(worker.terminated).toBe(true);
         session.undo(false);
         session.apply([typed(0, 'held')]);
@@ -750,11 +840,11 @@ describe('the worker started ahead', () => {
         const count = workers.started.length;
         const spare = workers.started.at(-1);
         const one = Session.load(blankView(), documentOf(text, []).stored);
-        const stopOne = one.run();
+        const stopOne = one.run(kept);
         expect(workers.started).toHaveLength(count);
         expect(spare?.taken.map(({ t }) => t)).toEqual(['load']);
         const two = Session.load(blankView(), documentOf(text, []).stored);
-        const stopTwo = two.run();
+        const stopTwo = two.run(kept);
         expect(workers.started).toHaveLength(count + 1);
         frames.run();
         stopOne();
@@ -767,7 +857,7 @@ describe('the worker started ahead', () => {
         const spare = workers.started.at(-1);
         spare?.fail();
         const session = Session.load(blankView(), documentOf(text, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         frames.run();
         stop();
         expect(workers.started.at(-1)).not.toBe(spare);
@@ -781,7 +871,7 @@ describe('the worker started ahead', () => {
         end();
         expect(spare?.terminated).toBe(true);
         const session = Session.load(blankView(), documentOf(text, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         stop();
         expect(workers.started.at(-1)).not.toBe(spare);
         expect(spare?.taken).toEqual([]);
@@ -791,7 +881,7 @@ describe('the worker started ahead', () => {
         const end = warmBookWorker();
         const spare = workers.started.at(-1);
         const session = Session.load(blankView(), documentOf(text, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         end();
         expect(spare?.terminated).toBe(false);
         stop();
@@ -818,7 +908,7 @@ describe('a formula rule', () => {
 
     test('paints without its colors until the worker has answered, then with them', () => {
         const session = Session.load(blankView(), documentOf(text, []).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         frames.run();
         const before = session.context();
         const read = { late: false };
@@ -856,7 +946,7 @@ describe('a formula rule', () => {
     test('keeps every answer it holds through a batch of values, and through a format, until the new ones land', () => {
         const document = documentOf(text);
         const session = Session.load(blankView(), document.stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         frames.run();
         styled(session);
         frames.run();
@@ -942,7 +1032,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
     test('a top-N rule on the second sheet counts again once the recalc changed the cells it reads', () => {
         workers.hold(true);
         const session = Session.load(blankView(), documentOf(text, [formulas]).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         try {
             frames.run();
             session.step((ctx) => view.changeSheet(ctx, 'T'));
@@ -961,7 +1051,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
     test('a chart over formulas on the second sheet draws again once the recalc changed them', () => {
         workers.hold(true);
         const session = Session.load(blankView(), documentOf(text, [formulas]).stored);
-        const stop = session.run();
+        const stop = session.run(kept);
         try {
             frames.run();
             const drawn = () => {

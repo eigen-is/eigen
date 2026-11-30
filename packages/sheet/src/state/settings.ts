@@ -45,7 +45,7 @@ export type Hooks = {
 
 export type Settings = {
     allowEdit?: boolean;
-    // The host's document. A new one is the document to load again: the grid keeps its view and starts over on it.
+    // The host's document, read as the grid mounts: a host shows another document in a new Workbook.
     stored: BookDocument;
     hooks?: Hooks;
     // The cards by id. The grid repaints when this object changes, so a host passes a new one only with new cards.

@@ -216,13 +216,14 @@ test("the tab's own entry enters the log at its end and is not handed back as a 
     expect(worker?.taken).toHaveLength(taken ?? 0);
 });
 
-test('a new snapshot, as a fold writes it, loads the document again in a new worker', async () => {
-    const { value, fromPeer } = await open((written) => {
+test('a new snapshot, as a fold writes it, loads the same document again in a new worker', async () => {
+    const { seen, value, fromPeer } = await open((written) => {
         writeBookSnapshot(written, SNAPSHOT, undefined, null);
         appendBatch(written, typed(1, 7));
         appendBatch(written, typed(2, 8));
     });
     await act(async () => sync(true));
+    const { stored } = seen;
     const first = workers.started.at(-1);
     // The snapshot a writer left in place of the first entry: A1 is 2 in it.
     const FOLDED = SNAPSHOT.replace('[[0,0,1]]', '[[0,0,2]]');
@@ -236,6 +237,8 @@ test('a new snapshot, as a fold writes it, loads the document again in a new wor
         { t: 'load', snapshot: FOLDED, entries: [JSON.stringify(typed(2, 8))] },
     ]);
     expect([value(0), value(1), value(2)]).toEqual([2, null, 8]);
+    // The hook hands the grid one document for the whole Y.Doc.
+    expect(seen.stored).toBe(stored);
 });
 
 test('a new snapshot over an empty log loads the document again too', async () => {
@@ -279,11 +282,12 @@ test('an entry that lands before the ones the worker can take back loads the doc
 });
 
 test('a worker that fails is replaced by one that loads the document again, and a second failure shows why', async () => {
-    const { value, container } = await open((written) => {
+    const { seen, value, container } = await open((written) => {
         writeBookSnapshot(written, SNAPSHOT, undefined, null);
         appendBatch(written, typed(1, 7));
     });
     await act(async () => sync(true));
+    const { stored } = seen;
     const first = workers.started.at(-1);
     await act(async () => first?.fail());
     const second = workers.started.at(-1);
@@ -306,6 +310,7 @@ test('a worker that fails is replaced by one that loads the document again, and 
     const count = workers.started.length;
     await act(async () => workers.started.at(-1)?.fail());
     expect(workers.started).toHaveLength(count);
+    expect(seen.stored).toBe(stored);
 });
 
 test('a snapshot of the old format opens blank under the banner that says why, and nothing throws', async () => {

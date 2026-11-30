@@ -1,6 +1,6 @@
 // The Workbook: the sheet editor's root component and the context every part of the grid reads. It loads the host's
-// document into a Session as it mounts, and into a new one when the host hands it the document again, and React
-// renders the Context the Session commits. A change of the view runs as a recipe through setContext, at the call. A
+// document into a Session as it mounts, and runs the new one a Session hands it when the document loads again, and
+// React renders the Context the Session commits. A change of the view runs as a recipe through setContext, at the call. A
 // document that could not be loaded shows blank and read-only under a banner that says why. A host's hooks stay in a
 // ref read at call time, so a host render writes nothing. It also owns the clipboard listeners, the imperative API a
 // host reaches through its ref, and the menu bar over the grid with a host's pane, such as comments.
@@ -161,15 +161,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             [],
         );
 
-        // The document loads in the worker the grid's mount starts. A new document from the host is loaded by a new
-        // Session, in a new worker, which shows the view the last one left.
-        const [loaded, setLoaded] = useState(() => ({
-            stored,
-            session: Session.load({ ...defaultContext(refs), allowEdit, commentCards }, stored),
-        }));
-        const { session } = loaded;
-        if (loaded.stored !== stored) setLoaded({ stored, session: session.again(stored) });
-        useEffect(() => session.run(), [session]);
+        // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
+        // worker, that a Session hands over in its place.
+        const [session, setSession] = useState(() =>
+            Session.load({ ...defaultContext(refs), allowEdit, commentCards }, stored),
+        );
+        useEffect(() => session.run(setSession), [session]);
         // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
         // call and React renders it a moment later, so a read outside render sees a change made just before.
         const context = useSyncExternalStore(session.subscribe, session.context);
