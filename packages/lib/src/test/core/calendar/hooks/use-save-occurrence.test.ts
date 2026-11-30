@@ -248,8 +248,7 @@ describe('a save at each scope', () => {
 
         expect(sent).toHaveLength(1);
         expect(loaded).toEqual(['s1']);
-        expect(sent[0]).toMatchObject({ write: 'put', id: 's1', body: { data: seriesData } });
-        expect(sent[0].body.rrule).toBeUndefined();
+        expect(sent[0]).toMatchObject({ write: 'put', id: 's1', body: { data: seriesData, rrule: 'FREQ=WEEKLY' } });
     });
 
     test('all on a single event sends its fields whole', async () => {
@@ -265,6 +264,63 @@ describe('a save at each scope', () => {
             body: { etag: 'v1', title: 'Dentist', rrule: null },
         });
         expect(sent[0].body.startTime).toEqual(new Date('2026-10-15T10:00:00Z'));
+    });
+});
+
+// A series on Mondays from 7 December, opened on Monday 14 December and moved to Wednesday 16 December.
+describe('a move to another day', () => {
+    const mondays: CalendarEvent = {
+        ...master,
+        startTime: new Date('2026-12-07T08:00:00Z'),
+        endTime: new Date('2026-12-07T08:15:00Z'),
+        rrule: 'FREQ=WEEKLY;BYDAY=MO',
+    };
+    const onMonday: CalendarEventOccurrence = {
+        ...mondays,
+        startTime: new Date('2026-12-14T08:00:00Z'),
+        endTime: new Date('2026-12-14T08:15:00Z'),
+        occurrenceDate: '2026-12-14',
+    };
+    const toWednesday = (event: CalendarEventOccurrence): SaveOccurrenceInput['edited'] => ({
+        ...event,
+        startTime: new Date('2026-12-16T08:00:00Z'),
+        endTime: new Date('2026-12-16T08:15:00Z'),
+    });
+    beforeEach(() => {
+        stored = mondays;
+    });
+
+    test('this and following starts the new series on Wednesdays', async () => {
+        const { save } = await mount();
+        await save({ occurrence: onMonday, scope: 'this-and-following', edited: toWednesday(onMonday) });
+
+        expect(sent[0].body.rrule).toContain('BYDAY=MO;UNTIL=');
+        expect(sent[1].body.rrule).toBe('FREQ=WEEKLY;BYDAY=WE');
+    });
+
+    test('all moves the series to Wednesdays', async () => {
+        const { save } = await mount();
+        await save({ occurrence: onMonday, scope: 'all', edited: toWednesday(onMonday) });
+
+        expect(sent[0].body.rrule).toBe('FREQ=WEEKLY;BYDAY=WE');
+        expect(sent[0].body.startTime).toEqual(new Date('2026-12-09T08:00:00Z'));
+    });
+
+    test("all from an override moves the master's rule", async () => {
+        const moved = { ...onMonday, id: 'o1', rrule: null, parentEventId: 's1' };
+        const { save } = await mount();
+        await save({ occurrence: moved, scope: 'all', edited: toWednesday(moved) });
+
+        expect(sent[0].body.rrule).toBe('FREQ=WEEKLY;BYDAY=WE');
+    });
+
+    test('a rule the user picked anew is sent as picked', async () => {
+        const { save } = await mount();
+        const edited = { ...toWednesday(onMonday), rrule: 'FREQ=WEEKLY;BYDAY=WE' };
+        await save({ occurrence: onMonday, scope: 'this-and-following', edited });
+        await save({ occurrence: onMonday, scope: 'all', edited });
+
+        expect(sent.map(({ body }) => body.rrule).slice(1)).toEqual(['FREQ=WEEKLY;BYDAY=WE', 'FREQ=WEEKLY;BYDAY=WE']);
     });
 });
 
