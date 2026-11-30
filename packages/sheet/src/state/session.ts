@@ -153,12 +153,15 @@ export class Session {
         });
     }
 
-    // A new version of the book: a new handle, and the view settled on what the version changed.
+    // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
+    // what changed.
     private version(changed: Changed): void {
         const { refusal, settled } = this;
         this.commit(
             produce(this.ctx, (ctx: Context) => {
-                ctx.book = cellsOf(this.dress, this.view);
+                // Answers alone change no cell: the readers of the book keep theirs, and only the grid paints again.
+                if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
+                else ctx.answered += 1;
                 ctx.refusal = refusal;
                 ctx.computing = !settled;
                 if (refusal) ctx.allowEdit = false;

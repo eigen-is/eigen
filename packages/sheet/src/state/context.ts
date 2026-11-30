@@ -57,8 +57,10 @@ export type Context = {
     refusal?: RefusalKey;
     // Whether a value on screen may still change with no further edit: the book loads or computes.
     computing: boolean;
-    // What the book's formula rules answered at the cells asked so far.
+    // What the book's formula rules answered at the cells asked so far, and how often answers landed: each landing
+    // paints the grid again.
     rules: RuleAnswers;
+    answered: number;
     devicePixelRatio: number;
     activeObject?: FloatingRef;
     presences?: Presence[];
@@ -174,6 +176,7 @@ export function defaultContext(refs: RefValues): Context {
         book: { sheets: () => [], sheet: () => undefined },
         computing: false,
         rules: new RuleAnswers(() => {}),
+        answered: 0,
         devicePixelRatio: globalThis.devicePixelRatio,
 
         currentSheetId: '',

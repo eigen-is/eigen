@@ -401,6 +401,8 @@ describe('a formula rule', () => {
         workers.deliver();
         expect(frames.run()).toBe(1);
         expect(session.context()).not.toBe(before);
+        // No cell changed, so whoever holds the book keeps it.
+        expect(session.context().book).toBe(before.book);
         const after = { late: false };
         expect(Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]], after)).sort()).toEqual([
             '2_0',
