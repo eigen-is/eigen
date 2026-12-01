@@ -26,7 +26,7 @@
     "packages/ui/src/lib/eigenAppRouter.tsx": 1
   },
   "interface-decls": 1,
-  "biome-ignore": 20,
+  "biome-ignore": 18,
   "jsdoc-blocks": 0,
   "raw-colors": 0,
   "unused-primitive-types": 0,
