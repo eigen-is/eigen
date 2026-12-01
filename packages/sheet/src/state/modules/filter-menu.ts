@@ -5,13 +5,13 @@
 import { numberDisplay } from '@workspace/formula/format';
 import type { Sheet } from '../../engine/book/handle';
 import type { Cell } from '../../engine/types';
+import { isRealNull } from '../../engine/validation';
 import type { Context } from '../context';
 import type { FilterConditionName } from '../types';
 import { rgbToHex } from '../utils';
 import { scalarText } from './cell';
 import type { RuleRead } from './condition-format';
 import { checkCF, conditionalStyles } from './condition-format';
-import { isRealNull } from './validation';
 
 // The filter menu's conditions in menu order; arity is the number of operand inputs a condition needs.
 export const FILTER_CONDITION_ITEMS: {

@@ -9,11 +9,11 @@ import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { CellFormatStyle, ComputeMap, RangeStyler } from '../../engine/conditional-format';
 import { rangeStylers, styleRange } from '../../engine/conditional-format';
+import { isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import type { ConditionRulesProps } from '../types';
 import type { Changed } from '../view';
 import { getRangeByTxt } from './cell';
-import { isRealNum } from './validation';
 
 // The rules the conditional formatting dialog makes. The others, such as a formula rule, come from a file or from a
 // value that reads a cell.

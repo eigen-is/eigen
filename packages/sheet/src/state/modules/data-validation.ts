@@ -4,15 +4,16 @@
 // it. Which rule covers a cell is the book's to say.
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import dayjs from 'dayjs';
 import type { Sheet } from '../../engine/book/handle';
 import { booleanDisplay, dateToSerial } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
+import { isdatetime, isRealNull, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import type { CellRect, DataValidationDraft, DataValidationRule, SingleRange } from '../types';
 import { replaceHtml } from '../utils';
 import { getRangeByTxt, referenceRange, scalarText } from './cell';
 import { cellRectAt } from './location';
-import { diff, isdatetime, isRealNull, isRealNum } from './validation';
 
 // A value checked against a rule, as a cell holds or shows it.
 type CellValueForValidation = string | number | boolean | null | undefined;
@@ -324,7 +325,7 @@ export function validationValueProblem({ type, type2, value1, value2 }: DataVali
         if (!isdatetime(value1)) return 'The value entered is not a date type';
         if (type2 === 'between' || type2 === 'notBetween') {
             if (!isdatetime(value2)) return 'The value entered is not a date type';
-            if (diff(value1, value2) > 0) return 'Date 2 cannot be less than date 1';
+            if (dayjs(value1).diff(dayjs(value2)) > 0) return 'Date 2 cannot be less than date 1';
         }
     }
     return undefined;
