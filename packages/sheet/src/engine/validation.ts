@@ -24,8 +24,8 @@ const DATE_TIME_24 = [
     /^(\d{4})\/(\d{1,2})\/(\d{1,2})(\s(\d{1,2}):(\d{1,2})(:(\d{1,2}))?)?$/,
 ];
 const DATE_TIME_12 = [
-    /^(\d{4})-(\d{1,2})-(\d{1,2})(\s(\d{1,2}):(\d{1,2})(:(\d{1,2}))?)?\s?(AM|PM)?$/,
-    /^(\d{4})\/(\d{1,2})\/(\d{1,2})(\s(\d{1,2}):(\d{1,2})(:(\d{1,2}))?)?\s?(AM|PM)?$/,
+    /^(\d{4})-(\d{1,2})-(\d{1,2})(\s(\d{1,2}):(\d{1,2})(:(\d{1,2}))?(?:\s?(AM|PM))?)?$/,
+    /^(\d{4})\/(\d{1,2})\/(\d{1,2})(\s(\d{1,2}):(\d{1,2})(:(\d{1,2}))?(?:\s?(AM|PM))?)?$/,
 ];
 
 // A year-first date, with `-` or `/`, and an optional time on a 24-hour or a 12-hour clock.
@@ -39,6 +39,6 @@ export function isdatetime(s: unknown, format: '12' | '24' = '24'): boolean {
 
     const [year, month, day, hour, minute, second] = [1, 2, 3, 5, 6, 8].map((group) => Number(match[group] ?? 0));
     if (year < 1900 || month < 1 || month > 12 || day < 1 || minute > 59 || second > 59) return false;
-    // A 12-hour clock's AM or PM is the last capture. Day 0 of the next month is the last day of this one.
+    // A 12-hour clock's AM or PM, only after a time, is the last capture. Day 0 of the next month is the last day of this one.
     return hour <= (match[9] ? 12 : 23) && day <= new Date(year, month, 0).getDate();
 }

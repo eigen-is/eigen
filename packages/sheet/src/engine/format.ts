@@ -155,7 +155,7 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         const [, hour, minute, second = '0', half] = time;
         const hours = half ? (Number(hour) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0) : Number(hour);
         v = (hours * 3600 + Number(minute) * 60 + Number(second)) / 86400;
-        const fa = `hh:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`;
+        const fa = `h:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`;
         ct = { fa, t: 'd' };
         m = numberDisplay(v, fa);
     } else {
