@@ -260,7 +260,7 @@ describe('engine/book/apply-sheet — an add', () => {
         expectReads(book, modelOf(base));
     });
     test('the sheets of one add enter as a load takes them: a formula this build lacks keeps its value', () => {
-        const lacking = sheetOf('t', { order: 'a1' }, { cells: [[0, 0, { f: '=TREND([u]!R1C1)', v: 5 }]] });
+        const lacking = sheetOf('t', { order: 'a1' }, { cells: [[0, 0, { f: '=GETPIVOTDATA("x",[u]!R1C1)', v: 5 }]] });
         const read = sheetOf('u', { order: 'a2' }, { cells: [[0, 0, { v: 2 }]] });
         const base = bookOf(sheetOf('s'));
         const book = new Workbook(base);
