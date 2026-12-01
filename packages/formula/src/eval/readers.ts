@@ -50,7 +50,7 @@ export class Frame {
     public readonly pairs = new Pairs();
     private readonly readers: Numbers[] = [];
     private readonly tables: Table[] = [];
-    private readonly lists: string[][] = [];
+    private readonly lists: Texts[] = [];
     private readonly numberLists: number[][] = [];
     private asked: Book | null = null;
 
@@ -71,8 +71,8 @@ export class Frame {
         return this.asked;
     }
 
-    public texts(param: number): string[] {
-        return (this.lists[param] ??= []);
+    public texts(param: number): Texts {
+        return (this.lists[param] ??= new Texts());
     }
 
     public wholes(param: number): number[] {
@@ -81,6 +81,27 @@ export class Frame {
 
     public numbers(param: number): Numbers {
         return (this.readers[param] ??= new Numbers(this.ctx, this));
+    }
+}
+
+// Texts in written order, a range row by row. Empty texts side by side are one entry that stands for `counts[i]`
+// of them, so the blanks below the rows a range stores cost one; any other text stands for itself once.
+export class Texts {
+    public readonly texts: string[] = [];
+    public readonly counts: number[] = [];
+
+    public clear(): void {
+        this.texts.length = 0;
+        this.counts.length = 0;
+    }
+
+    public add(text: string, count: number): void {
+        const last = this.texts.length - 1;
+        if (text === '' && last >= 0 && this.texts[last] === '') this.counts[last] += count;
+        else {
+            this.texts.push(text);
+            this.counts.push(count);
+        }
     }
 }
 

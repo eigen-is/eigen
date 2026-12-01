@@ -273,6 +273,26 @@ describe('joining', () => {
     ]);
 });
 
+// A whole column is read as far as a column of it stores: the blank cells below are one run, joined as many blanks.
+describe('joining whole columns', () => {
+    const cells: Cells = { A1: 'a', A2: 'b', A3: 'c', B2: 'x', C1: '-', E1: 12, E2: '18' };
+    test.each([
+        ['=TEXTJOIN(",",TRUE,A:Q)', 'a,-,12,b,x,18,c'],
+        ['=CONCAT(A:Q)', 'a-12bx18c'],
+        ['=TEXTJOIN("",FALSE,A:Q)', 'a-12bx18c'],
+        ['=TEXTJOIN(",",FALSE,A1:A6)', 'a,b,c,,,'],
+        ['=TEXTJOIN(",",FALSE,A1:B4)', 'a,,b,x,c,,,'],
+        ['=TEXTJOIN(",",FALSE,A:A)', CALC],
+        ['=TEXTJOIN(C1:C5,FALSE,A1:A3,"d","e","f","g","h")', 'a-bcdef-gh'],
+        ['=TEXTJOIN(C1:C5,FALSE,A1:A6,"z")', 'a-bc-z'],
+        ['=TEXTJOIN(C:C,TRUE,A:A,"z")', 'a-bcz'],
+        ['=TEXTBEFORE("p-q",C:C)', ''],
+        ['=GCD(E:E)', 6],
+    ])('%s is %p', (formula, expected) => {
+        expect(evaluate(formula, cells, 'Z1')).toBe(expected);
+    });
+});
+
 // Excel's own answers, batch 20 part C: the longest text counts UTF-16 units in Excel too, whatever LEN counts.
 describe('the longest text is 32,767 UTF-16 units', () => {
     rows('an emoji takes two of them', [

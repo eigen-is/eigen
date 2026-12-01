@@ -13,6 +13,7 @@ import { parseDateTime, parseNumber } from '../values/parse-number';
 import { roundDecimal } from '../values/precision';
 import { separatedNumber } from '../values/separated-number';
 import { isError, LONGEST_TEXT } from '../values/value';
+import type { Texts } from './registry';
 import {
     BOOLEAN,
     defaulted,
@@ -53,7 +54,7 @@ function fixed(number: number, decimals: number, grouped: boolean) {
 function beside(after: boolean) {
     return (
         text: string,
-        delimiters: readonly string[],
+        { texts: delimiters }: Texts,
         instance: number | undefined,
         mode: number,
         toEnd: number,
@@ -75,7 +76,7 @@ const BESIDE = [TEXT, TEXTS, skippable(INTEGER), skippable(INTEGER, 0), skippabl
 
 export const TEXT_FUNCTIONS = [
     fn('CONCATENATE', [rest(TEXT)], (texts) => texts.join('')),
-    fn('CONCAT', [rest(TEXTS)], (texts) => {
+    fn('CONCAT', [rest(TEXTS)], ({ texts }) => {
         let joined = '';
         for (const text of texts) {
             if (joined.length + text.length > LONGEST_TEXT) return CALC;
@@ -84,16 +85,32 @@ export const TEXT_FUNCTIONS = [
         return joined;
     }),
     // Between two texts goes the next delimiter, the first again after the last. With `skip`, empty text is left
-    // out, but it counts toward the longest text as if it were joined.
-    fn('TEXTJOIN', [TEXTS, defaulted(BOOLEAN, true), rest(TEXTS)], (delimiters, skip, texts) => {
+    // out, but it counts toward the longest text as if it were joined. Empty texts after empty delimiters add
+    // nothing, so they are joined as many at a time as both stand for, and all at once where every delimiter is.
+    fn('TEXTJOIN', [TEXTS, defaulted(BOOLEAN, true), rest(TEXTS)], (delimiters, skip, { texts, counts }) => {
+        const between = delimiters.texts;
+        // The delimiter before the next text, and how many of the ones it stands for are still to come.
+        let at = 0;
+        let left = delimiters.counts[0];
         let joined = '';
-        let count = 0;
-        for (const text of texts) {
-            const delimiter = count === 0 ? '' : delimiters[(count - 1) % delimiters.length];
-            if (joined.length + delimiter.length + text.length > LONGEST_TEXT) return CALC;
-            if (skip && text === '') continue;
-            joined += delimiter + text;
-            count += 1;
+        let first = true;
+        for (let i = 0; i < texts.length; i += 1) {
+            const text = texts[i];
+            for (let times = counts[i]; times > 0; ) {
+                const delimiter = first ? '' : between[at];
+                if (joined.length + delimiter.length + text.length > LONGEST_TEXT) return CALC;
+                if (skip && text === '') break;
+                joined += delimiter + text;
+                const empty = !first && text === '' && delimiter === '';
+                const step = !empty ? 1 : between.length === 1 ? times : Math.min(times, left);
+                times -= step;
+                if (!first) left -= step;
+                if (left <= 0) {
+                    at = (at + 1) % between.length;
+                    left = delimiters.counts[at];
+                }
+                first = false;
+            }
         }
         return joined;
     }),

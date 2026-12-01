@@ -354,7 +354,7 @@ describe('a loop through a growing range', () => {
 
 describe('a formula computed after a range took its carry and before the body reads it', () => {
     // No row of this build reads texts after its numbers: the texts compute E1 once the numbers took their carry.
-    const SPELT = fn('SPELT', [NUMBERS, TEXTS], (numbers, texts) => numbers.sum() + texts.length);
+    const SPELT = fn('SPELT', [NUMBERS, TEXTS], (numbers, { texts }) => numbers.sum() + texts.length);
 
     test('that carries the same range further down leaves the sum its own', () => {
         const cells = { A1: 1, A2: 2, A3: 4, D1: '=SPELT($A$1:A1,E1)', E1: '=SUM($A$1:A3)' };

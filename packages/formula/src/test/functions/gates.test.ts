@@ -233,7 +233,7 @@ describe('a body reaches no cell, column or stored array', () => {
 describe('what a modifier says of the type is what the body gets', () => {
     // Checked when the tests are compiled: the list is no `| undefined`, as it is none when the body runs.
     test('a list that repeats and may be left out is a list still', () => {
-        const row = fn('JOINED', [optional(rest(TEXTS))], (texts) => texts.join('+'));
+        const row = fn('JOINED', [optional(rest(TEXTS))], ({ texts }) => texts.join('+'));
         expect(evaluateWith([row], '=JOINED()&JOINED("a",1)')).toBe('a+1');
     });
 

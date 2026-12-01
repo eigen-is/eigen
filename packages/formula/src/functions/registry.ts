@@ -7,7 +7,7 @@
 import type { Book } from '../eval/book';
 import type { Family } from '../eval/families';
 import { Families } from '../eval/families';
-import type { Matches, Numbers, Pairs, Room, Table } from '../eval/readers';
+import type { Matches, Numbers, Pairs, Room, Table, Texts } from '../eval/readers';
 import type { ANYWHERE, Entry, Lazy, Next, PART, Param, Returns, Walked } from '../eval/signature';
 import { Prepare, Read } from '../eval/signature';
 import { MAX_ARGUMENTS } from '../text/parser';
@@ -16,7 +16,7 @@ import type { FormulaError } from '../values/errors';
 import { REF, VALUE } from '../values/errors';
 import type { ArrayValue, Plain, Reference, Scalar } from '../values/value';
 
-export type { Numbers, Pairs, Room, Table } from '../eval/readers';
+export type { Numbers, Pairs, Room, Table, Texts } from '../eval/readers';
 export { ANYWHERE, ERRORS, FILTERED, Find, HIDDEN, NESTED, NEXT, PART } from '../eval/signature';
 
 export type Registry = ReadonlyMap<string, Entry>;
@@ -158,7 +158,7 @@ export const PRODUCTS: Walked<Numbers> = Object.freeze({
 });
 // Every value as a text, in written order and a range row by row, a blank as empty text. An error typed as an
 // argument is the result before one inside a range; an element that is a reference is #VALUE!, and so is a union.
-export const TEXTS: Walked<readonly string[]> = Object.freeze({
+export const TEXTS: Walked<Texts> = Object.freeze({
     ...REQUIRED,
     prepare: Prepare.Walked,
     read: Read.Texts,
