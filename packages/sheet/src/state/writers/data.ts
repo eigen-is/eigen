@@ -104,7 +104,8 @@ export function filterColumn(
 }
 
 // Puts one rule on `rect` in place of the rules its cells had, last in order, so it wins them. A tick box seeds its
-// unchecked value into the empty cells of the shown grid, so TRUE and FALSE the cells held stay.
+// unchecked value into the empty cells within the sheet's used range, as an empty cell already paints an unchecked
+// box, so TRUE and FALSE the cells held stay.
 export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
@@ -119,9 +120,10 @@ export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: Data
         set: { ranges: [rect], order, rule },
         whole: 1,
     });
-    const shown = intersect(rect, [0, 0, ctx.visibledatarow.length - 1, ctx.visibledatacolumn.length - 1]);
-    if (rule.type === 'checkbox' && rule.value2 !== '' && shown) {
-        const runs = seeded(sheet, shown, rule.value2);
+    const { lastRow, lastColumn } = sheet.extent();
+    const used = intersect(rect, [0, 0, lastRow, lastColumn]);
+    if (rule.type === 'checkbox' && rule.value2 !== '' && used) {
+        const runs = seeded(sheet, used, rule.value2);
         if (runs.length > 0) ops.push({ kind: 'input', sheet: sheet.id, runs });
     }
     apply(ops);
@@ -136,7 +138,7 @@ export function removeValidation(ctx: Context, apply: Apply, rect: Rect): void {
 }
 
 // Insert › Tick box has no dialog to check the range in, so a whole column or row stops where the sheet's cells stop,
-// as a tick box past them marks nothing. A dragged range covers empty cells too.
+// as a tick box past them marks nothing. A dragged range is ruled as dragged.
 export function insertTickBox(ctx: Context, apply: Apply): void {
     const last = ctx.selections?.at(-1);
     if (!last) return;

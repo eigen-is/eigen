@@ -10,6 +10,7 @@ import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Intent } from '../../../engine/book/derive';
 import { deriveOps } from '../../../engine/book/derive';
+import type { Sheet } from '../../../engine/book/handle';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
 import type { ConditionRulesProps, Selection } from '../../../state/types';
@@ -269,6 +270,8 @@ describe('a filter', () => {
     });
 });
 
+const valuesDown = (sheet: Sheet, c: number, rows: number) => Array.from({ length: rows }, (_, r) => sheet.value(r, c));
+
 describe('a validation rule', () => {
     const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
     const number = { type: 'number', type2: 'between', value1: '1', value2: '9' };
@@ -324,11 +327,12 @@ describe('a validation rule', () => {
         expect(batches).toHaveLength(2);
     });
 
-    test('a tick box seeds its unchecked value into the empty cells of the grid only, keeping what cells hold', () => {
-        const { ctx, apply, sheet } = grid({ cells: { A1: true, A3: 'note' } });
-        setValidation(ctx, apply, [0, 0, 1_048_575, 0], tick);
-        expect([0, 1, 2, 3].map((row) => sheet().value(row, 0))).toEqual([true, false, 'note', false]);
-        expect(sheet().value(ctx.visibledatarow.length, 0)).toBeNull();
+    test('a tick box seeds its unchecked value into the empty cells the sheet uses only, keeping what cells hold', () => {
+        const { ctx, apply, sheet } = grid({ cells: { A1: true, A3: 'note', B4: 1 } });
+        setValidation(ctx, apply, [0, 0, 1_048_575, 2], tick);
+        expect(valuesDown(sheet(), 0, 5)).toEqual([true, false, 'note', false, null]);
+        expect(valuesDown(sheet(), 1, 5)).toEqual([false, false, false, 1, null]);
+        expect(valuesDown(sheet(), 2, 1)).toEqual([null]);
     });
 
     test('a rule of another type seeds nothing, and neither does a tick box over cells that all hold a value', () => {
