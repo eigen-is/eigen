@@ -191,13 +191,13 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], format: string[]): R
     const bounds = extremes(numbers);
     if (!bounds || (format.length !== 2 && format.length !== 3)) return null;
     const { min, max } = bounds;
-    const avg = format.length === 3 ? Math.floor(numbers.reduce((sum, n) => sum + n, 0) / numbers.length) : 0;
+    const mid = format.length === 3 ? median(numbers) : 0;
     const stopFor = (n: number): string | null => {
         if (format.length === 3) {
             if (n === min) return format[2];
-            if (n < avg) return colorBetween(format[2], format[1], min, avg, n);
-            if (n === avg) return format[1];
-            if (n < max) return colorBetween(format[1], format[0], avg, max, n);
+            if (n < mid) return colorBetween(format[2], format[1], min, mid, n);
+            if (n === mid) return format[1];
+            if (n < max) return colorBetween(format[1], format[0], mid, max, n);
             if (n === max) return format[0];
             return null;
         }
@@ -214,6 +214,13 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], format: string[]): R
             return cellColor === null ? null : { cellColor };
         },
     };
+}
+
+// The 50th percentile, which Excel's 3-color scale takes as its midpoint by default.
+function median(numbers: readonly number[]): number {
+    const sorted = numbers.toSorted((a, b) => a - b);
+    const middle = sorted.length >> 1;
+    return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 // duplicateValue, the rankings and the averages count one range at a time.
