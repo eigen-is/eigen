@@ -6,6 +6,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
+- **Sorting in Sheets** — Custom sort sorts by more than one column: **Add another sort column** orders the rows the columns above it tie. A sort takes in the whole selection, as Excel does: rows with an empty cell in the sort column go to the bottom instead of staying where they were
 - **Update to 0.5.0 (breaking)** — the first start converts the data of every account and team before Eigen answers, so this update takes longer and nobody can use Eigen meanwhile. If a database can't be converted, Eigen doesn't start and `./eigen logs` names the file
 - **Sheets (breaking)** — the update deletes every spreadsheet, the ones in the trash too, because Sheets stores them a new way. Download the ones you need first with File › Download › Microsoft Excel (.xlsx), and import them afterwards
 - **Calendars (breaking)** — the update empties every calendar: its events go and it is shared with nobody, while its name and color stay. A phone that syncs with Eigen starts over and finds it empty

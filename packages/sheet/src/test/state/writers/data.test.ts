@@ -1,0 +1,416 @@
+// The data writers in the editor's terms: a sort of the selection or of a range by its keys, a filter made, cleared and
+// set on a column, a validation rule put on cells or taken off, a tick box, and conditional-format rules added and
+// deleted. Each batch is read as the wire reads it and landed on the workbook the context reads; a sort's intent is
+// built over that workbook as the worker builds it.
+
+import { describe, expect, test } from 'bun:test';
+import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
+import type { Op, Rect } from '@workspace/lib/sheets/ops';
+import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import { applyOps } from '../../../engine/book/apply-ops';
+import type { Intent } from '../../../engine/book/derive';
+import { deriveOps } from '../../../engine/book/derive';
+import type { Workbook } from '../../../engine/book/workbook';
+import type { Context } from '../../../state/context';
+import type { ConditionRulesProps, Selection } from '../../../state/types';
+import {
+    addConditionRule,
+    addPresetRule,
+    clearFilter,
+    createFilter,
+    deleteRules,
+    filterColumn,
+    insertTickBox,
+    removeValidation,
+    setValidation,
+    sortRange,
+    sortSelection,
+} from '../../../state/writers/data';
+import type { SheetSpec } from '../../book';
+import { reader, workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
+
+// A grid that may edit over a workbook: each batch is read as the wire reads it and landed, and each intent is built
+// over the workbook and landed the same way.
+function grid(...specs: SheetSpec[]) {
+    const book: Workbook = workbookOf(...specs);
+    book.engine.recalc();
+    const ctx: Context = bookContext(book, { allowEdit: true });
+    const batches: Op[][] = [];
+    const intents: Intent[] = [];
+    const land = (ops: Op[]) => {
+        const batch = readEntry(JSON.stringify({ g: book.g, now: 45_000, seed: 1, ops }));
+        if (!batch) throw new Error(`no batch on the wire: ${JSON.stringify(ops)}`);
+        batches.push(ops);
+        applyOps(book, batch.ops);
+        book.engine.recalc();
+        return true;
+    };
+    const derive = (intent: Intent) => {
+        intents.push(intent);
+        const ops = deriveOps(reader(book), intent);
+        if (ops.length > 0) land(ops);
+    };
+    const sheet = () => reader(book).sheets()[0];
+    const column = (c: number, rows: number) => Array.from({ length: rows }, (_, r) => sheet().display(r, c));
+    return { ctx, apply: land, derive, batches, intents, sheet, column };
+}
+
+const select = (ctx: Context, row: [number, number], column: [number, number], whole: Partial<Selection> = {}) => {
+    ctx.selections = [{ row, column, row_focus: row[0], column_focus: column[0], ...whole }];
+};
+
+describe('a sort', () => {
+    const letters: SheetSpec = { cells: { A1: 'b', B1: 2, A2: 'c', B2: 3, A3: 'a', B3: 1 } };
+
+    test('of the selection orders its rows by its first column, either way', () => {
+        const { ctx, derive, column } = grid(letters);
+        select(ctx, [0, 2], [0, 1]);
+        sortSelection(ctx, derive, true);
+        expect([column(0, 3), column(1, 3)]).toEqual([
+            ['a', 'b', 'c'],
+            ['1', '2', '3'],
+        ]);
+        sortSelection(ctx, derive, false);
+        expect(column(0, 3)).toEqual(['c', 'b', 'a']);
+    });
+
+    test('of several selected ranges does nothing', () => {
+        const { ctx, derive, intents } = grid(letters);
+        ctx.selections = [
+            { row: [0, 2], column: [0, 0] },
+            { row: [0, 2], column: [1, 1] },
+        ];
+        sortSelection(ctx, derive, true);
+        expect(intents).toEqual([]);
+    });
+
+    test('of whole columns stops at the last row and column the sheet uses', () => {
+        const { ctx, derive, intents } = grid(letters);
+        select(ctx, [0, 1_048_575], [0, 4], { column_select: true });
+        sortSelection(ctx, derive, true);
+        expect(intents.map(({ rect }) => rect)).toEqual([[0, 0, 2, 1]]);
+    });
+
+    test('with a header row leaves that row in place and sorts by every key in turn', () => {
+        const spec: SheetSpec = { cells: { A1: 'Name', B1: 'Qty', A2: 'b', B2: 1, A3: 'a', B3: 2, A4: 'b', B4: 0 } };
+        const { ctx, derive, column, intents } = grid(spec);
+        sortRange(
+            ctx,
+            derive,
+            [0, 0, 3, 1],
+            [
+                { column: 0, ascending: true },
+                { column: 1, ascending: false },
+            ],
+            true,
+        );
+        expect(intents[0].rect).toEqual([1, 0, 3, 1]);
+        expect([column(0, 4), column(1, 4)]).toEqual([
+            ['Name', 'a', 'b', 'b'],
+            ['Qty', '2', '1', '0'],
+        ]);
+    });
+
+    test('moves a formula with its row, which reads the cells beside where it lands', () => {
+        const spec: SheetSpec = { cells: { A1: 3, B1: '=A1*10', A2: 1, B2: '=A2*10', A3: 2, B3: '=A3*10' } };
+        const { ctx, derive, column } = grid(spec);
+        sortRange(ctx, derive, [0, 0, 2, 1], [{ column: 0, ascending: true }]);
+        expect(column(1, 3)).toEqual(['10', '20', '30']);
+    });
+
+    test('of a range a merge touches is refused with a notice, and no intent goes', () => {
+        const { ctx, derive, intents } = grid({ ...letters, merges: ['B2:B3'] });
+        sortRange(ctx, derive, [0, 0, 2, 1], [{ column: 0, ascending: true }]);
+        expect(intents).toEqual([]);
+        expect(ctx.warning).toBe("A range with merged cells can't be sorted.");
+    });
+
+    test('on a read-only grid, or of an empty range, does nothing', () => {
+        const { ctx, derive, intents } = grid(letters);
+        ctx.allowEdit = false;
+        sortRange(ctx, derive, [0, 0, 2, 1], [{ column: 0, ascending: true }]);
+        ctx.allowEdit = true;
+        sortRange(ctx, derive, [5, 0, 9, 1], [{ column: 0, ascending: true }]);
+        sortRange(ctx, derive, [0, 0, 0, 1], [{ column: 0, ascending: true }], true);
+        expect(intents).toEqual([]);
+    });
+});
+
+//      A    B       C     D
+// 1
+// 2         Name    Qty   Note
+// 3         pear    3     x
+// 4         apple   1
+// 5         fig     2     z
+// 6
+// 7                       far
+const TABLE: SheetSpec = {
+    cells: {
+        B2: 'Name',
+        C2: 'Qty',
+        D2: 'Note',
+        B3: 'pear',
+        C3: 3,
+        D3: 'x',
+        B4: 'apple',
+        C4: 1,
+        B5: 'fig',
+        C5: 2,
+        D5: 'z',
+        D7: 'far',
+    },
+};
+const WHOLE: Rect = [1, 1, 4, 3];
+
+describe('a filter', () => {
+    const made = (spec: SheetSpec, row: [number, number], column: [number, number]) => {
+        const { ctx, apply, sheet } = grid(spec);
+        select(ctx, row, column);
+        createFilter(ctx, apply);
+        const [filter] = sheet().records('filter').values();
+        return { ctx, rect: filter?.rect };
+    };
+
+    test('made on a single cell takes the table around it, from inside, its header or its last row', () => {
+        expect(made(TABLE, [2, 2], [2, 2]).rect).toEqual(WHOLE);
+        expect(made(TABLE, [1, 1], [3, 3]).rect).toEqual(WHOLE);
+        expect(made(TABLE, [4, 4], [3, 3]).rect).toEqual(WHOLE);
+    });
+
+    test('becomes the selection', () => {
+        const { ctx } = made(TABLE, [2, 2], [2, 2]);
+        expect(ctx.selections?.map(({ row, column }) => [row, column])).toEqual([
+            [
+                [1, 4],
+                [1, 3],
+            ],
+        ]);
+    });
+
+    test('takes a row hidden by hand into the table, and an empty cell alone filters itself', () => {
+        expect(made({ ...TABLE, rows: [[[3, 3], { hidden: 1 }]] }, [1, 1], [1, 1]).rect).toEqual(WHOLE);
+        expect(made(TABLE, [7, 7], [0, 0]).rect).toEqual([7, 0, 7, 0]);
+    });
+
+    test('made on one row keeps its columns and takes the rows of its table below; two rows stay as selected', () => {
+        const titled: SheetSpec = { cells: { ...TABLE.cells, B1: 'Fruit' } };
+        expect(made(titled, [1, 1], [2, 3]).rect).toEqual([1, 2, 4, 3]);
+        expect(made(TABLE, [5, 5], [0, 3]).rect).toEqual([5, 0, 6, 3]);
+        expect(made(TABLE, [7, 7], [0, 3]).rect).toEqual([7, 0, 7, 3]);
+        expect(made(TABLE, [2, 3], [1, 2]).rect).toEqual([2, 1, 3, 2]);
+    });
+
+    test('is not made from several ranges or on a read-only grid', () => {
+        const { ctx, apply, batches } = grid(TABLE);
+        ctx.selections = [
+            { row: [1, 1], column: [1, 1] },
+            { row: [3, 3], column: [3, 3] },
+        ];
+        createFilter(ctx, apply);
+        select(ctx, [1, 1], [1, 1]);
+        ctx.allowEdit = false;
+        createFilter(ctx, apply);
+        expect(batches).toEqual([]);
+    });
+
+    test("hides a column's rows, shows them again, and clearing the filter takes its columns too", () => {
+        const { ctx, apply, sheet } = grid(TABLE);
+        select(ctx, [2, 2], [1, 1]);
+        createFilter(ctx, apply);
+        filterColumn(ctx, apply, 1, [4, 2]);
+        expect([1, 2, 3, 4].map((row) => sheet().row(row).filtered)).toEqual([undefined, 1, undefined, 1]);
+        expect([...sheet().records('filterColumn').values()].map(({ rows }) => rows)).toEqual([
+            [
+                [2, 2],
+                [4, 4],
+            ],
+        ]);
+        filterColumn(ctx, apply, 1, [3, 4]);
+        expect([...sheet().records('filterColumn').values()].map(({ rows }) => rows)).toEqual([[[3, 4]]]);
+        filterColumn(ctx, apply, 1, []);
+        expect(sheet().records('filterColumn').size).toBe(0);
+        filterColumn(ctx, apply, 2, [2]);
+        clearFilter(ctx, apply);
+        expect([sheet().records('filter').size, sheet().records('filterColumn').size]).toEqual([0, 0]);
+        expect(sheet().row(2).filtered).toBeUndefined();
+    });
+
+    test('keeps a condition that hides no row, and a row hidden by hand stays hidden as the filter goes', () => {
+        const { ctx, apply, sheet } = grid({ ...TABLE, rows: [[[3, 3], { hidden: 1 }]] });
+        select(ctx, [2, 2], [1, 1]);
+        createFilter(ctx, apply);
+        filterColumn(ctx, apply, 2, [], { name: 'greaterThan', values: ['0'] });
+        expect([...sheet().records('filterColumn').values()]).toMatchObject([
+            { column: 2, rows: [], condition: { name: 'greaterThan', values: ['0'] } },
+        ]);
+        clearFilter(ctx, apply);
+        expect(sheet().row(3).hidden).toBe(1);
+    });
+
+    test('of a column with no filter on the sheet writes nothing', () => {
+        const { ctx, apply, batches } = grid(TABLE);
+        filterColumn(ctx, apply, 1, [2]);
+        clearFilter(ctx, apply);
+        expect(batches).toEqual([]);
+    });
+});
+
+describe('a validation rule', () => {
+    const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+    const number = { type: 'number', type2: 'between', value1: '1', value2: '9' };
+    const tick = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+    const rules = (ctx: Context) =>
+        ctx.book
+            .sheet(ctx.currentSheetId)
+            ?.rules('validation')
+            .map(([, { ranges, rule }]) => [rule.type, ranges]);
+
+    test('is stored once over its range, whatever its size, and goes last', () => {
+        const { ctx, apply, batches } = grid({});
+        setValidation(ctx, apply, [0, 1, 1_048_575, 1], list);
+        setValidation(ctx, apply, [0, 3, 0, 3], number);
+        expect(rules(ctx)).toEqual([
+            ['dropdown', [[0, 1, 1_048_575, 1]]],
+            ['number', [[0, 3, 0, 3]]],
+        ]);
+        expect(batches).toHaveLength(2);
+    });
+
+    test('takes its cells out of the rules they had, and drops a rule left with none', () => {
+        const { ctx, apply } = grid({});
+        setValidation(ctx, apply, [0, 0, 9, 0], list);
+        setValidation(ctx, apply, [3, 0, 3, 0], number);
+        expect(rules(ctx)).toEqual([
+            [
+                'dropdown',
+                [
+                    [0, 0, 2, 0],
+                    [4, 0, 9, 0],
+                ],
+            ],
+            ['number', [[3, 0, 3, 0]]],
+        ]);
+        setValidation(ctx, apply, [0, 0, 9, 0], number);
+        expect(rules(ctx)).toEqual([['number', [[0, 0, 9, 0]]]]);
+    });
+
+    test('a cut that would split a rule past the ranges a rule may hold drops the rule', () => {
+        const ranges: Rect[] = Array.from({ length: MAX_RULE_RANGES }, (_, at) => [2 * at, 0, 2 * at, 2]);
+        const { ctx, apply } = grid({ records: { validation: { v: { ranges, order: 'a0', rule: list } } } });
+        removeValidation(ctx, apply, [0, 1, 2 * MAX_RULE_RANGES, 1]);
+        expect(rules(ctx)).toEqual([]);
+    });
+
+    test('is taken off its cells, and a removal over no rule writes nothing', () => {
+        const { ctx, apply, batches } = grid({});
+        setValidation(ctx, apply, [0, 0, 4, 1], number);
+        removeValidation(ctx, apply, [0, 1, 4, 1]);
+        expect(rules(ctx)).toEqual([['number', [[0, 0, 4, 0]]]]);
+        removeValidation(ctx, apply, [0, 5, 4, 5]);
+        expect(batches).toHaveLength(2);
+    });
+
+    test('a tick box seeds its unchecked value into the empty cells of the grid only, keeping what cells hold', () => {
+        const { ctx, apply, sheet } = grid({ cells: { A1: true, A3: 'note' } });
+        setValidation(ctx, apply, [0, 0, 1_048_575, 0], tick);
+        expect([0, 1, 2, 3].map((row) => sheet().value(row, 0))).toEqual([true, false, 'note', false]);
+        expect(sheet().value(ctx.visibledatarow.length, 0)).toBeNull();
+    });
+
+    test('a rule of another type seeds nothing, and neither does a tick box over cells that all hold a value', () => {
+        const { ctx, apply, batches } = grid({ cells: { A1: 1, A2: 2 } });
+        setValidation(ctx, apply, [0, 0, 3, 0], number);
+        setValidation(ctx, apply, [0, 0, 1, 0], tick);
+        expect(batches.map((ops) => ops.map(({ kind }) => kind))).toEqual([['record'], ['record', 'record']]);
+    });
+
+    test('Insert tick box bounds a whole column to the last row that holds data, and a dragged range is as selected', () => {
+        const { ctx, apply } = grid({ cells: { A1: 1, A5: 2 } });
+        select(ctx, [0, 1_048_575], [1, 1], { column_select: true });
+        insertTickBox(ctx, apply);
+        select(ctx, [0, 9], [3, 3]);
+        insertTickBox(ctx, apply);
+        expect(rules(ctx)).toEqual([
+            ['checkbox', [[0, 1, 4, 1]]],
+            ['checkbox', [[0, 3, 9, 3]]],
+        ]);
+    });
+});
+
+describe('a conditional-format rule', () => {
+    const dialog = (change: Partial<ConditionRulesProps>): ConditionRulesProps => ({
+        rulesType: 'greaterThan',
+        rulesValue: '5',
+        textColor: { check: false, color: '#000000' },
+        cellColor: { check: true, color: '#00ff00' },
+        betweenValue: { value1: '', value2: '' },
+        dateValue: '',
+        repeatValue: '0',
+        projectValue: '10',
+        ...change,
+    });
+    const cf = (ctx: Context) => ctx.book.sheet(ctx.currentSheetId)?.rules('conditionalFormat') ?? [];
+
+    test("is added over the selection with the dialog's value and colors, last", () => {
+        const { ctx, apply } = grid({ cells: { A1: 9 } });
+        ctx.selections = [
+            { row: [0, 2], column: [0, 0] },
+            { row: [5, 5], column: [2, 3] },
+        ];
+        addConditionRule(ctx, apply, dialog({}));
+        addConditionRule(ctx, apply, dialog({ rulesType: 'between', betweenValue: { value1: '1', value2: '3' } }));
+        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
+            {
+                type: 'default',
+                ranges: [
+                    [0, 0, 2, 0],
+                    [5, 2, 5, 3],
+                ],
+                format: { textColor: null, cellColor: '#00ff00' },
+                conditionName: 'greaterThan',
+                conditionValue: ['5'],
+            },
+            { conditionName: 'between', conditionValue: ['1', '3'] },
+        ]);
+    });
+
+    test('with a value typed with = is a formula rule that reads the cell, as Excel writes it', () => {
+        const { ctx, apply } = grid({ cells: { A1: 4, B2: 5, B3: 3 } });
+        select(ctx, [1, 2], [1, 1]);
+        addConditionRule(ctx, apply, dialog({ rulesValue: '=$A$1' }));
+        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
+            { conditionName: 'formula', conditionValue: ['=RC>R1C1'] },
+        ]);
+        addConditionRule(ctx, apply, dialog({ rulesType: 'equal', rulesValue: 'FY2024' }));
+        expect(cf(ctx)[1][1]).toMatchObject({ conditionName: 'equal', conditionValue: ['FY2024'] });
+    });
+
+    test('a preset adds a color scale or a data bar over the selection, and an unknown preset nothing', () => {
+        const { ctx, apply, batches } = grid({});
+        select(ctx, [0, 4], [0, 0]);
+        addPresetRule(ctx, apply, 'colorGradation_7');
+        addPresetRule(ctx, apply, 'solidColorDataBar_1');
+        addPresetRule(ctx, apply, 'colorGradation_99');
+        expect(cf(ctx).map(([, { type, ranges }]) => [type, ranges])).toEqual([
+            ['colorGradation', [[0, 0, 4, 0]]],
+            ['dataBar', [[0, 0, 4, 0]]],
+        ]);
+        expect(batches).toHaveLength(2);
+    });
+
+    test('rules are deleted by id, one or every rule of the sheet in one batch', () => {
+        const { ctx, apply, batches } = grid({});
+        select(ctx, [0, 4], [0, 0]);
+        for (const preset of ['colorGradation_1', 'colorGradation_2', 'solidColorDataBar_2']) {
+            addPresetRule(ctx, apply, preset);
+        }
+        const [first, ...rest] = cf(ctx).map(([id]) => id);
+        deleteRules(ctx, apply, [first]);
+        expect(cf(ctx).map(([id]) => id)).toEqual(rest);
+        deleteRules(ctx, apply, rest);
+        expect(cf(ctx)).toEqual([]);
+        deleteRules(ctx, apply, []);
+        expect(batches).toHaveLength(5);
+    });
+});

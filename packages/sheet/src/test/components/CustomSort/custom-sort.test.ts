@@ -92,3 +92,37 @@ test('a header row whose columns share a name keeps one choice per column', asyn
     expect(duplicateKeys).toEqual([]);
     expect(sortBy()).toBe('Name');
 });
+
+const radio = (at: number) =>
+    act(async () => document.querySelectorAll<HTMLElement>('[role="dialog"] [role="radio"]')[at]?.click());
+
+test('Sort hands the worker the range and its keys, each its own way, and closes', async () => {
+    const dialog = await openCustomSort();
+    await radio(1);
+    await dialog.click('Add another sort column');
+    expect(sortBy()).toBe('A');
+    await dialog.click('Sort');
+    expect(dialog.derived()).toEqual([
+        {
+            kind: 'sort',
+            sheet: 'id_1',
+            rect: [0, 0, 2, 1],
+            keys: [
+                { column: 0, ascending: false },
+                { column: 0, ascending: true },
+            ],
+        },
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('a ticked header row stays in place and only the rows below it sort, and a removed key goes', async () => {
+    const dialog = await openWithHeaders();
+    await tickHeaderRow();
+    await dialog.click('Add another sort column');
+    await dialog.click('Remove sort column');
+    await dialog.click('Sort');
+    expect(dialog.derived().map(({ rect, keys }) => [rect, keys])).toEqual([
+        [[1, 0, 2, 1], [{ column: 0, ascending: true }]],
+    ]);
+});

@@ -1,6 +1,6 @@
-// The popover a filtered column's header button opens: sort ascending or descending, and filter the column by color,
-// by a condition or by its values, with a tree of dates for a date column. No writer of a filter or a sort is built
-// yet, so Apply and the sort rows say so.
+// The popover a filtered column's header button opens: sort the filter's rows ascending or descending, and filter the
+// column by color, by a condition or by its values, with a tree of dates for a date column. Apply hides the rows the
+// choice leaves out, read from what the grid shows, and Clear filter takes the filter away.
 
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -16,15 +16,16 @@ import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
+import type { FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
 import {
+    conditionHiddenRows,
     FILTER_CONDITION_ITEMS,
     filterConditionArity,
     getFilterColumnColors,
     getFilterColumnValues,
-    notYet,
     SLOW_RULE_FILTER,
 } from '../../state';
+import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
 
 type ColorKind = 'bgColors' | 'fcColors';
 
@@ -127,7 +128,9 @@ const conditionNamed = (name: string | undefined) =>
 
 export const FilterMenu: React.FC = () => {
     const { context, setContext } = useContext(WorkbookContext);
-    const contextRef = useRef<Context>(context);
+    // The menu reads the workbook as it opens and as answers land, not at each version.
+    const contextRef = useRef(context);
+    contextRef.current = context;
     const { filterContextMenu } = context;
     const { startRow, endRow, col } = filterContextMenu ?? { startRow: null, endRow: null, col: null };
     const [data, setData] = useState<{
@@ -158,7 +161,6 @@ export const FilterMenu: React.FC = () => {
     const [conditionValues, setConditionValues] = useState<[string, string]>(['', '']);
     const [showSubMenu, setShowSubMenu] = useState(false);
     const subMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    contextRef.current = context;
 
     // Bridge the gap between the trigger and the portaled PopoverContent so the cursor
     // can cross the side-offset without unmounting the submenu.
@@ -230,16 +232,45 @@ export const FilterMenu: React.FC = () => {
         }));
     }, []);
 
-    const sortData = useCallback(() => setContext((draftCtx) => notYet(draftCtx, 'Sorting')), [setContext]);
+    // The rows below the header sort, by this column.
+    const sortData = (ascending: boolean) =>
+        setContext((ctx, _, derive) => {
+            const menu = ctx.filterContextMenu;
+            if (!menu) return;
+            const rect = [menu.startRow, menu.startCol, menu.endRow, menu.endCol] as const;
+            sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);
+        });
 
-    const applyFilter = useCallback(
-        () =>
-            setContext((draftCtx) => {
-                notYet(draftCtx, 'Filtering');
-                draftCtx.filterContextMenu = undefined;
-            }),
-        [setContext],
-    );
+    // A condition picked wins over the ticked values: one way of filtering a column, as in Google Sheets.
+    const applyFilter = () =>
+        setContext((ctx, apply) => {
+            const menu = ctx.filterContextMenu;
+            const sheet = ctx.book.sheet(ctx.currentSheetId);
+            if (!menu || !sheet) return;
+            if (conditionName === 'none') {
+                const hidden = [
+                    ...valuesUncheck.flatMap((key) => data.valueRowMap[key] ?? []),
+                    ...datesUncheck.flatMap((day) => data.dateRowMap[day] ?? []),
+                ];
+                filterColumn(ctx, apply, menu.col, hidden);
+            } else {
+                const values = conditionValues.slice(0, filterConditionArity(conditionName));
+                const condition = { name: conditionName, values };
+                const hidden = conditionHiddenRows(sheet, menu.col, menu.startRow, menu.endRow, condition);
+                filterColumn(ctx, apply, menu.col, hidden, condition);
+            }
+            ctx.filterContextMenu = undefined;
+        });
+
+    const applyColors = () =>
+        setContext((ctx, apply) => {
+            const menu = ctx.filterContextMenu;
+            if (!menu) return;
+            const { bgColors, fcColors } = filterColors;
+            const hidden = [...bgColors, ...fcColors].flatMap(({ checked, rows }) => (checked ? [] : rows));
+            filterColumn(ctx, apply, menu.col, hidden);
+            ctx.filterContextMenu = undefined;
+        });
 
     useEffect(() => {
         if (!filterContextMenu) return;
@@ -247,14 +278,14 @@ export const FilterMenu: React.FC = () => {
         setShowSubMenu(false);
         dateTreeExpandState.current = {};
         const menu = filterContextMenu;
-        const { book, currentSheetId } = contextRef.current;
-        const sheet = book.sheet(currentSheetId);
+        const opened = contextRef.current;
+        const sheet = opened.book.sheet(opened.currentSheetId);
         const saved = [...(sheet?.records('filterColumn').values() ?? [])].find(({ column }) => column === menu.col);
-        const res = getFilterColumnValues(contextRef.current, menu.col, menu.startRow, menu.endRow);
-        setData(omit(res, ['datesUncheck', 'valuesUncheck']));
-        setDatesUncheck(res.datesUncheck);
-        setValuesUncheck(res.valuesUncheck);
-        setShowValues(res.flattenValues);
+        const listed = getFilterColumnValues(opened, menu.col, menu.startRow, menu.endRow);
+        setData(omit(listed, ['datesUncheck', 'valuesUncheck']));
+        setDatesUncheck(listed.datesUncheck);
+        setValuesUncheck(listed.valuesUncheck);
+        setShowValues(listed.flattenValues);
         const savedCondition = saved?.condition;
         setConditionName(conditionNamed(savedCondition?.name));
         setConditionValues([savedCondition?.values[0] ?? '', savedCondition?.values[1] ?? '']);
@@ -292,10 +323,10 @@ export const FilterMenu: React.FC = () => {
                 className="flex w-auto min-w-96 flex-col p-1 text-sm"
                 onContextMenu={(e) => e.stopPropagation()}
             >
-                <button type="button" className={cn(menuItemClass, 'w-full')} onClick={sortData}>
+                <button type="button" className={cn(menuItemClass, 'w-full')} onClick={() => sortData(true)}>
                     Ascending sort
                 </button>
-                <button type="button" className={cn(menuItemClass, 'w-full')} onClick={sortData}>
+                <button type="button" className={cn(menuItemClass, 'w-full')} onClick={() => sortData(false)}>
                     Descending sort
                 </button>
                 <div className="h-px my-1 bg-border" />
@@ -365,7 +396,7 @@ export const FilterMenu: React.FC = () => {
                                         </div>
                                     ) : null,
                                 )}
-                                <Button size="sm" onClick={applyFilter}>
+                                <Button size="sm" onClick={applyColors}>
                                     Apply
                                 </Button>
                             </div>
@@ -460,7 +491,7 @@ export const FilterMenu: React.FC = () => {
                             dates={data.dates}
                             onExpand={onExpand}
                             initialExpand={initialExpand}
-                            isChecked={(key) => datesUncheck.find((v) => v.match(key) != null) == null}
+                            isChecked={(key) => !datesUncheck.some((day) => day.startsWith(key))}
                             onChange={(item, checked) =>
                                 setDatesUncheck((prev) =>
                                     checked ? difference(prev, item.dateValues) : union(prev, item.dateValues),
@@ -469,7 +500,7 @@ export const FilterMenu: React.FC = () => {
                             isItemVisible={(item) =>
                                 showValues.length === data.flattenValues.length
                                     ? true
-                                    : showValues.findIndex((v) => v.match(item.key) != null) > -1
+                                    : showValues.some((shown) => shown.startsWith(item.key))
                             }
                         />
                         {data.values.map((v) => (
@@ -493,13 +524,7 @@ export const FilterMenu: React.FC = () => {
                 </div>
                 <div className="h-px my-1 bg-border" />
                 <div className="flex items-center justify-between px-1 py-1">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                            setContext((draftCtx) => notYet(draftCtx, 'Clearing a filter'));
-                        }}
-                    >
+                    <Button variant="outline" size="sm" onClick={() => setContext(clearFilter)}>
                         Clear filter
                     </Button>
                     <div className="flex items-center gap-2">

@@ -80,3 +80,11 @@ test('it opens with the focus on the dialog, not on a delete button that Enter w
     await openManageRules([GREATER_THAN, COLOR_SCALE]);
     expect(document.activeElement?.getAttribute('role')).toBe('dialog');
 });
+
+test('Delete on the question removes that rule', async () => {
+    const dialog = await openManageRules([GREATER_THAN, COLOR_SCALE]);
+    await act(async () => deleteButtons()[1]?.click());
+    await dialog.click('Delete');
+    const [, scale] = dialog.context().book.sheet('id_1')?.rules('conditionalFormat') ?? [];
+    expect(dialog.applied()).toEqual([[{ kind: 'record', sheet: 'id_1', type: 'conditionalFormat', id: scale?.[0] }]]);
+});

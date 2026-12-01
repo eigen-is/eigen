@@ -25,6 +25,7 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { handleLink, hasComment, notYet } from '../../state';
+import { insertTickBox } from '../../state/writers/data';
 import { insertLines } from '../../state/writers/lines';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
@@ -125,10 +126,7 @@ export function InsertMenu() {
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem
-                disabled={selection == null}
-                onClick={() => setContext((ctx) => notYet(ctx, 'Inserting a tick box'))}
-            >
+            <DropdownMenuItem disabled={selection == null} onClick={() => setContext(insertTickBox)}>
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 
