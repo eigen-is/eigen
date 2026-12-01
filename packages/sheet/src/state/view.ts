@@ -63,7 +63,9 @@ export function changeSheet(ctx: Context, id: string): void {
     ctx.activeObject = undefined;
     ctx.currentSheetId = id;
     const record = ctx.sheetViewRecord[id];
-    ctx.scrollRequest = { left: record?.scrollLeft ?? 0, top: record?.scrollTop ?? 0 };
+    ctx.scrollLeft = record?.scrollLeft ?? 0;
+    ctx.scrollTop = record?.scrollTop ?? 0;
+    ctx.scrollRequest = { left: ctx.scrollLeft, top: ctx.scrollTop };
     ctx.selectionActive = record?.selectionActive ?? false;
     ctx.selections = record?.selections;
     ctx.formulaRangeSelections = [];
@@ -80,10 +82,8 @@ export function reachView(ctx: Context, row = 0, column = 0): void {
     if (!inside || !scrolledIn) layOut(ctx, row, column);
 }
 
-// The current sheet's geometry, gridlines, selection boxes and filter boxes. A sheet nobody selected in opens on A1: a
-// key needs a cursor. Excel's grid has no end, so the view's grows past the one the sheet shows to every selection, the
-// line `row` or `column` a move selects, and a screen past the scroll, in lines of the default size; none of it is
-// stored, and it shrinks again as they come back.
+// The current sheet's geometry, gridlines, selection and filter boxes. Excel's grid has no end, so the view's grows
+// past the sheet's to every selection, the line `row` or `column` a move selects and a screen past the scroll.
 function layOut(ctx: Context, row = 0, column = 0): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
@@ -110,6 +110,7 @@ function layOut(ctx: Context, row = 0, column = 0): void {
     ctx.ch_width = (ctx.visibledatacolumn.at(-1) ?? 0) + 120;
 
     ctx.selections = normalizeSelection(ctx, ctx.selections);
+    // A key needs a cursor, so a sheet nobody selected in opens on A1.
     if (!ctx.selections?.length) ctx.selections = normalizeSelection(ctx, [{ row: [0, 0], column: [0, 0] }]);
     createFilterOptions(ctx);
 }

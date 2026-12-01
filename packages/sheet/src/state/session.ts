@@ -214,7 +214,7 @@ export class Session {
     // One change of the Context, such as a selection, a scroll or an edit: the recipe writes the step's own copy,
     // and the edit it applies shows in that copy from the call on.
     public readonly step = (recipe: Recipe): void => {
-        const ctx = { ...this.ctx };
+        const ctx = this.draft();
         let applied = false;
         const once = () => {
             if (applied) throw new Error('A step applies once');
@@ -428,7 +428,7 @@ export class Session {
     private version(changed: Changed, laysOut: boolean): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;
-        const ctx = { ...this.ctx };
+        const ctx = this.draft();
         if (notice) ctx.warning = notice;
         // Answers alone change no cell: the readers of the book keep theirs, and only the grid paints again.
         if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
@@ -440,6 +440,13 @@ export class Session {
         if (refusal) ctx.allowEdit = false;
         settleView(ctx, changed, laysOut);
         this.commit(ctx);
+    }
+
+    // The copy a step or a version writes, on the cell area's scroll as it is now: a scroll tick only writes the global
+    // cache, so no reader renders for it, and a layout from an older scroll would shrink the grid under the person.
+    private draft(): Context {
+        const { scrollLeft, scrollTop } = this.ctx.getRefs().globalCache;
+        return { ...this.ctx, scrollLeft, scrollTop };
     }
 
     // A step that assigned no field a new value is no version: no reader is told.

@@ -23,6 +23,7 @@ import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { mayEdit, Session, warmBookWorker } from '../../../state/session';
 import * as view from '../../../state/view';
+import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
 import { duplicateSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
@@ -309,14 +310,35 @@ describe('Session.load', () => {
             told += 1;
         });
         session.step((ctx) => {
-            ctx.scrollTop = 40;
+            ctx.warning = 'told';
         });
         expect(told).toBe(1);
-        expect(session.context().scrollTop).toBe(40);
+        expect(session.context().warning).toBe('told');
         expect(session.context().book).toBe(before.book);
-        expect(before.scrollTop).toBe(0);
+        expect(before.warning).toBeUndefined();
         session.step(() => {});
         expect(told).toBe(1);
+    });
+
+    test("every step and version lays the view out on the cell area's scroll, which no scroll tick steps for", () => {
+        const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1 } }).content());
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const stop = session.run(kept);
+        frames.run();
+        const scroll = session.context().getRefs().globalCache;
+        session.step((ctx) => Object.assign(ctx, { cellmainHeight: 400, cellmainWidth: 800 }));
+        // Scrolled to the end, where the grid grows a screen past it.
+        scroll.scrollTop = (session.context().visibledatarow.at(-1) ?? 0) - 200;
+        session.step((ctx) => reachView(ctx));
+        expect(session.context().scrollTop).toBe(scroll.scrollTop);
+        // On into the room it grew, with no step, then a peer's row height lays the view out.
+        scroll.scrollTop = (session.context().visibledatarow.at(-1) ?? 0) - 400;
+        const format: Op = { kind: 'format', sheet: 'S', lines: 'rows', spans: [[0, 0]], set: { size: 30, custom: 1 } };
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [format] });
+        frames.run();
+        stop();
+        expect(session.context().visibledatarow.at(-1) ?? 0).toBeGreaterThanOrEqual(scroll.scrollTop + 400);
     });
 
     test('a version names the runs of cells the recalc changed, after the load that changed all', () => {
@@ -483,9 +505,8 @@ describe('a worker that fails', () => {
     test('the Session that loads the document again shows what the last one showed until its load lands', () => {
         const { document, session: first, next, stop } = running();
         frames.run();
-        first.step((ctx) => {
-            ctx.scrollTop = 40;
-        });
+        first.context().getRefs().globalCache.scrollTop = 40;
+        first.step(() => {});
         workers.started.at(-1)?.fail();
         stop();
         document.log.push(

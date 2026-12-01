@@ -242,6 +242,24 @@ describe('the sheet on screen', () => {
         expect(ctx.selections?.[0]).toMatchObject({ row: [3, 3], column: [1, 1] });
     });
 
+    test('a switch back to a sheet scrolled into the room it grew lays it out on the scroll it asks for', () => {
+        const ctx = three();
+        ctx.currentSheetId = 'c';
+        Object.assign(ctx, { cellmainHeight: 400, cellmainWidth: 800 });
+        settleView(ctx, 'all', true);
+        for (let screen = 0; screen < 5; screen += 1) {
+            ctx.scrollTop = (ctx.visibledatarow.at(-1) ?? 0) - 200;
+            reachView(ctx);
+        }
+        const left = ctx.scrollTop;
+        changeSheet(ctx, 'b');
+        expect(ctx.scrollTop).toBe(0);
+        changeSheet(ctx, 'c');
+        expect(ctx.scrollRequest).toEqual({ left: 0, top: left });
+        expect(ctx.scrollTop).toBe(left);
+        expect(ctx.visibledatarow.at(-1) ?? 0).toBeGreaterThanOrEqual(left + 400);
+    });
+
     test('a hidden sheet, a missing one and the current one are no switch', () => {
         const ctx = three();
         ctx.currentSheetId = 'b';
