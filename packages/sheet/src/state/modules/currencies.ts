@@ -1,3 +1,5 @@
+// The currencies the Custom currencies dialog offers, each with its symbol and the side of the number it sits on.
+
 export const CURRENCIES = [
     { name: 'EUR', pos: 'before', value: '€' },
     { name: 'RMB', pos: 'before', value: '¥' },
