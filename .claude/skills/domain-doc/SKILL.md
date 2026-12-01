@@ -58,6 +58,8 @@ A doc gets shorter only by cutting narration, repetition, edge cases and code to
 
 ## Rewriting or merging a doc
 
+A doc made from a built proposal is a rewrite too: write the model first, and never carry over the proposal's symbols, rulings or plans.
+
 1. **List the claims**: every design decision, invariant and gotcha of the old doc (every doc, when merging), one line each. This list must not lose anything.
 2. **Check each against the code**, and a claim with only, every, never or instead against the path that makes the quantifier true. Never drop a claim silently: a what you can't confirm in a few greps stays out and your report lists it as unverified; a contradicted claim becomes the corrected fact or a ROADMAP row. A why stays unless the code contradicts it. A narrowed quantifier ("every host" becomes "docs and sheets") says what the excluded path does now, or gets a ROADMAP row. A listed limitation gets a ROADMAP row or an `Accepted:` line. A wrong doc is worse than a short one.
 3. **Write the model in your own words** first; if you can't say it plainly, read more code. The TLDR and introduction come from it, not from the claim list.
