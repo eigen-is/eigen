@@ -1728,6 +1728,34 @@ describe('the door: an intent', () => {
         end();
     });
 
+    test('a recalc post that lands before its own post leaves it waiting', () => {
+        const { session, land, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        workers.hold(true);
+        session.step((_, apply) => apply([cell(2, 0, { f: '=1+1' })]));
+        session.step((_, _apply, derive) => derive(sort(true)));
+        // The edit's post, then the recalc the worker ran before it built the sort; the sort's own post waits.
+        land(2);
+        session.step((_, apply) => apply([cell(0, 1, { v: 'typed' })]));
+        expect(session.context().warning).toBe('Sorting, one moment.');
+        expect(document.log).toHaveLength(1);
+        land();
+        workers.hold(false);
+        expect(document.log).toHaveLength(2);
+        end();
+    });
+
+    test('a sort while a press of undo waits is ignored', () => {
+        const { session, land, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 } }]);
+        session.step((_, apply) => apply([cell(5, 5, { v: 1 })]));
+        land();
+        session.undo(false);
+        session.step((_, _apply, derive) => derive(sort(true)));
+        expect(workers.started.at(-1)?.taken.filter(({ t }) => t === 'derive')).toEqual([]);
+        land();
+        expect(document.log).toHaveLength(2);
+        end();
+    });
+
     test('that the book refuses says why, and leaves the tab free to edit', () => {
         const { session, land, document, end } = door([{ id: 'S', cells: { A1: 3, A2: 1 }, merges: ['A2:B2'] }]);
         session.step((_, _apply, derive) => derive(sort(true)));

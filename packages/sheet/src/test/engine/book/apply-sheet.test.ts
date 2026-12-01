@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type {
     Batch,
@@ -457,6 +457,20 @@ describe('engine/book/apply-sheet — a copy', () => {
         const before = bytes(book);
         expect(refusalOf(() => applyOps(book, [copy({ id: 'x'.repeat(40) })]))).toBe('key-too-long');
         expect(bytes(book)).toBe(before);
+    });
+
+    test('a chart the longer id would take past the spec bound refuses the copy whole', () => {
+        const reading = chartOf({ categories: ref('s1', [0, 3], [0, 0]), series: [] });
+        // The title padded with spaces as far as the bound allows: a longer id in the ref passes it.
+        const padded = (n: number) => ({ ...reading, specTitle: `${reading.specTitle.slice(0, -1)}${' '.repeat(n)}}` });
+        let n = 0;
+        for (let step = 2 ** 16; step >= 1; step /= 2) if (!exceedsChartSpecBytes(padded(n + step))) n += step;
+        const book = new Workbook(bookOf(sheetOf('s1', {}, { records: { chart: { ch: padded(n) } } })));
+        const before = bytes(book);
+        expect(refusalOf(() => applyOps(book, [copy({ id: 'x'.repeat(40) })]))).toBe('key-too-long');
+        expect(bytes(book)).toBe(before);
+        applyOps(book, [copy()]);
+        expect(book.sheets.has('k')).toBe(true);
     });
 
     test('a copy is a few bytes whatever the sheet holds, and passes the door', () => {
