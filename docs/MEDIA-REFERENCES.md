@@ -41,11 +41,11 @@ For a file a mutation just returned, use `resolveMediaUrlByPath`: the listing st
 
 ## A new upload renders from a `pending:` name
 
-`startUpload(file)` returns a synthetic `pending:<uuid>` name (`isPendingMediaName`) and registers a local blob URL for it. The caller writes that name into Yjs at once, so the image renders on the next frame and insert and paste feel instant. When the upload settles, the caller swaps every node still holding the pending name to the real one: `swapFigureMediaName` in docs, the canvas' untracked element update, `replaceImageMediaName` in sheets. A failed upload settles to `null`, and the caller removes the node.
+`startUpload(file)` returns a synthetic `pending:<uuid>` name (`isPendingMediaName`) and registers a local blob URL for it. The caller writes that name into Yjs at once, so the image renders on the next frame and insert and paste feel instant. When the upload settles, the caller swaps every node still holding the pending name to the real one: `swapFigureMediaName` in docs and the canvas' untracked element update. A failed upload settles to `null`, and the caller removes the node. Sheets writes no pending name: an image goes into the workbook once its upload has settled, under the stored name, because a sheet edit is a batch in the book's log and a rename would be a second batch with its own undo step.
 
 The provider decodes the server preview before it revokes the blob, and it revokes on the next macrotask, so the `<img>` swap doesn't flash. Pending entries live in a ref, not state, so the context value stays stable and an upload doesn't re-render every image in the document.
 
-A tab closed mid-upload leaves its `pending:` name in the document, and no one can resolve it. Docs, sheets and the canvas sweep these on open with `useZombieMediaSweep`, which waits 60 s so an upload still in flight at open can settle first.
+A tab closed mid-upload leaves its `pending:` name in the document, and no one can resolve it. Docs and the canvas sweep these on open with `useZombieMediaSweep`, which waits 60 s so an upload still in flight at open can settle first.
 
 ## A download bypasses the preview
 

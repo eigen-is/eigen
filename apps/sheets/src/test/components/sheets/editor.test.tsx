@@ -37,6 +37,7 @@ type GridProps = {
         onActiveObjectChange: (item: FloatingRecordItem | null) => void;
         commentLifecycle: { setOpenCardId: (cardId: string | null) => void };
         getCommentInfo: (row: number, column: number) => { card: unknown } | null;
+        onPasteImageFile?: (file: File) => Promise<void>;
     };
 };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
@@ -45,7 +46,6 @@ type SearchProps = { commentSearch?: DocCommentSearch; rightInsetPx?: number; ch
 const seen: {
     grid?: GridProps;
     dropArmed?: boolean;
-    sweepReady?: boolean;
     canReplace?: boolean;
     dialogs?: Record<string, unknown>;
     hoverCard?: HoverCardProps;
@@ -60,7 +60,10 @@ const workbook = {
     book: () => book,
     revealSearchMatch: (cell: unknown) => calls.push(['reveal', cell]),
     focusGrid: () => calls.push(['focus grid']),
+    insertImage: (...args: unknown[]) => calls.push(['insert image', ...args]),
 };
+// The upload a test settles, with the file the drive stored or null for a failed one.
+let settleUpload: (stored: { name: string } | null) => void = () => {};
 const hover = { target: null, report: mock(), enterCard: mock(), leaveCard: mock(), dismiss: mock() };
 let doc = new Y.Doc();
 const sheet = {
@@ -101,9 +104,15 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useCopyToMediaFolder: () => ({ mutateAsync: () => {} }),
     useUploadFile: () => ({ mutateAsync: () => {} }),
-    useZombieMediaSweep: ({ ready }: { ready: boolean }) => {
-        seen.sweepReady = ready;
-    },
+    useMediaResolver: () => ({
+        ...realDrive.useMediaResolver(),
+        startUpload: () => ({
+            pendingName: '',
+            promise: new Promise((resolve) => {
+                settleUpload = resolve;
+            }),
+        }),
+    }),
 }));
 function Grid(props: GridProps) {
     seen.grid = props;
@@ -534,22 +543,45 @@ test("the grid's comment lookup reads the open tab's cell in the book", async ()
     expect(seen.grid?.hooks.getCommentInfo(0, 0)).toBeNull();
 });
 
-// The grid has no writer of images, charts or comments yet, so a writer's drop, paste or delete would upload a file or
-// strip a card that never reaches the sheet. None of those hooks is handed over, and the panels show their read-only
-// face.
-test("a writer's grid edits, and nothing that uploads or writes for it is armed", async () => {
+// The grid writes images, charts and comment anchors, so a writer's drop, paste, comment and panel are armed. It has
+// no writer of replace yet, so that stays unarmed.
+test("a writer's grid edits, and what uploads or writes images and comments for it is armed, but not replace", async () => {
     const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
     expect(grid.allowEdit).toBe(true);
     for (const hook of ['onInsertImage', 'onPasteEigenImage', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
-        expect(grid.hooks).not.toHaveProperty(hook);
+        expect(grid.hooks).toHaveProperty(hook);
     }
-    expect(grid.hooks).not.toHaveProperty('onDeleteComment');
-    expect(seen.dropArmed).toBe(false);
-    expect(seen.sweepReady).toBe(false);
+    expect(grid.hooks).toHaveProperty('onDeleteComment');
+    expect(seen.dropArmed).toBe(true);
     expect(seen.canReplace).toBe(false);
-    expect(seen.dialogs?.canWrite).toBe(false);
+    expect(seen.dialogs?.canWrite).toBe(true);
     await run(() => grid.hooks.onActiveObjectChange(image));
     const fields = [...document.querySelectorAll<HTMLInputElement>('[data-testid="slot"] input')];
     expect(fields.length).toBeGreaterThan(0);
-    expect(fields.every((field) => field.disabled)).toBe(true);
+    expect(fields.every((field) => !field.disabled)).toBe(true);
+});
+
+test('a pasted image goes in once its upload settles, under the stored name, and a failed upload inserts nothing', async () => {
+    Object.defineProperty(globalThis, 'createImageBitmap', {
+        configurable: true,
+        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    });
+    try {
+        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+        const inserted = () => calls.filter((call) => Array.isArray(call) && call[0] === 'insert image');
+        const file = new File(['x'], 'cat.png', { type: 'image/png' });
+        const pasted = grid.hooks.onPasteImageFile?.(file);
+        await settle();
+        expect(inserted()).toEqual([]);
+        settleUpload({ name: 'cat-1.png' });
+        await act(async () => pasted);
+        expect(inserted().map((call) => call[1])).toEqual(['cat-1.png']);
+        const failed = grid.hooks.onPasteImageFile?.(file);
+        await settle();
+        settleUpload(null);
+        await act(async () => failed);
+        expect(inserted()).toHaveLength(1);
+    } finally {
+        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    }
 });
