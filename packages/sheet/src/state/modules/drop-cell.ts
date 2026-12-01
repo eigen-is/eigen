@@ -31,14 +31,12 @@ export function onDropCellSelect(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
     const [colLeft, colRight, colIndex] = colLocation(x, ctx.visibledatacolumn);
     const [pressedRow, pressedCol] = ctx.cellSelectExtendIndex;
 
-    if (!ctx.selections) return;
-    const [firstRow, lastRow] = ctx.selections[0].row;
-    const [firstCol, lastCol] = ctx.selections[0].column;
+    const selection = ctx.selections?.[0];
+    if (!selection) return;
+    const [firstRow, lastRow] = selection.row;
+    const [firstCol, lastCol] = selection.column;
 
-    let top = ctx.selections[0].top_move;
-    let height = ctx.selections[0].height_move;
-    let left = ctx.selections[0].left_move;
-    let width = ctx.selections[0].width_move;
+    let { top_move: top, height_move: height, left_move: left, width_move: width } = selection;
 
     if (top == null || height == null || left == null || width == null) return;
     if (Math.abs(pressedRow - rowIndex) > Math.abs(pressedCol - colIndex)) {
