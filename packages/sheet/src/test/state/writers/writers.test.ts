@@ -119,6 +119,13 @@ describe('typeCell', () => {
         expect(batches).toEqual([]);
     });
 
+    test('a lone = is a text, not a formula', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S' });
+        typeCell(ctx, apply, 0, 0, '=');
+        expect(sheet().content(0, 0)).toEqual({ v: '=' });
+        expect(ctx.warning).toBeUndefined();
+    });
+
     test('typing what the cell holds applies nothing: a value, a formula, and nothing into an empty cell', () => {
         const { ctx, apply, batches } = grid({ id: 'S', cells: { A1: 5, A2: '=A1+1', A3: 'x' } });
         typeCell(ctx, apply, 0, 0, '5');
@@ -361,6 +368,18 @@ describe('fill', () => {
         expect([4, 5, 6].map((row) => sheet().value(row, 0))).toEqual(['a', 'b', 'a']);
         fill(ctx, apply, [2, 0, 3, 0], [0, 0, 3, 0]);
         expect([0, 1].map((row) => sheet().value(row, 0))).toEqual(['a', 'b']);
+    });
+
+    test('every tile wears the looks of the source cells it repeats', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            looks: [
+                ['A1', { bl: 1 }],
+                ['A2', { it: 1 }],
+            ],
+        });
+        fill(ctx, apply, [0, 0, 1, 0], [0, 0, 5, 0]);
+        expect([2, 3, 4, 5].map((row) => sheet().look(row, 0))).toEqual([{ bl: 1 }, { it: 1 }, { bl: 1 }, { it: 1 }]);
     });
 
     test('a tile before the source counts back from its corner', () => {
