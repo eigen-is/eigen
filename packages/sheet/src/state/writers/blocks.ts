@@ -13,38 +13,6 @@ import type { Apply } from '../session';
 // A rectangle of cells that all take what the cell at `from` holds and wears.
 type Landing = { rect: Rect; from: readonly [row: number, column: number] };
 
-// The ops that land every landing, the formats first as a batch lists them: one format for each look, set whole, then
-// one input, its rectangles as runs and its single cells listed in column order.
-function blockOps(sheet: Sheet, landings: readonly Landing[]): Op[] {
-    const texts = new Map<string, number>();
-    const input: InputOp = { kind: 'input', sheet: sheet.id };
-    const runs: [Rect, InputContent | null][] = [];
-    const cells: Placed<InputContent | null>[] = [];
-    const worn = new Map<Readonly<CellAttrs>, Rect[]>();
-    for (const { rect, from } of landings) {
-        const held = sheet.content(from[0], from[1]);
-        let content: InputContent | null = null;
-        if (held) {
-            const { f, ...rest } = held;
-            content = f === undefined ? rest : { ...rest, f: textIndex(texts, f) };
-        }
-        if (rect[0] === rect[2] && rect[1] === rect[3]) cells.push([rect[0], rect[1], content]);
-        else runs.push([rect, content]);
-        const look = sheet.look(from[0], from[1]);
-        const ranges = worn.get(look);
-        if (ranges) ranges.push(rect);
-        else worn.set(look, [rect]);
-    }
-    const formats = [...worn].map(([look, ranges]): FormatOp => {
-        const clear = LOOK_KEYS.filter((key) => look[key] === undefined);
-        return { kind: 'format', sheet: sheet.id, ranges, set: { ...look }, clear };
-    });
-    if (texts.size > 0) input.texts = [...texts.keys()];
-    if (runs.length > 0) input.runs = runs;
-    if (cells.length > 0) input.cells = cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-    return [...formats, input];
-}
-
 // Repeats `source` over the cells of `target` outside it, tile by tile from the source's corner. `target` holds the
 // source and shares its rows or its columns. A hidden line, a row the filter leaves out, and a cell a merge covers past
 // its corner take their place in the tiling and no landing, as in Excel. The selection is the caller's.
@@ -106,6 +74,38 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
         }
     }
     if (landings.length > 0) apply(blockOps(sheet, landings));
+}
+
+// The ops that land every landing, the formats first as a batch lists them: one format for each look, set whole, then
+// one input, its rectangles as runs and its single cells listed in column order.
+function blockOps(sheet: Sheet, landings: readonly Landing[]): Op[] {
+    const texts = new Map<string, number>();
+    const input: InputOp = { kind: 'input', sheet: sheet.id };
+    const runs: [Rect, InputContent | null][] = [];
+    const cells: Placed<InputContent | null>[] = [];
+    const worn = new Map<Readonly<CellAttrs>, Rect[]>();
+    for (const { rect, from } of landings) {
+        const held = sheet.content(from[0], from[1]);
+        let content: InputContent | null = null;
+        if (held) {
+            const { f, ...rest } = held;
+            content = f === undefined ? rest : { ...rest, f: textIndex(texts, f) };
+        }
+        if (rect[0] === rect[2] && rect[1] === rect[3]) cells.push([rect[0], rect[1], content]);
+        else runs.push([rect, content]);
+        const look = sheet.look(from[0], from[1]);
+        const ranges = worn.get(look);
+        if (ranges) ranges.push(rect);
+        else worn.set(look, [rect]);
+    }
+    const formats = [...worn].map(([look, ranges]): FormatOp => {
+        const clear = LOOK_KEYS.filter((key) => look[key] === undefined);
+        return { kind: 'format', sheet: sheet.id, ranges, set: { ...look }, clear };
+    });
+    if (texts.size > 0) input.texts = [...texts.keys()];
+    if (runs.length > 0) input.runs = runs;
+    if (cells.length > 0) input.cells = cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    return [...formats, input];
 }
 
 // The runs of the lines from `first` to `last` outside the spans `out`, ascending.
