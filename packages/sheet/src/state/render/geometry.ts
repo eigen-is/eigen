@@ -1,21 +1,19 @@
-// Pure viewport geometry for the canvas renderer. visibledatarow/-column hold
-// cumulative bottom/right edges per index; everything here is in canvas space
-// (sheet coordinate minus scroll).
+// Where the canvas painter's rows and columns land: which indexes a view shows and each cell's edges, in canvas space,
+// the sheet's coordinate minus the scroll. The context's visibledatarow and visibledatacolumn hold each row's bottom
+// and each column's right edge, summed from the start.
 
 import { sortedIndex } from 'es-toolkit/compat';
 
-// 1px canvas strokes land crisp only when centered on a half-pixel, so every
-// grid and border line shifts by this amount.
+// A 1px canvas stroke lands crisp only when centered on a half pixel, so every grid and border line shifts by this.
 export const HALF_PIXEL = 0.5;
 
-// Cell fill rect adjustment relative to the raw cell edges
-// (left/top/width/height) — same inherited fudge family as HALF_PIXEL;
-// preserve the exact values.
+// A cell's fill against its raw edges, as left, top, width and height: it starts a pixel to the left and ends a pixel
+// higher.
 export const BORDER_FIX = [-1, 0, 0, -1] as const;
 
-// Index range of cells touching the viewport; end clamps to the last index.
+// The indexes of the cells the view touches; the end clamps to the last index.
 export function mainVisibleRange(
-    positions: number[],
+    positions: readonly number[],
     scrollPos: number,
     drawSize: number,
 ): { start: number; end: number } {
@@ -27,11 +25,10 @@ export function mainVisibleRange(
     return { start, end };
 }
 
-// Header variant: the inherited behavior keeps end at
-// positions.length when the viewport extends past the last entry (the loop's
-// final iteration reads an undefined edge and draws nothing).
+// As mainVisibleRange, but the end stays at positions.length when the view reaches past the last index: the headers'
+// last turn reads an undefined edge and draws nothing.
 export function headerVisibleRange(
-    positions: number[],
+    positions: readonly number[],
     scrollPos: number,
     drawSize: number,
 ): { start: number; end: number } {
@@ -41,26 +38,26 @@ export function headerVisibleRange(
     };
 }
 
-export function colStartX(visibledatacolumn: number[], c: number, scrollWidth: number): number {
+export function colStartX(visibledatacolumn: readonly number[], c: number, scrollWidth: number): number {
     return c === 0 ? -scrollWidth : visibledatacolumn[c - 1] - scrollWidth;
 }
 
-export function colEndX(visibledatacolumn: number[], c: number, scrollWidth: number): number {
+export function colEndX(visibledatacolumn: readonly number[], c: number, scrollWidth: number): number {
     return visibledatacolumn[c] - scrollWidth;
 }
 
-// Row edges start one pixel above the column grid (inherited convention from
-// the same fudge family as HALF_PIXEL — preserve the exact values).
-export function rowStartY(visibledatarow: number[], r: number, scrollHeight: number): number {
+// A row's top lies a pixel above the edge before it, where a column's left lies on it; the painters' offsets are tuned
+// to that.
+export function rowStartY(visibledatarow: readonly number[], r: number, scrollHeight: number): number {
     return r === 0 ? -scrollHeight - 1 : visibledatarow[r - 1] - scrollHeight - 1;
 }
 
-export function rowEndY(visibledatarow: number[], r: number, scrollHeight: number): number {
+export function rowEndY(visibledatarow: readonly number[], r: number, scrollHeight: number): number {
     return visibledatarow[r] - scrollHeight;
 }
 
-// Sheet coordinates map to the same -1-shifted canvas space the cells use:
-// scroll subtracted, header offset added.
+// A sheet coordinate in the canvas space the cells use, one pixel up and left: the scroll taken off, the header's
+// offset added.
 export function sheetToCanvasX(x: number, scrollWidth: number, offsetLeft: number): number {
     return x - scrollWidth + offsetLeft - 1;
 }
