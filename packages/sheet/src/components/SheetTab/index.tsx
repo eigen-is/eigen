@@ -43,24 +43,21 @@ export const SheetTab: React.FC = () => {
         });
     }, []);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: workbook-file change is the trigger — re-checks whether tab scroll buttons are needed
+    // The buttons show while the tabs overflow the strip: the strip resizes with the window and the stats beside it, and
+    // a tab with its name. A version of the book can add a tab, which is then observed too.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new book can hold a tab element not yet observed
     useEffect(() => {
-        const tabCurrent = tabContainerRef.current;
-        if (!tabCurrent) return;
-        setIsShowScrollBtn(tabCurrent.scrollWidth - 2 > tabCurrent.clientWidth);
+        const container = tabContainerRef.current;
+        if (!container) return;
+        const observer = new ResizeObserver(() =>
+            setIsShowScrollBtn(container.scrollWidth - 2 > container.clientWidth),
+        );
+        observer.observe(container);
+        for (const tab of container.children) observer.observe(tab);
+        return () => observer.disconnect();
     }, [context.book]);
 
-    const onAddSheetClick = useCallback(
-        () =>
-            setTimeout(() => {
-                setContext((draftCtx) => notYet(draftCtx, 'Adding a sheet'));
-                const tabCurrent = tabContainerRef.current;
-                if (tabCurrent) {
-                    setIsShowScrollBtn(tabCurrent.scrollWidth > tabCurrent.clientWidth);
-                }
-            }),
-        [setContext],
-    );
+    const onAddSheetClick = () => setContext((draftCtx) => notYet(draftCtx, 'Adding a sheet'));
 
     const stats = [
         calInfo.count ? `Count: ${calInfo.count}` : null,
