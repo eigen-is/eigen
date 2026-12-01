@@ -293,6 +293,31 @@ describe('useKeyboardListNavigation and a dialog opened from the list', () => {
     });
 });
 
+// A press on text that takes no focus, such as an open mail's body, drops the focus to <body>. Chrome ends a drag that
+// selects text when the focus moves during it, so the list takes the focus back only once the pointer is up.
+describe('useKeyboardListNavigation and a drag that selects text', () => {
+    test('the list leaves the focus on <body> while the pointer is down, and takes it back on release', async () => {
+        const { list, unmount } = await mountList(-1);
+        const text = document.createElement('p');
+        document.body.append(text);
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+        await act(async () => {
+            if (list instanceof HTMLElement) list.focus();
+            text.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            if (list instanceof HTMLElement) list.blur();
+            await settle();
+        });
+        expect(document.activeElement).toBe(document.body);
+        await act(async () => {
+            text.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+            await settle();
+        });
+        expect(document.activeElement).toBe(list);
+        text.remove();
+        await unmount();
+    });
+});
+
 // The menu key is Shift+F10 or the ContextMenu key. On Windows and Linux the browser then also sends a contextmenu
 // event to whatever has the focus, which may be the list or, once it opened, the row's menu.
 describe('useKeyboardListNavigation menu key', () => {

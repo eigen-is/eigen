@@ -31,6 +31,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Selecting text in Mail and Contacts** — dragging over an open message or contact selects its text while the list beside it is on screen. Before, only a double-click selected, a word at a time
 - **Moving a repeating event in Calendar** — moving a date of a weekly series to another day with **This and following events** or **All events in series** moves the series to that weekday, as in Google Calendar, instead of leaving out the moved date and staying on the old day. Dragging a date to another day now offers those choices too, not only **This event**
 
 ## [0.4.5] - 2026-11-27
