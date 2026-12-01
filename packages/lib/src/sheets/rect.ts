@@ -5,7 +5,7 @@
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from './ops';
 
-// Up to this many rectangles on one side, testing pair by pair is cheaper than a sweep.
+// Up to this many rectangles in a list, or on one side of two, testing pair by pair is cheaper than a sweep.
 const PAIRWISE_MOST = 32;
 
 export const WHOLE_GRID: Rect = [0, 0, GRID_ROWS - 1, GRID_COLUMNS - 1];
@@ -48,7 +48,8 @@ export function outsideOf(target: Rect, block: Rect): Rect[] {
 
 // Whether no two rectangles share a cell.
 export function disjoint(rects: readonly Rect[]): boolean {
-    return rects.length < 2 || sweep(rects, rects.length);
+    if (rects.length <= PAIRWISE_MOST) return !rects.some((a, i) => rects.some((b, j) => i < j && meets(a, b)));
+    return sweep(rects, rects.length);
 }
 
 // Whether no rectangle of one list shares a cell with one of the other.
@@ -57,77 +58,51 @@ export function apart(a: readonly Rect[], b: readonly Rect[]): boolean {
     return sweep([...a, ...b], a.length);
 }
 
-// A sweep across the columns counts how many rectangles cover each row, in a tree over the rows where rectangles start
-// and end, so the check is n log n. Those before `split` meet those from it on, or with none after it, each other.
+// A sweep across the columns keeps, per side, how many rectangles on the column start and end at or above each row.
+// One that starts at or above a newcomer's bottom and does not end above its top meets it, so the rectangles on the
+// column that meet it are the first count less the second, two prefix sums in n log n. Those before `split` meet
+// those from it on, or with none after it, each other.
 function sweep(rects: readonly Rect[], split: number): boolean {
-    const edges = Float64Array.from(new Set(rects.flatMap(([top, , bottom]) => [top, bottom + 1]))).sort();
-    const slot = (row: number) => {
-        let low = 0;
-        let high = edges.length - 1;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (edges[middle] < row) low = middle + 1;
-            else high = middle;
-        }
-        return low;
-    };
+    const n = rects.length;
+    const count = n * 2;
+    // Each top and bottom, packed above its slot so that a numeric sort orders them by row, takes its rank as its
+    // place in the trees. On one row every top ranks below every bottom, so equal rows still compare as rows do.
+    const rows = new Float64Array(count);
+    for (let index = 0; index < n; index += 1) {
+        rows[index] = rects[index][0] * count + index;
+        rows[index + n] = rects[index][2] * count + index + n;
+    }
+    rows.sort();
+    const places = new Int32Array(count);
+    for (let rank = 0; rank < count; rank += 1) places[rows[rank] % count] = rank + 1;
     // An event is a rectangle entering at its left column or leaving after its right one, leaving first, its number
     // packed below its column so that a numeric sort orders them.
-    const count = rects.length * 2;
     const events = new Float64Array(count);
-    for (const [index, [, left, , right]] of rects.entries()) {
-        events[index] = (left * 2 + 1) * count + index;
-        events[index + rects.length] = (right + 1) * 2 * count + index + rects.length;
+    for (let index = 0; index < n; index += 1) {
+        events[index] = (rects[index][1] * 2 + 1) * count + index;
+        events[index + n] = (rects[index][3] + 1) * 2 * count + index + n;
     }
     events.sort();
-    const sides = [new Coverage(edges.length - 1), new Coverage(edges.length - 1)];
-    const one = split === rects.length;
+    const one = split === n;
+    const starts = [new Int32Array(count + 1), new Int32Array(count + 1)];
+    const ends = [new Int32Array(count + 1), new Int32Array(count + 1)];
     for (const key of events) {
         const event = key % count;
-        const entering = event < rects.length;
-        const index = entering ? event : event - rects.length;
-        const [top, , bottom] = rects[index];
-        const from = slot(top);
-        const to = slot(bottom + 1);
+        const entering = event < n;
+        const index = entering ? event : event - n;
         const side = index < split ? 0 : 1;
-        if (entering && sides[one ? 0 : 1 - side].most(from, to) > 0) return false;
-        sides[side].add(from, to, entering ? 1 : -1);
+        const other = one ? 0 : 1 - side;
+        if (entering && upTo(starts[other], places[index + n]) > upTo(ends[other], places[index] - 1)) return false;
+        const delta = entering ? 1 : -1;
+        for (let at = places[index]; at <= count; at += at & -at) starts[side][at] += delta;
+        for (let at = places[index + n]; at <= count; at += at & -at) ends[side][at] += delta;
     }
     return true;
 }
 
-// How many rectangles cover each slot, in a segment tree: a node holds the count added over its whole span and the most
-// any slot under it is covered.
-class Coverage {
-    private readonly added: Int32Array;
-    private readonly peak: Int32Array;
-
-    public constructor(private readonly size: number) {
-        this.added = new Int32Array(4 * size);
-        this.peak = new Int32Array(4 * size);
-    }
-
-    public add(from: number, to: number, delta: number, node = 1, low = 0, high = this.size): void {
-        if (to <= low || high <= from) return;
-        if (from <= low && high <= to) {
-            this.added[node] += delta;
-            this.peak[node] += delta;
-            return;
-        }
-        const middle = (low + high) >> 1;
-        this.add(from, to, delta, 2 * node, low, middle);
-        this.add(from, to, delta, 2 * node + 1, middle, high);
-        this.peak[node] = this.added[node] + Math.max(this.peak[2 * node], this.peak[2 * node + 1]);
-    }
-
-    public most(from: number, to: number, node = 1, low = 0, high = this.size): number {
-        if (to <= low || high <= from) return 0;
-        if (from <= low && high <= to) return this.peak[node];
-        const middle = (low + high) >> 1;
-        const below = Math.max(
-            this.most(from, to, 2 * node, low, middle),
-            this.most(from, to, 2 * node + 1, middle, high),
-        );
-        return this.added[node] + below;
-    }
+// The sum of a Fenwick tree's counts at places 1 to `place`.
+function upTo(tree: Int32Array, place: number): number {
+    let sum = 0;
+    for (let at = place; at > 0; at -= at & -at) sum += tree[at];
+    return sum;
 }
