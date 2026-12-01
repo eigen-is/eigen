@@ -1,7 +1,7 @@
-// A worksheet past its grid: the default column width and row height, the tab color, the columns' widths, hidden flags
-// and looks, the merges, the frozen panes and gridlines, the filter's span and the hyperlinks. A link lands on its cell
-// whether the grid holds one there or not, so the links are read before the grid, which takes each into its cell.
-// Only what the file holds is walked: a merge's cells after its area is charged.
+// A worksheet past its grid: the default column width and row height and how tall a font makes a row, the tab color,
+// the columns' widths, hidden flags and looks, the merges, the frozen panes and gridlines, the filter's span and the
+// hyperlinks. A link lands on its cell whether the grid holds one there or not, so the links are read before the grid,
+// which takes each into its cell. Only what the file holds is walked: a merge's cells after its area is charged.
 
 import { parseA1Range } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
@@ -12,7 +12,12 @@ import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
 import { isOn, R_NS, SML_NS } from '../../ooxml/ooxml';
 import type { Relationship } from '../../ooxml/opc';
-import { columnWidthToPx, DEFAULT_BASE_COL_WIDTH, DEFAULT_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
+import {
+    columnWidthToPx,
+    DEFAULT_BASE_COL_WIDTH,
+    DEFAULT_FONT_SIZE_PT,
+    DEFAULT_ROW_HEIGHT_PT,
+} from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
 import type { Look, ThemePalette } from './styles';
 import { resolveColor } from './styles';
@@ -20,6 +25,8 @@ import { resolveColor } from './styles';
 type WorksheetContext = {
     // The default font's widest digit, which a column width counts.
     digitWidth: number;
+    // The Normal font's size in points, which a default row the file doesn't name fits.
+    normalSize: number;
     // The sheet part's own.
     rels: ReadonlyMap<string, Relationship>;
     palette: ThemePalette;
@@ -31,6 +38,8 @@ type WorksheetContext = {
 
 export type Worksheet = {
     fields: Omit<SheetFields, 'name' | 'order' | 'hide'> & { defaultColWidth: number; defaultRowHeight: number };
+    // The px a row fits per point of its tallest font, which the default row sets against the Normal font.
+    rowPerPoint: number;
     // Ascending, each column once.
     columns: [Span, LineAttrs][];
     // The looks of the columns that name a style, ascending, each column once.
@@ -43,7 +52,7 @@ export type Worksheet = {
 
 export function readWorksheet(rest: XmlElement | undefined, context: WorksheetContext): Worksheet {
     const worksheet: Worksheet = {
-        fields: readDefaults(rest && xmlChild(rest, SML_NS, 'sheetFormatPr'), context.digitWidth),
+        ...readDefaults(rest && xmlChild(rest, SML_NS, 'sheetFormatPr'), context),
         columns: [],
         looks: [],
         merges: [],
@@ -78,18 +87,28 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
 }
 
 // Always set, so a sheet keeps Excel's pitch. Without defaultColWidth, Excel pads baseColWidth's digits with 5 px of
-// margin and gridline and rounds up to 8 px (ECMA-376 Part 1 § 18.3.1.81).
-function readDefaults(format: XmlElement | undefined, digitWidth: number): Worksheet['fields'] {
+// margin and gridline and rounds up to 8 px (ECMA-376 Part 1 § 18.3.1.81). Excel's row follows the Normal font, its
+// 15 pt at Calibri 11 in proportion to the size, and a default row the file names is the Normal font's fit unless the
+// file set it by hand (customHeight), as Eigen's writer does.
+function readDefaults(
+    format: XmlElement | undefined,
+    { digitWidth, normalSize }: Pick<WorksheetContext, 'digitWidth' | 'normalSize'>,
+): Pick<Worksheet, 'fields' | 'rowPerPoint'> {
     const number = (name: string) => Number.parseFloat((format && xmlAttr(format, '', name)) ?? '');
     const width = number('defaultColWidth');
     const base = number('baseColWidth');
     const points = number('defaultRowHeight');
+    const fitted = (DEFAULT_ROW_HEIGHT_PT * normalSize) / DEFAULT_FONT_SIZE_PT;
+    const custom = format !== undefined && isOn(xmlAttr(format, '', 'customHeight')) === true;
     return {
-        defaultColWidth:
-            width > 0
-                ? columnWidthToPx(width, digitWidth)
-                : Math.ceil(((base >= 0 ? base : DEFAULT_BASE_COL_WIDTH) * digitWidth + 5) / 8) * 8,
-        defaultRowHeight: Math.round(ptToPx(points > 0 ? points : DEFAULT_ROW_HEIGHT_PT)),
+        fields: {
+            defaultColWidth:
+                width > 0
+                    ? columnWidthToPx(width, digitWidth)
+                    : Math.ceil(((base >= 0 ? base : DEFAULT_BASE_COL_WIDTH) * digitWidth + 5) / 8) * 8,
+            defaultRowHeight: Math.round(ptToPx(points > 0 ? points : fitted)),
+        },
+        rowPerPoint: ptToPx(points > 0 && !custom ? points : fitted) / normalSize,
     };
 }
 

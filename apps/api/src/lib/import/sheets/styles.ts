@@ -108,8 +108,8 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
         if (fa) attrs.fa = fa;
         const look = { attrs: { ...attrs, ...borders[id('borderId')] }, font, isDate };
         if (index > 0) return look;
-        // Style 0, the Normal style, is what every cell the file leaves plain wears, so it keeps only what differs
-        // from the look Eigen draws a plain cell with.
+        // Style 0, the Normal style, is what every cell the file leaves plain wears, so its attrs keep only what differs
+        // from the look Eigen draws a plain cell with. Its font stays whole: the default row fits its size.
         const { ff, fs, fc, ...rest } = look.attrs;
         const normal: CellAttrs = {
             ...rest,
@@ -117,7 +117,7 @@ export function readLooks(styleSheet: XmlElement | undefined, palette: ThemePale
             ...(fs !== undefined && fs !== SHEET_DEFAULT_FONT_SIZE && { fs }),
             ...(fc !== undefined && fc !== PLAIN_TEXT_COLOR && { fc }),
         };
-        return Object.keys(normal).length === 0 ? NO_LOOK : { ...look, attrs: normal };
+        return { ...look, attrs: normal };
     });
 }
 
