@@ -1,16 +1,13 @@
-// The fonts the grid draws in: the font menu's list, the CSS font a cell's style gives, and the measure of a text in
-// it. The painter and the text layout measure through getMeasureText, which caches until a font slice loads; the
-// font watcher then clears the cache and tells the grids to redraw. The cell editors ask for the slices of the text
-// being typed, so the grid draws the real face.
+// The fonts the grid draws in: the CSS font a cell's style gives, and the measure of a text in it. The painter and the
+// text layout measure through getMeasureText, which caches until a font slice loads; the font watcher then clears the
+// cache and tells the grids to redraw. The cell editors ask for the slices of the text being typed, so the grid draws
+// the real face.
 
-import { EIGEN_FONTS, getFontFamily } from '@workspace/lib/constants/fonts';
+import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 import type { CellStyle } from '../../engine/types';
 
 export type MeasureTextMetrics = Pick<TextMetrics, 'width' | 'actualBoundingBoxAscent' | 'actualBoundingBoxDescent'>;
-
-// The font menu's list; `ff` may be stored as an index into it (cellFontName in @workspace/lib/sheets).
-export const FONT_ARRAY = EIGEN_FONTS.map((font) => font.name);
 
 export function defaultFont() {
     return getFontSet(null);
