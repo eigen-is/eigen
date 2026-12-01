@@ -52,8 +52,8 @@ type RulesContext = {
     // over no range of the grid, or a rule over more ranges than a rule may hold or past the rules a sheet may hold.
     lost: Lost;
     // Writes the workbook's defined names into a list's or a bound's formula, so a list from a name reads the name's
-    // range, and the sheets' names the reader repaired into a formula or a range.
-    formula(text: string): string;
+    // range, and the sheets' names the reader repaired into a formula or a range; none for one past Excel's length.
+    formula(text: string): string | undefined;
     // The stored key of a conditional format's formula as the file writes it, read at a cell with the workbook's
     // names written in, or undefined when it can't be stored.
     key(text: string, row: number, column: number): string | undefined;

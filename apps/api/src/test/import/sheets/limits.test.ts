@@ -343,8 +343,9 @@ describe('each cap', () => {
     test("a formula past Excel's length is dropped before it is read", () => {
         const sum = Array(4_500_000).fill('1').join('+');
         for (const names of ['', `<definedNames>${definedName('S!$A$1')}</definedNames>`]) {
+            const list = `<dataValidations><dataValidation type="list" sqref="B1"><formula1>big+${sum}</formula1></dataValidation></dataValidations>`;
             const result = measuredImport(
-                xlsx({ data: `<row r="1"><c r="A1"><f>big+${sum}</f><v>1</v></c></row>`, names }),
+                xlsx({ data: `<row r="1"><c r="A1"><f>big+${sum}</f><v>1</v></c></row>`, after: list, names }),
             );
             expect(result).toMatchObject({ cells: [1] });
             expect(result.rssGrowth).toBeLessThan(256 * MB);

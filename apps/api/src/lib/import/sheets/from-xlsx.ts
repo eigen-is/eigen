@@ -172,7 +172,7 @@ export function readXlsx(
                         lost: losses.lost,
                         formula: (formula) =>
                             formula.length > MAX_FORMULA_LENGTH
-                                ? formula
+                                ? undefined
                                 : rename(`=${inline(formula, written)}`).slice(1),
                         key: (formula, row, column) => keyOf(formula, row, column, false),
                     }),

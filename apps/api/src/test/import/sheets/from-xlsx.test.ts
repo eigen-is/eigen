@@ -1144,7 +1144,7 @@ describe("the reader's formulas", () => {
         const data =
             '<row r="1"><c r="A1"><f>_xlfn.IFNA(B1,0)</f><v>0</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">_xlfn._xlws.SORT(C1:C2)</f></c></row><row r="2"><c r="B2"><f t="shared" si="0"/></c></row>';
         const after =
-            '<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>_xlfn.XLOOKUP(B1,A:A,C:C)&gt;0</formula></cfRule></conditionalFormatting>';
+            '<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>_xlfn.XLOOKUP(B1,A:A,C:C)+C1:C2&gt;0</formula></cfRule></conditionalFormatting>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, after }] }));
         expect(formulaAt(sheet, 'A1')).toBe('=IFNA(B1,0)');
         // A plain formula is no spilled array: Excel shows the @ before a function that may answer many cells.
@@ -1153,6 +1153,8 @@ describe("the reader's formulas", () => {
         expect(rule).toMatchObject({ conditionName: 'formula' });
         expect(JSON.stringify(rule)).toContain('XLOOKUP(');
         expect(JSON.stringify(rule)).not.toContain('_xlfn');
+        // A rule's formula is no cell's: it keeps a range where one value is wanted as written.
+        expect(JSON.stringify(rule)).not.toContain('@');
     });
 
     test("a formula reads as Excel's dialect: its explicit @, its lambda's names, and the cell a legacy one read", () => {
