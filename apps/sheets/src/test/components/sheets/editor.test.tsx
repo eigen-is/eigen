@@ -15,7 +15,7 @@ import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { cellsOf } from '../../../../../../packages/sheet/src/engine/book/handle';
 import { Workbook } from '../../../../../../packages/sheet/src/engine/book/workbook';
 import { documentOf } from '../../../../../../packages/sheet/src/test/document';
@@ -30,6 +30,7 @@ const { QueryClientProvider } = await import('@tanstack/react-query');
 type GridProps = {
     ref: { current: unknown };
     allowEdit: boolean;
+    toolbarLeftItems: ReactElement<{ canWrite: boolean }>;
     toolbarRightItems: ReactNode;
     rightSlot: ReactNode;
     onChange: (book: Book, shown: string) => void;
@@ -575,9 +576,9 @@ test("the grid's comment lookup reads the open tab's cell in the book", async ()
     expect(seen.grid?.hooks.getCommentInfo(0, 0)).toBeNull();
 });
 
-// The grid writes images, charts and comment anchors, so a writer's drop, paste, comment and panel are armed. It has
-// no writer of replace yet, so that stays unarmed.
-test("a writer's grid edits, and what uploads or writes images and comments for it is armed, but not replace", async () => {
+// The grid writes images, charts, comment anchors and replace, so a writer's drop, paste, comment, panel and replace are
+// armed.
+test("a writer's grid edits, and what uploads or writes images and comments for it is armed, and replace", async () => {
     const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
     expect(grid.allowEdit).toBe(true);
     for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
@@ -585,7 +586,8 @@ test("a writer's grid edits, and what uploads or writes images and comments for 
     }
     expect(grid.hooks).toHaveProperty('onDeleteComment');
     expect(seen.dropArmed).toBe(true);
-    expect(seen.canReplace).toBe(false);
+    expect(seen.canReplace).toBe(true);
+    expect(grid.toolbarLeftItems.props.canWrite).toBe(true);
     expect(seen.dialogs?.canWrite).toBe(true);
     await run(() => grid.hooks.onActiveObjectChange(image));
     const fields = [...document.querySelectorAll<HTMLInputElement>('[data-testid="slot"] input')];
@@ -660,10 +662,12 @@ test("the chip's cancel aborts the upload, and nothing goes in", async () => {
     }
 });
 
-test("a viewer's grid edits nothing and arms no drop or image hook", async () => {
+test("a viewer's grid edits nothing and arms no drop, image hook or replace", async () => {
     const grid = await renderEditor(['/'], { mediaFolderId: 'media-1', canWrite: false });
     expect(grid.allowEdit).toBe(false);
     expect(seen.dropArmed).toBe(false);
+    expect(seen.canReplace).toBe(false);
+    expect(grid.toolbarLeftItems.props.canWrite).toBe(false);
     for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile']) {
         expect(grid.hooks).not.toHaveProperty(hook);
     }
