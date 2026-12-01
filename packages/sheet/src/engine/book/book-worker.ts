@@ -1,8 +1,9 @@
 // The body of the worker that holds an editor's one workbook, a plain class so a test drives it with no worker. It
-// loads the document, follows the tab's log through the entries the tab posts, and runs its undo and redo. After each
-// message it posts what the painting thread's copy must now hold: the dress parts and value rows a batch changed, as
-// typed arrays the post transfers, or the whole book. A recalc runs whole, one tick after the messages that wait, and
-// a formula rule is asked here, over a rectangle, against settled values.
+// loads the document, follows the tab's log through the entries the tab posts, runs its undo and redo, and builds the
+// edits that read computed values, such as a sort. After each message it posts what the painting thread's copy must
+// now hold: the dress parts and value rows a batch changed, as typed arrays the post transfers, or the whole book. A
+// recalc runs whole, one tick after the messages that wait, and a formula rule is asked here, over a rectangle,
+// against settled values.
 
 import { Telling } from '@workspace/formula';
 import { GRID_ROWS } from '@workspace/formula/text';
@@ -11,8 +12,11 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import type { Intent } from './derive';
+import { deriveOps } from './derive';
 import type { DressPart, DressPost } from './dress';
 import { DRESS_PARTS } from './dress';
+import { engineBook } from './handle';
 import { blankBook, loadBook } from './load-book';
 import type { Notice, Outcome } from './log';
 import { Log } from './log';
@@ -23,16 +27,19 @@ import type { Workbook } from './workbook';
 export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect };
 
 // `load` carries the document as stored, each entry of its log as its text or null for one that is no text. `log`
-// carries the entries the tab's log gained at index `at`, `own` those the tab wrote itself, and `undo` is one press.
+// carries the entries the tab's log gained at index `at`, `own` those the tab wrote itself, `undo` is one press, and
+// `derive` an edit the worker builds over the computed book.
 export type ToWorker =
     | { t: 'load'; snapshot: string | undefined; entries: readonly (string | null)[] }
     | { t: 'log'; at: number; entries: readonly (string | null)[]; own: boolean }
     | { t: 'undo'; redo: boolean; now: number; seed: number }
+    | { t: 'derive'; intent: Intent; now: number; seed: number }
     | ({ t: 'ask' } & RuleAsk);
 
 // What the copy must now hold. `fresh` is a load: the copy starts over, and `refusal` is why it shows the blank book.
-// `taken` counts the `log` and `undo` messages answered so far, each by one post. After an own batch `refusal` is why
-// it did not land, and after a press `made` is the text of the batch it made, for the tab to append to its log.
+// `taken` counts the `log`, `undo` and `derive` messages answered so far, each by one post. After an own batch
+// `refusal` is why it did not land, and after a press or a derive `made` is the text of the batch it made, for the tab
+// to append to its log.
 // `steps` counts the undo and the redo steps left. `settled` says the values are those of a finished recalc. `weight`
 // is what the book weighs by the limits, for the tab to weigh its own batches on before it writes them ahead.
 type BookPost = {
@@ -68,7 +75,13 @@ export class BookWorker {
     public take(message: ToWorker): void {
         if (message.t === 'load') this.load(message.snapshot, message.entries);
         else if (message.t === 'ask') this.answer(message);
-        else {
+        else if (message.t === 'derive') {
+            // The intent reads settled values, and the recalc's post must not yet count it as taken.
+            this.recalc();
+            this.taken += 1;
+            const ops = deriveOps(engineBook(this.book), message.intent);
+            this.tell(this.log?.derive(ops, message.now, message.seed) ?? { wrote: [] });
+        } else {
             this.taken += 1;
             const outcome =
                 message.t === 'log'
@@ -128,8 +141,13 @@ export class BookWorker {
     // wrote over and put back, and can give a text or a formula another id: its values are given like those of one
     // that stays.
     private tell({ wrote, refusal, notice, made }: Outcome): void {
-        // Lines, a move, a sheet and a sheet's fields can change any formula and any part: the copy takes all anew.
-        const whole = !wrote || wrote.some((op) => isStructural(op) || (op.kind === 'record' && op.type === 'sheet'));
+        // Lines, a move, a sheet and a sheet's fields can change any formula and any part: the copy takes all anew. A
+        // reorder changes its rectangle's cells and its sheet's looks, extras and comments.
+        const whole =
+            !wrote ||
+            wrote.some(
+                (op) => (isStructural(op) && op.kind !== 'reorder') || (op.kind === 'record' && op.type === 'sheet'),
+            );
         const parts = new Map<string, Set<DressPart>>();
         // The rows of each column the inputs wrote, as one span: an inverse names most cells its op wrote, and a paste
         // lists its cells one by one.
@@ -144,7 +162,11 @@ export class BookWorker {
             if (op.kind === 'sheet') continue;
             const changed = parts.get(op.sheet) ?? new Set();
             if (op.kind === 'record') changed.add('records');
-            else if (op.kind === 'format' && 'lines' in op) changed.add(op.lines);
+            else if (op.kind === 'reorder') {
+                changed.add('records').add('bands').add('extras');
+                const [top, left, bottom, right] = op.rect;
+                for (let column = left; column <= right; column += 1) widen(op.sheet, column, top, bottom);
+            } else if (op.kind === 'format' && 'lines' in op) changed.add(op.lines);
             else if (op.kind === 'format') {
                 // A format of cells writes the runs of their rich texts and their links too.
                 changed.add('bands').add('extras');

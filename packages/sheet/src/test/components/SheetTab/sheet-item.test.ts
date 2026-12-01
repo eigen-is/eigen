@@ -77,27 +77,21 @@ test('the tab of the sheet on show is the current one, and only it', async () =>
     expect(tabs.map((tab) => tab.getAttribute('aria-current'))).toEqual(['true', null]);
 });
 
-test('Hide and Duplicate say a sheet writer is not available yet, and leave the tabs as they were', async () => {
+test('Hide says a sheet writer is not available yet, and leaves the tabs as they were', async () => {
     const dialog = await renderTabs([sheet('a', 'One'), sheet('b', 'Two')]);
-    for (const [row, said] of [
-        ['Hide', 'Hiding a sheet is not available yet.'],
-        ['Duplicate', 'Duplicating a sheet is not available yet.'],
-    ]) {
-        await act(async () => {
-            document
-                .querySelector('[role="button"]')
-                ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-        });
-        const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-            (i) => i.textContent === row,
-        );
-        await act(async () => item?.click());
-        expect(dialog.context().warning).toBe(said);
-    }
-    expect(
-        dialog
-            .context()
-            .book.sheets()
-            .map(({ fields }) => fields.name),
-    ).toEqual(['One', 'Two']);
+    await pick('Hide');
+    expect(dialog.context().warning).toBe('Hiding a sheet is not available yet.');
+    expect(dialog.applied()).toEqual([]);
+});
+
+test('Duplicate applies one copy of its sheet, placed between it and the next tab', async () => {
+    const dialog = await renderTabs([sheet('a', 'One'), sheet('b', 'Two')]);
+    await pick('Duplicate');
+    const [batch] = dialog.applied();
+    const [one, two] = dialog.context().book.sheets();
+    expect(batch).toEqual([{ kind: 'sheet', copy: 'a', id: expect.any(String), order: expect.any(String) }]);
+    const [op] = batch ?? [];
+    if (op?.kind !== 'sheet' || !('copy' in op)) throw new Error('no copy');
+    expect(op.order > one.fields.order && op.order < two.fields.order).toBe(true);
+    expect(dialog.context().warning).toBeUndefined();
 });

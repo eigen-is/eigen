@@ -35,13 +35,15 @@ function workbookRefs(): RefValues {
 }
 
 type Dialogs = ReturnType<typeof useDialog>;
-type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => void) => void;
+type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => void, derive: () => void) => void;
 
 // What the test reads back: the workbook as the last write left it, and the opener the host handed out. `grid` draws
 // what the workbook draws under the host from its context. A mount for the contract opens its dialog as it mounts, and
 // its dialog writes through `write`.
 type Harness = {
     context: SheetsContext;
+    // Every batch a write applied, in order.
+    applied: Op[][];
     refs: RefValues;
     dialogs?: Dialogs;
     setContext?: (recipe: Recipe) => void;
@@ -62,7 +64,11 @@ function Workbook({ harness }: { harness: Harness }) {
     const [rendered, setRendered] = useState(harness.context);
     harness.setContext = (recipe: Recipe) => {
         const next = { ...harness.context };
-        recipe(next, () => {});
+        recipe(
+            next,
+            (ops) => harness.applied.push(ops),
+            () => {},
+        );
         // A test that describes its cells as old sheets reads them through the book again after it writes them. One
         // built on a book holds no old sheets, and keeps its book.
         if (next.sheets.length > 0) next.book = bookOf(next.sheets);
@@ -106,6 +112,7 @@ export function sheetDialogForm(open: (dialogs: Dialogs) => void, params: Params
         harness = {
             context: workbookContextFactory({ getRefs: () => refs, ...params }),
             refs,
+            applied: [],
             opensOnMount: open,
             write,
         };
@@ -120,7 +127,12 @@ export async function renderSheetDialog(
     grid?: (context: SheetsContext) => ReactNode,
 ) {
     const refs = workbookRefs();
-    const harness: Harness = { context: workbookContextFactory({ getRefs: () => refs, ...params }), refs, grid };
+    const harness: Harness = {
+        context: workbookContextFactory({ getRefs: () => refs, ...params }),
+        refs,
+        applied: [],
+        grid,
+    };
     await renderInDocument(createElement(Workbook, { harness }));
     // Opens a dialog in the slot the way the app does, such as a confirm over the one open.
     const show = (open: (dialogs: Dialogs) => void) =>
@@ -143,6 +155,7 @@ export async function renderSheetDialog(
 
     return {
         context: () => harness.context,
+        applied: () => harness.applied,
         // A write to the workbook from outside the dialog, such as a switch to another sheet.
         setContext,
         show,
