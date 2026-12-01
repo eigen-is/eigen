@@ -11,6 +11,7 @@ import {
     blockLooks,
     blockRules,
     filteredRows,
+    ruleKindsNear,
     runsOutside,
     sameRules,
     tileLane,
@@ -41,6 +42,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
             covered.set(lane, spans);
         }
     }
+    const kinds = ruleKindsNear(sheet, source, sheet, target);
     const landings: Landing[] = [];
     const [firstLane, lastLane] = down ? [target[1], target[3]] : [target[0], target[2]];
     for (const [laneStart, laneEnd] of runsOutside(firstLane, lastLane, down ? [] : filtered)) {
@@ -54,7 +56,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
                 return (
                     sheet.look(...here) === sheet.look(...before) &&
                     isEqual(sheet.content(...here), sheet.content(...before)) &&
-                    sameRules(sheet, here, before)
+                    sameRules(sheet, kinds, here, before)
                 );
             });
             const runs = runsOutside(first, last, [...alongOut, ...(covered.get(lane) ?? [])]);
@@ -67,7 +69,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
         }
     }
     if (landings.length === 0) return;
-    const rules = blockRules(sheet, sheet, landings);
+    const rules = blockRules(sheet, sheet, landings, kinds);
     if (typeof rules === 'string') ctx.warning = rules;
     else apply([...blockLooks(sheet, landings), blockInput(sheet, landings), ...rules]);
 }

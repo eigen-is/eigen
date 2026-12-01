@@ -13,7 +13,15 @@ import type { BorderSide, BorderType, CellLinkType } from '@workspace/lib/sheets
 import { omit, omitBy, pick } from 'es-toolkit';
 import { restyled } from '../../engine/book/apply-format';
 import type { Landing } from '../../engine/book/block-ops';
-import { blockRules, filteredRows, mergeOps, runsOutside, sameRules, tileLane } from '../../engine/book/block-ops';
+import {
+    blockRules,
+    filteredRows,
+    mergeOps,
+    ruleKindsNear,
+    runsOutside,
+    sameRules,
+    tileLane,
+} from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
@@ -162,17 +170,20 @@ export function paintFormat(ctx: Context, apply: Apply): void {
         return ranges.length > 0 ? [{ kind: 'format', sheet: sheet.id, ranges, set: { ...look }, clear }] : [];
     });
     // The rules tile down each column as a fill's cells do, a source cell under other rules than the one before apart.
+    const { range } = painterSource;
+    const from: Rect = [range.row[0], range.column[0], range.row[1], range.column[1]];
+    const kinds = ruleKindsNear(source, from, sheet, [top, left, bottom, right]);
     const landings: Landing[] = [];
     const lanes = runsOutside(top, bottom, filteredRows(sheet));
     for (const [j, column] of columns.entries()) {
-        const repeats = rows.map((row, i) => sameRules(source, [row, column], [rows.at(i - 1) ?? row, column]));
+        const repeats = rows.map((row, i) => sameRules(source, kinds, [row, column], [rows.at(i - 1) ?? row, column]));
         for (let c = left + j; c <= right; c += columns.length) {
             for (const [first, last, index] of tileLane(top, repeats, lanes)) {
                 landings.push({ rect: [first, c, last, c], from: [rows[index], column] });
             }
         }
     }
-    const rules = blockRules(source, sheet, landings);
+    const rules = blockRules(source, sheet, landings, kinds);
     if (typeof rules === 'string') ctx.warning = rules;
     else if (formats.length + rules.length > 0) apply([...formats, ...rules]);
 }

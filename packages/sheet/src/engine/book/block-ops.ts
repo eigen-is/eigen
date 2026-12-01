@@ -21,7 +21,7 @@ import { sameRect, within } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './handle';
 
 type Cell = readonly [row: number, column: number];
-type RuleKind = 'conditionalFormat' | 'validation';
+export type RuleKind = 'conditionalFormat' | 'validation';
 
 // A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under.
 export type Landing = { rect: Rect; from: Cell };
@@ -78,13 +78,23 @@ export function blockInput(sheet: Sheet, landings: readonly Landing[]): InputOp 
     return input;
 }
 
-// The ops that carry the rules over each landing's source cell on `from` to where it lands on `to`, as Excel's paste
-// does: the landed cells leave every rule of `to` and join, on one sheet, the rules of their source, and on another
-// make a new rule of each, last in order. A rule a landing would leave over MAX_RULE_RANGES refuses with a notice.
-export function blockRules(from: Sheet, to: Sheet, landings: readonly Landing[]): RecordOp[] | string {
+// The kinds of rule with a range over `source` on `from` or `target` on `to`: a writer compares and carries only
+// those, so a block no rule meets walks no rule, as most paste and fill.
+export function ruleKindsNear(from: Sheet, source: Rect, to: Sheet, target: Rect): RuleKind[] {
+    return RULE_KINDS.filter((type) => from.rulesIn(type, source).length + to.rulesIn(type, target).length > 0);
+}
+
+// The ops that carry the rules of `kinds` over each landing's source cell on `from` to where it lands on `to`, as
+// Excel's paste does: the landed cells leave every rule of `to` and join, on one sheet, the rules of their source,
+// and on another make a new rule of each, last in order. A rule a landing would leave over MAX_RULE_RANGES refuses
+// with a notice.
+export function blockRules(
+    from: Sheet,
+    to: Sheet,
+    landings: readonly Landing[],
+    kinds: readonly RuleKind[],
+): RecordOp[] | string {
     const ops: RecordOp[] = [];
-    // A kind neither sheet holds a rule of costs no walk of the landings, as most paste and fill.
-    const kinds = RULE_KINDS.filter((type) => from.records(type).size + to.records(type).size > 0);
     const rects = kinds.length > 0 ? landings.map(({ rect }) => rect) : [];
     const area = rangesAfter([], [], rects);
     for (const type of kinds) {
@@ -137,10 +147,15 @@ function kindRules<T extends RuleKind>(
     return ops;
 }
 
-// Whether two cells lie under the same rules, which a landing joined over both must, as it lands the rules of one.
-export function sameRules(sheet: Sheet, [row, column]: Cell, [otherRow, otherColumn]: Cell): boolean {
-    return RULE_KINDS.every((type) => {
-        if (sheet.records(type).size === 0) return true;
+// Whether two cells lie under the same rules of `kinds`, which a landing joined over both must, as it lands the rules
+// of one.
+export function sameRules(
+    sheet: Sheet,
+    kinds: readonly RuleKind[],
+    [row, column]: Cell,
+    [otherRow, otherColumn]: Cell,
+): boolean {
+    return kinds.every((type) => {
         const here = sheet.rulesIn(type, [row, column, row, column]);
         const there = sheet.rulesIn(type, [otherRow, otherColumn, otherRow, otherColumn]);
         return here.length === there.length && here.every(({ id }, at) => id === there[at].id);
