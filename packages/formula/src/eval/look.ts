@@ -128,9 +128,8 @@ function weigh(ctx: Evaluator, entry: Entry, frame: Frame, count: number): Formu
     return tally.error;
 }
 
-// The one range `one`, argument `at`, of parameter `p` in a formula whose ranges keep their top down a block: its
-// cells are computed and looked at but for the rows the pass carries from a call that read it down to a row above.
-// The error that ends the call, or null with the parameter bound to numbers that go on from the carry.
+// One range of a formula whose ranges keep their top, as a running total's do: only the rows below what the pass
+// carries are computed and checked. The error that ends the call, or null with numbers that go on from the carry.
 function lookPastCarry(
     ctx: Evaluator,
     frame: Frame,
