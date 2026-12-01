@@ -358,6 +358,20 @@ describe('engine/book/apply-sheet — a copy', () => {
         ]);
     });
 
+    test('is named as Excel names a copy: the count in the name goes up, never onto a second one', () => {
+        const names = (...sheets: [id: string, name: string][]) => {
+            const book = new Workbook(
+                bookOf(...sheets.map(([id, name], at) => sheetOf(id, { name, order: `a${at}` }))),
+            );
+            applyOps(book, [copy()]);
+            return book.content().sheets.find(({ id }) => id === 'k')?.fields.name;
+        };
+        expect(names(['s1', 'Data (2)'])).toBe('Data (3)');
+        expect(names(['s1', 'Data'], ['s2', 'Data (2)'])).toBe('Data (3)');
+        expect(names(['s1', 'Data (2)'], ['s2', 'Data (3)'])).toBe('Data (4)');
+        expect(names(['s1', 'Data(2)'])).toBe('Data(2) (2)');
+    });
+
     test('its records take ids minted from the copy, its filter columns the new filter, its chart the copy; comments stay', () => {
         const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
         applyOps(book, [copy()]);

@@ -31,13 +31,16 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
     }
     const sheets: SheetContent[] = [];
     const taken = new Set([...book.sheets.keys()].map((id) => sheetNameKey(book.records.fields(id).name)));
-    for (const sheet of 'add' in op ? added(op) : copied(book, op)) {
+    const copy = 'copy' in op;
+    for (const sheet of copy ? copied(book, op) : added(op)) {
         // Two peers may add one sheet, as two undos of one delete do: the second is skipped alone.
         if (book.sheets.has(sheet.id)) continue;
-        let { name } = sheet.fields;
-        for (let n = 2; taken.has(sheetNameKey(name)); n += 1) {
+        // A copy takes a count as Excel's does, in place of the one its source's name ends in.
+        const base = copy ? sheet.fields.name.replace(/ \(\d+\)$/, '') : sheet.fields.name;
+        let name = base;
+        for (let n = 2; (copy && n === 2) || taken.has(sheetNameKey(name)); n += 1) {
             const suffix = ` (${n})`;
-            name = `${sheet.fields.name.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+            name = `${base.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
         }
         taken.add(sheetNameKey(name));
         sheets.push({ ...sheet, fields: { ...sheet.fields, name } });

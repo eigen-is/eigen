@@ -977,10 +977,10 @@ function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): Refus
     );
     if (Object.values(copied.chart ?? {}).some(exceedsChartSpecBytes)) return 'key-too-long';
     const fields = { ...source.fields, order: op.order };
-    return addSheet(model, { ...source, id: op.id, fields, cells, records: copied });
+    return addSheet(model, { ...source, id: op.id, fields, cells, records: copied }, true);
 }
 
-function addSheet(model: Model, add: SheetContent): RefusalKey | null {
+function addSheet(model: Model, add: SheetContent, copy = false): RefusalKey | null {
     // A sheet whose id the workbook holds is skipped alone.
     if (model.sheets.has(add.id)) return null;
     // One whose records bring an id the book holds for their type is refused.
@@ -988,12 +988,14 @@ function addSheet(model: Model, add: SheetContent): RefusalKey | null {
         Object.entries(records).flatMap(([type, of]) => Object.keys(of ?? {}).map((id) => `${type} ${id}`));
     const held = new Set([...model.sheets.values()].flatMap((sheet) => ids(listed(sheet.records))));
     if (ids(add.records).some((id) => held.has(id))) return 'id-in-use';
-    // A name in use takes the first free suffix, from ` (2)`, with the name cut to make room for it.
+    // A name in use takes the first free suffix, from ` (2)`, with the name cut to make room for it. A copy always
+    // takes one, in place of the suffix its source's name ends in.
     const taken = new Set([...model.sheets.values()].map((sheet) => sheetNameKey(sheet.fields.name)));
-    let name = add.fields.name;
-    for (let n = 2; taken.has(sheetNameKey(name)); n += 1) {
+    const base = copy ? add.fields.name.replace(/ \(\d+\)$/, '') : add.fields.name;
+    let name = base;
+    for (let n = 2; taken.has(sheetNameKey(name)) || (copy && n === 2); n += 1) {
         const suffix = ` (${n})`;
-        name = `${add.fields.name.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+        name = `${base.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
     }
     // The new sheet's formulas enter as a load's do. A formula of the workbook typed with the new sheet's name binds to
     // it, and is refused where that is too long a text.
