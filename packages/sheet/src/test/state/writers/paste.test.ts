@@ -1,7 +1,7 @@
 // The paste in the editor's terms: this tab's own copy and cut, a table from another program and plain text, each one
 // batch read as the wire reads it and landed on the workbook the context reads.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
@@ -9,6 +9,7 @@ import { handleCopy, handleCut } from '../../../state/events/copy';
 import { consumePendingCopy } from '../../../state/modules/clipboard';
 import { normalizeSelection } from '../../../state/modules/selection';
 import { pasteCells } from '../../../state/writers/paste/paste';
+import * as typingModule from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { pastedHtmlFactory } from '../factories/pasted-html';
 import { writerGrid } from '../factories/writer-grid';
@@ -412,6 +413,16 @@ describe('a paste of plain text', () => {
         const { ctx, paste, batches } = pasting({});
         paste('A1', { text: '1\t'.repeat(8 * 1024 * 1024 + 1) });
         expect([batches, ctx.warning]).toEqual([[], 'This edit is too large.']);
+    });
+
+    test('a text of more cells than a batch can list is refused before a cell is typed', () => {
+        const { ctx, paste, batches } = pasting({});
+        // 1,600 rows of 1,000 empty cells: under the bound as text, past it as cells, each at least `[0,0,null],`.
+        const text = `${'\t'.repeat(999)}\n`.repeat(1_600);
+        const typing = spyOn(typingModule, 'typedContent');
+        paste('A1', { text });
+        expect([batches, ctx.warning, typing.mock.calls.length]).toEqual([[], 'This edit is too large.', 0]);
+        typing.mockRestore();
     });
 
     test('an image file goes to the host, and a paste into several ranges does nothing', () => {

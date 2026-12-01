@@ -39,6 +39,8 @@ type Clipboard = { getData: (type: string) => string; files: ArrayLike<File> };
 type CopyState = NonNullable<Context['copyState']>;
 
 const TOO_LARGE = 'This edit is too large.';
+// The fewest characters a typed cell takes in a batch, an emptied one in the first row and column.
+const LEAST_CELL_JSON = '[0,0,null],'.length;
 
 // The one paste of the grid, into one selected range. It is this tab's own copy only when the clipboard's table carries
 // its id and the sheet it was copied from is still there.
@@ -238,7 +240,7 @@ function pasteTable(ctx: Context, apply: Apply, sheet: Sheet, html: string, at: 
 }
 
 // Text lands at the selection's corner, each cell typed as a person types it, a formula included. Its JSON is longer
-// than the text, so a text past the bound of a batch could only be refused, and is refused before it is read.
+// than the text, so a text past the bound of a batch, or of more cells than a batch can list, is refused untyped.
 function pasteText(ctx: Context, apply: Apply, sheet: Sheet, text: string, at: Selection) {
     const [top, left] = [at.row[0], at.column[0]];
     if (text === '') return;
@@ -247,6 +249,10 @@ function pasteText(ctx: Context, apply: Apply, sheet: Sheet, text: string, at: S
         return;
     }
     const rows = parseTsv(text);
+    if (rows.reduce((count, row) => count + row.length, 0) * LEAST_CELL_JSON > MAX_BATCH_JSON) {
+        ctx.warning = TOO_LARGE;
+        return;
+    }
     const width = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
     const target: Rect = [top, left, top + rows.length - 1, left + width - 1];
     if (refused(ctx, sheet, target)) return;
