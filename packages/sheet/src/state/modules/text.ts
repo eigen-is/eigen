@@ -94,7 +94,7 @@ type TextLayout = {
 // The gap, in pixels, the text keeps from the cell's edges and a stacked character from the next.
 const PADDING = 2;
 
-const LINE_BREAK = /\r\n|&#13;&#10;|\r|\n/;
+const LINE_BREAKS = /\r\n|&#13;&#10;|\r|\n/g;
 
 // Lays out the cell's text for the painter, or returns null when the cell shows none. Without `option.cellWidth` it
 // computes only the totals. Without `option.cellHeight` all wrapped lines are laid out, to fit the row to them.
@@ -135,7 +135,7 @@ export function getCellTextInfo(
         }
     }
 
-    if (look.rt === 'vertical') return stackedText(layout, rich ? wordsOf(runs, wrap) : undefined, display);
+    if (look.rt === 'vertical') return stackedText(layout, rich ? [...wordsOf(runs, wrap)] : undefined, display);
     renderCtx.textBaseline = 'alphabetic';
     if (rich || wrap) {
         const words = wordsOf(rich ? runs : [{ ...look, v: display }], wrap);
@@ -144,31 +144,37 @@ export function getCellTextInfo(
     return plainText(layout, display, rotation, value, look.fa ?? 'General');
 }
 
-// A cell's runs as words, each in its run's look: in wrapped text a character a line breaks after is a word of its
-// own and the text between two is one, and text that does not wrap keeps each line whole. A line break is a word too.
-function wordsOf(runs: readonly (CellStyle & { v: string })[], wrap: boolean): InlineRun[] {
-    const words: InlineRun[] = [];
+// A cell's runs as words, each in its run's look, read as the lines need them, so a short row of a long text stops
+// reading where its height fills. In wrapped text a character a line breaks after is a word of its own and the text
+// between two is one, and text that does not wrap keeps each line whole. A line break is a word too.
+function* wordsOf(runs: readonly (CellStyle & { v: string })[], wrap: boolean): Generator<InlineRun, void> {
     for (const run of runs) {
         const runStyle = runStyleOf(run);
         const { fc, cl, un, fs } = runStyle;
         const style = { fontset: getFontSet(runStyle), fc, cl, un, fs };
-        const lines = run.v.split(LINE_BREAK);
-        for (const [index, line] of lines.entries()) {
-            const isLast = index === lines.length - 1;
-            if (line !== '' || isLast) {
-                let start = 0;
-                for (let at = 0; wrap && at < line.length; at += 1) {
-                    if (!breaksLineAfter(line.charCodeAt(at))) continue;
-                    if (at > start) words.push({ ...style, v: line.slice(start, at) });
-                    words.push({ ...style, v: line[at] });
-                    start = at + 1;
-                }
-                if (start < line.length || start === 0) words.push({ ...style, v: line.slice(start) });
+        const text = run.v;
+        for (let lineStart = 0; ; ) {
+            // The pattern is shared, so its search position is set before each search: a cell's paused words may have
+            // left it anywhere.
+            LINE_BREAKS.lastIndex = lineStart;
+            const lineBreak = LINE_BREAKS.exec(text);
+            const lineEnd = lineBreak?.index ?? text.length;
+            let start = lineStart;
+            for (let at = lineStart; wrap && at < lineEnd; at += 1) {
+                if (!breaksLineAfter(text.charCodeAt(at))) continue;
+                if (at > start) yield { ...style, v: text.slice(start, at) };
+                yield { ...style, v: text[at] };
+                start = at + 1;
             }
-            if (!isLast) words.push({ ...style, wrap: true });
+            // An empty line before a line break is that break alone; an empty last line is an empty word.
+            if (start < lineEnd || (!lineBreak && start === lineStart)) {
+                yield { ...style, v: text.slice(start, lineEnd) };
+            }
+            if (!lineBreak) break;
+            yield { ...style, wrap: true };
+            lineStart = lineEnd + lineBreak[0].length;
         }
     }
-    return words;
 }
 
 // Stacked text: one character under the next, in columns that fill from the left. A wrapped cell starts a new column
@@ -297,7 +303,7 @@ function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display:
 // before it breaks before the character that passes, so a word longer than the line takes the lines it needs.
 function wrappedText(
     layout: TextLayout,
-    words: InlineRun[],
+    source: Generator<InlineRun, void>,
     rich: boolean,
     rotation: number,
     linesFitIn: number,
@@ -352,8 +358,10 @@ function wrappedText(
         });
     };
 
-    // The line being filled holds the words from `anchor` on, and may break after word `breakAfter`. Its size grows
-    // with each word, so a long cell costs one pass, and an overflow goes back no further than that break.
+    // The words read so far. The line being filled holds the words from `anchor` on, and may break after word
+    // `breakAfter`. Its size grows with each word, so a long cell costs one pass, and an overflow goes back no further
+    // than that break.
+    const words: InlineRun[] = [];
     let anchor = 0;
     let breakAfter = -1;
     let lineWidth = 0;
@@ -395,7 +403,12 @@ function wrappedText(
     };
 
     let filled = false;
-    for (let k = 0; k < words.length && !filled; k += 1) {
+    for (let k = 0; !filled; k += 1) {
+        if (k === words.length) {
+            const next = source.next();
+            if (next.done) break;
+            words.push(next.value);
+        }
         const word = words[k];
         if (word.wrap === true) {
             filled = endLine(k);

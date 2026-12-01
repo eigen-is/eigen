@@ -721,6 +721,8 @@ describe("the reader's row heights against the Normal font", () => {
         expect(fitted(`${'x'.repeat(20)} ${'x'.repeat(19)}ii ${'m'.repeat(50)}`, 43)).toBe(49);
         // A line breaks after a wide character, such as a dash, as after a space.
         expect(fitted(`${'x'.repeat(24)}\u2014${'x'.repeat(52)}`, 43)).toBe(49);
+        // The hyphen too, as Excel and Chrome break after it.
+        expect(fitted(`${'x'.repeat(24)}-${'x'.repeat(52)}`, 43)).toBe(49);
         // A word in another script wraps whole, as a Latin one: no letter of it is a break.
         expect(fitted(`${'x'.repeat(30)} ${'ж'.repeat(12)} ${'ж'.repeat(12)}`, 43)).toBe(49);
     });

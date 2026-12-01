@@ -124,6 +124,8 @@ describe('state/modules/text — one wrap layout', () => {
         expect(linesOf(plain('ab łódź'), 40)).toEqual(['ab ', 'łódź']);
         expect(linesOf(plain('ab 中文中文'))).toEqual(['ab 中文', '中文']);
         expect(linesOf(plain('abcdef—ghij'), 60)).toEqual(['abcdef—', 'ghij']);
+        // The hyphen too, as Excel and Chrome break after it.
+        expect(linesOf(plain('abcdef-ghij'), 60)).toEqual(['abcdef-', 'ghij']);
     });
 
     // The tall T and the deep ( set the line's height together, as the canvas measures a whole line.
@@ -148,6 +150,25 @@ describe('state/modules/text — one wrap layout', () => {
             expect(linesOf(parts(text), 40, { cellHeight: 60 }).length).toBeLessThan(10);
             expect(linesOf(parts(text), 40, {})).toHaveLength(100);
         }
+    });
+
+    // A peer or a file may put a long text in a short row: the painter reads only the words of the lines it shows, so
+    // 64 times the text costs about what the short one does, where reading it whole cost 36 times as much.
+    test('a short row lays out a long wrapped cell at the cost of the lines it shows', async () => {
+        const canvas = measuringCanvas();
+        const row = (copies: number) => {
+            const text = 'ab cd\n'.repeat(copies);
+            return {
+                run: () => {
+                    for (let round = 0; round < 3000; round += 1) {
+                        for (const parts of [plain(text), rich(text)]) {
+                            getCellTextInfo(parts, canvas, { cellWidth: 40, cellHeight: 19 });
+                        }
+                    }
+                },
+            };
+        };
+        expect(await costRatio(row(1024), row(16))).toBeLessThan(4);
     });
 
     // The painter colors a plain cell from its look, a rule or a [Red] format; only a rich run carries its own color.

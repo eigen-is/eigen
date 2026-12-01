@@ -1,6 +1,7 @@
-// A cell's value as text: what the grid shows, how General aligns it, and the type and format that typed input infers,
-// such as "25%" read as 0.25 in a percent format. Its callers include the grid, the clipboard and the xlsx export. The
-// number format itself is the formula package's numberDisplay, which a chart's ticks share.
+// A cell's value as text: what the grid shows, how General aligns it, where wrapped text breaks, and the type and
+// format that typed input infers, such as "25%" read as 0.25 in a percent format. Its callers include the grid, the
+// clipboard and the xlsx export. The number format itself is the formula package's numberDisplay, which a chart's
+// ticks share.
 
 import { isError, numberDisplay } from '@workspace/formula/format';
 import { ERROR_LITERALS } from '@workspace/formula/text';
@@ -64,11 +65,12 @@ export function wrapsText(tb: string | undefined, value: unknown): boolean {
     return tb === '2' && typeof value === 'string';
 }
 
-// Where a wrapped line may break besides a line break: after a space, an en or em dash, or a CJK character, which
-// stands for a word. A word of any other script breaks only where it is longer than its line.
+// Where a wrapped line may break besides a line break: after a space, a hyphen, an en or em dash, or a CJK character,
+// which stands for a word. A word of any other script breaks only where it is longer than its line.
 export function breaksLineAfter(code: number): boolean {
     return (
         code === 32 ||
+        code === 45 ||
         code === 0x2013 ||
         code === 0x2014 ||
         (code >= 0x3000 && code <= 0x9fff) ||
