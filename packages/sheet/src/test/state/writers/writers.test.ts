@@ -32,8 +32,8 @@ function grid(...specs: SheetSpec[]) {
     return { ctx, apply, batches, sheet: () => reader(book).sheets()[0] };
 }
 
-// A canvas whose every character is 7 px wide and 11 px tall, in place of the grid's own.
-function measuring(ctx: Context) {
+// A canvas whose every character is 7 px wide and, unless said, 11 px tall, in place of the grid's own.
+function measuring(ctx: Context, ascent = 8) {
     const context = {
         font: '',
         textAlign: 'start',
@@ -42,7 +42,7 @@ function measuring(ctx: Context) {
         restore: () => {},
         measureText: (text: string) => ({
             width: text.length * 7,
-            actualBoundingBoxAscent: 8,
+            actualBoundingBoxAscent: ascent,
             actualBoundingBoxDescent: 3,
         }),
     };
@@ -178,7 +178,8 @@ describe('typeCell', () => {
                 looks: [['A2', { tb: '2' }]],
                 rows: [[[1, 1], { size: 400 }]],
             });
-            measuring(ctx);
+            // Glyphs taller than a row: one line of them would grow it, if a line that does not wrap were fitted.
+            measuring(ctx, 30);
             typeCell(ctx, apply, 0, 0, long);
             typeCell(ctx, apply, 1, 0, long);
             expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['input'], ['input']]);
