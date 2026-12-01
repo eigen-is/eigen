@@ -6,6 +6,7 @@
 
 import { Telling } from '@workspace/formula';
 import { GRID_ROWS } from '@workspace/formula/text';
+import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -32,7 +33,8 @@ export type ToWorker =
 // What the copy must now hold. `fresh` is a load: the copy starts over, and `refusal` is why it shows the blank book.
 // `taken` counts the `log` and `undo` messages answered so far, each by one post. After an own batch `refusal` is why
 // it did not land, and after a press `made` is the text of the batch it made, for the tab to append to its log.
-// `steps` counts the undo and the redo steps left. `settled` says the values are those of a finished recalc.
+// `steps` counts the undo and the redo steps left. `settled` says the values are those of a finished recalc. `weight`
+// is what the book weighs by the limits, for the tab to weigh its own batches on before it writes them ahead.
 type BookPost = {
     t: 'book';
     taken: number;
@@ -42,6 +44,7 @@ type BookPost = {
     notice?: Notice;
     made?: string;
     steps: [undo: number, redo: number];
+    weight: WorkbookWeight;
     dress?: DressPost;
     values: ValuePost;
     settled: boolean;
@@ -108,9 +111,17 @@ export class BookWorker {
     }
 
     // What every post says of the book as it is now.
-    private state(): Pick<BookPost, 't' | 'taken' | 'g' | 'steps' | 'settled'> {
-        this.due = !this.book.engine.settled();
-        return { t: 'book', taken: this.taken, g: this.book.g, steps: this.log?.steps() ?? [0, 0], settled: !this.due };
+    private state(): Pick<BookPost, 't' | 'taken' | 'g' | 'steps' | 'weight' | 'settled'> {
+        const { book, log, taken } = this;
+        this.due = !book.engine.settled();
+        return {
+            t: 'book',
+            taken,
+            g: book.g,
+            steps: log?.steps() ?? [0, 0],
+            weight: book.weight(),
+            settled: !this.due,
+        };
     }
 
     // The post after entries of the log or a press. A refused batch too can leave a formula to compute, the one it

@@ -2,14 +2,16 @@
 // tab applies its own edits at once, so a peer's batch the server put first arrives late. A yes promises the bytes of
 // the log's order once the clock is its last batch's, each refusal alike in both orders and none by the limits, and
 // inverses that apply alike, though their rectangles may follow another band layout. It says no when two ops write
-// one thing, or the late ops and the inverses might pass a limit.
+// one thing, or the late ops and the inverses might pass a limit by `heaviest`, which weighs the editor's own too.
 
+import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits } from '@workspace/lib/sheets/limits';
 import type { Op, Rect, Span } from '@workspace/lib/sheets/ops';
 import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { apart } from '@workspace/lib/sheets/rect';
 import { names } from './apply-format';
 import { filled } from './apply-input';
+import type { Dress } from './dress';
 import type { Extras } from './extras';
 import { unitsOf } from './extras';
 import { LINE_KEYS } from './line-runs';
@@ -27,8 +29,18 @@ export function commutes(
     // A structural op renumbers places, so it clashes with any op, and a late one even with nothing held.
     if (late.some(isStructural) || (late.length > 0 && held.some(isStructural))) return false;
     if (meet(book, sideOf(late), sideOf(held))) return false;
-    // The most the workbook can weigh once the late ops and the inverses land, in any order and when only some do: its
-    // weight now, plus per sheet the rows each written column may come to hold and the columns each cell format writes.
+    return fits(heaviest(book, book.weight(), [...late, ...inverses], book.engine)) === null;
+}
+
+// The most a workbook of weight `now` can weigh once these ops land, in any order and when only some do: per sheet the
+// rows each written column may come to hold past the length `columns` gives it now, and the columns each cell format
+// writes. What an op frees is not counted, nor what a structural op moves. The editor's door weighs its batches here.
+export function heaviest(
+    dress: Dress,
+    now: WorkbookWeight,
+    ops: readonly Op[],
+    columns: { columnLength: (sheet: string, column: number) => number },
+): WorkbookWeight {
     const written = new Map<string, { lengths: Map<number, number>; formats: Span[] }>();
     const of = (sheet: string) => {
         let entry = written.get(sheet);
@@ -38,9 +50,8 @@ export function commutes(
         }
         return entry;
     };
-    const now = book.weight();
     let { slots, runs, bands, extras, text, records } = now;
-    for (const op of [...late, ...inverses]) {
+    for (const op of ops) {
         if (op.kind === 'record') records += op.whole ? 1 : 0;
         if (op.kind === 'input') {
             const { lengths } = of(op.sheet);
@@ -59,17 +70,15 @@ export function commutes(
         }
     }
     for (const [sheet, { lengths, formats }] of written) {
-        const part = book.sheets.get(sheet);
+        const part = dress.sheets.get(sheet);
         // An op on a sheet that is gone is skipped.
         if (!part) continue;
-        for (const [column, length] of lengths) {
-            slots += Math.max(0, length - book.engine.columnLength(sheet, column));
-        }
+        for (const [column, rows] of lengths) slots += Math.max(0, rows - columns.columnLength(sheet, column));
         const growth = part.bands.growth(formats);
         runs += growth.runs;
         bands += growth.bands;
     }
-    return fits({ slots, runs, bands, extras, text, records, sheets: now.sheets }) === null;
+    return { slots, runs, bands, extras, text, records, sheets: now.sheets };
 }
 
 // What the ops of one side write per sheet, as rectangles a sweep sets against the other side's, and what their records
