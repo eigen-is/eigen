@@ -7,6 +7,8 @@ import type {
     Sheet as LibSheet,
     SheetConfig as LibSheetConfig,
 } from '@workspace/lib/sheets';
+import type { ChartRecord } from '@workspace/lib/sheets/ops';
+import type { ChartSpecTexts } from '@workspace/lib/types/chart';
 import type { Cell, EditorSheetConfigExtras, FilterConditionName, FilterEntry, SingleRange } from '../engine/types';
 import type { ConditionRuleType } from './modules/condition-format';
 
@@ -162,4 +164,7 @@ export type GlobalCache = {
     // The last press on the grid landed while a menu was open, so it only closes the menu. Read on the mousedown,
     // after Radix has closed the menu on the press's pointerdown.
     pressClosedMenu?: boolean;
+    // The chart this workbook last copied: the inline parts it put on the clipboard and the chart itself, with its
+    // ranges, which a paste of those same parts here keeps, as the wire carries only what every other app can read.
+    copiedChart?: { inline: ChartSpecTexts; chart: Readonly<ChartRecord> };
 };

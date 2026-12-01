@@ -1,0 +1,450 @@
+// The writers of images, charts and comment anchors in the editor's terms. Each writer's batch is read as the wire reads
+// it and landed on the workbook the context reads, so a test sees the records the sheet then holds, what the batch
+// said, and that the ops the workbook hands back put the sheet back as it was.
+
+import { describe, expect, test } from 'bun:test';
+import {
+    CHART_MAX_SIDE,
+    chartSpecTexts,
+    FLAT_CHART_LOOK,
+    newChartSpecParts,
+    readChartSpec,
+    sampleChartSpec,
+} from '@workspace/lib/charts';
+import type { ChartRecord, ImageRecord, Op, RecordOp } from '@workspace/lib/sheets/ops';
+import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
+import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { toA1 } from '../../../engine/a1-notation';
+import { applyOps } from '../../../engine/book/apply-ops';
+import type { Workbook } from '../../../engine/book/workbook';
+import { CHART_RANGE_REFUSALS } from '../../../engine/chart-range';
+import type { Context } from '../../../state/context';
+import {
+    anchorComment,
+    deleteFloatingObject,
+    duplicateFloatingObject,
+    insertChart,
+    insertImage,
+    pasteCharts,
+    reorderFloatingObject,
+    setChartDataRange,
+    setChartLook,
+    setChartSpec,
+    unanchorComment,
+    updateFloatingBox,
+} from '../../../state/writers/objects';
+import type { SheetSpec } from '../../book';
+import { reader, workbookOf } from '../../book';
+import { bookContext } from '../factories/book-context';
+
+installHappyDom();
+
+// A grid over a workbook, the door of a test: each batch is kept, read as the wire reads it and landed, and the ops
+// that undo it are kept beside it. `undo` lands the last of them.
+function grid(params: Partial<Context>, ...specs: SheetSpec[]) {
+    const book: Workbook = workbookOf(...specs);
+    const ctx: Context = bookContext(book, { allowEdit: true, ...params });
+    const batches: Op[][] = [];
+    const inverses: Op[][] = [];
+    // A read-only grid's door takes nothing, as the Session's does.
+    const apply = (ops: Op[]) => {
+        if (!ctx.allowEdit) return false;
+        const batch = readEntry(JSON.stringify({ g: book.g, now: 45_000, seed: 1, ops }));
+        if (!batch) throw new Error(`no batch on the wire: ${JSON.stringify(ops)}`);
+        batches.push(ops);
+        inverses.push(applyOps(book, batch.ops));
+        return true;
+    };
+    const sheet = (id = 's1') => {
+        const found = reader(book).sheet(id);
+        if (!found) throw new Error(`no sheet ${id}`);
+        return found;
+    };
+    const undo = () => applyOps(book, inverses.pop() ?? []);
+    return { ctx, apply, batches, sheet, undo };
+}
+
+const image: ImageRecord = { index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
+const inlineSpec = (): ChartSpec => ({
+    ...sampleChartSpec('column'),
+    data: { source: 'inline', categories: ['A', 'B'], series: [{ id: 's-1', name: 'S', values: [1, 2] }] },
+});
+const chart: ChartRecord = { index: 'a1', x: 400, y: 30, width: 300, height: 200, ...newChartSpecParts(inlineSpec()) };
+const objects: SheetSpec = { id: 's1', records: { image: { i1: image }, chart: { c1: chart } } };
+
+// One cell selected, the focus on it.
+const at = (row: number, column: number): Partial<Context> => ({
+    selections: [{ row: [row, row], column: [column, column], row_focus: row, column_focus: column }],
+});
+
+const ref = (row: [number, number], column: [number, number], sheetId = 's1'): CellRangeRef => ({
+    sheetId,
+    row,
+    column,
+});
+
+//      A        B        C        D
+// 1    Month    North    South    East
+// 2    Jan      10       20       30
+// 3    Feb      11       21       31
+// 4    Mar      12       22       32
+// 5    Apr      13       23       33
+const months: (string | number)[][] = [
+    ['Month', 'North', 'South', 'East'],
+    ['Jan', 10, 20, 30],
+    ['Feb', 11, 21, 31],
+    ['Mar', 12, 22, 32],
+    ['Apr', 13, 23, 33],
+];
+const table = (rows: (string | number)[][]): SheetSpec => ({
+    id: 's1',
+    cells: Object.fromEntries(rows.flatMap((row, r) => row.map((value, c) => [toA1(r, c), value]))),
+});
+// A header row over `rows` rows of `columns` numbers.
+const numbers = (rows: number, columns: number) => [
+    Array.from({ length: columns }, (_, c) => `S${c}`),
+    ...Array.from({ length: rows }, (_, r) => Array.from({ length: columns }, (_, c) => r + c)),
+];
+
+const recordOps = (batch: Op[] | undefined): RecordOp[] =>
+    (batch ?? []).flatMap((op) => (op.kind === 'record' ? [op] : []));
+
+describe('insertImage', () => {
+    test('an insert is one record above every image and chart, at the selected cell, under a new id', () => {
+        const { ctx, apply, batches, sheet } = grid(at(2, 1), objects);
+        insertImage(ctx, apply, 'dog.png', 40, 30);
+        const [op, ...rest] = recordOps(batches[0]);
+        expect(rest).toEqual([]);
+        expect(op).toMatchObject({ type: 'image', whole: 1 });
+        const made = sheet().records('image').get(op.id);
+        expect(made).toMatchObject({ mediaName: 'dog.png', x: 100, y: 40, width: 40, height: 30 });
+        expect(made && made.index > chart.index).toBe(true);
+        expect(op.id).not.toBe('i1');
+    });
+
+    test('a large image is scaled down whole to the largest side, and a merged cell lands it at the corner', () => {
+        const { ctx, apply, batches, sheet } = grid(at(3, 2), { id: 's1', merges: ['B2:C4'] });
+        insertImage(ctx, apply, 'wide.png', CHART_MAX_SIDE * 2, CHART_MAX_SIDE, 15);
+        const [op] = recordOps(batches[0]);
+        expect(sheet().records('image').get(op.id)).toMatchObject({
+            x: 100,
+            y: 20,
+            width: CHART_MAX_SIDE,
+            height: CHART_MAX_SIDE / 2,
+            angle: 15,
+        });
+    });
+
+    test('a viewer writes nothing', () => {
+        const { ctx, apply, batches } = grid({ ...at(0, 0), allowEdit: false }, objects);
+        insertImage(ctx, apply, 'dog.png', 40, 30);
+        expect(batches).toEqual([]);
+    });
+});
+
+describe.each([
+    { kind: 'image' as const, id: 'i1', object: image },
+    { kind: 'chart' as const, id: 'c1', object: chart },
+])('a floating $kind', ({ kind, id, object }) => {
+    const stored = (sheet: ReturnType<ReturnType<typeof grid>['sheet']>) =>
+        kind === 'image' ? sheet.records('image').get(id) : sheet.records('chart').get(id);
+
+    test('a move, resize or rotate writes only the fields that changed, a first angle as an add', () => {
+        const { ctx, apply, batches, sheet } = grid({}, objects);
+        updateFloatingBox(ctx, apply, { kind, id }, { x: object.x + 5, y: object.y, width: object.width });
+        updateFloatingBox(ctx, apply, { kind, id }, { angle: 30 });
+        expect(recordOps(batches[0])).toEqual([
+            { kind: 'record', sheet: 's1', type: kind, id, set: { x: object.x + 5 } },
+        ]);
+        expect(recordOps(batches[1])).toEqual([{ kind: 'record', sheet: 's1', type: kind, id, set: { angle: 30 } }]);
+        expect(stored(sheet())).toMatchObject({ x: object.x + 5, angle: 30 });
+    });
+
+    test('a box past the grid or the largest side is stored clamped, and one that changes nothing writes nothing', () => {
+        const { ctx, apply, batches, sheet } = grid({}, objects);
+        updateFloatingBox(ctx, apply, { kind, id }, { x: -50, width: 1e9 });
+        expect(stored(sheet())).toMatchObject({ x: 0, width: CHART_MAX_SIDE });
+        updateFloatingBox(ctx, apply, { kind, id }, { x: 0, y: object.y, angle: 0 });
+        expect(batches).toHaveLength(1);
+    });
+
+    test('a duplicate is one add of the record as stored, a step down and right, above every object, selected', () => {
+        const { ctx, apply, batches, sheet } = grid({}, objects);
+        duplicateFloatingObject(ctx, apply, { kind, id });
+        const [op, ...rest] = recordOps(batches[0]);
+        expect(rest).toEqual([]);
+        expect(op).toMatchObject({ type: kind, whole: 1 });
+        const { index, x, y, ...carried } = object;
+        const copy = kind === 'image' ? sheet().records('image').get(op.id) : sheet().records('chart').get(op.id);
+        expect(copy).toMatchObject({ ...carried, x: x + 10, y: y + 10 });
+        expect(copy && copy.index > 'a1').toBe(true);
+        expect(ctx.activeObject).toEqual({ kind, id: op.id });
+    });
+
+    test('a delete is one record op that lets go of the selection, and its undo brings the record back', () => {
+        const { ctx, apply, batches, sheet, undo } = grid({ activeObject: { kind, id } }, objects);
+        deleteFloatingObject(ctx, apply, { kind, id });
+        expect<unknown>(batches[0]).toEqual([{ kind: 'record', sheet: 's1', type: kind, id }]);
+        expect(stored(sheet())).toBeUndefined();
+        expect(ctx.activeObject).toBeUndefined();
+        undo();
+        expect(stored(sheet())).toEqual(object);
+    });
+
+    test('a viewer moves, duplicates and deletes nothing', () => {
+        const { ctx, apply, batches } = grid({ allowEdit: false }, objects);
+        updateFloatingBox(ctx, apply, { kind, id }, { x: 300 });
+        duplicateFloatingObject(ctx, apply, { kind, id });
+        deleteFloatingObject(ctx, apply, { kind, id });
+        reorderFloatingObject(ctx, apply, { kind, id }, 'toFront');
+        expect(batches).toEqual([]);
+    });
+});
+
+describe('reorderFloatingObject', () => {
+    test('an image goes above a chart and back below it, one index written each way', () => {
+        const { ctx, apply, batches, sheet } = grid({}, objects);
+        reorderFloatingObject(ctx, apply, { kind: 'image', id: 'i1' }, 'forward');
+        expect(recordOps(batches[0]).map(({ type, id }) => [type, id])).toEqual([['image', 'i1']]);
+        expect((sheet().records('image').get('i1')?.index ?? '') > chart.index).toBe(true);
+        reorderFloatingObject(ctx, apply, { kind: 'image', id: 'i1' }, 'toBack');
+        expect(recordOps(batches[1]).map(({ type, id }) => [type, id])).toEqual([['image', 'i1']]);
+        expect((sheet().records('image').get('i1')?.index ?? '') < chart.index).toBe(true);
+    });
+
+    test('a move over tied indices never throws, and writes the repair with the move', () => {
+        const tied: SheetSpec = {
+            id: 's1',
+            records: {
+                image: { i1: image, i2: { ...image, mediaName: 'b.png' } },
+                chart: { c1: { ...chart, index: 'a0' } },
+            },
+        };
+        const { ctx, apply, sheet } = grid({}, tied);
+        expect(() => reorderFloatingObject(ctx, apply, { kind: 'image', id: 'i1' }, 'forward')).not.toThrow();
+        const keys = [
+            sheet().records('image').get('i1')?.index,
+            sheet().records('image').get('i2')?.index,
+            sheet().records('chart').get('c1')?.index,
+        ];
+        expect(new Set(keys).size).toBe(3);
+    });
+
+    test('the top object brought forward writes nothing', () => {
+        const { ctx, apply, batches } = grid({}, objects);
+        reorderFloatingObject(ctx, apply, { kind: 'chart', id: 'c1' }, 'forward');
+        expect(batches).toEqual([]);
+    });
+});
+
+describe('insertChart', () => {
+    test('charts the selection below itself at Google’s size, selected, with a seed and no other look field', () => {
+        const selections = [{ row: [0, 4], column: [0, 3], row_focus: 0, column_focus: 0 }];
+        const { ctx, apply, batches, sheet } = grid({ selections }, table(months));
+        insertChart(ctx, apply);
+        expect(ctx.warning).toBeUndefined();
+        const [op, ...rest] = recordOps(batches[0]);
+        expect(rest).toEqual([]);
+        const made = sheet().records('chart').get(op.id);
+        expect(made).toMatchObject({ x: 0, y: 100, width: 600, height: 371 });
+        expect(Object.keys(made ?? {}).filter((key) => key in FLAT_CHART_LOOK)).toEqual(['seed']);
+        expect(ctx.activeObject).toEqual({ kind: 'chart', id: op.id });
+        const spec = made && readChartSpec(made).spec;
+        expect(spec).toMatchObject({
+            chart: { type: 'column' },
+            title: { text: 'North, South and East' },
+            axes: { x: { title: { text: 'Month' } } },
+        });
+        expect(spec?.data).toMatchObject({
+            source: 'range',
+            categories: ref([1, 4], [0, 0]),
+            series: [
+                { name: ref([0, 0], [1, 1]), values: ref([1, 4], [1, 1]) },
+                { name: ref([0, 0], [2, 2]), values: ref([1, 4], [2, 2]) },
+                { name: ref([0, 0], [3, 3]), values: ref([1, 4], [3, 3]) },
+            ],
+        });
+    });
+
+    test('a single selected cell charts the table around it, and takes the selection from a selected image', () => {
+        const { ctx, apply, batches, sheet } = grid(
+            { ...at(1, 2), activeObject: { kind: 'image', id: 'img' } },
+            table(months),
+        );
+        insertChart(ctx, apply);
+        const [op] = recordOps(batches[0]);
+        const made = sheet().records('chart').get(op.id);
+        expect(made && readChartSpec(made).spec?.data).toMatchObject({ categories: ref([1, 4], [0, 0]) });
+        expect(made?.y).toBe(100);
+        expect(ctx.activeObject).toEqual({ kind: 'chart', id: op.id });
+    });
+
+    test('a viewer inserts nothing', () => {
+        const { ctx, apply, batches } = grid({ ...at(0, 0), allowEdit: false }, table(months));
+        insertChart(ctx, apply);
+        expect(batches).toEqual([]);
+        expect(ctx.activeObject).toBeUndefined();
+    });
+
+    test('a selection or a table around one cell past the values a chart draws is refused as too much data', () => {
+        const tall = numbers(2100, 2);
+        const whole = grid({ selections: [{ row: [0, 2100], column: [0, 1] }] }, table(tall));
+        insertChart(whole.ctx, whole.apply);
+        expect(whole.ctx.warning).toBe(CHART_RANGE_REFUSALS['too-many-points']);
+        const around = grid(at(5, 1), table(tall));
+        insertChart(around.ctx, around.apply);
+        expect(around.ctx.warning).toBe(CHART_RANGE_REFUSALS['too-many-points']);
+        expect([...whole.batches, ...around.batches]).toEqual([]);
+    });
+
+    test('more series than a chart holds is refused as too many series', () => {
+        const { ctx, apply, batches } = grid(
+            { selections: [{ row: [0, 40], column: [0, 39] }] },
+            table(numbers(40, 40)),
+        );
+        insertChart(ctx, apply);
+        expect(ctx.warning).toBe(CHART_RANGE_REFUSALS['too-many-series']);
+        expect(batches).toEqual([]);
+    });
+});
+
+describe('pasteCharts', () => {
+    const item = (parts = chartSpecTexts(chart) ?? {}): EigenClipboardChartItem => ({
+        type: 'chart',
+        parts,
+        width: 320,
+        height: 180,
+        look: { ...FLAT_CHART_LOOK, color: '#334455', seed: 4242 },
+    });
+
+    test('a paste lands at the selected cell at its size, its parts as they came and its look, selected', () => {
+        const { ctx, apply, batches, sheet } = grid(at(1, 1), objects);
+        const { specLegend, ...lacking } = chartSpecTexts(chart) ?? {};
+        pasteCharts(ctx, apply, [item(lacking)]);
+        const [op, ...rest] = recordOps(batches[0]);
+        expect(rest).toEqual([]);
+        const made = sheet().records('chart').get(op.id);
+        expect(made).toMatchObject({ x: 100, y: 20, width: 320, height: 180, color: '#334455', seed: 4242 });
+        expect(made?.specLegend).toBe('');
+        expect(made?.specData).toBe(chart.specData);
+        expect(made && made.index > chart.index).toBe(true);
+        expect(ctx.activeObject).toEqual({ kind: 'chart', id: op.id });
+    });
+
+    test('several charts paste as one batch, each above the one before', () => {
+        const { ctx, apply, batches, sheet } = grid(at(0, 0), objects);
+        pasteCharts(ctx, apply, [item(), item()]);
+        const ops = recordOps(batches[0]);
+        expect(batches).toHaveLength(1);
+        const [first, second] = ops.map(({ id }) => sheet().records('chart').get(id)?.index ?? '');
+        expect(second > first && first > chart.index).toBe(true);
+    });
+
+    test('a paste of this workbook’s own copy keeps the ranges it was copied with', () => {
+        const ranged: ChartRecord = {
+            ...chart,
+            ...newChartSpecParts({
+                ...inlineSpec(),
+                data: {
+                    source: 'range',
+                    categories: ref([1, 2], [0, 0]),
+                    series: [{ id: 's-1', name: ref([0, 0], [1, 1]), values: ref([1, 2], [1, 1]) }],
+                },
+            }),
+        };
+        const inline = chartSpecTexts(chart) ?? {};
+        const { ctx, apply, batches, sheet } = grid(at(0, 0), objects);
+        pasteCharts(ctx, apply, [item(inline)], { inline, chart: ranged });
+        const [op] = recordOps(batches[0]);
+        expect(sheet().records('chart').get(op.id)?.specData).toBe(ranged.specData);
+    });
+
+    test('a side past the largest is stored as the largest', () => {
+        const { ctx, apply, batches, sheet } = grid(at(0, 0), objects);
+        pasteCharts(ctx, apply, [{ ...item(), width: 1e9, height: -5 }]);
+        const [op] = recordOps(batches[0]);
+        expect(sheet().records('chart').get(op.id)).toMatchObject({ width: CHART_MAX_SIDE, height: 1 });
+    });
+});
+
+describe('a chart’s spec, look and data range', () => {
+    test('a type edit is one replace of its part, and an edit that changes nothing writes nothing', () => {
+        const { ctx, apply, batches, sheet } = grid({}, objects);
+        setChartSpec(ctx, apply, 'c1', [{ op: 'set', path: ['chart', 'type'], value: 'line' }]);
+        const [op, ...rest] = recordOps(batches[0]);
+        expect(rest).toEqual([]);
+        expect(Object.keys(op.set ?? {})).toEqual(['specChart']);
+        const made = sheet().records('chart').get('c1');
+        expect(made && readChartSpec(made).spec?.chart.type).toBe('line');
+        setChartSpec(ctx, apply, 'c1', [{ op: 'set', path: ['chart', 'type'], value: 'line' }]);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('a look edit writes only the fields given that change', () => {
+        const { ctx, apply, batches, sheet } = grid({}, objects);
+        setChartLook(ctx, apply, 'c1', { color: '#112233', roughness: 2 });
+        expect(recordOps(batches[0])).toEqual([
+            { kind: 'record', sheet: 's1', type: 'chart', id: 'c1', set: { color: '#112233', roughness: 2 } },
+        ]);
+        setChartLook(ctx, apply, 'c1', { color: '#112233' });
+        expect(batches).toHaveLength(1);
+        expect(sheet().records('chart').get('c1')).toMatchObject({ color: '#112233', roughness: 2 });
+    });
+
+    test('a typed data range is set up from its cells and keeps each series’ color', () => {
+        const selections = [{ row: [0, 4], column: [0, 3], row_focus: 0, column_focus: 0 }];
+        const { ctx, apply, batches, sheet } = grid({ selections }, table(months));
+        insertChart(ctx, apply);
+        const [{ id }] = recordOps(batches[0]);
+        const made = sheet().records('chart').get(id);
+        const spec = made && readChartSpec(made).spec;
+        if (spec?.data.source !== 'range') throw new Error('no range chart');
+        setChartSpec(ctx, apply, id, [
+            { op: 'set', path: ['series', spec.data.series[0].id, 'color'], value: '#000000' },
+        ]);
+        setChartDataRange(ctx, apply, id, ref([0, 4], [0, 1]));
+        const ranged = sheet().records('chart').get(id);
+        const after = ranged && readChartSpec(ranged).spec;
+        expect(after?.title.text).toBe('North, South and East');
+        expect(after?.data).toMatchObject({
+            categories: ref([1, 4], [0, 0]),
+            series: [{ name: ref([0, 0], [1, 1]), values: ref([1, 4], [1, 1]) }],
+        });
+        expect(after?.data.series.map(({ id: series }) => after.series[series].color)).toEqual(['#000000']);
+    });
+
+    test('a viewer writes no spec, look or range', () => {
+        const { ctx, apply, batches } = grid({ allowEdit: false }, objects);
+        setChartSpec(ctx, apply, 'c1', [{ op: 'set', path: ['chart', 'type'], value: 'line' }]);
+        setChartLook(ctx, apply, 'c1', { color: '#112233' });
+        expect(batches).toEqual([]);
+    });
+});
+
+describe('comment anchors', () => {
+    test('a card put on a cell is one comment record under the card’s id, on the current sheet', () => {
+        const { ctx, apply, batches, sheet } = grid({ currentSheetId: 's2' }, { id: 's1' }, { id: 's2' });
+        anchorComment(ctx, apply, 3, 2, 'card-1');
+        expect(batches[0]).toEqual([
+            { kind: 'record', sheet: 's2', type: 'comment', id: 'card-1', set: { row: 3, column: 2 }, whole: 1 },
+        ]);
+        expect(sheet('s2').comments(3, 2)).toEqual(['card-1']);
+    });
+
+    test('a card taken off leaves the tab that holds it, whichever is open, and a card on no cell writes nothing', () => {
+        const { ctx, apply, batches, sheet, undo } = grid(
+            {},
+            { id: 's1' },
+            { id: 's2', records: { comment: { 'card-1': { row: 1, column: 1 } } } },
+        );
+        unanchorComment(ctx, apply, 'card-1');
+        expect(batches[0]).toEqual([{ kind: 'record', sheet: 's2', type: 'comment', id: 'card-1' }]);
+        expect(sheet('s2').comments(1, 1)).toEqual([]);
+        unanchorComment(ctx, apply, 'card-2');
+        expect(batches).toHaveLength(1);
+        undo();
+        expect(sheet('s2').comments(1, 1)).toEqual(['card-1']);
+    });
+});
