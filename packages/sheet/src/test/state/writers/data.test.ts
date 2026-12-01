@@ -262,6 +262,14 @@ describe('a filter', () => {
         ]);
     });
 
+    test('lists each hidden row once, in runs', () => {
+        const { ctx, apply, sheet } = grid(TABLE);
+        select(ctx, [2, 2], [1, 1]);
+        createFilter(ctx, apply);
+        filterColumn(ctx, apply, 1, [3, 2, 2, 3]);
+        expect([...sheet().records('filterColumn').values()].map(({ rows }) => rows)).toEqual([[[2, 3]]]);
+    });
+
     test('of a column with no filter on the sheet writes nothing', () => {
         const { ctx, apply, batches } = grid(TABLE);
         filterColumn(ctx, apply, 1, [2]);
@@ -423,6 +431,44 @@ describe('a conditional-format rule', () => {
         ]);
         addConditionRule(ctx, apply, dialog({ rulesType: 'equal', rulesValue: 'FY2024' }));
         expect(cf(ctx)[1][1]).toMatchObject({ conditionName: 'equal', conditionValue: ['FY2024'] });
+    });
+
+    test('over several ranges reads a typed reference from the top-left of the first', () => {
+        const { ctx, apply } = grid({ cells: { A1: 4 } });
+        ctx.selections = [
+            { row: [3, 4], column: [2, 2] },
+            { row: [0, 1], column: [1, 1] },
+        ];
+        addConditionRule(ctx, apply, dialog({ rulesValue: '=A1' }));
+        expect(cf(ctx).map(([, rule]) => rule)).toMatchObject([
+            { conditionName: 'formula', conditionValue: ['=RC>R[-3]C[-2]'] },
+        ]);
+    });
+
+    test('goes after the rules the sheet has, whatever order its validation rules hold', () => {
+        const { ctx, apply } = grid({
+            records: {
+                conditionalFormat: {
+                    old: {
+                        type: 'colorGradation',
+                        ranges: [[0, 0, 0, 0]],
+                        order: 'a5',
+                        format: ['#ffffff', '#000000'],
+                    },
+                },
+                validation: {
+                    v: {
+                        ranges: [[9, 9, 9, 9]],
+                        order: 'a0',
+                        rule: { type: 'number', type2: 'between', value1: '1', value2: '9' },
+                    },
+                },
+            },
+        });
+        select(ctx, [0, 4], [0, 0]);
+        addPresetRule(ctx, apply, 'solidColorDataBar_1');
+        addConditionRule(ctx, apply, dialog({}));
+        expect(cf(ctx).map(([id, { type }]) => (id === 'old' ? id : type))).toEqual(['old', 'dataBar', 'default']);
     });
 
     test('a preset adds a color scale or a data bar over the selection, and an unknown preset nothing', () => {
