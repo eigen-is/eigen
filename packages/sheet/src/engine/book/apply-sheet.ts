@@ -88,7 +88,8 @@ function copied(book: Workbook, { copy, id, order }: Extract<SheetOp, { copy: un
     if (merge) records.merge = minted(merge);
     if (filter) {
         records.filter = minted(filter);
-        for (const [at, old] of Object.keys(filter).entries()) filters.set(old, Object.keys(records.filter)[at]);
+        const ids = Object.keys(records.filter);
+        for (const [at, old] of Object.keys(filter).entries()) filters.set(old, ids[at]);
     }
     if (filterColumn) {
         records.filterColumn = minted(filterColumn, (column) => ({
