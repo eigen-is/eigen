@@ -26,9 +26,8 @@ import { settleView } from './view';
 
 // The tab's document as a Session reaches it, which the host builds once over its collab document.
 export type BookDocument = {
-    // The stored snapshot's text, none before the first fold, and the log's entries as they are now, null where one
-    // is no text. From then on `peers` gets the entries others insert, with the index they took, and `again` is
-    // called when the snapshot changes or entries leave the log, which the book cannot follow.
+    // The snapshot's text, none before the first fold, and the log's entries now, null for one that is no text. Then
+    // `peers` gets the entries others insert, and `again` says the snapshot changed or entries left the log.
     open: (
         peers: (at: number, entries: (string | null)[]) => void,
         again: () => void,
@@ -168,9 +167,8 @@ export class Session {
         return session;
     }
 
-    // Starts the worker on the document as it is now, and returns the function that stops it, for the tab's unmount.
-    // `replace` takes the Session that loads the document again in place of this one, which shows what this one
-    // shows until its own load lands.
+    // Starts the worker on the document and returns its stop, for the unmount. `replace` takes the Session that loads
+    // the document again in place of this one, showing what this one shows until its own load lands.
     public readonly run = (replace: (next: Session) => void): (() => void) => {
         const worker = spare ?? startWorker();
         spare = undefined;
@@ -253,9 +251,8 @@ export class Session {
         ctx.computing = true;
     }
 
-    // The step's edit, as one batch at the end of the log, shown in the step's Context at once. A read-only grid
-    // applies nothing. A batch the worker would refuse midway is refused here, before the copy holds what may be
-    // gigabytes, and a text past the batch bound would read as no batch on every reader.
+    // The step's edit, one batch at the end of the log, shown at once. A batch the worker would refuse midway is
+    // refused here, before the copy holds gigabytes, and so is one past the batch bound, which no reader would read.
     private apply(ctx: Context, ops: Op[]): boolean {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return false;
@@ -368,9 +365,8 @@ export class Session {
         this.weight = message.weight;
         if (message.settled) this.retried = false;
         if (message.notice) this.notice = NOTICES[message.notice];
-        // After a load `refusal` is why the document shows blank, and the load's post has taken nothing, as nothing is
-        // pressed. After a press it says the step could not be made, which shows nothing; after any other message,
-        // that the book refused the tab's own batch.
+        // Only the refusal of an own batch is said: one after a press, a step that could not be made, shows nothing,
+        // and one after a load, when `taken` and `pressed` are both 0, is why the book shows blank.
         else if (message.refusal && this.taken !== this.pressed) this.notice = REFUSED[message.refusal];
         if (dress) this.dress.wear(dress);
         this.view.land(values);

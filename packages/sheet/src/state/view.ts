@@ -115,9 +115,8 @@ function layOut(ctx: Context, row = 0, column = 0): void {
     createFilterOptions(ctx);
 }
 
-// The grid a sheet shows reaches everything it draws or anchors, never less than the default grid. A line that only
-// holds a key shows nothing, so a file that hides every row below its data keeps them off the screen, and a validation
-// is a rule over cells, so a list over a whole column shows on the rows the grid has.
+// The grid a sheet shows reaches everything it draws or anchors, never less than the default. A line that only holds a
+// key, such as a hidden row below the data, shows nothing, nor does a validation, a rule over whole columns.
 export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
     const { frozenRows = 0, frozenColumns = 0, defaultRowHeight, defaultColWidth } = sheet.fields;

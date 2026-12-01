@@ -51,9 +51,8 @@ export function dragLine(ctx: Context, apply: Apply, rows: boolean, line: number
     apply([{ kind: 'format', sheet: sheet.id, lines: rows ? 'rows' : 'columns', spans, set: { size, custom: 1 } }]);
 }
 
-// A double click on a column's edge: the column takes the width of its widest shown text, measured on the grid's own
-// canvas. A merge across columns lays its text over all of them, so it widens none. A column with no text goes back to
-// the default width, as in Excel.
+// A double click on a column's edge: it takes its widest shown text's width on the grid's canvas, or the default with
+// none, as in Excel. A merge across columns lays its text over all of them, so it widens none.
 export function fitColumn(ctx: Context, apply: Apply, column: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const measure = ctx.getRefs().canvas.current?.getContext('2d');
