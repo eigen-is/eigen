@@ -10,7 +10,6 @@ import type { CellAttrs, ChartRecord, ImageRecord } from '@workspace/lib/sheets/
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
-import { serializeFill } from '@workspace/lib/vector';
 import type { EngineBook } from '@workspace/sheet/engine';
 import { toA1 } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
@@ -404,10 +403,9 @@ describe('Sheets HTML export — charts', () => {
     });
 
     test('a chart draws the look it stores, its hatch clipped to each bar, through the sanitizer', () => {
-        const fill = serializeFill({ type: 'solid', color: 'transparent', style: 'zigzag' });
         const doc = sheetsHtmlDocument({
             title: 'T',
-            book: withChart({ ...chartOn('data'), fill, color: '#334455', roughness: 1, seed: 7 }),
+            book: withChart({ ...chartOn('data'), seriesFillStyle: 'zigzag', color: '#334455', roughness: 1, seed: 7 }),
             mediaUrls: NO_MEDIA,
             mode: 'pdf',
             lost: () => {},
