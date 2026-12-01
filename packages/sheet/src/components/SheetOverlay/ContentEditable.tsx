@@ -1,12 +1,13 @@
+// The editable box behind the in-cell editor and the formula bar. It reports its HTML on each input and on blur, and
+// never writes HTML itself: openCellEditor and the formula helpers fill it, each escaping the cell's text.
+
 import type React from 'react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 
 type ContentEditableProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> & {
-    initialContent?: string;
     innerRef?: (e: HTMLDivElement | null) => void;
     onChange?: (html: string, isBlur?: boolean) => void;
     onBlur?: (e: React.FocusEvent<HTMLDivElement, Element>) => void;
-    autoFocus?: boolean;
     allowEdit?: boolean;
 };
 
@@ -14,29 +15,14 @@ export const ContentEditable: React.FC<ContentEditableProps> = ({
     innerRef,
     onChange,
     onBlur,
-    autoFocus,
     allowEdit: allowEditProp,
-    initialContent,
     ...restProps
 }) => {
     const lastHtml = useRef('');
     const root = useRef<HTMLDivElement | null>(null);
 
-    useEffect(() => {
-        if (autoFocus) {
-            root.current?.focus();
-        }
-    }, [autoFocus]);
-
-    // UNSAFE_componentWillUpdate
-    useEffect(() => {
-        if (initialContent && root.current != null) {
-            root.current.innerHTML = initialContent;
-        }
-    }, [initialContent]);
-
-    const fnEmitChange = useCallback(
-        (__: unknown, isBlur?: boolean) => {
+    const emitChange = useCallback(
+        (_event: unknown, isBlur?: boolean) => {
             let html: string | undefined;
 
             if (root.current != null) {
@@ -62,9 +48,9 @@ export const ContentEditable: React.FC<ContentEditableProps> = ({
                 innerRef?.(e);
             }}
             tabIndex={0}
-            onInput={fnEmitChange}
+            onInput={emitChange}
             onBlur={(e) => {
-                fnEmitChange(null, true);
+                emitChange(null, true);
                 onBlur?.(e);
             }}
             contentEditable={allowEdit}

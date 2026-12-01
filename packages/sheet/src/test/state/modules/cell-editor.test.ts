@@ -172,6 +172,21 @@ test('a formula of the book opens as it is typed at its cell, a reference to ano
     expect(box.textContent).toBe('=IFERROR(A3/Two!A1,"No <input> yet")');
 });
 
+test('a formula a peer stored that does not parse opens as text, its markup escaped', () => {
+    const box = opened({ cells: { A1: { f: '=x<img src=q onerror=alert(1)>' } } });
+    expect(box.querySelector('img')).toBeNull();
+    expect(box.textContent).toBe('x<img src=q onerror=alert(1)>');
+});
+
+test('a reference to a sheet whose name holds markup opens with the name as text', () => {
+    const name = '<img src=q onerror=alert(1)>';
+    const ctx = bookContext(workbookOf({ cells: { A1: `='${name}'!A1&"<b>"` } }, { name, cells: { A1: 3 } }));
+    ctx.getRefs().cellInput.current = input;
+    openCellEditor(ctx, 0, 0);
+    expect(input.querySelector('img, b')).toBeNull();
+    expect(input.textContent).toBe(`='${name}'!A1&"<b>"`);
+});
+
 test('a cell shows in the bar as a person edits it: a formula, a date and a percent as shown, a number as held', () => {
     const sheet = cellsOfFirst({
         cells: { A1: 0.5, A2: 1234.5678, A3: 46026, A4: true, A5: '<b>text</b>', A6: '=A1*2', A8: 0.1 + 0.2 },

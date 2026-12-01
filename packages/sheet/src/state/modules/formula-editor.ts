@@ -84,7 +84,7 @@ function functionHTML(txt: string) {
                 str = '';
             }
         }
-        // Fix the issue where entering a formula like ='1-2'!A1 causes only 2'!A1 to be colored as sheet-formula-functionrange-cell, while '1- remains black.
+        // A quoted sheet name keeps its operators, so ='1-2'!A1 colors as one reference.
         else if (s === "'" && matchConfig.dquote === 0) {
             str += "'";
             matchConfig.squote = matchConfig.squote === 0 ? 1 : 0;
@@ -190,9 +190,10 @@ function functionHTML(txt: string) {
     return function_str;
 }
 
+// Text that is no formula is escaped too: the bar shows a stored formula that never parsed without its =.
 export function functionHTMLGenerate(txt: string) {
     if (txt.length === 0 || txt.substring(0, 1) !== '=') {
-        return txt;
+        return escapeHtml(txt);
     }
 
     resetFunctionHTMLIndex();
@@ -260,10 +261,8 @@ export function insertFormulaFunctionDom(target: HTMLElement, formulaName: strin
         range.deleteContents();
     }
 
-    const functionStr = `<span dir="auto" class="sheet-formula-text-func">${formulaName}</span>`;
-    const lParStr = `<span dir="auto" class="sheet-formula-text-lpar">(</span>`;
-    const functionNode = new DOMParser().parseFromString(functionStr, 'text/html').body.childNodes[0];
-    const lParNode = new DOMParser().parseFromString(lParStr, 'text/html').body.childNodes[0];
+    const functionNode = formulaSpan('sheet-formula-text-func', formulaName);
+    const lParNode = formulaSpan('sheet-formula-text-lpar', '(');
 
     if (range.startContainer.parentNode) {
         range.setStart(range.startContainer.parentNode, 1);
@@ -274,6 +273,14 @@ export function insertFormulaFunctionDom(target: HTMLElement, formulaName: strin
     selection.removeAllRanges();
     selection.addRange(range);
     return true;
+}
+
+function formulaSpan(className: string, text: string): HTMLSpanElement {
+    const span = document.createElement('span');
+    span.dir = 'auto';
+    span.className = className;
+    span.textContent = text;
+    return span;
 }
 
 function tokenAtCaret() {
@@ -333,10 +340,8 @@ function enclosingFunctionName($editor: HTMLDivElement, currSelection: Node) {
             continue;
         }
 
-        // The function header at $span[i] may not actually bracket the caret —
-        // if any rpar appears between i and currentIndex, this is a closed call,
-        // not the enclosing one. Skip it (recording the bracket span in
-        // exceptIndex so nested closed calls aren't reconsidered).
+        // A closing bracket between this name and the caret makes it a closed call, not the enclosing one. Its span
+        // is remembered so a call nested in it is not taken either.
         let closedAt = -1;
         for (let a = i; a <= currentIndex; a += 1) {
             if (a >= exceptIndex[0] && a <= exceptIndex[1]) continue;
@@ -430,7 +435,7 @@ function opensRange(text: string) {
 
 // What a formula opens with in the editor: `=NAME(`, each part in the color of plain formula text.
 export function functionCallHtml(name: string) {
-    return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${name}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
+    return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${escapeHtml(name)}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
 }
 
 export function handleFormulaInput(
