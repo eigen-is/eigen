@@ -15,10 +15,16 @@ import {
     storedText,
 } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
-import { cellFontSize, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import {
+    cellFontName,
+    cellFontSize,
+    REFERENCE_COLUMN_COUNT,
+    REFERENCE_ROW_COUNT,
+    SHEET_DEFAULT_FONT,
+} from '@workspace/lib/sheets';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, SheetContent, Span } from '@workspace/lib/sheets/ops';
-import { generateKeyBetween } from '@workspace/lib/vector';
+import { advanceOf, generateKeyBetween, textFace } from '@workspace/lib/vector';
 import { ApiError } from '../../core/errors';
 import type { TransformWarning } from '../../document/transform/protocol';
 import { lossCounter } from '../../document/transform/protocol';
@@ -316,7 +322,7 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
         const size = cellFontSize(
             (cell?.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),
         );
-        const lines = look.attrs.tb === '2' ? wrappedLines(cell, widthAt(row, column) / (size * GLYPH_WIDTH)) : 1;
+        const lines = look.attrs.tb === '2' ? wrappedLines(cell, look.attrs, widthAt(row, column) - TEXT_INSET) : 1;
         const line = Math.round(LINE_PITCH * Math.round(ptToPx(size))) + 1;
         const height = Math.min(lines * line + 1, MOST_FITTED);
         if (height > Math.max(defaultRowHeight, sizes.get(row) ?? 0)) sizes.set(row, height);
@@ -340,44 +346,70 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
     return lines;
 }
 
-// An average glyph's width in px per point of its font: text in Arial averages 0.6, and the rest is the cell's margins.
-// Of 0.6, 0.65 and 0.7, it fits the corpus's Excel rows best.
-const GLYPH_WIDTH = 0.65;
+// The grid's canvas lays a cell's text out 2 px in from each side.
+const TEXT_INSET = 4;
 // Google Sheets' line in a fitted row, the same in every face: this many times the font's whole px, and a pixel more.
 const LINE_PITCH = 1.13;
 // Excel's tallest row, in px.
 const MOST_FITTED = Math.round(ptToPx(MAX_ROW_HEIGHT_PT));
 
-// The lines a wrapped cell's text takes at `perLine` characters a line, broken between words as Excel breaks it, and
-// inside a word longer than a line. A number, a date or a boolean never wraps, as Excel draws it on one line, and an
-// empty cell draws one line too.
-function wrappedLines(cell: CellRecord | undefined, perLine: number): number {
-    const value = cell?.s?.map((run) => run.v).join('') ?? cell?.v;
-    const text = typeof value === 'string' ? value : '';
-    const most = Math.max(1, Math.floor(perLine));
-    let lines = 1;
-    // The characters on the line, -1 before its first word, which takes no space before it. Spaces hang past a line's
-    // end, as Excel draws them, so only words count.
-    let used = -1;
-    // The next space and line break, each searched from where the last was passed, so a long text is walked once.
-    let space = text.indexOf(' ');
-    let newline = text.indexOf('\n');
-    for (let at = 0; at < text.length; ) {
-        if (space >= 0 && space < at) space = text.indexOf(' ', at);
-        if (newline >= 0 && newline < at) newline = text.indexOf('\n', at);
-        const end = Math.min(space < 0 ? text.length : space, newline < 0 ? text.length : newline);
-        const word = end - at;
-        if (word > 0 && used + 1 + word <= most) used += 1 + word;
-        else if (word > 0) {
-            const spans = Math.ceil(word / most);
-            lines += spans - (used < 0 ? 1 : 0);
-            used = word - (spans - 1) * most;
+// The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks a plain text, in the advances of
+// the face each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
+// number, a date or a boolean never wraps, and an empty cell draws one line.
+function wrappedLines(cell: CellRecord | undefined, look: CellAttrs, room: number): number {
+    const runs = cell?.s ?? (typeof cell?.v === 'string' ? [{ ...look, v: cell.v }] : []);
+    let lines = 0;
+    // The line being filled: its px, those after its last break, whether it holds a glyph, before that break too, and
+    // whether the text's start or a line break opened it.
+    let width = 0;
+    let tail = 0;
+    let ink = false;
+    let inkBeforeBreak = false;
+    let opened = true;
+    for (const run of runs) {
+        const face = textFace(cellFontName(run.ff) ?? SHEET_DEFAULT_FONT.name, run.bl === 1);
+        const pxPerUnit = ptToPx(cellFontSize(run.fs)) / 1000;
+        const text = run.v;
+        for (let at = 0; at < text.length; at++) {
+            const code = text.charCodeAt(at);
+            if (code === 10 || code === 13) {
+                if (code === 13 && text.charCodeAt(at + 1) === 10) at++;
+                if (ink || opened) lines++;
+                width = tail = 0;
+                ink = inkBeforeBreak = false;
+                opened = true;
+                continue;
+            }
+            const advance = advanceOf(face, code) * pxPerUnit;
+            const breaks = code === 32 || code >= 256;
+            if (width > 0 && width + advance > room) {
+                opened = false;
+                if (!breaks && tail < width) {
+                    // The word after the break moves down, and breaks before this character when it still passes.
+                    if (inkBeforeBreak) lines++;
+                    width = tail;
+                    ink = tail > 0;
+                    if (ink && width + advance > room) {
+                        lines++;
+                        width = 0;
+                        ink = false;
+                    }
+                } else {
+                    if (ink) lines++;
+                    width = 0;
+                    ink = false;
+                }
+                tail = width;
+                inkBeforeBreak = false;
+            }
+            width += advance;
+            tail += advance;
+            if (code !== 32) ink = true;
+            if (breaks) {
+                tail = 0;
+                inkBeforeBreak = ink;
+            }
         }
-        if (end === newline) {
-            lines += 1;
-            used = -1;
-        }
-        at = end + 1;
     }
-    return lines;
+    return lines + (ink || opened ? 1 : 0);
 }

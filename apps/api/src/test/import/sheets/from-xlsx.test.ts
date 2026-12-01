@@ -256,13 +256,14 @@ describe('the reader', () => {
         const [sheet] = importedSheets(
             xlsxFixture({ sheets: [{ data }], styles: STYLES, strings: STRINGS, colors: OFFICE_COLORS }),
         );
-        // Custom heights in points to pixels; wrapped and large text grows its row, 58 lines of 20 pt to Excel's tallest.
+        // Custom heights in points to pixels; wrapped and large text grows its row, 58 lines of 20 pt to Excel's tallest,
+        // and a line break in 20 pt Times New Roman takes three lines of a 64 px column in Source Serif 4.
         expect(sheet.rows).toEqual([
             [[0, 0], { size: 40 }],
             [[1, 1], { size: 545 }],
             [[2, 2], { hidden: 1 }],
             [[4, 4], { size: 28, hidden: 1 }],
-            [[6, 6], { size: 129 }],
+            [[6, 6], { size: 97 }],
         ]);
     });
 
@@ -564,6 +565,8 @@ describe("the reader's row heights against the Normal font", () => {
     const CALIBRI_11 = '<sz val="11"/><name val="Calibri"/>';
     const CALIBRI_12 = '<sz val="12"/><name val="Calibri"/>';
     const ARIAL_10 = '<sz val="10"/><name val="Arial"/>';
+    const PARAGRAPH =
+        'belong[ing] to this so-called genre of “serious games”: these games frame refugee issues by letting the player taste life as a refugee. Refugee games have the potential to convince the player of the veracity of a certain point of view or the necessity of a behavioral change. (Raessens, 2015, p. 245) Navarro-Remesal and Pérez Zapata see interface games as particularly apt to present the point of view of refugees: Although practical calls to action are often included, the general focus is on performing the refugee, living from their perspective for a brief time, and blurring the barriers between their world and ours. Our phones become their phones. They talk to us via (fake) streaming. We make choices as them. (2019, p. 15)';
     const PLAIN_ROWS = rowsXml([
         ['A1', 'one'],
         ['A2', 2],
@@ -660,15 +663,15 @@ describe("the reader's row heights against the Normal font", () => {
         expect(large.rows).toEqual([[[0, 0], { size: 112 }]]);
     });
 
-    // The owner's hiring overview, written by Google Sheets: 97 characters fill two lines of a 306 px column by count,
-    // but broken between words they take three, as Google draws the file's column, so the row is 3 × 16 + 1 px.
+    // The owner's hiring overview, written by Google Sheets: broken between words, 97 characters take three lines of a
+    // 301 px column, as the grid paints them in Inter, so the row is 3 × 16 + 1 px.
     test('a wrapped cell breaks between words, and a word longer than a line takes the lines it needs', () => {
         const text = 'Doorontwikkeling UX ligt nu stil, 1 volle FTE in Budget, waarvan 75% doorontwikkeling + redesign';
         const data = [
             `<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>${text}</t></is></c></row>`,
             `<row r="2"><c r="A2" s="1" t="inlineStr"><is><t>a ${'x'.repeat(120)}</t></is></c></row>`,
-            // A full line's trailing spaces hang past its end and open no line.
-            `<row r="3"><c r="A3" s="1" t="inlineStr"><is><t xml:space="preserve">${'x'.repeat(46)}   </t></is></c></row>`,
+            // A full line's trailing spaces pass its end onto a line of their own, which draws nothing.
+            `<row r="3"><c r="A3" s="1" t="inlineStr"><is><t xml:space="preserve">${'x'.repeat(40)}   </t></is></c></row>`,
         ].join('');
         const sheet = book(ARIAL_10, data, {
             before: '<sheetFormatPr defaultRowHeight="12.75"/><cols><col min="1" max="1" width="43" customWidth="1"/></cols>',
@@ -687,7 +690,62 @@ describe("the reader's row heights against the Normal font", () => {
         const lines = (text: string) => book(ARIAL_10, cell(text), { wrap: true }).rows[0]?.[1].size;
         expect(lines(`${' '.repeat(5000)}a${' '.repeat(5000)}`)).toBeUndefined();
         expect(lines('a\n\n  b  \n')).toBe(65);
-        expect(lines(`${'word '.repeat(10)}\n${'x'.repeat(30)} y`)).toBe(145);
+        expect(lines(`${'word '.repeat(10)}\n${'x'.repeat(30)} y`)).toBe(225);
+        expect(lines('a\r\nb')).toBe(33);
+    });
+
+    // The grid paints in Inter what Arial styles. The owner's hiring overview, written by Google Sheets: its note takes
+    // five lines of a 305 px column, and the row 5 × 16 + 1 px shows them all.
+    test('a wrapped cell counts its lines in the advances of the face the grid paints', () => {
+        const note =
+            'Voor combinatie van KRP, AI transformatie en doorontwikkeling (JAVA is nieuwe tech stack).\nAanvullend met 2e FTE doorgroei worden vanuit bestaande doorontwikkeling team/ monks.';
+        const fitted = (text: string, width: number, font = ARIAL_10) => {
+            const data = `<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>${text}</t></is></c></row>`;
+            const before = `<sheetFormatPr defaultRowHeight="12.75"/><cols><col min="1" max="1" width="${width}" customWidth="1"/></cols>`;
+            return book(ARIAL_10, data, { before, font, wrap: true }).rows[0]?.[1].size;
+        };
+        expect(fitted(note, 43.63)).toBe(81);
+        // A note from a zenodo survey, one paragraph of 731 characters: Chromium paints it in 21 lines of a 245 px
+        // column.
+        expect(fitted(PARAGRAPH, 35)).toBe(337);
+        // Bold Inter is wider: in 320 px a sentence fits one line, and its bold takes two.
+        const sentence = 'Deadline for the final budget review of the project';
+        expect(fitted(sentence, 45.71)).toBeUndefined();
+        expect(fitted(sentence, 45.71, '<b/><sz val="10"/><name val="Arial"/>')).toBe(33);
+        // Courier New paints in JetBrains Mono, wider still.
+        expect(fitted('Hours planned per week', 24.29)).toBeUndefined();
+        expect(fitted('Hours planned per week', 24.29, '<sz val="10"/><name val="Courier New"/>')).toBe(33);
+        // A space that passes a full line of 301 px starts the next, and a word too long for the rest of it breaks there.
+        expect(fitted(`${'x'.repeat(40)}i ${'m'.repeat(51)}`, 43)).toBe(65);
+        // ...and keeps the word before it on its line.
+        expect(fitted(`${'x'.repeat(20)} ${'x'.repeat(19)}ii ${'m'.repeat(50)}`, 43)).toBe(49);
+        // A line breaks after a wide character, such as a dash, as after a space.
+        expect(fitted(`${'x'.repeat(24)}\u2014${'x'.repeat(52)}`, 43)).toBe(49);
+    });
+
+    // Each run of a rich text counts in its own face and size, as the grid paints it.
+    test("a rich text's runs count in their own faces", () => {
+        const strings = [
+            '<r><rPr><sz val="12"/></rPr><t xml:space="preserve">Hours planned </t></r><r><rPr><sz val="12"/><name val="Courier New"/></rPr><t>per week</t></r>',
+            '<r><rPr><sz val="12"/></rPr><t>Hours planned per week</t></r>',
+        ];
+        const data =
+            '<row r="1"><c r="A1" s="1" t="s"><v>0</v></c></row><row r="2"><c r="A2" s="1" t="s"><v>1</v></c></row>';
+        const styles = [
+            `<fonts count="1"><font>${ARIAL_10}</font></fonts>`,
+            '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>',
+            '<borders count="1"><border/></borders>',
+            '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>',
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment wrapText="1"/></xf></cellXfs>',
+        ].join('');
+        const before =
+            '<sheetFormatPr defaultRowHeight="12.75"/><cols><col min="1" max="1" width="27.43" customWidth="1"/></cols>';
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, before }], styles, strings }));
+        // In 192 px the words in Courier New take a second line of 12 pt, and the same words in Inter fit one.
+        expect(sheet.rows).toEqual([
+            [[0, 0], { size: 39 }],
+            [[1, 1], { size: 20 }],
+        ]);
     });
 
     // A 30 pt glyph is 18 px wide, past the 12 px column, which still holds one a line.

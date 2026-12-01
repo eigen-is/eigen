@@ -41,7 +41,7 @@ export type { MediaResolver } from './scene-to-svg';
 export { DEFAULT_PADDING, sceneToSvg } from './scene-to-svg';
 export * from './search-scene';
 export * from './snap';
-export { type FaceWidths, measureLabel, TEXT_WIDTH_RANGES } from './text-width';
+export { advanceOf, type FaceWidths, measureLabel, TEXT_WIDTH_RANGES, textFace } from './text-width';
 export * from './types';
 export * from './viewport';
 export * from './write-vector';
