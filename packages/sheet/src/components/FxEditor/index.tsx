@@ -49,7 +49,7 @@ export function FxEditor() {
         fxInput.innerHTML = r == null || c == null ? '' : cellTextHtml(sheet, r, c);
     }, [context.book, context.currentSheetId, context.selections, context.editingCellPosition]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: callback only refreshed when sheet/selection-shape changes — derived helpers (allowEdit, etc.) are read fresh from `context`
+    // biome-ignore lint/correctness/useExhaustiveDependencies: refreshed when the sheet, the selection or the right to edit changes; the rest is read from `context`
     const onFocus = useCallback(() => {
         if (!context.allowEdit) return;
         if ((context.selections?.length ?? 0) > 0 && !context.cellSelectMoving) {
@@ -60,7 +60,7 @@ export function FxEditor() {
                 openCellEditor(draftCtx, last.row_focus, last.column_focus);
             });
         }
-    }, [context.selections, context.book, context.currentSheetId, setContext]);
+    }, [context.selections, context.book, context.currentSheetId, context.allowEdit, setContext]);
 
     const formulaAutocomplete = useFormulaAutocomplete({ targetRef: refs.fxInput, enabled: focused });
 

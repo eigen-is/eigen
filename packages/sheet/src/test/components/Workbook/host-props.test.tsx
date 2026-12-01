@@ -177,11 +177,10 @@ test('a host that takes the right to edit closes an open edit and writes none of
     expect(workbook.current?.book().sheet('s1')?.value(0, 0)).toBe('x');
 });
 
-// While the document loads again no grid edits, yet an edit open in the formula bar still closes on Escape. The arrow
-// comes first, as the bar's focus handler reads the right as of the last selection.
+// While the document loads again no grid edits, yet an edit open in the formula bar still closes on Escape. The bar
+// opens the edit on the first focus after the load, with no move of the selection first.
 test('Escape in the formula bar closes an open edit while the document loads again', async () => {
-    const { container, press } = await mountHost();
-    await press('ArrowDown');
+    const { container } = await mountHost();
     const fx = container.querySelector<HTMLElement>('#sheet-functionbox-cell');
     if (!fx) throw new Error('no formula bar');
     await act(async () => fx.focus());
