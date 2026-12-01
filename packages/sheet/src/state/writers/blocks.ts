@@ -1,12 +1,20 @@
 // The writers that land blocks of cells: `fill` repeats a source rectangle over the rest of a target, as Ctrl+D,
-// Ctrl+R and the fill handle do, as one batch of what each cell of a landing holds and the look it wears. A formula
-// lands as its stored text, which names its cells by their distance, so it reads the cells beside each landing. A fill
-// copies: it continues no series, and lands on every line but the rows the filter leaves out.
+// Ctrl+R and the fill handle do, as one batch of what each cell of a landing holds, the look it wears and the rules it
+// lies under. A formula lands as its stored text, which names its cells by their distance, so it reads the cells beside
+// each landing. A fill copies: it continues no series, and lands on every line but the rows the filter leaves out.
 
 import type { Rect, Span } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from '../../engine/book/block-ops';
-import { blockInput, blockLooks, filteredRows, runsOutside, tileLane } from '../../engine/book/block-ops';
+import {
+    blockInput,
+    blockLooks,
+    blockRules,
+    filteredRows,
+    runsOutside,
+    sameRules,
+    tileLane,
+} from '../../engine/book/block-ops';
 import type { Context } from '../context';
 import type { Apply } from '../session';
 
@@ -38,13 +46,15 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
     for (const [laneStart, laneEnd] of runsOutside(firstLane, lastLane, down ? [] : filtered)) {
         for (let lane = laneStart; lane <= laneEnd; lane += 1) {
             const cell = (at: number) => (down ? ([at, lane] as const) : ([lane, at] as const));
-            // Whether each source cell holds and wears what the one before it in the tiling does, so one run lands both.
+            // Whether each source cell holds, wears and lies under what the one before it in the tiling does, so one run
+            // lands both.
             const repeats = Array.from({ length: thick }, (_, index) => {
                 const here = cell(start + index);
                 const before = cell(start + ((index + thick - 1) % thick));
                 return (
                     sheet.look(...here) === sheet.look(...before) &&
-                    isEqual(sheet.content(...here), sheet.content(...before))
+                    isEqual(sheet.content(...here), sheet.content(...before)) &&
+                    sameRules(sheet, here, before)
                 );
             });
             const runs = runsOutside(first, last, [...alongOut, ...(covered.get(lane) ?? [])]);
@@ -56,5 +66,8 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
             }
         }
     }
-    if (landings.length > 0) apply([...blockLooks(sheet, landings), blockInput(sheet, landings)]);
+    if (landings.length === 0) return;
+    const rules = blockRules(sheet, sheet, landings);
+    if (typeof rules === 'string') ctx.warning = rules;
+    else apply([...blockLooks(sheet, landings), blockInput(sheet, landings), ...rules]);
 }

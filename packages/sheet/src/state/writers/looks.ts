@@ -12,7 +12,8 @@ import { disjoint, meets, outsideOf, WHOLE_GRID, within } from '@workspace/lib/s
 import type { BorderSide, BorderType, CellLinkType } from '@workspace/lib/sheets/types';
 import { omit, omitBy, pick } from 'es-toolkit';
 import { restyled } from '../../engine/book/apply-format';
-import { filteredRows, mergeOps, runsOutside } from '../../engine/book/block-ops';
+import type { Landing } from '../../engine/book/block-ops';
+import { blockRules, filteredRows, mergeOps, runsOutside, sameRules, tileLane } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
@@ -123,9 +124,9 @@ export function drawBorders(ctx: Context, apply: Apply, type: BorderType, side: 
     if (formats.length > 0) apply(formats);
 }
 
-// The format painter's paste: the source's looks tiled over the last selected range, or from one selected cell over
-// the source's size. The cells keep what they hold and their links, and the rows the filter leaves out on either side
-// take no look.
+// The format painter's paste: the source's looks and rules tiled over the last selected range, or from one selected
+// cell over the source's size. The cells keep what they hold and their links, and the rows the filter leaves out on
+// either side take no look and no rule.
 export function paintFormat(ctx: Context, apply: Apply): void {
     const { painterSource } = ctx;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
@@ -160,7 +161,20 @@ export function paintFormat(ctx: Context, apply: Apply): void {
         const clear = LOOK_KEYS.filter((key) => look[key] === undefined);
         return ranges.length > 0 ? [{ kind: 'format', sheet: sheet.id, ranges, set: { ...look }, clear }] : [];
     });
-    if (formats.length > 0) apply(formats);
+    // The rules tile down each column as a fill's cells do, a source cell under other rules than the one before apart.
+    const landings: Landing[] = [];
+    const lanes = runsOutside(top, bottom, filteredRows(sheet));
+    for (const [j, column] of columns.entries()) {
+        const repeats = rows.map((row, i) => sameRules(source, [row, column], [rows.at(i - 1) ?? row, column]));
+        for (let c = left + j; c <= right; c += columns.length) {
+            for (const [first, last, index] of tileLane(top, repeats, lanes)) {
+                landings.push({ rect: [first, c, last, c], from: [rows[index], column] });
+            }
+        }
+    }
+    const rules = blockRules(source, sheet, landings);
+    if (typeof rules === 'string') ctx.warning = rules;
+    else if (formats.length + rules.length > 0) apply([...formats, ...rules]);
 }
 
 // A merge over each selected range, or one per row or column of it, keeping the first value in reading order in its

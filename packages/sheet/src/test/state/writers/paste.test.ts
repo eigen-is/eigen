@@ -3,7 +3,10 @@
 
 import { describe, expect, spyOn, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
+import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { handleCopy, handleCut } from '../../../state/events/copy';
 import { consumePendingCopy } from '../../../state/modules/clipboard';
@@ -229,6 +232,50 @@ describe("a paste of this tab's copy", () => {
         grid.apply([{ kind: 'sheet', delete: ['gone'] }]);
         grid.paste('C1', { html: other });
         expect(grid.sheet().value(0, 2)).toBe('x');
+    });
+});
+
+describe("the rules a paste of this tab's copy carries", () => {
+    const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+    const validation = (ranges: Rect[], order = 'a0') => ({ ranges, order, rule: list });
+    const ids = (sheet: Sheet, row: number, column: number) =>
+        sheet.rulesIn('validation', [row, column, row, column]).map(({ id }) => id);
+
+    test('on one sheet the landed cells join the rules of their source, and leave the rules it is not under', () => {
+        const { sheet, paste, copy } = pasting({
+            records: { validation: { v: validation([[0, 0, 1, 0]]), old: validation([[0, 2, 4, 2]]) } },
+        });
+        paste('C1', { html: copy(false, 'A1:A2') });
+        expect(sheet().records('validation').get('v')?.ranges).toEqual([
+            [0, 0, 1, 0],
+            [0, 2, 1, 2],
+        ]);
+        expect(sheet().records('validation').get('old')?.ranges).toEqual([[2, 2, 4, 2]]);
+    });
+
+    test('a copy from another sheet lands its rules as new rules on the sheet it lands on', () => {
+        const grid = pasting({}, { id: 'there', records: { validation: { v: validation([[0, 0, 0, 0]]) } } });
+        grid.ctx.currentSheetId = 'there';
+        const html = grid.copy(false, 'A1');
+        grid.ctx.currentSheetId = 's1';
+        grid.paste('B2', { html });
+        const [[id, rule]] = [...grid.sheet().records('validation')];
+        expect([id === 'v', rule.ranges, rule.rule]).toEqual([false, [[1, 1, 1, 1]], list]);
+        expect(grid.sheet('there').records('validation').get('v')?.ranges).toEqual([[0, 0, 0, 0]]);
+    });
+
+    test('two copied cells that hold and wear the same but lie under other rules tile apart', () => {
+        const { sheet, paste, copy } = pasting({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } });
+        paste('C1:C4', { html: copy(false, 'A1:A2') });
+        expect([0, 1, 2, 3].map((row) => ids(sheet(), row, 2))).toEqual([['v'], [], ['v'], []]);
+    });
+
+    test('a paste that would split a rule past the ranges it may hold is refused before a batch', () => {
+        const { ctx, batches, paste, copy } = pasting({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } });
+        // The rule lands on every other row, and no two of those join.
+        paste(`C1:C${2 * MAX_RULE_RANGES}`, { html: copy(false, 'A1:A2') });
+        expect(ctx.warning).toBe('This would split a rule into too many ranges.');
+        expect(batches).toEqual([]);
     });
 });
 

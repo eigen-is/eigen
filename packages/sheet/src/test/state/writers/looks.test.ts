@@ -514,6 +514,35 @@ describe('paintFormat', () => {
         expect(sheet().content(0, 0)?.s).toEqual([{ v: 'x', bl: 1 }]);
     });
 
+    test('carries the rules of its source, onto this sheet from another as new rules', () => {
+        const colored = (ranges: [number, number, number, number][], order = 'a0') => ({
+            type: 'default' as const,
+            conditionName: 'equal' as const,
+            ranges,
+            order,
+            conditionValue: [1],
+            format: { cellColor: '#ff0000' },
+        });
+        const { ctx, apply, select, sheet } = grid(
+            { id: 'S', records: { conditionalFormat: { c: colored([[0, 0, 0, 0]]), there: colored([[1, 2, 1, 2]]) } } },
+            { id: 'T', records: { conditionalFormat: { t: colored([[0, 0, 0, 0]]) } } },
+        );
+        ctx.painterSource = { sheetId: 'S', range: { row: [0, 1], column: [0, 0] } };
+        select([0, 2, 3, 2]);
+        paintFormat(ctx, apply);
+        expect(sheet().records('conditionalFormat').get('c')?.ranges).toEqual([
+            [0, 0, 0, 0],
+            [0, 2, 0, 2],
+            [2, 2, 2, 2],
+        ]);
+        expect(sheet().records('conditionalFormat').has('there')).toBe(false);
+        ctx.painterSource = { sheetId: 'T', range: { row: [0, 0], column: [0, 0] } };
+        select([5, 5, 5, 5]);
+        paintFormat(ctx, apply);
+        const made = [...sheet().records('conditionalFormat')].filter(([id]) => id !== 'c');
+        expect(made.map(([, rule]) => rule.ranges)).toEqual([[[5, 5, 5, 5]]]);
+    });
+
     test('a source block that would land over part of a merge paints nothing', () => {
         const { ctx, apply, batches, select } = grid({ id: 'S', looks: [['A1:B2', { bl: 1 }]], merges: ['E2:F2'] });
         ctx.painterSource = { sheetId: 'S', range: { row: [0, 1], column: [0, 1] } };

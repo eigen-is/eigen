@@ -1,8 +1,8 @@
-// The paste into the grid, as one batch: the cells this tab copied, with their formulas, looks and merges, tiled over
-// a selection that holds the copy a whole number of times; a cut, which moves its cells; a table another program
-// wrote, with its looks, merges and row heights; or plain text, tabs between columns and lines between rows, each
-// cell read as typed. An image file goes to the host's insert. A paste lands on every row but those the filter leaves
-// out, replaces the merges it covers whole, and is refused before it is written where it would cut one in two.
+// The paste into the grid, as one batch: the cells this tab copied, with their formulas, looks, merges and rules,
+// tiled over a selection that holds the copy a whole number of times; a cut, which moves its cells; a table another
+// program wrote, with its looks, merges and row heights; or plain text, tabs between columns and lines between rows,
+// each cell read as typed. An image file goes to the host's insert. A paste lands on every row but those the filter
+// leaves out, replaces the merges it covers whole, and is refused before it is written where it would cut one in two.
 
 import { isError } from '@workspace/formula/format';
 import { parseTsv } from '@workspace/lib/clipboard';
@@ -22,7 +22,7 @@ import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { within } from '@workspace/lib/sheets/rect';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from '../../../engine/book/block-ops';
-import { blockLooks, filteredRows, runsOutside, tileLane } from '../../../engine/book/block-ops';
+import { blockLooks, blockRules, filteredRows, runsOutside, sameRules, tileLane } from '../../../engine/book/block-ops';
 import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
@@ -78,8 +78,8 @@ function pasteCut(
     select(ctx, [top, left, top + from[2] - from[0], left + from[3] - from[1]]);
 }
 
-// The copy lands its live cells, once or tiled, each formula as its stored key, which names its cells by distance, so
-// it reads the cells beside where it lands. A copy of several ranges lands the values of its formulas.
+// The copy lands its live cells and their rules, once or tiled, each formula as its stored key, which names its cells
+// by distance, so it reads the cells beside where it lands. A copy of several ranges lands the values of its formulas.
 function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copyState: CopyState, at: Selection) {
     const lines = carriedLines(ctx, copied.id, copyState.copyRange);
     if (!lines || lines.rows.length === 0) return;
@@ -108,7 +108,11 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
         const held = rows.map((row) => read(row, from));
         const repeats = rows.map((row, i) => {
             const before = (i + rows.length - 1) % rows.length;
-            return copied.look(row, from) === copied.look(rows[before], from) && isEqual(held[i], held[before]);
+            return (
+                copied.look(row, from) === copied.look(rows[before], from) &&
+                isEqual(held[i], held[before]) &&
+                sameRules(copied, [row, from], [rows[before], from])
+            );
         });
         for (let column = left + j; column <= target[3]; column += columns.length) {
             for (const [first, last, index] of tileLane(top, repeats, lanes)) {
@@ -151,8 +155,13 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
         if (rect[0] === rect[2]) cells.push([rect[0], rect[1], written]);
         else runs.push([rect, written]);
     }
+    const rules = blockRules(copied, sheet, landings);
+    if (typeof rules === 'string') {
+        ctx.warning = rules;
+        return;
+    }
     const looks = blockLooks(copied, landings).map((op): FormatOp => ({ ...op, sheet: sheet.id }));
-    land(ctx, apply, sheet, target, [...looks, input(sheet, texts, runs, cells)], merges);
+    land(ctx, apply, sheet, target, [...looks, input(sheet, texts, runs, cells), ...rules], merges);
 }
 
 // A table lands at the selection's corner with the looks it wears, in place of the cells' own, and each of its
