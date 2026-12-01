@@ -462,6 +462,8 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
             ctx.selections = [{ row, column, row_focus: row[0], column_focus: column[0] }];
             const applied: Op[][] = [];
             keyDown(ctx, letter, { mod: true, apply: (ops) => applied.push(ops) });
+            // The selection stays, and its active cell with it, as in Excel.
+            expect(ctx.selections).toEqual([{ row, column, row_focus: row[0], column_focus: column[0] }]);
             const input = applied[0]?.find((op) => op.kind === 'input');
             if (!input) return undefined;
             const cells = input.cells?.map(([r, c, content]) => [[r, c, r, c], content]) ?? [];

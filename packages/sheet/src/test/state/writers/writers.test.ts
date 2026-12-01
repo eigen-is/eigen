@@ -374,12 +374,44 @@ describe('fill', () => {
         expect(sheet().content(1, 0)).toBeNull();
     });
 
-    test('selects what it filled, and a target that is the source fills nothing', () => {
+    test('a target that is the source fills nothing, and a fill leaves the selection as it was', () => {
         const { ctx, apply, batches } = grid(source);
         fill(ctx, apply, [0, 0, 0, 2], [0, 0, 0, 2]);
         expect(batches).toEqual([]);
+        ctx.selections = [{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }];
         fill(ctx, apply, [0, 0, 0, 2], [0, 0, 2, 2]);
-        expect(ctx.selections).toMatchObject([{ row: [0, 2], column: [0, 2] }]);
+        expect(ctx.selections).toEqual([{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }]);
+    });
+
+    // As in Excel: a hidden row or column, and a row the filter leaves out, keep what they hold.
+    test('lands on the lines on screen only: a hidden or filtered-out row and a hidden column keep their cells', () => {
+        const spec = (cells: SheetSpec['cells']): SheetSpec => ({
+            id: 'S',
+            cells,
+            rows: [[[2, 2], { hidden: 1 }]],
+            columns: [[[1, 1], { hidden: 1 }]],
+            records: {
+                filter: { f: { rect: [0, 0, 9, 3] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[4, 4]] } },
+            },
+        });
+        const column = (sheet: ReturnType<typeof grid>['sheet'], at: number) =>
+            [0, 1, 2, 3, 4, 5].map((row) => sheet().value(row, at));
+
+        const down = grid(spec({ A1: 'a', B1: 'b', C1: 'c', A3: 'kept', A5: 'out' }));
+        fill(down.ctx, down.apply, [0, 0, 0, 2], [0, 0, 5, 2]);
+        expect(column(down.sheet, 0)).toEqual(['a', 'a', 'kept', 'a', 'out', 'a']);
+        expect(column(down.sheet, 1)).toEqual(['b', null, null, null, null, null]);
+        expect(column(down.sheet, 2)).toEqual(['c', 'c', null, 'c', null, 'c']);
+
+        const right = grid(spec({ A2: 'r', B2: 'hid' }));
+        fill(right.ctx, right.apply, [1, 0, 1, 0], [1, 0, 1, 3]);
+        expect([0, 1, 2, 3].map((at) => right.sheet().value(1, at))).toEqual(['r', 'hid', 'r', 'r']);
+
+        const tiles = grid(spec({ A1: 1, A2: 2, B1: 'x' }));
+        fill(tiles.ctx, tiles.apply, [0, 0, 1, 1], [0, 0, 5, 1]);
+        expect(column(tiles.sheet, 0)).toEqual([1, 2, null, 2, null, 2]);
+        expect(column(tiles.sheet, 1)).toEqual(['x', null, null, null, null, null]);
     });
 
     test('a read-only grid fills nothing', () => {
@@ -400,8 +432,14 @@ describe('the fill handle', () => {
             [1, 'x'],
             [1, 'x'],
         ]);
-        expect(ctx.selections).toMatchObject([{ row: [0, 2], column: [0, 1] }]);
+        expect(ctx.selections).toMatchObject([{ row: [0, 2], column: [0, 1], row_focus: 0, column_focus: 0 }]);
         expect(ctx.cellSelectExtending).toBe(false);
+    });
+
+    test('a drop selects what it filled and keeps the active cell where it was', () => {
+        const { ctx, apply } = grid({ id: 'S', cells: { C3: 5, C4: 6 } });
+        dragFill(ctx, apply, { row: [2, 3], column: [2, 2] }, { row: [0, 1], column: [2, 2] }, 'up');
+        expect(ctx.selections).toMatchObject([{ row: [0, 3], column: [2, 2], row_focus: 2, column_focus: 2 }]);
     });
 
     test('a drop beside the selection fills its rows across, and one before it fills back', () => {

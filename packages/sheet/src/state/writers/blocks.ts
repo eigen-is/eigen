@@ -1,13 +1,12 @@
 // The writers that land blocks of cells: `fill` repeats a source rectangle over the rest of a target, as Ctrl+D,
 // Ctrl+R and the fill handle do, and `blockOps` is the batch that writes landings, what each cell of a block holds and
 // the look it wears. A formula lands as its stored text, which names its cells by their distance, so it reads the
-// cells beside each landing. A fill copies: it continues no series.
+// cells beside each landing. A fill copies: it continues no series, and lands on the lines on screen only.
 
 import type { CellAttrs, FormatOp, InputContent, InputOp, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, textIndex } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { normalizeSelection } from '../modules/selection';
 import type { Apply } from '../session';
 
 // A rectangle of cells that all take what the cell at `from` holds and wears.
@@ -31,7 +30,9 @@ export function blockOps(sheet: Sheet, landings: readonly Landing[]): Op[] {
         if (rect[0] === rect[2] && rect[1] === rect[3]) cells.push([rect[0], rect[1], content]);
         else runs.push([rect, content]);
         const look = sheet.look(from[0], from[1]);
-        worn.set(look, [...(worn.get(look) ?? []), rect]);
+        const ranges = worn.get(look);
+        if (ranges) ranges.push(rect);
+        else worn.set(look, [rect]);
     }
     const formats = [...worn].map(([look, ranges]): FormatOp => {
         const clear = LOOK_KEYS.filter((key) => look[key] === undefined);
@@ -43,8 +44,9 @@ export function blockOps(sheet: Sheet, landings: readonly Landing[]): Op[] {
     return [...formats, input];
 }
 
-// Repeats `source` over the cells of `target` outside it, tile by tile from the source's corner, and selects the
-// target. `target` holds the source and shares its rows or its columns.
+// Repeats `source` over the cells of `target` outside it, tile by tile from the source's corner. `target` holds the
+// source and shares its rows or its columns. A hidden line, and a row the filter leaves out, takes its place in the
+// tiling and no landing, as in Excel. The selection is the caller's.
 export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
@@ -52,31 +54,57 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
     const height = bottom - top + 1;
     const width = right - left + 1;
     const down = target[1] === left && target[3] === right;
+    const rows = shownRuns(target[0], target[2], (row) => sheet.isRowOut(row));
+    const columns = shownRuns(target[1], target[3], (column) => sheet.column(column).hidden === 1);
     const landings: Landing[] = [];
-    // A source one line thick lands as one rectangle a line, any other cell by cell.
+    // A source one line thick lands as one rectangle a run of a line, any other cell by cell.
     if (down && height === 1) {
-        for (let column = left; column <= right; column += 1) {
-            if (target[0] < top) landings.push({ rect: [target[0], column, top - 1, column], from: [top, column] });
-            if (target[2] > top) landings.push({ rect: [top + 1, column, target[2], column], from: [top, column] });
+        for (const [start, end] of columns) {
+            for (let column = start; column <= end; column += 1) {
+                for (const [first, last] of rows) {
+                    const from = [top, column] as const;
+                    if (first < top) landings.push({ rect: [first, column, Math.min(last, top - 1), column], from });
+                    if (last > top) landings.push({ rect: [Math.max(first, top + 1), column, last, column], from });
+                }
+            }
         }
     } else if (!down && width === 1) {
-        for (let row = top; row <= bottom; row += 1) {
-            if (target[1] < left) landings.push({ rect: [row, target[1], row, left - 1], from: [row, left] });
-            if (target[3] > left) landings.push({ rect: [row, left + 1, row, target[3]], from: [row, left] });
+        for (const [first, last] of rows) {
+            for (let row = first; row <= last; row += 1) {
+                for (const [start, end] of columns) {
+                    const from = [row, left] as const;
+                    if (start < left) landings.push({ rect: [row, start, row, Math.min(end, left - 1)], from });
+                    if (end > left) landings.push({ rect: [row, Math.max(start, left + 1), row, end], from });
+                }
+            }
         }
     } else {
-        for (let column = target[1]; column <= target[3]; column += 1) {
-            for (let row = target[0]; row <= target[2]; row += 1) {
-                if (row >= top && row <= bottom && column >= left && column <= right) continue;
-                const from = [
-                    top + ((((row - top) % height) + height) % height),
-                    left + ((((column - left) % width) + width) % width),
-                ] as const;
-                landings.push({ rect: [row, column, row, column], from });
+        for (const [start, end] of columns) {
+            for (let column = start; column <= end; column += 1) {
+                for (const [first, last] of rows) {
+                    for (let row = first; row <= last; row += 1) {
+                        if (row >= top && row <= bottom && column >= left && column <= right) continue;
+                        const from = [
+                            top + ((((row - top) % height) + height) % height),
+                            left + ((((column - left) % width) + width) % width),
+                        ] as const;
+                        landings.push({ rect: [row, column, row, column], from });
+                    }
+                }
             }
         }
     }
-    if (landings.length === 0) return;
-    apply(blockOps(sheet, landings));
-    ctx.selections = normalizeSelection(ctx, [{ row: [target[0], target[2]], column: [target[1], target[3]] }]);
+    if (landings.length > 0) apply(blockOps(sheet, landings));
+}
+
+// The runs of the lines from `first` to `last` that are on screen, ascending.
+function shownRuns(first: number, last: number, out: (line: number) => boolean): [number, number][] {
+    const runs: [number, number][] = [];
+    for (let line = first; line <= last; line += 1) {
+        if (out(line)) continue;
+        const run = runs.at(-1);
+        if (run && run[1] === line - 1) run[1] = line;
+        else runs.push([line, line]);
+    }
+    return runs;
 }
