@@ -58,6 +58,7 @@ const OF_KIND: { [K in Exclude<Op['kind'], 'record'>]: Op } = {
     format: { kind: 'format', sheet: 's1', ranges: [[0, 0, 0, 0]], set: { bl: 1 } },
     lines: { kind: 'lines', sheet: 's1', rows: true, insert: true, spans: [[5, 6]], like: 'before' },
     move: { kind: 'move', sheet: 's1', from: [0, 0, 3, 3], toSheet: 's2', toRow: 10, toColumn: 0 },
+    reorder: { kind: 'reorder', sheet: 's1', rect: [0, 0, 1, 3], rows: true, order: [1, 0] },
     sheet: { kind: 'sheet', delete: ['s2'] },
 };
 
@@ -72,7 +73,11 @@ describe('opReferences', () => {
         ['a line format', { kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 4]], set: { hidden: 1 } }],
         ['a lines edit', OF_KIND.lines],
         ['a move', OF_KIND.move],
+        ['a reorder', OF_KIND.reorder],
         ['a sheet delete', OF_KIND.sheet],
+        // Its images were named where the sheet it copies got them, which stays in the log or the snapshot until a
+        // fold, and the fold's snapshot names the copy's.
+        ['a sheet copy', { kind: 'sheet', copy: 's1', id: 's9', order: 'a1' }],
     ] satisfies [string, Op][])('%s names nothing', (_name, op) => {
         expect(opReferences(op)).toEqual(NONE);
     });
@@ -121,13 +126,14 @@ describe('opReferences', () => {
 });
 
 describe('isStructural', () => {
-    test('lines, move and sheet renumber places; input, format and record do not', () => {
+    test('lines, move, reorder and sheet renumber places; input, format and record do not', () => {
         const kinds = [...Object.values(OF_KIND), MAKES[1]];
         expect(kinds.map((op) => [op.kind, isStructural(op)])).toEqual([
             ['input', false],
             ['format', false],
             ['lines', true],
             ['move', true],
+            ['reorder', true],
             ['sheet', true],
             ['record', false],
         ]);

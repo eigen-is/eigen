@@ -14,6 +14,7 @@ import { applyInput } from './apply-input';
 import { applyLines } from './apply-lines';
 import { applyMove } from './apply-move';
 import { applyRecord } from './apply-record';
+import { applyReorder } from './apply-reorder';
 import { applySheet } from './apply-sheet';
 import type { Workbook } from './workbook';
 
@@ -33,7 +34,9 @@ export function applyOps(book: Workbook, ops: readonly Op[]): Op[] {
         for (const op of ops) {
             if (op.kind !== 'sheet') continue;
             if ('add' in op) for (const { id } of op.add) ids.add(id);
-            else for (const id of op.delete) ids.delete(id);
+            else if ('copy' in op) {
+                if (ids.has(op.copy)) ids.add(op.id);
+            } else for (const id of op.delete) ids.delete(id);
             if (ids.size > MAX_SHEETS) throw new Refusal('too-many-sheets');
         }
     }
@@ -70,8 +73,10 @@ function close(book: Workbook, ops: readonly Op[]): void {
     const moved = new Set<string>();
     for (const op of ops) {
         if (op.kind === 'record' && op.type === 'sheet' && op.set.order) moved.add(op.sheet);
-        if (op.kind === 'sheet')
-            for (const id of 'add' in op ? op.add.map((sheet) => sheet.id) : op.delete) moved.add(id);
+        if (op.kind !== 'sheet') continue;
+        if ('add' in op) for (const { id } of op.add) moved.add(id);
+        else if ('copy' in op) moved.add(op.id);
+        else for (const id of op.delete) moved.add(id);
     }
     if (moved.size > 0) book.orderSheets(moved);
     if (ops.some((op) => op.kind !== 'input' && !(op.kind === 'format' && 'ranges' in op))) book.setRowsOut();
@@ -91,6 +96,8 @@ function applyOne(book: Workbook, op: Op, checked: boolean): Op[] {
             return applyLines(book, op, checked);
         case 'move':
             return applyMove(book, op, checked);
+        case 'reorder':
+            return applyReorder(book, op, checked);
         case 'sheet':
             return applySheet(book, op, checked);
     }

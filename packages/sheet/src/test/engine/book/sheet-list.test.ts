@@ -31,7 +31,7 @@ function bookOf(...sheets: SheetContent[]): Book {
 
 // The sheets of a list op as so many ops, in list order.
 function oneByOne(op: Op): Op[] {
-    if (op.kind !== 'sheet') return [op];
+    if (op.kind !== 'sheet' || 'copy' in op) return [op];
     return 'add' in op
         ? addedSheets(op).map((sheet) => sheetAdd([sheet]))
         : op.delete.map((id): Op => ({ kind: 'sheet', delete: [id] }));

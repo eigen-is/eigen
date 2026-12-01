@@ -42,6 +42,7 @@ import type {
     RecordOp,
     Records,
     Rect,
+    ReorderOp,
     Run,
     RunStyle,
     SheetContent,
@@ -130,7 +131,13 @@ function isOp(value: unknown): value is Op {
             const [top, left, bottom, right] = value.from;
             return isRow(value.toRow + bottom - top) && isColumn(value.toColumn + right - left);
         }
+        case 'reorder': {
+            if (!isOf(value, REORDER)) return false;
+            const [top, left, bottom, right] = value.rect;
+            return isOrder(value.order, value.rows ? bottom - top + 1 : right - left + 1);
+        }
         case 'sheet':
+            if ('copy' in value) return isOf(value, SHEET_COPY) && value.copy !== value.id;
             if (!('add' in value)) return isOf(value, SHEET_DELETE);
             return (
                 isOf(value, SHEET_ADD) &&
@@ -143,6 +150,19 @@ function isOp(value: unknown): value is Op {
         default:
             return false;
     }
+}
+
+// A reorder's order: every line of its rectangle once, and not each where it stands, so an op has one form.
+function isOrder(value: unknown, lines: number): boolean {
+    if (!Array.isArray(value) || value.length !== lines) return false;
+    const seen = new Uint8Array(lines);
+    let moved = false;
+    for (const [at, from] of value.entries()) {
+        if (!isCount(from, lines - 1) || seen[from] === 1) return false;
+        seen[from] = 1;
+        moved ||= from !== at;
+    }
+    return moved;
 }
 
 // A format names a key, and never one it both sets and clears, which would read as either by which a reader applies
@@ -566,6 +586,21 @@ const MOVE = table<MoveOp>({
     toSheet: [isSheetId, true],
     toRow: [isRow, true],
     toColumn: [isColumn, true],
+});
+const REORDER = table<ReorderOp>({
+    kind: [(value) => value === 'reorder', true],
+    sheet: [isSheetId, true],
+    rect: [isRect, true],
+    rows: [isBoolean, true],
+    order: [Array.isArray, true],
+});
+const SHEET_COPY = table<Extract<SheetOp, { copy: unknown }>>({
+    kind: [(value) => value === 'sheet', true],
+    copy: [isSheetId, true],
+    // The copy's records take ids `${id}.${n}`, n counting them, which must fit an id too: eight digits is far past
+    // what a book can hold.
+    id: [(value) => isSheetId(value) && value.length <= MAX_ID_LENGTH - 9, true],
+    order: [isOrderKey, true],
 });
 const SHEET_ADD = table<Extract<SheetOp, { add: unknown }>>({
     kind: [(value) => value === 'sheet', true],
