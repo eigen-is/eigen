@@ -136,17 +136,16 @@ function describeRule(rule: Readonly<ConditionalFormatRecord>, sheetName: (id: s
     }
 }
 
-// A formula rule holds its stored key, which reads as typed at the rule's first cell.
 function describeDefaultRule(rule: Readonly<DefaultRuleRecord>, sheetName: (id: string) => string | undefined): string {
     const label = RULE_LABELS[rule.conditionName] ?? rule.conditionName;
-    const values = rule.conditionValue ?? [];
-    if (rule.conditionName === 'formula') {
-        const key = String(values[0]);
-        const tree = parseStored(key);
-        return `${label} ${'reason' in tree ? key.slice(1) : printA1(tree, rule.ranges[0][0], rule.ranges[0][1], sheetName)}`;
-    }
-
+    const values = rule.conditionValue;
     switch (rule.conditionName) {
+        // A formula rule holds its stored key, which reads as typed at the rule's first cell.
+        case 'formula': {
+            const key = String(values[0]);
+            const tree = parseStored(key);
+            return `${label} ${'reason' in tree ? key.slice(1) : printA1(tree, rule.ranges[0][0], rule.ranges[0][1], sheetName)}`;
+        }
         case 'greaterThan':
         case 'greaterThanOrEqual':
         case 'lessThan':
