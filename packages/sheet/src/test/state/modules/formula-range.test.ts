@@ -11,21 +11,13 @@
 // scope the way events/mouse-cell.test.ts does.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { Window } from 'happy-dom';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { rangeSetValue } from '../../../state/modules/formula-range';
 import { resetFunctionHTMLIndex } from '../../../state/modules/range-picker';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-const g = globalThis as any;
-const win = new Window();
-g.window = win;
-g.document = win.document;
-g.HTMLElement = win.HTMLElement;
-g.DOMParser = win.DOMParser;
-g.NodeFilter = win.NodeFilter;
-g.Text = win.Text;
+const win = installHappyDom();
 
 // The span index and the caret are module/window state: each case starts clean.
 beforeEach(() => {

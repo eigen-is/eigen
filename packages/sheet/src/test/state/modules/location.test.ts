@@ -3,7 +3,7 @@
 // fortune-sheet's fixed bar heights, and in the frozen cases column A and rows 1 and 2 stay put over a scrolled sheet.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { Window } from 'happy-dom';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Sheet } from '../../../state';
 import {
     handleCellAreaDoubleClick,
@@ -23,8 +23,7 @@ import { loaded, workbookContextFactory } from '../factories/context';
 import { gridElements } from '../factories/grid-dom';
 import { validationsByCell } from '../factories/validations';
 
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-(globalThis as any).DOMParser = new Window().DOMParser;
+installHappyDom();
 
 const LEFT = 300;
 const TOP = 200;

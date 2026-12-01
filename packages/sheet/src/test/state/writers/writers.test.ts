@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
@@ -15,6 +16,8 @@ import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 import { dragFill } from '../factories/grid-dom';
+
+installHappyDom();
 
 // A grid that may edit over a workbook, and the door of a test: each batch applied is kept, read as the wire reads
 // it and landed on the workbook, computed.

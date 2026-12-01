@@ -1,7 +1,7 @@
 // A sheet tab: Rename puts the focus in the name, Escape puts the old name back and gives the keys to the grid, and the
 // tab of the sheet on show is the current one. A menu's row leaves the focus on the grid.
 
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -12,6 +12,8 @@ const { SheetItem } = await import('../../../components/SheetTab/SheetItem');
 const { toast } = await import('sonner');
 
 const toastError = spyOn(toast, 'error');
+// The spy goes when the file ends, so a later file's spy starts with no calls of this one's.
+afterAll(() => toastError.mockRestore());
 afterEach(() => toastError.mockClear());
 
 type Sheet = import('../../../state').Sheet;

@@ -8,7 +8,7 @@
 
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
-import { Window } from 'happy-dom';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyboard';
 import type { Cell, DataValidationRule } from '../../../state/types';
@@ -16,11 +16,7 @@ import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, selectionFactory } from '../factories/context';
 import { validationsByCell } from '../factories/validations';
 
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-const g = globalThis as any;
-const win = new Window();
-g.window = win;
-g.document = win.document;
+const win = installHappyDom();
 
 const anchor = win.document.createElement('div');
 anchor.id = 'sheet-validation-list-anchor';

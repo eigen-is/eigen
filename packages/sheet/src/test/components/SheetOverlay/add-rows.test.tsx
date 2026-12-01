@@ -1,6 +1,6 @@
 // The add-rows footer under the grid: Add, or Enter in the field, asks for the typed number of rows at the bottom, and
 // a count it can't add says why instead of doing nothing. The rows themselves come with the edit door.
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -14,6 +14,8 @@ const { stored } = await import('../../document');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
 const toastError = spyOn(toast, 'error');
+// The spy goes when the file ends, so a later file's spy starts with no calls of this one's.
+afterAll(() => toastError.mockRestore());
 let cleanup = async () => {};
 afterEach(() => cleanup());
 

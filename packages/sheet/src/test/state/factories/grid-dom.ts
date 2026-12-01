@@ -1,22 +1,13 @@
 // Minimal DOM for the drag handlers, which measure from the cell area. It sits below and right of the headers, as in
-// the grid, so a test's page point counts the headers in, and its numbers live here rather than in every test.
+// the grid, so a test's page point counts the headers in, and its numbers live here rather than in every test. The
+// elements come from the test file's own window (`installHappyDom`), which it puts back when it ends.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
-import { Window } from 'happy-dom';
 import type { Context } from '../../../state/context';
 import { handleOverlayMouseUp } from '../../../state/events/mouse-drag';
 import { onDropCellSelectEnd } from '../../../state/modules/drop-cell';
 import type { GlobalCache, SingleRange } from '../../../state/types';
-
-const win = new Window();
-// biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
-const g = globalThis as any;
-g.window = win;
-g.document = win.document;
-g.HTMLElement = win.HTMLElement;
-g.NodeFilter = win.NodeFilter;
-g.Text = win.Text;
 
 export const GRID_GEOMETRY = {
     defaultrowlen: 19,
@@ -28,18 +19,11 @@ export function withGridGeometry(ctx: Context): Context {
     return ctx;
 }
 
-// The grid's container and scroll element, from this module's DOM. The globals are re-asserted per
-// call: the module-scope assignment doesn't re-run for cached imports, and a sibling test file in
-// the same process may have deleted the window or put a stub document in its place.
+// The grid's container and scroll element.
 export function gridElements(): { container: HTMLDivElement; scrollEl: HTMLDivElement } {
-    g.window = win;
-    g.document = win.document;
-    g.HTMLElement = win.HTMLElement;
-    g.NodeFilter = win.NodeFilter;
-    g.Text = win.Text;
-    const container = win.document.createElement('div') as unknown as HTMLDivElement;
+    const container = document.createElement('div') as unknown as HTMLDivElement;
     container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
-    const scrollEl = win.document.createElement('div') as unknown as HTMLDivElement;
+    const scrollEl = document.createElement('div') as unknown as HTMLDivElement;
     scrollEl.getBoundingClientRect = () =>
         ({
             left: SHEET_ROW_HEADER_WIDTH,
