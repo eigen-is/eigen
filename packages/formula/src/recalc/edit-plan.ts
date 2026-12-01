@@ -1,9 +1,7 @@
-// What a structural edit does to the formulas of a workbook, worked out before a cell moves: per block of cells of
-// one shape, or per run of such blocks a line edit treats alike, the classes of hosts the transform gives one
-// outcome. A class whose text changes gets its new shape, a class undo cannot derive back is reported with the text
-// it loses, and a class whose value can change is a seed of the recompute. Everything is in the places before the
-// edit, but the blocks reported to the host. A rewrite too long for a cell to store refuses the whole edit, by a
-// throw from here, before a cell moved.
+// What a structural edit does to the formulas of a workbook, worked out before a cell moves: per block of one shape,
+// the classes of hosts the transform gives one outcome. A class whose text changes gets its new shape, one undo cannot
+// derive back is reported with the text it loses, and one whose value can change is a seed of the recompute. A rewrite
+// too long for a cell refuses the whole edit by a throw, before a cell moved.
 
 import { sheetOf } from '../edit/leaves';
 import { keptSpans } from '../edit/map';
@@ -60,6 +58,7 @@ type Held = {
     readonly positional: boolean;
 };
 
+// The fills and seeds are in the places before the edit, the rewrites where the edit puts them.
 type EditPlan = {
     // The blocks that get another shape: sheet, first and last column, first and last row, and shape.
     readonly fills: number[];
@@ -185,9 +184,8 @@ export function planEdit(workbook: Workbook, rectangles: readonly number[], chan
     return plan;
 }
 
-// Under a line edit a shape is planned once with all its blocks of one sheet that span the same lines across the edit,
-// such as the blocks an inserted row cut a filled column into. The blocks come sheet by sheet, so the last block of a
-// shape met says whether the next one of it goes on from it. Any other change plans each block alone.
+// Under a line edit a shape is planned once with its blocks of one sheet that span the same lines across the edit,
+// such as a filled column an inserted row cut. Any other change plans each block alone.
 function chainsOf(rectangles: readonly number[], change: Change, shapeCount: number): Chains {
     const blocks = rectangles.length / 6;
     const chains: Chains = { next: new Int32Array(blocks).fill(NONE), joined: new Uint8Array(blocks) };
