@@ -43,7 +43,7 @@ describe('shebangPython', () => {
 // A fresh process, since the probe is cached, with only a stub on PATH: a `weasyprint` launcher whose shebang names a
 // stub python. Not python3, which the probe would try next. Its `probe` answers the version probe and its `render` a
 // render. `script` runs with htmlToPdf, HTML and `outcome` (a render's PDF text or its status and message) in scope, and
-// what it writes to stdout comes back parsed.
+// what it writes last to stdout, after the runner's log lines, comes back parsed.
 async function runWithStubPython(probe: string, render: string, script: string) {
     const dir = mkdtempSync(join(tmpdir(), 'stub-weasyprint-'));
     const python = join(dir, 'python3.13');
@@ -71,7 +71,7 @@ async function runWithStubPython(probe: string, render: string, script: string) 
             new Response(proc.stdout).text(),
             new Response(proc.stderr).text(),
         ]);
-        return { result: JSON.parse(stdout), stderr, dir };
+        return { result: JSON.parse(stdout.slice(stdout.lastIndexOf('\n') + 1)), stderr, dir };
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -141,8 +141,8 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
         ]);
     }, 15_000);
 
-    // A render holds GBs, as a transform child does, so one runs at a time: each stub render takes a lock dir and
-    // reports whether another render held it.
+    // A render holds GBs, as a transform child does, so it holds the runner's one slot: each stub render takes a lock
+    // dir and reports whether another render held it.
     test('renders run one at a time', async () => {
         const { result } = await runWithStubPython(
             'echo 70.0; exit 0',
@@ -153,8 +153,7 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
         expect(result).toEqual(Array(4).fill({ pdf: 'alone' }));
     }, 15_000);
 
-    // A waiting render holds its document and its connection, so past MAX_WAITING_RENDERS the export is the
-    // runner's 503, as a full transform queue is.
+    // A waiting render is priced as an export in the runner's queue: the sixth predicts 150 s of wait, past the bound.
     test('past the waiting renders an export answers 503 busy', async () => {
         const { result } = await runWithStubPython(
             'echo 70.0; exit 0',
@@ -284,7 +283,7 @@ suite('htmlToPdf', () => {
             const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
             expect(existsSync(marker)).toBe(false);
             expect(exitCode).toBe(0);
-            expect(stdout).toBe('%PDF-');
+            expect(stdout).toEndWith('\n%PDF-');
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

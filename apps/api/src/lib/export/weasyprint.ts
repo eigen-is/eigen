@@ -1,11 +1,16 @@
-// PDF through WeasyPrint, a Python subprocess outside the transform runner: the HTML each export renders goes in, the
-// PDF comes out. Renders run one at a time under the transform child's limits and a timeout, and the request's signal
-// kills one whose client is gone.
+// PDF through WeasyPrint, a Python subprocess: the HTML each export renders goes in, the PDF comes out. A render holds
+// the transform runner's one slot, so it never runs beside a transform child, and runs under the child's limits and a
+// timeout. The request's signal kills one whose client is gone.
 
-import { Semaphore } from '../../utils/semaphore';
 import { ApiError } from '../core/errors';
 import { isEnoent } from '../core/local-filesystem';
-import { BUSY_MESSAGE, limitedCommand, TOO_LARGE_TO_EXPORT } from '../document/transform/runner';
+import type { TransformPriority } from '../document/transform/runner';
+import {
+    documentTransformRunner,
+    limitedCommand,
+    TOO_LARGE_TO_EXPORT,
+    TRANSFORM_LIMITS,
+} from '../document/transform/runner';
 import renderScript from './weasyprint-render.py' with { type: 'file' };
 
 // The largest @page side an export asks WeasyPrint for: 200 inches, the PDF page limit. A page sized from
@@ -17,12 +22,6 @@ export const MAX_PDF_PAGE_PX = 19_200;
 const MIN_WEASYPRINT_MAJOR = 68;
 
 const RENDER_TIMEOUT_MS = 60_000;
-
-// A render can take gigabytes, so renders run one at a time, as transform children do, beside at most the one child.
-const renders = new Semaphore(1);
-// A waiting render holds its document and its connection. The runner admits about four foreground exports behind the
-// one running (120 s of predicted wait at 30 s each), so four renders may wait behind the one WeasyPrint.
-const MAX_WAITING_RENDERS = 4;
 
 type WeasyPrintProbe = { python: string } | { python: null; found: string | null };
 
@@ -69,7 +68,7 @@ const weasyPrint = (): Promise<WeasyPrintProbe> => (cachedProbe ??= probeWeasyPr
 // A cached interpreter can vanish, as a Homebrew upgrade removes the old Cellar path, so a spawn that finds none probes
 // once more. The script's fetcher opens only data: URIs, so nothing in the HTML makes WeasyPrint fetch from the API host.
 // It runs under the transform child's limits, so the kernel's OOM killer takes it before the API.
-async function spawnRender(zoom: number, timeout: number, signal?: AbortSignal) {
+async function spawnRender(zoom: number, timeout: number, signal: AbortSignal) {
     const spawn = async () => {
         const probe = await weasyPrint();
         if (probe.python === null) {
@@ -96,7 +95,7 @@ async function spawnRender(zoom: number, timeout: number, signal?: AbortSignal) 
     }
 }
 
-async function render(html: string | Uint8Array, zoom: number, timeout: number, signal?: AbortSignal) {
+async function render(html: string | Uint8Array, zoom: number, timeout: number, signal: AbortSignal) {
     const proc = await spawnRender(zoom, timeout, signal);
 
     // A WeasyPrint that exits early, on bad input, closes its stdin, and writing to the dead pipe throws EPIPE. The guard
@@ -118,18 +117,21 @@ async function render(html: string | Uint8Array, zoom: number, timeout: number, 
 
 // The HTML is a plain string or the UTF-8 bytes the transform process returns. Bun's stdin sink writes both, and the
 // render script reads stdin as UTF-8. `zoom` scales the laid-out pages onto their sheets: at 0.5 a 1920 px page prints
-// 960 px, 254 mm, wide. `signal` is the request's. A client that is gone kills its render, or leaves the queue of
-// renders waiting their turn.
-export async function htmlToPdf(html: string | Uint8Array, zoom = 1, signal?: AbortSignal): Promise<Buffer> {
-    if (renders.waiting >= MAX_WAITING_RENDERS) {
-        console.warn(`[export] WeasyPrint refused waiting=${renders.waiting}`);
-        throw new ApiError(503, BUSY_MESSAGE);
-    }
-    return renders.run(() => renderPdf(html, zoom, signal), signal);
+// 960 px, 254 mm, wide. A render is priced as the export it ends, and queues at its priority.
+export async function htmlToPdf(
+    html: string | Uint8Array,
+    zoom = 1,
+    signal?: AbortSignal,
+    priority: TransformPriority = 'foreground',
+): Promise<Buffer> {
+    return documentTransformRunner.hold((held) => renderPdf(html, zoom, held), {
+        priority,
+        admissionCostMs: TRANSFORM_LIMITS.export.admissionCostMs,
+        signal,
+    });
 }
 
-async function renderPdf(html: string | Uint8Array, zoom: number, signal?: AbortSignal): Promise<Buffer> {
-    signal?.throwIfAborted();
+async function renderPdf(html: string | Uint8Array, zoom: number, signal: AbortSignal): Promise<Buffer> {
     const started = Date.now();
     let result = await render(html, zoom, RENDER_TIMEOUT_MS, signal);
 
@@ -137,11 +139,11 @@ async function renderPdf(html: string | Uint8Array, zoom: number, signal?: Abort
     // script skips Python's exit, where those crashes came, so one that still comes cut the PDF short. One more render,
     // in what is left of the timeout, and none once the first took most of it.
     const left = RENDER_TIMEOUT_MS - (Date.now() - started);
-    if (result.signalCode === 'SIGSEGV' && left > RENDER_TIMEOUT_MS / 2 && !signal?.aborted) {
+    if (result.signalCode === 'SIGSEGV' && left > RENDER_TIMEOUT_MS / 2 && !signal.aborted) {
         console.warn('[export] WeasyPrint died of SIGSEGV, rendering once more:', result.stderr);
         result = await render(html, zoom, left, signal);
     }
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
 
     // Only the deadline sends SIGTERM, and a document that needs longer fails as a transform past its deadline does.
     if (result.signalCode === 'SIGTERM') throw new ApiError(413, TOO_LARGE_TO_EXPORT);
