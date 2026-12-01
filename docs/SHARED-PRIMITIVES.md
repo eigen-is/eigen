@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2532 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2534 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1229,7 +1229,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1339)
+## Utilities & constants (1341)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2171,6 +2171,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |
+| `advanceOf` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `anchorToScene` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `ARROW_LABEL_PAD` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `ARROW_SHAPES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
@@ -2423,6 +2424,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `textBoxDefaults` | `@workspace/lib/vector` | packages/lib/src/vector/write-vector.ts |
 | `textBoxFitHeight` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/rectangle.ts |
 | `textBoxOverrides` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/rectangle.ts |
+| `textFace` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `textualDefaults` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/textual.ts |
 | `topmostIndex` | `@workspace/lib/vector` | packages/lib/src/vector/write-vector.ts |
 | `TRANSPARENT_COLOR` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
