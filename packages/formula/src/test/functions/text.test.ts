@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { Texts } from '../../eval/readers';
 import { CALC, DIV0, NA, VALUE } from '../../index';
 import { grouped, seeded, typedDecimal } from '../format/typed-decimal';
 import type { Cells } from '../recalc/support';
@@ -285,11 +286,21 @@ describe('joining whole columns', () => {
         ['=TEXTJOIN(",",FALSE,A:A)', CALC],
         ['=TEXTJOIN(C1:C5,FALSE,A1:A3,"d","e","f","g","h")', 'a-bcdef-gh'],
         ['=TEXTJOIN(C1:C5,FALSE,A1:A6,"z")', 'a-bc-z'],
+        ['=TEXTJOIN({"","","-"},FALSE,"a",A4:A8,"z")', 'a--z'],
         ['=TEXTJOIN(C:C,TRUE,A:A,"z")', 'a-bcz'],
         ['=TEXTBEFORE("p-q",C:C)', ''],
         ['=GCD(E:E)', 6],
     ])('%s is %p', (formula, expected) => {
         expect(evaluate(formula, cells, 'Z1')).toBe(expected);
+    });
+    test('empty texts side by side are one entry, which a blank run below a range joins', () => {
+        const texts = new Texts();
+        for (const text of ['a', '', '', 'b', '']) Texts.add(texts, text, 1);
+        Texts.add(texts, '', 1000);
+        expect([texts.texts, texts.counts]).toEqual([
+            ['a', '', 'b', ''],
+            [1, 2, 1, 1001],
+        ]);
     });
 });
 
