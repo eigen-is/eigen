@@ -113,7 +113,7 @@ describe('engine/book/room — the counts the workbook keeps are what a walk of 
                 if (typeof next !== 'string') model = next;
             }
         }
-        expect(kinds.size).toBe(6);
+        expect(kinds.size).toBe(7);
         expect(refused).toBeGreaterThan(50);
         expect(asked).toBeGreaterThan(1000);
     }, 300_000);

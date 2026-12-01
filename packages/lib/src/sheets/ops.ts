@@ -1,7 +1,7 @@
-// The ops of the workbook model: six kinds of edit, such as typing into cells, a format over a range, a record made
-// or changed, or rows inserted, and the cell, look and record shapes they carry. A writer builds them, the log holds
-// them in batches, and every reader applies them in order to the same state. They live in lib so the sheet engine, the
-// editor and the server share one vocabulary without React.
+// The ops of the workbook model: seven kinds of edit, such as typing into cells, a format over a range, a record made
+// or changed, rows inserted or a range sorted, and the cell, look and record shapes they carry. A writer builds them,
+// the log holds them in batches, and every reader applies them in order to the same state. They live in lib so the
+// sheet engine, the editor and the server share one vocabulary without React.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
 import type { BorderSide, CellLink, ConditionalFormatConditionName, DataValidationRule } from './types';
@@ -187,12 +187,17 @@ export type LinesOp = {
     like?: 'before' | 'after';
 };
 export type MoveOp = { kind: 'move'; sheet: string; from: Rect; toSheet: string; toRow: number; toColumn: number };
+// The lines of a rectangle put in a new order, as a sort does: `order[i]` is the offset in the rectangle, along its rows
+// or its columns, of the line whose cells land at offset `i`. Undo is the inverse order.
+export type ReorderOp = { kind: 'reorder'; sheet: string; rect: Rect; rows: boolean; order: number[] };
 // Sheets added whole, in list order, or the sheets of these ids deleted: an import or an undo is one op. An add lists
-// each formula text of all its sheets once, as an input op does.
+// each formula text of all its sheets once, as an input op does. A copy names the sheet it copies, and every reader
+// builds the copy from its own book, under the sheet's name with the first free suffix.
 export type SheetOp =
     | { kind: 'sheet'; texts?: string[]; add: SheetContent<number>[] }
-    | { kind: 'sheet'; delete: string[] };
-export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | SheetOp;
+    | { kind: 'sheet'; delete: string[] }
+    | { kind: 'sheet'; copy: string; id: string; order: string };
+export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | ReorderOp | SheetOp;
 // `now` is the author's clock as a serial of the engine's day line, days with the time of day as the fraction, and
 // `seed` a 32-bit integer the author drew: every reader recomputes the clock and random cells with them.
 export type Batch = { g: number; now: number; seed: number; ops: Op[] };
@@ -234,6 +239,7 @@ export function opReferences(op: Op): OpReferences {
         case 'format':
         case 'lines':
         case 'move':
+        case 'reorder':
             return names;
         case 'record':
             if (op.type === 'image' && op.set?.mediaName) names.media.push(op.set.mediaName);
@@ -256,10 +262,11 @@ export function sheetReferences(sheets: readonly Pick<SheetContent, 'records'>[]
 }
 
 // Whether an op renumbers places or sheets, so that nothing commutes with it.
-export function isStructural(op: Op): op is LinesOp | MoveOp | SheetOp {
+export function isStructural(op: Op): op is LinesOp | MoveOp | ReorderOp | SheetOp {
     switch (op.kind) {
         case 'lines':
         case 'move':
+        case 'reorder':
         case 'sheet':
             return true;
         case 'input':

@@ -56,7 +56,7 @@ function mouseDownAt(
     x: number,
     y: number,
     cacheState: Partial<GlobalCache> = {},
-    apply: (ops: Op[]) => void = () => {},
+    apply: (ops: Op[]) => boolean = () => true,
 ): boolean {
     const globalCache = quietCache(cacheState);
     const container = win.document.createElement('div') as unknown as HTMLDivElement;
@@ -116,7 +116,7 @@ describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
         input.textContent = 'typed';
         Object.assign(ctx.getRefs().cellInput, { current: input });
         const applied: Op[][] = [];
-        return { ctx, applied, apply: (ops: Op[]) => applied.push(ops) };
+        return { ctx, applied, apply: (ops: Op[]) => applied.push(ops) > 0 };
     }
 
     test('types the edit into its cell, ends it and selects the cell clicked', () => {
@@ -159,7 +159,7 @@ describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', (
             ctrlKey: true,
             preventDefault: () => {},
         } as unknown as MouseEvent;
-        handleCellAreaMouseDown(ctx, () => {}, quietCache(), event, cellInput, container);
+        handleCellAreaMouseDown(ctx, () => true, quietCache(), event, cellInput, container);
         return cellInput.innerText;
     }
 

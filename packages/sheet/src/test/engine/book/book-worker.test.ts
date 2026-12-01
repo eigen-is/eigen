@@ -8,6 +8,7 @@ import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ConditionalFormatRecord, Op } from '@workspace/lib/sheets/ops';
 import type { FromWorker, RuleAsk } from '../../../engine/book/book-worker';
 import { BookWorker } from '../../../engine/book/book-worker';
+import type { Intent } from '../../../engine/book/derive';
 import { ValueView } from '../../../engine/book/value-view';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
@@ -43,7 +44,13 @@ function bodyOf(...specs: SheetSpec[]) {
         if (last.made !== undefined) entries.push(last.made);
         return last;
     };
-    return { body, posts, sent, books, batch, own, log, press, entries };
+    const derive = (intent: Intent): BookPost => {
+        body.take({ t: 'derive', intent, now: 45_950, seed: 3 });
+        const [last] = books().slice(-1);
+        if (last.made !== undefined) entries.push(last.made);
+        return last;
+    };
+    return { body, posts, sent, books, batch, own, log, press, derive, entries };
 }
 
 // The parts of each sheet a post carries.
@@ -481,5 +488,75 @@ describe('the log', () => {
         own({ kind: 'lines', sheet: 's', rows: true, insert: true, spans: [[0, 0]] });
         batch(typed(9, 9, 1));
         expect(press().notice).toBe('undo-lost');
+    });
+});
+
+describe('an intent', () => {
+    const sort = (ascending: boolean): Intent => ({
+        kind: 'sort',
+        sheet: 's',
+        rect: [0, 0, 2, 1],
+        column: 0,
+        ascending,
+    });
+
+    test('is built over the computed book: the recalc posts first, then the made batch counts the message taken', () => {
+        const { body, own, derive, books, entries } = bodyOf({ id: 's', cells: { A1: 1, A2: 2, A3: 3 } });
+        own(inputOp('s', { cells: [[0, 0, { f: '=10' }]] }));
+        const count = books().length;
+        const made = derive(sort(true));
+        const [recalc] = books().slice(count);
+        expect(recalc).toMatchObject({ taken: 1, settled: true });
+        expect(recalc.made).toBeUndefined();
+        expect(made).toMatchObject({ taken: 2, steps: [2, 0] });
+        expect(made.made).toBe(
+            JSON.stringify({
+                g: 0,
+                now: 45_950,
+                seed: 3,
+                ops: [{ kind: 'reorder', sheet: 's', rect: [0, 0, 2, 1], rows: true, order: [1, 2, 0] }],
+            }),
+        );
+        expect(entries).toHaveLength(2);
+        // Its cells and its sheet's looks, extras and records, not the whole book.
+        expect(made.values.all).toBeUndefined();
+        expect(runs(made)).toEqual([
+            ['s', 0, 0, 3],
+            ['s', 1, 0, 0],
+        ]);
+        expect(parts(made)).toEqual([['s', ['bands', 'extras', 'records']]]);
+        body.recalc();
+        const view = new ValueView();
+        for (const post of books()) view.land(post.values);
+        expect([0, 1, 2].map((row) => view.valueOf('s', row, 0))).toEqual([2, 3, 10]);
+    });
+
+    test('is one undo step: a press puts the rows back, and redo sorts them again', () => {
+        const { derive, press } = bodyOf({ id: 's', cells: { A1: 3, A2: 1, A3: 2 } });
+        expect(derive(sort(true)).steps).toEqual([1, 0]);
+        const undone = press();
+        expect(JSON.parse(undone.made ?? '{}').ops).toEqual([
+            { kind: 'reorder', sheet: 's', rect: [0, 0, 2, 1], rows: true, order: [2, 0, 1] },
+        ]);
+        expect(press(true).steps).toEqual([1, 0]);
+    });
+
+    test('that changes nothing is answered with nothing made, and one the book refuses with the reason', () => {
+        const { derive, books } = bodyOf({ id: 's', cells: { A1: 1, A2: 2 }, merges: ['B2:B3'] });
+        const count = books().length;
+        const same = derive({ ...sort(true), rect: [0, 0, 1, 0] });
+        expect([same.made, same.refusal, same.notice, same.taken]).toEqual([undefined, undefined, undefined, 1]);
+        const refused = derive(sort(false));
+        expect([refused.made, refused.refusal, refused.taken]).toEqual([undefined, 'merge-cut', 2]);
+        expect(refused.steps).toEqual([0, 0]);
+        expect(books().length).toBe(count + 2);
+    });
+
+    test('whose batch no reader would read makes nothing and says the edit is too large', () => {
+        const { body, books } = bodyOf({ id: 's', cells: { A1: 1, A2: 2 } });
+        // A clock no batch may carry reads as no batch, as a text past the bound does.
+        body.take({ t: 'derive', intent: sort(false), now: -1, seed: 3 });
+        expect(books().at(-1)).toMatchObject({ notice: 'too-large', steps: [0, 0], taken: 1 });
+        expect(books().at(-1)?.made).toBeUndefined();
     });
 });

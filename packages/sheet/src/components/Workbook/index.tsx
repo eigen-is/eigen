@@ -175,10 +175,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             (recipe: Recipe) => {
                 // The scroll position lives in globalCache, so a scroll tick doesn't render every reader of the
                 // context. A recipe that reads it, such as a click on a cell, gets it copied in here.
-                session.step((ctx, apply) => {
+                session.step((ctx, apply, derive) => {
                     ctx.scrollLeft = globalCache.current.scrollLeft;
                     ctx.scrollTop = globalCache.current.scrollTop;
-                    recipe(ctx, apply);
+                    recipe(ctx, apply, derive);
                 });
             },
             [session],

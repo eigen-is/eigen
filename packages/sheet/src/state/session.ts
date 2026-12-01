@@ -1,8 +1,9 @@
 // One open workbook in a tab: the Session owns the Context every part of the grid reads, and every change of it is a
-// `step`, whose recipe may apply one batch of ops. The book and its engine live in a worker, so the Session keeps a
-// copy the worker's posts land in and cuts one version of the Context a frame. An applied batch enters the log, goes to
-// the worker as a peer's entries do, and shows at once, written into the copy until the worker has taken it. When the
-// worker fails or falls behind the log, the Session hands the grid a new one that loads the document again.
+// `step`, whose recipe may apply one batch of ops or hand the worker an intent, such as a sort, to build one. The book
+// and its engine live in a worker, so the Session keeps a copy the worker's posts land in and cuts one version of the
+// Context a frame. An applied batch enters the log, goes to the worker as a peer's entries do, and shows at once,
+// written into the copy until the worker has taken it. When the worker fails or falls behind the log, the Session
+// hands the grid a new one that loads the document again.
 
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
@@ -11,6 +12,7 @@ import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
 import { heaviest } from '../engine/book/commutes';
+import type { Intent } from '../engine/book/derive';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
 import type { Notice } from '../engine/book/log';
@@ -38,10 +40,13 @@ export type BookDocument = {
     append: (text: string) => number;
 };
 
-// One edit of a step, as a batch of ops: the Session logs it and shows it. A step applies once at most.
-export type Apply = (ops: Op[]) => void;
+// One edit of a step, as a batch of ops: the Session logs it and shows it, and answers false when it refused the batch,
+// for a writer to keep what the person typed. A step applies once at most.
+export type Apply = (ops: Op[]) => boolean;
+// One edit of a step the worker builds over the computed book, such as a sort, instead of an apply.
+export type Derive = (intent: Intent) => void;
 // A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
-export type Recipe = (ctx: Context, apply: Apply) => void;
+export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
 
 const NOTICES: Record<Notice, string> = {
     'edit-lost': "Someone else's edit came first, so one of your edits could not be kept.",
@@ -49,7 +54,11 @@ const NOTICES: Record<Notice, string> = {
     'step-too-large': 'This step is too large to undo or redo.',
     'undo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be undone anymore.",
     'redo-lost': "This spreadsheet was replaced or edited by someone else, so this can't be redone anymore.",
+    'too-large': 'This edit is too large.',
 };
+
+// What an own edit made while the worker builds an intent's edit is told: it would land on the places the intent moves.
+const BUSY: Record<Intent['kind'], string> = { sort: 'Sorting, one moment.' };
 
 // Why the workbook refused the tab's own edit, as the person is told.
 const REFUSED: Record<RefusalKey, string> = {
@@ -116,7 +125,7 @@ export class Session {
     private settled = false;
     // The book's generation, which every batch of the tab names: none until the load has landed.
     private g: number | undefined;
-    // The `log` and `undo` messages sent to the worker, and how many of them its posts have answered.
+    // The `log`, `undo` and `derive` messages sent to the worker, and how many of them its posts have answered.
     private sent = 0;
     private taken = 0;
     // The tab's own batches the worker has not answered, each under what `sent` was with its message: they are
@@ -128,6 +137,9 @@ export class Session {
     // of the log until then: an edit made after a press lands after it. They show as the pending ones do.
     private pressed = 0;
     private readonly held: { text: string; ops: Op[] }[] = [];
+    // The kind of the intent that still waits for its post, under what `sent` was with it. While one waits the tab's
+    // own edits are refused, and a press or a second intent is ignored.
+    private deriving: { n: number; kind: Intent['kind'] } | undefined;
     private steps: [undo: number, redo: number] = [0, 0];
     // Where the grid takes the Session that loads the document again, while it runs this one and none was handed yet.
     private replace: ((next: Session) => void) | undefined;
@@ -204,41 +216,65 @@ export class Session {
     public readonly step = (recipe: Recipe): void => {
         const ctx = { ...this.ctx };
         let applied = false;
-        recipe(ctx, (ops) => {
+        const once = () => {
             if (applied) throw new Error('A step applies once');
             applied = true;
-            this.apply(ctx, ops);
-        });
+        };
+        recipe(
+            ctx,
+            (ops) => {
+                once();
+                return this.apply(ctx, ops);
+            },
+            (intent) => {
+                once();
+                this.derive(ctx, intent);
+            },
+        );
         this.commit(ctx);
     };
 
     // One press of undo or redo, which a read-only grid ignores. While one waits for its post the next is ignored,
     // as each is made on the book the one before left.
     public readonly undo = (redo: boolean): void => {
-        if (!this.ctx.allowEdit || this.g === undefined || this.pressed !== 0) return;
+        if (!this.ctx.allowEdit || this.g === undefined || this.pressed !== 0 || this.deriving) return;
         this.sent += 1;
         this.pressed = this.sent;
         this.send({ t: 'undo', redo, ...stamp() });
         this.note([], false);
     };
 
+    // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
+    private derive(ctx: Context, intent: Intent): void {
+        if (!ctx.allowEdit || this.g === undefined || this.pressed !== 0 || this.deriving) return;
+        this.sent += 1;
+        this.deriving = { n: this.sent, kind: intent.kind };
+        this.send({ t: 'derive', intent, ...stamp() });
+        ctx.computing = true;
+    }
+
     // The step's edit, as one batch at the end of the log, shown in the step's Context at once. A read-only grid
     // applies nothing. A batch the worker would refuse midway is refused here, before the copy holds what may be
     // gigabytes, and a text past the batch bound would read as no batch on every reader.
-    private apply(ctx: Context, ops: Op[]): void {
+    private apply(ctx: Context, ops: Op[]): boolean {
         const { g } = this;
-        if (!ctx.allowEdit || g === undefined || ops.length === 0) return;
+        if (!ctx.allowEdit || g === undefined) return false;
+        if (ops.length === 0) return true;
+        if (this.deriving) {
+            ctx.warning = BUSY[this.deriving.kind];
+            return false;
+        }
         const weight = heaviest(this.dress, this.weight, ops, this.view);
         const over = fits(weight, MIDWAY);
         if (over) {
             ctx.warning = REFUSED[over];
-            return;
+            return false;
         }
         const batch: Batch = { g, ...stamp(), ops };
         const text = JSON.stringify(batch);
         if (text.length > MAX_BATCH_JSON) {
-            ctx.warning = 'This edit is too large.';
-            return;
+            ctx.warning = NOTICES['too-large'];
+            return false;
         }
         if (this.pressed !== 0) this.held.push({ text, ops });
         else this.append(text, ops);
@@ -249,6 +285,7 @@ export class Session {
         ctx.book = cellsOf(this.dress, this.view);
         ctx.computing = true;
         settleView(ctx, changed === 'all' ? 'all' : [...changed, ...cells], laysOut || laidOut);
+        return true;
     }
 
     private append(text: string, ops: Op[]): void {
@@ -270,6 +307,7 @@ export class Session {
     // The worker is done with, and the Session writes nothing more into the log.
     private end(): void {
         this.release();
+        this.deriving = undefined;
         this.g = undefined;
         this.worker?.terminate();
         this.worker = undefined;
@@ -345,10 +383,11 @@ export class Session {
         // which moves its cells, as a post of every column does.
         for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);
         const moved = values.all !== undefined || dress?.sheets.some(({ rows, columns }) => rows || columns);
-        // The batch a press made stands at the end of the log as the worker holds it, so it is appended before the
-        // edits held behind the press.
+        // The batch a press or an intent made stands at the end of the log as the worker holds it, so it is appended
+        // before the edits held behind a press.
         if (made !== undefined) this.document.append(made);
         if (this.pressed !== 0 && this.taken >= this.pressed) this.release();
+        if (this.deriving && this.taken >= this.deriving.n) this.deriving = undefined;
         // The post wrote over what the tab wrote ahead, so the batches the worker has yet to take are written again.
         this.pending = this.pending.filter(({ n }) => n > this.taken);
         let laysOut = moved || dress !== undefined;

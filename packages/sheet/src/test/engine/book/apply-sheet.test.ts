@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type {
     Batch,
@@ -23,7 +23,7 @@ import type { Book } from './book-fixtures';
 import { canonical, engineTabs, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
-import { formulaRule } from './records-fixtures';
+import { chartData, chartOf, formulaRule, ref } from './records-fixtures';
 
 const PARTS = newChartSpecParts(sampleChartSpec('column'));
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
@@ -309,6 +309,178 @@ describe('engine/book/apply-sheet — an add', () => {
     });
 });
 
+describe('engine/book/apply-sheet — a copy', () => {
+    const copy = (fields: Partial<Extract<SheetOp, { copy: unknown }>> = {}): SheetOp => ({
+        kind: 'sheet',
+        copy: 's1',
+        id: 'k',
+        order: 'a5',
+        ...fields,
+    });
+    const chart = chartOf({
+        categories: ref('s1', [0, 3], [0, 0]),
+        series: [{ id: 'a', name: '', values: ref('s2', [0, 3], [1, 1]) }],
+    });
+    const source = sheetOf(
+        's1',
+        { name: 'Data', color: '#ff0000' },
+        {
+            cells: [
+                [0, 0, { v: 1 }],
+                [1, 0, { f: '=R[-1]C+1', v: 2 }],
+                [0, 1, { v: 'x', link: LINK }],
+            ],
+            looks: [{ bl: 1 }],
+            bands: [0, 2, 0, 1, 5, 0],
+            rows: [[[3, 3], { size: 40, custom: 1 }]],
+            records: {
+                merge: { m: { rect: [6, 0, 6, 2] } },
+                filter: { f: { rect: [0, 0, 5, 1] } },
+                filterColumn: { fc: { filter: 'f', column: 0, rows: [[2, 2]] } },
+                comment: { card: { row: 0, column: 0 } },
+                chart: { ch: chart },
+            },
+        },
+    );
+
+    test('every reader builds the copy from its own book: cells, looks, lines and fields, under a free name and its order', () => {
+        const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
+        applyOps(book, [copy()]);
+        const [, copied] = book.content().sheets;
+        const [original] = book.content().sheets;
+        expect(copied.id).toBe('k');
+        expect(copied.fields).toEqual({ ...original.fields, name: 'Data (2)', order: 'a5' });
+        expect([copied.cells, copied.looks, copied.bands, copied.rows]).toEqual([
+            original.cells,
+            original.looks,
+            original.bands,
+            original.rows,
+        ]);
+    });
+
+    test('is named as Excel names a copy: the count in the name goes up, never onto a second one', () => {
+        const names = (...sheets: [id: string, name: string][]) => {
+            const book = new Workbook(
+                bookOf(...sheets.map(([id, name], at) => sheetOf(id, { name, order: `a${at}` }))),
+            );
+            applyOps(book, [copy()]);
+            return book.content().sheets.find(({ id }) => id === 'k')?.fields.name;
+        };
+        expect(names(['s1', 'Data (2)'])).toBe('Data (3)');
+        expect(names(['s1', 'Data'], ['s2', 'Data (2)'])).toBe('Data (3)');
+        expect(names(['s1', 'Data (2)'], ['s2', 'Data (3)'])).toBe('Data (4)');
+        expect(names(['s1', 'Data(2)'])).toBe('Data(2) (2)');
+    });
+
+    test('its records take ids minted from the copy, its filter columns the new filter, its chart the copy; comments stay', () => {
+        const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
+        applyOps(book, [copy()]);
+        const { records } = book.content().sheets[1];
+        expect(Object.keys(records).sort()).toEqual(['chart', 'filter', 'filterColumn', 'merge']);
+        expect(records.merge).toEqual({ 'k.0': { rect: [6, 0, 6, 2] } });
+        expect(records.filter).toEqual({ 'k.1': { rect: [0, 0, 5, 1] } });
+        expect(records.filterColumn).toEqual({ 'k.2': { filter: 'k.1', column: 0, rows: [[2, 2]] } });
+        const data = chartData(records.chart?.['k.3']);
+        expect(data?.categories?.sheetId).toBe('k');
+        expect(data?.series[0].values?.sheetId).toBe('s2');
+        // The sheet copied keeps its own.
+        expect(Object.keys(book.content().sheets[0].records.comment ?? {})).toEqual(['card']);
+    });
+
+    test('its inverse deletes the copy, and the copy, its undo and its redo return the bytes', () => {
+        const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
+        const before = bytes(book);
+        const inverse = applyOps(book, [copy()]);
+        expect(inverse).toEqual([{ kind: 'sheet', delete: ['k'] }]);
+        const after = bytes(book);
+        const again = applyOps(book, inverse);
+        expect(bytes(book)).toBe(before);
+        applyOps(book, again);
+        expect(bytes(book)).toBe(after);
+    });
+
+    test('a copy of a sheet the book does not hold, or to an id it holds, is skipped alone', () => {
+        const book = new Workbook(bookOf(source, sheetOf('s2', { order: 'a9' })));
+        expect(applyOps(book, [copy({ copy: 'gone' })])).toEqual([]);
+        expect(applyOps(book, [copy({ id: 's2' })])).toEqual([]);
+        expect(book.content().sheets.map(({ id }) => id)).toEqual(['s1', 's2']);
+    });
+
+    test('a copy of a sheet added in the same batch is built from it, and the sheets are counted with it', () => {
+        const book = new Workbook(bookOf(source));
+        applyOps(book, [sheetAdd([sheetOf('n', { order: 'b0' }, { cells: [[0, 0, { v: 7 }]] })]), copy({ copy: 'n' })]);
+        expect(book.content().sheets.map(({ id, cells }) => [id, cells])).toEqual([
+            ['s1', source.cells.map(([r, c, cell]) => [r, c, cell])],
+            ['k', [[0, 0, { v: 7 }]]],
+            ['n', [[0, 0, { v: 7 }]]],
+        ]);
+    });
+
+    test("its formulas and rules that name the sheet copied read the copy; another sheet's keep the source", () => {
+        const named = sheetOf(
+            's1',
+            { name: 'January' },
+            {
+                cells: [
+                    [0, 0, { v: 1 }],
+                    [1, 0, { f: '=[s1]!R1C1*10', v: 10 }],
+                    [2, 0, { f: '=[s1]!R1C1*10', v: 10 }],
+                    [3, 0, { f: '=[s2]!R1C1+R1C1', v: 2 }],
+                ],
+                records: { conditionalFormat: { r: formulaRule([[0, 0, 3, 0]], '=[s1]!RC>0') } },
+            },
+        );
+        const other = sheetOf('s2', { order: 'a9' }, { cells: [[0, 0, { f: '=[s1]!R1C1+1', v: 2 }]] });
+        const book = new Workbook(bookOf(named, other));
+        applyOps(book, [copy()]);
+        applyOps(book, [inputOp('k', { cells: [[0, 0, { v: 5 }]] })]);
+        book.engine.recalc();
+        const [source, copied, kept] = book.content().sheets;
+        expect(copied.cells.map(([, , { f }]) => f)).toEqual([
+            undefined,
+            '=[k]!R1C1*10',
+            '=[k]!R1C1*10',
+            '=[s2]!R1C1+R1C1',
+        ]);
+        expect(copied.cells[1][2].v).toBe(50);
+        expect(source.cells[1][2]).toEqual({ f: '=[s1]!R1C1*10', v: 10 });
+        expect(kept.cells[0][2].f).toBe('=[s1]!R1C1+1');
+        expect(Object.values(copied.records.conditionalFormat ?? {})).toEqual([
+            formulaRule([[0, 0, 3, 0]], '=[k]!RC>0'),
+        ]);
+        expect(source.records.conditionalFormat).toEqual({ r: formulaRule([[0, 0, 3, 0]], '=[s1]!RC>0') });
+    });
+
+    test('a formula the longer id would take past the stored bound refuses the copy whole', () => {
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 20)}"&[s1]!RC`;
+        const book = new Workbook(bookOf(sheetOf('s1', {}, { cells: [[0, 0, { f: long, v: 'a' }]] })));
+        const before = bytes(book);
+        expect(refusalOf(() => applyOps(book, [copy({ id: 'x'.repeat(40) })]))).toBe('key-too-long');
+        expect(bytes(book)).toBe(before);
+    });
+
+    test('a chart the longer id would take past the spec bound refuses the copy whole', () => {
+        const reading = chartOf({ categories: ref('s1', [0, 3], [0, 0]), series: [] });
+        // The title padded with spaces as far as the bound allows: a longer id in the ref passes it.
+        const padded = (n: number) => ({ ...reading, specTitle: `${reading.specTitle.slice(0, -1)}${' '.repeat(n)}}` });
+        let n = 0;
+        for (let step = 2 ** 16; step >= 1; step /= 2) if (!exceedsChartSpecBytes(padded(n + step))) n += step;
+        const book = new Workbook(bookOf(sheetOf('s1', {}, { records: { chart: { ch: padded(n) } } })));
+        const before = bytes(book);
+        expect(refusalOf(() => applyOps(book, [copy({ id: 'x'.repeat(40) })]))).toBe('key-too-long');
+        expect(bytes(book)).toBe(before);
+        applyOps(book, [copy()]);
+        expect(book.sheets.has('k')).toBe(true);
+    });
+
+    test('a copy is a few bytes whatever the sheet holds, and passes the door', () => {
+        const op = copy();
+        expect(JSON.stringify(op).length).toBeLessThan(80);
+        expect(readBatch(JSON.stringify({ g: 0, now: 45_000, seed: 1, ops: [op] }))).not.toBeNull();
+        expect(opReferences(op)).toEqual({ media: [], comments: [] });
+    });
+});
+
 describe('engine/book/apply-sheet — a delete', () => {
     test('a sheet the book does not hold is skipped alone', () => {
         const book = new Workbook(bookOf(sheetOf('a')));
@@ -533,6 +705,17 @@ describe('engine/book/apply-sheet — the limit on sheets', () => {
         expect(book.sheets.has('c')).toBe(true);
         applyOps(book, inverse);
         expect([book.sheets.has('c'), book.sheets.has('x0'), book.sheets.size]).toEqual([false, true, MAX_SHEETS]);
+    });
+
+    test('a copy counts as the sheet it adds, before it is built, and a copy of a sheet that is gone for nothing', () => {
+        const book = full();
+        const built = spyOn(book, 'addSheets');
+        const copy = (from: string): SheetOp => ({ kind: 'sheet', copy: from, id: 'k', order: 'a1' });
+        expect(refusalOf(() => applyOps(book, [copy('x0')]))).toBe('too-many-sheets');
+        expect(built).toHaveBeenCalledTimes(0);
+        expect(applyOps(book, [copy('gone')])).toEqual([]);
+        applyOps(book, [{ kind: 'sheet', delete: ['x1'] }, copy('x0')]);
+        expect([book.sheets.has('k'), book.sheets.size]).toEqual([true, MAX_SHEETS]);
     });
 
     test('an add of a sheet the book holds and a delete of one it does not count for nothing', () => {

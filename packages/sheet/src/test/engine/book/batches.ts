@@ -21,6 +21,7 @@ import type {
     RecordOp,
     RecordType,
     Rect,
+    ReorderOp,
     Run,
     SheetContent,
     SheetFields,
@@ -118,7 +119,14 @@ export function batchOf<O extends Op>(
     most = 4,
 ): Omit<Batch, 'ops'> & { ops: O[] } {
     const ops = Array.from({ length: 1 + below(random, most) }, () => make(random, model));
-    return { g: model.g, now: 40_000 + below(random, 90_000) / 7, seed: below(random, 2 ** 31), ops };
+    // A copy of a sheet is read only as the one op of its batch.
+    const copy = ops.find((op) => op.kind === 'sheet' && 'copy' in op);
+    return {
+        g: model.g,
+        now: 40_000 + below(random, 90_000) / 7,
+        seed: below(random, 2 ** 31),
+        ops: copy ? [copy] : ops,
+    };
 }
 
 export function randomOp(random: Random, model: Model): Op {
@@ -138,9 +146,51 @@ export function randomAnyOp(random: Random, model: Model): Op {
     if (draw < 0.36) return randomFormatOp(random, model);
     if (draw < 0.47) return randomLinesOp(random, model);
     if (draw < 0.52) return randomEndOp(random, model);
-    if (draw < 0.66) return randomMoveOp(random, model);
+    if (draw < 0.63) return randomMoveOp(random, model);
+    if (draw < 0.66) return randomReorderOp(random, model);
     if (draw < 0.7) return randomMergeOp(random, model);
-    return draw < 0.89 ? randomRecordOp(random, model) : randomSheetOp(random, model);
+    if (draw < 0.88) return randomRecordOp(random, model);
+    return draw < 0.9 ? randomCopyOp(random, model) : randomSheetOp(random, model);
+}
+
+// A sort's reorder of a small rectangle by rows or by columns, now and then over a merge, a comment or a sheet the book
+// does not hold.
+export function randomReorderOp(random: Random, model: Model): ReorderOp {
+    const held = someSheet(random, model);
+    const sheet = random() < 0.04 ? 'nosheet' : held.id;
+    const merges = [...held.records.merge.values()];
+    const comments = [...held.records.comment.values()];
+    let rect = smallRect(random);
+    if (merges.length > 0 && random() < 0.15) {
+        const [top, left] = pick(random, merges).rect;
+        rect = [top, left, top + 2, left + 2];
+    } else if (comments.length > 0 && random() < 0.3) {
+        const { row, column } = pick(random, comments);
+        rect = [Math.max(0, row - 1), Math.max(0, column - 1), row + 2, column + 1];
+    }
+    const rows = random() < 0.7;
+    // On the grid, and a line alone has no other order: the rectangle takes one more.
+    const [top, left] = rect;
+    const bottom = Math.min(GRID_ROWS - 1, rect[2]);
+    const right = Math.min(GRID_COLUMNS - 1, rect[3]);
+    rect = [top, left, bottom, right];
+    if (rows && top === bottom) rect = top === 0 ? [0, left, 1, right] : [top - 1, left, bottom, right];
+    if (!rows && left === right) rect = left === 0 ? [top, 0, bottom, 1] : [top, left - 1, bottom, right];
+    const lines = rows ? rect[2] - rect[0] + 1 : rect[3] - rect[1] + 1;
+    const order = Array.from({ length: lines }, (_, at) => at);
+    for (let at = lines - 1; at > 0; at -= 1) {
+        const other = below(random, at + 1);
+        [order[at], order[other]] = [order[other], order[at]];
+    }
+    if (order.every((from, at) => from === at)) [order[0], order[1]] = [order[1], order[0]];
+    return { kind: 'reorder', sheet, rect, rows, order };
+}
+
+// A copy of a sheet, now and then of one the book does not hold or under an id it holds.
+export function randomCopyOp(random: Random, model: Model): SheetOp {
+    const copy = sheetId(random, model);
+    const id = random() < 0.05 ? someSheet(random, model).id : `c${below(random, 1_000_000)}`;
+    return { kind: 'sheet', copy, id: id === copy ? `${id}c` : id, order: pick(random, ORDERS) };
 }
 
 // A merge made over a cell of a merge of its sheet, which the store refuses, or made fresh where a sheet holds none.

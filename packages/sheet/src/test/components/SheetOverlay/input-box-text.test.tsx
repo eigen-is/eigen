@@ -59,7 +59,11 @@ async function openEditor(text: string) {
                         getContext: () => context,
                         setContext: (recipe: Recipe) => {
                             const next = { ...context };
-                            recipe(next, () => {});
+                            recipe(
+                                next,
+                                () => true,
+                                () => {},
+                            );
                             context = next;
                             render();
                         },

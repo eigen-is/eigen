@@ -1,8 +1,9 @@
 // The tab's log as its worker follows it: a ring of the newest entries by their place in the log, each with the
 // inverse the book returned, and the tab's stacks of undo and redo steps. Entries at the log's end land on top. Ones a
 // peer got in earlier do too when they commute with those they overtook; otherwise the overtaken ones are taken back
-// and all land again in the log's order. A press of undo or redo lands here at once, as a batch at the end of the
-// log, and is handed back as the text the tab appends. The ring and the stacks are bounded by count and by weight.
+// and all land again in the log's order. A press of undo or redo, or an edit the worker built for the tab, lands here
+// at once, as a batch at the end of the log, and is handed back as the text the tab appends. The ring and the stacks
+// are bounded by count and by weight.
 
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type { Batch, LinesOp, Op } from '@workspace/lib/sheets/ops';
@@ -17,11 +18,13 @@ import { stillHolding } from './still-holding';
 import type { Workbook } from './workbook';
 
 // Why the tab's person is told something: an own edit the log's order refused in the end, an edit too large to
-// undo, a step too large to send, and a press on a stack or a step that peers' edits emptied.
-export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost';
+// undo, a step too large to send, a press on a stack or a step that peers' edits emptied, and an edit the worker built
+// whose batch no reader would read.
+export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost' | 'too-large';
 
 // What a message did to the book. `wrote` holds the ops whose targets may now read differently, or is null when any
-// part of the book may. `refusal` is why an own batch did not land, and `made` the text of a press's batch.
+// part of the book may. `refusal` is why an own batch did not land, and `made` the text of the batch a press or an
+// edit the worker built made.
 export type Outcome = { wrote: Op[] | null; refusal?: RefusalKey; notice?: Notice; made?: string };
 
 // One entry of the log: `batch` is null when the entry is no batch of this book's generation, `inverse` null when it
@@ -149,6 +152,23 @@ export class Log {
         this.trimRing();
         const notice = this.push(redo ? 0 : 1, held);
         return { wrote: [...ops, ...held.inverse], notice, made };
+    }
+
+    // An edit the worker built for the tab, such as a sort by computed values: it lands at the end of the log as this
+    // book holds it, as the tab's newest undo step, and is handed back as the text the tab appends. It is read as every
+    // own batch is, so a batch no reader would read is no edit.
+    public derive(ops: Op[], now: number, seed: number): Outcome {
+        if (ops.length === 0) return { wrote: [] };
+        const made = JSON.stringify({ g: this.book.g, now, seed, ops });
+        const batch = readEntry(made);
+        if (!batch) return { wrote: [], notice: 'too-large' };
+        const held: Held = { batch, inverse: null, own: true, size: made.length, back: 0 };
+        const refusal = this.land(held);
+        if (!held.inverse) return { wrote: ops, refusal };
+        this.ring.push(held);
+        this.ringWeight += held.size;
+        this.trimRing();
+        return { wrote: [...ops, ...held.inverse], notice: this.landedOnTop(held), made };
     }
 
     // Applies an entry's batch, with its clock, and keeps the inverse, weighed for the ring. A refused batch leaves

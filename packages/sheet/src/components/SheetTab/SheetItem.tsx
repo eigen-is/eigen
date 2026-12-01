@@ -1,7 +1,7 @@
 // One tab in the sheet tab strip: its name, renamed in place on a double click (Enter saves, Escape drops), its color,
-// its context menu, and the drag and drop that moves it. No writer of the sheet list is built yet, so each of those
-// says so. On a read-only grid a tab only switches the sheet, as the rename, the menu, the drag and the drop each start
-// from a gate on allowEdit.
+// its context menu, and the drag and drop that moves it. Duplicate is the one writer of the sheet list built yet; the
+// others say so. On a read-only grid a tab only switches the sheet, as the rename, the menu, the drag and the drop
+// each start from a gate on allowEdit.
 
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -20,6 +20,7 @@ import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog } from '../../hooks/useDialog';
 import { cancelNormalSelected, changeSheet, deselectFloatingObject, lastShownSheetRefusal, notYet } from '../../state';
+import { duplicateSheet } from '../../state/writers/layout';
 
 export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
     const { id } = sheet;
@@ -112,7 +113,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     >
                         Rename
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setContext((ctx) => notYet(ctx, 'Duplicating a sheet'))}>
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => duplicateSheet(ctx, apply, id))}>
                         Duplicate
                     </DropdownMenuItem>
                 </>

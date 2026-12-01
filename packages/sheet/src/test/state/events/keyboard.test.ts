@@ -44,13 +44,13 @@ type KeyOptions = {
     code?: string;
     cellInput?: HTMLDivElement;
     target?: EventTarget;
-    apply?: (ops: Op[]) => void;
+    apply?: (ops: Op[]) => boolean;
 };
 
 function keyDown(
     ctx: Context,
     key: string,
-    { altKey, ctrlKey, mod, shiftKey, code, cellInput, target, apply = () => {} }: KeyOptions = {},
+    { altKey, ctrlKey, mod, shiftKey, code, cellInput, target, apply = () => true }: KeyOptions = {},
 ) {
     let prevented = false;
     const input = cellInput ?? (win.document.createElement('div') as unknown as HTMLDivElement);
@@ -234,7 +234,7 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
         cellInput.innerText = text;
         ctx.getRefs().cellInput.current = cellInput;
         const applied: Op[][] = [];
-        return { ctx, cellInput, applied, apply: (ops: Op[]) => applied.push(ops) };
+        return { ctx, cellInput, applied, apply: (ops: Op[]) => applied.push(ops) > 0 };
     }
 
     test('Tab types the edit into its cell, ends it and moves right', () => {
@@ -362,7 +362,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
             },
             stopPropagation() {},
         } as unknown as KeyboardEvent;
-        handleGlobalKeyDown(ctx, () => {}, cellInput, e, ctx.allowEdit);
+        handleGlobalKeyDown(ctx, () => true, cellInput, e, ctx.allowEdit);
         return prevented;
     }
 
@@ -417,7 +417,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
         cellInput.textContent = '日本語';
         imeKey(ctx, cellInput, 'Enter', true);
         const applied: Op[][] = [];
-        keyDown(ctx, 'Enter', { cellInput, apply: (ops) => applied.push(ops) });
+        keyDown(ctx, 'Enter', { cellInput, apply: (ops) => applied.push(ops) > 0 });
         expect(ctx.editingCellPosition).toEqual([]);
         expect(applied).toEqual([[{ kind: 'input', sheet: ctx.currentSheetId, cells: [[1, 1, { v: '日本語' }]] }]]);
         expect(ctx.selections?.[0].row_focus).toBe(2);
@@ -487,7 +487,7 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
             const ctx = lettersContext();
             ctx.selections = [{ row, column, row_focus: row[0], column_focus: column[0] }];
             const applied: Op[][] = [];
-            keyDown(ctx, letter, { mod: true, apply: (ops) => applied.push(ops) });
+            keyDown(ctx, letter, { mod: true, apply: (ops) => applied.push(ops) > 0 });
             // The selection stays, and its active cell with it, as in Excel.
             expect(ctx.selections).toEqual([{ row, column, row_focus: row[0], column_focus: column[0] }]);
             const input = applied[0]?.find((op) => op.kind === 'input');

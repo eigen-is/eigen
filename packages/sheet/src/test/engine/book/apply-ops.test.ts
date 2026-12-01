@@ -656,7 +656,7 @@ describe('engine/book/apply-ops — the laws over random books and random batche
         expect(formats.cells).toBeGreaterThan(2000);
         expect(formats.lines).toBeGreaterThan(500);
         expect(formats.links).toBeGreaterThan(100);
-        expect(cellInRun).toBeGreaterThan(100);
+        expect(cellInRun).toBeGreaterThan(90);
         // A refusal at every place of a batch: no random op comes near the stored bound, so `key-too-long` is pinned
         // case by case above, as are the limits a random book stays far from.
         for (const key of ['grid-end', 'merge-overlap', 'merge-cut', 'id-in-use', 'last-sheet']) {

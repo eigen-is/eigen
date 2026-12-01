@@ -15,6 +15,7 @@ import {
     GRID_ROWS,
     NodeKind,
     parseStored,
+    repointSheet,
     SheetKind,
     sheetEdit,
     sheetNameKey,
@@ -42,6 +43,7 @@ import type {
     Records,
     RecordType,
     Rect,
+    ReorderOp,
     Run,
     SheetContent,
     SheetFields,
@@ -366,9 +368,46 @@ function applyOne(model: Model, op: Op): RefusalKey | null {
             return applyLines(model, op);
         case 'move':
             return applyMove(model, op);
+        case 'reorder':
+            return applyReorder(model, op);
         case 'sheet':
             return applySheet(model, op);
     }
+}
+
+// Each cell of the rectangle takes what the cell its line comes from held, and the look it wore but for the borders,
+// which stay with the place; a comment goes with its cell. A merge the rectangle touches refuses it.
+function applyReorder(model: Model, { sheet: id, rect, rows, order }: ReorderOp): RefusalKey | null {
+    const sheet = model.sheets.get(id);
+    if (!sheet) return null;
+    if ([...sheet.records.merge.values()].some((merge) => meets(merge.rect, rect))) return 'merge-cut';
+    const [top, left, bottom, right] = rect;
+    const from = (row: number, column: number): [number, number] =>
+        rows ? [top + order[row - top], column] : [row, left + order[column - left]];
+    const cells = new Map(sheet.cells);
+    const looks = sheet.looks.clone();
+    for (let row = top; row <= bottom; row += 1) {
+        for (let column = left; column <= right; column += 1) {
+            const [r, c] = from(row, column);
+            const cell = cells.get(key(r, c));
+            if (cell) sheet.cells.set(key(row, column), cell);
+            else sheet.cells.delete(key(row, column));
+            const kept = model.looks[looks.look(row, column)];
+            const look: CellAttrs = { ...model.looks[looks.look(r, c)] };
+            for (const name of ['bdt', 'bdb', 'bdl', 'bdr', 'bdd'] as const) {
+                if (kept[name] === undefined) delete look[name];
+                else look[name] = kept[name];
+            }
+            const worn = lookId(model, look);
+            sheet.looks.format([row, column, row, column], () => worn);
+        }
+    }
+    for (const [comment, { row, column }] of sheet.records.comment) {
+        if (!inside(row, column, rect)) continue;
+        const at = rows ? order.indexOf(row - top) : order.indexOf(column - left);
+        sheet.records.comment.set(comment, rows ? { row: top + at, column } : { row, column: left + at });
+    }
+    return null;
 }
 
 // An op on a sheet the workbook does not hold is skipped alone, whatever its kind.
@@ -878,6 +917,7 @@ function applySheet(model: Model, op: SheetOp): RefusalKey | null {
         }
         return null;
     }
+    if ('copy' in op) return copySheet(model, op);
     for (const add of addedSheets(op)) {
         const refusal = addSheet(model, add);
         if (refusal) return refusal;
@@ -885,7 +925,62 @@ function applySheet(model: Model, op: SheetOp): RefusalKey | null {
     return null;
 }
 
-function addSheet(model: Model, add: SheetContent): RefusalKey | null {
+// The sheet as the model lists it, under the copy's id and order and its own name: its records take ids `id.n`, counted as they
+// are listed, but its comments, which stay; a filter's columns name the new filter, and a chart reads the copy where
+// it read the sheet copied, as does a formula or a formula rule. A sheet that is gone copies nothing.
+function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): RefusalKey | null {
+    const source = contentOfModel(model).sheets.find(({ id }) => id === op.copy);
+    if (!source) return null;
+    const repoint = (tree: FormulaNode) => repointSheet(tree, op.copy, op.id);
+    const cells: Placed<CellRecord>[] = [];
+    for (const [row, column, cell] of source.cells) {
+        const tree = cell.f === undefined ? null : parseStored(cell.f);
+        const next = tree && !('reason' in tree) ? repoint(tree) : tree;
+        if (next === tree || !next || 'reason' in next) {
+            cells.push([row, column, cell]);
+            continue;
+        }
+        const key = storedKey(next);
+        if (typeof key !== 'string') return 'key-too-long';
+        cells.push([row, column, { ...cell, f: key }]);
+    }
+    let made = 0;
+    const renamed = new Map<string, string>();
+    const minted = <R>(type: string, records: { [id: string]: R } | undefined, change = (record: R) => record) =>
+        records &&
+        Object.fromEntries(
+            Object.entries(records).map(([old, record]) => {
+                const next = `${op.id}.${made++}`;
+                renamed.set(`${type} ${old}`, next);
+                return [next, change(record)];
+            }),
+        );
+    const { records } = source;
+    const copied: SheetContent['records'] = {
+        merge: minted('merge', records.merge),
+        filter: minted('filter', records.filter),
+    };
+    copied.filterColumn = minted('filterColumn', records.filterColumn, (column) => ({
+        ...column,
+        filter: renamed.get(`filter ${column.filter}`) ?? column.filter,
+    }));
+    copied.conditionalFormat = minted('conditionalFormat', records.conditionalFormat);
+    for (const [id, rule] of Object.entries(copied.conditionalFormat ?? {})) {
+        const through = ruleThrough(rule, repoint);
+        if (through === 'key-too-long') return through;
+        if (copied.conditionalFormat) copied.conditionalFormat[id] = through;
+    }
+    copied.validation = minted('validation', records.validation);
+    copied.image = minted('image', records.image);
+    copied.chart = minted('chart', records.chart, (chart) =>
+        mapChartRefs(chart, (ref) => (ref.sheetId === op.copy ? { ...ref, sheetId: op.id } : ref)),
+    );
+    if (Object.values(copied.chart ?? {}).some(exceedsChartSpecBytes)) return 'key-too-long';
+    const fields = { ...source.fields, order: op.order };
+    return addSheet(model, { ...source, id: op.id, fields, cells, records: copied }, true);
+}
+
+function addSheet(model: Model, add: SheetContent, copy = false): RefusalKey | null {
     // A sheet whose id the workbook holds is skipped alone.
     if (model.sheets.has(add.id)) return null;
     // One whose records bring an id the book holds for their type is refused.
@@ -893,12 +988,14 @@ function addSheet(model: Model, add: SheetContent): RefusalKey | null {
         Object.entries(records).flatMap(([type, of]) => Object.keys(of ?? {}).map((id) => `${type} ${id}`));
     const held = new Set([...model.sheets.values()].flatMap((sheet) => ids(listed(sheet.records))));
     if (ids(add.records).some((id) => held.has(id))) return 'id-in-use';
-    // A name in use takes the first free suffix, from ` (2)`, with the name cut to make room for it.
+    // A name in use takes the first free suffix, from ` (2)`, with the name cut to make room for it. A copy always
+    // takes one, in place of the suffix its source's name ends in.
     const taken = new Set([...model.sheets.values()].map((sheet) => sheetNameKey(sheet.fields.name)));
-    let name = add.fields.name;
-    for (let n = 2; taken.has(sheetNameKey(name)); n += 1) {
+    const base = copy ? add.fields.name.replace(/ \(\d+\)$/, '') : add.fields.name;
+    let name = base;
+    for (let n = 2; taken.has(sheetNameKey(name)) || (copy && n === 2); n += 1) {
         const suffix = ` (${n})`;
-        name = `${add.fields.name.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+        name = `${base.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
     }
     // The new sheet's formulas enter as a load's do. A formula of the workbook typed with the new sheet's name binds to
     // it, and is refused where that is too long a text.

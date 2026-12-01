@@ -34,6 +34,7 @@ function grid(...specs: SheetSpec[]) {
         batches.push(ops);
         applyOps(book, batch.ops);
         book.engine.recalc();
+        return true;
     };
     return { ctx, apply, batches, sheet: () => reader(book).sheets()[0] };
 }
@@ -311,6 +312,14 @@ describe('commitEdit', () => {
         commitEdit(ctx, apply);
         expect(ctx.editingCellPosition).toEqual([]);
         expect(sheet().value(2, 1)).toBe(42);
+    });
+
+    test('a batch the door refuses keeps the edit open with its text', () => {
+        const { ctx } = grid({ id: 'S' });
+        editing(ctx, 2, 1, '42');
+        expect(commitEdit(ctx, () => false)).toBe(false);
+        expect(ctx.editingCellPosition).toEqual([2, 1]);
+        expect(ctx.getRefs().cellInput.current?.innerText).toBe('42');
     });
 
     test('text in a style of its own is stored as runs, and text all in the look of the cell is plain', () => {

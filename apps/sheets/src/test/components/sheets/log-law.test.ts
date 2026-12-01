@@ -1,15 +1,19 @@
 // THE LOG LAW (L1). Three tabs, each a real Y.Doc with the worker's log over a real workbook, and the main thread and
 // the worker as two queues, so every message is late. Updates between the tabs are delayed and reordered, a server
 // folds the log into the snapshot now and then, and each tab edits, undoes and redoes against the book its worker
-// holds. Whenever a tab is quiet its book reads as a fresh load of its own document, and once everything has arrived
-// all documents and all books are the same. A tab keeps the Session's rules: with the hold, its own edits wait behind
-// a press and a second press is ignored; without, the worker meets its own entries late.
+// holds, and sorts, which its worker builds over the computed book. Whenever a tab is quiet its book reads as a fresh
+// load of its own document, and once everything has arrived all documents and all books are the same. A tab keeps the
+// Session's rules: with the hold, its own edits wait behind a press and a second press is ignored; without, the worker
+// meets its own entries late. While a sort waits its own edits are refused and a press or a second sort is ignored.
 
 import { describe, expect, test } from 'bun:test';
 import { batchLog, readEntry, readSheetsSnapshotJson, sheetsStateMap, writeBookSnapshot } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import * as Y from 'yjs';
+import type { Intent } from '../../../../../../packages/sheet/src/engine/book/derive';
+import { deriveOps } from '../../../../../../packages/sheet/src/engine/book/derive';
+import { engineBook } from '../../../../../../packages/sheet/src/engine/book/handle';
 import { loadBook } from '../../../../../../packages/sheet/src/engine/book/load-book';
 import type { Outcome } from '../../../../../../packages/sheet/src/engine/book/log';
 import { Log } from '../../../../../../packages/sheet/src/engine/book/log';
@@ -31,8 +35,17 @@ const FIRST = Number(process.env['LOG_LAW_FIRST'] ?? 1);
 
 type ToWorker =
     | { t: 'log'; at: number; entries: (string | null)[]; own: boolean }
-    | { t: 'undo'; redo: boolean; now: number; seed: number };
-type Counts = { loads: number; reloads: number; made: number; folds: number; whole: number; onTop: number };
+    | { t: 'undo'; redo: boolean; now: number; seed: number }
+    | { t: 'derive'; intent: Intent; now: number; seed: number };
+type Counts = {
+    loads: number;
+    reloads: number;
+    made: number;
+    sorts: number;
+    folds: number;
+    whole: number;
+    onTop: number;
+};
 
 const textOf = (entry: unknown): string | null => (typeof entry === 'string' ? entry : null);
 
@@ -50,10 +63,11 @@ class Tab {
     public log: Log | undefined;
     public toWorker: ToWorker[] = [];
     // Each answer of the worker: what it took, null for a book behind its log, and whether it answers a press.
-    public fromWorker: { taken: Outcome | null; press: boolean }[] = [];
+    public fromWorker: { taken: Outcome | null; press: boolean; derive: boolean }[] = [];
     // The updates this document made, for the others.
     public out: Uint8Array[] = [];
     private pressed = false;
+    private deriving = false;
     private held: string[] = [];
 
     // `client` is the document's id, which orders two entries inserted at one place: fixed, so a seed runs alike.
@@ -90,6 +104,7 @@ class Tab {
         this.counts.loads += 1;
         for (const text of this.held.splice(0)) batchLog(this.doc).push([text]);
         this.pressed = false;
+        this.deriving = false;
         this.book = freshOf(this.doc);
         this.log = new Log(this.book, batchLog(this.doc).length);
         this.toWorker = [];
@@ -97,28 +112,40 @@ class Tab {
     }
 
     public edit(batch: Batch): void {
+        if (this.deriving) return;
         const text = JSON.stringify(batch);
         if (this.hold && this.pressed) this.held.push(text);
         else this.append(text);
     }
 
     public press(redo: boolean, now: number, seed: number): void {
-        if (this.hold && this.pressed) return;
+        if ((this.hold && this.pressed) || this.deriving) return;
         this.pressed = true;
         this.toWorker.push({ t: 'undo', redo, now, seed });
     }
 
+    public sort(intent: Intent, now: number, seed: number): void {
+        if (this.pressed || this.deriving) return;
+        this.deriving = true;
+        this.toWorker.push({ t: 'derive', intent, now, seed });
+    }
+
     public workerTurn(): void {
         const message = this.toWorker.shift();
-        if (!message || !this.log) return;
-        const taken =
-            message.t === 'log'
-                ? this.log.take(message.at, message.entries, message.own)
-                : this.log.press(message.redo, message.now, message.seed);
+        if (!message || !this.log || !this.book) return;
+        let taken: Outcome | null;
+        if (message.t === 'log') taken = this.log.take(message.at, message.entries, message.own);
+        else if (message.t === 'undo') taken = this.log.press(message.redo, message.now, message.seed);
+        else {
+            // The worker computes before it builds, as the intent reads settled values.
+            this.book.engine.recalc();
+            taken = this.log.derive(deriveOps(engineBook(this.book), message.intent), message.now, message.seed);
+            if (taken.made !== undefined) this.counts.sorts += 1;
+        }
         if (taken === null) this.log = undefined;
         else if (taken.wrote === null) this.counts.whole += 1;
         else if (message.t === 'log' && message.at < batchLog(this.doc).length - 1) this.counts.onTop += 1;
-        this.fromWorker.push({ taken, press: message.t === 'undo' });
+        this.fromWorker.push({ taken, press: message.t === 'undo', derive: message.t === 'derive' });
     }
 
     public mainTurn(): void {
@@ -137,6 +164,7 @@ class Tab {
             this.pressed = false;
             for (const text of this.held.splice(0)) this.append(text);
         }
+        if (message.derive) this.deriving = false;
     }
 
     public quiet(): boolean {
@@ -190,8 +218,20 @@ function session(seed: number, counts: Counts, turns: number, foldChance: number
             const make: (random: Random, model: ReturnType<typeof modelOf>) => Op =
                 random() < 0.75 ? (random() < 0.5 ? randomInputOp : randomFormatOp) : randomAnyOp;
             tab.edit(batchOf(random, model, make, 2));
-        } else if (draw < 0.3) {
+        } else if (draw < 0.27) {
             tab.press(random() < 0.3, 41_000 + turn / 7, turn);
+        } else if (draw < 0.3 && tab.book) {
+            const sheets = [...tab.book.sheets.keys()];
+            const top = below(random, 10);
+            const left = below(random, 6);
+            const intent: Intent = {
+                kind: 'sort',
+                sheet: sheets[below(random, sheets.length)],
+                rect: [top, left, top + 1 + below(random, 8), left + below(random, 4)],
+                column: left + below(random, 2),
+                ascending: random() < 0.5,
+            };
+            tab.sort(intent, 41_000 + turn / 7, turn);
         } else if (draw < 0.55) {
             tab.workerTurn();
         } else if (draw < 0.7) {
@@ -232,7 +272,7 @@ function session(seed: number, counts: Counts, turns: number, foldChance: number
 
 describe('the log law', () => {
     test(`three tabs and a folding server end with one document and one book (${SEEDS} seeds from ${FIRST})`, () => {
-        const counts: Counts = { loads: 0, reloads: 0, made: 0, folds: 0, whole: 0, onTop: 0 };
+        const counts: Counts = { loads: 0, reloads: 0, made: 0, sorts: 0, folds: 0, whole: 0, onTop: 0 };
         const failures: string[] = [];
         for (let seed = FIRST; seed < FIRST + SEEDS; seed += 1) {
             try {
@@ -246,6 +286,7 @@ describe('the log law', () => {
         console.log(JSON.stringify({ seeds: SEEDS, failed: failures.length, ...counts }));
         expect(failures.slice(0, 5)).toEqual([]);
         expect(counts.made).toBeGreaterThan(0);
+        expect(counts.sorts).toBeGreaterThan(20);
         expect(counts.whole).toBeGreaterThan(0);
         expect(counts.onTop).toBeGreaterThan(0);
         expect(counts.reloads).toBeGreaterThan(0);

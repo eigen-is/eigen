@@ -471,6 +471,32 @@ describe('undo and redo', () => {
     });
 });
 
+describe('an edit the worker built for the tab', () => {
+    const derive = (tab: ReturnType<typeof tabOf>, ...ops: Op[]) => {
+        seed += 1;
+        const taken = tab.log.derive(ops, 45_000 + seed, seed);
+        if (taken.made !== undefined) tab.entries.push(taken.made);
+        return taken;
+    };
+
+    test('is the newest undo step and ends the redo steps, as an own edit does', () => {
+        const tab = tabOf(spec);
+        tab.end(true, typed([0, 0], 'mine'));
+        tab.press();
+        expect(tab.log.steps()).toEqual([0, 1]);
+        expect(derive(tab, typed([1, 0], 'built')).made).toBeDefined();
+        expect(tab.log.steps()).toEqual([1, 0]);
+        tab.same();
+    });
+
+    test(`leaves the ring past its bound as a press does: a batch before the newest ${RING_BATCHES} answers null`, () => {
+        const tab = tabOf(spec);
+        for (let at = 0; at <= RING_BATCHES; at += 1) derive(tab, typed([at, 0], at));
+        expect(tab.log.take(0, [textOf(typed([0, 1], 'late'))], false)).toBeNull();
+        tab.same();
+    });
+});
+
 describe('the undo law', () => {
     const SEEDS = Number(process.env['LOG_L3_SEEDS'] ?? 150);
     // Wide enough to hold every row a session's inserts push down.

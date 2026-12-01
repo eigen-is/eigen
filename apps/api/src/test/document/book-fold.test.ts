@@ -215,6 +215,38 @@ describe('compactBook', () => {
         expect(decodeBook(fold.snapshot)).toMatchObject({ g: 1, now: 45_002, seed: 45_002, computed: true });
     });
 
+    test('folds a sort and a copy of a tab as every reader lands them: the copy built from the book, the rows moved', () => {
+        const sorted = entry(45_001, typed(1, 0, 3), {
+            kind: 'reorder',
+            sheet: 'S',
+            rect: [0, 0, 1, 0],
+            rows: true,
+            order: [1, 0],
+        });
+        const copied = entry(45_002, { kind: 'sheet', copy: 'S', id: 'K', order: 'a1' });
+        const fold = folded(START, [sorted, copied]);
+        const book = decodeBook(fold.snapshot);
+        expect(book?.sheets.map(({ id, fields, cells }) => [id, fields.name, cells])).toEqual([
+            [
+                'S',
+                'Sheet1',
+                [
+                    [0, 0, { v: 3 }],
+                    [1, 0, { v: 1 }],
+                ],
+            ],
+            [
+                'K',
+                'Sheet1 (2)',
+                [
+                    [0, 0, { v: 3 }],
+                    [1, 0, { v: 1 }],
+                ],
+            ],
+        ]);
+        expect(fold.snapshot).toBe(bytes(loaded(START, [sorted, copied])));
+    });
+
     test('a document with no snapshot folds from the blank book every reader starts from', () => {
         const first = JSON.stringify({ g: 0, now: 45_001, seed: 3, ops: [typed(0, 0, 5, 'sheet-1')] });
         const fold = folded(undefined, [first]);

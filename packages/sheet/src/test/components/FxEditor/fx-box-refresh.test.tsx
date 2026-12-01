@@ -94,7 +94,13 @@ test('Alt+Enter leaves the edit open', async () => {
     const root = createRoot(container);
     const context = contextShowing(true);
 
-    await render(root, context, (recipe) => recipe(context, () => {}));
+    await render(root, context, (recipe) =>
+        recipe(
+            context,
+            () => true,
+            () => {},
+        ),
+    );
     const box = container.querySelector('#sheet-functionbox-cell');
     if (!box) throw new Error('fx box did not render');
     await act(async () => {

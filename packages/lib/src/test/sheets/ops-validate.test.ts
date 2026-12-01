@@ -225,6 +225,15 @@ const EXAMPLES: Batch[] = [
         ...CLOCK,
         ops: [sheetAdd([SHEET]), { kind: 'sheet', delete: ['s1'] }],
     },
+    {
+        g: 0,
+        ...CLOCK,
+        ops: [
+            { kind: 'reorder', sheet: 's1', rect: [1, 0, 4, 3], rows: true, order: [2, 0, 1, 3] },
+            { kind: 'reorder', sheet: 's1', rect: [0, 2, 9, 3], rows: false, order: [1, 0] },
+        ],
+    },
+    { g: 0, ...CLOCK, ops: [{ kind: 'sheet', copy: 's1', id: 's2', order: 'a1' }] },
 ];
 
 describe('readBatch', () => {
@@ -1338,6 +1347,79 @@ describe('11. the batch budget', () => {
             added({ id: `s${index}`, fields: { name: `n${index}`, order: 'a0' } }),
         );
         expect(read(batchOf(...adds))).not.toBeNull();
+    });
+});
+
+describe('12. a reorder and a copy', () => {
+    const reorder = (fields: object) => ({
+        kind: 'reorder',
+        sheet: 's1',
+        rect: [0, 0, 2, 5],
+        rows: true,
+        order: [1, 2, 0],
+        ...fields,
+    });
+    const copy = (fields: object) => ({ kind: 'sheet', copy: 's1', id: 's2', order: 'a1', ...fields });
+
+    test('a reorder lists every line of its rectangle once, along its axis', () => {
+        expect(accepts(reorder({}))).toBe(true);
+        expect(accepts(reorder({ rows: false, order: [5, 4, 3, 2, 1, 0] }))).toBe(true);
+        expect(accepts(reorder({ order: [1, 0] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, 0, 3] }))).toBe(false);
+        expect(accepts(reorder({ rows: false }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 1, 0] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, 3] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, -1] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, 0.5] }))).toBe(false);
+        expect(accepts(reorder({ order: [1, 2, '0'] }))).toBe(false);
+        expect(accepts(reorder({ order: {} }))).toBe(false);
+    });
+
+    test('a reorder that leaves every line where it stands is no op: an op has one form', () => {
+        expect(accepts(reorder({ order: [0, 1, 2] }))).toBe(false);
+        expect(accepts(reorder({ rect: [4, 4, 4, 9], order: [0] }))).toBe(false);
+    });
+
+    test('a reorder keeps the closed shape: its rectangle on the grid and no key past its own', () => {
+        expect(accepts(reorder({ rect: [0, 0, GRID_ROWS, 0], order: [1, 0] }))).toBe(false);
+        expect(accepts(reorder({ rows: 1 }))).toBe(false);
+        expect(accepts(reorder({ like: 'before' }))).toBe(false);
+        expect(accepts(reorder({ sheet: 'a[b' }))).toBe(false);
+    });
+
+    test('a copy names a sheet and a new id, short enough for every id it mints, and an order key', () => {
+        expect(accepts(copy({}))).toBe(true);
+        expect(accepts(copy({ id: 'x'.repeat(MAX_ID_LENGTH - 9) }))).toBe(true);
+        expect(accepts(copy({ id: 'x'.repeat(MAX_ID_LENGTH - 8) }))).toBe(false);
+        expect(accepts(copy({ id: 's1' }))).toBe(false);
+        expect(accepts(copy({ id: 'a]' }))).toBe(false);
+        expect(accepts(copy({ order: 'not a key' }))).toBe(false);
+        expect(accepts(copy({ name: 'Copy' }))).toBe(false);
+        expect(accepts(copy({ add: [] }))).toBe(false);
+        expect(accepts({ kind: 'sheet', copy: 's1', order: 'a1' })).toBe(false);
+    });
+
+    test('a copy is the one op of its batch: every reader builds it whole, so pairs of copies and deletes cannot pile up', () => {
+        const remove = { kind: 'sheet', delete: ['s2'] };
+        expect(read(batchOf(copy({})))).not.toBeNull();
+        expect(read(batchOf(copy({}), remove))).toBeNull();
+        expect(read(batchOf(reorder({}), copy({})))).toBeNull();
+        expect(read(batchOf(copy({}), copy({ id: 's3' })))).toBeNull();
+    });
+
+    test(`a forged reorder at the budget reads: a whole column of ${GRID_ROWS} rows, and a 16 MB batch of them`, () => {
+        const reversed = Array.from({ length: GRID_ROWS }, (_, at) => GRID_ROWS - 1 - at);
+        const whole = JSON.stringify(batchOf(reorder({ rect: [0, 0, GRID_ROWS - 1, LAST_COLUMN], order: reversed })));
+        // Two of them are past the bound; as many smaller ones as fit are read whole.
+        const quarter = Array.from({ length: GRID_ROWS / 4 }, (_, at) => GRID_ROWS / 4 - 1 - at);
+        const op = reorder({ rect: [0, 0, GRID_ROWS / 4 - 1, LAST_COLUMN], order: quarter });
+        const many = Array.from({ length: Math.floor(MAX_BATCH_JSON / JSON.stringify(op).length) }, () => op);
+        const sixteen = JSON.stringify(batchOf(...many));
+        expect(whole.length).toBeLessThan(MAX_BATCH_JSON);
+        expect(sixteen.length).toBeLessThanOrEqual(MAX_BATCH_JSON);
+        expect(sixteen.length).toBeGreaterThan(MAX_BATCH_JSON * 0.9);
+        expect(readBatch(whole)).not.toBeNull();
+        expect(readBatch(sixteen)).not.toBeNull();
     });
 });
 
