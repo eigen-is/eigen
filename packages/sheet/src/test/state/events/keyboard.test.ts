@@ -68,7 +68,7 @@ function keyDown(
         },
         stopPropagation() {},
     } as unknown as KeyboardEvent;
-    handleGlobalKeyDown(ctx, apply, input, e);
+    handleGlobalKeyDown(ctx, apply, input, e, ctx.allowEdit);
     return prevented;
 }
 
@@ -347,7 +347,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
             },
             stopPropagation() {},
         } as unknown as KeyboardEvent;
-        handleGlobalKeyDown(ctx, () => {}, cellInput, e);
+        handleGlobalKeyDown(ctx, () => {}, cellInput, e, ctx.allowEdit);
         return prevented;
     }
 
