@@ -115,14 +115,18 @@ export function readXlsx(
             const id = ids[index];
             // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed. A
             // plain cell's formula gets the @ where an Excel without dynamic arrays read one cell of a range, once its
-            // tables are the ranges they are.
+            // tables are the ranges they are; at Excel's deepest nesting the @ is one level too deep, and it goes.
             const keyOf = (formula: string, row: number, column: number, plain: boolean) => {
                 if (formula.length > MAX_FORMULA_LENGTH) return undefined;
                 const typed = `=${inline(formula, written)}`;
                 const parsed = parseXlsx(typed, row, column, findWritten);
-                const resolved = 'reason' in parsed ? parsed : resolveTables(parsed, id, row, findTable);
-                const tree = plain && !('reason' in resolved) ? intersect(resolved, FUNCTIONS) : resolved;
-                const key = 'reason' in tree ? storedText(typed, row, column, findWritten) : storedKey(tree);
+                if ('reason' in parsed) {
+                    const text = storedText(typed, row, column, findWritten);
+                    return typeof text === 'string' ? text : undefined;
+                }
+                const resolved = resolveTables(parsed, id, row, findTable);
+                const intersected = plain ? intersect(resolved, FUNCTIONS) : resolved;
+                const key = storedKey('reason' in intersected ? resolved : intersected);
                 return typeof key === 'string' ? key : undefined;
             };
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.

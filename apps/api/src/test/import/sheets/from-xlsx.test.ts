@@ -1177,18 +1177,62 @@ describe("the reader's formulas", () => {
         expect([1, 2, 4].map((column) => book.engine.valueOf('sheet-0', 1, column))).toEqual([2, 20, 6]);
     });
 
-    // A stored formula counts its = too, so the longest <f> Excel writes is one character short of its limit.
+    // Excel nests 64 deep; the legacy @ would be a 65th, so the formula keeps its range unintersected instead.
+    test("a formula at Excel's deepest nesting reads in Excel's dialect, without the legacy @", () => {
+        const formula = `${'ABS('.repeat(63)}_xlfn.IFNA(A1:A3,0)${')'.repeat(63)}`;
+        const [sheet] = importedSheets(
+            xlsxFixture({ sheets: [{ data: `<row r="1"><c r="B1"><f>${formula}</f></c></row>` }] }),
+        );
+        expect(formulaAt(sheet, 'B1')).toBe(`=${formula.replace('_xlfn.', '')}`);
+    });
+
+    // A stored formula counts its = too, so the longest <f> Excel writes is one character short of its limit. Before
+    // a formula is read the bound is on its text as written, which inlined names can make shorter.
     test("a formula of Excel's longest length is kept, and a longer one is dropped with its value kept", () => {
         const formula = (length: number) => `LEN("${'a'.repeat(length - 7)}")`;
-        const data = `<row r="1"><c r="A1"><f>${formula(MAX_FORMULA_LENGTH - 1)}</f><v>1</v></c><c r="B1"><f>${formula(MAX_FORMULA_LENGTH + 1)}</f><v>2</v></c></row>`;
-        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ data }] }), {
+        const name = `Long${'g'.repeat(96)}`;
+        const named = (length: number) => `${`${name}+`.repeat(80)}${formula(length - 80 * (name.length + 1))}`;
+        const data = `<row r="1">${[
+            formula(MAX_FORMULA_LENGTH - 1),
+            formula(MAX_FORMULA_LENGTH),
+            named(MAX_FORMULA_LENGTH),
+            named(MAX_FORMULA_LENGTH + 1),
+        ]
+            .map((text, column) => `<c r="${'ABCD'[column]}1"><f>${text}</f><v>${column}</v></c>`)
+            .join('')}</row>`;
+        const definedNames = `<definedName name="${name}">1</definedName>`;
+        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ data }], definedNames }), {
             maxMediaBytes: MAX_DECOMPRESSED_BYTES,
             reserved: [],
             sheetId: (index) => `sheet-${index}`,
         });
         expect(formulaAt(sheets[0], 'A1')).toBe(`=${formula(MAX_FORMULA_LENGTH - 1)}`);
-        expect(cellsOf(sheets[0])['0_1']).toEqual({ v: 2 });
-        expect(warnings).toEqual([{ code: 'formulas-dropped', count: 1 }]);
+        expect(formulaAt(sheets[0], 'C1')).toStartWith('=1+1+');
+        expect([cellsOf(sheets[0])['0_1'], cellsOf(sheets[0])['0_3']]).toEqual([{ v: 1 }, { v: 3 }]);
+        expect(warnings).toEqual([{ code: 'formulas-dropped', count: 2 }]);
+    });
+
+    // A validation's formula is bounded as written; a format's formula, as a cell's, by its stored key with its =.
+    test("a rule's formula of Excel's longest length is kept, and a longer one drops its rule", () => {
+        const list = (length: number, row: number) =>
+            `<dataValidation type="list" sqref="A${row}"><formula1>"${'a'.repeat(length - 2)}"</formula1></dataValidation>`;
+        const format = (length: number, row: number) =>
+            `<conditionalFormatting sqref="A${row}"><cfRule type="expression" priority="${row}"><formula>LEN("${'a'.repeat(length - 7)}")</formula></cfRule></conditionalFormatting>`;
+        const after = `${format(MAX_FORMULA_LENGTH - 1, 1)}${format(MAX_FORMULA_LENGTH, 2)}<dataValidations>${list(MAX_FORMULA_LENGTH, 1)}${list(MAX_FORMULA_LENGTH + 1, 2)}</dataValidations>`;
+        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ after }] }), {
+            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        const { conditionalFormat, validation } = sheets[0].records;
+        expect(ruleList(conditionalFormat).map(({ ranges }) => ranges)).toEqual([[[0, 0, 0, 0]]]);
+        expect(ruleList(validation).map(({ ranges }) => ranges)).toEqual([[[0, 0, 0, 0]]]);
+        expect(warnings).toEqual(
+            expect.arrayContaining([
+                { code: 'conditional-formats-dropped', count: 1 },
+                { code: 'validations-dropped', count: 1 },
+            ]),
+        );
     });
 });
 
