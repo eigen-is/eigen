@@ -341,6 +341,19 @@ describe('the reader', () => {
         expect(sheet.rows).toEqual([]);
     });
 
+    // Excel and LibreOffice fit a row that isn't custom to every cell's font, an empty one's too: Google Sheets writes
+    // a title row so, with no height of its own.
+    test('an empty cell in a font larger than the default grows its row, unless the row is custom', () => {
+        // A colored font, so the reader keeps the look without a value.
+        const styles = styleSheet({
+            fonts: ['<font><sz val="24"/><color rgb="FF333399"/><name val="Calibri"/></font>'],
+            xfs: ['<xf numFmtId="0" fontId="1" fillId="0" borderId="0"/>'],
+        });
+        const data = '<row r="1"><c r="A1" s="1"/></row><row r="2" ht="15" customHeight="1"><c r="A2" s="1"/></row>';
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles }));
+        expect(sheet.rows).toEqual([[[0, 0], { size: 49 }]]);
+    });
+
     test('columns, frozen panes, gridlines and the filter', () => {
         const data =
             '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>1</v></c></row><row r="2"><c r="C2" s="11" t="s"><v>5</v></c></row>';
