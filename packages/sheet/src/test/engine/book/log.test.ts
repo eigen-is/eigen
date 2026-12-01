@@ -79,7 +79,6 @@ const RING_BATCHES = 200;
 const RING_WEIGHT = 16 * 1024 * 1024;
 const STACK_STEPS = 200;
 const STACK_WEIGHT = 32 * 1024 * 1024;
-const SHIFT_SPANS = 65_536;
 
 const spec: SheetSpec = { id: 'S', cells: { A1: 'old', B1: '=NOW()', C1: '=RAND()' } };
 
@@ -381,42 +380,6 @@ describe('undo and redo', () => {
         tab.same();
     });
 
-    test(`a peer's insert of more than ${SHIFT_SPANS} spans ends both stacks; one of that many, or a delete, shifts them`, () => {
-        // Every other row from row 2, so no two spans touch.
-        const spans = (count: number): Span[] => Array.from({ length: count }, (_, at) => [2 + 2 * at, 2 + 2 * at]);
-        const lines = (insert: boolean, count: number): Op => ({
-            kind: 'lines',
-            sheet: 'S',
-            rows: true,
-            insert,
-            spans: spans(count),
-        });
-        const stacked = () => {
-            const tab = tabOf(spec);
-            tab.end(true, typed([0, 3], 'kept'));
-            tab.end(true, typed([0, 4], 'redo me'));
-            tab.press();
-            expect(tab.log.steps()).toEqual([1, 1]);
-            return tab;
-        };
-        const many = stacked();
-        // Two ops of the batch count together.
-        many.end(false, lines(true, SHIFT_SPANS / 2), lines(true, SHIFT_SPANS / 2 + 1));
-        expect(many.log.steps()).toEqual([0, 0]);
-        expect(many.press().notice).toBe('undo-lost');
-        expect(many.press(true).notice).toBe('redo-lost');
-        many.same();
-        const bound = stacked();
-        bound.end(false, lines(true, SHIFT_SPANS));
-        expect(bound.log.steps()).toEqual([1, 1]);
-        const deleted = stacked();
-        deleted.end(false, lines(false, SHIFT_SPANS + 1));
-        expect(deleted.log.steps()).toEqual([1, 1]);
-        deleted.press();
-        expect(deleted.value(0, 3)).toBeNull();
-        deleted.same();
-    });
-
     test("of two structural steps a peer's batch ends the newer one and every step below it", () => {
         const tab = tabOf(spec);
         tab.end(true, linesOp(true, true, 0, 1));
@@ -688,6 +651,42 @@ describe('the weights', () => {
         for (let row = fit; row < 2 * fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit, 0]);
     }, 60_000);
+    // One own format step down each of `count` columns, over every row a span below cuts.
+    const formatted = (count: number) => {
+        const tab = tabOf({ id: 'S' });
+        for (let column = 0; column < count; column += 1) {
+            tab.end(true, { kind: 'format', sheet: 'S', ranges: [[0, column, 399_999, column]], set: { bl: 1 } });
+        }
+        return tab;
+    };
+    // Every other row from `from`, so no two spans touch.
+    const cuts = (insert: boolean, count: number, from = 2): Op => ({
+        kind: 'lines',
+        sheet: 'S',
+        rows: true,
+        insert,
+        spans: Array.from({ length: count }, (_, at): Span => [from + 2 * at, from + 2 * at]),
+    });
+
+    test("a peer's insert of 500,000 spans weighs the steps it cuts again, and the oldest leave past the bound", () => {
+        const tab = formatted(10);
+        tab.end(false, cuts(true, 500_000));
+        const [undo, redo] = tab.log.steps();
+        expect([undo > 0, undo < 10, redo]).toEqual([true, true, 0]);
+        tab.same();
+    }, 120_000);
+
+    test("rounds of a peer's insert and delete of the same rows cut the steps finer, and the bound still holds", () => {
+        const tab = formatted(10);
+        // One round leaves the ten steps within the bound, and a second over other rows takes them past it.
+        tab.end(false, cuts(true, 65_536));
+        tab.end(false, cuts(false, 65_536));
+        expect(tab.log.steps()).toEqual([10, 0]);
+        tab.end(false, cuts(true, 65_536, 200_000));
+        tab.end(false, cuts(false, 65_536, 200_000));
+        expect(tab.log.steps()[0]).toBeLessThan(10);
+        tab.same();
+    }, 120_000);
 });
 
 describe('the cost of a press', () => {
