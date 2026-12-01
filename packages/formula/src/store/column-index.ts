@@ -39,15 +39,6 @@ export class ColumnIndex {
         this.version = version;
     }
 
-    private static of(column: Column): ColumnIndex {
-        let { index } = column;
-        if (index === null || index.version !== column.version) {
-            index = new ColumnIndex(column.version);
-            column.index = index;
-        }
-        return index;
-    }
-
     // The numbers the column's number cells hold, ascending: for a rank, a k-th value or a count above or below.
     // Built at the first ask, since sorting them costs about what one answer read from the cells does.
     public static numbers(column: Column): Float64Array {
@@ -105,6 +96,15 @@ export class ColumnIndex {
             parts[part] = rows;
         }
         return rows.get(key) ?? NO_ROWS;
+    }
+
+    private static of(column: Column): ColumnIndex {
+        let { index } = column;
+        if (index === null || index.version !== column.version) {
+            index = new ColumnIndex(column.version);
+            column.index = index;
+        }
+        return index;
     }
 }
 
@@ -192,8 +192,9 @@ function sortedNumbers(column: Column): Float64Array {
     let count = 0;
     for (let row = 0; row < length; row += 1) if ((kind[row] & KIND_MASK) === CellKind.Number) count += 1;
     const sorted = new Float64Array(count);
-    for (let row = 0, at = 0; at < count; row += 1)
+    for (let row = 0, at = 0; at < count; row += 1) {
         if ((kind[row] & KIND_MASK) === CellKind.Number) sorted[at++] = num[row];
+    }
     return sorted.sort();
 }
 
