@@ -1,8 +1,8 @@
 // A chart part's refs read against the sheet its workbook holds: for each c:f, the points its cache holds and the cells
 // it names, both as text by index, so a test pins that every cell a ref points at holds what the cache does.
 
+import { parseA1Range } from '@workspace/formula/text';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
-import { parseA1Range } from '@workspace/sheet/engine/a1-notation';
 import type { XmlElement } from '../../lib/core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText, xmlTrimmedText } from '../../lib/core/xml';
 import { C_NS, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
@@ -56,7 +56,7 @@ export function refsAgainst(chart: XmlElement, cell: (r: number, c: number) => s
         if (!range) throw new Error(`not a range: ${formula}`);
         const cells: (string | undefined)[] = [];
         for (let r = range.start.row; r <= range.end.row; r++) {
-            for (let c = range.start.col; c <= range.end.col; c++) cells.push(cell(r, c));
+            for (let c = range.start.column; c <= range.end.column; c++) cells.push(cell(r, c));
         }
         const held = xmlChild(ref, C_NS, 'strCache') ?? xmlChild(ref, C_NS, 'numCache');
         const count = Number(xmlAttr(held ? (xmlChild(held, C_NS, 'ptCount') ?? held) : ref, '', 'val'));

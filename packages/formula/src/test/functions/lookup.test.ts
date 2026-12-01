@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DIV0, NA, NULL, REF, VALUE } from '../../index';
+import { CALC, DIV0, NA, NULL, REF, VALUE } from '../../index';
 import type { Cells } from '../recalc/support';
 import { engineOf, evaluate, valueAt } from '../recalc/support';
 
@@ -550,5 +550,61 @@ describe('what Excel records for the lookups on its own cells', () => {
         ['=COLUMNS(XLOOKUP("abc",B5,D1:E1))', 2],
     ])('%s is %p', (formula, expected) => {
         expect(evaluate(formula, BATCH)).toBe(expected);
+    });
+});
+
+// A1:B6 is 1, 3, 5, 5, 9, 11 beside a to f. An index counts from 1, or from the end when it is negative.
+describe('CHOOSECOLS and CHOOSEROWS', () => {
+    test.each([
+        ['=INDEX(CHOOSECOLS(A1:B6,2,1),3,1)', 'c'],
+        ['=INDEX(CHOOSECOLS(A1:B6,2,1),3,2)', 5],
+        ['=COLUMNS(CHOOSECOLS(A1:B6,2,1,2))', 3],
+        ['=ROWS(CHOOSECOLS(A1:B6,1))', 6],
+        ['=SUM(CHOOSECOLS(A1:B6,1,1))', 68],
+        ['=INDEX(CHOOSECOLS(A1:B6,-1),6,1)', 'f'],
+        ['=INDEX(CHOOSECOLS(A1:B6,-2),6,1)', 11],
+        ['=COLUMNS(CHOOSECOLS(A1:B6,{1,2,1}))', 3],
+        ['=INDEX(CHOOSECOLS(A1:B6,{2;1},2),1,3)', 'a'],
+        ['=INDEX(CHOOSECOLS({1,2,3;4,5,6},3,1),2,1)', 6],
+        ['=CHOOSECOLS(A1:B6,1.9)', 1],
+        ['=CHOOSECOLS(A1:B6,"2")', 'a'],
+        ['=CHOOSECOLS(7,1)', 7],
+        ['=CHOOSECOLS(7,-1)', 7],
+        ['=ISREF(CHOOSECOLS(A1:B6,1))', false],
+        ['=CHOOSECOLS(A1:B6,0)', VALUE],
+        ['=CHOOSECOLS(A1:B6,3)', VALUE],
+        ['=CHOOSECOLS(A1:B6,-3)', VALUE],
+        ['=CHOOSECOLS(A1:B6,1,{1,0})', VALUE],
+        ['=CHOOSECOLS(A1:B6)', VALUE],
+        ['=CHOOSECOLS(A1:B6,Z9)', VALUE],
+        [`=CHOOSECOLS(A:A,{${Array(17).fill(1).join(',')}})`, CALC],
+        ['=CHOOSECOLS(A1:B6,TRUE)', VALUE],
+        ['=CHOOSECOLS(A1:B6,"x")', VALUE],
+        ['=CHOOSECOLS(1/0,1)', DIV0],
+        ['=CHOOSECOLS(A1:B6,1/0)', DIV0],
+        ['=CHOOSECOLS((A1:A2,B1:B2),1)', VALUE],
+        ['=INDEX(CHOOSEROWS(A1:B6,6,1),1,2)', 'f'],
+        ['=INDEX(CHOOSEROWS(A1:B6,6,1),2,1)', 1],
+        ['=ROWS(CHOOSEROWS(A1:B6,1,2,3,1))', 4],
+        ['=COLUMNS(CHOOSEROWS(A1:B6,1))', 2],
+        ['=SUM(CHOOSEROWS(A1:A6,-1,-2))', 20],
+        ['=INDEX(CHOOSEROWS({1,2;3,4;5,6},{3,1}),1,2)', 6],
+        ['=CHOOSEROWS(A1:B6,7)', VALUE],
+        ['=CHOOSEROWS(A1:B6,-7)', VALUE],
+        ['=CHOOSEROWS(A1:B6,0)', VALUE],
+        ['=SUM(CHOOSEROWS(A:A,1,-1))', 1],
+        ['=ROWS(CHOOSEROWS(A:B,-1,-2))', 2],
+    ])('%s is %p', (formula, expected) => {
+        expect(evaluate(formula, TABLES)).toBe(expected);
+    });
+
+    test('a write to a cell it picks computes it again', () => {
+        const engine = engineOf({
+            s1: { ...TABLES, N1: '=SUM(CHOOSECOLS(A1:B6,1))', N2: '=SUM(CHOOSEROWS(A1:A6,-1))' },
+        });
+        engine.recalc();
+        engine.setValue('s1', 5, 0, 100);
+        engine.recalc();
+        expect([valueAt(engine, 'N1'), valueAt(engine, 'N2')]).toEqual([123, 100]);
     });
 });

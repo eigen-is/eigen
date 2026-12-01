@@ -426,8 +426,10 @@ function many(node: FormulaNode, functions: Registry, top: boolean): boolean {
                 if (!one) return true;
             }
             // A call that picks an argument answers what it picked, and one that makes an array of the cells of a
-            // place, as ROW does, answers as many as the place holds.
+            // place, as ROW does, answers as many as the place holds. One that makes an array of no place, as
+            // CHOOSECOLS does, answers an array.
             const spreads = entry.params.some((param) => param.read === Read.Room);
+            if (spreads && !entry.params.some((param) => param.read === Read.Here)) return true;
             for (let i = 0; i < children.length; i += 1) {
                 const slot: Param<unknown> | undefined = slotOf(entry, i, children.length);
                 const through = slot?.prepare === Prepare.Lazy || (spreads && slot?.read === Read.Here);

@@ -5,7 +5,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import type { Book } from '@workspace/sheet/engine';
 import { readSheetChart, renderSheetChartSvg } from '@workspace/sheet/engine';
-import type { StyleRegistry } from './cell-html';
+import type { CssClasses } from './cell-html';
 import { styleAttr } from './cell-html';
 import type { FloatingObject } from './window';
 
@@ -17,7 +17,7 @@ export type ContentSize = { width: number; height: number };
 // Every <img> repeats its whole source and the finished document crosses the API's heap, so the bytes the tags write
 // are held to the cap the media prep holds each file to. One whose media resolves to nothing is free.
 export function capFloating(
-    floating: FloatingObject[],
+    floating: readonly FloatingObject[],
     mediaUrls: MediaUrls,
     left: { objects: number; imageBytes: number },
 ): { kept: FloatingObject[]; leftOut: FloatingRecordItem[] } {
@@ -43,7 +43,10 @@ export function capFloating(
 }
 
 // The far corner of a sheet's images and charts as they turn, in the table's space, as the overlay places them.
-export function floatingExtent(floating: FloatingObject[], offset: { left: number; top: number }): ContentSize {
+export function floatingExtent(
+    floating: readonly FloatingObject[],
+    offset: { left: number; top: number },
+): ContentSize {
     let width = 0;
     let height = 0;
     for (const { bounds } of floating) {
@@ -66,9 +69,9 @@ export function withFloatingOverlay(
         mediaUrls,
         book,
     }: {
-        floating: FloatingObject[];
+        floating: readonly FloatingObject[];
         extent: ContentSize;
-        styles?: StyleRegistry;
+        styles?: CssClasses;
         mediaUrls: MediaUrls;
         book: Book;
     },
@@ -84,11 +87,11 @@ export function withFloatingOverlay(
 // Images and charts at their stored boxes, rotated about their centers, in the editor's stacking order. An image whose
 // name resolves to nothing, such as a deleted file, renders nothing.
 function renderFloatingObjects(
-    floating: FloatingObject[],
+    floating: readonly FloatingObject[],
     mediaUrls: MediaUrls,
     book: Book,
     offset: { left: number; top: number },
-    styles?: StyleRegistry,
+    styles?: CssClasses,
 ): string {
     const parts: string[] = [];
     for (const { item, box } of floating) {

@@ -16,7 +16,7 @@ import type { Bounds, Box } from '@workspace/lib/vector';
 import { getElementBounds } from '@workspace/lib/vector';
 import type { Sheet } from '@workspace/sheet/engine';
 import type { Axis } from './cell-style';
-import { sheetAxis, trackAt } from './cell-style';
+import { firstAtOrPast, sheetAxis, trackAt } from './cell-style';
 
 // A window keeps at most maxRows shown rows and maxCols shown columns from the top-left of the used range. maxCells
 // bounds rows times columns on its own, so tuning the other two can never remove it.
@@ -146,16 +146,9 @@ function floatingObjects(sheet: Sheet): FloatingObject[] {
     });
 }
 
-// The place of the first run that ends at `line` or past it: runs.length when there is none.
+// The place of the first run that ends at `line` or past it.
 function runFrom(runs: Axis['runs'], line: number): number {
-    let low = 0;
-    let high = runs.length;
-    while (low < high) {
-        const mid = (low + high) >> 1;
-        if (runs[mid][0][1] < line) low = mid + 1;
-        else high = mid;
-    }
-    return low;
+    return firstAtOrPast(runs, ([[, end]]) => end, line);
 }
 
 // Summed track by track, as the editor sums them, so fractional lengths add up to the same pixels.

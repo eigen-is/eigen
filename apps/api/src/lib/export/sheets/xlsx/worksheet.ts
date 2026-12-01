@@ -2,6 +2,7 @@
 // columns, the filter's span, the merges, the rules, the links and the drawing, in the order CT_Worksheet sets, since
 // Excel repairs a file that breaks it.
 
+import { parseA1Range } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import {
     REFERENCE_COLUMN_COUNT,
@@ -15,14 +16,14 @@ import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { parseA1Range, quoteSheetName, toA1 } from '@workspace/sheet/engine';
+import { quoteSheetName, toA1 } from '@workspace/sheet/engine';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
 import { trackLength } from '../cell-style';
 import type { GridContext } from './cells';
-import { rectToA1, respelled, sheetGrid } from './cells';
+import { rectToA1, respelled, sheetGrid, splitAtSheet } from './cells';
 import type { LookColumns } from './looks';
 import { rulesXml } from './rules';
 import type { StyleRegistry } from './styles';
@@ -113,7 +114,8 @@ function colsXml(sheet: Sheet, styled: readonly LookColumns[], styles: StyleRegi
         const [min, max] = [edges[edge], edges[edge + 1] - 1];
         while (line < sized.length && sized[line][0][1] < min) line += 1;
         while (look < styled.length && styled[look].last < min) look += 1;
-        const { size, hidden } = line < sized.length && sized[line][0][0] <= min ? sized[line][1] : NO_LINE;
+        const { size, hidden }: Readonly<LineAttrs> =
+            line < sized.length && sized[line][0][0] <= min ? sized[line][1] : {};
         const s = look < styled.length && styled[look].first <= min ? styles.xf(styled[look].look) : 0;
         const px = trackLength(size);
         const width = px
@@ -130,8 +132,6 @@ function colsXml(sheet: Sheet, styled: readonly LookColumns[], styles: StyleRegi
     const cols = runs.map(({ min, max, attributes }) => `<col min="${min + 1}" max="${max + 1}"${attributes}/>`);
     return cols.length > 0 ? `<cols>${cols.join('')}</cols>` : '';
 }
-
-const NO_LINE: Readonly<LineAttrs> = {};
 
 // A merge of one cell merges nothing.
 function mergesXml(sheet: Sheet): string {
@@ -181,11 +181,8 @@ function linksXml(sheet: Sheet, context: WorksheetContext, relationships: Relati
 // Stored as written in the editor or the file: a sheet's prefix, quoted or bare, and a cell or a range; a bare ref is the
 // sheet's own.
 function cellrangeLocation(address: string, context: WorksheetContext): string | undefined {
-    const quoted = address.match(/^('(?:[^']|'')*')!(.+)$/);
-    const bang = address.lastIndexOf('!');
-    const ref = quoted ? quoted[2] : address.slice(bang + 1);
+    const { prefix, ref } = splitAtSheet(address);
     const range = parseA1Range(ref);
     if (!range || range.sheet !== undefined) return undefined;
-    if (!quoted && bang < 0) return `${quoteSheetName(context.name)}!${ref}`;
-    return respelled(address, context);
+    return prefix === undefined ? `${quoteSheetName(context.name)}!${ref}` : respelled(address, context);
 }

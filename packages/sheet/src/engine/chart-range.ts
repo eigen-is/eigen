@@ -1,6 +1,7 @@
 // Google's Setup of a range chart: a block of cells derived to the refs the spec stores, and read back from them.
 // The sheet's chart writers, such as Insert → Chart and the panel's Setup rows, set a chart up through it.
 
+import { findSheetByName, parseA1Range } from '@workspace/formula/text';
 import { MAX_CHART_POINTS, MAX_CHART_SERIES, newChartSeriesId } from '@workspace/lib/charts';
 import type {
     CellRangeRef,
@@ -9,7 +10,7 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { a1RangeRef, findSheetByName, parseA1Range, rangeToA1, sheetRefName } from './a1-notation';
+import { rangeToA1, sheetRefName } from './a1-notation';
 import type { Book, Sheet } from './book/handle';
 import { cellLabel, resolveRangeChartData } from './chart-data';
 
@@ -166,7 +167,7 @@ export function chartRangeText(range: CellRangeRef, sheets: SheetName[], ownShee
 export function parseChartRangeText(text: string, sheets: SheetName[], ownSheetId: string): CellRangeRef | null {
     const range = parseA1Range(text.trim());
     if (!range) return null;
-    const sheetId = range.sheet === undefined ? ownSheetId : findSheetByName(sheets, range.sheet)?.id;
-    const ref = a1RangeRef(range);
-    return sheetId && ref ? { sheetId, ...ref } : null;
+    const { sheet, start, end } = range;
+    const sheetId = sheet === undefined ? ownSheetId : findSheetByName(sheets, sheet)?.id;
+    return sheetId ? { sheetId, row: [start.row, end.row], column: [start.column, end.column] } : null;
 }
