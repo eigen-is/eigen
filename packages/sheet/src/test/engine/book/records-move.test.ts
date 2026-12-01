@@ -354,6 +354,21 @@ describe('the formula of a conditional format', () => {
         roundTrips(below, move());
     });
 
+    test('the part a cut leaves on its sheet is read where it lies, though another sheet’s target covers that place', () => {
+        // E5:E10 and B2 read three up and three left; B2 leaves for T's E5, so E5 on S reads it there.
+        const records = rule(
+            [
+                [4, 4, 9, 4],
+                [1, 1, 1, 1],
+            ],
+            '=B2',
+        );
+        const { s } = moved(records, move('T'));
+        expect(s.conditionalFormat?.r.ranges).toEqual([[4, 4, 9, 4]]);
+        expect(keyAt(s, 4, 4)).toBe('=T!E5');
+        roundTrips(records, move('T'));
+    });
+
     test('a rule on another sheet that reads the block follows it to where it lands', () => {
         const onT = rule([[0, 0, 0, 0]], '=S!B2');
         const { t } = moved({}, move('T'), onT);

@@ -543,6 +543,23 @@ describe('paintFormat', () => {
         expect(made.map(([, rule]) => rule.ranges)).toEqual([[[5, 5, 5, 5]]]);
     });
 
+    test('lands its rules on the rows it paints, past the rows the filter leaves out', () => {
+        const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const { ctx, apply, select, sheet } = grid({
+            id: 'S',
+            ...FILTERED,
+            records: { ...FILTERED.records, validation: { v: { ranges: [[0, 5, 0, 5]], order: 'a0', rule: list } } },
+        });
+        ctx.painterSource = { sheetId: 'S', range: { row: [0, 0], column: [5, 5] } };
+        select([0, 1, 5, 1]);
+        paintFormat(ctx, apply);
+        expect(sheet().records('validation').get('v')?.ranges).toEqual([
+            [0, 5, 0, 5],
+            [0, 1, 3, 1],
+            [5, 1, 5, 1],
+        ]);
+    });
+
     test('a source block that would land over part of a merge paints nothing', () => {
         const { ctx, apply, batches, select } = grid({ id: 'S', looks: [['A1:B2', { bl: 1 }]], merges: ['E2:F2'] });
         ctx.painterSource = { sheetId: 'S', range: { row: [0, 1], column: [0, 1] } };

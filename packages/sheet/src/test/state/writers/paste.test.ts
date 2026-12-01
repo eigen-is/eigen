@@ -264,6 +264,27 @@ describe("the rules a paste of this tab's copy carries", () => {
         expect(grid.sheet('there').records('validation').get('v')?.ranges).toEqual([[0, 0, 0, 0]]);
     });
 
+    test('a rule under only the last cells of a copy lands with them', () => {
+        const { sheet, paste, copy } = pasting({ records: { validation: { v: validation([[2, 0, 2, 0]]) } } });
+        paste('C1', { html: copy(false, 'A1:A3') });
+        expect(sheet().records('validation').get('v')?.ranges).toEqual([
+            [2, 0, 2, 0],
+            [2, 2, 2, 2],
+        ]);
+    });
+
+    test('a copy from a sheet without rules takes the landed cells out of the rules where it lands', () => {
+        const grid = pasting({ records: { validation: { v: validation([[0, 0, 4, 0]]) } } }, { id: 'there' });
+        grid.ctx.currentSheetId = 'there';
+        const html = grid.copy(false, 'A1:A2');
+        grid.ctx.currentSheetId = 's1';
+        grid.paste('A2', { html });
+        expect(grid.sheet().records('validation').get('v')?.ranges).toEqual([
+            [0, 0, 0, 0],
+            [3, 0, 4, 0],
+        ]);
+    });
+
     test('two copied cells that hold and wear the same but lie under other rules tile apart', () => {
         const { sheet, paste, copy } = pasting({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } });
         paste('C1:C4', { html: copy(false, 'A1:A2') });
