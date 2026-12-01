@@ -195,7 +195,7 @@ test("the filter menu opens on the column's saved condition", async () => {
                     },
                 }),
             ),
-            filterContextMenu: { x: 0, y: 0, col: 2, startRow: 0, endRow: 2, startCol: 1, endCol: 2 },
+            filterContextMenu: { x: 0, y: 0, col: 2 },
         },
         () => createElement(FilterMenu),
     );
@@ -227,7 +227,7 @@ test('the filter by color says the colors are still being worked out, and offers
         {
             ...bookParams(workbook),
             rules: answeredLater(workbook),
-            filterContextMenu: { x: 0, y: 0, col: 2, startRow: 0, endRow: 4999, startCol: 2, endCol: 2 },
+            filterContextMenu: { x: 0, y: 0, col: 2 },
         },
         () => createElement(FilterMenu),
     );

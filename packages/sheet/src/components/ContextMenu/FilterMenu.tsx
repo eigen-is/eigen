@@ -1,6 +1,6 @@
 // The popover a filtered column's header button opens: sort the filter's rows ascending or descending, and filter the
 // column by color, by a condition or by its values, with a tree of dates for a date column. Apply hides the rows the
-// choice leaves out, read from what the grid shows, and Clear filter takes the filter away.
+// choice leaves out, read from what the grid shows at Apply, and Clear filter takes the filter away.
 
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -24,6 +24,7 @@ import {
     getFilterColumnColors,
     getFilterColumnValues,
     SLOW_RULE_FILTER,
+    shownFilterRect,
 } from '../../state';
 import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
 
@@ -132,7 +133,7 @@ export const FilterMenu: React.FC = () => {
     const contextRef = useRef(context);
     contextRef.current = context;
     const { filterContextMenu } = context;
-    const { startRow, endRow, col } = filterContextMenu ?? { startRow: null, endRow: null, col: null };
+    const col = filterContextMenu?.col;
     const [data, setData] = useState<{
         dates: FilterDate[];
         dateRowMap: Record<string, number[]>;
@@ -236,40 +237,52 @@ export const FilterMenu: React.FC = () => {
     const sortData = (ascending: boolean) =>
         setContext((ctx, _, derive) => {
             const menu = ctx.filterContextMenu;
-            if (!menu) return;
-            const rect = [menu.startRow, menu.startCol, menu.endRow, menu.endCol] as const;
-            sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);
+            const rect = shownFilterRect(ctx);
+            if (menu && rect) sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);
         });
 
-    // A condition picked wins over the ticked values: one way of filtering a column, as in Google Sheets.
+    // A condition picked wins over the ticked values: one way of filtering a column, as in Google Sheets. The rows of
+    // the values and colors are read again here, as a peer may have moved them since the menu opened.
     const applyFilter = () =>
         setContext((ctx, apply) => {
             const menu = ctx.filterContextMenu;
             const sheet = ctx.book.sheet(ctx.currentSheetId);
-            if (!menu || !sheet) return;
+            const rect = shownFilterRect(ctx);
+            ctx.filterContextMenu = undefined;
+            if (!menu || !sheet || !rect) return;
+            const [top, , bottom] = rect;
             if (conditionName === 'none') {
+                const { valueRowMap, dateRowMap } = getFilterColumnValues(ctx, menu.col, top, bottom);
                 const hidden = [
-                    ...valuesUncheck.flatMap((key) => data.valueRowMap[key] ?? []),
-                    ...datesUncheck.flatMap((day) => data.dateRowMap[day] ?? []),
+                    ...valuesUncheck.flatMap((key) => valueRowMap[key] ?? []),
+                    ...datesUncheck.flatMap((day) => dateRowMap[day] ?? []),
                 ];
                 filterColumn(ctx, apply, menu.col, hidden);
             } else {
                 const values = conditionValues.slice(0, filterConditionArity(conditionName));
                 const condition = { name: conditionName, values };
-                const hidden = conditionHiddenRows(sheet, menu.col, menu.startRow, menu.endRow, condition);
-                filterColumn(ctx, apply, menu.col, hidden, condition);
+                filterColumn(
+                    ctx,
+                    apply,
+                    menu.col,
+                    conditionHiddenRows(sheet, menu.col, top, bottom, condition),
+                    condition,
+                );
             }
-            ctx.filterContextMenu = undefined;
         });
 
     const applyColors = () =>
         setContext((ctx, apply) => {
             const menu = ctx.filterContextMenu;
-            if (!menu) return;
-            const { bgColors, fcColors } = filterColors;
-            const hidden = [...bgColors, ...fcColors].flatMap(({ checked, rows }) => (checked ? [] : rows));
-            filterColumn(ctx, apply, menu.col, hidden);
+            const rect = shownFilterRect(ctx);
             ctx.filterContextMenu = undefined;
+            if (!menu || !rect) return;
+            const now = getFilterColumnColors(ctx, menu.col, rect[0], rect[2]);
+            const hidden = (['bgColors', 'fcColors'] as const).flatMap((kind) => {
+                const unticked = new Set(filterColors[kind].flatMap(({ checked, color }) => (checked ? [] : [color])));
+                return now[kind].flatMap(({ color, rows }) => (unticked.has(color) ? rows : []));
+            });
+            filterColumn(ctx, apply, menu.col, hidden);
         });
 
     useEffect(() => {
@@ -280,8 +293,10 @@ export const FilterMenu: React.FC = () => {
         const menu = filterContextMenu;
         const opened = contextRef.current;
         const sheet = opened.book.sheet(opened.currentSheetId);
+        const rect = shownFilterRect(opened);
+        if (!rect) return;
         const saved = [...(sheet?.records('filterColumn').values() ?? [])].find(({ column }) => column === menu.col);
-        const listed = getFilterColumnValues(opened, menu.col, menu.startRow, menu.endRow);
+        const listed = getFilterColumnValues(opened, menu.col, rect[0], rect[2]);
         setData(omit(listed, ['datesUncheck', 'valuesUncheck']));
         setDatesUncheck(listed.datesUncheck);
         setValuesUncheck(listed.valuesUncheck);
@@ -295,9 +310,11 @@ export const FilterMenu: React.FC = () => {
     // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
     const { book, answered } = context;
     useEffect(() => {
-        if (col == null) return;
-        setFilterColors(getFilterColumnColors({ ...contextRef.current, book, answered }, col, startRow, endRow));
-    }, [col, endRow, startRow, book, answered]);
+        const now = { ...contextRef.current, book, answered };
+        const rect = shownFilterRect(now);
+        if (col == null || !rect) return;
+        setFilterColors(getFilterColumnColors(now, col, rect[0], rect[2]));
+    }, [col, book, answered]);
 
     if (!filterContextMenu) return null;
     const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);

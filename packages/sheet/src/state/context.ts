@@ -73,15 +73,8 @@ export type Context = {
     warning?: string;
     validationListOpen?: boolean;
 
-    filterContextMenu?: {
-        x: number;
-        y: number;
-        col: number;
-        startRow: number;
-        endRow: number;
-        startCol: number;
-        endCol: number;
-    };
+    // The filter menu's anchor and column. It reads the filter's range from the book, which a peer may move.
+    filterContextMenu?: { x: number; y: number; col: number };
 
     currentSheetId: string;
 
