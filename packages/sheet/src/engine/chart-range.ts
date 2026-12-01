@@ -158,13 +158,17 @@ export function chartRangeOf(data: RangeChartData): ChartRange | null {
 }
 
 // Google's Data range text: A1:D5 on the chart's own sheet, 'Other sheet'!A1:D5 elsewhere.
-export function chartRangeText(range: CellRangeRef, sheets: SheetName[], ownSheetId: string) {
+export function chartRangeText(range: CellRangeRef, sheets: readonly SheetName[], ownSheetId: string) {
     if (range.sheetId === ownSheetId) return rangeToA1(range);
     const name = sheets.find((sheet) => sheet.id === range.sheetId)?.name ?? '';
     return `${sheetRefName(name)}!${rangeToA1(range)}`;
 }
 
-export function parseChartRangeText(text: string, sheets: SheetName[], ownSheetId: string): CellRangeRef | null {
+export function parseChartRangeText(
+    text: string,
+    sheets: readonly SheetName[],
+    ownSheetId: string,
+): CellRangeRef | null {
     const range = parseA1Range(text.trim());
     if (!range) return null;
     const { sheet, start, end } = range;
