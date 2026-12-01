@@ -259,10 +259,10 @@ describe('the reader', () => {
         // Custom heights in points to pixels; wrapped and large text grows its row, 58 lines of 20 pt to Excel's tallest,
         // and a line break in 20 pt Times New Roman takes three lines of a 64 px column in Source Serif 4.
         expect(sheet.rows).toEqual([
-            [[0, 0], { size: 40 }],
+            [[0, 0], { size: 40, custom: 1 }],
             [[1, 1], { size: 545 }],
             [[2, 2], { hidden: 1 }],
-            [[4, 4], { size: 28, hidden: 1 }],
+            [[4, 4], { size: 28, custom: 1, hidden: 1 }],
             [[6, 6], { size: 97 }],
         ]);
     });
@@ -276,8 +276,8 @@ describe('the reader', () => {
         ].join('');
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles: STYLES, colors: OFFICE_COLORS }));
         expect(sheet.rows).toEqual([
-            [[0, 2], { size: 40 }],
-            [[3, 3], { size: 40, hidden: 1 }],
+            [[0, 2], { size: 40, custom: 1 }],
+            [[3, 3], { size: 40, custom: 1, hidden: 1 }],
         ]);
         expect([lookAt(sheet, 'A1').bg, lookAt(sheet, 'A3').bg, lookAt(sheet, 'A6').bg]).toEqual([
             '#FFFF00',
@@ -309,11 +309,33 @@ describe('the reader', () => {
             `<row r="4"><c r="A4" s="11" t="inlineStr">${text}</c></row>`,
         ].join('');
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles: STYLES, colors: OFFICE_COLORS }));
-        expect(sheet.rows.map(([span]) => span)).toEqual([
-            [2, 2],
-            [3, 3],
+        expect(sheet.rows).toEqual([
+            [[0, 0], { custom: 1 }],
+            [[2, 2], { size: 40 }],
+            [[3, 3], { size: expect.any(Number) }],
         ]);
-        expect(sheet.rows[0][1].size).toBe(40);
+    });
+
+    // A height the user set by hand is customHeight: the row keeps it on an edit, as Excel keeps it, so it carries the
+    // line's `custom`, at the default height too. A height Excel fitted carries none, so an edit refits the row.
+    test('a customHeight row is custom, at the default height too, and a row of another flag is its own span', () => {
+        const data = [
+            '<row r="1" ht="15" customHeight="1"/>',
+            '<row r="2" ht="15"/>',
+            '<row r="3" ht="30" customHeight="1"/>',
+            '<row r="4" ht="30"/>',
+            '<row r="5" ht="30" customHeight="true"/>',
+            '<row r="6" ht="0" customHeight="1"/>',
+            '<row r="7" customHeight="1"/>',
+        ].join('');
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }] }));
+        expect(sheet.rows).toEqual([
+            [[0, 0], { custom: 1 }],
+            [[2, 2], { size: 40, custom: 1 }],
+            [[3, 3], { size: 40 }],
+            [[4, 4], { size: 40, custom: 1 }],
+            [[5, 5], { hidden: 1 }],
+        ]);
     });
 
     test('a row the fit makes as tall as the default stores none', () => {
@@ -360,7 +382,10 @@ describe('the reader', () => {
         });
         const data = '<row r="1"><c r="A1" s="1"/></row><row r="2" ht="15" customHeight="1"><c r="A2" s="1"/></row>';
         const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data }], styles }));
-        expect(sheet.rows).toEqual([[[0, 0], { size: 38 }]]);
+        expect(sheet.rows).toEqual([
+            [[0, 0], { size: 38 }],
+            [[1, 1], { custom: 1 }],
+        ]);
     });
 
     test('columns, frozen panes, gridlines and the filter', () => {
@@ -721,6 +746,10 @@ describe("the reader's row heights against the Normal font", () => {
         expect(fitted(`${'x'.repeat(20)} ${'x'.repeat(19)}ii ${'m'.repeat(50)}`, 43)).toBe(49);
         // A line breaks after a wide character, such as a dash, as after a space.
         expect(fitted(`${'x'.repeat(24)}\u2014${'x'.repeat(52)}`, 43)).toBe(49);
+        // The hyphen too, as Excel and Chrome break after it.
+        expect(fitted(`${'x'.repeat(24)}-${'x'.repeat(52)}`, 43)).toBe(49);
+        // A word in another script wraps whole, as a Latin one: no letter of it is a break.
+        expect(fitted(`${'x'.repeat(30)} ${'ж'.repeat(12)} ${'ж'.repeat(12)}`, 43)).toBe(49);
     });
 
     // Each run of a rich text counts in its own face and size, as the grid paints it.

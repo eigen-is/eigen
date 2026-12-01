@@ -228,8 +228,7 @@ function session(seed: number, counts: Counts, turns: number, foldChance: number
                 kind: 'sort',
                 sheet: sheets[below(random, sheets.length)],
                 rect: [top, left, top + 1 + below(random, 8), left + below(random, 4)],
-                column: left + below(random, 2),
-                ascending: random() < 0.5,
+                keys: [{ column: left + below(random, 2), ascending: random() < 0.5 }],
             };
             tab.sort(intent, 41_000 + turn / 7, turn);
         } else if (draw < 0.55) {

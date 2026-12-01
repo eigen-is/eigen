@@ -34,7 +34,8 @@ export type Hooks = {
     getCommentInfo?: (row: number, column: number) => CommentInfo | null;
     onCommentHover?: (target: CommentHoverTarget | null) => void;
     onInsertImage?: () => void;
-    onPasteEigenImage?: (item: EigenClipboardImageItem) => void;
+    // The Eigen images of one paste, in one call, so the host inserts the ones it need not upload as one step.
+    onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
     onPasteImageFile?: (file: File) => void;
     // A pasted svg with no image items comes through onPasteImageFile instead.
     onPasteSvgFile?: (svg: string, imageItems: EigenClipboardImageItem[]) => void;

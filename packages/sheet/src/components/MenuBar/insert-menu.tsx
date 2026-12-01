@@ -24,9 +24,12 @@ import {
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
-import { handleLink, hasComment, notYet } from '../../state';
+import { handleLink, hasComment } from '../../state';
 import { autosum } from '../../state/writers/cells';
+import { insertTickBox } from '../../state/writers/data';
+import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
+import { insertChart } from '../../state/writers/objects';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [
@@ -84,16 +87,13 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => setContext((ctx) => notYet(ctx, 'Adding a sheet'))}>
+            <DropdownMenuItem onClick={() => setContext(addSheet)}>
                 <Sheet className="h-4 w-4" /> Sheet
             </DropdownMenuItem>
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem
-                disabled={selection == null}
-                onClick={() => setContext((ctx) => notYet(ctx, 'Inserting a chart'))}
-            >
+            <DropdownMenuItem disabled={selection == null} onClick={() => setContext(insertChart)}>
                 <ChartColumn className="h-4 w-4" /> Chart
             </DropdownMenuItem>
 
@@ -129,10 +129,7 @@ export function InsertMenu() {
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem
-                disabled={selection == null}
-                onClick={() => setContext((ctx) => notYet(ctx, 'Inserting a tick box'))}
-            >
+            <DropdownMenuItem disabled={selection == null} onClick={() => setContext(insertTickBox)}>
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 

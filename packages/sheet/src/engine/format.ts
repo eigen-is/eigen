@@ -1,6 +1,7 @@
-// A cell's value as text: what the grid shows, how General aligns it, and the type and format that typed input infers,
-// such as "25%" read as 0.25 in a percent format. Its callers include the grid, the clipboard and the xlsx export. The
-// number format itself is the formula package's numberDisplay, which a chart's ticks share.
+// A cell's value as text: what the grid shows, how General aligns it, where wrapped text breaks, and the type and
+// format that typed input infers, such as "25%" read as 0.25 in a percent format. Its callers include the grid, the
+// clipboard and the xlsx export. The number format itself is the formula package's numberDisplay, which a chart's
+// ticks share.
 
 import { isError, numberDisplay } from '@workspace/formula/format';
 import { ERROR_LITERALS } from '@workspace/formula/text';
@@ -59,9 +60,24 @@ export function numberText(value: number): string {
     return exponent === undefined ? mantissa : `${mantissa}E${exponent[0]}${exponent.slice(1).padStart(2, '0')}`;
 }
 
-// Wrap breaks any value but a number, which stays on one line and clips, as in Excel and Google Sheets.
+// Wrap breaks text alone: a number, a date, a boolean and an error stay on one line and clip, as in Excel and Google.
 export function wrapsText(tb: string | undefined, value: unknown): boolean {
-    return tb === '2' && typeof value !== 'number';
+    return tb === '2' && typeof value === 'string';
+}
+
+// Where a wrapped line may break besides a line break: after a space, a hyphen, an en or em dash, or a CJK character,
+// which stands for a word. A word of any other script breaks only where it is longer than its line.
+export function breaksLineAfter(code: number): boolean {
+    return (
+        code === 32 ||
+        code === 45 ||
+        code === 0x2013 ||
+        code === 0x2014 ||
+        (code >= 0x3000 && code <= 0x9fff) ||
+        (code >= 0xac00 && code <= 0xd7af) ||
+        (code >= 0xf900 && code <= 0xfaff) ||
+        (code >= 0xff00 && code <= 0xffef)
+    );
 }
 
 // A cell's text when it is rich text, which keeps it in its runs and neither in `v` nor `m`, so every reader of a value

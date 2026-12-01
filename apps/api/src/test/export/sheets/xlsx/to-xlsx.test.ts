@@ -97,7 +97,7 @@ describe('an xlsx export read back by the import', () => {
                     [[4, 4], { hidden: 1 }],
                 ],
                 rows: [
-                    [[0, 0], { size: 40 }],
+                    [[0, 0], { size: 40, custom: 1 }],
                     [[5, 5], { hidden: 1 }],
                 ],
                 merges: ['A2:B3'],
@@ -121,7 +121,7 @@ describe('an xlsx export read back by the import', () => {
             { size: 131 },
             { hidden: 1 },
         ]);
-        expect([0, 5].map((row) => lineAt(data.rows, row))).toEqual([{ size: 40 }, { hidden: 1 }]);
+        expect([0, 5].map((row) => lineAt(data.rows, row))).toEqual([{ size: 40, custom: 1 }, { hidden: 1 }]);
         expect(rects(data.records.merge)).toEqual([[1, 0, 2, 1]]);
         expect(lookAt(data, 'A2')).toMatchObject({ bdl: thin, bdt: thin });
         expect(lookAt(data, 'B2')).toMatchObject({ bdt: thin, bdr: thin });

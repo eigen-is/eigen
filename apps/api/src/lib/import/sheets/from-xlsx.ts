@@ -25,6 +25,7 @@ import {
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, CellRecord, LineAttrs, Placed, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { advanceOf, generateKeyBetween, textFace } from '@workspace/lib/vector';
+import { breaksLineAfter } from '@workspace/sheet/engine';
 import { ApiError } from '../../core/errors';
 import type { TransformWarning } from '../../document/transform/protocol';
 import { lossCounter } from '../../document/transform/protocol';
@@ -302,8 +303,8 @@ function cellsAndBands(
     return { cells, looks, bands };
 }
 
-// The rows' sizes and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other is as
-// tall as its tallest text or font, an empty cell's too, is in Google Sheets, when that is taller than the default.
+// The rows' sizes, custom and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other
+// is as tall as its tallest text or font, an empty cell's too, is in Google Sheets, when that is taller than the default.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
@@ -333,13 +334,19 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize
         if (pixels !== defaultRowHeight) sizes.set(row, pixels);
     }
     const lines: [Span, LineAttrs][] = [];
-    for (const row of [...new Set([...sizes.keys(), ...grid.hidden])].sort((a, b) => a - b)) {
+    for (const row of [...new Set([...sizes.keys(), ...grid.custom, ...grid.hidden])].sort((a, b) => a - b)) {
         const attrs: LineAttrs = {};
         const size = sizes.get(row);
         if (size !== undefined) attrs.size = size;
+        if (grid.custom.has(row)) attrs.custom = 1;
         if (grid.hidden.has(row)) attrs.hidden = 1;
         const previous = lines.at(-1);
-        if (previous?.[0][1] === row - 1 && previous[1].size === size && previous[1].hidden === attrs.hidden) {
+        if (
+            previous?.[0][1] === row - 1 &&
+            previous[1].size === size &&
+            previous[1].custom === attrs.custom &&
+            previous[1].hidden === attrs.hidden
+        ) {
             previous[0] = [previous[0][0], row];
         } else lines.push([[row, row], attrs]);
     }
@@ -353,8 +360,8 @@ const LINE_PITCH = 1.13;
 // Excel's tallest row, in px.
 const MOST_FITTED = Math.round(ptToPx(MAX_ROW_HEIGHT_PT));
 
-// The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks a plain text, in the advances of
-// the face each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
+// The lines a wrapped cell's text takes in `room` px, broken as the grid's canvas breaks it, in the advances of the face
+// each run paints in. A line of spaces alone draws nothing and counts none, unless a line break opened it. A
 // number, a date or a boolean never wraps, and an empty cell draws one line.
 function wrappedLines(cell: CellRecord | undefined, look: CellAttrs, room: number): number {
     const runs = cell?.s ?? (typeof cell?.v === 'string' ? [{ ...look, v: cell.v }] : []);
@@ -381,7 +388,7 @@ function wrappedLines(cell: CellRecord | undefined, look: CellAttrs, room: numbe
                 continue;
             }
             const advance = advanceOf(face, code) * pxPerUnit;
-            const breaks = code === 32 || code >= 256;
+            const breaks = breaksLineAfter(code);
             if (width > 0 && width + advance > room) {
                 opened = false;
                 if (!breaks && tail < width) {

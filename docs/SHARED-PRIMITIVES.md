@@ -731,7 +731,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (493)
+## Types (492)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1200,7 +1200,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorPickerProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `ColorPickerSwatchProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-swatch.tsx |
 | `MountFormValues` | `@workspace/ui/components/mount` | packages/ui/src/components/mount/mount-form.tsx |
-| `BeginGesture` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `CoupledSize` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/use-coupled-size.ts |
 | `MergedValue` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-value.ts |
 | `PropertyHistory` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
@@ -1229,7 +1228,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1343)
+## Utilities & constants (1344)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1956,6 +1955,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `isMediaName` | `@workspace/lib/sheets` | packages/lib/src/sheets/ops-validate.ts |
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |

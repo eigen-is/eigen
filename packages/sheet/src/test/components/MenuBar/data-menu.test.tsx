@@ -1,5 +1,6 @@
-// The Data menu sorts one selected range: with no selection, or several, its Sort range submenu is disabled. Custom
-// sort opens on the selected range, and a whole-row selection offers only the columns that hold data.
+// The Data menu sorts one selected range: with no selection, or several, its Sort range submenu is disabled. Ascending
+// and Descending sort it by its first column, Custom sort opens on it, and a whole-row selection offers only the
+// columns that hold data. Create filter filters the table around the cell.
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -64,4 +65,30 @@ test('a whole-row selection offers only the columns that hold data', async () =>
     expect(dialog.title()).toBe('Custom sort');
     expect(dialog.dialogs()[0]?.textContent).toContain('Sort range from A1 to B2');
     expect(document.querySelectorAll('[role="dialog"] select option')).toHaveLength(2);
+});
+
+test('Sort range › Ascending and Descending sort the selection by its first column', async () => {
+    const dialog = await openDataMenu([{ row: [0, 1], column: [0, 1], row_focus: 0, column_focus: 0 }]);
+    await openSubmenu('Sort range');
+    await clickRow('Descending');
+    expect(dialog.derived()).toEqual([
+        { kind: 'sort', sheet: 'id_1', rect: [0, 0, 1, 1], keys: [{ column: 0, ascending: false }] },
+    ]);
+});
+
+test('Create filter makes a filter over the table around the cell', async () => {
+    const dialog = await openDataMenu([{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }]);
+    await clickRow('Create filter');
+    expect(dialog.applied()).toEqual([
+        [
+            {
+                kind: 'record',
+                sheet: 'id_1',
+                type: 'filter',
+                id: expect.any(String),
+                set: { rect: [0, 0, 1, 1] },
+                whole: 1,
+            },
+        ],
+    ]);
 });

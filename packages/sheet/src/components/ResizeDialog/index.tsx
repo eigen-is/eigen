@@ -9,7 +9,7 @@ import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { notYet } from '../../state';
+import { resizeLines } from '../../state/writers/layout';
 
 export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
     const { context, setContext } = useContext(WorkbookContext);
@@ -44,7 +44,7 @@ export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
             setRefused(true);
             return false;
         }
-        setContext((draftCtx) => notYet(draftCtx, isRow ? 'Resizing rows' : 'Resizing columns'));
+        setContext((draftCtx, apply) => resizeLines(draftCtx, apply, isRow, size));
     };
 
     return (

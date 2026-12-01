@@ -1,11 +1,9 @@
-// The DOM layer over the grid canvas: the headers, the scrolling cell area with its overlays, such as the cell editor,
-// the selections and the cards, and the add-rows footer. It turns the pointer's presses and moves on the cell area into
-// the state handlers, such as handleCellAreaMouseDown, one move per frame, and tells the host which comment the pointer
-// is on. A press that closes an app-bar menu is marked first, so it puts no reference into a formula.
+// The DOM layer over the grid canvas: the headers and the scrolling cell area with its overlays, such as the cell
+// editor, the selections and the cards. It turns the pointer's presses and moves on the cell area into the state
+// handlers, such as handleCellAreaMouseDown, one move per frame, and tells the host which comment the pointer is on. A
+// press that closes an app-bar menu is marked first, so it puts no reference into a formula.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { Button } from '@workspace/ui/components/button';
-import { Input } from '@workspace/ui/components/input';
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { debounce } from 'es-toolkit/compat';
@@ -14,7 +12,6 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { toast } from 'sonner';
 import './index.css';
 import { WorkbookContext } from '../../context';
-import { MAX_SHEET_ROW_COUNT } from '../../engine/defaults';
 import {
     commentHoverAt,
     computeOverlayRegions,
@@ -25,8 +22,8 @@ import {
     handleCellAreaMouseDown,
     handleOverlayMouseMove,
     handleOverlayMouseUp,
-    notYet,
     overlayRegionForCell,
+    reachView,
     selectAll,
     selectionName,
     showLinkCard,
@@ -41,8 +38,6 @@ import { InputBox } from './InputBox';
 import { OverlayRegion } from './OverlayRegion';
 import { OverlayVisuals } from './OverlayVisuals';
 import { RowHeader } from './RowHeader';
-
-const DEFAULT_ADD_ROWS = 50;
 
 export const SheetOverlay: React.FC = () => {
     const { context, getContext, setContext, refs } = useContext(WorkbookContext);
@@ -60,7 +55,6 @@ export const SheetOverlay: React.FC = () => {
     } = useSheetContextMenu('corner');
     const cornerLongPress = useLongPress<null>((_item, x, y) => cornerOpenAt(x, y)).bind(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const bottomAddRowInputRef = useRef<HTMLInputElement>(null);
     const [lastRangeText, setLastRangeText] = useState('');
     const [lastCellValue, setLastCellValue] = useState('');
     const cellAreaMouseDown = useCallback(
@@ -110,14 +104,20 @@ export const SheetOverlay: React.FC = () => {
         [refs.cellArea, setContext],
     );
 
-    // Never setContext here: it would re-render every context consumer on each scroll tick.
+    // No setContext on a scroll tick, which would re-render every context consumer, but where the tick reaches the end
+    // of the axis it moved on, so the grid grows a screen past it: an axis that stands at its end grows nothing.
     const onCellAreaScroll = useCallback(() => {
         const el = refs.cellArea.current;
         if (!el) return;
-        refs.globalCache.scrollLeft = el.scrollLeft;
-        refs.globalCache.scrollTop = el.scrollTop;
-        for (const follow of refs.globalCache.scrollListeners) follow();
-    }, [refs.cellArea, refs.globalCache]);
+        const cache = refs.globalCache;
+        const grows =
+            (el.scrollTop > cache.scrollTop && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) ||
+            (el.scrollLeft > cache.scrollLeft && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+        cache.scrollLeft = el.scrollLeft;
+        cache.scrollTop = el.scrollTop;
+        for (const follow of cache.scrollListeners) follow();
+        if (grows) setContext((ctx) => reachView(ctx));
+    }, [refs.cellArea, refs.globalCache, setContext]);
 
     const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
 
@@ -221,17 +221,6 @@ export const SheetOverlay: React.FC = () => {
         [refs.cellArea, refs.cellInput, refs.fxInput, refs.globalCache, setContext],
     );
 
-    const handleBottomAddRow = useCallback(() => {
-        const count = Number(bottomAddRowInputRef.current?.value || DEFAULT_ADD_ROWS);
-        if (!Number.isInteger(count) || count < 1 || count > MAX_SHEET_ROW_COUNT) {
-            setContext((draftCtx) => {
-                draftCtx.warning = `Enter a number of rows from 1 to ${MAX_SHEET_ROW_COUNT}`;
-            });
-            return;
-        }
-        setContext((draftCtx) => notYet(draftCtx, 'Adding rows'));
-    }, [setContext]);
-
     // The field is cleared once shown, so the same refusal again warns again.
     useEffect(() => {
         if (!context.warning) return;
@@ -241,15 +230,16 @@ export const SheetOverlay: React.FC = () => {
         });
     }, [context.warning, setContext]);
 
-    // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: syncScroll updates that on every recipe,
-    // which would rewind a scroll in progress.
+    // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
+    // version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
     useEffect(() => {
         const req = context.scrollRequest;
         const el = refs.cellArea.current;
         if (!req || !el) return;
         if (req.left != null) el.scrollLeft = req.left;
         if (req.top != null) el.scrollTop = req.top;
-    }, [context.scrollRequest, refs.cellArea]);
+        onCellAreaScroll();
+    }, [context.scrollRequest, refs.cellArea, onCellAreaScroll]);
 
     // The filter dropdown is position:fixed, so it detaches from its column icon once the grid scrolls.
     useEffect(() => {
@@ -439,47 +429,6 @@ export const SheetOverlay: React.FC = () => {
                                         width: context.ch_width,
                                     }}
                                 />
-                                {/* No eigen-paper-chrome: this control sits on the light-pinned paper, where
-                                    dark-themed controls would be illegible. */}
-                                <div
-                                    id="sheet-bottom-controll-row"
-                                    className="sheet-bottom-controll-row flex items-center gap-2"
-                                    onMouseDown={(e) => e.stopPropagation()}
-                                    onMouseUp={(e) => e.stopPropagation()}
-                                    onKeyDown={(e) => e.stopPropagation()}
-                                    onKeyUp={(e) => e.stopPropagation()}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onDoubleClick={(e) => e.stopPropagation()}
-                                    style={{
-                                        left: context.scrollLeft,
-                                        display: context.allowEdit ? undefined : 'none',
-                                    }}
-                                >
-                                    <Button variant="outline" size="sm" onClick={handleBottomAddRow}>
-                                        Add
-                                    </Button>
-                                    <Input
-                                        ref={bottomAddRowInputRef}
-                                        type="text"
-                                        aria-label="Rows to add"
-                                        className="h-8 w-16"
-                                        placeholder={DEFAULT_ADD_ROWS.toString()}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') handleBottomAddRow();
-                                        }}
-                                    />
-                                    <span className="text-sm text-muted-foreground">(more rows at bottom)</span>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="ml-2"
-                                        onClick={() => {
-                                            if (refs.cellArea.current) refs.cellArea.current.scrollTop = 0;
-                                        }}
-                                    >
-                                        Back to the top
-                                    </Button>
-                                </div>
                             </div>
                         </div>
                     </div>

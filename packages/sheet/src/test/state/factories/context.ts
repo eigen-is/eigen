@@ -106,6 +106,9 @@ export function contextFactory({
         editingCellPosition: [],
         visibledatarow: [20, 40, 60, 80, 100],
         visibledatacolumn: [74, 148, 222, 296, 370],
+        // No view on screen, so no scroll reaches past the grid.
+        cellmainWidth: 0,
+        cellmainHeight: 0,
         scrollLeft: 0,
         scrollTop: 0,
         sheetViewRecord: {},

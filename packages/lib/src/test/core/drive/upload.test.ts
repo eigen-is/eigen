@@ -180,6 +180,43 @@ describe('useUploadFile', () => {
         await unmount();
         expect(path?.name).toBe('a.png');
     });
+
+    // An editor's image upload draws its own chip, which shows the progress and cancels it.
+    test('reports progress, and a cancelled upload toasts nothing', async () => {
+        const { act } = await import('react');
+        const { latest, unmount } = await renderUploads();
+        const seen: number[] = [];
+        const controller = new AbortController();
+        await act(async () => {
+            const done = latest.one.mutateAsync({
+                parentId: 'folder',
+                file: file('a.png'),
+                onProgress: (percent) => seen.push(percent),
+                signal: controller.signal,
+            });
+            (await sentRequest()).upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 });
+            controller.abort();
+            await done.catch(() => {});
+        });
+        await unmount();
+        expect(seen).toEqual([50]);
+        expect(toasts).toEqual([]);
+    });
+    test('a refusal still toasts when the upload has a signal', async () => {
+        const { act } = await import('react');
+        const { latest, unmount } = await renderUploads();
+        await act(async () => {
+            const done = latest.one.mutateAsync({
+                parentId: 'folder',
+                file: file('big.png'),
+                signal: new AbortController().signal,
+            });
+            (await sentRequest()).respond(413, 'Upload too large', 'text/plain');
+            await done.catch(() => {});
+        });
+        await unmount();
+        expect(toasts).toEqual(['error: Upload too large']);
+    });
 });
 
 describe('useUploadFiles', () => {

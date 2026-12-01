@@ -1,7 +1,6 @@
 // One tab in the sheet tab strip: its name, renamed in place on a double click (Enter saves, Escape drops), its color,
-// its context menu, and the drag and drop that moves it. Duplicate is the one writer of the sheet list built yet; the
-// others say so. On a read-only grid a tab only switches the sheet, as the rename, the menu, the drag and the drop
-// each start from a gate on allowEdit.
+// its context menu, and the drag and drop that moves it before the tab it is dropped on. On a read-only grid a tab only
+// switches the sheet, as the rename, the menu, the drag and the drop each start from a gate on allowEdit.
 
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -19,8 +18,16 @@ import { WorkbookContext } from '../../context';
 import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog } from '../../hooks/useDialog';
-import { cancelNormalSelected, changeSheet, deselectFloatingObject, lastShownSheetRefusal, notYet } from '../../state';
-import { duplicateSheet } from '../../state/writers/layout';
+import { cancelNormalSelected, changeSheet, deselectFloatingObject, lastShownSheetRefusal } from '../../state';
+import {
+    colorSheet,
+    deleteSheet,
+    duplicateSheet,
+    hideSheet,
+    moveSheet,
+    placeSheet,
+    renameSheet,
+} from '../../state/writers/layout';
 
 export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
     const { id } = sheet;
@@ -59,15 +66,16 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
         [refocusGrid],
     );
 
-    // No writer renames a sheet yet, so the tab shows its name again.
+    // A name the rename refuses says why, and the tab shows its old name again.
     const onBlur = useCallback(() => {
         const input = editable.current;
-        if (input && input.innerText !== sheet.fields.name) {
-            input.innerText = sheet.fields.name;
-            setContext((ctx) => notYet(ctx, 'Renaming a sheet'));
+        if (input) {
+            setContext((ctx, apply) => {
+                if (!renameSheet(ctx, apply, id, input.innerText)) input.innerText = sheet.fields.name;
+            });
         }
         setEditing(false);
-    }, [setContext, sheet.fields.name]);
+    }, [id, setContext, sheet.fields.name]);
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLSpanElement>) => {
@@ -93,14 +101,13 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
 
     const onDrop = useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
-            setContext((ctx) => notYet(ctx, 'Moving a sheet'));
+            const dragged = e.dataTransfer.getData('sheetId');
+            setContext((ctx, apply) => placeSheet(ctx, apply, dragged, id));
             setDragOver(false);
             e.stopPropagation();
         },
-        [setContext],
+        [id, setContext],
     );
-
-    const moveSheet = useCallback(() => setContext((ctx) => notYet(ctx, 'Moving a sheet')), [setContext]);
 
     const menuItems = (
         <MenuSections
@@ -125,17 +132,21 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                         value={sheet.fields.color ?? ''}
                         resetLabel="Reset color"
                         contentClassName="sheet-mousedown-cancel"
-                        onChange={() => setContext((ctx) => notYet(ctx, 'Coloring a sheet'))}
+                        onChange={(color) => setContext((ctx, apply) => colorSheet(ctx, apply, id, color))}
                     />
-                    <DropdownMenuItem onClick={() => setContext((ctx) => notYet(ctx, 'Hiding a sheet'))}>
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => hideSheet(ctx, apply, id))}>
                         Hide
                     </DropdownMenuItem>
                 </>
             }
             arrange={
                 <>
-                    <DropdownMenuItem onClick={moveSheet}>Move left</DropdownMenuItem>
-                    <DropdownMenuItem onClick={moveSheet}>Move right</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, false))}>
+                        Move left
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, true))}>
+                        Move right
+                    </DropdownMenuItem>
                 </>
             }
             destructive={
@@ -159,7 +170,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                             ),
                             confirmText: 'Delete',
                             destructive: true,
-                            onConfirm: () => setContext((ctx) => notYet(ctx, 'Deleting a sheet')),
+                            onConfirm: () => setContext((ctx, apply) => deleteSheet(ctx, apply, id)),
                         });
                     }}
                 >

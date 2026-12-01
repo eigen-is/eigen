@@ -22,10 +22,10 @@ import {
     freezeOf,
     isLinkValid,
     normalizeSelection,
-    notYet,
     overlayAnchorToViewport,
     overlayRegionForCell,
 } from '../../state';
+import { saveLink } from '../../state/writers/looks';
 import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
@@ -97,7 +97,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                 }
                 onSubmit={() => {
                     if (!validity.isValid) return false;
-                    setContext((ctx) => notYet(ctx, 'Saving a link'));
+                    setContext((ctx, apply) => saveLink(ctx, apply, link, linkText, linkType, linkAddress));
                 }}
             >
                 <LinkTextField value={linkText} onValueChange={setLinkText} autoFocus />

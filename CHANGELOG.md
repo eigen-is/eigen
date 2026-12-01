@@ -6,6 +6,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
+- **Sorting in Sheets** — Custom sort sorts by more than one column: **Add another sort column** orders the rows the columns above it tie. A sort takes in the whole selection, as Excel does: rows with an empty cell in the sort column go to the bottom instead of staying where they were
 - **Update to 0.5.0 (breaking)** — the first start converts the data of every account and team before Eigen answers, so this update takes longer and nobody can use Eigen meanwhile. If a database can't be converted, Eigen doesn't start and `./eigen logs` names the file
 - **Sheets (breaking)** — the update deletes every spreadsheet, the ones in the trash too, because Sheets stores them a new way. Download the ones you need first with File › Download › Microsoft Excel (.xlsx), and import them afterwards
 - **Calendars (breaking)** — the update empties every calendar: its events go and it is shared with nobody, while its name and color stay. A phone that syncs with Eigen starts over and finds it empty
@@ -29,6 +30,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Paste and Delete in Sheets** — over a filtered range they skip the rows the filter hides and still write the rows you hid yourself, as Excel does. Every pasted cell whose text starts with = becomes a formula, and a copy no longer brings its dropdowns and conditional formatting along; a cut still does
 - **Chart look** — in Docs, Sheets, Slides and Vector, a chart has a Background, Border and Corners as a rectangle does, and its own Axes and gridlines. Series sets the bars' fill, None included, and the line width. An older chart can look different, and may gain a border: set its Border color to None
 - **Charts in Word, Excel and PowerPoint** — a chart's border, unfilled bars and straight or curved corners go to the file and come back. Round corners come back curved. A chart made in Office comes in with the border and corners Office draws
+- **Images in Sheets** — an inserted or pasted image appears once its upload finishes, with its progress in the corner meanwhile, and images pasted together go in as one undo step
+- **Clear formatting in Sheets** — takes the number format and the styles set on part of a cell's text too, as in Excel
+- **Row height in Sheets** — a row grows to fit a larger font, also in a cell that doesn't wrap, and shrinks back when the font gets smaller or the text shorter, as in Excel. A row you sized yourself keeps its height
+- **Merging in Sheets** — merging part of a merged cell, or two selections that overlap, shows a notice instead of doing nothing. Unmerge splits a merged cell the selection only partly covers
+- **Rows and columns in Sheets** — the grid grows as you scroll or arrow past its last row or column, so the Add rows box at the bottom is gone. Hide works on several selected ranges at once
 - **Unread notifications** — in the bell, an unread row has a dot on the left and bolder text, as unread mail does in Mail, instead of a grey background that looked like a read row
 
 ### Fixed

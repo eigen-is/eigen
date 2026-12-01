@@ -114,10 +114,15 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         return largeFont(look) || (content?.s?.some((run) => cellFontSize(run.fs) > DEFAULT_FONT_SIZE_PT) ?? false);
     };
     // The editor draws a row without a height of its own at the default. Excel and LibreOffice fit a row that isn't
-    // custom to its content on open, so a row whose content they would grow is written custom at the default.
+    // custom to its content on open, so a row whose content they would grow, or a custom one, is written custom at the
+    // default.
     const defaultHeight = sheetDefaultRowHeight(sheet.fields);
-    const rowAttributes = ({ size, hidden }: Readonly<LineAttrs>, style: number | undefined, refits: boolean) => {
-        const px = trackLength(size) ?? (refits ? defaultHeight : 0);
+    const rowAttributes = (
+        { size, custom, hidden }: Readonly<LineAttrs>,
+        style: number | undefined,
+        refits: boolean,
+    ) => {
+        const px = trackLength(size) ?? (refits || custom ? defaultHeight : 0);
         const s = style === undefined ? '' : ` s="${style}" customFormat="1"`;
         return `${s}${px ? ` ht="${pxToPt(px)}" customHeight="1"` : ''}${hidden ? ' hidden="1"' : ''}`;
     };

@@ -14,8 +14,9 @@ import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
 import { conditionalStyles } from '../../state/modules/condition-format';
 import { getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
+import { moveHighlightCell, moveHighlightRange } from '../../state/modules/selection-move';
 import type { Changed } from '../../state/view';
-import { changeSheet, firstVisibleSheetId, settleView } from '../../state/view';
+import { changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { bookContext } from './factories/book-context';
@@ -226,6 +227,7 @@ describe('the sheet on screen', () => {
         ctx.currentSheetId = 'b';
         settleView(ctx, 'all', true);
         ctx.scrollTop = 120;
+        ctx.scrollLeft = 30;
         ctx.selections = [{ row: [3, 3], column: [1, 1] }];
         ctx.editingCellPosition = [3, 1];
         const before = ctx.sheetViewRecord;
@@ -234,11 +236,31 @@ describe('the sheet on screen', () => {
         expect(ctx.visibledatarow[0]).toBe(ctx.defaultrowlen);
         expect(ctx.editingCellPosition).toEqual([]);
         expect(ctx.scrollRequest).toEqual({ left: 0, top: 0 });
+        expect([ctx.scrollLeft, ctx.scrollTop]).toEqual([0, 0]);
         expect(ctx.selections?.[0]).toMatchObject({ row: [0, 0], column: [0, 0] });
         expect(ctx.sheetViewRecord).not.toBe(before);
         changeSheet(ctx, 'b');
-        expect(ctx.scrollRequest).toEqual({ left: 0, top: 120 });
+        expect(ctx.scrollRequest).toEqual({ left: 30, top: 120 });
+        expect([ctx.scrollLeft, ctx.scrollTop]).toEqual([30, 120]);
         expect(ctx.selections?.[0]).toMatchObject({ row: [3, 3], column: [1, 1] });
+    });
+
+    test('a switch back to a sheet scrolled into the room it grew lays it out on the scroll it asks for', () => {
+        const ctx = three();
+        ctx.currentSheetId = 'c';
+        Object.assign(ctx, { cellmainHeight: 400, cellmainWidth: 800 });
+        settleView(ctx, 'all', true);
+        for (let screen = 0; screen < 5; screen += 1) {
+            ctx.scrollTop = (ctx.visibledatarow.at(-1) ?? 0) - 200;
+            reachView(ctx);
+        }
+        const left = ctx.scrollTop;
+        changeSheet(ctx, 'b');
+        expect(ctx.scrollTop).toBe(0);
+        changeSheet(ctx, 'c');
+        expect(ctx.scrollRequest).toEqual({ left: 0, top: left });
+        expect(ctx.scrollTop).toBe(left);
+        expect(ctx.visibledatarow.at(-1) ?? 0).toBeGreaterThanOrEqual(left + 400);
     });
 
     test('a hidden sheet, a missing one and the current one are no switch', () => {
@@ -259,6 +281,63 @@ describe('the sheet on screen', () => {
         settleView(ctx, [['b', [0, 0, 5, 5]]], false);
         expect(ctx.visibledatarow).toBe(visibledatarow);
         expect(ctx.selections).toBe(selections);
+    });
+});
+
+describe('the grid follows the selection and the scroll past its end, as Excel has no end', () => {
+    test('an arrow key past the last row or column grows the grid, and the next layout keeps the line selected', () => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [{ row: [99, 99], column: [25, 25], row_focus: 99, column_focus: 25 }];
+        moveHighlightCell(ctx, 'down', 1, 'rangeOfSelect');
+        moveHighlightCell(ctx, 'right', 2, 'rangeOfSelect');
+        expect(ctx.selections?.[0]).toMatchObject({ row: [100, 100], column: [27, 27] });
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([101, 28]);
+        expect(ctx.selections?.[0].top).toBe(100 * ctx.defaultrowlen);
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([101, 28]);
+        ctx.selections = [{ row: [0, 0], column: [0, 0] }];
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([100, 26]);
+    });
+
+    test('a range that ends past the grid lays out a grid that holds it, on both axes', () => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [
+            { row: [0, 0], column: [0, 0] },
+            { row: [50, 300], column: [10, 40] },
+        ];
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([301, 41]);
+        expect(ctx.selections?.[1]).toMatchObject({ row: [50, 300], column: [10, 40] });
+    });
+
+    test('Shift and an arrow key stretch the range past the end, and no further than the grid can', () => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [{ row: [98, 99], column: [0, 0], row_focus: 98, column_focus: 0 }];
+        moveHighlightRange(ctx, 'down', 3, 'rangeOfSelect');
+        expect(ctx.selections?.[0].row).toEqual([98, 102]);
+        expect(ctx.visibledatarow).toHaveLength(103);
+        ctx.selections = [{ row: [5, 5], column: [0, 0], row_focus: 5, column_focus: 0 }];
+        moveHighlightCell(ctx, 'down', GRID_ROWS, 'rangeOfSelect');
+        expect(ctx.selections?.[0].row).toEqual([GRID_ROWS - 1, GRID_ROWS - 1]);
+        expect(ctx.visibledatarow).toHaveLength(GRID_ROWS);
+    });
+
+    test('a scroll that shows the room past the last line grows the grid a screen past it, and nothing before', () => {
+        const ctx = bookContext(workbookOf({}));
+        Object.assign(ctx, { cellmainHeight: 400, cellmainWidth: 800 });
+        const { visibledatarow } = ctx;
+        ctx.scrollTop = ctx.visibledatarow[99] - 400;
+        reachView(ctx);
+        expect(ctx.visibledatarow).toBe(visibledatarow);
+        ctx.scrollTop += 40;
+        reachView(ctx);
+        expect(ctx.visibledatarow.at(-1)).toBeGreaterThanOrEqual(ctx.scrollTop + 800);
+        expect(ctx.visibledatarow.at(-2)).toBeLessThan(ctx.scrollTop + 800);
+        expect(ctx.visibledatacolumn).toHaveLength(26);
+        ctx.scrollLeft = ctx.visibledatacolumn[25];
+        reachView(ctx);
+        expect(ctx.visibledatacolumn.at(-1)).toBeGreaterThanOrEqual(ctx.scrollLeft + 1600);
     });
 });
 

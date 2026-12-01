@@ -1,7 +1,7 @@
-// The pointer's move and release over the grid. handleOverlayMouseMove extends the selection, moves the column
-// or row resize line, the freeze line, a cell or formula-range drag and the fill handle, and updates the hover
-// on painted glyphs. handleOverlayMouseUp ends each drag. The sheet overlay calls both from its document-level
-// mouse listeners.
+// The pointer's move and release over the grid. handleOverlayMouseMove extends the selection, moves the column or row
+// resize line, the freeze line, a cell or formula-range drag and the fill handle, and updates the hover on painted
+// glyphs. handleOverlayMouseUp ends each drag, writing a resize or a freeze. The sheet overlay calls both from its
+// document-level mouse listeners.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { cloneDeep, isEqual } from 'es-toolkit/compat';
@@ -12,14 +12,15 @@ import { onDropCellSelect, onDropCellSelectEnd } from '../modules/drop-cell';
 import { getFilterButtonAtPosition } from '../modules/filter';
 import { handleFormulaInput } from '../modules/formula-editor';
 import { onFormulaRangeDragEnd, rangeDrag, rangeDragColumn, rangeDragRow } from '../modules/formula-range';
-import { freezeOf, scrollToFrozenRowCol } from '../modules/freeze';
+import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop, scrollToFrozenRowCol } from '../modules/freeze';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
 import { extendSelectionGeometry } from '../modules/selection-geometry';
 import { cancelPaintModel } from '../modules/toolbar';
-import { notYet } from '../not-yet';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
+import { dragLine, freeze } from '../writers/layout';
+import { paintFormat } from '../writers/looks';
 
 // A resize or freeze line stops this far before the cell area's right edge.
 const LINE_RIGHT_MARGIN = 54;
@@ -65,7 +66,7 @@ export function handleOverlayMouseUp(
     cellInput: HTMLDivElement | null,
     fxInput: HTMLDivElement | null,
 ) {
-    const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
+    const { x, y, viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
     onFormulaRangeDragEnd(ctx);
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.rangestart || ctx.picker.rangedrag_column_start || ctx.picker.rangedrag_row_start) {
@@ -77,7 +78,7 @@ export function handleOverlayMouseUp(
     }
 
     if (ctx.selectionActive && ctx.painterSource) {
-        notYet(ctx, 'The format painter');
+        paintFormat(ctx, apply);
         cancelPaintModel(ctx);
     }
 
@@ -95,7 +96,7 @@ export function handleOverlayMouseUp(
 
         // A press without movement is a click on the boundary, not a resize. The handler goes on rather than returning,
         // because the end of a freeze drag below shares it.
-        if (delta !== 0) notYet(ctx, 'Resizing rows');
+        if (delta !== 0) dragLine(ctx, apply, true, ctx.rowsResizeStart[1], delta);
     }
 
     if (ctx.colsResizing) {
@@ -106,22 +107,34 @@ export function handleOverlayMouseUp(
         const maxX = width - LINE_RIGHT_MARGIN;
         if (viewX > maxX) delta -= viewX - maxX;
 
-        if (delta !== 0) notYet(ctx, 'Resizing columns');
+        if (delta !== 0) dragLine(ctx, apply, false, ctx.colsResizeStart[1], delta);
     }
 
     if (ctx.colsFreezeDragging) {
         ctx.colsFreezeDragging = false;
-        notYet(ctx, 'Freezing');
+        dropFreeze(ctx, apply, false, x, container);
     }
 
     if (ctx.rowsFreezeDragging) {
         ctx.rowsFreezeDragging = false;
-        notYet(ctx, 'Freezing');
+        dropFreeze(ctx, apply, true, y, container);
     }
 
     if (ctx.cellSelectExtending) {
         onDropCellSelectEnd(ctx, apply, e, cellArea, container);
     }
+}
+
+// A freeze line dropped at `at` px into the grid freezes the lines before the nearer edge of the line it is on, and at
+// the header edge none, keeping the other axis. The drag moved the handle by hand, so it goes where the pane now ends.
+function dropFreeze(ctx: Context, apply: Apply, rows: boolean, at: number, container: HTMLDivElement) {
+    const [start, end, line] = rows ? rowLocation(at, ctx.visibledatarow) : colLocation(at, ctx.visibledatacolumn);
+    const count = at > (start + end) / 2 ? line + 1 : line;
+    freeze(ctx, apply, rows ? { rows: count } : { columns: count });
+    const handle = container.querySelector(rows ? '.sheet-rows-freeze-handle' : '.sheet-cols-freeze-handle');
+    if (!(handle instanceof HTMLElement)) return;
+    if (rows) handle.style.top = `${getFrozenHandleTop(ctx)}px`;
+    else handle.style.left = `${getFrozenHandleLeft(ctx)}px`;
 }
 
 // Writes only on a change, so a mouse move that changes nothing redraws nothing. Over a glyph the drag handles drop

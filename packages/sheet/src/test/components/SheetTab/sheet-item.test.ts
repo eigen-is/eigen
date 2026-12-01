@@ -1,7 +1,9 @@
-// A sheet tab: Rename puts the focus in the name, Escape puts the old name back and gives the keys to the grid, and the
-// tab of the sheet on show is the current one. A menu's row leaves the focus on the grid.
+// A sheet tab: Rename puts the focus in the name, Escape puts the old name back and gives the keys to the grid, a name
+// the rename refuses says why and puts the old name back, and the tab of the sheet on show is the current one. Hide and
+// Delete refuse on the last shown sheet, Delete after its confirm too. A menu's row leaves the focus on the grid.
 
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -77,11 +79,104 @@ test('the tab of the sheet on show is the current one, and only it', async () =>
     expect(tabs.map((tab) => tab.getAttribute('aria-current'))).toEqual(['true', null]);
 });
 
-test('Hide says a sheet writer is not available yet, and leaves the tabs as they were', async () => {
+test('Hide hides the sheet while another one is shown', async () => {
     const dialog = await renderTabs([sheet('a', 'One'), sheet('b', 'Two')]);
     await pick('Hide');
-    expect(dialog.context().warning).toBe('Hiding a sheet is not available yet.');
+    expect(dialog.applied()).toEqual([[{ kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { hide: 1 } }]]);
+    expect(dialog.context().warning).toBeUndefined();
+});
+
+test('Hide on the last shown sheet warns and keeps the sheet', async () => {
+    const dialog = await renderTabs([sheet('a', 'Only')]);
+    await pick('Hide');
     expect(dialog.applied()).toEqual([]);
+    expect(dialog.context().warning).toContain('To hide this sheet');
+    expect(dialog.context().warning).not.toContain('delete');
+});
+
+// Double-clicks the first tab's name, types `text` into it and leaves it with `leave`.
+async function rename(text: string, leave: () => Event) {
+    const name = document.querySelector<HTMLElement>('[role="button"] span');
+    if (!name) throw new Error('no tab name');
+    await act(async () => name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    await act(async () => {
+        name.innerText = text;
+        name.dispatchEvent(leave());
+    });
+    return name;
+}
+
+test('a name the tab takes applies one rename', async () => {
+    const dialog = await renderTabs([sheet('a', 'First')]);
+    await rename('Totals', () => new FocusEvent('focusout', { bubbles: true }));
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { name: 'Totals' } }],
+    ]);
+});
+
+test('an empty name says why and keeps the old name', async () => {
+    const dialog = await renderTabs([sheet('a', 'First')]);
+    const name = await rename('', () => new FocusEvent('focusout', { bubbles: true }));
+    expect(dialog.context().warning).toBe('Sheet name cannot be empty');
+    expect(dialog.dialogs()).toHaveLength(0);
+    expect(dialog.applied()).toEqual([]);
+    expect(name.innerText).toBe('First');
+});
+
+test('Enter on a name the rename refuses gives the keys back to the grid', async () => {
+    const dialog = await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    const name = await rename(
+        'second',
+        () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    expect(dialog.context().warning).toBe('Another sheet already has this name');
+    expect(dialog.applied()).toEqual([]);
+    expect(name.innerText).toBe('First');
+    expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
+});
+
+test('Delete removes the sheet once confirmed', async () => {
+    const dialog = await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    await pick('Delete');
+    await dialog.click('Delete');
+    expect(dialog.applied()).toEqual([[{ kind: 'sheet', delete: ['a'] }]]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('a delete confirmed after a peer deleted the other sheet refuses with the reason, and the confirm closes', async () => {
+    const dialog = await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    await pick('Delete');
+    expect(dialog.title()).toBe('Delete sheet?');
+    await dialog.setContext((ctx) => {
+        ctx.sheets = ctx.sheets.filter(({ id }) => id !== 'b');
+    });
+    await dialog.click('Delete');
+    expect(dialog.applied()).toEqual([]);
+    expect(dialog.context().warning).toContain('To delete this sheet');
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+// The new tab place a batch's op sets, or none.
+const placed = (op: Op | undefined) => (op?.kind === 'record' && op.type === 'sheet' && op.set.order) || '';
+
+test('Move right places the tab after the next one', async () => {
+    const dialog = await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    await pick('Move right');
+    const [[op]] = dialog.applied();
+    const [, second] = dialog.context().book.sheets();
+    expect(placed(op) > second.fields.order).toBe(true);
+});
+
+test('a tab dropped on another lands before it', async () => {
+    const dialog = await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    const [first] = document.querySelectorAll('[role="button"]');
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.assign(drop, { dataTransfer: { getData: () => 'b' } });
+    await act(async () => first?.dispatchEvent(drop));
+    const [[op]] = dialog.applied();
+    const [one] = dialog.context().book.sheets();
+    expect(op).toMatchObject({ kind: 'record', sheet: 'b', type: 'sheet', id: 'b' });
+    expect(placed(op) < one.fields.order).toBe(true);
 });
 
 test('Duplicate applies one copy of its sheet, placed between it and the next tab', async () => {

@@ -57,16 +57,11 @@ export function handleCellAreaMouseDown(
     if (e.button === 0 && ctx.filterOptions != null) {
         const filterButton = getFilterButtonAtPosition(ctx, x, y);
         if (filterButton != null) {
-            const { startRow, endRow, startCol, endCol } = ctx.filterOptions;
             ctx.filterContextMenu = {
                 // The anchor comes from the press's offset inside the button, so a frozen pane needs no correction.
                 x: e.clientX - (x - filterButton.left),
                 y: e.clientY - (y - filterButton.top) + filterButton.height,
                 col: filterButton.col,
-                startRow,
-                endRow,
-                startCol,
-                endCol,
             };
             // Focusing the overlay on this press would close the menu through its onFocusOutside.
             e.preventDefault();

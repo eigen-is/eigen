@@ -98,6 +98,11 @@ export function isNow(value: unknown): value is number {
     return isFiniteNumber(value) && value >= 0 && value < LAST_SERIAL + 1;
 }
 
+// The name of a file in the sheet's media folder an image record refers to, never a path.
+export function isMediaName(value: unknown): value is string {
+    return isShort(value) && isSafeFileName(value);
+}
+
 // A draw's seed is read as a signed 32-bit integer.
 export function isSeed(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= -(2 ** 31) && value < 2 ** 31;
@@ -756,7 +761,7 @@ const FIELDS: { readonly [T in Exclude<keyof Records, 'conditionalFormat' | 'cha
         order: [isOrderKey, true],
         rule: [(value) => isOf(value, RULE), true],
     },
-    image: { ...FLOATING, mediaName: [(value) => isShort(value) && isSafeFileName(value), true] },
+    image: { ...FLOATING, mediaName: [isMediaName, true] },
 };
 
 // How a record op's `set` is read for each type: as a whole record, or as a change of some of its fields.

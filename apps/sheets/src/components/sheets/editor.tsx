@@ -1,22 +1,16 @@
-// The Sheets editor page: the Workbook grid over its collab document, with the toolbar, find, and the comments column
-// or the image and chart panel in the workbook's right slot. SheetEditor is what the sheet route renders for one open
-// workbook, and the grid it mounts loads the stored document useSheet read. The grid edits where the person may write.
-// The grid has no writer of images, charts, comments, replace or an import yet, so every hook or menu row that uploads
-// or writes for one stays unarmed, File › Import included, and a drop leaves no orphan file.
+// The Sheets editor page the sheet route renders for one open workbook: the Workbook grid over its collab document,
+// with the toolbar, find, and the comments column or the image and chart panel in the workbook's right slot. The grid
+// edits where the person may write. An image goes in once its upload has settled, so the sheet never stores a name that
+// is not yet a file, and its upload chip shows it meanwhile. The grid has no writer of replace or an import yet, so
+// those stay unarmed, File › Import included.
 
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
-import {
-    isPendingMediaName,
-    useCopyToMediaFolder,
-    useMediaResolver,
-    useUploadFile,
-    useZombieMediaSweep,
-} from '@workspace/lib/drive';
+import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
-import { columnIndexToLabel } from '@workspace/lib/sheets';
+import { columnIndexToLabel, isMediaName } from '@workspace/lib/sheets';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -50,6 +44,7 @@ import { readImageSizeFromUrl } from '@workspace/ui/components/media';
 import type { TransformFields } from '@workspace/ui/components/properties-panel';
 import { useAspectLock } from '@workspace/ui/components/properties-panel';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
+import { useUpload } from '@workspace/ui/components/upload-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { Image as ImageIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -79,7 +74,7 @@ export function SheetEditor({
 }: SheetEditorProps) {
     const { ownerId } = path;
     const workbookRef = useRef<WorkbookInstance>(null);
-    // Whether the hooks that upload or write for the grid are armed: none is, until the grid has their writers.
+    // Whether replace and File › Import are armed: neither is, until the grid has their writers.
     const hostWrites = false;
     // The pane's box is the space a new image is fitted into. Sheets has no zoom, so a pixel of the pane
     // is a pixel of the sheet.
@@ -110,7 +105,8 @@ export function SheetEditor({
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
-    const { resolveMediaUrlByPath, startUpload } = useMediaResolver();
+    const { resolveMediaUrlByPath } = useMediaResolver();
+    const uploads = useUpload();
     const { isMobile } = useLayout();
     const [addOpen, setAddOpen] = useState(false);
     const [addInitialTitle, setAddInitialTitle] = useState('');
@@ -170,51 +166,59 @@ export function SheetEditor({
         return fitImageSize(intrinsic, { width: rect?.width ?? 0, height: rect?.height ?? 0 });
     }, []);
 
+    // The upload shows in the corner's chip with its progress and a cancel, since the image goes in only once it
+    // settles. A grid that takes no edit by then, as while a sort waits or the document loads again, fails the chip.
     const handleImageFile = useCallback(
         async (file: File) => {
             if (!mediaFolderId || !file.type.startsWith('image/')) return;
-            const { pendingName, promise } = startUpload(file);
-
-            // The image goes in before the upload is awaited: a swap that ran first would find nothing to rename, and
-            // the zombie sweep would later delete the placeholder.
+            const controller = new AbortController();
+            const chip = uploads.createUpload(file.name, () => controller.abort());
+            const upload = uploadFile
+                .mutateAsync({
+                    parentId: mediaFolderId,
+                    file,
+                    onProgress: chip.updateProgress,
+                    signal: controller.signal,
+                })
+                .catch(() => null);
             const bitmap = await createImageBitmap(file).catch(() => null);
             const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
             bitmap?.close();
             const { width, height } = fitToPane(intrinsic);
-            workbookRef.current?.insertImage(pendingName, width, height);
-
-            const result = await promise;
-            if (result) workbookRef.current?.replaceImageMediaName(pendingName, result.name);
-            else workbookRef.current?.removeImageByMediaName(pendingName);
+            const stored = await upload;
+            if (!stored) chip.error();
+            else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }])) chip.complete();
+            else chip.error('Not added to the sheet');
         },
-        [mediaFolderId, startUpload, fitToPane],
+        [mediaFolderId, uploads, uploadFile.mutateAsync, fitToPane],
     );
 
-    // A copied image lands at the size and angle it had, not fitted to the pane. One from another document goes in
-    // under a pending name, is re-uploaded into this sheet's media folder, and is then renamed.
-    const handlePasteEigenImage = useCallback(
-        async (item: EigenClipboardImageItem) => {
+    // A copied image lands at the size and angle it had, not fitted to the pane. Those of this sheet's media folder go
+    // in as one step; one from another document goes in once its copy into this folder settles. A name a stored image
+    // can't hold is forged, and is dropped before the grid writes a batch the readers refuse.
+    const handlePasteEigenImages = useCallback(
+        (items: EigenClipboardImageItem[]) => {
             if (!mediaFolderId) return;
-            const { width, height, angle } = item;
-            if (needsReUpload(item.sourceParentId, mediaFolderId)) {
-                const pendingName = `pending:${crypto.randomUUID()}`;
-                workbookRef.current?.insertImage(pendingName, width, height, angle);
-                const result = await reUploadImage(
-                    item.sourcePathId,
-                    item.sourceOwnerId,
-                    item.sourceMountId,
+            const near: EigenClipboardImageItem[] = [];
+            for (const item of items) {
+                const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
+                if (!isMediaName(mediaName)) continue;
+                if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
+                    near.push(item);
+                    continue;
+                }
+                void reUploadImage(
+                    sourcePathId,
+                    sourceOwnerId,
+                    sourceMountId,
                     mediaFolderId,
                     uploadFile.mutateAsync,
-                    item.mediaName,
-                );
-                if (!result) {
-                    workbookRef.current?.removeImageByMediaName(pendingName);
-                    return;
-                }
-                workbookRef.current?.replaceImageMediaName(pendingName, result.mediaName);
-                return;
+                    mediaName,
+                ).then((copy) => {
+                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.mediaName }]);
+                });
             }
-            workbookRef.current?.insertImage(item.mediaName, width, height, angle);
+            workbookRef.current?.insertImages(near);
         },
         [mediaFolderId, uploadFile.mutateAsync],
     );
@@ -230,26 +234,6 @@ export function SheetEditor({
         [mediaFolderId, uploadFile.mutateAsync, handleImageFile],
     );
 
-    // A tab closed during an upload leaves an image with a pending name behind. The sweep removes those
-    // images without an undo step, and skips a name that a finished upload has already replaced.
-    useZombieMediaSweep({
-        ready: hostWrites && synced,
-        scan: () => {
-            const workbook = workbookRef.current;
-            if (!workbook) return [];
-            const names: string[] = [];
-            for (const sheet of workbook.book().sheets()) {
-                for (const { mediaName } of sheet.records('image').values()) {
-                    if (isPendingMediaName(mediaName)) names.push(mediaName);
-                }
-            }
-            return names;
-        },
-        remove: (names) => {
-            for (const name of names) workbookRef.current?.removeImageByMediaName(name);
-        },
-    });
-
     const handleImageFromDevice = useCallback(
         (files: readonly File[]) => {
             const file = files[0];
@@ -262,7 +246,7 @@ export function SheetEditor({
     // that is not an image.
     const { targetProps: imageDropProps, isDragging } = useFileDropTarget(
         handleImageFromDevice,
-        hostWrites && !!mediaFolderId,
+        canWrite && !!mediaFolderId,
     );
 
     const handleImagePickFromDrive = useCallback(
@@ -274,7 +258,7 @@ export function SheetEditor({
             // the copy, misses the new file, and would size the image from the default box.
             const intrinsic = await readImageSizeFromUrl(resolveMediaUrlByPath(copied));
             const { width, height } = fitToPane(intrinsic);
-            workbookRef.current?.insertImage(copied.name, width, height);
+            workbookRef.current?.insertImages([{ mediaName: copied.name, width, height }]);
         },
         [mediaFolderId, copyToMediaFolder, resolveMediaUrlByPath, fitToPane],
     );
@@ -301,8 +285,6 @@ export function SheetEditor({
         },
         [activeObject],
     );
-    // Nothing is edited yet, so a panel edit opens no undo step.
-    const beginObjectGesture = useCallback(() => () => {}, []);
     const objectHistory = useMemo(
         () => ({ undo: () => workbookRef.current?.undo(), redo: () => workbookRef.current?.redo() }),
         [],
@@ -340,7 +322,7 @@ export function SheetEditor({
             column={column}
             lifecycle={lifecycle}
             path={path}
-            canWrite={hostWrites}
+            canWrite={canWrite}
             filter={commentFilter}
             activeComments={activeComments}
             commentContextMenu={commentContextMenu}
@@ -354,14 +336,13 @@ export function SheetEditor({
           (activeObject && (
               <FloatingObjectPanel
                   item={activeObject}
-                  canWrite={hostWrites}
+                  canWrite={canWrite}
                   aspectLocked={aspectLocked}
                   onAspectLockChange={setAspectLocked}
                   onChange={handleObjectTransform}
                   onArrange={(op) =>
                       workbookRef.current?.reorderFloatingObject({ kind: activeObject.kind, id: activeObject.id }, op)
                   }
-                  beginGesture={beginObjectGesture}
                   history={objectHistory}
               >
                   {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
@@ -426,21 +407,21 @@ export function SheetEditor({
                                                 },
                                                 onActiveObjectChange: setActiveObject,
                                                 onChartPanelChange: setChartPanel,
-                                                ...(hostWrites && mediaFolderId
+                                                ...(canWrite && mediaFolderId
                                                     ? {
                                                           onInsertImage: () => setImagePickerOpen(true),
-                                                          onPasteEigenImage: handlePasteEigenImage,
+                                                          onPasteEigenImages: handlePasteEigenImages,
                                                           onPasteImageFile: handleImageFile,
                                                           onPasteSvgFile: handlePasteSvgFile,
                                                       }
                                                     : {}),
-                                                ...(hostWrites && chatFolderId
+                                                ...(canWrite && chatFolderId
                                                     ? {
                                                           onAddComment: addComment,
                                                       }
                                                     : {}),
                                                 commentLifecycle: lifecycle,
-                                                ...(hostWrites ? { onDeleteComment: deleteCard } : {}),
+                                                ...(canWrite ? { onDeleteComment: deleteCard } : {}),
                                                 getCommentInfo: (r: number, c: number) => {
                                                     const sheet = workbookRef.current?.book().sheet(currentSheetId);
                                                     const cardId = sheet?.comments(r, c)[0];
@@ -487,7 +468,7 @@ export function SheetEditor({
 
             <CommentLifecycleDialogs
                 lifecycle={lifecycle}
-                canWrite={hostWrites}
+                canWrite={canWrite}
                 commentContextMenu={commentContextMenu}
                 onDelete={deleteCard}
             />

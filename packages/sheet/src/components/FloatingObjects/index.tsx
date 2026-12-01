@@ -10,7 +10,8 @@ import { useZOrderHotkeys } from '@workspace/ui/components/properties-panel';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
-import { copyActiveObject, notYet, selectFloatingObject, sheetChartClipboardItem } from '../../state';
+import { copyActiveObject, selectFloatingObject, sheetChartClipboardItem } from '../../state';
+import { deleteFloatingObject, duplicateFloatingObject, reorderFloatingObject } from '../../state/writers/objects';
 import { ChartContent } from './ChartContent';
 import { FloatingObjectFrame } from './FloatingObjectFrame';
 import { ImageContent } from './ImageContent';
@@ -32,9 +33,9 @@ export function FloatingObjects() {
         contextMenu.openAt(item, x, y);
     });
 
-    useZOrderHotkeys(context.allowEdit && activeObject != null, () =>
-        setContext((ctx) => notYet(ctx, 'Arranging an object')),
-    );
+    useZOrderHotkeys(context.allowEdit && activeObject != null, (op) => {
+        if (activeObject) setContext((ctx, apply) => reorderFloatingObject(ctx, apply, activeObject, op));
+    });
 
     const menuItem = contextMenu.item;
     // A chart that draws #REF! or too much data has no item, and no Download image.
@@ -69,11 +70,15 @@ export function FloatingObjects() {
                 canEdit={context.allowEdit}
                 imagePath={menuItem?.kind === 'image' ? resolveMediaPath(menuItem.object.mediaName) : undefined}
                 onDownloadImage={menuChart ? () => downloadChartImage(menuChart) : undefined}
-                onArrange={() => setContext((ctx) => notYet(ctx, 'Arranging an object'))}
+                onArrange={(op) =>
+                    menuItem && setContext((ctx, apply) => reorderFloatingObject(ctx, apply, menuItem, op))
+                }
                 onCut={() => copyActiveObject(true)}
                 onCopy={() => copyActiveObject(false)}
-                onDuplicate={() => setContext((ctx) => notYet(ctx, 'Duplicating an object'))}
-                onDelete={() => setContext((ctx) => notYet(ctx, 'Deleting an object'))}
+                onDuplicate={() =>
+                    menuItem && setContext((ctx, apply) => duplicateFloatingObject(ctx, apply, menuItem))
+                }
+                onDelete={() => menuItem && setContext((ctx, apply) => deleteFloatingObject(ctx, apply, menuItem))}
             />
         </div>
     );

@@ -89,3 +89,19 @@ test('Top 10 refuses a count past 1000 and keeps it', async () => {
     expect(dialog.field('Number of cells').getAttribute('aria-invalid')).toBe('true');
     expect(rules(dialog.context())).toEqual([]);
 });
+
+test('it adds a Greater than rule over the selection on Apply and closes', async () => {
+    const dialog = await openRule('greaterThan');
+    await dialog.type('Value', '3');
+    await dialog.click('Apply');
+    expect(dialog.applied()).toMatchObject([
+        [
+            {
+                kind: 'record',
+                type: 'conditionalFormat',
+                set: { ranges: [[1, 1, 2, 2]], conditionName: 'greaterThan', conditionValue: ['3'] },
+            },
+        ],
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});

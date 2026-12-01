@@ -39,8 +39,9 @@ function grid(...specs: SheetSpec[]) {
     return { ctx, apply, batches, sheet: () => reader(book).sheets()[0] };
 }
 
-// A canvas whose every character is 7 px wide and, unless said, 11 px tall, in place of the grid's own.
-function measuring(ctx: Context, ascent = 8) {
+// A canvas whose every character is 7 px wide and 0.8 px tall a point of its font's size above the baseline, 3 px
+// below, or 30 px above where the text holds one of the `tall` characters, in place of the grid's own.
+function measuring(ctx: Context, tall = '') {
     const context = {
         font: '',
         textAlign: 'start',
@@ -49,7 +50,9 @@ function measuring(ctx: Context, ascent = 8) {
         restore: () => {},
         measureText: (text: string) => ({
             width: text.length * 7,
-            actualBoundingBoxAscent: ascent,
+            actualBoundingBoxAscent: [...tall].some((character) => text.includes(character))
+                ? 30
+                : 0.8 * Number(/([\d.]+)pt/.exec(context.font)?.[1] ?? 10),
             actualBoundingBoxDescent: 3,
         }),
     };
@@ -272,17 +275,51 @@ describe('typeCell', () => {
             ]);
         });
 
-        test('text that does not wrap grows no row, and a row tall enough stays', () => {
-            const { ctx, apply, batches } = grid({
+        // As Excel, Google Sheets and the old grid grow a row for a larger font.
+        test('a font too large for its row grows it, wrapped or not, a number too, and a tall character none', () => {
+            const { ctx, apply, sheet, batches } = grid({ id: 'S', looks: [['A1:A3', { fs: 36 }]] });
+            measuring(ctx, 'É(');
+            typeCell(ctx, apply, 0, 0, 'abc');
+            typeCell(ctx, apply, 1, 0, '12');
+            // Taller than a row at the default size, but a line is as tall as its font.
+            typeCell(ctx, apply, 3, 0, 'École (x)');
+            expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([
+                ['format', 'input'],
+                ['format', 'input'],
+                ['input'],
+            ]);
+            expect([sheet().row(0).size, sheet().row(1).size, sheet().row(3).size]).toEqual([47, 47, undefined]);
+            expect(sheet().row(0).custom).toBeUndefined();
+        });
+
+        // As Excel fits a row no one sized by hand.
+        test('a row fitted before shrinks to its tallest cell, the default at least, and one sized by hand or hidden stays', () => {
+            const { ctx, apply, sheet } = grid({
                 id: 'S',
-                looks: [['A2', { tb: '2' }]],
-                rows: [[[1, 1], { size: 400 }]],
+                cells: { B1: 'big' },
+                looks: [
+                    ['B1', { fs: 36 }],
+                    ['A4', { fs: 36 }],
+                ],
+                rows: [
+                    [[0, 1], { size: 80 }],
+                    [[2, 2], { size: 80, custom: 1 }],
+                    [[3, 3], { hidden: 1 }],
+                ],
             });
-            // Glyphs taller than a row: one line of them would grow it, if a line that does not wrap were fitted.
-            measuring(ctx, 30);
-            typeCell(ctx, apply, 0, 0, long);
-            typeCell(ctx, apply, 1, 0, long);
-            expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['input'], ['input']]);
+            measuring(ctx);
+            typeCell(ctx, apply, 0, 0, 'a');
+            typeCell(ctx, apply, 1, 0, 'a');
+            typeCell(ctx, apply, 2, 0, 'a');
+            typeCell(ctx, apply, 3, 0, 'a');
+            expect([0, 1, 2, 3].map((row) => sheet().row(row).size)).toEqual([47, undefined, 80, undefined]);
+        });
+
+        test('a typed formula fits no row before it computes', () => {
+            const { ctx, apply, batches } = grid({ id: 'S', looks: [['A1', { fs: 36 }]] });
+            measuring(ctx);
+            typeCell(ctx, apply, 0, 0, '=1+2');
+            expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['input']]);
         });
 
         test('the canvas gets its state back', () => {

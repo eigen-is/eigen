@@ -4,6 +4,7 @@
 // with no engine: the thread that holds the workbook posts each part it changed, whole, and the copy takes it as it
 // is, so a reader of either reads the same sheets.
 
+import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { CellAttrs, Placed, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
@@ -92,6 +93,24 @@ export class Dress {
         return dress;
     }
 
+    // Puts these sheets where their order says among the tabs, once a batch has set orders and added sheets, and
+    // answers each move in turn. The other sheets kept their order, so each goes right after the one before it.
+    public orderSheets(moved: ReadonlySet<string>): [id: string, place: number][] {
+        const order = (id: string) => this.records.fields(id).order;
+        const sorted = [...this.parts.keys()].sort((a, b) => compareRules(order(a), a, order(b), b));
+        const moves: [id: string, place: number][] = [];
+        for (const [at, id] of sorted.entries()) {
+            const part = this.parts.get(id);
+            if (!part || !moved.has(id)) continue;
+            const others = [...this.parts].filter(([other]) => other !== id);
+            const place = at === 0 ? 0 : others.findIndex(([other]) => other === sorted[at - 1]) + 1;
+            if ([...this.parts.keys()].indexOf(id) === place) continue;
+            moves.push([id, place]);
+            this.parts = new Map([...others.slice(0, place), [id, part], ...others.slice(place)]);
+        }
+        return moves;
+    }
+
     // Forgets the looks no cell wears once the table holds twice the looks its last sweep left, renumbering the rest in
     // every sheet's bands: an applier calls it once a batch is done, with no look id in hand.
     public sweepLooks(): void {
@@ -142,6 +161,11 @@ export class Dress {
 // The dress of an editor's painting thread, which takes what the thread holding the workbook posts. A workbook has
 // no `wear`: a part it took whole would bypass its engine.
 export class DressCopy extends Dress {
+    // A tab's own new sheet, after the last tab until orderSheets places it.
+    public addSheet(sheet: SheetContent): void {
+        this.parts.set(sheet.id, this.partsOf(sheet));
+    }
+
     // Takes a post: each part it names replaces the one held, and the sheets stand in its order.
     public wear({ order, sheets }: DressPost): void {
         const { held } = this;

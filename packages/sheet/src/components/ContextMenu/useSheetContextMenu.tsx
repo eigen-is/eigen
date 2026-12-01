@@ -39,11 +39,12 @@ import {
     handleCut,
     handleLink,
     hasComment,
-    notYet,
     ONE_AREA_ONLY,
     pasteFromClipboard,
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
+import { createFilter, insertTickBox, sortSelection } from '../../state/writers/data';
+import { hideLines, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { ResizeDialog } from '../ResizeDialog';
 
@@ -264,9 +265,7 @@ function ClearItem({ label }: { label: string }) {
 function HideItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Hiding rows' : 'Hiding columns'))}
-        >
+        <DropdownMenuItem onClick={() => setContext((d, apply) => hideLines(d, apply, type === 'row'))}>
             <EyeOff className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -276,9 +275,7 @@ function HideItem({ type, label }: { type: RowColType; label: string }) {
 function ShowHiddenItem({ type, label }: { type: RowColType; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() => setContext((d) => notYet(d, type === 'row' ? 'Showing rows' : 'Showing columns'))}
-        >
+        <DropdownMenuItem onClick={() => setContext((d, apply) => showLines(d, apply, type === 'row'))}>
             <Eye className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -299,7 +296,7 @@ function ResizeItem({ type, label }: { type: RowColType; label: string }) {
 function CreateFilterItem() {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Creating a filter'))}>
+        <DropdownMenuItem onClick={() => setContext(createFilter)}>
             <Filter className="size-4" />
             Create a filter
         </DropdownMenuItem>
@@ -310,7 +307,7 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
     const { setContext } = useContext(WorkbookContext);
     const Icon = ascending ? ArrowDownAZ : ArrowDownZA;
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Sorting'))}>
+        <DropdownMenuItem onClick={() => setContext((d, _, derive) => sortSelection(d, derive, ascending))}>
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -344,10 +341,7 @@ function ImageItem() {
 function TickBoxItem() {
     const { context, setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            disabled={context.selections?.[0] == null}
-            onClick={() => setContext((d) => notYet(d, 'Inserting a tick box'))}
-        >
+        <DropdownMenuItem disabled={context.selections?.[0] == null} onClick={() => setContext(insertTickBox)}>
             <SquareCheck className="size-4" />
             Tick box
         </DropdownMenuItem>

@@ -1,5 +1,6 @@
 // A read-only grid pastes nothing: a pasted SVG, image file or Eigen image never reaches the host's hooks, which would
-// upload it into the media folder for an image that can't land. A grid that edits hands each to its hook.
+// upload it into the media folder for an image that can't land. A grid that edits hands each to its hook, the Eigen
+// images of one paste in one call, so the host inserts them as one step.
 import { afterEach, expect, mock, test } from 'bun:test';
 import { buildImageClipboardItem, writeEigenClipboard } from '@workspace/lib/clipboard';
 import { drivePath } from '@workspace/ui/test/drive-path';
@@ -24,7 +25,7 @@ async function mount(allowEdit: boolean) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const hooks = { onPasteSvgFile: mock(), onPasteImageFile: mock(), onPasteEigenImage: mock() };
+    const hooks = { onPasteSvgFile: mock(), onPasteImageFile: mock(), onPasteEigenImages: mock() };
     await act(async () => {
         root.render(createElement(Workbook, { stored: documentOf(undefined).stored, allowEdit, hooks }));
     });
@@ -52,9 +53,11 @@ function svgClipboard() {
 
 function imageClipboard() {
     const source = drivePath({ id: 'p1', mountId: 'm1', name: 'other.eigensheet', mimeType: 'application/eigensheet' });
-    const item = buildImageClipboardItem({ mediaName: 'cat.png', source, box: { width: 40, height: 30 } });
+    const items = ['cat.png', 'dog.png'].map((mediaName) =>
+        buildImageClipboardItem({ mediaName, source, box: { width: 40, height: 30 } }),
+    );
     const clipboardData = new DataTransfer();
-    writeEigenClipboard(new ClipboardEvent('copy', { clipboardData }), { version: 1, items: [item] });
+    writeEigenClipboard(new ClipboardEvent('copy', { clipboardData }), { version: 1, items });
     return clipboardData;
 }
 
@@ -64,13 +67,17 @@ test('a read-only grid hands a pasted SVG or Eigen image to no hook', async () =
     await paste(input, imageClipboard());
     expect(hooks.onPasteSvgFile).not.toHaveBeenCalled();
     expect(hooks.onPasteImageFile).not.toHaveBeenCalled();
-    expect(hooks.onPasteEigenImage).not.toHaveBeenCalled();
+    expect(hooks.onPasteEigenImages).not.toHaveBeenCalled();
 });
 
-test('a grid that edits hands a pasted SVG and an Eigen image to their hooks', async () => {
+test('a grid that edits hands a pasted SVG and the Eigen images, in one call, to their hooks', async () => {
     const { input, hooks } = await mount(true);
     await paste(input, svgClipboard());
     await paste(input, imageClipboard());
     expect(hooks.onPasteSvgFile).toHaveBeenCalledTimes(1);
-    expect(hooks.onPasteEigenImage).toHaveBeenCalledTimes(1);
+    expect(hooks.onPasteEigenImages).toHaveBeenCalledTimes(1);
+    expect(hooks.onPasteEigenImages.mock.calls[0]?.[0].map((item: { mediaName: string }) => item.mediaName)).toEqual([
+        'cat.png',
+        'dog.png',
+    ]);
 });

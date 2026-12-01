@@ -1,11 +1,22 @@
 // The writer of typing: what a person typed into a cell becomes one batch. A text that starts with = is a formula, any
 // other a number, a date, a boolean, an error or a text, and a number typed in a format such as a percent gives its
-// cell that format. Wrapped text grows its row in the same batch. `commitEdit` types the open editor, and the writers
-// that type many cells, such as a paste of text, type them through `typedCells`.
+// cell that format. The row is fitted to what was typed in the same batch, so undo takes both back; `rowFit` is that
+// fit, which the looks writers add too. `commitEdit` types the open editor, and the writers that type many cells, such
+// as a paste of text, type them through `typedCells`.
 
-import { sheetFinder, storedText } from '@workspace/formula/text';
+import { GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
 import { MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
-import type { CellContent, FormatOp, InputContent, InputOp, Op, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
+import type {
+    CellContent,
+    FormatOp,
+    InputContent,
+    InputOp,
+    Op,
+    Placed,
+    Rect,
+    Run,
+    Span,
+} from '@workspace/lib/sheets/ops';
 import { textIndex } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import { textOf } from '../../engine/book/extras';
@@ -16,8 +27,13 @@ import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, runStyleOf, sameRunStyle } from '../modules/inline-string';
+import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
+import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
+
+// What a line that does not wrap is measured by: a capital and a descender in the cell's font.
+const LINE = 'Hg';
 
 // Types the open editor's text into its cell and ends the edit, text in another style than the cell's kept as runs. A
 // refused text, or a grid that may not edit, keeps the edit open with its text to fix, as Excel does: false then.
@@ -64,7 +80,12 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     const formats: FormatOp[] = [];
     const ranges: Rect[] = [[row, column, row, column]];
     if (fa) formats.push({ kind: 'format', sheet: sheet.id, ranges, set: { fa } });
-    const fit = rowFit(ctx, sheet, row, column, content);
+    // A formula's value is known only once it computes.
+    const fit =
+        content?.f === undefined &&
+        rowFit(ctx, sheet, row, [
+            [column, { value: content?.v ?? display, display, look: sheet.look(row, column), runs: content?.s }],
+        ]);
     if (fit) formats.push(fit);
     const input: InputOp = { kind: 'input', sheet: sheet.id, cells: [[row, column, null]] };
     if (content) {
@@ -149,37 +170,46 @@ export function valueContent(typed: string): {
     return { content: { v: value }, fa: brought, display };
 }
 
-// The row height that shows a cell's wrapped text whole, laid out as the painter does, 2 px in from a box 2 px smaller
-// each way. None for a row sized by hand, hidden or tall enough, or for a merge, which one column does not measure.
+// The format of a row's height a writer puts in the same batch, once the batch leaves the cells given as `written`
+// (column, then its text in its new look), as Excel fits a row no one sized by hand: grown to its tallest cell, and
+// back down to it, never below the default. Text is laid out as the painter does, 2 px in from a box 2 px smaller each
+// way. None for a row sized by hand or hidden; a merge, which one column does not measure, counts for nothing.
 export function rowFit(
     ctx: Context,
     sheet: Sheet,
     row: number,
-    column: number,
-    content: Readonly<Pick<CellContent, 's' | 'e' | 'v'>> | null,
-): FormatOp | undefined {
-    const look = sheet.look(row, column);
+    written: readonly (readonly [column: number, parts: CellTextParts])[],
+): Extract<FormatOp, { lines: 'rows' | 'columns' }> | undefined {
     const { size, custom, hidden } = sheet.row(row);
-    const text = content?.s ? textOf(content.s) : content?.e ? undefined : content?.v;
     // The grid's own canvas measures, and gets back the state the painter left it in.
     const measure = ctx.getRefs().canvas.current?.getContext('2d');
-    if (
-        typeof text !== 'string' ||
-        !wrapsText(look.tb, text) ||
-        custom ||
-        hidden ||
-        sheet.merge(row, column) ||
-        !measure
-    ) {
-        return undefined;
-    }
-    const left = column === 0 ? 0 : ctx.visibledatacolumn[column - 1];
+    if (custom || hidden || !measure) return undefined;
+    const now = size ?? ctx.defaultrowlen;
+    const heightOf = (column: number, parts: CellTextParts) => {
+        if (sheet.merge(row, column)) return 0;
+        const left = column === 0 ? 0 : ctx.visibledatacolumn[column - 1];
+        // A line that does not wrap is as tall as its font, whatever its characters, as in Excel: an accent or a
+        // bracket typed at the default size grows no row.
+        const line =
+            wrapsText(parts.look.tb, parts.value) || parts.look.rt !== undefined
+                ? parts
+                : { ...parts, display: LINE, runs: parts.runs?.map((run) => ({ ...run, v: LINE })) };
+        const info = getCellTextInfo(line, measure, { cellWidth: ctx.visibledatacolumn[column] - left - 2 });
+        return info ? Math.ceil(info.textHeightAll ?? 0) + 4 : 0;
+    };
     measure.save();
-    const info = getCellTextInfo({ value: text, display: text, look, runs: content?.s }, measure, {
-        cellWidth: ctx.visibledatacolumn[column] - left - 2,
-    });
+    let height = Math.max(0, ...written.map(([column, parts]) => heightOf(column, parts)));
+    // Only a row that shrinks asks its other cells how tall they are.
+    if (height < now && size !== undefined) {
+        const columns = new Set(written.map(([column]) => column));
+        for (const { c } of sheet.values([row, 0, row, GRID_COLUMNS - 1])) {
+            if (!columns.has(c)) height = Math.max(height, heightOf(c, textPartsAt(sheet, row, c, sheet.look(row, c))));
+        }
+        height = Math.max(height, ctx.defaultrowlen);
+    }
     measure.restore();
-    const height = Math.ceil(info?.textHeightAll ?? 0) + 4;
-    if (height <= (size ?? ctx.defaultrowlen)) return undefined;
-    return { kind: 'format', sheet: sheet.id, lines: 'rows', spans: [[row, row]], set: { size: height } };
+    if (height === now || (height < now && size === undefined)) return undefined;
+    const spans: Span[] = [[row, row]];
+    if (height === ctx.defaultrowlen) return { kind: 'format', sheet: sheet.id, lines: 'rows', spans, clear: ['size'] };
+    return { kind: 'format', sheet: sheet.id, lines: 'rows', spans, set: { size: height } };
 }

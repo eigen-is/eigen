@@ -12,10 +12,6 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { ResizeDialog } = await import('../../../components/ResizeDialog');
-type SheetsContext = import('../../state/factories/context').SheetsContext;
-
-const getSheetConfig = (ctx: SheetsContext | undefined) =>
-    ctx?.sheets.find(({ id }) => id === ctx.currentSheetId)?.config;
 
 const ROW_HEIGHT = 'Row height in pixels';
 
@@ -50,7 +46,32 @@ test('a size past the limit says why, refuses Apply, and keeps the typed value',
     expect(reason?.textContent).toBe('Enter a value between 1 and 545.');
     expect(reason?.getAttribute('role')).toBe('alert');
     await act(async () => pressEnter(dialog.field(ROW_HEIGHT)));
-    expect(getSheetConfig(dialog.context())?.rowlen).toEqual({ 0: 30, 1: 30 });
+    expect(dialog.applied()).toEqual([]);
     expect(dialog.field(ROW_HEIGHT).value).toBe('600');
     expect(dialog.dialogs()).toHaveLength(1);
+});
+
+test('it opens on the shared size, sets every selected row on Apply and closes', async () => {
+    const dialog = await openRowHeight();
+    expect(dialog.title()).toBe('Row height');
+    expect(dialog.field(ROW_HEIGHT).value).toBe('30');
+    expect(document.activeElement).toBe(dialog.field(ROW_HEIGHT));
+    await dialog.type(ROW_HEIGHT, '48');
+    await dialog.click('Apply');
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', lines: 'rows', spans: [[0, 1]], set: { size: 48, custom: 1 } }],
+    ]);
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('a column takes a width past the row limit', async () => {
+    const dialog = await renderSheetDialog((d) => d.showDialog(createElement(ResizeDialog, { mode: 'column' })), {
+        selections: [{ row: [0, 3], column: [2, 2], row_focus: 0, column_focus: 2, column_select: true }],
+    });
+    expect(dialog.title()).toBe('Column width');
+    await dialog.type('Column width in pixels', '1200');
+    await dialog.click('Apply');
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', lines: 'columns', spans: [[2, 2]], set: { size: 1200, custom: 1 } }],
+    ]);
 });

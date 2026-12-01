@@ -1,8 +1,8 @@
 // What the grid's view owes to the book: which sheet is on screen, and that sheet's geometry, laid out from the lines
-// the book holds. settleView runs once for every version of the book, whoever made it, with what that version changed:
-// a load changes everything, a recalc pass names the cells whose value it changed, and an edit names its own. The
-// rule counts, rule answers and chart drawings kept from version to version are dropped where the version changed what
-// they read, and the view is laid out anew when the version changed anything beyond values.
+// the book holds and grown past them as the selection or the scroll goes on. settleView runs for every version of the
+// book, whoever made it, with what it changed, such as a load's everything or a recalc's cells: the rule counts, rule
+// answers and chart drawings that read a change are dropped, and a version that changed more than values lays the view
+// out anew.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
@@ -63,16 +63,28 @@ export function changeSheet(ctx: Context, id: string): void {
     ctx.activeObject = undefined;
     ctx.currentSheetId = id;
     const record = ctx.sheetViewRecord[id];
-    ctx.scrollRequest = { left: record?.scrollLeft ?? 0, top: record?.scrollTop ?? 0 };
+    ctx.scrollLeft = record?.scrollLeft ?? 0;
+    ctx.scrollTop = record?.scrollTop ?? 0;
+    ctx.scrollRequest = { left: ctx.scrollLeft, top: ctx.scrollTop };
     ctx.selectionActive = record?.selectionActive ?? false;
     ctx.selections = record?.selections;
     ctx.formulaRangeSelections = [];
     layOut(ctx);
 }
 
-// The current sheet's geometry, gridlines, selection boxes and filter boxes. A sheet nobody selected in opens on A1: a
-// key needs a cursor.
-function layOut(ctx: Context): void {
+// A move about to select line `row` or `column` past the grid laid out, or a scroll that shows the room past its last
+// line, lays the view out again on a grid that holds them.
+export function reachView(ctx: Context, row = 0, column = 0): void {
+    const { visibledatarow: rows, visibledatacolumn: columns, scrollTop, scrollLeft } = ctx;
+    const inside = row < rows.length && column < columns.length;
+    const scrolledIn =
+        scrollTop + ctx.cellmainHeight <= (rows.at(-1) ?? 0) && scrollLeft + ctx.cellmainWidth <= (columns.at(-1) ?? 0);
+    if (!inside || !scrolledIn) layOut(ctx, row, column);
+}
+
+// The current sheet's geometry, gridlines, selection and filter boxes. Excel's grid has no end, so the view's grows
+// past the sheet's to every selection, the line `row` or `column` a move selects and a screen past the scroll.
+function layOut(ctx: Context, row = 0, column = 0): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
     const { defaultRowHeight, defaultColWidth, grid } = sheet.fields;
@@ -80,22 +92,31 @@ function layOut(ctx: Context): void {
     ctx.defaultcollen = defaultColWidth ?? SHEET_DEFAULT_COL_WIDTH;
     ctx.showGridLines = grid !== 0;
 
-    const { rows, columns } = shownGrid(sheet);
-    const filtered = [...sheet.records('filterColumn').values()].flatMap((column) => column.rows);
-    ctx.visibledatarow = edges(sheet.lines('rows'), filtered, rows, ctx.defaultrowlen);
-    ctx.visibledatacolumn = edges(sheet.lines('columns'), [], columns, ctx.defaultcollen);
+    const shown = shownGrid(sheet);
+    const selections = ctx.selections ?? [];
+    const rows = Math.max(shown.rows, row + 1, ...selections.map((selection) => (selection.row.at(-1) ?? 0) + 1));
+    const columns = Math.max(
+        shown.columns,
+        column + 1,
+        ...selections.map((selection) => (selection.column.at(-1) ?? 0) + 1),
+    );
+    const filtered = [...sheet.records('filterColumn').values()].flatMap((filter) => filter.rows);
+    const rowReach = ctx.scrollTop + 2 * ctx.cellmainHeight;
+    const columnReach = ctx.scrollLeft + 2 * ctx.cellmainWidth;
+    ctx.visibledatarow = reaching(sheet.lines('rows'), filtered, rows, ctx.defaultrowlen, rowReach, GRID_ROWS);
+    ctx.visibledatacolumn = reaching(sheet.lines('columns'), [], columns, ctx.defaultcollen, columnReach, GRID_COLUMNS);
     // Blank space past the last row and the last column.
-    ctx.rh_height = ctx.visibledatarow[rows - 1] + 80;
-    ctx.ch_width = ctx.visibledatacolumn[columns - 1] + 120;
+    ctx.rh_height = (ctx.visibledatarow.at(-1) ?? 0) + 80;
+    ctx.ch_width = (ctx.visibledatacolumn.at(-1) ?? 0) + 120;
 
     ctx.selections = normalizeSelection(ctx, ctx.selections);
+    // A key needs a cursor, so a sheet nobody selected in opens on A1.
     if (!ctx.selections?.length) ctx.selections = normalizeSelection(ctx, [{ row: [0, 0], column: [0, 0] }]);
     createFilterOptions(ctx);
 }
 
-// The grid a sheet shows reaches everything it draws or anchors, never less than the default grid. A line that only
-// holds a key shows nothing, so a file that hides every row below its data keeps them off the screen, and a validation
-// is a rule over cells, so a list over a whole column shows on the rows the grid has.
+// The grid a sheet shows reaches everything it draws or anchors, never less than the default. A line that only holds a
+// key, such as a hidden row below the data, shows nothing, nor does a validation, a rule over whole columns.
 export function shownGrid(sheet: Sheet): { rows: number; columns: number } {
     const { lastRow, lastColumn } = sheet.extent();
     const { frozenRows = 0, frozenColumns = 0, defaultRowHeight, defaultColWidth } = sheet.fields;
@@ -139,6 +160,21 @@ function lineAt(runs: readonly (readonly [Span, Readonly<LineAttrs>])[], size: n
         if (walk(first, size) || walk(end + 1, attrs.hidden ? 0 : (attrs.size ?? size))) return Math.min(line, last);
     }
     return walk(last + 1, size) ? line : last;
+}
+
+// The edges of an axis's first `count` lines, and of lines of the default size past them up to `reach` pixels, at most
+// `most` lines: a line hidden past them adds nothing, so the view never lays out more than the scroll can show.
+function reaching(
+    runs: readonly (readonly [Span, Readonly<LineAttrs>])[],
+    out: readonly Span[],
+    count: number,
+    size: number,
+    reach: number,
+    most: number,
+): number[] {
+    const laid = edges(runs, out, Math.min(count, most), size);
+    const gap = reach - (laid.at(-1) ?? 0);
+    return gap <= 0 || count >= most ? laid : edges(runs, out, Math.min(count + Math.ceil(gap / size), most), size);
 }
 
 // The far edge of each of an axis's first `count` lines, in pixels: its size with the gridline on its last pixel, as

@@ -448,13 +448,6 @@
     text-decoration: none;
 }
 
-.sheet-bottom-controll-row {
-    position: absolute;
-    bottom: 38px;
-    left: 0px;
-    z-index: 20;
-}
-
 .sheet-cols-change-size,
 .sheet-rows-change-size,
 .sheet-change-size-line,
