@@ -500,6 +500,26 @@ td.xl67 , .xl68 { background : #ED7D31 ; font-style:italic }
         ]);
     });
 
+    test('a look worn only on a row the filter leaves out, or a row of no cells, writes nothing there', () => {
+        const filtered: SheetSpec = {
+            cells: { D2: 'kept' },
+            records: {
+                filter: { f: { rect: [0, 3, 9, 3] } },
+                filterColumn: { c: { filter: 'f', column: 3, rows: [[1, 1]] } },
+            },
+        };
+        const looks = pasting(filtered);
+        looks.paste('D1', { html: table('<tr><td>a</td></tr><tr><td style="font-weight:700">b</td></tr>') });
+        expect([looks.ctx.warning, looks.sheet().value(0, 3), looks.sheet().value(1, 3)]).toEqual([
+            undefined,
+            'a',
+            'kept',
+        ]);
+        const empty = pasting(filtered);
+        empty.paste('D1', { html: table('<tr></tr><tr><td>b</td></tr>') });
+        expect([empty.ctx.warning, empty.sheet().value(1, 3)]).toEqual([undefined, 'kept']);
+    });
+
     test('a table past the last row is refused', () => {
         const { ctx, paste, batches } = pasting({});
         paste('A1048576', { html: table('<tr><td>a</td></tr><tr><td>b</td></tr>') });
