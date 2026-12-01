@@ -1,7 +1,8 @@
 // A rich-text cell keeps its text as runs: pieces of text, each with its own weight, slant,
 // decoration, color, size and font. While the cell is open, the in-cell editor shows the same runs as
-// spans. This module reads the editor's DOM back into runs, styles text typed at the caret, writes the
-// runs back as spans and puts the selection back, so a commit can read what the editor shows.
+// spans. This module reads the editor's DOM back into runs, applies a format to the selected characters or the text
+// typed at the caret, writes the runs back as spans and puts the selection back, so a commit reads what the editor
+// shows.
 
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { getFontFamily, readCssFontSize } from '@workspace/lib/constants/fonts';
@@ -122,6 +123,26 @@ export function placeEditorCaret(input: HTMLElement, at: number | 'end') {
 export function forgetEditorSelection(input: HTMLElement) {
     savedSelections.delete(input);
     pendingStyles.delete(input);
+}
+
+// Applies a format to the selected characters, or to the text typed next when only a caret is there.
+export function formatEditorSelection(input: HTMLElement, look: CellStyle, style: Partial<RunStyle>) {
+    const offsets = selectionOffsets(input) ?? savedSelections.get(input);
+    if (!offsets) return;
+    const [start, end] = offsets;
+    if (start === end) {
+        const pending = pendingStyles.get(input);
+        const earlier = pending?.at === start ? pending.style : {};
+        pendingStyles.set(input, { at: start, style: { ...earlier, ...style } });
+    } else {
+        const base = runStyleOf(look);
+        const runs = readRuns(input, base);
+        const from = splitAt(runs, start);
+        const to = splitAt(runs, end);
+        const styled = runs.map((run, index) => (index >= from && index < to ? { ...run, ...style } : run));
+        input.innerHTML = runsHtml(mergeRuns(styled), base);
+    }
+    setSelectionOffsets(input, start, end);
 }
 
 // The style the toolbar shows while the cell is open: at a caret, the run left of it and any pending

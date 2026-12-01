@@ -6,7 +6,7 @@
 // one a validation rule prohibits is.
 
 import { sheetFinder, storedText } from '@workspace/formula/text';
-import type { FormatOp, InputContent, InputOp, Run } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, FormatOp, InputContent, InputOp, Run } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import { textOf } from '../../engine/book/extras';
 import type { Sheet } from '../../engine/book/handle';
@@ -102,16 +102,16 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
 }
 
 // The row height that shows a cell's wrapped text whole, as a format of its row a writer puts in the same batch, laid
-// out as the painter does, 2 px in from a box 2 px smaller each way. None for a row sized by hand, hidden or tall
-// enough, and for a merge, which one column does not measure.
+// out as the painter does, 2 px in from a box 2 px smaller each way, in the look the batch leaves the cell in. None for
+// a row sized by hand, hidden or tall enough, and for a merge, which one column does not measure.
 export function rowFit(
     ctx: Context,
     sheet: Sheet,
     row: number,
     column: number,
-    content: InputContent | null,
-): FormatOp | undefined {
-    const look = sheet.look(row, column);
+    content: Pick<InputContent, 'v' | 'e' | 's'> | null,
+    look: Readonly<CellAttrs> = sheet.look(row, column),
+): Extract<FormatOp, { lines: 'rows' | 'columns' }> | undefined {
     const { size, custom, hidden } = sheet.row(row);
     const text = content?.s ? textOf(content.s) : content?.e ? undefined : content?.v;
     // The grid's own canvas measures, and gets back the state the painter left it in.

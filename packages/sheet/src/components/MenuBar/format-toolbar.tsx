@@ -1,7 +1,8 @@
 // The workbook bar's format icon row, modeled on the docs toolbar: the font, bold, the colors and the alignment.
 // It offers what the Format menu offers and replaces none of it, so every icon it folds away on a narrow bar is still
-// a row of that menu. No writer of a cell's format is built yet, so each icon says so. A viewer gets no icon row.
+// a row of that menu, and both write through the same writers. A viewer gets no icon row.
 
+import { nextFontSize } from '@workspace/lib/constants/fonts';
 import { ToolbarSeparator, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { ColorPickerButton, FontSizeStepper } from '@workspace/ui/components/media';
 import { FontPicker } from '@workspace/ui/components/media/font-picker';
@@ -10,7 +11,8 @@ import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { RunStyle } from '../../state';
-import { HORIZONTAL_ALIGNS, notYet, runStyleOf } from '../../state';
+import { HORIZONTAL_ALIGNS, runStyleOf } from '../../state';
+import { formatCells, toggleLook } from '../../state/writers/looks';
 import { useAnchorCell } from '../FormatDialogs/useAnchorCell';
 
 // The controls show the anchor cell's colors, font and alignment. While a cell is open, they show the
@@ -26,7 +28,7 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
     const fillColor = look?.bg ?? '';
     const align = look?.ht == null ? undefined : HORIZONTAL_ALIGNS[look.ht];
     const { ff: fontName, fs: fontSize, bl, it } = caret ?? runStyleOf(look);
-    const setFontSize = () => setContext((ctx) => notYet(ctx, 'Font size'));
+    const setFontSize = (size: number) => setContext((ctx, apply) => formatCells(ctx, apply, { fs: size }));
 
     // The row folds from its right end as the bar narrows, as the Docs bar does, so its order is its priority order.
     // Each breakpoint is the bar width at which a part fits beside the menus, measured with the font picker showing
@@ -36,7 +38,7 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
             <FontPicker
                 value={fontName}
                 onCloseAutoFocus={refocusCellEditor}
-                onChange={() => setContext((ctx) => notYet(ctx, 'Fonts'))}
+                onChange={(name) => setContext((ctx, apply) => formatCells(ctx, apply, { ff: name }))}
             />
 
             <ToolbarSeparator />
@@ -47,7 +49,11 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                     if (!e.relatedTarget) refocusCellEditor(e.nativeEvent);
                 }}
             >
-                <FontSizeStepper value={fontSize} onChange={setFontSize} onStep={setFontSize} />
+                <FontSizeStepper
+                    value={fontSize}
+                    onChange={setFontSize}
+                    onStep={(by) => setFontSize(nextFontSize(fontSize, by))}
+                />
             </div>
 
             <ToolbarSeparator />
@@ -57,14 +63,14 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                 tooltipText="Bold"
                 active={bl === 1}
                 preventFocusLoss
-                onClick={() => setContext((ctx) => notYet(ctx, 'Bold'))}
+                onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'bl'))}
             />
             <TooltipButton
                 icon={Italic}
                 tooltipText="Italic"
                 active={it === 1}
                 preventFocusLoss
-                onClick={() => setContext((ctx) => notYet(ctx, 'Italic'))}
+                onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'it'))}
             />
 
             <div className="hidden @[1080px]:flex items-center gap-0.5">
@@ -78,7 +84,9 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                     showSwatch
                     popoverClassName="sheet-mousedown-cancel"
                     onCloseAutoFocus={refocusCellEditor}
-                    onChange={() => setContext((ctx) => notYet(ctx, 'Text color'))}
+                    onChange={(color) =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { fc: color || undefined }))
+                    }
                 />
 
                 <ColorPickerButton
@@ -89,7 +97,9 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                     showSwatch
                     popoverClassName="sheet-mousedown-cancel"
                     onCloseAutoFocus={refocusCellEditor}
-                    onChange={() => setContext((ctx) => notYet(ctx, 'Fill color'))}
+                    onChange={(color) =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { bg: color || undefined }))
+                    }
                 />
             </div>
 
@@ -101,21 +111,27 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                     tooltipText="Align left"
                     active={align === 'left'}
                     preventFocusLoss
-                    onClick={() => setContext((ctx) => notYet(ctx, 'Alignment'))}
+                    onClick={() =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { ht: HORIZONTAL_ALIGNS.indexOf('left') }))
+                    }
                 />
                 <TooltipButton
                     icon={AlignCenter}
                     tooltipText="Align center"
                     active={align === 'center'}
                     preventFocusLoss
-                    onClick={() => setContext((ctx) => notYet(ctx, 'Alignment'))}
+                    onClick={() =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { ht: HORIZONTAL_ALIGNS.indexOf('center') }))
+                    }
                 />
                 <TooltipButton
                     icon={AlignRight}
                     tooltipText="Align right"
                     active={align === 'right'}
                     preventFocusLoss
-                    onClick={() => setContext((ctx) => notYet(ctx, 'Alignment'))}
+                    onClick={() =>
+                        setContext((ctx, apply) => formatCells(ctx, apply, { ht: HORIZONTAL_ALIGNS.indexOf('right') }))
+                    }
                 />
             </div>
         </div>

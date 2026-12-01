@@ -1,6 +1,6 @@
 // The Custom date and time formats dialog, opened from Format > Number: the format is a row of segments, such as a
-// day, a month or a literal, each with its variant, previewed on a fixed sample date. No writer of a format is built
-// yet, so Apply says so.
+// day, a month or a literal, each with its variant, previewed on a fixed sample date. Apply sets the format on the
+// selection.
 
 import { isDateFormat } from '@workspace/formula/format';
 import {
@@ -88,6 +88,7 @@ export function CustomDateTimeFormats() {
     return (
         <FormatDialog
             title="Custom date and time formats"
+            pattern={pattern}
             changed={pattern !== opened}
             error={preview.ok ? undefined : preview.error}
             missing={pattern ? undefined : 'Add a date or time part'}

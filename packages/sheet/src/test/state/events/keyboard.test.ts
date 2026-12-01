@@ -8,6 +8,7 @@
 
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
+import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyboard';
@@ -467,17 +468,18 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         return ctx;
     }
 
-    test('⌘B, ⌘I, ⌘U and ⌘\\ each say their format is not available yet', () => {
-        const said = ['b', 'i', 'u', '\\'].map((letter) => {
-            const ctx = lettersContext();
-            keyDown(ctx, letter, { mod: true });
-            return ctx.warning;
+    test('⌘B, ⌘I and ⌘U turn their style on over the selection, and ⌘\\ clears its formatting', () => {
+        const written = ['b', 'i', 'u', '\\'].map((letter) => {
+            const applied: Op[][] = [];
+            keyDown(lettersContext(), letter, { mod: true, apply: (ops) => applied.push(ops) > 0 });
+            const op = applied[0]?.[0];
+            return op?.kind === 'format' && 'ranges' in op ? [op.set, op.clear?.length] : op;
         });
-        expect(said).toEqual([
-            'Bold is not available yet.',
-            'Italic is not available yet.',
-            'Underline is not available yet.',
-            'Clearing formatting is not available yet.',
+        expect(written).toEqual([
+            [{ bl: 1 }, 0],
+            [{ it: 1 }, 0],
+            [{ un: 1 }, 0],
+            [{}, LOOK_KEYS.length],
         ]);
     });
 

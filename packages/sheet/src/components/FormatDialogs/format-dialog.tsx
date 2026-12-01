@@ -1,6 +1,7 @@
-// The parts the custom format dialogs share, such as Custom number formats: the dialog with its Apply, the line under
-// its field that previews the format or says why it can't be applied, and the list of presets with the one in use
-// marked. A format typed wrong says so as it is typed, and an empty one once Apply was pressed.
+// The parts the custom format dialogs share, such as Custom number formats: the dialog whose Apply sets one number
+// format on the selection, the line under its field that previews the format or says why it can't be applied, and the
+// list of presets with the one in use marked. A format typed wrong says so as it is typed, and an empty one once Apply
+// was pressed.
 
 import { FieldError } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
@@ -10,19 +11,21 @@ import type { ReactNode } from 'react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { notYet } from '../../state';
+import { formatCells } from '../../state/writers/looks';
 import type { FormatPreview } from './format-pattern';
 
 // `error` says what is wrong with the format as typed, and `missing` what an empty one lacks. The fields get the
 // problem to show now.
 export function FormatDialog({
     title,
+    pattern,
     changed,
     error,
     missing,
     children,
 }: {
     title: string;
+    pattern: string;
     changed: boolean;
     error?: string;
     missing?: string;
@@ -38,7 +41,7 @@ export function FormatDialog({
                 changed={changed}
                 onSubmit={() => {
                     if (error ?? missing) return false;
-                    setContext((ctx) => notYet(ctx, 'Number formats'));
+                    setContext((ctx, apply) => formatCells(ctx, apply, { fa: pattern }));
                 }}
             >
                 <FormatFields error={error} missing={missing}>

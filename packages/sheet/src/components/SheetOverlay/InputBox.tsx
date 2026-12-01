@@ -1,6 +1,6 @@
 // The in-cell editor: a contenteditable over the cell being edited. openCellEditor fills it, the grid's
-// keyboard handlers commit it, and it empties itself as it closes. While it is open, ⌘B, ⌘I and ⌘U say no writer of
-// a format is built yet, a format on a bare caret styles the text typed there next, text typed over a
+// keyboard handlers commit it, and it empties itself as it closes. While it is open on text, ⌘B, ⌘I and ⌘U
+// format its selected characters, a format on a bare caret styles the text typed there next, text typed over a
 // selection takes the style of its first character, and a paste inserts plain text. It holds the grid's focus but
 // takes no text on a read-only grid, and it waits off-screen while the range picker is open, so a press there picks.
 
@@ -21,21 +21,21 @@ import {
     isSelectionOnHiddenRowCol,
     loadCellFont,
     moveHighlightCell,
-    notYet,
     rememberEditorSelection,
     SHEET_HOTKEYS,
     typeStyledText,
     typesIntoEditor,
 } from '../../state';
+import { toggleLook } from '../../state/writers/looks';
 import { ContentEditable } from './ContentEditable';
 import { FormulaHint } from './FormulaHint';
 import { FormulaSearch } from './FormulaSearch';
 import { cycleReferenceInEditor } from './reference-cycle';
 
 const FORMAT_SHORTCUTS = [
-    [SHEET_HOTKEYS.bold, 'Bold'],
-    [SHEET_HOTKEYS.italic, 'Italic'],
-    [SHEET_HOTKEYS.underline, 'Underline'],
+    [SHEET_HOTKEYS.bold, 'bl'],
+    [SHEET_HOTKEYS.italic, 'it'],
+    [SHEET_HOTKEYS.underline, 'un'],
 ] as const;
 
 export const InputBox: React.FC = () => {
@@ -114,9 +114,9 @@ export const InputBox: React.FC = () => {
 
             const formatShortcut = FORMAT_SHORTCUTS.find(([hotkey]) => matchesKeyboardEvent(e.nativeEvent, hotkey));
             if (formatShortcut && editing) {
-                const [, format] = formatShortcut;
+                const [, key] = formatShortcut;
                 e.preventDefault();
-                setContext((draftCtx) => notYet(draftCtx, format));
+                setContext((draftCtx, apply) => toggleLook(draftCtx, apply, key));
                 return;
             }
 

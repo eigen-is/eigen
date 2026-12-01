@@ -6,6 +6,7 @@
 
 import { describe, expect, mock, test } from 'bun:test';
 import type { CellLinkType } from '@workspace/lib/sheets';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import type { SheetsContext } from '../../state/factories/context';
@@ -159,6 +160,55 @@ test('the card goes when its cell loses the link, such as under a paste', async 
         if (cell) delete cell.link;
     });
     expect(shownCard()).toBeUndefined();
+});
+
+// The link the last batch written put on A1.
+const saved = (batches: Op[][]) =>
+    batches
+        .at(-1)
+        ?.flatMap((op) =>
+            op.kind === 'input'
+                ? (op.cells ?? []).map(([, , cell]) => cell?.link)
+                : op.kind === 'format' && 'ranges' in op
+                  ? [op.set?.link]
+                  : [],
+        )
+        .find(Boolean);
+
+test('Apply saves the link, writes the display text and closes', async () => {
+    const dialog = await openCard();
+    expect(dialog.dialogs()).toHaveLength(1);
+    expect(dialog.title()).toBe('Insert link');
+    expect(dialog.footer()).toEqual(['Cancel', 'Apply']);
+    expect(dialog.button('Apply')?.dataset.size).toBe('default');
+    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
+    await dialog.type('Display text', 'Eigen');
+    await dialog.type('Link address', 'https://eigen.is');
+    await dialog.click('Apply');
+    const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+    expect(dialog.applied().at(-1)).toEqual([
+        { kind: 'format', sheet: 'id_1', ranges: [[0, 0, 0, 0]], set: { fc: '#0000ff', un: 1 } },
+        { kind: 'input', sheet: 'id_1', cells: [[0, 0, { v: 'Eigen', link }]] },
+    ]);
+    expect(dialog.context().linkCard).toBeUndefined();
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('Enter in the address submits', async () => {
+    const dialog = await openCard();
+    await dialog.type('Link address', 'https://eigen.is');
+    await act(async () => pressEnter(dialog.field('Link address')));
+    expect(saved(dialog.applied())).toEqual({ type: 'webpage', address: 'https://eigen.is' });
+    expect(dialog.dialogs()).toHaveLength(0);
+});
+
+test('Remove link takes the link off its own cell', async () => {
+    const dialog = await openCard({ isEditing: false, originAddress: 'https://eigen.is' });
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Remove link"]')?.click());
+    expect(dialog.applied()).toEqual([
+        [{ kind: 'format', sheet: 'id_1', ranges: [[0, 0, 0, 0]], clear: ['link', 'fc', 'un'] }],
+    ]);
+    expect(dialog.context().linkCard).toBeUndefined();
 });
 
 test('an address Sheets cannot open says why, and Enter keeps it as typed', async () => {
@@ -341,5 +391,17 @@ describe('the range picker', () => {
             ctx.linkCard = { ...HOVER_CARD, originAddress: '', isEditing: true };
         });
         expect(dialog.title()).toBe('Insert link');
+    });
+
+    test('a pick on another sheet comes back to the link on its own sheet', async () => {
+        const dialog = await openPicker();
+        await dialog.setContext((ctx) => {
+            ctx.currentSheetId = 'id_2';
+        });
+        await dialog.type('Cell range', 'Sheet2!A1');
+        await dialog.click('Select');
+        expect(dialog.context().currentSheetId).toBe('id_1');
+        await dialog.click('Apply');
+        expect(saved(dialog.applied())).toEqual({ type: 'cellrange', address: 'Sheet2!A1' });
     });
 });
