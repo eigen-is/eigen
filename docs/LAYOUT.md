@@ -55,7 +55,7 @@ Every properties panel, in Vector, Slides, Docs and Sheets, writes its sections 
 
 ## Every horizontal inset is the one gutter
 
-**Every list, toolbar, header and pane takes its horizontal inset from `--app-gutter-x`**, through the `app-gutter-x` or `app-gutter` class (`packages/ui/src/styles/globals.css`). So a row, its header and the toolbar above it share one left edge. The gutter widens from the `sm` breakpoint. The navigation sidebar beside the content narrows it with `app-gutter-sidebar`, because its items are padded pills, and the topbar's left block takes the same class so it shares the sidebar's edge. A dialog pads with its own `p-6` instead.
+**Every list, toolbar, header and pane takes its horizontal inset from `--app-gutter-x`**, through the `app-gutter-x` or `app-gutter` class (`packages/ui/src/styles/globals.css`). So a row, its header and the toolbar above it share one left edge. The gutter widens from the `sm` breakpoint. The navigation sidebar beside the content narrows it with `app-gutter-sidebar`, because its items are padded pills, and the topbar's left block takes the same class so it shares the sidebar's edge. It keeps it on a page without a sidebar, such as an editor or Mail, so the logo stands in one place on every page. A dialog pads with its own `p-6` instead.
 
 The wide gutter is 20px because that clears a macOS overlay scrollbar, which takes no layout width and paints its hover track over a scroller's last 16px or so. A scroller inside a padded parent takes `app-gutter-bleed`: it reaches out by one gutter and pads its content back in. Whatever cancels the gutter, such as a hover fill to the pane's edge, uses the variable (`-mx-(--app-gutter-x)`), never a literal, so it follows the breakpoint.
 
