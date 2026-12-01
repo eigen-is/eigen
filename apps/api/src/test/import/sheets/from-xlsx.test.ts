@@ -658,6 +658,8 @@ describe("the reader's row heights against the Normal font", () => {
         const data = [
             `<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>${text}</t></is></c></row>`,
             `<row r="2"><c r="A2" s="1" t="inlineStr"><is><t>a ${'x'.repeat(120)}</t></is></c></row>`,
+            // A full line's trailing spaces hang past its end and open no line.
+            `<row r="3"><c r="A3" s="1" t="inlineStr"><is><t xml:space="preserve">${'x'.repeat(46)}   </t></is></c></row>`,
         ].join('');
         const sheet = book(ARIAL_10, data, {
             before: '<sheetFormatPr defaultRowHeight="12.75"/><cols><col min="1" max="1" width="43" customWidth="1"/></cols>',

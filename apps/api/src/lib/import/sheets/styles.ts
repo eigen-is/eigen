@@ -1,6 +1,7 @@
 // The styles part read into one look per cell format (xf), resolved once: fonts, fills, alignment, borders, number
-// formats, theme colors and tints. It also reads the conditional formats' looks (dxf). The xlsx reader calls it once
-// per workbook. Other readers, such as the rich strings and the rules, reuse its font and color readers.
+// formats, theme colors and tints. It also reads the conditional formats' looks (dxf) and the Normal font's size. The
+// xlsx reader calls it once per workbook. Other readers, such as the rich strings and the rules, reuse its font and
+// color readers.
 
 import { isDateFormat } from '@workspace/formula/format';
 import { isHexColor } from '@workspace/lib/constants/colors';
