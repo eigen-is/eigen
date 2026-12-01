@@ -63,14 +63,10 @@ export function wrapsText(tb: string | undefined, value: unknown): boolean {
     return tb === '2' && typeof value !== 'number';
 }
 
-// A rich-text cell keeps its text in its runs; neither `v` nor `m` holds it.
-function inlineStringText(ct: CellType): string {
-    return (ct.s ?? []).map((run) => run.v ?? '').join('');
-}
-
-// A cell's text when it is rich text, so every reader of a value or a display reads one source; undefined otherwise.
-export function richText(cell: Cell | null | undefined): string | undefined {
-    return cell?.ct?.t === 'inlineStr' && cell.ct.s?.length ? inlineStringText(cell.ct) : undefined;
+// A cell's text when it is rich text, which keeps it in its runs and neither in `v` nor `m`, so every reader of a value
+// or a display reads one source; undefined otherwise.
+function richText(cell: Cell | null | undefined): string | undefined {
+    return cell?.ct?.t === 'inlineStr' && cell.ct.s?.length ? cell.ct.s.map((run) => run.v ?? '').join('') : undefined;
 }
 
 // The value a reader compares, sorts or counts: a rich cell's text, any other cell's `v`.
@@ -78,25 +74,20 @@ export function cellValue(cell: Cell | null | undefined): Cell['v'] {
     return cell ? (richText(cell) ?? cell.v) : undefined;
 }
 
+// The display text, type and value a person's typed input infers, such as "1,000.50" read as 1000.5 in #,##0.00.
 export function parseCellInput(value: string | number | boolean): [string, CellType, string | number | boolean] {
     const text = String(value);
+    const magnitude = Math.abs(parseFloat(text));
     let m = '';
     let ct: CellType = {};
     let v: string | number | boolean = value;
 
     if (/^-?[0-9]{1,}[,][0-9]{3}(\.[0-9]{1,2})?$/.test(text)) {
-        // String representing a monetary amount, e.g. 12,000.00 or -12,000.00
+        const fraction = text.split('.')[1];
         m = text;
         v = Number(text.replace(',', ''));
-        let fa = '#,##0';
-        if (text.split('.')[1]) {
-            fa = '#,##0.';
-            for (let i = 0; i < text.split('.')[1].length; i += 1) {
-                fa += '0';
-            }
-        }
-        ct = { fa, t: 'n' };
-    } else if (text.substring(0, 1) === "'") {
+        ct = { fa: fraction ? `#,##0.${'0'.repeat(fraction.length)}` : '#,##0', t: 'n' };
+    } else if (text.startsWith("'")) {
         m = text.substring(1);
         ct = { fa: '@', t: 's' };
     } else if (text.toUpperCase() === 'TRUE') {
@@ -115,143 +106,51 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         ct = { fa: '@', t: 's' };
     } else if (
         isRealNum(value) &&
-        Number.isFinite(parseFloat(text)) &&
-        Math.abs(parseFloat(text)) > 0 &&
-        (Math.abs(parseFloat(text)) >= 1e11 || Math.abs(parseFloat(text)) < 1e-9)
+        Number.isFinite(magnitude) &&
+        magnitude > 0 &&
+        (magnitude >= 1e11 || magnitude < 1e-9)
     ) {
         v = parseFloat(text);
-        const str = v.toExponential();
-        let fa: string;
-        if (str.indexOf('.') > -1) {
-            let strlen = str.split('.')[1].split('e')[0].length;
-            if (strlen > 5) {
-                strlen = 5;
-            }
-
-            fa = `#0.${new Array(strlen + 1).join('0')}E+00`;
-        } else {
-            fa = '#0.E+00';
-        }
-
+        const [, digits] = /\.(\d+)e/.exec(v.toExponential()) ?? [];
+        const fa = digits ? `#0.${'0'.repeat(Math.min(digits.length, 5))}E+00` : '#0.E+00';
         ct = { fa, t: 'n' };
         m = numberDisplay(v, fa);
-    } else if (text.indexOf('%') > -1) {
-        const index = text.indexOf('%');
-        const value2 = text.substring(0, index);
-        const value3 = value2.replace(/,/g, '');
-
-        if (index === text.length - 1 && isRealNum(value3)) {
-            if (value2.indexOf('.') > -1) {
-                if (value2.indexOf('.') === value2.lastIndexOf('.')) {
-                    const value4 = value2.split('.')[0];
-                    const value5 = value2.split('.')[1];
-
-                    let len = value5.length;
-                    if (len > 9) {
-                        len = 9;
-                    }
-
-                    if (value4.indexOf(',') > -1) {
-                        let isThousands = true;
-                        const ThousandsArr = value4.split(',');
-
-                        for (let i = 1; i < ThousandsArr.length; i += 1) {
-                            if (ThousandsArr[i].length < 3) {
-                                isThousands = false;
-                                break;
-                            }
-                        }
-
-                        if (isThousands) {
-                            const fa = `#,##0.${new Array(len + 1).join('0')}%`;
-                            ct = { fa, t: 'n' };
-                            v = numeral(value).value() ?? 0;
-                            m = numberDisplay(v, fa);
-                        } else {
-                            m = text;
-                            ct = { fa: '@', t: 's' };
-                        }
-                    } else {
-                        const fa = `0.${new Array(len + 1).join('0')}%`;
-                        ct = { fa, t: 'n' };
-                        v = numeral(value).value() ?? 0;
-                        m = numberDisplay(v, fa);
-                    }
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            } else if (value2.indexOf(',') > -1) {
-                let isThousands = true;
-                const ThousandsArr = value2.split(',');
-
-                for (let i = 1; i < ThousandsArr.length; i += 1) {
-                    if (ThousandsArr[i].length < 3) {
-                        isThousands = false;
-                        break;
-                    }
-                }
-
-                if (isThousands) {
-                    const fa = '#,##0%';
-                    ct = { fa, t: 'n' };
-                    v = numeral(value).value() ?? 0;
-                    m = numberDisplay(v, fa);
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            } else {
-                const fa = '0%';
-                ct = { fa, t: 'n' };
-                v = numeral(value).value() ?? 0;
-                m = numberDisplay(v, fa);
-            }
+    } else if (text.includes('%')) {
+        const number = text.slice(0, -1);
+        const [whole, fraction] = number.split('.');
+        const grouped = whole.includes(',');
+        if (
+            text.indexOf('%') === text.length - 1 &&
+            isRealNum(number.replace(/,/g, '')) &&
+            (!grouped ||
+                whole
+                    .split(',')
+                    .slice(1)
+                    .every((group) => group.length >= 3))
+        ) {
+            const decimals = fraction === undefined ? '' : `.${'0'.repeat(Math.min(fraction.length, 9))}`;
+            const fa = `${grouped ? '#,##0' : '0'}${decimals}%`;
+            ct = { fa, t: 'n' };
+            v = numeral(value).value() ?? 0;
+            m = numberDisplay(v, fa);
         } else {
             m = text;
             ct = { fa: '@', t: 's' };
         }
-    } else if (text.indexOf('.') > -1) {
-        if (text.indexOf('.') === text.lastIndexOf('.')) {
-            const value1 = text.split('.')[0];
-            const value2 = text.split('.')[1];
-
-            let len = value2.length;
-            if (len > 9) {
-                len = 9;
-            }
-
-            if (value1.indexOf(',') > -1) {
-                let isThousands = true;
-                const ThousandsArr = value1.split(',');
-
-                for (let i = 1; i < ThousandsArr.length; i += 1) {
-                    if (!isRealNum(ThousandsArr[i]) || ThousandsArr[i].length < 3) {
-                        isThousands = false;
-                        break;
-                    }
-                }
-
-                if (isThousands) {
-                    const fa = `#,##0.${new Array(len + 1).join('0')}`;
-                    ct = { fa, t: 'n' };
-                    v = numeral(value).value() ?? 0;
-                    m = numberDisplay(v, fa);
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            } else {
-                if (isRealNum(value1) && isRealNum(value2)) {
-                    const fa = `0.${new Array(len + 1).join('0')}`;
-                    ct = { fa, t: 'n' };
-                    v = numeral(value).value() ?? 0;
-                    m = numberDisplay(v, fa);
-                } else {
-                    m = text;
-                    ct = { fa: '@', t: 's' };
-                }
-            }
+    } else if (text.includes('.')) {
+        const [whole, fraction, extra] = text.split('.');
+        const grouped = whole.includes(',');
+        const numeric = grouped
+            ? whole
+                  .split(',')
+                  .slice(1)
+                  .every((group) => isRealNum(group) && group.length >= 3)
+            : isRealNum(whole) && isRealNum(fraction);
+        if (extra === undefined && numeric) {
+            const fa = `${grouped ? '#,##0' : '0'}.${'0'.repeat(Math.min(fraction.length, 9))}`;
+            ct = { fa, t: 'n' };
+            v = numeral(value).value() ?? 0;
+            m = numberDisplay(v, fa);
         } else {
             m = text;
             ct = { fa: '@', t: 's' };
