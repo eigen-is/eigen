@@ -1,18 +1,17 @@
 // The checks of what kind of value a cell holds: an error's text, empty, a number, a date and time a person typed.
 
-// The text a cell shows for each error it can hold.
-export const error = {
-    v: '#VALUE!',
-    n: '#NAME?',
-    na: '#N/A',
-    r: '#REF!',
-    d: '#DIV/0!',
-    nm: '#NUM!',
-    nl: '#NULL!',
-    sp: '#SPILL!',
-};
-
-const ERROR_TEXTS: readonly string[] = [...Object.values(error), '#ERROR!', '#CALC!'];
+const ERROR_TEXTS: readonly string[] = [
+    '#VALUE!',
+    '#NAME?',
+    '#N/A',
+    '#REF!',
+    '#DIV/0!',
+    '#NUM!',
+    '#NULL!',
+    '#SPILL!',
+    '#ERROR!',
+    '#CALC!',
+];
 
 export function valueIsError(value: string): boolean {
     return ERROR_TEXTS.includes(value);

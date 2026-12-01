@@ -2,9 +2,9 @@
 // grid's mouse handlers call it, for example to find the cell under the mouse. A link to a sheet names that sheet, and
 // following it finds the sheet by name.
 
+import { findSheetByName } from '@workspace/formula/text';
 import type { CellLinkType } from '@workspace/lib/sheets';
 import { resolveWebLink, webLinkHref } from '@workspace/lib/validation';
-import { findSheetByName } from '../../engine/a1-notation';
 import { sheetNames } from '../../engine/book/handle';
 import { iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
