@@ -101,6 +101,12 @@ const FILLS = {
     xml: `<styleSheet xmlns="${SML}"><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0000FF"/></patternFill></fill></fills><cellXfs count="3"><xf/><xf fillId="2"/><xf fillId="3"/></cellXfs></styleSheet>`,
 };
 
+// Style 1 wraps its text.
+const WRAP = {
+    name: 'xl/styles.xml',
+    xml: `<styleSheet xmlns="${SML}"><cellXfs count="2"><xf/><xf><alignment wrapText="1"/></xf></cellXfs></styleSheet>`,
+};
+
 type Measured = {
     cells?: number[];
     bands?: number[];
@@ -436,6 +442,31 @@ describe('what a file holds costs its parse', () => {
         expect(result).toMatchObject({ cells: [300], bands: [6] });
         expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
+
+    // A wrapped cell's row is fitted to its width, which a scan of the column spans found: 20,000 wrapped cells at XFD
+    // under 16,384 spans took 2 s, and ten merges across the grid's width each more.
+    test('a wrapped cell finds its width among every column span in log time', () => {
+        const spans = Array.from(
+            { length: REFERENCE_COLUMN_COUNT },
+            (_, i) => `<col min="${i + 1}" max="${i + 1}" width="${(i % 50) + 5}" customWidth="1"/>`,
+        ).join('');
+        const wrapped = (column: string, rows: number, after = '') =>
+            xlsx(
+                {
+                    before: `<cols>${spans}</cols>`,
+                    data: rowsOf(rows, (r) => `<c r="${column}${r}" s="1" t="inlineStr"><is><t>x</t></is></c>`),
+                    after,
+                },
+                [WRAP],
+            );
+        const last = measuredImport(wrapped('XFD', 20_000));
+        expect(last).toMatchObject({ cells: [20_000] });
+        expect(last.cpuMs / measuredImport(wrapped('A', 20_000)).cpuMs).toBeLessThan(3);
+        const across = merges(...Array.from({ length: 10 }, (_, i) => `A${i + 1}:XFD${i + 1}`));
+        const merged = measuredImport(wrapped('A', 10, across));
+        expect(merged).toMatchObject({ cells: [10], merges: [10] });
+        expect(merged.cpuMs).toBeLessThan(2_000);
+    }, 60_000);
 
     test('a 1 MB number format on 1,000 cells shows them as General', () => {
         const styles = {

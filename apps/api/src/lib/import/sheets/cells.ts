@@ -57,6 +57,18 @@ export function cellKey(r: number, c: number): number {
     return r * REFERENCE_COLUMN_COUNT + c;
 }
 
+// What the span holding `index` carries, among ascending spans that never overlap; undefined between them.
+export function spanAt<T>(spans: readonly [Span, T][], index: number): T | undefined {
+    let low = 0;
+    let high = spans.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (spans[middle][0][1] < index) low = middle + 1;
+        else high = middle;
+    }
+    return low < spans.length && spans[low][0][0] <= index ? spans[low][1] : undefined;
+}
+
 // `rows` are the <row> elements of <sheetData>, in the file's order.
 export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid {
     const grid: Grid = {
@@ -67,17 +79,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         looks: new Map(),
         dates: new Set(),
     };
-    const { columns } = context;
-    const columnLook = (column: number) => {
-        let low = 0;
-        let high = columns.length;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (columns[middle][0][1] < column) low = middle + 1;
-            else high = middle;
-        }
-        return low < columns.length && columns[low][0][0] <= column ? columns[low][1] : NO_LOOK;
-    };
+    const columnLook = (column: number) => spanAt(context.columns, column) ?? NO_LOOK;
     // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so
     // from then on the places emitted are kept by key.
     let last = -1;

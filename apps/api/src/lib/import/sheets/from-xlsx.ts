@@ -26,7 +26,7 @@ import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
 import type { Grid, GridCell } from './cells';
-import { cellKey, readGrid } from './cells';
+import { cellKey, readGrid, spanAt } from './cells';
 import type { Drawing } from './drawing';
 import { placeDrawings, readSheetDrawing } from './drawing';
 import { MAX_CELLS, MAX_INLINED_TEXT, MAX_TEXT } from './limits';
@@ -279,10 +279,7 @@ function cellsAndBands(
 // tall as the tallest text Excel would fit it to, when that is taller than the sheet's default.
 function rowLines(grid: Grid, { fields, columns, merges }: Worksheet): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
-    const widthOf = (column: number) => {
-        const span = columns.find(([[first, last]]) => column >= first && column <= last);
-        return span?.[1].size ?? defaultColWidth;
-    };
+    const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
     const mergeAt = new Map(merges.map((rect) => [cellKey(rect[0], rect[1]), rect]));
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {
