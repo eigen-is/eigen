@@ -109,7 +109,8 @@ export function filterColumn(
 export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: DataValidationRule): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
-    const ops = ruleCut(sheet, rect);
+    const ops = ruleCut(ctx, sheet, rect);
+    if (!ops) return;
     const order = nextRuleOrder(Object.fromEntries(sheet.records('validation')));
     const id = crypto.randomUUID();
     ops.push({
@@ -133,8 +134,8 @@ export function setValidation(ctx: Context, apply: Apply, rect: Rect, rule: Data
 export function removeValidation(ctx: Context, apply: Apply, rect: Rect): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
-    const ops = ruleCut(sheet, rect);
-    if (ops.length > 0) apply(ops);
+    const ops = ruleCut(ctx, sheet, rect);
+    if (ops && ops.length > 0) apply(ops);
 }
 
 // Insert › Tick box has no dialog to check the range in, so a whole column or row stops where the sheet's cells stop,
@@ -230,15 +231,19 @@ export function deleteRules(ctx: Context, apply: Apply, ids: readonly string[]):
     apply(ids.map((id) => ({ kind: 'record', sheet: ctx.currentSheetId, type: 'conditionalFormat', id })));
 }
 
-// The ops that take `rect` out of every validation rule: a rule left with no cell, or cut past the ranges a rule may
-// hold, goes whole.
-function ruleCut(sheet: Sheet, rect: Rect): Op[] {
+// The ops that take `rect` out of every validation rule, a rule left with no cell going whole. A cut that would split
+// a rule past the ranges a rule may hold is refused with a notice, and none come.
+function ruleCut(ctx: Context, sheet: Sheet, rect: Rect): Op[] | undefined {
     const ops: Op[] = [];
     for (const [id, { ranges }] of sheet.records('validation')) {
         if (!ranges.some((range) => meets(range, rect))) continue;
         const kept = ranges.flatMap((range) => outsideOf(range, rect));
+        if (kept.length > MAX_RULE_RANGES) {
+            ctx.warning = 'This would split a validation rule into too many ranges.';
+            return undefined;
+        }
         const op = { kind: 'record', sheet: sheet.id, type: 'validation', id } as const;
-        ops.push(kept.length > 0 && kept.length <= MAX_RULE_RANGES ? { ...op, set: { ranges: kept } } : op);
+        ops.push(kept.length > 0 ? { ...op, set: { ranges: kept } } : op);
     }
     return ops;
 }

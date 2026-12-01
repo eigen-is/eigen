@@ -311,11 +311,26 @@ describe('a validation rule', () => {
         expect(rules(ctx)).toEqual([['number', [[0, 0, 9, 0]]]]);
     });
 
-    test('a cut that would split a rule past the ranges a rule may hold drops the rule', () => {
-        const ranges: Rect[] = Array.from({ length: MAX_RULE_RANGES }, (_, at) => [2 * at, 0, 2 * at, 2]);
-        const { ctx, apply } = grid({ records: { validation: { v: { ranges, order: 'a0', rule: list } } } });
-        removeValidation(ctx, apply, [0, 1, 2 * MAX_RULE_RANGES, 1]);
-        expect(rules(ctx)).toEqual([]);
+    test('a cut may split a rule up to the ranges a rule may hold, and one past them is refused with a notice', () => {
+        const split = (count: number) => {
+            const ranges: Rect[] = Array.from({ length: count }, (_, at) => [2 * at, 0, 2 * at, 2]);
+            const made = grid({ records: { validation: { v: { ranges, order: 'a0', rule: list } } } });
+            removeValidation(made.ctx, made.apply, [0, 1, 2 * count, 1]);
+            setValidation(made.ctx, made.apply, [0, 1, 2 * count, 1], number);
+            return made;
+        };
+        const fits = split(MAX_RULE_RANGES / 2);
+        expect(rules(fits.ctx)?.map(([type, ranges]) => [type, ranges.length])).toEqual([
+            ['dropdown', MAX_RULE_RANGES],
+            ['number', 1],
+        ]);
+        expect(fits.ctx.warning).toBeUndefined();
+        const past = split(MAX_RULE_RANGES / 2 + 1);
+        expect(rules(past.ctx)?.map(([type, ranges]) => [type, ranges.length])).toEqual([
+            ['dropdown', MAX_RULE_RANGES / 2 + 1],
+        ]);
+        expect(past.batches).toEqual([]);
+        expect(past.ctx.warning).toBe('This would split a validation rule into too many ranges.');
     });
 
     test('is taken off its cells, and a removal over no rule writes nothing', () => {
