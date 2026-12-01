@@ -484,16 +484,20 @@ function startsWithChild(node: FormulaNode): boolean {
     return node.kind === NodeKind.Binary || node.kind === NodeKind.Postfix || node.kind === NodeKind.Invoke;
 }
 
-// The node with `space` before its first token.
+// The node with `space` before its first token. The left operands down to that token are made anew in a loop, as
+// the walks above read a chain.
 function indent(node: FormulaNode, space: string): FormulaNode {
-    if (leading(node) === space) return node;
-    if (startsWithChild(node)) return remade(node, [indent(node.children[0], space), ...node.children.slice(1)]);
-    if (node.kind === NodeKind.Ref) {
-        const { op, sheetKind, sheet, row, column, row2, column2, flags } = node;
-        return referenceNode(op, space, sheetKind, sheet, row, column, row2, column2, flags);
-    }
-    if (node.kind <= NodeKind.Error || node.kind === NodeKind.Name || node.kind === NodeKind.Table) {
-        return leaf(node.kind, node.value, node.text, space, node.sheetKind, node.sheet);
-    }
-    return branch(node.kind, node.op, node.text, node.children, space, node.spaceOpen, node.spaceEnd);
+    const links: FormulaNode[] = [];
+    let first = node;
+    for (; startsWithChild(first); [first] = first.children) links.push(first);
+    if (first.space === space) return node;
+    let out: FormulaNode;
+    if (first.kind === NodeKind.Ref) {
+        const { op, sheetKind, sheet, row, column, row2, column2, flags } = first;
+        out = referenceNode(op, space, sheetKind, sheet, row, column, row2, column2, flags);
+    } else if (first.kind <= NodeKind.Error || first.kind === NodeKind.Name || first.kind === NodeKind.Table) {
+        out = leaf(first.kind, first.value, first.text, space, first.sheetKind, first.sheet);
+    } else out = branch(first.kind, first.op, first.text, first.children, space, first.spaceOpen, first.spaceEnd);
+    for (let i = links.length - 1; i >= 0; i -= 1) out = remade(links[i], [out, ...links[i].children.slice(1)]);
+    return out;
 }

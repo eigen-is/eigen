@@ -9,6 +9,7 @@ import { FUNCTIONS } from '../../functions/library';
 import { intersect, parseA1, parseStored, parseXlsx, printA1, printStored, printXlsx, typedText } from '../../text';
 import * as parser from '../../text/parser';
 import { ShapeTable } from '../../text/shapes';
+import { NodeKind } from '../../text/tree';
 import { isLegacy, xlsxTree } from '../../text/xlsx';
 import { at, findSheet, sheetName, treeA1 } from './support';
 import { bar, fileOf, intersected, read } from './xlsx-support';
@@ -795,6 +796,21 @@ describe('text/xlsx: the names of the functions that answer an array', () => {
         expect(isLegacy(treeA1('=CHOOSECOLS(A1:B9,1)'), FUNCTIONS)).toBe(false);
         expect(isLegacy(treeA1('=SUM(CHOOSEROWS(A1:B9,1))'), FUNCTIONS)).toBe(true);
         expect(bar('_xlfn.CHOOSECOLS(A1:B9,1)')).toBe('=@CHOOSECOLS(A1:B9,1)');
+    });
+});
+
+describe('text/xlsx: a long chain of links', () => {
+    test('an @ around 20,000 intersections takes the whitespace before them, in one walk', () => {
+        const chain = parseXlsx(` ${Array.from({ length: 20000 }, () => 'A1:B2').join(' ')}`, 0, 0, findSheet);
+        if ('reason' in chain) throw new Error(chain.reason);
+        const started = performance.now();
+        const cut = intersect(chain, FUNCTIONS);
+        expect(performance.now() - started).toBeLessThan(1000);
+        if ('reason' in cut) throw new Error(cut.reason);
+        expect([cut.kind, cut.space]).toEqual([NodeKind.Prefix, ' ']);
+        let [first] = cut.children;
+        while (first.kind === NodeKind.Binary) [first] = first.children;
+        expect([first.kind, first.space]).toEqual([NodeKind.Ref, '']);
     });
 });
 
