@@ -89,7 +89,8 @@ export function sheetGrid(sheet: Sheet, context: GridContext): Grid {
         return at < columns.length && columns[at].first <= c ? context.styles.xf(columns[at].look) : 0;
     };
     // A merge's other cells keep their values, as Excel keeps them for the formulas that read them. ECMA reads a cell
-    // without `s` as style 0, LibreOffice and our import as its row's or column's, so s="0" goes only where both are 0.
+    // without `s` as style 0, as Excel and our import do, LibreOffice as its row's or column's, so s="0" goes only where
+    // both are 0.
     const cellXml = (
         r: number,
         c: number,

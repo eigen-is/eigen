@@ -536,8 +536,8 @@ describe('the reader', () => {
     });
 });
 
-// A column's style and a custom-format row's dress the cells with no style of their own, as Excel shows them: the
-// cell's own wins, then the row's, then the column's. They land as bands, never cell by cell.
+// A column's style and a custom-format row's dress the cells the file leaves out, the row's over the column's, and a
+// cell the file writes wears its own style, style 0 when it names none, as Excel shows them. They land as bands.
 describe("the reader's row and column looks", () => {
     // A style past 0 spells out the fixture's Calibri 11.
     const FONT = { ff: 'Inter', fs: 11 };
@@ -557,10 +557,10 @@ describe("the reader's row and column looks", () => {
         return sheet;
     };
 
-    test('a column style dresses every cell of its columns that has none of its own', () => {
+    test('a column style dresses every cell of its columns the file leaves out', () => {
         const sheet = sheetOf(
             '<cols><col min="2" max="3" style="1"/><col min="5" max="5" width="20" customWidth="1" style="2"/><col min="7" max="8" style="1"/></cols>',
-            '<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1" s="3"><v>3</v></c><c r="E1"><v>4</v></c></row>',
+            '<row r="1"><c r="A1"><v>1</v></c><c r="C1" s="3"><v>3</v></c></row>',
         );
         expect([lookAt(sheet, 'A1'), lookAt(sheet, 'B1'), lookAt(sheet, 'C1'), lookAt(sheet, 'C2')]).toEqual([
             {},
@@ -582,7 +582,7 @@ describe("the reader's row and column looks", () => {
     test('a row style dresses its row only when the row marks it custom', () => {
         const sheet = sheetOf(
             '',
-            '<row r="3" s="2" customFormat="1"><c r="A3"><v>1</v></c><c r="C3" s="3"/></row><row r="4" s="1"><c r="A4"><v>2</v></c></row><row r="5" s="1" customFormat="1"/><row r="6" s="1" customFormat="1"/><row r="7" s="2" customFormat="1"/>',
+            '<row r="3" s="2" customFormat="1"><c r="A3" s="2"><v>1</v></c><c r="C3" s="3"/></row><row r="4" s="1"><c r="A4"><v>2</v></c></row><row r="5" s="1" customFormat="1"/><row r="6" s="1" customFormat="1"/><row r="7" s="2" customFormat="1"/>',
         );
         expect([lookAt(sheet, 'A2'), lookAt(sheet, 'A3'), lookAt(sheet, 'C3'), lookAt(sheet, 'XFD3')]).toEqual([
             {},
@@ -609,7 +609,7 @@ describe("the reader's row and column looks", () => {
     test("where a row style crosses a column style the row's wins, and a cell's own style wins over both", () => {
         const sheet = sheetOf(
             '<cols><col min="2" max="2" style="1"/></cols>',
-            '<row r="3" s="2" customFormat="1"><c r="A3" s="0"><v>1</v></c><c r="B3"><v>2</v></c></row><row r="4"><c r="B4"><v>3</v></c></row><row r="5"><c r="B5" s="0"/><c r="C5" s="3"/></row><row r="7" customFormat="1"><c r="B7"><v>4</v></c></row>',
+            '<row r="3" s="2" customFormat="1"><c r="A3" s="0"><v>1</v></c></row><row r="5"><c r="B5" s="0"/><c r="C5" s="3"/></row><row r="7" customFormat="1"><c r="B7"><v>4</v></c></row>',
         );
         expect([lookAt(sheet, 'A3'), lookAt(sheet, 'B3'), lookAt(sheet, 'C3'), lookAt(sheet, 'B2')]).toEqual([
             {},
@@ -627,7 +627,26 @@ describe("the reader's row and column looks", () => {
         expect([lookAt(sheet, 'B7'), lookAt(sheet, 'C7'), lookAt(sheet, 'B8')]).toEqual([{}, {}, RED]);
     });
 
-    test("a number under a date column's style is a date", () => {
+    test('a cell the file leaves out wears its row or column style, and a cell written without a style is style 0', () => {
+        const sheet = sheetOf(
+            '<cols><col min="2" max="2" style="1"/></cols>',
+            '<row r="1"><c r="B1"><v>1</v></c><c r="C1"><v>2</v></c></row><row r="3" s="2" customFormat="1"><c r="A3"><v>3</v></c><c r="B3"/></row><row r="4"><c r="B4"/></row>',
+        );
+        expect([lookAt(sheet, 'B1'), lookAt(sheet, 'B2'), lookAt(sheet, 'B4'), lookAt(sheet, 'B5')]).toEqual([
+            {},
+            RED,
+            {},
+            RED,
+        ]);
+        expect([lookAt(sheet, 'A3'), lookAt(sheet, 'B3'), lookAt(sheet, 'C3'), lookAt(sheet, 'C1')]).toEqual([
+            {},
+            {},
+            BLUE,
+            {},
+        ]);
+    });
+
+    test("a cell left out wears a date column's format, and a number written without a style is General", () => {
         const [sheet] = importedSheets(
             xlsxFixture({
                 sheets: [
@@ -639,8 +658,8 @@ describe("the reader's row and column looks", () => {
                 styles: styleSheet({ xfs: ['<xf numFmtId="14" fontId="0" fillId="0" borderId="0"/>'] }),
             }),
         );
-        expect(lookAt(sheet, 'A1').fa).toBeDefined();
-        expect(lookAt(sheet, 'A2')).toEqual(lookAt(sheet, 'A1'));
+        expect(lookAt(sheet, 'A1').fa).toBeUndefined();
+        expect(lookAt(sheet, 'A2').fa).toBeDefined();
     });
 });
 

@@ -20,7 +20,7 @@ import { DATE_LOOK, NO_LOOK } from './styles';
 
 type GridContext = {
     looks: readonly Look[];
-    // The columns' own looks, ascending, which a cell without a look of its own wears below its row's.
+    // The columns' own looks, ascending, which the cells the file leaves out wear below their row's.
     columns: readonly [Span, Look][];
     strings: readonly SharedString[];
     date1904: boolean;
@@ -47,7 +47,7 @@ export type Grid = {
     // The rows the file marks customHeight, which Excel draws at their height and never fits to their content.
     custom: Set<number>;
     hidden: Set<number>;
-    // The rows the file marks customFormat, each with its look, which every cell of the row without its own wears.
+    // The rows the file marks customFormat, each with its look, which the cells of the row the file leaves out wear.
     looks: Map<number, Look>;
     // A 1904 workbook's date cells, by cellKey, whose serials the reader moved to the 1900 system.
     dates: Set<number>;
@@ -81,6 +81,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         dates: new Set(),
     };
     const columnLook = (column: number) => spanAt(context.columns, column) ?? NO_LOOK;
+    // A row's or a cell's style; one it leaves out is style 0, as ECMA-376 and Excel read it.
+    const styleOf = (element: XmlElement) => context.looks[Number(xmlAttr(element, '', 's') ?? 0)] ?? NO_LOOK;
     // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so
     // from then on the places emitted are kept by key.
     let last = -1;
@@ -110,10 +112,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             else grid.custom.delete(r);
         }
         // A row's style counts only when the row marks it custom, and then style 0 too, plain over its columns' looks.
-        const rowLook =
-            isOn(xmlAttr(row, '', 'customFormat')) === true
-                ? (context.looks[Number(xmlAttr(row, '', 's'))] ?? NO_LOOK)
-                : undefined;
+        const rowLook = isOn(xmlAttr(row, '', 'customFormat')) === true ? styleOf(row) : undefined;
         if (rowLook && !grid.looks.has(r)) grid.looks.set(r, rowLook);
         let c = -1;
         for (const element of xmlChildren(row, SML_NS, 'c')) {
@@ -126,10 +125,10 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             if (key <= last) emitted ??= new Set(grid.cells.map((entry) => cellKey(entry.row, entry.column)));
             last = Math.max(last, key);
             if (emitted?.has(key)) continue;
-            // A cell's own look wins over its row's, and its row's over its column's, as Excel shows them.
+            // A cell the file writes wears its own style, style 0 when it names none, as Excel shows it; the row's look,
+            // else the column's, is what the cells the file leaves out wear.
             const under = rowLook ?? columnLook(c);
-            const own = xmlAttr(element, '', 's');
-            const look = own === undefined ? under : (context.looks[Number(own)] ?? NO_LOOK);
+            const look = styleOf(element);
             const read = readCell(
                 element,
                 look,
