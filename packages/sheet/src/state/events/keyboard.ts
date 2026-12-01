@@ -25,7 +25,6 @@ import { rowLocation } from '../modules/location';
 import { moveCountPastHiddenRowCol } from '../modules/rowcol';
 import { normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
-import { notYet } from '../not-yet';
 import type { Apply } from '../session';
 import { fill } from '../writers/blocks';
 import { clearCells, toggleTickBox } from '../writers/cells';
@@ -362,8 +361,7 @@ export function handleGlobalKeyDown(
             e.preventDefault();
         }
     } else if (key === 'Delete' || key === 'Backspace') {
-        if (ctx.activeObject) notYet(ctx, 'Deleting an object');
-        else clearCells(ctx, apply);
+        clearCells(ctx, apply);
         e.preventDefault();
     } else if (ARROW_KEYS.has(key)) {
         if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {

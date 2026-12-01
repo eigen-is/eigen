@@ -1,8 +1,9 @@
-// The writers of what cells hold, each one batch: Delete and Clear empty the selection, a tick box toggles, a block
-// of cells moves, as a drag or a cut does, Autosum sums the numbers beside a selection, Split text writes a column's
-// pieces across its rows, and Replace rewrites the matching cells of every sheet. A text they write is read as typed,
-// a formula included. Over a range they skip the rows the filter leaves out and write the rows hidden by hand, and a
-// block that would pass the grid's end or cut a merge in two is refused before it is written.
+// The writers of what cells hold, each one batch: Delete and Clear empty the selection, or delete its image or chart,
+// a tick box toggles, a block of cells moves, as a drag or a cut does, Autosum sums the numbers beside a selection,
+// Split text writes a column's pieces across its rows, and Replace rewrites the matching cells of every sheet. A text
+// they write is read as typed, a formula included. Over a range they skip the rows the filter leaves out and write the
+// rows hidden by hand, and a block that would pass the grid's end or cut a merge in two is refused before it is
+// written.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
@@ -21,6 +22,7 @@ import { createRangeHighlight } from '../modules/formula-range';
 import { matchText } from '../modules/search-replace';
 import type { Apply } from '../session';
 import type { SearchHighlight } from '../types';
+import { deleteFloatingObject } from './objects';
 import { typeCell, typedCells } from './typing';
 
 const PART_MERGE = 'This edit would cut merged cells in two.';
@@ -36,10 +38,15 @@ export function refused(ctx: Context, sheet: Sheet, target: Rect): boolean {
 }
 
 // Delete and Clear contents take what each selected cell holds and leave its format, as in Excel and Google Sheets.
-// A link goes with the blue underline it put on. A selection that holds nothing writes nothing.
+// A link goes with the blue underline it put on. A selection that holds nothing writes nothing; a selected image or
+// chart is deleted instead.
 export function clearCells(ctx: Context, apply: Apply): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
+    if (ctx.activeObject) {
+        deleteFloatingObject(ctx, apply, ctx.activeObject);
+        return;
+    }
     const rects = (ctx.selections ?? []).map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
     if (rects.some((rect) => cutsMerge(sheet, rect))) {
         ctx.warning = PART_MERGE;

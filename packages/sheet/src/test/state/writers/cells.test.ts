@@ -38,6 +38,19 @@ const link = { type: 'webpage', address: 'https://eigen.is' } as const;
 const opts = { matchCase: false, wholeWord: false, regex: false };
 
 describe('clearCells', () => {
+    test('a selected image is deleted and the cells under the selection keep their values', () => {
+        const image = { index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 5 }, records: { image: { i1: image } } });
+        select(ctx, 'A1');
+        ctx.activeObject = { kind: 'image', id: 'i1' };
+        clearCells(ctx, apply);
+        expect([sheet().records('image').get('i1'), sheet().content(0, 0)?.v, ctx.activeObject]).toEqual([
+            undefined,
+            5,
+            undefined,
+        ]);
+    });
+
     test('a bold red value keeps its bold, color, fill and number format and loses its value', () => {
         const look = { bl: 1, fc: '#ff0000', bg: '#00ff00', fa: '0.00' } as const;
         const { ctx, apply, sheet } = writerGrid({ cells: { A1: 5 }, looks: [['A1', look]] });
