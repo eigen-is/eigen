@@ -162,6 +162,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
         },
     ];
     const validation: NonNullable<Rules['validation']> = {};
+    let count = 0;
     for (const { validations, sqrefOf, formulaOf } of validationLists) {
         for (const element of validations) {
             const rule = mapDataValidation(
@@ -186,13 +187,13 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             // A sqref may repeat or stack its ranges, so the rule keeps the fewest that cover the same cells. More
             // than a rule may hold leaves the rule out, as a peer's would be.
             const covered = coalescedRanges(ranges);
-            const count = Object.keys(validation).length;
             if (covered.length > MAX_RULE_RANGES || count >= MAX_VALIDATIONS) {
                 context.lost('validations-dropped');
                 continue;
             }
             // Numbered and ordered as the file has them: a fresh sheet holds no other rule.
-            validation[`${context.id}/validation-${count + 1}`] = {
+            count += 1;
+            validation[`${context.id}/validation-${count}`] = {
                 ranges: covered.map(rectOf),
                 order: nextRuleOrder(validation),
                 rule,
@@ -201,7 +202,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
     }
     return {
         ...(Object.keys(conditionalFormat).length > 0 && { conditionalFormat }),
-        ...(Object.keys(validation).length > 0 && { validation }),
+        ...(count > 0 && { validation }),
     };
 }
 

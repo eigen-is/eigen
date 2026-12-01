@@ -352,6 +352,18 @@ describe('each cap', () => {
         }
     }, 60_000);
 
+    // Each validation counted the rules kept before it: 100,000 past the sheet's cap took eight times what as many
+    // "Any value" ones do, which keep nothing.
+    test('validations past the cap cost what validations that keep nothing do', () => {
+        const validations = (type: string) =>
+            xlsx({
+                after: `<dataValidations>${Array.from({ length: 100_000 }, (_, i) => `<dataValidation type="${type}" operator="equal" sqref="A${i + 1}"><formula1>1</formula1></dataValidation>`).join('')}</dataValidations>`,
+            });
+        const capped = measuredImport(validations('whole'));
+        expect(capped).toMatchObject({ cells: [1] });
+        expect(capped.cpuMs / measuredImport(validations('none')).cpuMs).toBeLessThan(4);
+    }, 30_000);
+
     // A validation is stored once over its ranges, so a 1 MB prompt over the whole grid costs its 1 MB once.
     test("a validation's prompt counts once, however many cells its range covers", () => {
         const prompt = `<dataValidations count="1"><dataValidation type="whole" operator="greaterThan" showInputMessage="1" prompt="${'a'.repeat(1_000_000)}" sqref="A1:XFD1048576"><formula1>1</formula1></dataValidation></dataValidations>`;
