@@ -18,11 +18,12 @@ const RELS = new Map<string, Relationship>([
 // Three looks a column's style may name, by their cellXfs index.
 const LOOKS = [0, 1, 2].map((index) => ({ attrs: { fs: 10 + index }, font: {}, isDate: false }));
 
-function read(before: string, after = '', options: { digitWidth?: number; budget?: number } = {}) {
+function read(before: string, after = '', options: { digitWidth?: number; normalSize?: number; budget?: number } = {}) {
     const charged: [number, number][] = [];
     let cells = 0;
     const worksheet = readWorksheet(parseOoxml(sheetXml({ before, after })) ?? undefined, {
         digitWidth: options.digitWidth ?? 8,
+        normalSize: options.normalSize ?? 11,
         rels: RELS,
         palette: [],
         looks: LOOKS,
@@ -82,8 +83,21 @@ describe('columns', () => {
     test("a sheet without sheetFormatPr takes Excel's default: 8.43 characters, 64 px at Calibri 11's 7 px digit, and 15 pt rows", () => {
         expect(read('', '', { digitWidth: 7 }).fields).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
         expect(
-            readWorksheet(undefined, { digitWidth: 7, rels: RELS, palette: [], looks: [], charge: () => {} }).fields,
+            readWorksheet(undefined, {
+                digitWidth: 7,
+                normalSize: 11,
+                rels: RELS,
+                palette: [],
+                looks: [],
+                charge: () => {},
+            }).fields,
         ).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
+    });
+
+    test("without defaultRowHeight the row follows the Normal font's size, and a named one wins", () => {
+        expect(read('', '', { normalSize: 12 }).fields.defaultRowHeight).toBe(22);
+        expect(read('<sheetFormatPr baseColWidth="8"/>', '', { normalSize: 8 }).fields.defaultRowHeight).toBe(15);
+        expect(read('<sheetFormatPr defaultRowHeight="15"/>', '', { normalSize: 8 }).fields.defaultRowHeight).toBe(20);
     });
 
     test('defaultColWidth counts its padding already, and defaultRowHeight is in points', () => {
@@ -303,10 +317,11 @@ describe('in the sheet', () => {
             '<mergeCells><mergeCell ref="B2:D2"/></mergeCells>',
             '<cols><col min="1" max="1" width="50"/></cols>',
         );
-        // 150 characters at 6.6 px each: 350 px is 3 lines, 192 px (three of the sheet's 64 px default columns) 6.
+        // 30 words of 4 characters at 7.15 px each: 350 px holds 9 a line, so 4 lines, and 192 px (three of the sheet's
+        // 64 px default columns) 5, so 6 lines, each a 20 px default row.
         expect(sheet.rows).toEqual([
-            [[0, 0], { size: 65 }],
-            [[1, 1], { size: 125 }],
+            [[0, 0], { size: 80 }],
+            [[1, 1], { size: 120 }],
         ]);
     });
 
