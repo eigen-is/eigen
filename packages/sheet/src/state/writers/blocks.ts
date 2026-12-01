@@ -1,7 +1,8 @@
 // The writers that land blocks of cells: `fill` repeats a source rectangle over the rest of a target, as Ctrl+D,
 // Ctrl+R and the fill handle do, and `blockOps` is the batch that writes landings, what each cell of a block holds and
 // the look it wears. A formula lands as its stored text, which names its cells by their distance, so it reads the
-// cells beside each landing. A fill copies: it continues no series, and lands on the lines on screen only.
+// cells beside each landing. A fill copies: it continues no series, and lands on every line but the rows the filter
+// leaves out.
 
 import type { CellAttrs, FormatOp, InputContent, InputOp, Op, Placed, Rect, Span } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, textIndex } from '@workspace/lib/sheets/ops';
@@ -14,8 +15,8 @@ import type { Apply } from '../session';
 type Landing = { rect: Rect; from: readonly [row: number, column: number] };
 
 // Repeats `source` over the cells of `target` outside it, tile by tile from the source's corner. `target` holds the
-// source and shares its rows or its columns. A hidden line, a row the filter leaves out, and a cell a merge covers past
-// its corner take their place in the tiling and no landing, as in Excel. The selection is the caller's.
+// source and shares its rows or its columns. A row the filter leaves out and a cell a merge covers past its corner take
+// their place in the tiling and no landing, as in Excel; a line hidden by hand lands. The selection is the caller's.
 export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
@@ -24,12 +25,8 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
     const down = target[1] === left && target[3] === right;
     const [first, last, start, end] = down ? [target[0], target[2], top, bottom] : [target[1], target[3], left, right];
     const thick = end - start + 1;
-    const hiddenColumns = sheet.lines('columns').flatMap(([span, { hidden }]) => (hidden === 1 ? [span] : []));
-    const rowsOut = [
-        ...sheet.lines('rows').flatMap(([span, { hidden }]) => (hidden === 1 ? [span] : [])),
-        ...[...sheet.records('filterColumn').values()].flatMap(({ rows }) => rows),
-    ];
-    const alongOut = [...(down ? rowsOut : hiddenColumns), [start, end] as const];
+    const filtered = [...sheet.records('filterColumn').values()].flatMap(({ rows }) => rows);
+    const alongOut = [...(down ? filtered : []), [start, end] as const];
     const covered = new Map<number, Span[]>();
     for (const [mergeTop, mergeLeft, mergeBottom, mergeRight] of sheet.mergesIn(target)) {
         const [corner, lastLane, from, to] = down
@@ -43,7 +40,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
     }
     const landings: Landing[] = [];
     const [firstLane, lastLane] = down ? [target[1], target[3]] : [target[0], target[2]];
-    for (const [laneStart, laneEnd] of shownRuns(firstLane, lastLane, down ? hiddenColumns : rowsOut)) {
+    for (const [laneStart, laneEnd] of runsOutside(firstLane, lastLane, down ? [] : filtered)) {
         for (let lane = laneStart; lane <= laneEnd; lane += 1) {
             const cell = (at: number) => (down ? ([at, lane] as const) : ([lane, at] as const));
             // Whether each source cell holds and wears what the one before it in the tiling does, so one run lands both.
@@ -62,7 +59,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
                 gap[index % thick] = next;
             }
             const tile = (at: number) => (((at - start) % thick) + thick) % thick;
-            for (const [runStart, runEnd] of shownRuns(first, last, [...alongOut, ...(covered.get(lane) ?? [])])) {
+            for (const [runStart, runEnd] of runsOutside(first, last, [...alongOut, ...(covered.get(lane) ?? [])])) {
                 for (let from = runStart, to = runStart; from <= runEnd; from = to + 1) {
                     to = Math.min(runEnd, from + gap[tile(from + 1)]);
                     landings.push({
@@ -109,7 +106,7 @@ function blockOps(sheet: Sheet, landings: readonly Landing[]): Op[] {
 }
 
 // The runs of the lines from `first` to `last` outside the spans `out`, ascending.
-function shownRuns(first: number, last: number, out: readonly Span[]): Span[] {
+function runsOutside(first: number, last: number, out: readonly Span[]): Span[] {
     const runs: Span[] = [];
     let next = first;
     for (const [start, end] of [...out].sort((a, b) => a[0] - b[0])) {
