@@ -23,7 +23,8 @@ import type { Workbook } from './workbook';
 export type Notice = 'edit-lost' | 'no-undo' | 'step-too-large' | 'undo-lost' | 'redo-lost' | 'too-large';
 
 // What a message did to the book. `wrote` holds the ops whose targets may now read differently, or is null when any
-// part of the book may. `refusal` is why an own batch did not land, and `made` the text of a press's batch.
+// part of the book may. `refusal` is why an own batch did not land, and `made` the text of the batch a press or an
+// edit the worker built made.
 export type Outcome = { wrote: Op[] | null; refusal?: RefusalKey; notice?: Notice; made?: string };
 
 // One entry of the log: `batch` is null when the entry is no batch of this book's generation, `inverse` null when it
