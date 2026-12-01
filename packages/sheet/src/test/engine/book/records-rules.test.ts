@@ -5,10 +5,9 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
-import { compareRules } from '@workspace/lib/sheets';
+import { compareRules, rangesAfter } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, Span, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
-import { rangesAfter } from '../../../engine/book/block-ops';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { LAST_COLUMN, LAST_ROW, planned, rowsAt, storeOf } from './records-fixtures';

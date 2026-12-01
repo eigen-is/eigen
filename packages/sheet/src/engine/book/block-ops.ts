@@ -1,10 +1,9 @@
 // The builders a writer shares to land blocks of cells, pure over a sheet's handle: what each cell of a landing holds,
 // the look it wears and the rules it lies under, the looks apart so a writer can take them alone; the tiling a fill
 // and a paste share; the rows every writer skips, those the filter leaves out, while a row hidden by hand is written,
-// as in Excel; the merges a block would cut, or one made over cells, with what it covers emptied; and what is left of
-// a rule's ranges once a cut or a landing passes, which the move's records plan with too.
+// as in Excel; and the merges a block would cut, or one made over cells, with what it covers emptied.
 
-import { coalescedRanges, MAX_RULE_RANGES, nextRuleOrder } from '@workspace/lib/sheets';
+import { MAX_RULE_RANGES, nextRuleOrder, rangesAfter } from '@workspace/lib/sheets';
 import type {
     CellAttrs,
     FormatOp,
@@ -18,7 +17,7 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, textIndex } from '@workspace/lib/sheets/ops';
-import { outsideOf, sameRect, within } from '@workspace/lib/sheets/rect';
+import { sameRect, within } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './handle';
 
 type Cell = readonly [row: number, column: number];
@@ -146,19 +145,6 @@ export function sameRules(sheet: Sheet, [row, column]: Cell, [otherRow, otherCol
         const there = sheet.rulesIn(type, [otherRow, otherColumn, otherRow, otherColumn]);
         return here.length === there.length && here.every(({ id }, at) => id === there[at].id);
     });
-}
-
-// A rule's ranges with the cells of `cleared` taken out and `landed` added, joined into as few as they make.
-export function rangesAfter(ranges: readonly Rect[], cleared: readonly Rect[], landed: readonly Rect[]): Rect[] {
-    let kept = [...ranges];
-    for (const area of cleared) kept = kept.flatMap((range) => outsideOf(range, area));
-    const joined = coalescedRanges(
-        [...kept, ...landed].map(([top, left, bottom, right]) => ({
-            row: [top, bottom],
-            column: [left, right],
-        })),
-    );
-    return joined.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
 }
 
 // Whether the rectangle holds part of a merge, which an edit over it would cut in two.

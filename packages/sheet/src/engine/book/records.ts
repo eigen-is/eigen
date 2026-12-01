@@ -7,7 +7,7 @@
 import type { Move } from '@workspace/formula';
 import { firstPushed, transformMove } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import { compareRules, MAX_RULE_RANGES } from '@workspace/lib/sheets';
+import { compareRules, MAX_RULE_RANGES, rangesAfter } from '@workspace/lib/sheets';
 import { MAX_ID_LENGTH } from '@workspace/lib/sheets/limits';
 import type {
     FieldsOf,
@@ -22,7 +22,6 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { intersect, outsideOf, sameRect, within } from '@workspace/lib/sheets/rect';
 import { mapChartRefs } from '../chart-data';
-import { rangesAfter } from './block-ops';
 import type { LineMap } from './record-lines';
 import {
     chartAfter,

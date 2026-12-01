@@ -37,6 +37,7 @@ export {
     MAX_VALIDATIONS,
     nextRuleOrder,
     orderedRules,
+    rangesAfter,
     rangesOverlap,
 } from './range-rules';
 export {

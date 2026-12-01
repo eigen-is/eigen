@@ -24,7 +24,7 @@ import {
     transformMove,
 } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import { compareRules, MAX_RULE_RANGES } from '@workspace/lib/sheets';
+import { compareRules, MAX_RULE_RANGES, rangesAfter } from '@workspace/lib/sheets';
 import type {
     Batch,
     CellAttrs,
@@ -54,7 +54,6 @@ import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { outsideOf } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
-import { rangesAfter } from '../../../engine/book/block-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import { mapChartRefs } from '../../../engine/chart-data';
 import { addedSheets } from '../../book';
