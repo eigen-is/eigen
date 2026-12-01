@@ -73,6 +73,15 @@ describe('state/modules/text — getCellTextInfo number too wide', () => {
         expect(layout({ value: 46357, display: '2026-12-01', look: {} })?.textLeftAll).toBe(40 - 35 - 2);
     });
 
+    // 35 px of text in a 38 px cell leaves less than the padding on each side; 34 px holds four 7 px #.
+    test('a number that fits only without its padding is hashed, with as many # as fit inside it', () => {
+        const info = getCellTextInfo({ value: 12345, display: '12345', look: {} }, measuringCanvas(), {
+            cellWidth: 38,
+            cellHeight: 60,
+        });
+        expect(info?.values.map((word) => word.content)).toEqual(['####']);
+    });
+
     test('a number that fits, text that does not and a turned number are drawn as they are', () => {
         expect(drawn({ value: 12345, display: '12345', look: {} })).toEqual(['12345']);
         expect(drawn({ value: 'long text', display: 'long text', look: {} })).toEqual(['long text']);
