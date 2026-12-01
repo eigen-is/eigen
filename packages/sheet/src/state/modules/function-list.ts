@@ -14,7 +14,6 @@ type FormulaFunctionParam = {
 
 export type FormulaFunctionEntry = {
     n: string;
-    // Category id, one of FUNCTION_CATEGORIES' ids.
     t: number;
     d: string;
     a: string;
