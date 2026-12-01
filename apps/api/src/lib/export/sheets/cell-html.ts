@@ -14,11 +14,11 @@ import { cssColorToHex, isTransparentCssColor } from '../../document/colors';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from './cell-style';
 
 // A cell as the export draws it: the look it wears and the value it holds.
-export type HtmlCell = { look: Readonly<CellAttrs>; value: Literal | null };
+type HtmlCell = { look: Readonly<CellAttrs>; value: Literal | null };
 
 // Each style's declarations and the class it is interned as, since the sanitizer CSS-parses every style attribute but
 // passes class names as plain strings. The preview keeps inline styles, as its body embeds without a <head>.
-export type StyleRegistry = Map<string, string>;
+export type CssClasses = Map<string, string>;
 
 // Every td's defaults: inline in the preview, whose embedders strip the <head>, and the shared td{} rule in the export.
 export const BASE_TD_STYLE = 'overflow:hidden;white-space:nowrap;padding:1px 2px';
@@ -51,7 +51,7 @@ export function clipToRows(
     content: string,
     height: number,
     valign: (typeof VERTICAL_ALIGN)[number],
-    styles?: StyleRegistry,
+    styles?: CssClasses,
 ): string {
     if (!content) return content;
     const clip =
@@ -133,7 +133,7 @@ function cssColor(color: string | null | undefined): string | undefined {
 
 // The content turned as the canvas turns it, pinned to the corner it turns around and shifted right by sin(rt) em so it
 // doesn't swing past the cell's left edge. CSS turns clockwise and rt anticlockwise, so the angle is negated.
-export function wrapForRotation(look: Readonly<CellAttrs>, inner: string, styles?: StyleRegistry): string {
+export function wrapForRotation(look: Readonly<CellAttrs>, inner: string, styles?: CssClasses): string {
     if (look.rt === undefined) return inner;
     if (look.rt === 'vertical') {
         return `<span ${styleAttr(styles, 'writing-mode:vertical-rl;text-orientation:upright')}>${inner}</span>`;
@@ -153,7 +153,7 @@ export function wrapForRotation(look: Readonly<CellAttrs>, inner: string, styles
 }
 
 // The data bar as the canvas paints it: a negative value left of the zero line, always red, a positive one right of it.
-export function renderDataBar(bar: DataBar, display: string, styles?: StyleRegistry): string {
+export function renderDataBar(bar: DataBar, display: string, styles?: CssClasses): string {
     const from = cssColor(bar.format[0]) ?? 'transparent';
     const to = cssColor(bar.format[1]) ?? 'transparent';
     let left: number;
@@ -179,11 +179,11 @@ export function renderDataBar(bar: DataBar, display: string, styles?: StyleRegis
     return `<div ${styleAttr(styles, barStyle)}></div><span ${styleAttr(styles, textStyle)}>${display}</span>`;
 }
 
-export function styleAttr(styles: StyleRegistry | undefined, declarations: string): string {
+export function styleAttr(styles: CssClasses | undefined, declarations: string): string {
     return styles ? `class="${internStyle(styles, declarations)}"` : `style="${declarations}"`;
 }
 
-export function internStyle(styles: StyleRegistry, declarations: string): string {
+export function internStyle(styles: CssClasses, declarations: string): string {
     let cls = styles.get(declarations);
     if (cls === undefined) {
         cls = `s${styles.size}`;
@@ -196,7 +196,7 @@ export function internStyle(styles: StyleRegistry, declarations: string): string
 // spells `url(` past the sanitizer's scan, and `/*` swallows later rules. Every declaration passes here.
 const CSS_TEXT_STRUCTURAL = /[<>{}\\]|\/\*|\*\//g;
 
-export function serializeStyleRules(styles: StyleRegistry): string {
+export function serializeStyleRules(styles: CssClasses): string {
     const rules = [`td{${BASE_TD_STYLE}}`];
     for (const [declarations, cls] of styles) {
         rules.push(`.${cls}{${declarations.replace(CSS_TEXT_STRUCTURAL, '')}}`);

@@ -146,16 +146,22 @@ function floatingObjects(sheet: Sheet): FloatingObject[] {
     });
 }
 
-// The place of the first run that ends at `line` or past it: runs.length when there is none.
-function runFrom(runs: Axis['runs'], line: number): number {
+// The place of the first item, in items ascending by `key`, whose key is `at` or past it: items.length when there is
+// none.
+export function firstAtOrPast<T>(items: readonly T[], key: (item: T) => number, at: number): number {
     let low = 0;
-    let high = runs.length;
+    let high = items.length;
     while (low < high) {
         const mid = (low + high) >> 1;
-        if (runs[mid][0][1] < line) low = mid + 1;
+        if (key(items[mid]) < at) low = mid + 1;
         else high = mid;
     }
     return low;
+}
+
+// The place of the first run that ends at `line` or past it.
+function runFrom(runs: Axis['runs'], line: number): number {
+    return firstAtOrPast(runs, ([[, end]]) => end, line);
 }
 
 // Summed track by track, as the editor sums them, so fractional lengths add up to the same pixels.
