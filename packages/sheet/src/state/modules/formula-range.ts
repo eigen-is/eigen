@@ -81,16 +81,16 @@ export function pickFormulaRange(
         let text = cellInput.innerText;
         if (text.endsWith(')')) text = text.slice(0, -1);
         if (text.length > 0 && !',=('.includes(text.slice(-1))) text += ',';
+        const html = functionHTMLGenerate(text);
         if (text.startsWith('=')) {
-            text = functionHTMLGenerate(text);
-            cellInput.innerHTML = text;
+            cellInput.innerHTML = html;
             cancelFunctionrangeSelected(ctx);
-            createRangeHighlight(ctx, text);
+            createRangeHighlight(ctx, html);
         }
         ctx.picker.rangestart = false;
         ctx.picker.rangedrag_column_start = false;
         ctx.picker.rangedrag_row_start = false;
-        if (fxInput) fxInput.innerHTML = text;
+        if (fxInput) fxInput.innerHTML = html;
         updateFunctionHint(ctx, cellInput);
         // Notes the span the next range goes after, which rangeSetValue reads.
         caretTakesRange(ctx);

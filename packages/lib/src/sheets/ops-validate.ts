@@ -442,7 +442,7 @@ const RUN_STYLE: Fields<RunStyle> = {
     cl: [isOne, false],
     un: [isOne, false],
 };
-const RUN = table<Run>({ ...RUN_STYLE, v: [(value) => typeof value === 'string', true] });
+const RUN = table<Run>({ ...RUN_STYLE, v: [isText, true] });
 const BORDER_SIDE = table<BorderSide>({
     style: [(value) => isCount(value, Number.MAX_SAFE_INTEGER) && Object.hasOwn(BORDER_STYLES, value), true],
     color: [isColor, true],

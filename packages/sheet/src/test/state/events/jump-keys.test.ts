@@ -33,7 +33,7 @@ function grid(spec: SheetSpec, at: [number, number], allowEdit = false) {
 function press(ctx: Context, input: HTMLDivElement, key: string, init: KeyboardEventInit = {}) {
     const e = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...init });
     Object.defineProperty(e, 'target', { value: input });
-    handleGlobalKeyDown(ctx, () => {}, input, e);
+    handleGlobalKeyDown(ctx, () => {}, input, e, ctx.allowEdit);
     return e.defaultPrevented;
 }
 

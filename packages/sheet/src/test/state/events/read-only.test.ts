@@ -1,6 +1,7 @@
 // A read-only grid takes the keys that move and copy, and nothing that would write or open an editor: Enter and
 // Shift+Enter move on as Tab does, every opener of the in-cell editor is refused, a typed key lands nowhere, and a cut
-// is a copy. The same keys on a grid that edits open the editor and mark a move.
+// is a copy, and while the document loads a writer is told so. On a grid that edits the same keys open the editor, and a
+// cut, which has no writer yet, says so.
 
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -15,11 +16,12 @@ const { workbookOf } = await import('../../book');
 const { bookContext } = await import('../factories/book-context');
 type Context = import('../../../state/context').Context;
 
-function grid(allowEdit: boolean) {
+function grid(allowEdit: boolean, loading = false) {
     const input = document.createElement('div');
     document.body.append(input);
     const ctx = bookContext(workbookOf({ cells: { B2: 'keep', B3: 7 } }), {
         allowEdit,
+        loading,
         sheetFocused: true,
         selections: [{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }],
     });
@@ -28,10 +30,16 @@ function grid(allowEdit: boolean) {
 }
 
 // The key as the hidden cell input receives it, and whether the browser's own action was stopped.
-function press(ctx: Context, input: HTMLDivElement, key: string, init: KeyboardEventInit = {}) {
+function press(
+    ctx: Context,
+    input: HTMLDivElement,
+    key: string,
+    init: KeyboardEventInit = {},
+    editsOnceLoaded = ctx.allowEdit,
+) {
     const e = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...init });
     Object.defineProperty(e, 'target', { value: input });
-    handleGlobalKeyDown(ctx, () => {}, input, e);
+    handleGlobalKeyDown(ctx, () => {}, input, e, editsOnceLoaded);
     return e.defaultPrevented;
 }
 
@@ -68,8 +76,40 @@ describe('a read-only grid', () => {
     test('a cut puts the cells on the clipboard as a copy, so no box promises a move', () => {
         const { ctx } = grid(false);
         handleCut(ctx);
-        expect(ctx.copyState?.cut).toBe(false);
+        expect(ctx.copyState?.copyRange).toEqual([{ row: [1, 1], column: [1, 1] }]);
+        expect(ctx.warning).toBeUndefined();
         expect(consumePendingCopy()?.plainText).toBe('keep');
+    });
+});
+
+// While a new worker loads the document the grid is read-only for everyone, but a writer's key says why it opened
+// nothing, and a viewer's and a key that only moves say nothing.
+describe('a grid still loading', () => {
+    test("a writer's Enter moves on and says the sheet is still loading, and so does a typed letter", () => {
+        const entered = grid(false, true);
+        press(entered.ctx, entered.input, 'Enter', { keyCode: 13 }, true);
+        expect(focus(entered.ctx)).toEqual([2, 1]);
+        expect(entered.ctx.warning).toBe('The sheet is still loading.');
+
+        const typed = grid(false, true);
+        expect(press(typed.ctx, typed.input, 'x', { keyCode: 88 }, true)).toBe(true);
+        expect(typed.ctx.editingCellPosition).toEqual([]);
+        expect(typed.ctx.warning).toBe('The sheet is still loading.');
+    });
+
+    test("a viewer's keys, an arrow, and a writer's keys once the sheet has loaded say nothing", () => {
+        const viewer = grid(false, true);
+        press(viewer.ctx, viewer.input, 'Enter', { keyCode: 13 });
+        press(viewer.ctx, viewer.input, 'x', { keyCode: 88 });
+        expect(viewer.ctx.warning).toBeUndefined();
+
+        const moved = grid(false, true);
+        press(moved.ctx, moved.input, 'ArrowDown', { keyCode: 40 }, true);
+        expect(moved.ctx.warning).toBeUndefined();
+
+        const loaded = grid(false);
+        press(loaded.ctx, loaded.input, 'Enter', { keyCode: 13 }, true);
+        expect(loaded.ctx.warning).toBeUndefined();
     });
 });
 
@@ -85,10 +125,13 @@ describe('a grid that edits', () => {
         expect(typed.ctx.editingCellPosition).toEqual([1, 1]);
     });
 
-    test('a cut marks a move', () => {
+    // Cut has no writer yet, and a cut that copied would leave a marquee whose paste says no.
+    test('a cut says cutting is not available yet and copies nothing', () => {
         const { ctx } = grid(true);
         handleCut(ctx);
-        expect(ctx.copyState?.cut).toBe(true);
-        consumePendingCopy();
+        expect(ctx.warning).toBe('Cutting is not available yet.');
+        expect(ctx.copyState).toBeUndefined();
+        expect(ctx.formulaRangeSelections).toEqual([]);
+        expect(consumePendingCopy()).toBeNull();
     });
 });

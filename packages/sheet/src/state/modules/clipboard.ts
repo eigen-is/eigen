@@ -1,5 +1,5 @@
-// The grid's side of the system clipboard. A copy or a cut of cells builds what the clipboard carries, an HTML table of
-// the cells' values and styles and the same cells as TSV, and keeps it here as the pending copy. The Workbook's copy
+// The grid's side of the system clipboard. A copy of cells builds what the clipboard carries, an HTML table of the
+// cells' values and styles and the same cells as TSV, and keeps it here as the pending copy. The Workbook's copy
 // listener takes it and puts it on the clipboard. A menu row has no copy event of its own, so it fires one, for cells
 // and for a selected image or chart alike.
 
@@ -53,10 +53,10 @@ export function copyActiveObject(cut: boolean) {
     document.execCommand(cut ? 'cut' : 'copy');
 }
 
-// A copy or cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
+// A copy of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
 // the text unquoted, since a consumer reads it as text rather than as TSV. A formula rule whose answers are still on
 // their way leaves the colors of those cells out, and the copy says so.
-export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
+export function copy(ctx: Context) {
     const ranges = ctx.selections ?? [];
     const sheetId = ctx.currentSheetId;
     const sheet = ctx.book.sheet(sheetId);
@@ -116,7 +116,7 @@ export function copy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
     const copyRange = ranges.map(({ row, column }) => ({ row, column }));
     ctx.formulaRangeSelections = copyRange;
     // The engine's own clipboard: the copied ranges, which a paste in this tab reads back from the live cells.
-    ctx.copyState = { id, cut, dataSheetId: sheetId, copyRange };
+    ctx.copyState = { id, dataSheetId: sheetId, copyRange };
     pending = {
         html: `<table data-type="${COPY_ACTION_TABLE_MARKER}" data-copy-id="${id}">${colgroup}${body}</table>`,
         plainText: cellsToTsv(text),

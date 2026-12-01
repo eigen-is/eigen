@@ -221,7 +221,7 @@ describe('a formula', () => {
 });
 
 describe('a look', () => {
-    test("a cell without its own wears its custom-format row's over its column's; an empty one stays only where it shows otherwise", () => {
+    test("a cell written without a style is style 0 over its row's and column's looks; an empty one stays only where it shows otherwise", () => {
         const { grid, look } = read(
             `<row r="1" s="${BOLD_FILLED}" customFormat="1"><c r="A1"><v>1</v></c><c r="B1"/></row><row r="2" s="${LEFT}"><c r="B2"><v>2</v></c><c r="C2" s="${BORDERED}"/><c r="D2" s="0"/></row>`,
             {
@@ -232,13 +232,7 @@ describe('a look', () => {
                 ],
             },
         );
-        expect([look('A1'), look('B1'), look('B2'), look('C2'), look('D2')]).toEqual([
-            { bl: 1, bg: '#FFFF00' },
-            undefined,
-            { bdb: { style: 1, color: '#000000' } },
-            undefined,
-            {},
-        ]);
+        expect([look('A1'), look('B1'), look('B2'), look('C2'), look('D2')]).toEqual([{}, {}, {}, undefined, {}]);
         // A link the grid holds no cell for wears what its place does.
         expect([look('F1'), look('B5')]).toEqual([{ bl: 1, bg: '#FFFF00' }, { bdb: { style: 1, color: '#000000' } }]);
         expect([...grid.looks].map(([row, { attrs }]) => [row, attrs])).toEqual([[0, { bl: 1, bg: '#FFFF00' }]]);

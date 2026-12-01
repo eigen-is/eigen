@@ -20,9 +20,10 @@ import {
     setRangeIndexes,
 } from './range-picker';
 
+// Text that is no formula is escaped too: the bar shows a stored formula that never parsed without its =.
 export function functionHTMLGenerate(txt: string) {
     if (!txt.startsWith('=')) {
-        return txt;
+        return escapeHtml(txt);
     }
 
     resetFunctionHTMLIndex();
@@ -434,7 +435,7 @@ function opensRange(text: string) {
 
 // What a formula opens with in the editor: `=NAME(`, each part in the color of plain formula text.
 export function functionCallHtml(name: string) {
-    return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${name}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
+    return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${escapeHtml(name)}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
 }
 
 export function handleFormulaInput(

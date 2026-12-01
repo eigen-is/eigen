@@ -12,7 +12,7 @@
 
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { rangeSetValue } from '../../../state/modules/formula-range';
+import { pickFormulaRange, rangeSetValue } from '../../../state/modules/formula-range';
 import { resetFunctionHTMLIndex } from '../../../state/modules/range-picker';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
@@ -93,5 +93,28 @@ describe('rangeSetValue — rewriting the span being dragged', () => {
         rangeSetValue(dragContext(MARKUP_NAME), $editor, { row: [1, 1], column: [1, 1] });
 
         expect(win.getSelection()?.anchorOffset).toBe(MARKUP_REF.length);
+    });
+});
+
+// A Ctrl press copies the editor's text into the bar before the reference goes in. Every write is recorded, because
+// rangeSetValue then overwrites the bar, while an image an earlier write made has already fired its onerror.
+describe('pickFormulaRange — Ctrl adds a range', () => {
+    test("the editor's text reaches the bar as text", () => {
+        const writes: string[] = [];
+        const bar = editor();
+        Object.defineProperty(bar, 'innerHTML', {
+            set: (html: string) => writes.push(html),
+            get: () => writes.at(-1) ?? '',
+        });
+        const cell = editor();
+        cell.textContent = 'x<img src=q onerror=alert(1)>';
+        const ctx = editorContext('Sheet');
+        ctx.formulaRangeHighlight = [];
+        const box = { left: 0, width: 74, top: 20, height: 20 };
+        const moved = { left_move: 0, width_move: 74, top_move: 20, height_move: 20 };
+        const range = { ...box, ...moved, row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 };
+        pickFormulaRange(ctx, new MouseEvent('mousedown', { ctrlKey: true }), cell, bar, { range });
+        expect(writes.length).toBeGreaterThan(0);
+        expect(writes.filter((html) => html.includes('<img'))).toEqual([]);
     });
 });

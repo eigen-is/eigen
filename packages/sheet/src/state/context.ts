@@ -127,10 +127,9 @@ export type Context = {
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 
-    // The workbook's last copy or cut of cells. A paste is that copy exactly when the clipboard's table carries its id.
+    // The workbook's last copy of cells. A paste is that copy exactly when the clipboard's table carries its id.
     copyState?: {
         id: string;
-        cut: boolean;
         dataSheetId: string;
         copyRange: { row: number[]; column: number[] }[];
     };

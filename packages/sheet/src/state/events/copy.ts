@@ -1,19 +1,19 @@
-// A copy or a cut of the grid's selection, from ⌘C, ⌘X or a menu. handleCopy refuses a range that cuts through a
-// merged cell, several ranges that don't line up or whose conditional formats would not survive the paste, and a cut
-// over a row a filter hides. It hands the rest to copy, and ends a format painter that was on.
+// A copy of the grid's selection, from ⌘C or a menu, and a cut, from ⌘X or a menu, which has no writer yet. handleCopy
+// refuses a range that cuts through a merged cell, and several ranges that don't line up or whose conditional formats
+// would not survive the paste. It hands the rest to copy, and ends a format painter that was on.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { within } from '@workspace/lib/sheets/rect';
 import type { SingleRange } from '../../engine/types';
 import type { Context } from '../context';
-import { movedLines } from '../modules/carry';
 import { copy } from '../modules/clipboard';
 import type { RuleRead } from '../modules/condition-format';
 import { conditionalStyles } from '../modules/condition-format';
 import { selectIsOverlap } from '../modules/selection';
 import { cancelPaintModel } from '../modules/toolbar';
+import { notYet } from '../not-yet';
 
-export function handleCopy(ctx: Context, { cut = false }: { cut?: boolean } = {}) {
+export function handleCopy(ctx: Context) {
     cancelPaintModel(ctx);
 
     const ranges = ctx.selections ?? [];
@@ -22,14 +22,14 @@ export function handleCopy(ctx: Context, { cut = false }: { cut?: boolean } = {}
     const rects = ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
     if (rects.some((rect) => sheet.mergesIn(rect).some((merge) => !within(merge, rect)))) return;
     if (ranges.length > 1 && (holdsConditionalFormat(ctx, rects) || !linedUp(ranges) || selectIsOverlap(ctx))) return;
-    if (cut && ranges.some((range) => !movedLines(ctx, ctx.currentSheetId, range))) return;
 
-    copy(ctx, { cut });
+    copy(ctx);
 }
 
-// A read-only grid moves nothing, so its cut is a copy: the clipboard gets the cells and no box promises a move.
+// A read-only grid moves nothing, so its cut is a copy.
 export function handleCut(ctx: Context) {
-    handleCopy(ctx, { cut: ctx.allowEdit });
+    if (ctx.allowEdit) notYet(ctx, 'Cutting');
+    else handleCopy(ctx);
 }
 
 // A formula rule whose answers are still on their way may color a cell, so it refuses.

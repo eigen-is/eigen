@@ -1,6 +1,7 @@
 // The contenteditable div both cell editors type into, the in-cell editor and the formula bar's fx box. It reports a
 // change only when its markup differs from the last report, on input and once more on blur, so an editor can tell a
-// blur's report from a keystroke's.
+// blur's report from a keystroke's. It never writes HTML itself: openCellEditor and the formula helpers fill it, each
+// escaping the cell's text.
 
 import type React from 'react';
 import { useRef } from 'react';

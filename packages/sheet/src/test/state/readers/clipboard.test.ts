@@ -71,7 +71,7 @@ describe('a copy of the book', () => {
         const ctx = bookContext(sample(), {
             selections: [{ row: [2, 2], column: [0, 1], row_focus: 2, column_focus: 0 }],
         });
-        copy(ctx, { cut: false });
+        copy(ctx);
         expect(consumePendingCopy()?.html).toContain(
             'style="height:20px;background:#00ff00;text-align:right;font-weight:bold;border-left:1px solid #00ff00;border-top:1px solid #ff0000;">merged',
         );

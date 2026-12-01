@@ -1,8 +1,8 @@
 // The grid's keyboard. The Workbook hands each keydown to handleGlobalKeyDown, which moves the selection, types an
 // open edit into its cell on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only
-// grid opens none, and its Enter moves on. While a cell is open, the in-cell editor handles every other key, and a key
-// during an IME composition is the IME's. SHEET_HOTKEYS defines every shortcut once: the key handlers match against it
-// through TanStack's hotkey matcher, as the other apps' shortcuts do, and the menus show it.
+// grid opens none, and says so while a writer's grid still loads. An open cell's editor and an IME composition own
+// their other keys. SHEET_HOTKEYS defines every shortcut once, for the key handlers, through TanStack's hotkey matcher
+// as the other apps' shortcuts do, and for the menus.
 
 import type { Hotkey } from '@tanstack/react-hotkeys';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
@@ -270,7 +270,19 @@ function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
     return true;
 }
 
-export function handleGlobalKeyDown(ctx: Context, apply: Apply, cellInput: HTMLDivElement, e: KeyboardEvent) {
+// A grid the host lets edit once its document has loaded says why a key opened no cell; a viewer's says nothing.
+function refuseWhileLoading(ctx: Context, editsOnceLoaded: boolean) {
+    if (editsOnceLoaded && ctx.loading) ctx.warning = 'The sheet is still loading.';
+}
+
+// `editsOnceLoaded` is the host's word that this tab may edit, which the grid takes only once the document loaded.
+export function handleGlobalKeyDown(
+    ctx: Context,
+    apply: Apply,
+    cellInput: HTMLDivElement,
+    e: KeyboardEvent,
+    editsOnceLoaded: boolean,
+) {
     if (imeOwnsKey(e, ctx.editingCellPosition.length > 0)) return;
 
     ctx.selectionActive = false;
@@ -308,6 +320,7 @@ export function handleGlobalKeyDown(ctx: Context, apply: Apply, cellInput: HTMLD
     } else if (key === 'Enter' && !ctx.allowEdit && ctx.editingCellPosition.length === 0) {
         // A read-only grid opens no editor, so Enter and Shift+Enter move on as Tab does.
         moveHighlightCell(ctx, 'down', e.shiftKey ? -1 : 1, 'rangeOfSelect');
+        refuseWhileLoading(ctx, editsOnceLoaded);
         e.preventDefault();
     } else if (key === 'Enter') {
         handleGlobalEnter(ctx, apply, e);
@@ -363,7 +376,10 @@ export function handleGlobalKeyDown(ctx: Context, apply: Apply, cellInput: HTMLD
         }
         // A key that opened no cell, with no selection or on a read-only grid, must not land in the hidden editor. A
         // key typed into another field of the workbook, such as a toolbar input, still reaches that field.
-        if (ctx.editingCellPosition.length === 0 && e.target === cellInput) e.preventDefault();
+        if (ctx.editingCellPosition.length === 0 && e.target === cellInput) {
+            refuseWhileLoading(ctx, editsOnceLoaded);
+            e.preventDefault();
+        }
     }
 
     if (cellInput !== document.activeElement) cellInput.focus();

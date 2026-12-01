@@ -36,16 +36,39 @@ describe('state/formula-editor — functionHTMLGenerate', () => {
     test('passes a non-formula through untouched', () => {
         expect(functionHTMLGenerate('plain text')).toBe('plain text');
     });
+
+    // The bar shows the text of a stored formula that never parsed without its =, and a peer writes that text.
+    test('escapes markup in text that is no formula', () => {
+        expect(functionHTMLGenerate('x<img src=q onerror=alert(1)>')).toBe('x&lt;img src=q onerror=alert(1)&gt;');
+    });
 });
 
 // The editor puts the caret back as an offset into its whole text after a rebuild, so the
 // spans must render exactly the typed formula, escaped tokens included.
 describe('state/formula-editor — generated HTML measures like its rendered text', () => {
-    for (const formula of ['=A1&B1', '=A1<B1', '=IF(A1<>2,1,0)', '=A1>=5', '=CONCAT("a&b")', '=A1  + B1 ']) {
-        test(`${formula} renders as itself`, () => {
+    for (const formula of [
+        '=A1&B1',
+        '=A1<B1',
+        '=IF(A1<>2,1,0)',
+        '=A1>=5',
+        '=CONCAT("a&b")',
+        '=A1  + B1 ',
+        "='<img src=q onerror=alert(1)>'!A1",
+        '=SUM("<img src=q onerror=alert(1)>")',
+        '=x<img src=q onerror=alert(1)>',
+        '=<b>x</b>(1,<i>)',
+        '={"<b>",1}+<s>',
+        "='<b>x</b>'(1)",
+        "='<b>x</b>'",
+        '="<img src=q onerror=alert(1)>',
+        "={1,'<b>'}",
+        'x<img src=q onerror=alert(1)>',
+    ]) {
+        test(`${formula} renders as itself, its markup as text`, () => {
             const rendered = document.createElement('div');
             rendered.innerHTML = functionHTMLGenerate(formula);
             expect(rendered.textContent).toBe(formula);
+            expect(rendered.querySelector(':not(span)')).toBeNull();
         });
     }
 });

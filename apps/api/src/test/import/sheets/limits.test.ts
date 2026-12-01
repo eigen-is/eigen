@@ -448,7 +448,7 @@ describe('what a file holds costs its parse', () => {
             xlsx(
                 {
                     before: `<cols><col min="1" max="${REFERENCE_COLUMN_COUNT}" style="1"/></cols>`,
-                    data: `<row r="1"><c r="A1"><v>1</v></c></row><row r="${REFERENCE_ROW_COUNT}" s="2" customFormat="1"/>`,
+                    data: `<row r="1"><c r="A1" s="1"><v>1</v></c></row><row r="${REFERENCE_ROW_COUNT}" s="2" customFormat="1"/>`,
                 },
                 [FILLS],
             ),
