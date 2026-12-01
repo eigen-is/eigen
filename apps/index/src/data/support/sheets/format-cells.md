@@ -35,6 +35,8 @@ On a computer, the menu shows the shortcut next to each style that has one: **Ct
 1. Select the cells.
 2. Open **Format → Font size** and choose a size: 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, or 72.
 
+The row grows taller to fit a larger size, and shrinks back for a smaller one, but never below its normal height. A row whose height you set yourself keeps it.
+
 ## Format part of a cell's text
 
 One cell can mix styles, such as a single bold word in a sentence.
@@ -108,7 +110,7 @@ By default, text that is wider than a cell overflows into the next empty cell. Y
 1. Select the cells.
 2. Open **Format → Wrapping** and choose an option:
    - **Overflow**: text spills into the next empty cell (the default behavior).
-   - **Wrap**: the row grows taller to show all the text inside the cell. Numbers and dates stay on one line and are cut off at the cell edge.
+   - **Wrap**: the row grows taller to show all the text inside the cell, and shrinks back when you turn wrapping off. Numbers and dates stay on one line and are cut off at the cell edge.
    - **Clip**: text is cut off at the cell edge.
 
 ## Text rotation
@@ -144,7 +146,7 @@ Merging combines several cells into one. The first value, reading across the row
    - **Merge horizontally**: merges each row in the selection separately.
    - **Merge vertically**: merges each column in the selection separately.
 
-To split merged cells back apart, select the merged cell and choose **Format → Merge cells → Unmerge**. Choosing a merge option on a selection that already holds merged cells unmerges them too.
+To split merged cells back apart, select the merged cell and choose **Format → Merge cells → Unmerge**. Choosing a merge option on a selection that already holds merged cells unmerges them too. A selection that covers only part of a merged cell, or two selections that overlap, merge nothing, and a notice says why. **Unmerge** also splits a merged cell the selection covers only part of.
 
 <div class="eigen-callout">
 
