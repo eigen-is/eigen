@@ -272,8 +272,6 @@ export function SheetEditor({
         },
         [activeObject],
     );
-    // The book's log has no gesture that joins writes, so each write of a panel field is its own undo step.
-    const beginObjectGesture = useCallback(() => () => {}, []);
     const objectHistory = useMemo(
         () => ({ undo: () => workbookRef.current?.undo(), redo: () => workbookRef.current?.redo() }),
         [],
@@ -332,7 +330,6 @@ export function SheetEditor({
                   onArrange={(op) =>
                       workbookRef.current?.reorderFloatingObject({ kind: activeObject.kind, id: activeObject.id }, op)
                   }
-                  beginGesture={beginObjectGesture}
                   history={objectHistory}
               >
                   {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
