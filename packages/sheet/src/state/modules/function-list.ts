@@ -761,6 +761,30 @@ const HELP: Help[] = [
         ],
     },
     {
+        n: 'TREND',
+        t: 1,
+        d: 'Fits a straight line, or a plane of several variables, to known data by least squares and returns its values at new x-values.',
+        a: 'Values on the line that best fits the data.',
+        p: [
+            { name: 'known_y', detail: 'The y-values that are known.', example: 'B2:B13' },
+            {
+                name: 'known_x',
+                detail: 'The x-values that are known: of the same shape as `known_y`, or one column per variable. Left out, they are 1, 2, 3 and so on.',
+                example: 'A2:A13',
+            },
+            {
+                name: 'new_x',
+                detail: 'The x-values to return the line at. Left out, they are `known_x`.',
+                example: 'A14:A16',
+            },
+            {
+                name: 'b',
+                detail: 'TRUE or left out: the line has an intercept. FALSE: it passes through 0.',
+                example: 'TRUE',
+            },
+        ],
+    },
+    {
         n: 'MODE.SNGL',
         t: 1,
         d: 'Returns the most commonly occurring value in a dataset.',
@@ -1600,6 +1624,21 @@ const HELP: Help[] = [
                 example: '2',
             },
             { name: 'row_num2', detail: 'Further row numbers to return.', example: '-1' },
+        ],
+    },
+    {
+        n: 'FILTER',
+        t: 2,
+        d: 'Returns the rows of a range or array that meet a condition, or its columns when the condition is a row. With none kept it returns `if_empty`, or #CALC! when that is left out.',
+        a: 'The rows or columns of a range that meet a condition.',
+        p: [
+            { name: 'array', detail: 'The range or array to filter.', example: 'A2:C20' },
+            {
+                name: 'include',
+                detail: 'A column as high as `array`, or a row as wide, of TRUE and FALSE: the rows or columns to keep. A number other than 0 is TRUE.',
+                example: 'C2:C20>100',
+            },
+            { name: 'if_empty', detail: 'What to return when nothing is kept.', example: '"None"' },
         ],
     },
     {
