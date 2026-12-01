@@ -1,4 +1,4 @@
-// A rich-text cell keeps its text as runs (`ct.s`): pieces of text, each with its own weight, slant,
+// A rich-text cell keeps its text as runs: pieces of text, each with its own weight, slant,
 // decoration, color, size and font. While the cell is open, the in-cell editor shows the same runs as
 // spans. This module reads the editor's DOM back into runs, styles text typed at the caret, writes the
 // runs back as spans and puts the selection back, so a commit can read what the editor shows.
