@@ -61,7 +61,7 @@ You can also use **Edit → Copy**, **Edit → Cut**, and **Edit → Paste** fro
 
 A copy takes hidden rows and columns along, as in Excel. The one exception is a filter: a copy leaves out the rows a filter hides. A cut or a drag can't leave them behind, so over such rows it moves nothing and a notice says to clear the filter first. A copy of a merged cell that a filter partly hides shows a notice too. The rows and columns you paste over stay hidden or shown as they were, and a paste skips the rows a filter hides, as Excel does.
 
-When you paste in the same browser tab, the pasted cells bring their formatting and links, and replace the ones on the cells they land on, so a copied cell without a link removes the destination's. A cut brings the cells' dropdowns, other data validation, conditional formatting and comments too; a copy doesn't bring rules yet. A table pasted from another app removes the links of the cells it lands on. If you edit the copied cells before you paste, the paste brings them as they are now.
+When you paste in the same browser tab, the pasted cells bring their formatting and links, and replace the ones on the cells they land on, so a copied cell without a link removes the destination's. A copy and a cut bring the cells' dropdowns, other data validation and conditional formatting too, and a cut brings their comments. A table pasted from another app removes the links of the cells it lands on. If you edit the copied cells before you paste, the paste brings them as they are now.
 
 Copied cells paste into other apps as rows and columns, the same ones a paste in Sheets gets, for example into a text editor or a chart's **Edit data** grid.
 
