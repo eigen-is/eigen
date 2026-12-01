@@ -8,6 +8,7 @@ import { engineBook, loadBook } from '@workspace/sheet/engine';
 import { ApiError } from '../../../lib/core/errors';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_INLINED_TEXT } from '../../../lib/import/sheets/limits';
+import { MAX_FORMULA_LENGTH } from '../../../lib/ooxml/spreadsheetml';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/ooxml/zip';
 import {
     formulaAt,
@@ -1112,6 +1113,34 @@ describe("the reader's errors", () => {
         expect(cells['0_1']?.v).toBe('');
         expect(cells['0_2']?.v).toBeUndefined();
         expect(cells['0_3']).toBeUndefined();
+    });
+
+    test("Excel's future functions lose their prefixes, in a shared formula's copies and a rule's formula too", () => {
+        const data =
+            '<row r="1"><c r="A1"><f>_xlfn.IFNA(B1,0)</f><v>0</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">_xlfn._xlws.SORT(C1:C2)</f></c></row><row r="2"><c r="B2"><f t="shared" si="0"/></c></row>';
+        const after =
+            '<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>_xlfn.XLOOKUP(B1,A:A,C:C)&gt;0</formula></cfRule></conditionalFormatting>';
+        const [sheet] = importedSheets(xlsxFixture({ sheets: [{ data, after }] }));
+        expect(formulaAt(sheet, 'A1')).toBe('=IFNA(B1,0)');
+        expect(formulaAt(sheet, 'B2')).toBe('=SORT(C2:C3)');
+        const [rule] = ruleList(sheet.records.conditionalFormat);
+        expect(rule).toMatchObject({ conditionName: 'formula' });
+        expect(JSON.stringify(rule)).toContain('XLOOKUP(');
+        expect(JSON.stringify(rule)).not.toContain('_xlfn');
+    });
+
+    // A stored formula counts its = too, so the longest <f> Excel writes is one character short of its limit.
+    test("a formula of Excel's longest length is kept, and a longer one is dropped with its value kept", () => {
+        const formula = (length: number) => `LEN("${'a'.repeat(length - 7)}")`;
+        const data = `<row r="1"><c r="A1"><f>${formula(MAX_FORMULA_LENGTH - 1)}</f><v>1</v></c><c r="B1"><f>${formula(MAX_FORMULA_LENGTH + 1)}</f><v>2</v></c></row>`;
+        const { sheets, warnings } = readXlsx(xlsxFixture({ sheets: [{ data }] }), {
+            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+            reserved: [],
+            sheetId: (index) => `sheet-${index}`,
+        });
+        expect(formulaAt(sheets[0], 'A1')).toBe(`=${formula(MAX_FORMULA_LENGTH - 1)}`);
+        expect(cellsOf(sheets[0])['0_1']).toEqual({ v: 2 });
+        expect(warnings).toEqual([{ code: 'formulas-dropped', count: 1 }]);
     });
 
     test('a formula reading an error computes as Excel would after an edit', () => {

@@ -30,7 +30,6 @@ import {
     EXCEL_EPOCH_MS,
     NUMERIC,
     TOP10_CONDITION,
-    withoutFuturePrefixes,
 } from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
 import { isReference } from './names';
@@ -113,7 +112,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 continue;
             }
             for (const rule of rules) {
-                const formulas = formulasOf(rule).map((formula) => withoutFuturePrefixes(xmlText(formula)));
+                const formulas = formulasOf(rule).map(xmlText);
                 context.charge(
                     0,
                     formulas.reduce((text, formula) => text + formula.length, 0),

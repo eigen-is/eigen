@@ -11,7 +11,7 @@ import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import { isOn, SML_NS } from '../../ooxml/ooxml';
-import { DAY_MS, DAYS_1904, EXCEL_EPOCH_MS, withoutFuturePrefixes } from '../../ooxml/spreadsheetml';
+import { DAY_MS, DAYS_1904, EXCEL_EPOCH_MS } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../messages';
 import type { SharedString } from './strings';
 import { readString, sharedStringText } from './strings';
@@ -248,7 +248,7 @@ function formulaOf(
     if (type === 'dataTable') return undefined;
     const si = xmlAttr(f, '', 'si') ?? '';
     if (type === 'shared' && !xmlAttr(f, '', 'ref')) return shared.get(si);
-    const text = withoutFuturePrefixes(xmlText(f));
+    const text = xmlText(f);
     const key = text ? context.stored(text, r, c) : undefined;
     if (type === 'shared') shared.set(si, key);
     return key;

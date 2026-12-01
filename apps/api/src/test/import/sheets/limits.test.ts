@@ -337,6 +337,20 @@ describe('each cap', () => {
         expect(result.cpuMs).toBeLessThan(2_000);
     }, 30_000);
 
+    // A formula was inlined and parsed before anything weighed it: one 9 MB <f> in a 41 KB file peaked at 1.87 GB, and
+    // with a defined name in it ran out of memory.
+    test("a formula past Excel's length is dropped before it is read", () => {
+        const sum = Array(4_500_000).fill('1').join('+');
+        for (const names of ['', `<definedNames>${definedName('S!$A$1')}</definedNames>`]) {
+            const result = measuredImport(
+                xlsx({ data: `<row r="1"><c r="A1"><f>big+${sum}</f><v>1</v></c></row>`, names }),
+            );
+            expect(result).toMatchObject({ cells: [1] });
+            expect(result.rssGrowth).toBeLessThan(256 * MB);
+            expect(result.cpuMs).toBeLessThan(2_000);
+        }
+    }, 60_000);
+
     // A validation is stored once over its ranges, so a 1 MB prompt over the whole grid costs its 1 MB once.
     test("a validation's prompt counts once, however many cells its range covers", () => {
         const prompt = `<dataValidations count="1"><dataValidation type="whole" operator="greaterThan" showInputMessage="1" prompt="${'a'.repeat(1_000_000)}" sqref="A1:XFD1048576"><formula1>1</formula1></dataValidation></dataValidations>`;

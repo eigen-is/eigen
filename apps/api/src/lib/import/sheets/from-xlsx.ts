@@ -21,7 +21,12 @@ import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import { DEFAULT_FONT_SIZE_PT, legalSheetNames } from '../../ooxml/spreadsheetml';
+import {
+    DEFAULT_FONT_SIZE_PT,
+    legalSheetNames,
+    MAX_FORMULA_LENGTH,
+    withoutFuturePrefixes,
+} from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
@@ -107,8 +112,10 @@ export function readXlsx(
             const part = book.pkg.zip.read(path);
             if (!part) continue;
             const id = ids[index];
+            // No Excel writes a longer formula, and one would be inlined and parsed before its key is weighed.
             const keyOf = (formula: string, row: number, column: number) => {
-                const typed = `=${inline(formula, written)}`;
+                if (formula.length > MAX_FORMULA_LENGTH) return undefined;
+                const typed = `=${inline(withoutFuturePrefixes(formula), written)}`;
                 const tree = parseA1(typed, row, column, findWritten);
                 const key =
                     'reason' in tree
@@ -161,7 +168,10 @@ export function readXlsx(
                         charge,
                         chargeElements: reads.elements.charge,
                         lost: losses.lost,
-                        formula: (formula) => rename(`=${inline(formula, written)}`).slice(1),
+                        formula: (formula) =>
+                            formula.length > MAX_FORMULA_LENGTH
+                                ? formula
+                                : rename(`=${inline(formula, written)}`).slice(1),
                         key: keyOf,
                     }),
                 },
