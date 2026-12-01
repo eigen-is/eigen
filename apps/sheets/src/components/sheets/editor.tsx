@@ -10,14 +10,12 @@ import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
 import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
-import { columnIndexToLabel } from '@workspace/lib/sheets';
-import { MAX_SHORT_TEXT } from '@workspace/lib/sheets/limits';
+import { columnIndexToLabel, isMediaName } from '@workspace/lib/sheets';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CardAttachmentDraft, CardFormPatch } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
-import { isSafeFileName } from '@workspace/lib/validation';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
 import type { ChartPanelState, WorkbookInstance } from '@workspace/sheet';
@@ -204,7 +202,7 @@ export function SheetEditor({
             const near: EigenClipboardImageItem[] = [];
             for (const item of items) {
                 const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
-                if (!isSafeFileName(mediaName) || mediaName.length > MAX_SHORT_TEXT) continue;
+                if (!isMediaName(mediaName)) continue;
                 if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
                     near.push(item);
                     continue;
