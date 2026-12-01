@@ -71,7 +71,8 @@ export function handleHeaderMouseDown(
             );
             return;
         }
-        commitEdit(ctx, apply);
+        // A refused edit stays open, and the press selects nothing.
+        if (!commitEdit(ctx, apply)) return;
     }
 
     if (axis === 'row') ctx.rowsSelected = true;

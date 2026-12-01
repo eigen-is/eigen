@@ -52,11 +52,13 @@ export const SHEET_HOTKEYS = {
     focusLock: 'Control+Shift+F',
 } as const satisfies Record<string, Hotkey>;
 
-// Enter and Tab type the open edit into its cell and select that cell, then each moves on from it.
-function commitAndSelect(ctx: Context, apply: Apply) {
+// Enter and Tab type the open edit into its cell and select that cell, then each moves on from it. A refused edit
+// stays open where it is, and nothing moves.
+function commitAndSelect(ctx: Context, apply: Apply): boolean {
     const [r, c] = ctx.editingCellPosition;
-    commitEdit(ctx, apply);
+    if (!commitEdit(ctx, apply)) return false;
     ctx.selections = normalizeSelection(ctx, [{ row: [r, r], column: [c, c], row_focus: r, column_focus: c }]);
+    return true;
 }
 
 // Whether a key changes an editor's text, or only moves or commands: Backspace, Space and Delete do, and so does a
@@ -78,8 +80,7 @@ export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) 
     if ((e.altKey || e.metaKey) && ctx.editingCellPosition.length > 0) {
         e.preventDefault();
     } else if (ctx.editingCellPosition.length > 0) {
-        commitAndSelect(ctx, apply);
-        moveHighlightCell(ctx, 'down', 1, 'rangeOfSelect');
+        if (commitAndSelect(ctx, apply)) moveHighlightCell(ctx, 'down', 1, 'rangeOfSelect');
         e.preventDefault();
     } else if ((ctx.selections?.length ?? 0) > 0) {
         const last = ctx.selections?.at(-1);
@@ -405,15 +406,16 @@ export function handleGlobalKeyDown(ctx: Context, apply: Apply, cellInput: HTMLD
         e.preventDefault();
     } else if (openFocusedDropdown(ctx, e)) {
         e.preventDefault();
-    } else if (key === 'Enter' && !ctx.allowEdit) {
+    } else if (key === 'Enter' && !ctx.allowEdit && ctx.editingCellPosition.length === 0) {
         // A read-only grid opens no editor, so Enter and Shift+Enter move on as Tab does.
         moveHighlightCell(ctx, 'down', e.shiftKey ? -1 : 1, 'rangeOfSelect');
         e.preventDefault();
     } else if (key === 'Enter') {
         handleGlobalEnter(ctx, apply, e);
     } else if (key === 'Tab') {
-        if (ctx.editingCellPosition.length > 0) commitAndSelect(ctx, apply);
-        moveHighlightCell(ctx, 'right', e.shiftKey ? -1 : 1, 'rangeOfSelect');
+        if (ctx.editingCellPosition.length === 0 || commitAndSelect(ctx, apply)) {
+            moveHighlightCell(ctx, 'right', e.shiftKey ? -1 : 1, 'rangeOfSelect');
+        }
         e.preventDefault();
     } else if (key === 'F2') {
         if (ctx.editingCellPosition.length > 0) {

@@ -132,7 +132,8 @@ export function handleCellAreaMouseDown(
             });
             return;
         }
-        commitEdit(ctx, apply);
+        // A refused edit stays open, and the press selects nothing.
+        if (!commitEdit(ctx, apply)) return;
     }
     ctx.selectionActive = true;
 

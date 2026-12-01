@@ -257,12 +257,27 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
         expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 0 });
     });
 
-    test('a read-only grid that still holds an open edit types nothing', () => {
-        const { ctx, cellInput, applied, apply } = editing('42');
-        ctx.allowEdit = false;
-        keyDown(ctx, 'Tab', { cellInput, apply });
-        expect(applied).toEqual([]);
-        expect(ctx.editingCellPosition).toEqual([]);
+    // A reload makes the grid read-only for a moment; the edit waits for it, its text kept.
+    test('a read-only grid that still holds an open edit types nothing and keeps the edit open where it is', () => {
+        for (const key of ['Tab', 'Enter']) {
+            const { ctx, cellInput, applied, apply } = editing('42');
+            ctx.allowEdit = false;
+            keyDown(ctx, key, { cellInput, apply });
+            expect(applied).toEqual([]);
+            expect(ctx.editingCellPosition).toEqual([1, 1]);
+            expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 1 });
+        }
+    });
+
+    test('a formula too long to store is refused with the edit kept open where it is, as in Excel', () => {
+        for (const key of ['Tab', 'Enter']) {
+            const { ctx, cellInput, applied, apply } = editing(`=${'1+'.repeat(5_000)}1`);
+            keyDown(ctx, key, { cellInput, apply });
+            expect(applied).toEqual([]);
+            expect(ctx.warning).toBe('This formula is too long.');
+            expect(ctx.editingCellPosition).toEqual([1, 1]);
+            expect(ctx.selections?.[0]).toMatchObject({ row_focus: 1, column_focus: 1 });
+        }
     });
 });
 

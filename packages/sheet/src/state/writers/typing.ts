@@ -14,18 +14,21 @@ import { cancelNormalSelected } from '../modules/cell';
 import { getCellTextInfo } from '../modules/text';
 import type { Apply } from '../session';
 
-// Ends the open edit and types its text into the cell it was opened on.
-export function commitEdit(ctx: Context, apply: Apply): void {
+// Types the open editor's text into the cell it was opened on and ends the edit. A refused text keeps the edit open,
+// its text there to fix, as Excel does, and so does a grid that may not edit, as during a reload: false then.
+export function commitEdit(ctx: Context, apply: Apply): boolean {
     const [row, column] = ctx.editingCellPosition;
     const typed = ctx.getRefs().cellInput.current?.innerText ?? '';
-    cancelNormalSelected(ctx);
     // The editor ends a line of a contenteditable with a break of its own.
-    typeCell(ctx, apply, row, column, typed.endsWith('\n') ? typed.slice(0, -1) : typed);
+    if (!typeCell(ctx, apply, row, column, typed.endsWith('\n') ? typed.slice(0, -1) : typed)) return false;
+    cancelNormalSelected(ctx);
+    return true;
 }
 
-export function typeCell(ctx: Context, apply: Apply, row: number, column: number, typed: string): void {
+// False when the text is refused or the grid may not edit; true when it is written or the cell holds it already.
+export function typeCell(ctx: Context, apply: Apply, row: number, column: number, typed: string): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet || !ctx.allowEdit) return;
+    if (!sheet || !ctx.allowEdit) return false;
     const look = sheet.look(row, column);
     const formats: FormatOp[] = [];
     const input: InputOp = { kind: 'input', sheet: sheet.id, cells: [[row, column, null]] };
@@ -39,9 +42,9 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
         );
         if (typeof stored !== 'string') {
             ctx.warning = 'This formula is too long.';
-            return;
+            return false;
         }
-        if (stored === sheet.content(row, column)?.f) return;
+        if (stored === sheet.content(row, column)?.f) return true;
         input.texts = [stored];
         content = { f: 0 };
     } else if (look.fa === '@') content = { v: typed };
@@ -60,9 +63,9 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     }
     const held = sheet.content(row, column);
     // A rich cell opened and closed with its text as it was keeps its runs, and a cell typed over keeps its link.
-    if (held?.s && textOf(held.s) === typed) return;
+    if (held?.s && textOf(held.s) === typed) return true;
     if (content && held?.link) content.link = held.link;
-    if (content?.f === undefined && isEqual(content, held)) return;
+    if (content?.f === undefined && isEqual(content, held)) return true;
     // Text that wraps grows its row to show it whole, laid out as the painter does, 2 px in from a box 2 px smaller
     // each way. A row sized by hand or tall enough stays, and a merge, which one column does not measure, grows none.
     const { size, custom, hidden } = sheet.row(row);
@@ -96,4 +99,5 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     }
     input.cells = [[row, column, content]];
     apply([...formats, input]);
+    return true;
 }
