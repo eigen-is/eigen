@@ -181,6 +181,9 @@ describe('a batch', () => {
         const { batch } = bodyOf(spec, { id: 't' });
         const link = { type: 'webpage' as const, address: 'https://eigen.is' };
         expect(parts(batch(inputOp('s', { cells: [[4, 0, { v: 'a', link }]] })))).toEqual([['s', ['extras']]]);
+        // The quote mark alone is an extra, in a run and in a listed cell.
+        expect(parts(batch(inputOp('s', { runs: [[[6, 0, 7, 0], { v: 'b', qp: 1 }]] })))).toEqual([['s', ['extras']]]);
+        expect(parts(batch(inputOp('s', { cells: [[9, 0, { v: 'c', qp: 1 }]] })))).toEqual([['s', ['extras']]]);
         expect(parts(batch({ kind: 'format', sheet: 's', ranges: [[0, 0, 3, 3]], set: { bl: 1 } }))).toEqual([
             ['s', ['bands', 'extras']],
         ]);
