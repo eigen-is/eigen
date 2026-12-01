@@ -810,6 +810,15 @@ describe('the log', () => {
         expect(session.context().warning).toBe('This edit is too large.');
     });
 
+    test('an edit no reader of the log would read enters no log, and says so', () => {
+        const { document, session, stop } = open();
+        edit(session, [typed(1_048_576, 'past the last row')]);
+        frames.run();
+        stop();
+        expect(document.log).toEqual([]);
+        expect(session.context().warning).toBe('This edit could not be made.');
+    });
+
     test('a press of undo appends the batch the worker made, and redo the edit again', () => {
         const { session, stop, value, logged } = open();
         edit(session, [typed(0, 'typo')]);
@@ -2011,7 +2020,7 @@ describe('the door: what the worker has not taken is written again after each po
         end();
     });
 
-    test('L2 row: an own batch the worker reads as no batch posts the book whole, and no text written ahead stays', () => {
+    test('L2 row: an own batch no reader would read is refused, so nothing of it is written ahead', () => {
         const { apply, sheet, document, settle, end } = door([{ id: 'S', cells: { A1: 'held' } }]);
         // Cells out of column order: no reader takes the batch.
         apply(
@@ -2019,20 +2028,14 @@ describe('the door: what the worker has not taken is written again after each po
                 cells: [
                     [0, 1, { v: 'ahead' }],
                     [0, 0, { v: 'ahead too' }],
-                    [1, 0, { f: '=R[-1]C' }],
                 ],
             }),
         );
-        expect(readEntry(document.log[0])).toBeNull();
-        expect([sheet().value(0, 0), sheet().value(0, 1), sheet().formula(1, 0)]).toEqual([
-            'ahead too',
-            'ahead',
-            '=A1',
-        ]);
+        expect(document.log).toEqual([]);
+        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(['held', null]);
         apply(cell(2, 2, { v: 'after' }));
         const { shown, whole } = settle();
         expect(shown).toEqual(whole);
-        expect([sheet().value(0, 0), sheet().value(0, 1), sheet().formula(1, 0)]).toEqual(['held', null, null]);
         expect(sheet().value(2, 2)).toBe('after');
         end();
     });
