@@ -45,6 +45,7 @@ type CellTextWordGroup = {
     fs?: number;
     inline?: boolean;
     wrap?: boolean;
+    splitIndex?: number;
     cancelLine?: LineSegment;
     underLine?: LineSegment[];
 };
@@ -334,6 +335,7 @@ function wrappedText(
                 height,
                 left: 0,
                 top: 0,
+                splitIndex,
                 asc: measured.actualBoundingBoxAscent,
                 desc: measured.actualBoundingBoxDescent,
                 inline: true,
@@ -360,6 +362,7 @@ function wrappedText(
                         height: measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent,
                         left: 0,
                         top: 0,
+                        splitIndex,
                         asc: measured.actualBoundingBoxAscent,
                         desc: measured.actualBoundingBoxDescent,
                         inline: true,
@@ -454,6 +457,7 @@ function wrappedText(
                         height: breakAfter.height,
                         left: 0,
                         top: 0,
+                        splitIndex,
                         asc: breakAfter.asc,
                         desc: breakAfter.desc,
                         fs: fontSize,
@@ -472,6 +476,7 @@ function wrappedText(
                         height: preTextHeight,
                         left: 0,
                         top: 0,
+                        splitIndex,
                         asc: ends.actualBoundingBoxAscent,
                         desc: ends.actualBoundingBoxDescent,
                         fs: fontSize,
@@ -491,6 +496,7 @@ function wrappedText(
                     height: textHeight,
                     left: 0,
                     top: 0,
+                    splitIndex,
                     asc: measured.actualBoundingBoxAscent,
                     desc: measured.actualBoundingBoxDescent,
                     fs: fontSize,
