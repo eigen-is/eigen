@@ -4,7 +4,6 @@
 
 import type { Context } from '../context';
 import type { Freeze } from '../types';
-import { colLocationByIndex, rowLocationByIndex } from './location';
 
 export function freezeOf(ctx: Context): Freeze | undefined {
     const { frozenRows, frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
@@ -191,11 +190,11 @@ function farEnd([first, last]: readonly number[], focus: number | undefined) {
 export function getFrozenHandleTop(ctx: Context) {
     const { frozenRows } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
     if (!frozenRows) return ctx.scrollTop;
-    return rowLocationByIndex(frozenRows - 1, ctx.visibledatarow)[1] + ctx.scrollTop;
+    return ctx.visibledatarow[frozenRows - 1] + ctx.scrollTop;
 }
 
 export function getFrozenHandleLeft(ctx: Context) {
     const { frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
     if (!frozenColumns) return ctx.scrollLeft;
-    return colLocationByIndex(frozenColumns - 1, ctx.visibledatacolumn)[1] - 2 + ctx.scrollLeft;
+    return ctx.visibledatacolumn[frozenColumns - 1] - 2 + ctx.scrollLeft;
 }
