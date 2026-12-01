@@ -17,7 +17,7 @@ A tick box turns a cell into a box you click instead of a cell you type `TRUE` o
 
 You can also right-click the selection and choose **Tick box**. Both routes do the same thing, and neither opens a dialog.
 
-Empty cells in the selection get the value `FALSE` and show an empty box. Cells that already hold `TRUE` or `FALSE` keep the value they have, so pointing tick boxes at a column you filled in earlier does not change your data.
+Empty cells in the selection get the value `FALSE` and show an empty box, as far as your data reaches. Empty cells past your data show an empty box too. Cells that already hold `TRUE` or `FALSE` keep the value they have, so pointing tick boxes at a column you filled in earlier does not change your data.
 
 If you select a whole column by clicking its letter, Sheets covers the rows that hold something, not all thousand empty rows below them.
 
