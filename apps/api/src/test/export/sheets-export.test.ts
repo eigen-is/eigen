@@ -405,7 +405,31 @@ describe('Sheets xlsx export — a row Excel would refit', () => {
         const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');
         expect(xml).toContain('<row r="1" ht="15" customHeight="1">');
         expect(xml).toContain('<row r="3" ht="15" customHeight="1">');
-        expect(sizedRows(importedSheets(buffer)[0])).toEqual(sizedRows(imported));
+        // The writer pins every height the editor draws, so each row comes back custom.
+        const [size] = sizedRows(imported).map(([, attrs]) => attrs.size);
+        expect(importedSheets(buffer)[0].rows).toEqual([
+            [[0, 0], { custom: 1 }],
+            [[1, 1], { size, custom: 1 }],
+            [[2, 2], { custom: 1 }],
+        ]);
+    });
+
+    // The writer pins every height the editor draws, so a sized row that isn't custom comes back custom.
+    test('a custom row keeps customHeight through our writer, at the default height too', () => {
+        const rows: SheetContent['rows'] = [
+            [[0, 0], { custom: 1 }],
+            [[1, 1], { size: 40, custom: 1 }],
+            [[3, 3], { custom: 1, hidden: 1 }],
+        ];
+        const buffer = exportXlsx(
+            bookOf({ cells: { A1: 'plain', A2: 'tall' }, rows: [...rows, [[5, 5], { size: 40 }]] }),
+        );
+        const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml');
+        expect(xml).toContain('<row r="1" ht="15" customHeight="1">');
+        expect(xml).toContain('<row r="2" ht="30" customHeight="1">');
+        expect(xml).toContain('<row r="4" ht="15" customHeight="1" hidden="1">');
+        expect(xml).toContain('<row r="6" ht="30" customHeight="1">');
+        expect(importedSheets(buffer)[0].rows).toEqual([...rows, [[5, 5], { size: 40, custom: 1 }]]);
     });
 
     test('a wrapped or large row the sheet leaves at the default is written custom at the default', () => {

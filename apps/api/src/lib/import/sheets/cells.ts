@@ -44,6 +44,8 @@ export type Grid = {
     cells: GridCell[];
     // In points, as written.
     heights: Map<number, number>;
+    // The sized rows the file marks customHeight: a height the user set by hand, which an edit never refits.
+    custom: Set<number>;
     hidden: Set<number>;
     // The rows the file marks customFormat, each with its look, which the cells of the row the file leaves out wear.
     looks: Map<number, Look>;
@@ -73,6 +75,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
     const grid: Grid = {
         cells: [],
         heights: new Map(),
+        custom: new Set(),
         hidden: new Set(),
         looks: new Map(),
         dates: new Set(),
@@ -106,6 +109,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         if (pixels > 0) {
             if (!grid.heights.has(r)) context.charge(1, 0);
             grid.heights.set(r, height);
+            if (custom) grid.custom.add(r);
         }
         // A row's style counts only when the row marks it custom, and then style 0 too, plain over its columns' looks.
         const rowLook = isOn(xmlAttr(row, '', 'customFormat')) === true ? styleOf(row) : undefined;
