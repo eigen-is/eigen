@@ -19,10 +19,10 @@ import type { Look, ThemePalette } from './styles';
 import { DATE_LOOK, NO_LOOK } from './styles';
 
 type GridContext = {
-    looks: Look[];
+    looks: readonly Look[];
     // The columns' own looks, ascending, which a cell without a look of its own wears below its row's.
     columns: readonly [Span, Look][];
-    strings: SharedString[];
+    strings: readonly SharedString[];
     date1904: boolean;
     palette: ThemePalette;
     // Called for each place the grid emits, with the characters it writes, for a rich string's runs, and for each

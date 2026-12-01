@@ -17,7 +17,7 @@ type NameInliner = (formula: string, sheet: string) => string;
 
 // The walk over a formula's text is charged with `charge`, which throws past the import's budget.
 export function nameInliner(
-    names: DefinedName[],
+    names: readonly DefinedName[],
     lost: LossCounter['lost'],
     charge: (chars: number) => void,
 ): NameInliner {

@@ -22,7 +22,7 @@ import {
 } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES } from '../messages';
 
-export type ThemePalette = string[];
+export type ThemePalette = readonly string[];
 
 export type Look = {
     // What every cell of the format wears, its number format in `fa` with month and minute in the Google convention.

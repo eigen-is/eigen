@@ -88,7 +88,7 @@ type DrawingContext = {
 
 // Each drawing's charts and pictures onto its sheet, in file order. One the reader can't place or draw is left out
 // and counted, and a chart part is read once however many anchors name it.
-export function placeDrawings(drawings: Drawing[], context: DrawingContext): void {
+export function placeDrawings(drawings: readonly Drawing[], context: DrawingContext): void {
     const costs = new Map<XmlElement, number>();
     const specs = new Map<XmlElement, ChartSpec | undefined>();
     let placed = 0;

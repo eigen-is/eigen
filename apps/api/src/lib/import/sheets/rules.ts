@@ -40,7 +40,7 @@ import { dxfLook, resolveColor } from './styles';
 type RulesContext = {
     // The sheet's id, which scopes its rules' ids in the book.
     id: string;
-    dxfs: DxfLook[];
+    dxfs: readonly DxfLook[];
     palette: ThemePalette;
     date1904: boolean;
     // A 1904 workbook's date cells, by cellKey.
