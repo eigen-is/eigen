@@ -636,6 +636,17 @@ describe('engine/book/apply-sheet — the limit on sheets', () => {
         expect([book.sheets.has('c'), book.sheets.has('x0'), book.sheets.size]).toEqual([false, true, MAX_SHEETS]);
     });
 
+    test('a copy counts as the sheet it adds, before it is built, and a copy of a sheet that is gone for nothing', () => {
+        const book = full();
+        const built = spyOn(book, 'addSheets');
+        const copy = (from: string): SheetOp => ({ kind: 'sheet', copy: from, id: 'k', order: 'a1' });
+        expect(refusalOf(() => applyOps(book, [copy('x0')]))).toBe('too-many-sheets');
+        expect(built).toHaveBeenCalledTimes(0);
+        expect(applyOps(book, [copy('gone')])).toEqual([]);
+        applyOps(book, [{ kind: 'sheet', delete: ['x1'] }, copy('x0')]);
+        expect([book.sheets.has('k'), book.sheets.size]).toEqual([true, MAX_SHEETS]);
+    });
+
     test('an add of a sheet the book holds and a delete of one it does not count for nothing', () => {
         const book = full();
         const before = bytes(book);
