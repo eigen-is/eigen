@@ -34,9 +34,10 @@ export function mergeBorder(ctx: Context, row: number, column: number) {
     };
 }
 
+// Grows the selection over one merge it meets, on the axes where the selection's edge falls inside the merge.
 function mergeMove(
     ctx: Context,
-    [row_st, col_st, row_ed, col_ed]: Rect,
+    [rowStart, columnStart, rowEnd, columnEnd]: Rect,
     columnSelected: number[],
     rowSelected: number[],
     top: number,
@@ -44,62 +45,30 @@ function mergeMove(
     left: number,
     width: number,
 ): [number[], number[], number, number, number, number] | null {
-    let matched = false;
+    const border = mergeBorder(ctx, rowStart, columnStart);
+    if (!border) return null;
+    const [rowTop, rowBottom] = border.row;
+    const [columnLeft, columnRight] = border.column;
 
-    columnSelected[0] = Math.min(columnSelected[0], columnSelected[1]);
-    rowSelected[0] = Math.min(rowSelected[0], rowSelected[1]);
-
-    if (
-        (columnSelected[0] <= col_st &&
-            columnSelected[1] >= col_ed &&
-            rowSelected[0] <= row_st &&
-            rowSelected[1] >= row_ed) ||
-        (!(columnSelected[1] < col_st || columnSelected[0] > col_ed) &&
-            !(rowSelected[1] < row_st || rowSelected[0] > row_ed))
-    ) {
-        const mergeset = mergeBorder(ctx, row_st, col_st);
-        if (mergeset) {
-            const row = mergeset.row[1];
-            const row_pre = mergeset.row[0];
-            const col = mergeset.column[1];
-            const col_pre = mergeset.column[0];
-
-            if (!(columnSelected[1] < col_st || columnSelected[0] > col_ed)) {
-                if (rowSelected[0] <= row_ed && rowSelected[0] >= row_st) {
-                    height += top - row_pre;
-                    top = row_pre;
-                    rowSelected[0] = row_st;
-                }
-
-                if (rowSelected[1] >= row_st && rowSelected[1] <= row_ed) {
-                    height = row - top;
-
-                    rowSelected[1] = row_ed;
-                }
-            }
-
-            if (!(rowSelected[1] < row_st || rowSelected[0] > row_ed)) {
-                if (columnSelected[0] <= col_ed && columnSelected[0] >= col_st) {
-                    width += left - col_pre;
-                    left = col_pre;
-                    columnSelected[0] = col_st;
-                }
-
-                if (columnSelected[1] >= col_st && columnSelected[1] <= col_ed) {
-                    width = col - left;
-
-                    columnSelected[1] = col_ed;
-                }
-            }
-
-            matched = true;
-        }
+    if (rowSelected[0] <= rowEnd && rowSelected[0] >= rowStart) {
+        height += top - rowTop;
+        top = rowTop;
+        rowSelected[0] = rowStart;
     }
-
-    if (matched) {
-        return [columnSelected, rowSelected, top, height, left, width];
+    if (rowSelected[1] >= rowStart && rowSelected[1] <= rowEnd) {
+        height = rowBottom - top;
+        rowSelected[1] = rowEnd;
     }
-    return null;
+    if (columnSelected[0] <= columnEnd && columnSelected[0] >= columnStart) {
+        width += left - columnLeft;
+        left = columnLeft;
+        columnSelected[0] = columnStart;
+    }
+    if (columnSelected[1] >= columnStart && columnSelected[1] <= columnEnd) {
+        width = columnRight - left;
+        columnSelected[1] = columnEnd;
+    }
+    return [columnSelected, rowSelected, top, height, left, width];
 }
 
 // Grows a selection over every merge it meets, and over the merges those reach in turn.
@@ -167,13 +136,13 @@ function isWholeRowRef(range: RangeOrWholeAxis): range is { row: number[]; colum
 }
 
 // A range as text like A1:A2. Null rows make a whole-column ref (`A:A`), null columns a whole-row ref (`1:1`).
-export function getRangetxt(ctx: Context, sheetId: string, range: RangeOrWholeAxis, currentId?: string) {
+export function getRangetxt(
+    ctx: Context,
+    sheetId: string,
+    range: RangeOrWholeAxis,
+    currentId: string = ctx.currentSheetId,
+) {
     let sheettxt = '';
-
-    if (currentId == null) {
-        currentId = ctx.currentSheetId;
-    }
-
     if (sheetId !== currentId) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet) return '';
@@ -220,24 +189,10 @@ export function referenceRange(ctx: Context, txt: string): FormulaDependency | n
     return { row: [range.row[0], lastRow], column: [range.column[0], lastColumn], sheetId: range.sheetId };
 }
 
-export function getRangeByTxt(ctx: Context, txt: string) {
-    let range: (FormulaDependency | null)[] = [];
-    if (txt.indexOf(',') !== -1) {
-        const arr = txt.split(',');
-        for (let i = 0; i < arr.length; i += 1) {
-            if (iscelldata(arr[i])) {
-                range.push(referenceRange(ctx, arr[i]));
-            } else {
-                range = [];
-                break;
-            }
-        }
-    } else {
-        if (iscelldata(txt)) {
-            range.push(referenceRange(ctx, txt));
-        }
-    }
-    return range;
+// The cells of a list of references such as A1:B2,C3, or none when any part is no reference.
+export function getRangeByTxt(ctx: Context, txt: string): (FormulaDependency | null)[] {
+    const parts = txt.split(',');
+    return parts.every(iscelldata) ? parts.map((part) => referenceRange(ctx, part)) : [];
 }
 
 // The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.
