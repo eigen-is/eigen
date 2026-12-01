@@ -1,8 +1,8 @@
 # Identity: how Eigen names people
 
-**Status:** ruled from 27 to 30 November 2026, and built on `develop` since 30 November 2026, all but the eigen.is scripts ([5.5](#55-eigenis)). [Section 9](#9-the-owners-rulings) lists the rulings. Raised in [issue #16](https://github.com/eigen-is/eigen/issues/16). Related: [PROPOSAL_SSO.md](PROPOSAL_SSO.md), [ACL.md](../ACL.md), [STORAGE.md](../STORAGE.md), [CALENDAR.md](../CALENDAR.md), [SERVER-SETTINGS.md](../SERVER-SETTINGS.md).
+**Status:** built on `develop` since 30 November 2026, all but the eigen.is scripts ([5.5](#55-eigenis)). [IDENTITY.md](../IDENTITY.md) now says how identity works, and where the two differ, IDENTITY.md wins. This proposal stays only until the SSO work of [issue #16](https://github.com/eigen-is/eigen/issues/16) is merged, because the issue links to it. Then it is deleted. What builds on top is [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md). [Section 9](#9-the-owners-rulings) lists the rulings.
 
-The document has two parts. **Part A** is the identity change, the work for 0.5.0. **Part B** shows what can be built on top later. Part B is not part of the 0.5.0 work.
+Part B, what can be built on top later, moved to [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md).
 
 ## In short
 
@@ -105,7 +105,7 @@ A **member** is a person with a password or an SSO login. A **guest** is an outs
 
 **Member domains and guest addresses never overlap.**
 
-- **One function answers "is this address on a member domain?"**, and every identity question calls it. It is `isMemberDomainAddress` in `apps/api/src/lib/config/server-config.ts`, and it is synchronous. In 0.5.0 it answers for the server's mail domain (acme.com), so for now it returns `isInternalAddress`. With SSO the same function also answers yes for each provider's domain and for any domain a member still has an address on ([section 6](#6-sso-how-it-fits)).
+- **One function answers "is this address on a member domain?"**, and every identity question calls it. It is `isMemberDomainAddress` in `apps/api/src/lib/config/server-config.ts`, and it is synchronous. In 0.5.0 it answers for the server's mail domain (acme.com), so for now it returns `isInternalAddress`. With SSO the same function also answers yes for each domain on `memberDomains`, a list in `config.json` that only grows ([section 6](#6-sso-how-it-fits)).
 - **Mail asks its own questions, in the same file.** `isInternalAddress` says which recipients this server delivers to (`lib/mail/mail-domain.ts`). It says who sends as themselves (`sendsAsThemselves` in `lib/mailer/mailer.ts`). It says whether a mail link carries the recipient's address (`buildAttachmentUrl` in `lib/mailer/mail-template.ts`). These callers stay on `isInternalAddress`, because this server does not deliver mail to an SSO provider's domain. `isHostedAddress` says whether this server keeps the address's mailbox: the mail app is on and the address is on the mail domain. `isRoleAddress` says whether an address is a role mailbox on the mail domain, for mail (`lib/mail/mail.ts`) and for identity.
 - **A member's address is always on a member domain.** The screens build `username@mailDomain` (setup, the Admin app and the waitlist), and the server checks it. `user.create.before` in `lib/auth/auth.ts` refuses an address off the member domain, and a role address. Guest creation does not pass the create hook, so every account the hook sees is a member.
 - **An address does not change.** `user.update.before` refuses an update whose `email` no account holds, because the hook is not told whose row changes. An update that changes only the name or the photo has no `email`, so a guest who changes their name passes. The admin role has no `set-email` right.
@@ -290,7 +290,7 @@ A token counts as ten characters because a member token is 35 characters long, s
 - **The board's filters compare references**, not addresses (`matchesCommentFilter`). So "assigned to me" means the assignee is my reference.
 - **A card's creator.** A card is a task on a Stickies board and a comment in every other document. Its `creator` lives inside the collaborative document, and the browser writes it. It stores a reference and is only shown (`CreatedByMeta`). The server decides nothing with it. The same holds for the `creator` on a Stickies column, which nothing reads yet. A stored `creator` that is no reference reads as no creator.
 - **No container keeps a list of names.** A member's name is looked up by id. A deleted member's name comes from the server's list of former members.
-- **This reverses the old rule in [STORAGE.md](../STORAGE.md)** that a container names users by email. A container names a member by id, the names come from the server, and an export carries the names with it ([Part B](#b3-noted-during-the-rulings)).
+- **This reverses the old rule in [STORAGE.md](../STORAGE.md)** that a container names users by email. A container names a member by id, the names come from the server, and an export carries the names with it ([Part B](PROPOSAL_IDENTITY_NEXT.md#noted-during-the-rulings)).
 
 ### 3.6 Data from before 0.5.0
 
@@ -656,17 +656,17 @@ SSO means: sign in with your company account (authentik, Keycloak). It is built 
 
 - **The login is bound to the provider and its `sub`**, not to the address. The `sub` is the fixed id the provider gives each person. better-auth already stores it (`accountId` on the `account` row) and looks it up first (`handleOAuthUserInfo`). So: provider + `sub` → person id.
 - **The provider must give each person a `sub` that is never reused.** Keycloak and authentik do by default. But authentik can be set to use the username or the address as `sub`. Then a new Anna gets old Anna's `sub`, and if old Anna's account still exists, new Anna signs in to it. Eigen cannot see this from outside and no guard catches it. So the screen where the owner adds a provider says it, and so do the docs.
-- **A provider's domain becomes a member domain.** The one function of [2.4](#24-members-and-guests) then also answers yes for it. The address a provider sends must be on that provider's own domain. Any other address is refused. So an SSO login can never touch a guest.
-- **Adding a provider whose domain has guests.** Say Acme adds a provider for partner.com, and three guests have partner.com addresses. The owner is shown these guests and must confirm. Then they are deleted, and the share registry rows for their addresses go too. Their old shares and messages stay under the plain address and belong to nobody. Such an entry looks dead in a share list, with a remove button. The partner.com people sign in with SSO as new members, and what they need is shared again.
-- **A domain stays a member domain** as long as a member has an address on it, also after its provider is removed. Known and accepted: once the provider is removed and the last member on that domain is deleted, the domain is a guest domain again, and old stored entries match a returning guest.
+- **A provider's domain becomes a member domain** at the DNS check, not when the provider is added. It goes on `memberDomains` in `config.json`, next to `mailDomain`, and the one function of [2.4](#24-members-and-guests) then also answers yes for it. One provider per domain, matched exactly, with no subdomains. The address a provider sends must be on that provider's own domain. Any other address is refused. So an SSO login can never touch a guest.
+- **Adding a provider whose domain has guests.** Say Acme adds a provider for partner.com, and three guests have partner.com addresses. At the DNS check the owner is shown these guests and must confirm. Then they are deleted, and the share registry rows for their addresses go too. Their old shares and messages stay under the plain address and belong to nobody. Such an entry looks dead in a share list, with a remove button. The partner.com people sign in with SSO as new members, and what they need is shared again.
+- **A domain stays a member domain for good**, also after its provider is removed and its last member is deleted. The list only grows, so an old stored address never matches a returning guest.
 - **The fallback.** When the `sub` is unknown, better-auth looks for an account with the same address and links the login to it. Today this is blocked by a default setting, `requireLocalEmailVerified`: Eigen makes every member with `emailVerified: false`.
 - **Old password accounts: an admin marks each account "may use SSO".** The default stays. The mark sets `emailVerified`, which members do not use for anything else. One button can mark all current members. An account nobody marked cannot be taken over. When something is forgotten, the result is "cannot sign in", not "wrong person signed in".
 - **The provider's domain is proven with a DNS record** (the plugin's `domainVerification`), which the owner sets once. Without it the plugin links nothing, marked or not. It adds one column to the provider table and two owner-only plugin routes.
-- **An account that SSO creates is marked at that moment.** Otherwise, after the owner removes a provider and adds it again, those members cannot sign in until an admin marks each one.
+- **Removing a provider clears the mark of every account on its domain**, before the delete. Removing a provider also removes its logins, so after a re-add every `sub` is unknown. Without this, a new person who got old Anna's address in the meantime would be linked to old Anna's account. After the re-add, an admin marks the accounts again. An account that SSO creates is not marked.
 - **The guards live in `user.validateUserInfo`.** That hook runs before the user or the login is written, and at every sign-in. It refuses an address that is not on the provider's domain, a second `sub` from the same provider for one account (same address, other `sub`, is a new person), and the owner or an admin.
 - **An admin never signs in with SSO, also after a promotion.** The hook runs at every sign-in, so a member who used SSO and is later made an admin is refused at the next one. The Admin app says so at the promotion: "This person signs in with SSO. As an admin they need a password. Set one now."
 - **`overrideUserInfo` stays off** in v1. It would copy the provider's address over `user.email` at each sign-in.
-- **A provider's issuer cannot be edited.** The bind is to the provider's id. Delete and add again.
+- **A provider's issuer and domain cannot be edited.** The bind is to the provider's id. Delete and add again.
 - **Eigen's own owner-only route reads the provider's settings page.** It accepts only public addresses and saves them directly, so `trustedOrigins` stays as it is. The server fetches an address a person typed, as the S3 check routes already do (`routes/settings.ts`, `lib/storage/s3-storage.ts`) with no address check. This route's check is complete: every address the name resolves to is checked, the connection goes to the checked address, no redirect is followed, and there is a timeout and a size limit.
 - **A setting in the server's environment allows a provider on a private network.** It is off by default. Development and the tests need it, and so does a self-hoster with a login system on a home network.
 
@@ -710,7 +710,7 @@ The rich message box changes no stored format, so it reaches `develop` by itself
 - **The first start of 0.5.0 lasts as long as the pass.** Eigen serves nobody until it ends. A copy of a development server took seconds, and a large install is not measured ([5.15](#515-the-health-check-during-a-long-pass)).
 - **0.5.0 waits for the identity change** and for the formula engine rewrite. The public announcement moves by that much.
 - **Raw data is no longer readable by eye.** Every name on screen is a lookup, so the browser needs a people cache.
-- **A container no longer describes itself.** A chat names its members by id, which another server cannot show. A chat that named its people by address read the same on any server. That is a real loss, and an export that carries the names is the answer ([Part B](#b3-noted-during-the-rulings)).
+- **A container no longer describes itself.** A chat names its members by id, which another server cannot show. A chat that named its people by address read the same on any server. That is a real loss, and an export that carries the names is the answer ([Part B](PROPOSAL_IDENTITY_NEXT.md#noted-during-the-rulings)).
 - **Typing an address no longer mentions someone.** You pick the person. An old message shows a mention as the address it named. The changelog and the help article say so.
 - **Mail trusts the From line for a member sender.** A forged From on the own domain shows the member, as the From line itself does. A mail notification has no actor.
 - **A visitor on a public link receives the address of a guest who made a card or a column**, from the document's own content.
@@ -726,7 +726,7 @@ In the design:
 Found missing by a cold review, not yet ruled:
 
 - **The SSO lifecycle.** With SSO the common case is not "deleted, then reused" but an old account nobody deleted, while the provider gives the address to a new person with a new `sub`. The new person is refused (the honest limit of [section 6](#6-sso-how-it-fits)). The fix is an admin flow to deactivate or delete the old account, which is its own roadmap row. It should be tied to SSO.
-- **The alias rule, as a principle.** "An address a living member ever held is not given to someone else" is what makes an address change work for mail and calendar. It sits in [Part B](#b1-several-addresses-per-person) as a table.
+- **The alias rule, as a principle.** "An address a living member ever held is not given to someone else" is what makes an address change work for mail and calendar. It sits in [Part B](PROPOSAL_IDENTITY_NEXT.md#several-addresses-per-person) as a table.
 - **A warning on reuse.** Creating an account with a former member's address could tell the admin that mail and invitations to it reach the new person.
 - **The first share under SSO.** "You cannot share with a colleague before their account exists" bites every new colleague when accounts are made at the first sign-in. Teams soften it. It will be the first complaint.
 
@@ -755,7 +755,7 @@ The model:
 The domain rule:
 
 - [x] Member domains and guest addresses never overlap. The server refuses a member with an outside address. A list of extra member domains that the owner adds by hand comes later.
-- [x] One function answers "is this address on a member domain". In 0.5.0 it answers for the mail domain. With SSO the same function also answers for a provider's domain and for a domain a member still has an address on.
+- [x] One function answers "is this address on a member domain". In 0.5.0 it answers for the mail domain. With SSO the same function also answers for a provider's domain. (Changed 1 December: a provider's domain joins a stored list that only grows, at its DNS check, in place of "a domain a member still has an address on".)
 - [x] You cannot share with a colleague before their account exists. The refusal says what to do: ask an admin to create the account, or share with a team.
 - [x] An outside person (a freelancer at jan@other.org) cannot be a member. A tool "this guest is now this member" is a possible later addition.
 - [x] Adding an SSO provider for a domain that has guests: the owner sees them, confirms, and they are deleted.
@@ -832,95 +832,19 @@ The order:
 
 SSO choices:
 
-- [x] Old password accounts: an admin marks accounts "may use SSO". The provider's domain is proven with a DNS record, and an account that SSO creates is marked at that moment.
+- [x] Old password accounts: an admin marks accounts "may use SSO". The provider's domain is proven with a DNS record. (Changed 1 December: an account that SSO creates is not marked, and removing a provider clears the marks on its domain. See [PROPOSAL_SSO.md § 11](PROPOSAL_SSO.md#11-the-owners-rulings).)
 - [x] A member who signs in with SSO and is later made an admin is refused at the next SSO sign-in. The Admin app asks for a password at the promotion.
 - [x] The owner route reads the provider's settings page itself, public addresses only. A setting in the server's environment allows a provider on a private network, from the first version.
 - [x] 2FA required for the owner and admins: yes, but as its own item in the roadmap's Security pack, after the action that removes 2FA for a person who lost it. Not part of the identity change or of SSO.
 - [x] An address change is refused in `user.update.before` until the address-change feature exists, and the admin role loses the `set-email` right until then.
 - [x] The provider must give each person a `sub` that is never reused. Eigen cannot check it, so the provider screen and the docs say it.
 
-# Part B: built on top, later
-
-**Not part of the 0.5.0 work.** The owner asked two questions. Does the design fit several addresses per person? And how do I get all open comments assigned to me? Both fit. Both can be added after 0.5.0 without changing a stored format from Part A, because they only add tables.
-
-## B1. Several addresses per person
-
-Once a member is an id, an address is just a row that points to it. So a member can have several.
-
-| Kind | Example | Proven by | Sign-in | Means "this person" at the border? |
-|---|---|---|---|---|
-| primary | anna@acme.com | the server (an admin, setup, or SSO made the account) | yes | **yes** |
-| alias | a.jansen@acme.com, or an address the SSO provider sends | the server or the provider | no | **yes** |
-| recovery | anna@gmail.com | the person, with a mailed code | no | **never** |
-
-- **The primary stays where it is**: better-auth's `user.email`, which is unique and required. better-auth finds a sign-in by it. It is not copied into a second place, so there is one truth.
-- **Extra addresses go in one new table in `users3.db`**, `user_address`: `userId`, `address`, `kind` (`alias` or `recovery`), `verifiedBy` (`admin`, `sso:<providerId>` or `code`), `createdAt`.
-- **An alias is on a member domain**, like the primary. It is unique on the server and can never equal any `user.email`. The hooks in `auth.ts` check that in both directions.
-- **A recovery address is outside every member domain.**
-- **One function, `resolveAddress(address)`, is the border.** It looks at `user.email`, then at the alias rows. It never reads recovery rows. So a recovery address never gives access, and nobody can find out that anna@gmail.com belongs to an Eigen account.
-
-**How SSO fits.** The provider's `sub` binds the login to the id. The address the provider sends is one more address of that person. If the provider later sends a new address for the same `sub`, the new one becomes `user.email` and the old one becomes an alias row with `verifiedBy = sso:<providerId>`.
-
-**What it makes simple.** An address change is that same step, done by an admin. A domain move is that step for every account at once, after the new domain became a member domain. Nothing else is touched, because nothing else stores a member's address. (The fixes for Sara in [2.10](#210-how-each-problem-is-solved) are still needed, and mail delivery to an alias.)
-
-### The recovery address: the first use
-
-Today Eigen has no "forgot password". Only an admin or `./eigen reset-password` can reset (`resetUserPassword`).
-
-1. Anna opens her account settings and types anna@gmail.com. She must type her password again (and her 2FA code if she uses 2FA).
-2. Eigen mails a 6-digit code to anna@gmail.com. She types it. The address is stored with kind `recovery`.
-3. Later she forgets her password. On the sign-in page she clicks "Forgot password?" and types her Eigen address.
-4. Eigen mails a reset link to anna@gmail.com. The page always answers the same: "If this account has a recovery address, we sent a mail."
-5. She sets a new password. As with every reset, she is signed out everywhere and her app passwords are revoked.
-
-Security rules:
-
-- **Never an identity.** It is never looked up by address: Eigen only goes from the account to its recovery address. If someone shares with anna@gmail.com, that is a guest. It has nothing to do with Anna's account.
-- **Codes and links** work like the guest code (`guest-auth.ts`): stored hashed, single use, short-lived, wrong guesses counted.
-- **Rate limits:** a few reset mails per account per hour, and a limit per IP address, like `checkOtpRateLimit`.
-- **Tell the primary address** when a recovery address is added, changed or removed, and when a reset is asked for.
-- **A waiting time:** a new recovery address works only after a day. A thief with an open session cannot add one and use it at once.
-- **2FA stays.** A reset does not switch off 2FA. So a stolen recovery mailbox alone cannot enter an account with 2FA.
-- **If the recovery mailbox is stolen and the account has no 2FA, the thief gets the account.** This is the price of the feature.
-- **Owner and admins:** a recovery address only when 2FA is on. The owner also always has `./eigen reset-password`.
-- **Not for** guests (no password) and SSO-only accounts (the provider resets). A server setting turns it off for everyone.
-
-It would need the owner's yes for: the `user_address` table, and new routes (add, confirm, remove, ask for a reset, do the reset).
-
-## B2. "All open comments assigned to me"
-
-Today there is no such list. The assignee sits inside each document, and only an open document counts its own (`useAssignedCommentCount`).
-
-With ids there is one clear place to put the answer: my own Home.
-
-- A small table in the Home, `assigned_to_me`: `owner`, `item`, `thread`, `open`, `at`, and a snapshot of the document title. (Not named "pointers": `shared.db` once had a table `shared_pointers`.)
-- The truth stays in the document (`comments.assignee`). The server already goes to the assignee's Home to send the notification (`propagateAssignment`). It writes the row in the same step.
-- The list is then one query in my own Home, newest first.
-
-Honest costs:
-
-- The row must also be updated on resolve, reopen, reassign, delete, trash and when my access is taken away. Each is a relay message.
-- The list can show the title and a link without opening the document. To show the comment text it must open it.
-- The table can drift. A copy or a restore of a document does not write rows. A rebuild means a scan of everything I can reach.
-- A guest's rows are gone with the cleaned-up Home.
-
-It would need the owner's yes for: a new schema version of a Home database, and a list route. Mentions ("where was I mentioned") can use the same table later.
-
-## B3. Noted during the rulings
-
-Four things came up while the owner ruled. None is part of 0.5.0.
-
-- **Extra member domains.** The owner adds a domain by hand, such as acme.nl beside acme.com. The rule of [2.4](#24-members-and-guests) stays as it is: the one function then answers yes for that domain too. Mail to such a domain only arrives when the server hosts it.
-- **"This guest is now this member."** A tool for an admin that moves a guest's shares to a member once, by hand, with a person confirming it. It is the same kind of tool as "merge two people".
-- **The names in an exported document.** [PROPOSAL_PORTABLE_DOCUMENTS.md](PROPOSAL_PORTABLE_DOCUMENTS.md) builds an export from its parts and does not copy the bytes on disk. So the export writes one more part, a list of every id the package names with the name and address at that moment, from the user list and the list of former members. On upload the importer reads it. Two things are designed then: an id in an uploaded file proves nothing and gives nobody rights, and the names of people from another server need a place, which is the moment a small list of people inside an imported file earns its place. That proposal still says a container names people by email, and it is updated when the identity change lands.
-- **A board's history inside the document.** A plan to keep "Anna moved card X" and "Bob created column Y" in the document. The actors are references, and their names come from the same lookup as everything else. The column `creator` is kept for this.
-
 ## Words explained
 
 - **Person id:** the fixed random code of one member (better-auth's `user.id`). It never changes and is never given to someone else.
 - **Address:** an email address. A property of a person, not the person.
 - **Member:** a person with a password or an SSO login. The address is always on a member domain.
-- **Member domain:** a domain that belongs to this server. In 0.5.0 that is its mail domain. With SSO also the domain of each provider, and any domain a member still has an address on. One function answers it.
+- **Member domain:** a domain that belongs to this server. In 0.5.0 that is its mail domain. With SSO also each provider domain that passed its DNS check, kept in a list that only grows. One function answers it.
 - **Guest:** an outside person who signs in with a code sent by mail, without a password. A guest never becomes a member.
 - **Guest address:** every address that is not on a member domain.
 - **Reference:** the short string that names who is meant: a person id, `team_<id>`, or an email. The only way a person is stored.

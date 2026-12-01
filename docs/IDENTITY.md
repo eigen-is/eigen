@@ -1,0 +1,146 @@
+# Identity
+
+> **TLDR:** Eigen names a person by a permanent id, never by their email address. A member is their account id. The address is only a property of the account, because addresses get reused and ids never do. A guest, an outside person, is their address. Members and guests never share a domain, so a stored address always means a guest. The code is `packages/lib/src/types/owner.ts` and `apps/api/src/lib/user/`.
+
+Picture Anna, who leaves Acme. Her account is deleted, and a year later a new colleague gets anna@acme.com. With people named by address, the new Anna inherits everything shared with the old one: her files, her whispers in team chats, her open assignments, even her face on old messages. So Eigen names a member by their account id, 32 random letters and digits that are never given to anyone else. The new Anna gets a new id and inherits nothing. This is how Bluesky works, where a DID is the person and a handle the name that can change.
+
+The same id names the member's Home, the folder that holds their data. It is also the owner in every route, and the key of their sessions and teams. So a member has one id for everything, with no prefix.
+
+Eigen stores a person as one short string, a reference. It is a member's id, `team_` and an id for a team, or an address for a guest. Shares, chat authors, comments, assignments, mentions, history rows and notifications all hold references. None of them holds a name, a photo or a member's address. The screen looks those up by reference every time it shows a person. The accounts themselves live in `users3.db`, the server's auth database ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)).
+
+A guest is different. A guest signs in with a code sent to their address, and the server deletes a guest's account after a long absence ([GUEST-ACCESS.md](GUEST-ACCESS.md)). What stays is the address, so for Eigen the address is the guest.
+
+Two more words come back in every section. A member domain is a domain whose addresses can only belong to members. Today that is the server's mail domain. The border is a place where an address comes in from outside: typed by hand, or written by a phone or a mail. Only there does an address turn into an id.
+
+Three things surprise people:
+
+- You cannot share with a colleague before their account exists ([§ Nothing waits for an account](#nothing-waits-for-an-account)).
+- A hired guest is a new member, never the old guest ([§ Members and guests never share a domain](#members-and-guests-never-share-a-domain)).
+- Chat and comment data from before 0.5.0 still holds addresses, and reads like a guest's ([§ Data from before 0.5.0 keeps its addresses](#data-from-before-050-keeps-its-addresses)).
+
+## A reference says who is meant, and nothing else
+
+A reference has four forms:
+
+| Kind | Form | Example |
+|---|---|---|
+| person | 32 letters and digits | `7OEwianTfhULu6iG8wQz4G2dO5G2w0B4` |
+| team | `team_` and 32 letters and digits | `team_Qk3…` |
+| org | `org_` and 32 letters and digits, only as the owner of a Home | `org_9fB…` |
+| email | a valid address, in lower case | `jan@other.org` |
+
+One parser, `parseReference`, reads all four, on the server and in the browser alike. The server and the browser must never disagree about who a string names.
+
+A reference holds no name. So a new name or photo changes nothing stored. Each place decides which forms it accepts:
+
+| Place | person | team | email |
+|---|---|---|---|
+| Drive share | yes | yes | yes |
+| Calendar share | yes | yes | no, a guest has no calendar |
+| Chat author, whisper target, comment author, card creator, assignee | yes | no | yes |
+| The actor of a history row or a notification | yes | no | yes |
+| Mention | yes | no | yes |
+| Calendar attendee and organizer | yes, as a stamp on the line | no | the line's address itself |
+| Owner of a Home | yes | yes | never |
+
+The domain docs explain each rule ([ACL.md](ACL.md), [CALENDAR.md](CALENDAR.md), [CHAT.md](CHAT.md), [COMMENTS.md](COMMENTS.md)).
+
+**A guest's account id is never stored.** While a guest's account exists, it has an id that looks like a member's. But the account goes away, and the address stays. So everything a guest writes is stored under their address. The format cannot tell a guest's id from a member's, so the server refuses a guest's id wherever a reference comes in.
+
+## Members and guests never share a domain
+
+`isMemberDomainAddress` answers one question: can this address only belong to a member? Every identity check asks it. The server holds two rules with it:
+
+- A member's address is always on a member domain. Setup, the Admin app and the waitlist build `name@maildomain`, and the server refuses any other address for a new account.
+- A guest's address is never on a member domain. The server sends no guest sign-in code to one.
+
+Together they mean a stored address is always a guest. A stored address never has to turn into an id later. So people who join or leave cause no rewrite.
+
+It also means a guest never becomes a member. Say Jan, a freelancer at jan@other.org, gets hired. He becomes jan@acme.com, a new member with a new id, and people share with him again. A role check alone does not promise this. The guest's account is temporary, and the address in old shares outlives it.
+
+Mail asks its own questions, because it is about delivery, not about who someone is. Which addresses this server delivers to, and whether it keeps the mailbox, are separate functions in the same file as `isMemberDomainAddress`. An SSO domain is a member domain, but the server has no mailboxes there.
+
+## An address cannot change
+
+Once an account exists, its address is fixed. The server refuses any update that gives an account an address no account holds, and admins have no right to set one.
+
+With ids, most of Eigen follows a changed address without trouble. Four things still break. Phones sign in to mail and calendar with the address. Stored calendar lines show the old address. A copied calendar line keeps its person only for the current holder of its address. And mail picks a member as the sender by the date of the account, not the date of the address. Changing an address is designed in [PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md#several-addresses-per-person).
+
+## An address turns into an id only at the border
+
+People think in addresses, so addresses still come in. A person types one in the share dialog. A phone writes one into a calendar event. A mail gives its recipients access to a file. At each of these places the server translates the address once:
+
+1. An address on a member domain becomes the id of the member who holds it now. If no member holds it, the request is refused: "No account with this address yet. Ask an admin to create it, or share with a team."
+2. A role address such as postmaster is refused with its own message, because no admin can create that account.
+3. Any other address stays as it is. It is a guest.
+
+Everywhere else the browser sends references. A person picker hands the browser a reference, and the browser sends that back. So the server never has to guess who an address meant.
+
+Where Eigen cannot refuse, an own-domain address with no member gets nothing. A phone's attendee line with one gets no invitation copy and no access ([CALENDAR.md](CALENDAR.md#a-person-stamp-belongs-to-its-address-in-the-whole-event)). A mail to one gives no access. The composer shows it as "no account". So a member can learn whether an address has an account here, as the share dialog's refusal also tells.
+
+## The server checks what is added and keeps what is stored
+
+A person a request adds must be a member who exists now. An id from the browser is always checked, but it grants nothing by itself, because a sharer can share with any member anyway.
+
+A person who is already stored stays as stored. That holds for a deleted account too. Removing a share takes the stored reference, so removing "Anna Jansen (deleted)" never touches the new Anna's entry. A calendar's share list, the people on an event and the mentions in a message work the same way. Without this rule a calendar still shared with a deleted member cannot be renamed, and a message that mentions one cannot be edited.
+
+## Nothing waits for an account
+
+A share names a member by id, and the id exists only once the account does. So no share and no invitation waits for an address. A new account receives nothing that was meant for an earlier holder of its address.
+
+The cost is real. To give a new colleague access before their first day, an admin creates their account first. The other way is a share with a team, which reaches every new member the moment they join ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)).
+
+Guests and teams do wait. The share registry, a server-wide list in `eigen.db`, records each share with a guest's address or a team. It fills "Shared with me", and it lets a guest back in when open sign-up is off. A guest who is cleaned up and returns months later finds every share made while she was away. A share with a member never writes a row, because a member finds their shares by id.
+
+## A deleted member keeps a name
+
+When a member is deleted, the server keeps one small row in `users3.db` (the `former_member` table): the id, the name, the last address and the date. It is not an account. It cannot sign in and it does not reserve the address. It is the reason old messages, shares and history show "Anna Jansen (deleted)" instead of the new Anna, or an empty name.
+
+A guest gets no row, because a guest is an address. A restore that brings a member back under the same id removes the row. A member deleted before 0.5.0 has no row and shows as "Deleted account".
+
+The last address is never sent to a browser. The server uses it for one thing: a calendar event that names an address a deleted member held stays pointed at that deleted member, never at the next holder ([CALENDAR.md](CALENDAR.md#a-person-stamp-belongs-to-its-address-in-the-whole-event)). Eigen has no way yet to forget a former member ([ROADMAP.md](ROADMAP.md)).
+
+## A person is shown by looking up their reference
+
+Every time Eigen shows a person, the browser looks up the reference (`usePerson`). The answer depends on what the reference is:
+
+| The reference is | Shown as |
+|---|---|
+| a member's id | today's name and photo |
+| a former member's id | "Anna Jansen (deleted)" |
+| an id nobody knows | "Deleted account" |
+| a guest's address | the name on your own contact card for it, else the name the message or event gave, else the address |
+| an own-domain address in old data | the name the message or event gave, else the plain address |
+| a team | the team's name |
+
+There is a public lookup for a visitor on a public link, which gives a current member's name and photo by id and nothing more. A signed-in user also gets a member's address and a former member's name. No lookup answers "who has this address?". That question is exactly what put the new Anna's photo on the old Anna's messages.
+
+Mail is the one place where the sender is an address by nature. The mail reader shows a member as the sender only when the server says so: the From address belongs to a member, and the mail arrived after that member's account was made. So old mail from a deleted member never shows the next holder of the address ([MAIL.md](MAIL.md)). Accepted: a forged From on the own domain shows the member, as the From line itself does. Reopen when the server records which senders it verified at delivery.
+
+A contact card is never an identity. A card gives a name to a guest's address and nothing else, and your own card is never matched. So a colleague's address on your own card never shows them under your name ([CONTACTS.md](CONTACTS.md)).
+
+## Data from before 0.5.0 keeps its addresses
+
+The update to 0.5.0 converted each Home's shares, file history and notifications from addresses to ids once, with the accounts as they were at that moment ([DATABASE.md](DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)). It also emptied every calendar and deleted every sheet. A later conversion uses a later day's accounts, and can give an address to the wrong person. So a database from before 0.5.0 that turns up later is refused.
+
+Chat, comment and Stickies data were not converted. An address is a valid reference of the guest kind, so that data reads as if guests wrote it. Old data loses functions, but it gives nothing to the wrong person:
+
+- A member cannot edit or delete their own old messages.
+- An old whisper between members is read by nobody.
+- An old assignment is missing from "assigned to me".
+- An own-domain address shows as the plain address, never as today's holder.
+
+Accepted: an access request from a member deleted before 0.5.0 still holds their address. If a new account gets that address and the owner shares from that old request, the new account gets the share. Only the owner's own Save shares, and the dialog shows the plain address first ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md)).
+
+## SSO only answers which id a login belongs to
+
+With SSO a person signs in with their company account ([PROPOSAL_SSO.md](proposals/PROPOSAL_SSO.md)). The login is tied to the provider and the fixed id the provider gives each person, never to the address. A provider's verified domain becomes a member domain, so an SSO login can never land on a guest. The rest of Eigen does not care how a member signs in.
+
+## See also
+
+- [ACL.md](ACL.md): Drive shares and the access check.
+- [CALENDAR.md](CALENDAR.md): how a person is stamped on attendee and organizer lines.
+- [CHAT.md](CHAT.md) and [COMMENTS.md](COMMENTS.md): authors, mentions, whispers and assignments.
+- [GUEST-ACCESS.md](GUEST-ACCESS.md): how a guest signs in and what they can do.
+- [DATABASE.md](DATABASE.md): the update pass that converted addresses to ids.
+- [PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md): several addresses per person, a recovery address, and other work on top.

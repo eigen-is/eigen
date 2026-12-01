@@ -5,7 +5,7 @@ type: how-to
 tags: [chat, notifications, unread, mentions]
 related: [chat/get-started, chat/mentions]
 order: 100
-updated: 2026-11-29
+updated: 2026-12-01
 ---
 
 Chat tells you about new messages in two ways: unread dots on room names in the sidebar, and notifications in the bell menu at the top of the screen.
@@ -20,7 +20,7 @@ Opening the room clears the dot. Chat marks the room as read automatically as so
 
 The bell icon in the top bar shows a count when you have unread notifications. The count covers all Eigen apps, not Chat alone.
 
-Click the bell to open the **Notifications** panel. Each notification shows the sender's avatar, a title, a short preview of the message, and how long ago it arrived. Unread notifications appear with a highlighted background.
+Click the bell to open the **Notifications** panel. Each notification shows the sender's avatar, a title, a short preview of the message, and how long ago it arrived. An unread notification has a dot on the left and bolder text.
 
 From the panel you can:
 

@@ -5,6 +5,7 @@ import { formatTimeAgo } from '@workspace/lib/date';
 import type { Reference } from '@workspace/lib/types/owner';
 import { cn } from '@workspace/ui/lib/utils';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { UnreadDot } from './unread-dot';
 import { UserAvatar } from './user/user-avatar';
 
 export type ActivityRowProps = {
@@ -38,21 +39,33 @@ export function ActivityRow({
     className,
 }: ActivityRowProps) {
     const rowClassName = cn(
-        'flex items-start gap-3 app-gutter-x py-2.5 transition-colors',
+        'relative flex items-start gap-3 app-gutter-x py-2.5 transition-colors',
         (href || onOpen) && 'cursor-pointer hover:bg-muted/50',
-        unread && 'bg-primary/5',
         className,
     );
 
     const content = (
         <>
+            {/* Unread looks as it does in Mail's list: a dot centered in the left gutter, and bolder text. */}
+            {unread && (
+                <span aria-hidden className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center">
+                    <UnreadDot className="static bg-(--app-current-color)" />
+                </span>
+            )}
             <div className="relative shrink-0 pt-0.5">
                 <UserAvatar reference={actor ?? undefined} size="sm" />
                 {badge ? <div className="absolute -right-0.5 -bottom-0.5">{badge}</div> : null}
             </div>
             <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
-                    <span className="min-w-0 flex-1 line-clamp-2 text-xs text-muted-foreground">{action}</span>
+                    <span
+                        className={cn(
+                            'min-w-0 flex-1 line-clamp-2 text-xs text-muted-foreground',
+                            unread && 'font-semibold text-foreground',
+                        )}
+                    >
+                        {action}
+                    </span>
                     <span className="shrink-0 text-xs text-muted-foreground/70">{formatTimeAgo(createdAt)}</span>
                 </div>
                 {primary ? <p className={cn('line-clamp-2 text-sm', unread && 'font-medium')}>{primary}</p> : null}

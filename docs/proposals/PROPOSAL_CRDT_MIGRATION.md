@@ -4,7 +4,7 @@ This proposal designs how Eigen changes the shape of a stored collab document wi
 
 **Status:** not started. The core primitive exists (`restoreYjsDoc`); everything on top is new. Before 1.0 a format change is done outright, and from 1.0 every one needs this machinery, so it is the first row of [ROADMAP-POST-1.md § Format-change work](../ROADMAP-POST-1.md#format-change-work). Written 2026-07-05 and checked against the code on 2026-07-06.
 
-**Brought in line with the identity rulings of 28 November 2026** ([PROPOSAL_ACCOUNT_IDENTITY.md § 5.13](PROPOSAL_ACCOUNT_IDENTITY.md#513-the-migrations-of-050)). 0.5.0 is a normal breaking update with versioned migrations. No database restarts its numbering. `doc_format` lands in 0.5.0 as migration 2 of a document's `data.db`, which writes format 1 into every document. A file read without that migration can still lack the row, and then it is at format 1 (Open question 6). What a downgrade meets is in Open question 7.
+**Brought in line with the identity rulings of 28 November 2026** ([DATABASE.md](../DATABASE.md#a-migration-that-converts-an-address-gets-the-accounts-from-the-update-pass)). 0.5.0 is a normal breaking update with versioned migrations. No database restarts its numbering. `doc_format` lands in 0.5.0 as migration 2 of a document's `data.db`, which writes format 1 into every document. A file read without that migration can still lack the row, and then it is at format 1 (Open question 6). What a downgrade meets is in Open question 7.
 
 ## Problem
 
@@ -170,9 +170,9 @@ Three candidate homes, weighed:
 **Decision: A.** A single-row table in `data.db`, mirroring `__schema_version`'s shape exactly.
 It lands in 0.5.0 as one migration. Today `COLLAB_DB_CONFIG` is at version 1 with two tables,
 `doc_updates` and `doc_snapshots`. Its version 2 creates `doc_format` and writes format 1 into it
-([PROPOSAL_ACCOUNT_IDENTITY.md § 5.13](PROPOSAL_ACCOUNT_IDENTITY.md#513-the-migrations-of-050)).
+([DATABASE.md](../DATABASE.md#a-migration-that-converts-an-address-gets-the-accounts-from-the-update-pass)).
 That is right for every document: every sheet of the old format is deleted at the update
-([§ 5.3](PROPOSAL_ACCOUNT_IDENTITY.md#53-what-the-update-deletes)), and every other type is at its
+([§ 5.3](../DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)), and every other type is at its
 first format. The migration needs no accounts, so it runs whenever a document's `data.db` is next
 opened through `ManagedDatabase`, at any time:
 
@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS doc_format (
 - **A downgrade.** The migration raises the schema version to 2. `ManagedDatabase.runMigrations`
   refuses a database whose schema version is above the build's `currentVersion`, so a release
   before 0.5.0 refuses the file. A rollback after the update is not supported
-  ([PROPOSAL_ACCOUNT_IDENTITY.md § 5.6](PROPOSAL_ACCOUNT_IDENTITY.md#56-what-is-not-supported)).
+  ([DATABASE.md](../DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)).
   A build from 0.5.0 on opens the file. A build that reads the row, but knows a lower current
   format, meets a stamp above its own (Open question 7).
 - Option C returns below — not as the source of truth, but as a **query cache** so the sweep can
@@ -467,7 +467,7 @@ the last resort, paired with per-doc restores.
 Everything here is **additive**, done through the sanctioned migration mechanisms:
 
 - The `doc_format` table comes in 0.5.0 as version 2 of `COLLAB_DB_CONFIG`
-  ([PROPOSAL_ACCOUNT_IDENTITY.md § 5.13](PROPOSAL_ACCOUNT_IDENTITY.md#513-the-migrations-of-050)).
+  ([DATABASE.md](../DATABASE.md#a-migration-that-converts-an-address-gets-the-accounts-from-the-update-pass)).
   No existing table changes.
 - The mount's `metadata.db` (at v9 today) does not restart. It gets ordinary new versions in
   0.5.0. `paths.collabFormat` comes with the sweep, after 0.5.0, as its next `DatabaseConfig`
