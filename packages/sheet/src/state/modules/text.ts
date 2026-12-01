@@ -753,13 +753,13 @@ function wrappedText(
     return info;
 }
 
-// One line of plain text, level or rotated around its start. A level number too wide for its cell fills it with #,
-// as in Excel, since a number cut on one side reads as another.
+// One line of plain text, level or rotated around its start. A level number that would pass its cell's far edge fills
+// the cell with # inside the padding, as in Excel, since a number cut on one side reads as another.
 function plainText(layout: TextLayout, display: string, rotation: number, isNumber: boolean): CellTextInfo {
     const { cellWidth, cellHeight, horizontal, vertical, fontset, renderCtx } = layout;
     let text = display;
     let measured = getMeasureText(text, renderCtx, fontset);
-    if (isNumber && rotation === 0 && !layout.totalsOnly && measured.width + PADDING * 2 > cellWidth) {
+    if (isNumber && rotation === 0 && !layout.totalsOnly && measured.width + PADDING > cellWidth) {
         const hashes = Math.floor((cellWidth - PADDING * 2) / getMeasureText('#', renderCtx, fontset).width);
         text = '#'.repeat(Math.max(0, hashes));
         measured = getMeasureText(text, renderCtx, fontset);
