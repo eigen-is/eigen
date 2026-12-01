@@ -15,9 +15,9 @@ import {
     storedText,
 } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
-import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { cellFontSize, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { CellAttrs, CellRecord, LineAttrs, Placed, Rect, SheetContent, Span } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, CellRecord, LineAttrs, Placed, SheetContent, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { ApiError } from '../../core/errors';
 import type { TransformWarning } from '../../document/transform/protocol';
@@ -25,7 +25,7 @@ import { lossCounter } from '../../document/transform/protocol';
 import { budget } from '../../ooxml/budget';
 import { drawingTheme } from '../../ooxml/drawingml';
 import { optional } from '../../ooxml/opc';
-import { DEFAULT_FONT_SIZE_PT, legalSheetNames, MAX_FORMULA_LENGTH } from '../../ooxml/spreadsheetml';
+import { legalSheetNames, MAX_FORMULA_LENGTH, MAX_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
 import type { ImportedMedia } from '../image-types';
 import { importMedia } from '../image-types';
 import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../messages';
@@ -39,7 +39,7 @@ import { readBudget, readInBatches, readXlsxPackage } from './package';
 import { readRules } from './rules';
 import { readSharedStrings } from './strings';
 import type { Look } from './styles';
-import { defaultFontDigitWidth, readDxfs, readLooks, themePalette } from './styles';
+import { defaultFontDigitWidth, NO_LOOK, normalFontSize, readDxfs, readLooks, themePalette } from './styles';
 import { tableFinder } from './tables';
 import type { Worksheet } from './worksheet';
 import { readWorksheet } from './worksheet';
@@ -63,6 +63,10 @@ export function readXlsx(
         const reads = readBudget();
         const palette = themePalette(book.theme);
         const looks = readLooks(book.styles, palette);
+        // Style 0, the Normal style, is what the cells the file leaves plain wear; its font's size is what the default
+        // row fits.
+        const normal = looks[0] ?? NO_LOOK;
+        const normalSize = normalFontSize(book.styles, palette);
         const strings = readSharedStrings(book.sharedStrings, palette, reads);
         const dxfs = readDxfs(book.styles, palette);
         const digitWidth = defaultFontDigitWidth(book.styles);
@@ -132,7 +136,7 @@ export function readXlsx(
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
             const rels = relsOf[index];
-            const worksheet = readWorksheet(rest, { digitWidth, rels, palette, looks, charge });
+            const worksheet = readWorksheet(rest, { digitWidth, normalSize, rels, palette, looks, charge });
             for (const [key, link] of repaired ? worksheet.links : []) {
                 const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
                 if (target) worksheet.links.set(key, { ...link, address: nameOf.get(target.id) ?? link.address });
@@ -159,8 +163,8 @@ export function readXlsx(
             const sheet: SheetContent = {
                 id,
                 fields: { name: names[index], order, ...(hidden && { hide: 1 }), ...worksheet.fields },
-                ...cellsAndBands(grid, worksheet.looks, charge),
-                rows: rowLines(grid, worksheet),
+                ...cellsAndBands(grid, worksheet.looks, normal, charge),
+                rows: rowLines(grid, worksheet, normalSize),
                 columns: worksheet.columns,
                 records: {
                     ...(worksheet.merges.length > 0 && { merge }),
@@ -211,6 +215,7 @@ export function readXlsx(
 function cellsAndBands(
     grid: Grid,
     columnLooks: readonly [Span, Look][],
+    plain: Look,
     charge: (cells: number, text: number) => void,
 ): Pick<SheetContent, 'cells' | 'looks' | 'bands'> {
     const byColumn = new Map<number, GridCell[]>();
@@ -252,7 +257,7 @@ function cellsAndBands(
     for (const first of [...cuts].filter((cut) => cut < REFERENCE_COLUMN_COUNT).sort((a, b) => a - b)) {
         charge(rowRuns.length, 0);
         while (at < columnLooks.length && columnLooks[at][0][1] < first) at += 1;
-        const columnId = at < columnLooks.length && columnLooks[at][0][0] <= first ? lookId(columnLooks[at][1]) : 0;
+        const columnId = lookId(at < columnLooks.length && columnLooks[at][0][0] <= first ? columnLooks[at][1] : plain);
         // What the column wears below its cells, from row 0: its own look, crossed by the rows'.
         const below = [0, columnId];
         const lay = (row: number, id: number) => {
@@ -292,16 +297,28 @@ function cellsAndBands(
 }
 
 // The rows' sizes and hidden flags, as spans of equal rows. A row the file sizes keeps its size, and any other is as
-// tall as the tallest text or font, an empty cell's too, Excel would fit it to, when that is taller than the default.
-function rowLines(grid: Grid, { fields, columns, merges }: Worksheet): [Span, LineAttrs][] {
+// tall as its tallest text or font, an empty cell's too, is in Google Sheets, when that is taller than the default.
+function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
     const mergeAt = new Map(merges.map((rect) => [cellKey(rect[0], rect[1]), rect]));
+    // A cell's width, its merge's columns together.
+    const widthAt = (row: number, column: number) => {
+        let width = 0;
+        for (let at = column; at <= (mergeAt.get(cellKey(row, column))?.[3] ?? column); at++) width += widthOf(at);
+        return width;
+    };
     const sizes = new Map<number, number>();
     for (const { row, column, look, cell } of grid.cells) {
-        // Excel fits a row to its content only when the row's height is not custom.
-        if (grid.custom.has(row)) continue;
-        const height = Math.round(estimateCellHeight(look, cell, mergeAt.get(cellKey(row, column)), column, widthOf));
+        // A height without customHeight is the one Excel fitted the row to when it saved: only a row without one fits.
+        if (grid.heights.has(row)) continue;
+        // A line is as tall as its largest rich run, as the writer's refitsOnOpen counts it.
+        const size = cellFontSize(
+            (cell?.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),
+        );
+        const lines = look.attrs.tb === '2' ? wrappedLines(cell, widthAt(row, column) / (size * GLYPH_WIDTH)) : 1;
+        const line = Math.round(LINE_PITCH * Math.round(ptToPx(size))) + 1;
+        const height = Math.min(lines * line + 1, MOST_FITTED);
         if (height > Math.max(defaultRowHeight, sizes.get(row) ?? 0)) sizes.set(row, height);
     }
     // A row at the sheet's default height has none of its own.
@@ -323,38 +340,44 @@ function rowLines(grid: Grid, { fields, columns, merges }: Worksheet): [Span, Li
     return lines;
 }
 
-const LINE_HEIGHT_FACTOR = 1.35;
-// The padding a cell draws above and below its text, in px.
-const CELL_PADDING = 6;
-// An average glyph's width, as a share of the font size.
-const GLYPH_WIDTH = 0.6;
+// An average glyph's width in px per point of its font: text in Arial averages 0.6, and the rest is the cell's margins.
+// Of 0.6, 0.65 and 0.7, it fits the corpus's Excel rows best.
+const GLYPH_WIDTH = 0.65;
+// Google Sheets' line in a fitted row, the same in every face: this many times the font's whole px, and a pixel more.
+const LINE_PITCH = 1.13;
+// Excel's tallest row, in px.
+const MOST_FITTED = Math.round(ptToPx(MAX_ROW_HEIGHT_PT));
 
-function estimateCellHeight(
-    look: Look,
-    cell: CellRecord | undefined,
-    merge: Rect | undefined,
-    column: number,
-    widthOf: (column: number) => number,
-): number {
-    // Excel's default font size for a cell whose look names none. A line is as tall as its largest rich run, as the
-    // writer's refitsOnOpen counts it.
-    const fontSize = (cell?.s ?? []).reduce(
-        (largest, run) => Math.max(largest, run.fs ?? 0),
-        look.attrs.fs ?? DEFAULT_FONT_SIZE_PT,
-    );
-    const lineHeightPx = ptToPx(fontSize) * LINE_HEIGHT_FACTOR;
-    // A number or a date never wraps, as Excel draws it on one line; an empty wrapped cell draws one line too.
-    const wrapped = look.attrs.tb === '2' ? (cell?.s?.map((run) => run.v).join('') ?? cell?.v) : undefined;
-    const text =
-        typeof wrapped === 'boolean' ? (wrapped ? 'TRUE' : 'FALSE') : typeof wrapped === 'string' ? wrapped : '';
-    if (!text) return fontSize > DEFAULT_FONT_SIZE_PT ? lineHeightPx + CELL_PADDING : 0;
-
-    let cellWidth = 0;
-    for (let at = column; at <= (merge?.[3] ?? column); at++) cellWidth += widthOf(at);
-    const charsPerLine = Math.max(1, cellWidth / (fontSize * GLYPH_WIDTH));
-    let totalLines = 0;
-    for (const line of text.split('\n')) {
-        totalLines += Math.max(1, Math.ceil(line.length / charsPerLine));
+// The lines a wrapped cell's text takes at `perLine` characters a line, broken between words as Excel breaks it, and
+// inside a word longer than a line. A number, a date or a boolean never wraps, as Excel draws it on one line, and an
+// empty cell draws one line too.
+function wrappedLines(cell: CellRecord | undefined, perLine: number): number {
+    const value = cell?.s?.map((run) => run.v).join('') ?? cell?.v;
+    const text = typeof value === 'string' ? value : '';
+    const most = Math.max(1, Math.floor(perLine));
+    let lines = 1;
+    // The characters on the line, -1 before its first word, which takes no space before it. Spaces hang past a line's
+    // end, as Excel draws them, so only words count.
+    let used = -1;
+    // The next space and line break, each searched from where the last was passed, so a long text is walked once.
+    let space = text.indexOf(' ');
+    let newline = text.indexOf('\n');
+    for (let at = 0; at < text.length; ) {
+        if (space >= 0 && space < at) space = text.indexOf(' ', at);
+        if (newline >= 0 && newline < at) newline = text.indexOf('\n', at);
+        const end = Math.min(space < 0 ? text.length : space, newline < 0 ? text.length : newline);
+        const word = end - at;
+        if (word > 0 && used + 1 + word <= most) used += 1 + word;
+        else if (word > 0) {
+            const spans = Math.ceil(word / most);
+            lines += spans - (used < 0 ? 1 : 0);
+            used = word - (spans - 1) * most;
+        }
+        if (end === newline) {
+            lines += 1;
+            used = -1;
+        }
+        at = end + 1;
     }
-    return totalLines * lineHeightPx + CELL_PADDING;
+    return lines;
 }

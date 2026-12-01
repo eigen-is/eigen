@@ -44,8 +44,6 @@ export type Grid = {
     cells: GridCell[];
     // In points, as written.
     heights: Map<number, number>;
-    // The rows the file marks customHeight, which Excel draws at their height and never fits to their content.
-    custom: Set<number>;
     hidden: Set<number>;
     // The rows the file marks customFormat, each with its look, which the cells of the row the file leaves out wear.
     looks: Map<number, Look>;
@@ -75,12 +73,12 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
     const grid: Grid = {
         cells: [],
         heights: new Map(),
-        custom: new Set(),
         hidden: new Set(),
         looks: new Map(),
         dates: new Set(),
     };
-    const columnLook = (column: number) => spanAt(context.columns, column) ?? NO_LOOK;
+    // Style 0 dresses a column that names no style.
+    const columnLook = (column: number) => spanAt(context.columns, column) ?? context.looks[0] ?? NO_LOOK;
     // A row's or a cell's style; one it leaves out is style 0, as ECMA-376 and Excel read it.
     const styleOf = (element: XmlElement) => context.looks[Number(xmlAttr(element, '', 's') ?? 0)] ?? NO_LOOK;
     // Cells come in order, each past the last; one that isn't may repeat an earlier cell, which keeps its first, so
@@ -108,8 +106,6 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         if (pixels > 0) {
             if (!grid.heights.has(r)) context.charge(1, 0);
             grid.heights.set(r, height);
-            if (custom) grid.custom.add(r);
-            else grid.custom.delete(r);
         }
         // A row's style counts only when the row marks it custom, and then style 0 too, plain over its columns' looks.
         const rowLook = isOn(xmlAttr(row, '', 'customFormat')) === true ? styleOf(row) : undefined;
@@ -125,8 +121,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             if (key <= last) emitted ??= new Set(grid.cells.map((entry) => cellKey(entry.row, entry.column)));
             last = Math.max(last, key);
             if (emitted?.has(key)) continue;
-            // A cell the file writes wears its own style, style 0 when it names none, as Excel shows it; the row's look,
-            // else the column's, is what the cells the file leaves out wear.
+            // A cell the file writes wears its own style, style 0 when it names none, as Excel shows it; the row's
+            // look, else the column's, is what the cells the file leaves out wear.
             const under = rowLook ?? columnLook(c);
             const look = styleOf(element);
             const read = readCell(

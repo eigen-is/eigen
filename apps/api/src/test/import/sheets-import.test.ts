@@ -1038,11 +1038,11 @@ describe('Sheets xlsx conversion fidelity', () => {
                 },
             ],
         });
-        // Width 4 is 28 px at Calibri's 7 px digit: 38 characters at 6.6 px each take 9 lines.
+        // Width 4 is 28 px at Calibri's 7 px digit, 3 characters at 7.15 px each: broken between words, the 38 characters
+        // take 14 of Google's 18 px lines of 11 pt and a pixel. TRUE never wraps, as a number doesn't.
         expect(parseXlsx(bytes)[0].rows).toEqual([
-            [[0, 3], { size: 184 }],
-            [[4, 4], { size: 85 }],
-            [[5, 5], { size: 26 }],
+            [[0, 3], { size: 253 }],
+            [[4, 4], { size: 73 }],
         ]);
     });
 
@@ -1234,7 +1234,8 @@ describe('Sheets xlsx conversion fidelity', () => {
         const byCoord = byCoordOf(sheets[0]);
         expect(byCoord.get('0:0')?.fs).toBe(24);
         expect(byCoord.get('0:1')?.fs).toBe(8);
-        expect(byCoord.get('0:2')?.fs).toBeUndefined();
+        // A cell of style 0 wears the Normal font's size, the fixture's Calibri 11.
+        expect(byCoord.get('0:2')?.fs).toBe(11);
     });
 
     test('convert imports cell borders', async () => {
@@ -1491,7 +1492,11 @@ describe('Sheets xlsx conversion fidelity', () => {
             ['  TIMES NEW ROMAN ', 'Source Serif 4'],
         ];
         const sheets = parseXlsx(fontSheet(expected.map(([name]) => name)));
-        const ff = new Map([...byCoordOf(sheets[0])].map(([key, cell]) => [Number(key.split(':')[0]), cell.ff]));
+        const ff = new Map(
+            [...byCoordOf(sheets[0])]
+                .filter(([key]) => key.endsWith(':0'))
+                .map(([key, cell]) => [Number(key.split(':')[0]), cell.ff]),
+        );
         expect(expected.map(([name], index) => [name, ff.get(index)])).toEqual(expected);
     });
 
