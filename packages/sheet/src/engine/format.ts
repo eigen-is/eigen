@@ -91,8 +91,8 @@ function decimalFormat([, groups, fraction]: RegExpExecArray): string {
 export function parseCellInput(value: string | number | boolean): [string, CellType, string | number | boolean] {
     const text = String(value);
     const magnitude = Math.abs(parseFloat(text));
-    let m = '';
-    let ct: CellType = {};
+    let m: string;
+    let ct: CellType;
     let v: string | number | boolean = value;
     const percent = text.endsWith('%');
     const decimal = DECIMAL.exec(percent ? text.slice(0, -1) : text);
@@ -145,47 +145,10 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         v = parseFloat(text);
         m = numberDisplay(v);
         ct = { fa: 'General', t: 'n' };
-    } else if (isdatetime(value, '24') && (text.indexOf('.') > -1 || text.indexOf(':') > -1 || text.length < 16)) {
-        v = dateToSerial(new Date(text.replace(/-/g, '/')));
-
-        let fa: string;
-        if (v.toString().indexOf('.') > -1) {
-            if (text.length > 18) {
-                fa = 'yyyy-MM-dd hh:mm:ss';
-            } else if (text.length > 11) {
-                fa = 'yyyy-MM-dd hh:mm';
-            } else {
-                fa = 'yyyy-MM-dd';
-            }
-        } else {
-            fa = 'yyyy-MM-dd';
-        }
-
-        ct = { fa, t: 'd' };
-        m = numberDisplay(v, fa);
-    } else if (isdatetime(value, '12') && (text.indexOf('.') > -1 || text.indexOf(':') > -1 || text.length < 20)) {
-        v = dateToSerial(
-            new Date(
-                text
-                    .replace(/-/g, '/')
-                    .replace(/(AM|PM)/gi, ' $1')
-                    .replace(/ {2,}/g, ' '),
-            ),
-        );
-
-        let fa: string;
-        if (v.toString().indexOf('.') > -1) {
-            if (text.length > 20) {
-                fa = 'yyyy-MM-dd hh:mm:ss AM/PM';
-            } else if (text.length > 13) {
-                fa = 'yyyy-MM-dd hh:mm AM/PM';
-            } else {
-                fa = 'yyyy-MM-dd';
-            }
-        } else {
-            fa = 'yyyy-MM-dd';
-        }
-
+    } else if (isdatetime(value, '24') || isdatetime(value, '12')) {
+        v = dateToSerial(new Date(text.replace(/-/g, '/').replace(/\s?(AM|PM)/i, ' $1')));
+        const clock = `hh:mm${/:\d+:/.test(text) ? ':ss' : ''}${/[AP]M$/i.test(text) ? ' AM/PM' : ''}`;
+        const fa = Number.isInteger(v) ? 'yyyy-MM-dd' : `yyyy-MM-dd ${clock}`;
         ct = { fa, t: 'd' };
         m = numberDisplay(v, fa);
     } else if (time && Number(time[1]) <= (time[4] ? 12 : 23)) {
