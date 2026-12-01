@@ -119,7 +119,14 @@ export function batchOf<O extends Op>(
     most = 4,
 ): Omit<Batch, 'ops'> & { ops: O[] } {
     const ops = Array.from({ length: 1 + below(random, most) }, () => make(random, model));
-    return { g: model.g, now: 40_000 + below(random, 90_000) / 7, seed: below(random, 2 ** 31), ops };
+    // A copy of a sheet is read only as the one op of its batch.
+    const copy = ops.find((op) => op.kind === 'sheet' && 'copy' in op);
+    return {
+        g: model.g,
+        now: 40_000 + below(random, 90_000) / 7,
+        seed: below(random, 2 ** 31),
+        ops: copy ? [copy] : ops,
+    };
 }
 
 export function randomOp(random: Random, model: Model): Op {

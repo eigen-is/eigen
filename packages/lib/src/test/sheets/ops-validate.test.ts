@@ -231,9 +231,9 @@ const EXAMPLES: Batch[] = [
         ops: [
             { kind: 'reorder', sheet: 's1', rect: [1, 0, 4, 3], rows: true, order: [2, 0, 1, 3] },
             { kind: 'reorder', sheet: 's1', rect: [0, 2, 9, 3], rows: false, order: [1, 0] },
-            { kind: 'sheet', copy: 's1', id: 's2', order: 'a1' },
         ],
     },
+    { g: 0, ...CLOCK, ops: [{ kind: 'sheet', copy: 's1', id: 's2', order: 'a1' }] },
 ];
 
 describe('readBatch', () => {
@@ -1397,6 +1397,14 @@ describe('12. a reorder and a copy', () => {
         expect(accepts(copy({ name: 'Copy' }))).toBe(false);
         expect(accepts(copy({ add: [] }))).toBe(false);
         expect(accepts({ kind: 'sheet', copy: 's1', order: 'a1' })).toBe(false);
+    });
+
+    test('a copy is the one op of its batch: every reader builds it whole, so pairs of copies and deletes cannot pile up', () => {
+        const remove = { kind: 'sheet', delete: ['s2'] };
+        expect(read(batchOf(copy({})))).not.toBeNull();
+        expect(read(batchOf(copy({}), remove))).toBeNull();
+        expect(read(batchOf(reorder({}), copy({})))).toBeNull();
+        expect(read(batchOf(copy({}), copy({ id: 's3' })))).toBeNull();
     });
 
     test(`a forged reorder at the budget reads: a whole column of ${GRID_ROWS} rows, and a 16 MB batch of them`, () => {

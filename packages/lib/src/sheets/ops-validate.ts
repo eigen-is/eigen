@@ -69,7 +69,8 @@ type Table<T> = {
 };
 
 // A batch of ops from its JSON text when the text is within MAX_BATCH_JSON, parses and every op in it is valid, else
-// null. The length is read before the parse, so a text past it costs nothing.
+// null. The length is read before the parse, so a text past it costs nothing. A copy of a sheet is a few bytes that
+// every reader builds whole, so it stands alone in its batch: copies and deletes of them cannot pile up in one.
 export function readBatch(text: string): Batch | null {
     if (text.length > MAX_BATCH_JSON) return null;
     let value: unknown;
@@ -78,7 +79,8 @@ export function readBatch(text: string): Batch | null {
     } catch {
         return null;
     }
-    return isOf(value, BATCH) ? value : null;
+    if (!isOf(value, BATCH)) return null;
+    return value.ops.length === 1 || !value.ops.some((op) => op.kind === 'sheet' && 'copy' in op) ? value : null;
 }
 
 // A sheet whole, as a snapshot holds it, its formulas as text. Its caller hands it a value built from `JSON.parse`, so
