@@ -15,6 +15,7 @@ import {
     GRID_ROWS,
     NodeKind,
     parseStored,
+    repointSheet,
     SheetKind,
     sheetEdit,
     sheetNameKey,
@@ -926,10 +927,23 @@ function applySheet(model: Model, op: SheetOp): RefusalKey | null {
 
 // The sheet as the model lists it, under the copy's id and order and its own name: its records take ids `id.n`, counted as they
 // are listed, but its comments, which stay; a filter's columns name the new filter, and a chart reads the copy where
-// it read the sheet copied. A sheet that is gone copies nothing.
+// it read the sheet copied, as does a formula or a formula rule. A sheet that is gone copies nothing.
 function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): RefusalKey | null {
     const source = contentOfModel(model).sheets.find(({ id }) => id === op.copy);
     if (!source) return null;
+    const repoint = (tree: FormulaNode) => repointSheet(tree, op.copy, op.id);
+    const cells: Placed<CellRecord>[] = [];
+    for (const [row, column, cell] of source.cells) {
+        const tree = cell.f === undefined ? null : parseStored(cell.f);
+        const next = tree && !('reason' in tree) ? repoint(tree) : tree;
+        if (next === tree || !next || 'reason' in next) {
+            cells.push([row, column, cell]);
+            continue;
+        }
+        const key = storedKey(next);
+        if (typeof key !== 'string') return 'key-too-long';
+        cells.push([row, column, { ...cell, f: key }]);
+    }
     let made = 0;
     const renamed = new Map<string, string>();
     const minted = <R>(type: string, records: { [id: string]: R } | undefined, change = (record: R) => record) =>
@@ -951,6 +965,11 @@ function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): Refus
         filter: renamed.get(`filter ${column.filter}`) ?? column.filter,
     }));
     copied.conditionalFormat = minted('conditionalFormat', records.conditionalFormat);
+    for (const [id, rule] of Object.entries(copied.conditionalFormat ?? {})) {
+        const through = ruleThrough(rule, repoint);
+        if (through === 'key-too-long') return through;
+        if (copied.conditionalFormat) copied.conditionalFormat[id] = through;
+    }
     copied.validation = minted('validation', records.validation);
     copied.image = minted('image', records.image);
     copied.chart = minted('chart', records.chart, (chart) =>
@@ -958,7 +977,7 @@ function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): Refus
     );
     if (Object.values(copied.chart ?? {}).some(exceedsChartSpecBytes)) return 'key-too-long';
     const fields = { ...source.fields, order: op.order };
-    return addSheet(model, { ...source, id: op.id, fields, records: copied });
+    return addSheet(model, { ...source, id: op.id, fields, cells, records: copied });
 }
 
 function addSheet(model: Model, add: SheetContent): RefusalKey | null {

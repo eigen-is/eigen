@@ -1,5 +1,5 @@
 // The rewrites of the sheet a reference names. A reference holds a sheet id, so a rename or a deleted sheet
-// rewrites nothing; text changes only where a sheet gets a new id, as an imported or duplicated tab does, and where
+// rewrites nothing; text changes only where a sheet gets a new id, as an imported or a copied tab does, and where
 // a formula typed with a name meets a sheet of that name: as it enters a workbook, which the shape table asks for,
 // or when a sheet appears under the name later, which the plan of that edit asks for.
 
@@ -31,6 +31,13 @@ export function bindSheets(tree: FormulaNode, named: SheetNamed): { tree: Formul
         return held ? leaf(NodeKind.Error, REF_ERROR, '', node.space, SheetKind.Host, '') : node;
     });
     return { tree: broken, key: printStored(broken) };
+}
+
+// Points what reads sheet `from` at sheet `to`, as a copy of a tab reads itself where its source read the source.
+export function repointSheet(tree: FormulaNode, from: string, to: string): FormulaNode {
+    return mapLeaves(tree, (node) =>
+        node.sheetKind === SheetKind.Id && node.sheet === from ? onSheet(node, to) : node,
+    );
 }
 
 function bindTo(tree: FormulaNode, named: SheetNamed): FormulaNode {

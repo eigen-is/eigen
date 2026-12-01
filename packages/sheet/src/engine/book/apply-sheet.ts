@@ -5,7 +5,7 @@
 // sheet keep its id, so the add restores their reads.
 
 import type { EditResult } from '@workspace/formula';
-import { sheetNameKey } from '@workspace/formula/text';
+import { repointSheet, sheetNameKey } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { CellRecord, InputOp, Placed, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
 import { sheetAdd } from '@workspace/lib/sheets/ops';
@@ -13,6 +13,7 @@ import { Refusal } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import { mapChartRefs } from '../chart-data';
 import { applyInput, lostInputs } from './apply-input';
+import { keyThrough, namesSheet } from './record-lines';
 import type { Workbook } from './workbook';
 
 export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (SheetOp | InputOp)[] {
@@ -74,11 +75,28 @@ function added({ texts = [], add }: Extract<SheetOp, { add: unknown }>): SheetCo
 
 // The copy as this book builds it, none when the sheet it copies is gone. Its records take ids from the copy's, counted
 // in the order the snapshot lists them, so every reader mints the same; a filter's columns name the new filter, a
-// range chart reads the copy where it read the sheet copied, and comments stay with the cells they were put on.
+// formula, a formula rule or a range chart reads the copy where it read the sheet copied, and comments stay with the
+// cells they were put on.
 function copied(book: Workbook, { copy, id, order }: Extract<SheetOp, { copy: unknown }>): SheetContent[] {
     const part = book.sheets.get(copy);
     if (!part) return [];
     const sheet = book.sheetContent(copy, part);
+    // Each distinct text is parsed once: a fill names one text on a whole column.
+    const keys = new Map<string, string>();
+    const repointed = (text: string): string => {
+        let key = keys.get(text);
+        if (key === undefined) {
+            const next = keyThrough(text, (tree) => repointSheet(tree, copy, id));
+            if (next === null) throw new Refusal('key-too-long');
+            key = next;
+            keys.set(text, key);
+        }
+        return key;
+    };
+    const cells = sheet.cells.map((placed): Placed<CellRecord> => {
+        const [row, column, cell] = placed;
+        return cell.f?.includes(`[${copy}]!`) ? [row, column, { ...cell, f: repointed(cell.f) }] : placed;
+    });
     let made = 0;
     const filters = new Map<string, string>();
     const minted = <R>(records: { [id: string]: R }, change = (record: R) => record) =>
@@ -97,7 +115,13 @@ function copied(book: Workbook, { copy, id, order }: Extract<SheetOp, { copy: un
             filter: filters.get(column.filter) ?? column.filter,
         }));
     }
-    if (conditionalFormat) records.conditionalFormat = minted(conditionalFormat);
+    if (conditionalFormat) {
+        records.conditionalFormat = minted(conditionalFormat, (rule) =>
+            rule.type === 'default' && namesSheet(rule, copy)
+                ? { ...rule, conditionValue: rule.conditionValue.with(0, repointed(String(rule.conditionValue[0]))) }
+                : rule,
+        );
+    }
     if (validation) records.validation = minted(validation);
     if (image) records.image = minted(image);
     if (chart) {
@@ -107,5 +131,5 @@ function copied(book: Workbook, { copy, id, order }: Extract<SheetOp, { copy: un
         // A longer id can make a spec past the bound any reader takes.
         if (Object.values(records.chart).some(exceedsChartSpecBytes)) throw new Refusal('key-too-long');
     }
-    return [{ ...sheet, id, fields: { ...sheet.fields, order }, records }];
+    return [{ ...sheet, id, fields: { ...sheet.fields, order }, cells, records }];
 }

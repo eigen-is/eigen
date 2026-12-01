@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bindSheet, printA1, printStored } from '../../text';
+import { bindSheet, printA1, printStored, repointSheet } from '../../text';
 import { ShapeTable } from '../../text/shapes';
 import { sheetName, tree } from './support';
 
@@ -26,6 +26,19 @@ describe('bindSheet', () => {
         expect(shape.namesSheet).toBe(true);
         if (shape.tree === null) throw new Error('unparsed');
         expect(table.shape(table.internTree(bindSheet(shape.tree, 'later', 'n9'))).namesSheet).toBe(false);
+    });
+});
+
+describe('repointSheet', () => {
+    test('points every reference to one sheet at another, names and errors on it too, and no other', () => {
+        const before = tree('=Sheet2!A1+SUM(Sheet2!A:A)+Sheet2!Rate+Sheet2!#REF!+Sheet3!A1+A1+"[s2]!A1"', 'A1');
+        expect(printStored(repointSheet(before, 's2', 'k'))).toBe(
+            '=[k]!RC+SUM([k]!C:C)+[k]!Rate+[k]!#REF!+[s3]!RC+RC+"[s2]!A1"',
+        );
+    });
+    test('returns the same tree when nothing names the sheet', () => {
+        const before = tree('=Sheet3!A1+A1', 'A1');
+        expect(repointSheet(before, 's2', 'k')).toBe(before);
     });
 });
 

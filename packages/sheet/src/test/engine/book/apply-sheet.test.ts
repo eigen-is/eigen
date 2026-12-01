@@ -402,6 +402,49 @@ describe('engine/book/apply-sheet — a copy', () => {
         ]);
     });
 
+    test("its formulas and rules that name the sheet copied read the copy; another sheet's keep the source", () => {
+        const named = sheetOf(
+            's1',
+            { name: 'January' },
+            {
+                cells: [
+                    [0, 0, { v: 1 }],
+                    [1, 0, { f: '=[s1]!R1C1*10', v: 10 }],
+                    [2, 0, { f: '=[s1]!R1C1*10', v: 10 }],
+                    [3, 0, { f: '=[s2]!R1C1+R1C1', v: 2 }],
+                ],
+                records: { conditionalFormat: { r: formulaRule([[0, 0, 3, 0]], '=[s1]!RC>0') } },
+            },
+        );
+        const other = sheetOf('s2', { order: 'a9' }, { cells: [[0, 0, { f: '=[s1]!R1C1+1', v: 2 }]] });
+        const book = new Workbook(bookOf(named, other));
+        applyOps(book, [copy()]);
+        applyOps(book, [inputOp('k', { cells: [[0, 0, { v: 5 }]] })]);
+        book.engine.recalc();
+        const [source, copied, kept] = book.content().sheets;
+        expect(copied.cells.map(([, , { f }]) => f)).toEqual([
+            undefined,
+            '=[k]!R1C1*10',
+            '=[k]!R1C1*10',
+            '=[s2]!R1C1+R1C1',
+        ]);
+        expect(copied.cells[1][2].v).toBe(50);
+        expect(source.cells[1][2]).toEqual({ f: '=[s1]!R1C1*10', v: 10 });
+        expect(kept.cells[0][2].f).toBe('=[s1]!R1C1+1');
+        expect(Object.values(copied.records.conditionalFormat ?? {})).toEqual([
+            formulaRule([[0, 0, 3, 0]], '=[k]!RC>0'),
+        ]);
+        expect(source.records.conditionalFormat).toEqual({ r: formulaRule([[0, 0, 3, 0]], '=[s1]!RC>0') });
+    });
+
+    test('a formula the longer id would take past the stored bound refuses the copy whole', () => {
+        const long = `="${'a'.repeat(MAX_STORED_LENGTH - 20)}"&[s1]!RC`;
+        const book = new Workbook(bookOf(sheetOf('s1', {}, { cells: [[0, 0, { f: long, v: 'a' }]] })));
+        const before = bytes(book);
+        expect(refusalOf(() => applyOps(book, [copy({ id: 'x'.repeat(40) })]))).toBe('key-too-long');
+        expect(bytes(book)).toBe(before);
+    });
+
     test('a copy is a few bytes whatever the sheet holds, and passes the door', () => {
         const op = copy();
         expect(JSON.stringify(op).length).toBeLessThan(80);
