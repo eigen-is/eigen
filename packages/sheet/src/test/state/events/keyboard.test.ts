@@ -514,11 +514,10 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         }
     });
 
-    test('Delete says clearing is not available yet and leaves the cell', () => {
-        const ctx = lettersContext();
-        keyDown(ctx, 'Delete');
-        expect(ctx.warning).toBe('Clearing cells is not available yet.');
-        expect(ctx.sheets[0].data?.[0][0]?.v).toBe('a');
+    test('Delete empties the selection', () => {
+        const batches: Op[][] = [];
+        keyDown(lettersContext(), 'Delete', { apply: (ops) => batches.push(ops) > 0 });
+        expect(batches).toEqual([[{ kind: 'input', sheet: 'id_1', runs: [[[0, 0, 0, 0], null]] }]]);
     });
 
     test('⌘V lets the browser fire its paste', () => {
@@ -537,12 +536,10 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         expect(ctx.copyState?.copyRange).toEqual([{ row: [0, 0], column: [0, 0] }]);
     });
 
-    test('⌘X on Dvorak says cutting is not available yet, copies nothing and does not bold', () => {
+    test('⌘X on Dvorak cuts, and does not bold', () => {
         const ctx = lettersContext();
         keyDown(ctx, 'x', { mod: true, code: 'KeyB' });
-        expect(ctx.warning).toBe('Cutting is not available yet.');
-        expect(ctx.copyState).toBeUndefined();
-        expect(ctx.sheets[0].data?.[0][0]?.bl).toBeUndefined();
+        expect([ctx.copyState?.cut, ctx.warning]).toEqual([true, undefined]);
     });
 });
 

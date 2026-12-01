@@ -25,10 +25,10 @@ import {
     handleCopy,
     handleCut,
     handleFormatPainter,
-    notYet,
     pasteFromClipboard,
     selectAll,
 } from '../../state';
+import { clearCells } from '../../state/writers/cells';
 import { deleteLines } from '../../state/writers/lines';
 import { DataMenu } from './data-menu';
 import { FormatMenu } from './format-menu';
@@ -99,11 +99,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                                     <Trash2 className="h-4 w-4" /> Delete
                                                 </DropdownMenuSubTrigger>
                                                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                                                    <DropdownMenuItem
-                                                        onClick={() =>
-                                                            setContext((ctx) => notYet(ctx, 'Clearing cells'))
-                                                        }
-                                                    >
+                                                    <DropdownMenuItem onClick={() => setContext(clearCells)}>
                                                         Clear contents
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => deleteFocused('row')}>

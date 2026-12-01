@@ -6,13 +6,12 @@
 import type { Rect, Span } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from '../../engine/book/block-ops';
-import { blockInput, blockLooks, filteredRows, runsOutside } from '../../engine/book/block-ops';
+import { blockInput, blockLooks, filteredRows, runsOutside, tileLane } from '../../engine/book/block-ops';
 import type { Context } from '../context';
 import type { Apply } from '../session';
 
-// Repeats `source` over the cells of `target` outside it, tile by tile from the source's corner. `target` holds the
-// source and shares its rows or its columns. A row the filter leaves out and a cell a merge covers past its corner take
-// their place in the tiling and no landing, as in Excel; a line hidden by hand lands. The selection is the caller's.
+// Repeats `source` over the rest of `target`, which shares its rows or its columns, tile by tile from its corner. A row
+// the filter leaves out and a cell a merge covers past its corner keep their place in the tiling and take nothing.
 export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return;
@@ -48,21 +47,12 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect): vo
                     isEqual(sheet.content(...here), sheet.content(...before))
                 );
             });
-            // How many lines on from each source cell the next one is that does not repeat, Infinity when all do.
-            const gap = new Array<number>(thick).fill(Number.POSITIVE_INFINITY);
-            for (let index = 2 * thick - 1, next = Number.POSITIVE_INFINITY; index >= 0; index -= 1) {
-                next = repeats[index % thick] ? next + 1 : 0;
-                gap[index % thick] = next;
-            }
-            const tile = (at: number) => (((at - start) % thick) + thick) % thick;
-            for (const [runStart, runEnd] of runsOutside(first, last, [...alongOut, ...(covered.get(lane) ?? [])])) {
-                for (let from = runStart, to = runStart; from <= runEnd; from = to + 1) {
-                    to = Math.min(runEnd, from + gap[tile(from + 1)]);
-                    landings.push({
-                        rect: down ? [from, lane, to, lane] : [lane, from, lane, to],
-                        from: cell(start + tile(from)),
-                    });
-                }
+            const runs = runsOutside(first, last, [...alongOut, ...(covered.get(lane) ?? [])]);
+            for (const [from, to, index] of tileLane(start, repeats, runs)) {
+                landings.push({
+                    rect: down ? [from, lane, to, lane] : [lane, from, lane, to],
+                    from: cell(start + index),
+                });
             }
         }
     }

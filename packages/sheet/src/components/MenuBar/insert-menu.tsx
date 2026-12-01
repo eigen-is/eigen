@@ -24,7 +24,8 @@ import {
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
-import { handleLink, hasComment, notYet } from '../../state';
+import { handleLink, hasComment } from '../../state';
+import { autosum } from '../../state/writers/cells';
 import { insertTickBox } from '../../state/writers/data';
 import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
@@ -110,7 +111,10 @@ export function InsertMenu() {
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
                     {AUTO_SUM_FUNCTIONS.map(({ formula, label }) => (
-                        <DropdownMenuItem key={formula} onClick={() => setContext((ctx) => notYet(ctx, 'Auto SUM'))}>
+                        <DropdownMenuItem
+                            key={formula}
+                            onClick={() => setContext((ctx, apply) => autosum(ctx, apply, formula))}
+                        >
                             {label}
                         </DropdownMenuItem>
                     ))}

@@ -76,20 +76,25 @@ function mouseDownOnTickBox(ctx: SheetsContext) {
 }
 
 describe('handleCellAreaMouseDown — tick box', () => {
-    test("answers a click on the painted box's last pixel, not one a pixel past it or above it", () => {
-        const ctx = tickBoxContext();
-        mouseDownAt(ctx, PAINTED_BOX.x + PAINTED_BOX.size - 1, PAINTED_BOX.y + PAINTED_BOX.size - 1);
-        expect(ctx.warning).toBe('Ticking a box is not available yet.');
-        expect(ctx.sheets[0].data![1][0]).toEqual({ v: false, m: 'FALSE', ct: { fa: 'General', t: 'b' } });
+    test("ticks the box on a click on the painted box's last pixel, not one a pixel past it or above it", () => {
+        const batches: Op[][] = [];
+        const record = (ops: Op[]) => batches.push(ops) > 0;
+        mouseDownAt(
+            tickBoxContext(),
+            PAINTED_BOX.x + PAINTED_BOX.size - 1,
+            PAINTED_BOX.y + PAINTED_BOX.size - 1,
+            {},
+            record,
+        );
+        expect(batches).toEqual([[{ kind: 'input', sheet: 'id_1', cells: [[1, 0, { v: true }]] }]]);
 
         for (const [x, y] of [
             [PAINTED_BOX.x + PAINTED_BOX.size, PAINTED_BOX.y],
             [PAINTED_BOX.x, PAINTED_BOX.y - 1],
         ]) {
-            const beside = tickBoxContext();
-            mouseDownAt(beside, x, y);
-            expect(beside.warning).toBeUndefined();
+            mouseDownAt(tickBoxContext(), x, y, {}, record);
         }
+        expect(batches).toHaveLength(1);
     });
 
     test('leaves the box alone while a formula is being composed, and still takes the reference', () => {

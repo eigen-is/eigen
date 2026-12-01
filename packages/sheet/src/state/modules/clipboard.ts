@@ -53,10 +53,10 @@ export function copyActiveObject(cut: boolean) {
     document.execCommand(cut ? 'cut' : 'copy');
 }
 
-// A copy of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
+// A copy or a cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
 // the text unquoted, since a consumer reads it as text rather than as TSV. A formula rule whose answers are still on
 // their way leaves the colors of those cells out, and the copy says so.
-export function copy(ctx: Context) {
+export function copy(ctx: Context, cut = false) {
     const ranges = ctx.selections ?? [];
     const sheetId = ctx.currentSheetId;
     const sheet = ctx.book.sheet(sheetId);
@@ -116,7 +116,7 @@ export function copy(ctx: Context) {
     const copyRange = ranges.map(({ row, column }) => ({ row, column }));
     ctx.formulaRangeSelections = copyRange;
     // The engine's own clipboard: the copied ranges, which a paste in this tab reads back from the live cells.
-    ctx.copyState = { id, dataSheetId: sheetId, copyRange };
+    ctx.copyState = { id, cut, dataSheetId: sheetId, copyRange };
     pending = {
         html: `<table data-type="${COPY_ACTION_TABLE_MARKER}" data-copy-id="${id}">${colgroup}${body}</table>`,
         plainText: cellsToTsv(text),

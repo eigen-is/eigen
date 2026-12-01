@@ -1,18 +1,19 @@
 // Find over the workbook. collectMatches lists every cell of the book whose shown value matches, sheet by sheet in tab
-// order, and the highlight and reveal calls act on those matches. The Workbook's imperative API exposes them to the
-// shared find bar, the same bar Docs uses.
+// order, and the highlight and reveal calls act on those matches, as Replace does through the text a cell matches by.
+// The Workbook's imperative API exposes them to the shared find bar, the same bar Docs uses.
 
 import { buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
+import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import type { SearchHighlight, SearchResult } from '../types';
 import { changeSheet } from '../view';
 import { scalarText } from './cell';
 import { normalizeSelection } from './selection';
 
-// The matching cells of the shown sheets, in tab order then row by row, one per cell as in Excel and Sheets: a date, a
-// boolean and a percent match as they show, any other value as it is. It changes nothing, as search() needs.
+// The matching cells of the shown sheets, in tab order then row by row, one per cell as in Excel and Sheets. It changes
+// nothing, as search() needs.
 export function collectMatches(ctx: Context, query: string, opts: DocSearchOptions): SearchResult[] {
     const regex = buildSearchRegex(query, opts);
     if (regex == null) return [];
@@ -22,12 +23,7 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
         if (sheet.fields.hide === 1) continue;
         const found: SearchResult[] = [];
         for (const { r, c } of sheet.values()) {
-            const value = sheet.value(r, c);
-            const display = sheet.display(r, c);
-            const typed =
-                typeof value === 'boolean' ||
-                (typeof value === 'number' && (sheet.date(r, c) !== null || display.includes('%')));
-            const text = typed ? display : scalarText(sheet, r, c);
+            const text = matchText(sheet, r, c);
             if (text === '') continue;
             // The search regex is global, so each test starts again from the text's first character.
             regex.lastIndex = 0;
@@ -44,6 +40,17 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
         out.push(...found.sort((a, b) => a.r - b.r || a.c - b.c));
     }
     return out;
+}
+
+// The text a cell matches by and a replace rewrites: a date, a boolean and a percent as it shows, any other value as
+// it is.
+export function matchText(sheet: Sheet, r: number, c: number): string {
+    const value = sheet.value(r, c);
+    const display = sheet.display(r, c);
+    const typed =
+        typeof value === 'boolean' ||
+        (typeof value === 'number' && (sheet.date(r, c) !== null || display.includes('%')));
+    return typed ? display : scalarText(sheet, r, c);
 }
 
 export function setSearchHighlights(ctx: Context, cells: SearchHighlight[]) {

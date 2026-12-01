@@ -39,10 +39,10 @@ import {
     handleCut,
     handleLink,
     hasComment,
-    notYet,
     ONE_AREA_ONLY,
     pasteFromClipboard,
 } from '../../state';
+import { clearCells } from '../../state/writers/cells';
 import { createFilter, insertTickBox, sortSelection } from '../../state/writers/data';
 import { hideLines, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
@@ -255,7 +255,7 @@ function DeleteItem({ type, label }: { type: RowColType; label: string }) {
 function ClearItem({ label }: { label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d) => notYet(d, 'Clearing cells'))}>
+        <DropdownMenuItem onClick={() => setContext(clearCells)}>
             <X className="size-4" />
             {label}
         </DropdownMenuItem>

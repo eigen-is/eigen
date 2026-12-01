@@ -5,7 +5,7 @@
 
 import { sheetNameKey } from '@workspace/formula/text';
 import { MAX_SHEET_NAME_LENGTH, SHEET_NAME_END_QUOTES, SHEET_NAME_FORBIDDEN } from '@workspace/lib/sheets';
-import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
+import { MAX_LINE_SIZE, MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -19,10 +19,8 @@ import { REFUSED } from '../session';
 import type { Selection } from '../types';
 import { changeSheet } from '../view';
 
-// The least a drag leaves a line and the most a line takes, by Excel's limits, in pixels, and the room a fitted column
-// keeps around its widest text.
+// The least a drag leaves a line, in pixels, and the room a fitted column keeps around its widest text.
 const LEAST_DRAGGED = 10;
-export const MAX_LINE_SIZE = { row: 545, column: 2038 } as const;
 const FIT_PADDING = 14;
 
 // The lines of these selections on one axis, in the one form a line op lists them.

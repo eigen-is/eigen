@@ -1,0 +1,377 @@
+// The writers of what cells hold in the editor's terms: Delete and Clear, a tick box, a drag of cells, Autosum, Split
+// text and Replace. Each batch is read as the wire reads it and landed on the workbook the context reads.
+
+import { describe, expect, test } from 'bun:test';
+import { parseA1Range } from '@workspace/formula/text';
+import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { Context } from '../../../state/context';
+import { onCellsMoveEnd } from '../../../state/modules/move-cells';
+import { normalizeSelection } from '../../../state/modules/selection';
+import type { GlobalCache } from '../../../state/types';
+import { autosum, clearCells, moveCells, replaceCells, splitText, toggleTickBox } from '../../../state/writers/cells';
+import { typeCell } from '../../../state/writers/typing';
+import { gridElements } from '../factories/grid-dom';
+import { writerGrid } from '../factories/writer-grid';
+
+installHappyDom();
+
+// Selects the A1 ranges, the focus on the first one's corner.
+function select(ctx: Context, ...ranges: string[]) {
+    ctx.selections = normalizeSelection(
+        ctx,
+        ranges.map((range) => {
+            const parsed = parseA1Range(range);
+            if (!parsed) throw new Error(range);
+            const { start, end } = parsed;
+            return {
+                row: [start.row, end.row],
+                column: [start.column, end.column],
+                row_focus: start.row,
+                column_focus: start.column,
+            };
+        }),
+    );
+}
+
+const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+const opts = { matchCase: false, wholeWord: false, regex: false };
+
+describe('clearCells', () => {
+    test('a selected image is deleted and the cells under the selection keep their values', () => {
+        const image = { index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 5 }, records: { image: { i1: image } } });
+        select(ctx, 'A1');
+        ctx.activeObject = { kind: 'image', id: 'i1' };
+        clearCells(ctx, apply);
+        expect([sheet().records('image').get('i1'), sheet().content(0, 0)?.v, ctx.activeObject]).toEqual([
+            undefined,
+            5,
+            undefined,
+        ]);
+    });
+
+    test('a bold red value keeps its bold, color, fill and number format and loses its value', () => {
+        const look = { bl: 1, fc: '#ff0000', bg: '#00ff00', fa: '0.00' } as const;
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 5 }, looks: [['A1', look]] });
+        select(ctx, 'A1');
+        clearCells(ctx, apply);
+        expect(sheet().content(0, 0)).toBeNull();
+        expect(sheet().look(0, 0)).toEqual(look);
+    });
+
+    test('a formula goes with its value, and a rich cell with its runs', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: '=1+1', A2: { s: [{ v: 'a', bl: 1 }, { v: 'b' }] } },
+            looks: [['A2', { it: 1 }]],
+        });
+        select(ctx, 'A1:A2');
+        clearCells(ctx, apply);
+        expect([sheet().content(0, 0), sheet().content(1, 0), sheet().look(1, 0)]).toEqual([null, null, { it: 1 }]);
+    });
+
+    test("a link goes with the link's look, and the cell's other format stays", () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: { v: 'go', link } },
+            looks: [['A1', { fc: '#0000ff', un: 1, bl: 1 }]],
+        });
+        select(ctx, 'A1');
+        clearCells(ctx, apply);
+        expect(sheet().links([0, 0, 0, 0])).toEqual([]);
+        expect(sheet().look(0, 0)).toEqual({ bl: 1 });
+    });
+
+    test('a comment stays on its cell', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { B2: 'x' },
+            records: { comment: { c1: { row: 1, column: 1 } } },
+        });
+        select(ctx, 'A1:C3');
+        clearCells(ctx, apply);
+        expect([sheet().content(1, 1), sheet().comments(1, 1)]).toEqual([null, ['c1']]);
+    });
+
+    test('a selection of formatted empty cells writes nothing', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { D9: 1 }, looks: [['A1:B2', { bl: 1 }]] });
+        select(ctx, 'A1:B2');
+        clearCells(ctx, apply);
+        expect(batches).toEqual([]);
+    });
+
+    // As in Excel and Google Sheets: a row the filter leaves out keeps what it holds, a row hidden by hand does not.
+    test('every selected range empties but the rows the filter leaves out', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: 1, A2: 2, A3: 3, A4: 4, C1: 'c' },
+            rows: [[[1, 1], { hidden: 1 }]],
+            records: {
+                filter: { f: { rect: [0, 0, 9, 0] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[2, 2]] } },
+            },
+        });
+        select(ctx, 'A1:A4', 'C1');
+        clearCells(ctx, apply);
+        expect([0, 1, 2, 3].map((row) => sheet().value(row, 0))).toEqual([null, null, 3, null]);
+        expect(sheet().value(0, 2)).toBeNull();
+    });
+
+    test('a selection that holds part of a merge is refused', () => {
+        const { ctx, apply, batches, sheet } = writerGrid({ cells: { A1: 1 }, merges: ['A1:B2'] });
+        select(ctx, 'A1:A2');
+        clearCells(ctx, apply);
+        expect([batches, sheet().value(0, 0)]).toEqual([[], 1]);
+        expect(ctx.warning).toBe('This edit would cut merged cells in two.');
+    });
+});
+
+describe('toggleTickBox', () => {
+    const rule = (value1: string, value2: string) => ({
+        validation: {
+            v: {
+                ranges: [[0, 0, 2, 0] as const],
+                order: 'a0',
+                rule: { type: 'checkbox', type2: '', value1, value2, prohibitInput: false, hintShow: false },
+            },
+        },
+    });
+
+    test("a box takes the rule's other value, and a cell its formula computes is no box to tick", () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: true, A2: 'yes', A3: '=TRUE()' },
+            records: rule('TRUE', 'FALSE'),
+        });
+        expect(toggleTickBox(ctx, apply, 0, 0)).toBe(true);
+        expect(sheet().value(0, 0)).toBe(false);
+        toggleTickBox(ctx, apply, 0, 0);
+        expect(sheet().value(0, 0)).toBe(true);
+        expect([toggleTickBox(ctx, apply, 1, 0), toggleTickBox(ctx, apply, 2, 0)]).toEqual([false, false]);
+    });
+
+    test('custom values are written as the rule names them', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 'on' }, records: rule('on', 'off') });
+        toggleTickBox(ctx, apply, 0, 0);
+        expect(sheet().value(0, 0)).toBe('off');
+    });
+});
+
+describe('moveCells', () => {
+    test('a block moves with its looks and links, and the formulas that read it follow', () => {
+        const { ctx, apply, sheet, batches } = writerGrid({
+            cells: { A1: 2, A2: { v: 'go', link }, C1: '=A1*10' },
+            looks: [['A1', { bl: 1, bdt: { style: 1, color: '#000000' } }]],
+        });
+        expect(moveCells(ctx, apply, 's1', [0, 0, 1, 0], 4, 1)).toBe(true);
+        expect(batches).toEqual([
+            [{ kind: 'move', sheet: 's1', from: [0, 0, 1, 0], toSheet: 's1', toRow: 4, toColumn: 1 }],
+        ]);
+        expect([sheet().value(0, 0), sheet().value(4, 1), sheet().look(4, 1).bl]).toEqual([null, 2, 1]);
+        expect(sheet().look(0, 0)).toEqual({});
+        expect(sheet().links([5, 1, 5, 1])).toEqual([{ row: 5, column: 1, link }]);
+        expect([sheet().formula(0, 2), sheet().value(0, 2)]).toEqual(['=B5*10', 20]);
+    });
+
+    test('a block that cuts a merge, or meets a row the filter leaves out, on either side, is refused', () => {
+        const filter = {
+            filter: { f: { rect: [0, 3, 9, 3] as const } },
+            filterColumn: { c: { filter: 'f', column: 3, rows: [[6, 6] as const] } },
+        };
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 1 }, merges: ['B3:C3'], records: filter });
+        expect(moveCells(ctx, apply, 's1', [0, 0, 0, 1], 2, 0)).toBe(false);
+        expect(moveCells(ctx, apply, 's1', [2, 1, 2, 1], 0, 0)).toBe(false);
+        expect(ctx.warning).toBe('This edit would cut merged cells in two.');
+        expect(moveCells(ctx, apply, 's1', [0, 0, 0, 0], 6, 0)).toBe(false);
+        expect(moveCells(ctx, apply, 's1', [5, 0, 7, 0], 0, 5)).toBe(false);
+        expect(ctx.warning).toBe('Cells in rows a filter hides cannot be moved. Clear the filter first.');
+        expect(batches).toEqual([]);
+    });
+
+    test('a block that would pass the last row or column is refused, with the reason', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 1, A2: 2 } });
+        expect(moveCells(ctx, apply, 's1', [0, 0, 1, 0], 1_048_575, 0)).toBe(false);
+        expect(moveCells(ctx, apply, 's1', [0, 0, 0, 1], 0, 16_383)).toBe(false);
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would push cells past the last row or column.']);
+        expect(moveCells(ctx, apply, 's1', [0, 0, 1, 0], 1_048_574, 16_383)).toBe(true);
+    });
+
+    test('a drag drops the selection where it lands, the focus on the cell it held', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 1, A2: 2 } });
+        select(ctx, 'A1:A2');
+        const { container, scrollEl } = gridElements();
+        ctx.cellSelectMoving = true;
+        ctx.cellSelectMoveIndex = [0, 0];
+        const cache: GlobalCache = { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set() };
+        // The pointer is a few pixels into C3.
+        const at = {
+            clientX: SHEET_ROW_HEADER_WIDTH + ctx.visibledatacolumn[1] + 5,
+            clientY: SHEET_COLUMN_HEADER_HEIGHT + ctx.visibledatarow[1] + 5,
+        } as MouseEvent;
+        onCellsMoveEnd(ctx, apply, cache, at, scrollEl, container);
+        expect([sheet().value(2, 2), sheet().value(3, 2), sheet().value(0, 0)]).toEqual([1, 2, null]);
+        expect(ctx.selections?.map(({ row, column, row_focus }) => [row, column, row_focus])).toEqual([
+            [[2, 3], [2, 2], 2],
+        ]);
+    });
+});
+
+describe('autosum', () => {
+    // Autosum over the selected ranges of a sheet of these cells, in an editor and a bar of its own.
+    function sumOver(cells: Record<string, number | string>, ...ranges: string[]) {
+        const grid = writerGrid({ cells });
+        select(grid.ctx, ...ranges);
+        const input = document.createElement('div');
+        const bar = document.createElement('div');
+        Object.assign(grid.ctx.getRefs().cellInput, { current: input });
+        Object.assign(grid.ctx.getRefs().fxInput, { current: bar });
+        autosum(grid.ctx, grid.apply, 'sum');
+        return { ...grid, input, bar, f: (r: number, c: number) => grid.sheet().formula(r, c) };
+    }
+
+    test('a column of numbers sums below it, and a row past its end', () => {
+        expect(sumOver({ A1: 1, A2: 2 }, 'A1:A2').f(2, 0)).toBe('=SUM(A1:A2)');
+        expect(sumOver({ A1: 1, B1: 2 }, 'A1:B1').f(0, 2)).toBe('=SUM(A1:B1)');
+    });
+
+    test('the sum goes on to the first free cell', () => {
+        const { f } = sumOver({ A1: 1, A2: 2, A3: 9 }, 'A1:A2');
+        expect([f(2, 0), f(3, 0)]).toEqual([null, '=SUM(A1:A2)']);
+    });
+
+    test('a column that reaches the last row has no cell for its sum', () => {
+        const { batches } = sumOver({ A1048575: 1, A1048576: 2 }, 'A1048575:A1048576');
+        expect(batches).toEqual([]);
+    });
+
+    test('a blank row sums each column above it, and a blank column each row to its left', () => {
+        const row = sumOver({ A1: 1, B1: 2 }, 'A2:B2');
+        expect([row.f(1, 0), row.f(1, 1)]).toEqual(['=SUM(A1)', '=SUM(B1)']);
+        const column = sumOver({ A1: 1, A2: 2 }, 'B1:B2');
+        expect([column.f(0, 1), column.f(1, 1)]).toEqual(['=SUM(A1)', '=SUM(A2)']);
+    });
+
+    test('a block sums its rows and its columns, in one batch', () => {
+        const { f, batches } = sumOver({ A1: 1, B1: 2, A2: 3, B2: 4 }, 'A1:B2');
+        expect([f(0, 2), f(1, 2), f(2, 0), f(2, 1)]).toEqual([
+            '=SUM(A1:B1)',
+            '=SUM(A2:B2)',
+            '=SUM(A1:A2)',
+            '=SUM(B1:B2)',
+        ]);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('a text stops the walk back for numbers', () => {
+        expect(sumOver({ B1: 5, B2: 'x', B3: 1, B4: 2 }, 'B5').input.textContent).toBe('=SUM(B3:B4)');
+    });
+
+    test('one cell under numbers opens on their sum, in the cell and the bar, and writes nothing', () => {
+        const { ctx, input, bar, batches } = sumOver({ B1: 1, B2: 2 }, 'B3');
+        expect(ctx.editingCellPosition).toEqual([2, 1]);
+        expect(input.textContent).toBe('=SUM(B1:B2)');
+        expect(bar.textContent).toBe('=SUM(B1:B2)');
+        expect(batches).toEqual([]);
+    });
+
+    test('the walk back for numbers passes up to 40 blanks, and a date is no number to sum', () => {
+        expect(sumOver({ B1: 5 }, 'B42').input.textContent).toBe('=SUM(B1:B41)');
+        expect(sumOver({ B1: 5 }, 'B43').input.textContent).toBe('=SUM()');
+        const dated = writerGrid({ cells: { B1: 45_000, B2: 3 }, looks: [['B1', { fa: 'yyyy-mm-dd' }]] });
+        select(dated.ctx, 'B3:C3');
+        autosum(dated.ctx, dated.apply, 'sum');
+        expect(dated.sheet().formula(2, 1)).toBe('=SUM(B2)');
+    });
+
+    test('one cell beside numbers sums them, and one with none opens an empty call', () => {
+        expect(sumOver({ A2: 1, B2: 2 }, 'C2').input.textContent).toBe('=SUM(A2:B2)');
+        expect(sumOver({ A1: 1, B2: 2 }, 'B3').input.textContent).toBe('=SUM(B2)');
+        expect(sumOver({}, 'C3').input.textContent).toBe('=SUM()');
+    });
+});
+
+describe('a typed text', () => {
+    test('past the bound of one cell is refused, with the reason, by every writer that types', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 'x' } });
+        expect(typeCell(ctx, apply, 0, 0, 'y'.repeat(131_073))).toBe(false);
+        replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], 'x', 'z'.repeat(131_073), opts, false);
+        expect([batches, ctx.warning]).toEqual([[], 'This text is too long.']);
+    });
+});
+
+describe('splitText', () => {
+    test("each row's pieces are written across, read as typed, a short row's rest emptied", () => {
+        const { ctx, apply, sheet, batches } = writerGrid({ cells: { A1: 'a,1,5%', A2: 'b', B2: 'old', C2: 'old' } });
+        select(ctx, 'A1:A3');
+        splitText(ctx, apply, ',', 3);
+        expect([0, 1, 2].map((column) => sheet().value(0, column))).toEqual(['a', 1, 0.05]);
+        expect(sheet().look(0, 2).fa).toBe('0%');
+        expect([0, 1, 2].map((column) => sheet().value(1, column))).toEqual(['b', null, null]);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('a row whose cell is empty, or that the filter leaves out, is left as it is', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: 'a b', B2: 'keep', A3: 'c d' },
+            records: {
+                filter: { f: { rect: [0, 0, 9, 0] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[2, 2]] } },
+            },
+        });
+        select(ctx, 'A1:A3');
+        splitText(ctx, apply, '\\s', 2);
+        expect([sheet().value(0, 1), sheet().value(1, 1), sheet().value(2, 0), sheet().value(2, 1)]).toEqual([
+            'b',
+            'keep',
+            'c d',
+            null,
+        ]);
+    });
+    test('pieces that would pass the last column are refused, with the reason', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { XFC1: 'a,b,c' } });
+        select(ctx, 'XFC1');
+        splitText(ctx, apply, ',', 3);
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would push cells past the last row or column.']);
+        splitText(ctx, apply, ',', 2);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('pieces that would cut a merge in two are refused', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 'a,b' }, merges: ['B1:C1'] });
+        select(ctx, 'A1');
+        splitText(ctx, apply, ',', 2);
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
+    });
+});
+
+describe('replaceCells', () => {
+    test('rewrites every occurrence in every matching cell across tabs, in one batch, and answers the count', () => {
+        const { ctx, apply, sheet, batches } = writerGrid(
+            { cells: { A1: 'cat cat', A2: 'dog' } },
+            { cells: { B1: 'Cat' } },
+        );
+        const cells = [
+            { sheetId: 's1', r: 0, c: 0 },
+            { sheetId: 's2', r: 0, c: 1 },
+        ];
+        expect(replaceCells(ctx, apply, cells, 'cat', 'cow', opts, false)).toBe(2);
+        expect([sheet().value(0, 0), sheet('s2').value(0, 1), sheet().value(1, 0)]).toEqual(['cow cow', 'cow', 'dog']);
+        expect(batches).toHaveLength(1);
+    });
+
+    test('answers every cell it rewrote on one sheet', () => {
+        const { ctx, apply } = writerGrid({ cells: { A1: 'cat', A2: 'cat', A3: 'cat' } });
+        const cells = [0, 1, 2].map((r) => ({ sheetId: 's1', r, c: 0 }));
+        expect(replaceCells(ctx, apply, cells, 'cat', 'cow', opts, false)).toBe(3);
+    });
+
+    test('keeps the case of each match where asked, and a $1 as it is', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 'Cat cat', A2: 'cat' } });
+        replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], 'cat', 'dog', opts, true);
+        replaceCells(ctx, apply, [{ sheetId: 's1', r: 1, c: 0 }], 'cat', '$1', opts, false);
+        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['Dog dog', '$1']);
+    });
+
+    test('a replaced number is read as typed, a formula is left alone, and a cell that no longer matches too', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 'x12', A2: '="x"&1', A3: 'y' } });
+        const cells = [0, 1, 2].map((r) => ({ sheetId: 's1', r, c: 0 }));
+        expect(replaceCells(ctx, apply, cells, 'x', '', opts, false)).toBe(1);
+        expect([sheet().value(0, 0), sheet().formula(1, 0), sheet().value(2, 0)]).toEqual([12, '="x"&1', 'y']);
+    });
+});

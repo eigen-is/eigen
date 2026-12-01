@@ -1,7 +1,6 @@
 // The Workbook's imperative API, what a host app calls through the Workbook's ref: the book it reads, the presences
-// and search highlights it shows, undo and redo, and the edits of images, charts and comments, each one step through
-// its writer. Replace says it is not available yet until its writer is built. A change of the view or an edit applies
-// at its call.
+// and search highlights it shows, undo and redo, replace, and the edits of images, charts and comments, each one step
+// through its writer. A change of the view or an edit applies at its call.
 
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
@@ -10,8 +9,9 @@ import type { Book } from '../../engine/book/handle';
 import type { ChartRangeRefusal } from '../../engine/chart-range';
 import { setUpChartRange } from '../../engine/chart-range';
 import type { Context, FloatingRef, Presence, SearchHighlight, SearchResult } from '../../state';
-import { collectMatches, notYet, revealSearchMatch, setSearchHighlights } from '../../state';
+import { collectMatches, revealSearchMatch, setSearchHighlights } from '../../state';
 import type { Recipe } from '../../state/session';
+import { replaceCells } from '../../state/writers/cells';
 import type { ImageInsert } from '../../state/writers/objects';
 import {
     anchorComment,
@@ -36,8 +36,8 @@ type HostEdits = {
     // A comment card put on a cell of the current sheet, or taken off the cell it is on.
     anchorComment: (r: number, c: number, cardId: string) => void;
     unanchorComment: (cardId: string) => void;
-    // Replace rewrites every occurrence in one cell, and replaceAll every match. Both return the matches the edit
-    // leaves, which the provider adopts without a search.
+    // Replace rewrites every occurrence in one cell, and replaceAll every match, each as one batch and one undo step.
+    // Both return the matches the edit leaves, which the provider adopts without a search.
     replace: (
         cell: SearchHighlight,
         query: string,
@@ -59,7 +59,6 @@ export function generateAPIs(
     handleUndo: () => void,
     handleRedo: () => void,
 ) {
-    const unbuilt = (action: string) => setContext((ctx) => notYet(ctx, action));
     const edits: HostEdits = {
         insertImages: (images) => {
             let landed = false;
@@ -74,13 +73,26 @@ export function generateAPIs(
         setChartLook: (id, look) => setContext((ctx, apply) => setChartLook(ctx, apply, id, look)),
         anchorComment: (r, c, cardId) => setContext((ctx, apply) => anchorComment(ctx, apply, r, c, cardId)),
         unanchorComment: (cardId) => setContext((ctx, apply) => unanchorComment(ctx, apply, cardId)),
-        replace: (_cell, query, _replacement, opts) => {
-            unbuilt('Replacing');
+        replace: (cell, query, replacement, opts, preserveCase) => {
+            setContext((ctx, apply) => {
+                replaceCells(ctx, apply, [cell], query, replacement, opts, preserveCase);
+            });
             return collectMatches(getContext(), query, opts);
         },
-        replaceAll: (query, _replacement, opts) => {
-            unbuilt('Replacing');
-            return { replaced: 0, matches: collectMatches(getContext(), query, opts) };
+        replaceAll: (query, replacement, opts, preserveCase) => {
+            let replaced = 0;
+            setContext((ctx, apply) => {
+                replaced = replaceCells(
+                    ctx,
+                    apply,
+                    collectMatches(ctx, query, opts),
+                    query,
+                    replacement,
+                    opts,
+                    preserveCase,
+                );
+            });
+            return { replaced, matches: collectMatches(getContext(), query, opts) };
         },
     };
     return {

@@ -50,7 +50,6 @@ import {
     createFilterOptions,
     defaultContext,
     handleGlobalKeyDown,
-    notYet,
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
 } from '../../state';
@@ -58,6 +57,7 @@ import { consumePendingCopy } from '../../state/modules/clipboard';
 import type { Recipe } from '../../state/session';
 import { mayEdit, Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
+import { pasteCells } from '../../state/writers/paste/paste';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
 import { WorkbookMenuBar } from '../MenuBar';
@@ -244,10 +244,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             (clipboardData: DataTransfer) => {
                 if (!getContext().allowEdit) return;
                 const hooks = hooksRef.current;
-                const pasteCells = () => setContext((ctx) => notYet(ctx, 'Pasting'));
+                const toCells = (cells: DataTransfer) =>
+                    setContext((ctx, apply) => pasteCells(ctx, apply, cells, hooks.onPasteImageFile));
 
                 // A copy of cells marks its HTML with COPY_ACTION_TABLE_MARKER, and the classifier then reports no
-                // Eigen or SVG content, so the paste goes to the cells.
+                // Eigen or SVG content, so the paste goes to the cells, which know their own copy.
                 const paste = classifyPaste(clipboardData, { internalMarkerText: COPY_ACTION_TABLE_MARKER });
 
                 // An SVG goes before the split into Eigen items, so a Vector selection lands as one image.
@@ -277,23 +278,30 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         ? paste.eigen.items.filter((item): item is EigenClipboardImageItem => item.type === 'image')
                         : [];
                     // Empty carriers must not paste as blank cells over existing content.
-                    const texts = paste.eigen.items.some(
-                        (item) => item.type === 'text' && clipboardTextItemHasContent(item),
-                    );
+                    const texts = paste.eigen.items
+                        .filter(
+                            (item): item is EigenClipboardTextItem =>
+                                item.type === 'text' && clipboardTextItemHasContent(item),
+                        )
+                        .map((item) => item.text);
                     const charts = paste.eigen.items.filter(
                         (item): item is EigenClipboardChartItem => item.type === 'chart',
                     );
-                    if (imageItems.length > 0 || charts.length > 0 || texts) {
+                    if (imageItems.length > 0 || charts.length > 0 || texts.length > 0) {
                         if (imageItems.length > 0) onPasteEigenImages?.(imageItems);
                         // This workbook's own copy keeps the ranges it was copied with.
                         const copied = globalCache.current.copiedChart;
                         if (charts.length > 0) setContext((ctx, apply) => pasteCharts(ctx, apply, charts, copied));
-                        if (texts) pasteCells();
+                        if (texts.length > 0) {
+                            const text = new DataTransfer();
+                            text.setData('text/plain', texts.join('\n'));
+                            toCells(text);
+                        }
                         return;
                     }
                 }
 
-                pasteCells();
+                toCells(clipboardData);
             },
             [getContext, setContext],
         );

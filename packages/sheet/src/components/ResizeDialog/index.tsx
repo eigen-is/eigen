@@ -2,13 +2,14 @@
 // column to one size in pixels, and opens on their size when they all share one. A size the engine can't take says
 // why under the field as it is typed, and an empty one once Apply is pressed.
 
+import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
 import { Field, FieldError } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
-import { MAX_LINE_SIZE, resizeLines } from '../../state/writers/layout';
+import { resizeLines } from '../../state/writers/layout';
 
 export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
     const { context, setContext } = useContext(WorkbookContext);

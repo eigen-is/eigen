@@ -1,7 +1,7 @@
 // The builders a writer shares to land blocks of cells, pure over a sheet's handle: what each cell of a landing holds
-// and the look it wears, as two parts so a writer can take the looks alone; the rows every writer skips, those the
-// filter leaves out, while a row hidden by hand is written, as in Excel and Google Sheets; and a merge made over cells,
-// with what it covers emptied.
+// and the look it wears, as two parts so a writer can take the looks alone; the tiling a fill and a paste share; the
+// rows every writer skips, those the filter leaves out, while a row hidden by hand is written, as in Excel; and the
+// merges a block would cut, or one made over cells, with what it covers emptied.
 
 import type { CellAttrs, FormatOp, InputContent, InputOp, Op, Placed, Rect, Span } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, textIndex } from '@workspace/lib/sheets/ops';
@@ -48,6 +48,11 @@ export function blockInput(sheet: Sheet, landings: readonly Landing[]): InputOp 
     return input;
 }
 
+// Whether the rectangle holds part of a merge, which an edit over it would cut in two.
+export function cutsMerge(sheet: Sheet, rect: Rect): boolean {
+    return sheet.mergesIn(rect).some((merge) => !within(merge, rect));
+}
+
 // The rows a writer skips: those the filter leaves out, in no order, and possibly overlapping.
 export function filteredRows(sheet: Sheet): Span[] {
     return [...sheet.records('filterColumn').values()].flatMap(({ rows }) => rows);
@@ -64,6 +69,31 @@ export function runsOutside(first: number, last: number, out: readonly Span[]): 
     }
     if (next <= last) runs.push([next, last]);
     return runs;
+}
+
+// One lane of a tiling from `origin`: each line of `runs` takes the source cell of its place, and joins the landing
+// before it where its source cell repeats the one before. A landing is its first and last line and that cell's index.
+export function tileLane(
+    origin: number,
+    repeats: readonly boolean[],
+    runs: readonly Span[],
+): [first: number, last: number, index: number][] {
+    const thick = repeats.length;
+    // How many lines on from each source cell the next one is that does not repeat, Infinity when all do.
+    const gap = new Array<number>(thick).fill(Number.POSITIVE_INFINITY);
+    for (let index = 2 * thick - 1, next = Number.POSITIVE_INFINITY; index >= 0; index -= 1) {
+        next = repeats[index % thick] ? next + 1 : 0;
+        gap[index % thick] = next;
+    }
+    const tile = (at: number) => (((at - origin) % thick) + thick) % thick;
+    const landings: [number, number, number][] = [];
+    for (const [start, end] of runs) {
+        for (let from = start, to = start; from <= end; from = to + 1) {
+            to = Math.min(end, from + gap[tile(from + 1)]);
+            landings.push([from, to, tile(from)]);
+        }
+    }
+    return landings;
 }
 
 // A merge `id` made over `rect`: the merges wholly inside it go first, and every cell it covers but its corner is
