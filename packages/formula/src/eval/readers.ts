@@ -500,12 +500,17 @@ export class Table {
     }
 }
 
-// Where a body that builds an array gets it: asked of the pass before the array exists, the formula #CALC! past it.
+// Where a body that builds an array gets it, asked of the pass before the array exists, and spends the work of a
+// search that can walk a text again: the formula is #CALC! past either.
 export class Room {
     private readonly ctx: Evaluator;
 
     public constructor(ctx: Evaluator) {
         this.ctx = ctx;
+    }
+
+    public spend(units: number): void {
+        this.ctx.recalc.spend(units);
     }
 
     // `first`, `first` + 1 and so on, down `rows` when there are several and else along `columns`.

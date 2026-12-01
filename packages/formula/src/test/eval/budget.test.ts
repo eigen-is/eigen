@@ -130,4 +130,20 @@ describe('a formula past its work stops', () => {
         expect(['C1', 'C2', 'C3'].map((label) => valueAt(engine, label))).toEqual(['a,b,4', 'ab', 4]);
         expect(asked).toBe(3 * 2 + 2 + 3);
     });
+
+    test('a pattern that walks a long text again and again spends the work of its formula', () => {
+        const engine = engineOf({
+            s1: {
+                A1: 'A'.repeat(32767),
+                B1: `*${'A'.repeat(16000)}B`,
+                B2: `${'A'.repeat(16000)}?B`,
+                C1: '=COUNTIF(A1,B1)',
+                C2: '=MATCH(B1,A1:A2,0)',
+                C3: '=SEARCH(B2,A1)',
+                C4: '=COUNTIF(A1,"*A*B")',
+            },
+        });
+        engine.recalc();
+        expect(['C1', 'C2', 'C3', 'C4'].map((label) => valueAt(engine, label))).toEqual([CALC, CALC, CALC, 0]);
+    });
 });

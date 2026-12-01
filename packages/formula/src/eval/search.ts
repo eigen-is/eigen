@@ -16,6 +16,7 @@ import { equal15 } from '../values/precision';
 import { textKey } from '../values/text-order';
 import type { Plain, Reference, Scalar, Value } from '../values/value';
 import { bandOf, heightOf, isArray, isReference, widthOf } from '../values/value';
+import type { Budget } from '../values/wildcard';
 import { patternMatches, patternOf } from '../values/wildcard';
 import type { Evaluator } from './evaluator';
 import { Find } from './signature';
@@ -23,6 +24,8 @@ import { Find } from './signature';
 // One row or one column of a table, ready to be searched.
 export class Vector {
     private readonly workbook: Workbook;
+    // What a pattern spends when it walks a text again.
+    private readonly budget: Budget;
     // The values are the cells of this column from row `start` down, or the cells of row `row` of these columns
     // from column `start` on, or else `items` from `start` in steps of `step`.
     private readonly column: Column | null;
@@ -40,7 +43,7 @@ export class Vector {
     private readonly ends: Int32Array | null;
 
     public constructor(
-        workbook: Workbook,
+        ctx: Evaluator,
         column: Column | null,
         line: readonly Column[] | null,
         row: number,
@@ -51,7 +54,8 @@ export class Vector {
         stored: number,
         ends: Int32Array | null,
     ) {
-        this.workbook = workbook;
+        this.workbook = ctx.workbook;
+        this.budget = ctx.recalc;
         this.column = column;
         this.line = line;
         this.row = row;
@@ -121,7 +125,7 @@ export class Vector {
             if (pattern !== null && pattern.literal === null) {
                 for (let at = first; at !== end; at += step) {
                     const value = this.heldAt(at);
-                    if (typeof value === 'string' && patternMatches(pattern, textKey(value))) {
+                    if (typeof value === 'string' && patternMatches(pattern, textKey(value), this.budget)) {
                         return this.placeOf(at, reverse);
                     }
                 }
@@ -251,7 +255,7 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
     const { workbook } = ctx;
     // Outside the range there is nothing to search: a row or a column of it holds no cell that it does not name.
     if (index < 0 || index >= (down ? widthOf(range) : heightOf(range))) {
-        return new Vector(workbook, null, null, 0, [], 0, 1, 0, 0, null);
+        return new Vector(ctx, null, null, 0, [], 0, 1, 0, 0, null);
     }
     if (isReference(range) && down) {
         const left = range.left + index;
@@ -261,7 +265,7 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
         // The blanks at the end of the range take no part, whatever cells the column holds below it.
         let used = column === undefined ? 0 : Math.max(0, Math.min(length, column.length - range.top));
         while (used > 0 && (column.kind[range.top + used - 1] & KIND_MASK) === CellKind.Empty) used -= 1;
-        return new Vector(workbook, column ?? null, null, 0, [], range.top, 1, length, used, null);
+        return new Vector(ctx, column ?? null, null, 0, [], range.top, 1, length, used, null);
     }
     if (isReference(range)) {
         const row = range.top + index;
@@ -270,9 +274,9 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
         const length = widthOf(range);
         let used = Math.max(0, Math.min(length, columns.length - range.left));
         while (used > 0 && workbook.value(columns[range.left + used - 1], row) === null) used -= 1;
-        return new Vector(workbook, null, columns, row, [], range.left, 1, length, used, null);
+        return new Vector(ctx, null, columns, row, [], range.left, 1, length, used, null);
     }
-    if (!isArray(range)) return new Vector(workbook, null, null, 0, [range], 0, 1, 1, 1, null);
+    if (!isArray(range)) return new Vector(ctx, null, null, 0, [range], 0, 1, 1, 1, null);
     const { items, width } = range;
     const start = down ? bandOf(range.columnEnds, index) : bandOf(range.rowEnds, index) * width;
     const step = down ? width : 1;
@@ -280,7 +284,7 @@ export function edge(ctx: Evaluator, range: Value, down: boolean, index: number)
     let stored = down ? range.height : width;
     while (stored > 0 && items[start + (stored - 1) * step] === null) stored -= 1;
     return new Vector(
-        workbook,
+        ctx,
         null,
         null,
         0,

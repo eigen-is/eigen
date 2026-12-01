@@ -23,6 +23,7 @@ import {
     NUMBER,
     optional,
     PLAIN,
+    ROOM,
     rest,
     skippable,
     strict,
@@ -160,10 +161,10 @@ export const TEXT_FUNCTIONS = [
             ? VALUE
             : findCharacters(sought, text, Math.trunc(start)) || VALUE,
     ),
-    fn('SEARCH', [TEXT, TEXT, optional(NUMBER, 1)], (sought, text, start) =>
+    fn('SEARCH', [TEXT, TEXT, optional(NUMBER, 1), ROOM], (sought, text, start, room) =>
         start < 1 || Math.trunc(start) > countCharacters(text)
             ? VALUE
-            : searchCharacters(sought, text, Math.trunc(start)) || VALUE,
+            : searchCharacters(sought, text, Math.trunc(start), room) || VALUE,
     ),
     fn('REPT', [TEXT, NUMBER], (text, count) =>
         count < 0 || text.length * Math.trunc(count) > LONGEST_TEXT ? VALUE : text.repeat(Math.trunc(count)),
