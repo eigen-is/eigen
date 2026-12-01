@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, formatting, cells, numbers, alignment, borders]
 related: [sheets/conditional-formatting]
 order: 60
-updated: 2026-11-11
+updated: 2026-12-01
 ---
 
 Sheets lets you change how cells look without changing the values inside them. You can apply text styles, number formats, colors, borders, and alignment from the **Format** menu in the toolbar.
@@ -136,7 +136,7 @@ To set a custom border color or line style, point to **Custom border…** at the
 
 ## Merge cells
 
-Merging combines several cells into one. The content of the top-left cell is kept; content in other cells is discarded.
+Merging combines several cells into one. The first value, reading across the rows from the top-left cell, is kept in the merged cell; the values in the other cells are discarded. The merged cell takes the look of the top-left cell.
 
 1. Select the cells to merge.
 2. Open **Format → Merge cells** and choose an option:
@@ -144,7 +144,7 @@ Merging combines several cells into one. The content of the top-left cell is kep
    - **Merge horizontally**: merges each row in the selection separately.
    - **Merge vertically**: merges each column in the selection separately.
 
-To split merged cells back apart, select the merged cell and choose **Format → Merge cells → Unmerge**.
+To split merged cells back apart, select the merged cell and choose **Format → Merge cells → Unmerge**. Choosing a merge option on a selection that already holds merged cells unmerges them too.
 
 <div class="eigen-callout">
 
@@ -159,4 +159,4 @@ To remove formatting from a selection without changing the values:
 1. Select the cells.
 2. Open **Format → Clear formatting**, or press **Ctrl+\\** (Mac: **⌘\\**).
 
-Clearing formatting removes text styles, colors, alignment settings, and borders. It keeps the cell values, number formats, links, and comments, and any style set on part of a cell's text.
+Clearing formatting removes text styles, number formats, colors, alignment settings, and borders, as in Excel, including any style set on part of a cell's text. It keeps the cell values, links, and comments.
