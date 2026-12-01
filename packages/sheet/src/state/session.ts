@@ -8,6 +8,7 @@
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
+import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
@@ -252,7 +253,7 @@ export class Session {
     }
 
     // The step's edit, one batch at the end of the log, shown at once. A batch the worker would refuse midway is
-    // refused here, before the copy holds gigabytes, and so is one past the batch bound, which no reader would read.
+    // refused here, before the copy holds gigabytes, and so is one no reader of the log would read as it reads it.
     private apply(ctx: Context, ops: Op[]): boolean {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return false;
@@ -271,6 +272,10 @@ export class Session {
         const text = JSON.stringify(batch);
         if (text.length > MAX_BATCH_JSON) {
             ctx.warning = NOTICES['too-large'];
+            return false;
+        }
+        if (readBatch(text) === null) {
+            ctx.warning = REFUSED.unreadable;
             return false;
         }
         if (this.pressed !== 0) this.held.push({ text, ops });

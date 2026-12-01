@@ -152,7 +152,7 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
         else runs.push([rect, written]);
     }
     const looks = blockLooks(copied, landings).map((op): FormatOp => ({ ...op, sheet: sheet.id }));
-    land(ctx, apply, sheet, target, [...looks, input(sheet, texts, runs, cells)], merges);
+    land(ctx, apply, sheet, target, [...looks, ...input(sheet, texts, runs, cells)], merges);
 }
 
 // A table lands at the selection's corner with the looks it wears, in place of the cells' own, and each of its
@@ -174,9 +174,10 @@ function pasteTable(ctx: Context, apply: Apply, sheet: Sheet, html: string, at: 
             return;
         }
         const [first, start, last, end] = [top + row, left + column, top + row + rows - 1, left + column + columns - 1];
+        const parts = runsOutside(first, last, filtered).map(([from, to]): Rect => [from, start, to, end]);
+        if (parts.length === 0) continue;
         const read = text === '' ? undefined : valueContent(text);
         const worn = read?.fa && look.fa === undefined ? { ...look, fa: read.fa } : look;
-        const parts = runsOutside(first, last, filtered).map(([from, to]): Rect => [from, start, to, end]);
         const key = JSON.stringify(worn);
         const wearing = looks.get(key) ?? { look: worn, ranges: [] };
         looks.set(key, wearing);
@@ -202,7 +203,7 @@ function pasteTable(ctx: Context, apply: Apply, sheet: Sheet, html: string, at: 
             clear: LOOK_KEYS.filter((key) => look[key] === undefined),
         }),
     );
-    ops.push(input(sheet, new Map(), runs, cells));
+    ops.push(...input(sheet, new Map(), runs, cells));
     // A row takes the table's height only where it differs, so a row the table leaves at its size keeps its own fit.
     const heights = new Map<number, Span[]>();
     for (const [row, size] of table.heights) {
@@ -248,23 +249,26 @@ function pasteText(ctx: Context, apply: Apply, sheet: Sheet, text: string, at: S
     else land(ctx, apply, sheet, target, ops, []);
 }
 
-// The input of landed cells, single cells listed in column order.
+// The input of landed cells, single cells listed in column order, or none when no cell landed.
 function input(
     sheet: Sheet,
     texts: ReadonlyMap<string, number>,
     runs: readonly (readonly [Rect, InputContent | null])[],
     cells: Placed<InputContent | null>[],
-): InputOp {
+): InputOp[] {
+    if (runs.length === 0 && cells.length === 0) return [];
     const op: InputOp = { kind: 'input', sheet: sheet.id };
     if (texts.size > 0) op.texts = [...texts.keys()];
     if (runs.length > 0) op.runs = [...runs];
     if (cells.length > 0) op.cells = cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-    return op;
+    return [op];
 }
 
 // The paste's batch, with the merges the target covers deleted first and the ones it brings made last, so no two
-// overlap on the way. Once the Session took it, the target is the selection.
+// overlap on the way. Once the Session took it, the target is the selection. A target the filter leaves out whole
+// lands nothing.
 function land(ctx: Context, apply: Apply, sheet: Sheet, target: Rect, ops: Op[], merges: readonly Rect[]) {
+    if (runsOutside(target[0], target[2], filteredRows(sheet)).length === 0) return;
     const covered = [...sheet.records('merge')].filter(([, { rect }]) => within(rect, target));
     const batch: Op[] = [
         ...covered.map(([id]): Op => ({ kind: 'record', sheet: sheet.id, type: 'merge', id })),
