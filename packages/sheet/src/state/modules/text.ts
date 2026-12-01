@@ -1,13 +1,13 @@
 // Lays out a cell's text for the canvas: where its lines wrap and where each piece of text sits, a rich cell's runs
-// included. getCellTextInfo picks one of three layouts: stacked text, wrapped or rich text, and one plain line, which
-// may be rotated. The painter calls it once for every cell with text it draws, on its grid's canvas, and the overflow
-// scan calls it for a text's width alone.
+// included. getCellTextInfo picks one of three layouts: stacked text, wrapped or rich text, where a plain cell wraps as
+// one run in its look, and one plain line, which may be rotated. The painter calls it once for every cell with text it
+// draws, on its grid's canvas, the overflow scan for a text's width alone, and the row fit on typing for its height.
 
 import { isError, numberDisplay } from '@workspace/formula/format';
 import { cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Literal } from '../../engine/book/handle';
-import { horizontalAlign, verticalAlign, wrapsText } from '../../engine/format';
+import { breaksLineAfter, horizontalAlign, verticalAlign, wrapsText } from '../../engine/format';
 import type { CellStyle } from '../../engine/types';
 import type { MeasureTextMetrics } from './fonts';
 import { getFontSet, getMeasureText } from './fonts';
@@ -21,7 +21,8 @@ type LineSegment = {
     fs: number;
 };
 
-// One piece of a rich cell's text, with the font and decoration it draws in. The wrap pass fills `measureText`.
+// One word of a cell's text in the look of its run, or a line break: a rich cell's runs, and a wrapped plain cell as
+// one run in its look, lay out in words. The wrap pass fills `measureText`.
 type InlineRun = {
     fontset: string;
     fc: string;
@@ -93,10 +94,7 @@ type TextLayout = {
 // The gap, in pixels, the text keeps from the cell's edges and a stacked character from the next.
 const PADDING = 2;
 
-// What a wrapped rich cell breaks between: a space, one CJK character, or a run of anything else. The
-// wrap pass breaks a line after a space or a wide character, as it does in plain text.
-const CJK = '\\u3000-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff\\uff00-\\uffef';
-const WRAP_WORDS = new RegExp(` |[${CJK}]|[^ ${CJK}]+`, 'g');
+const LINE_BREAKS = /\r\n|&#13;&#10;|\r|\n/g;
 
 // Lays out the cell's text for the painter, or returns null when the cell shows none. Without `option.cellWidth` it
 // computes only the totals. Without `option.cellHeight` all wrapped lines are laid out, to fit the row to them.
@@ -106,6 +104,7 @@ export function getCellTextInfo(
     option: { cellWidth?: number; cellHeight?: number },
 ): CellTextInfo | null {
     const wrap = wrapsText(look.tb, value);
+    const rich = runs !== undefined && runs.length > 0;
     const layout: TextLayout = {
         renderCtx,
         cellWidth: option.cellWidth ?? 0,
@@ -124,24 +123,7 @@ export function getCellTextInfo(
 
     renderCtx.textAlign = 'start';
 
-    let inlineRuns: InlineRun[] | undefined;
-    if (runs !== undefined && runs.length > 0) {
-        inlineRuns = [];
-        for (const run of runs) {
-            const runStyle = runStyleOf(run);
-            const { fc, cl, un, fs } = runStyle;
-            const style = { fontset: getFontSet(runStyle), fc, cl, un, fs };
-            const lines = run.v.split(/\r\n|&#13;&#10;|\r|\n/);
-            for (const [index, line] of lines.entries()) {
-                const isLast = index === lines.length - 1;
-                if (line !== '' || isLast) {
-                    const words = wrap ? (line.match(WRAP_WORDS) ?? [line]) : [line];
-                    for (const word of words) inlineRuns.push({ ...style, v: word });
-                }
-                if (!isLast) inlineRuns.push({ ...style, wrap: true });
-            }
-        }
-    } else {
+    if (!rich) {
         layout.fontset = getFontSet(look);
         renderCtx.font = layout.fontset;
         layout.cancelLine = look.cl ?? 0;
@@ -153,10 +135,46 @@ export function getCellTextInfo(
         }
     }
 
-    if (look.rt === 'vertical') return stackedText(layout, inlineRuns, display);
+    if (look.rt === 'vertical') return stackedText(layout, rich ? [...wordsOf(runs, wrap)] : undefined, display);
     renderCtx.textBaseline = 'alphabetic';
-    if (wrap || inlineRuns) return wrappedText(layout, inlineRuns, display, rotation, option.cellHeight ?? Infinity);
+    if (rich || wrap) {
+        const words = wordsOf(rich ? runs : [{ ...look, v: display }], wrap);
+        return wrappedText(layout, words, rich, rotation, option.cellHeight ?? Infinity);
+    }
     return plainText(layout, display, rotation, value, look.fa ?? 'General');
+}
+
+// A cell's runs as words, each in its run's look, read as the lines need them, so a short row of a long text stops
+// reading where its height fills. In wrapped text a character a line breaks after is a word of its own and the text
+// between two is one, and text that does not wrap keeps each line whole. A line break is a word too.
+function* wordsOf(runs: readonly (CellStyle & { v: string })[], wrap: boolean): Generator<InlineRun, void> {
+    for (const run of runs) {
+        const runStyle = runStyleOf(run);
+        const { fc, cl, un, fs } = runStyle;
+        const style = { fontset: getFontSet(runStyle), fc, cl, un, fs };
+        const text = run.v;
+        for (let lineStart = 0; ; ) {
+            // The pattern is shared, so its search position is set before each search: a cell's paused words may have
+            // left it anywhere.
+            LINE_BREAKS.lastIndex = lineStart;
+            const lineBreak = LINE_BREAKS.exec(text);
+            const lineEnd = lineBreak?.index ?? text.length;
+            let start = lineStart;
+            for (let at = lineStart; wrap && at < lineEnd; at += 1) {
+                if (!breaksLineAfter(text.charCodeAt(at))) continue;
+                if (at > start) yield { ...style, v: text.slice(start, at) };
+                yield { ...style, v: text[at] };
+                start = at + 1;
+            }
+            // An empty line before a line break is that break alone; an empty last line is an empty word.
+            if (start < lineEnd || (!lineBreak && start === lineStart)) {
+                yield { ...style, v: text.slice(start, lineEnd) };
+            }
+            if (!lineBreak) break;
+            yield { ...style, wrap: true };
+            lineStart = lineEnd + lineBreak[0].length;
+        }
+    }
 }
 
 // Stacked text: one character under the next, in columns that fill from the left. A wrapped cell starts a new column
@@ -281,239 +299,152 @@ function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display:
 }
 
 // Wrapped or rich text: lines of pieces, broken at line breaks and, in a wrapped cell, where a line would pass the
-// cell's width, or its height when rotated. A line breaks after a space or a wide character where it has one.
+// cell's width, or its height when rotated. A line breaks after the last word it may break after; a word with none
+// before it breaks before the character that passes, so a word longer than the line takes the lines it needs.
 function wrappedText(
     layout: TextLayout,
-    runs: InlineRun[] | undefined,
-    display: string,
+    source: Generator<InlineRun, void>,
+    rich: boolean,
     rotation: number,
     linesFitIn: number,
 ): CellTextInfo {
-    const { renderCtx, cellWidth, cellHeight, horizontal, vertical, wrap, fontset, fontSize } = layout;
+    const { renderCtx, cellWidth, cellHeight, horizontal, vertical, wrap, fontSize } = layout;
     const rt = Math.abs(rotation);
     const angle = (rt * Math.PI) / 180;
+    // Whether a line passes the cell, as its box stands rotated: a rotated line its height, a level one its width.
+    const passes = (width: number, height: number) =>
+        rt !== 0
+            ? width * Math.sin(angle) + height * Math.cos(angle) + PADDING > cellHeight
+            : width + PADDING > cellWidth;
+    // A word is measured once, however often the wrap pass goes back over it.
+    const measure = (word: InlineRun) => (word.measureText ??= getMeasureText(word.v ?? '', renderCtx, word.fontset));
 
-    // The line being filled holds the items from `anchor` up to `i`.
+    // A word in the look of the piece before it joins that piece, so right-to-left text draws in its own order and the
+    // canvas kerns across the join. A plain cell's pieces carry its font alone, as the painter colors them.
     const lines: CellTextWordGroup[][] = [];
-    let splitIndex = 0;
-    let anchor = 0;
-    let i = 1;
-
-    if (runs) {
-        // A rich cell's word is measured once, however often the wrap pass goes back over it.
-        const measureRun = (run: InlineRun): MeasureTextMetrics => {
-            run.measureText ??= getMeasureText(run.v ?? '', renderCtx, run.fontset);
-            return run.measureText;
-        };
-
-        // A word in the style of the one before it joins that piece, so right-to-left text draws in its own
-        // order and the canvas kerns across the join.
-        const addWord = (run: InlineRun) => {
-            const measured = measureRun(run);
-            const height = measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent;
-            const line = (lines[splitIndex] ??= []);
-            const last = line.at(-1);
-            if (
-                last &&
-                typeof last.style !== 'string' &&
-                last.style.fontset === run.fontset &&
-                last.style.fc === run.fc &&
-                last.style.cl === run.cl &&
-                last.style.un === run.un &&
-                last.style.fs === run.fs
-            ) {
-                last.content += run.v ?? '';
-                last.width += measured.width;
-                last.height = Math.max(last.height, height);
-                last.asc = Math.max(last.asc ?? 0, measured.actualBoundingBoxAscent);
-                last.desc = Math.max(last.desc ?? 0, measured.actualBoundingBoxDescent);
-                return;
-            }
-            line.push({
-                content: run.v ?? '',
-                style: run,
-                width: measured.width,
-                height,
-                left: 0,
-                top: 0,
-                splitIndex,
-                asc: measured.actualBoundingBoxAscent,
-                desc: measured.actualBoundingBoxDescent,
-                inline: true,
-                fs: run.fs,
-            });
-        };
-
-        // The line's size grows with each item and starts again at a line break, so a long cell costs one pass. An
-        // overflow goes back to the last item a line may break after.
-        let lineWidth = 0;
-        let lineHeight = 0;
-        let breakAfter: number | null = null;
-        while (i <= runs.length) {
-            const run = runs[i - 1];
-            if (run.wrap === true) {
-                if (i - 1 > anchor) {
-                    for (let s = anchor; s < i - 1; s += 1) addWord(runs[s]);
-                } else {
-                    const measured = getMeasureText('M', renderCtx, run.fontset);
-                    (lines[splitIndex] ??= []).push({
-                        content: '',
-                        style: run,
-                        width: measured.width,
-                        height: measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent,
-                        left: 0,
-                        top: 0,
-                        splitIndex,
-                        asc: measured.actualBoundingBoxAscent,
-                        desc: measured.actualBoundingBoxDescent,
-                        inline: true,
-                        wrap: true,
-                        fs: run.fs,
-                    });
-                }
-                splitIndex += 1;
-                anchor = i;
-                i += 1;
-                lineWidth = 0;
-                lineHeight = 0;
-                breakAfter = null;
-                continue;
-            }
-
-            const measured = measureRun(run);
-            lineWidth += measured.width;
-            lineHeight = Math.max(lineHeight, measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent);
-            // The line's box, its height included, as it stands rotated.
-            const width = lineWidth * Math.cos(angle) + lineHeight * Math.sin(angle);
-            const height = lineWidth * Math.sin(angle) + lineHeight * Math.cos(angle);
-
-            const word = run.v ?? '';
-            if (word === ' ' || isWideCharacter(word)) {
-                breakAfter = i;
-            }
-
-            // A rotated line runs out of the cell's height, a level one out of its width.
-            const overflows = rt !== 0 ? height + PADDING > cellHeight : width + PADDING > cellWidth;
-            if (wrap && overflows && lines[splitIndex] !== undefined) {
-                const end = breakAfter !== null && breakAfter < i ? breakAfter : i - 1;
-                for (let s = anchor; s < end; s += 1) addWord(runs[s]);
-                anchor = end;
-                i = end + 1;
-                splitIndex += 1;
-                breakAfter = null;
-                lineWidth = 0;
-                lineHeight = 0;
-            } else if (i === runs.length) {
-                for (let s = anchor; s < i; s += 1) addWord(runs[s]);
-                break;
-            } else {
-                lines[splitIndex] ??= [];
-                i += 1;
-            }
+    const addWord = (line: CellTextWordGroup[], word: InlineRun) => {
+        const measured = measure(word);
+        const asc = measured.actualBoundingBoxAscent;
+        const desc = measured.actualBoundingBoxDescent;
+        const last = line.at(-1);
+        if (
+            last &&
+            (typeof last.style === 'string' ||
+                (last.style.fontset === word.fontset &&
+                    last.style.fc === word.fc &&
+                    last.style.cl === word.cl &&
+                    last.style.un === word.un &&
+                    last.style.fs === word.fs))
+        ) {
+            last.content += word.v ?? '';
+            last.width += measured.width;
+            last.asc = Math.max(last.asc ?? 0, asc);
+            last.desc = Math.max(last.desc ?? 0, desc);
+            last.height = last.asc + last.desc;
+            return;
         }
-    } else {
-        // The text up to the last character a line may break after, with its rotated box.
-        let breakAfter: {
-            index: number;
-            str: string;
-            width: number;
-            height: number;
-            asc: number;
-            desc: number;
-        } | null = null;
-        let preStr = '';
-        let preTextHeight = 0;
-        let preTextWidth = 0;
-        let preMeasured: MeasureTextMetrics | undefined;
-        let fittedHeight = 0;
-        while (i <= display.length) {
-            const str = display.substring(anchor, i);
-            const measured = getMeasureText(str, renderCtx, fontset);
-            const textWidth = measured.width;
-            const textHeight = measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent;
-            const width = textWidth * Math.cos(angle) + textHeight * Math.sin(angle);
-            const height = textWidth * Math.sin(angle) + textHeight * Math.cos(angle);
+        line.push({
+            content: word.v ?? '',
+            style: rich ? word : word.fontset,
+            width: measured.width,
+            height: asc + desc,
+            left: 0,
+            top: 0,
+            splitIndex: lines.length,
+            asc,
+            desc,
+            inline: rich,
+            fs: word.fs,
+        });
+    };
 
-            const lastCharacter = str.slice(-1);
-            if (lastCharacter === ' ' || isWideCharacter(lastCharacter)) {
-                breakAfter = {
-                    index: i,
-                    str,
-                    width,
-                    height,
-                    asc: measured.actualBoundingBoxAscent,
-                    desc: measured.actualBoundingBoxDescent,
-                };
-            }
-
-            const overflows = rt !== 0 ? height + PADDING > cellHeight : width + PADDING > cellWidth;
-            if (overflows && lines[splitIndex] !== undefined) {
-                if (breakAfter !== null && breakAfter.index < i) {
-                    anchor = breakAfter.index;
-                    i = breakAfter.index + 1;
-                    lines[splitIndex].push({
-                        content: breakAfter.str,
-                        style: fontset,
-                        width: breakAfter.width,
-                        height: breakAfter.height,
-                        left: 0,
-                        top: 0,
-                        splitIndex,
-                        asc: breakAfter.asc,
-                        desc: breakAfter.desc,
-                        fs: fontSize,
-                    });
-                    breakAfter = null;
-                } else {
-                    // The line ends before the character that overflowed. A rotated line takes its ascent and
-                    // descent from the text with that character.
-                    const ends = rt !== 0 ? measured : preMeasured;
-                    if (!ends) break;
-                    anchor = i - 1;
-                    lines[splitIndex].push({
-                        content: preStr,
-                        style: fontset,
-                        width: preTextWidth,
-                        height: preTextHeight,
-                        left: 0,
-                        top: 0,
-                        splitIndex,
-                        asc: ends.actualBoundingBoxAscent,
-                        desc: ends.actualBoundingBoxDescent,
-                        fs: fontSize,
-                    });
-                }
-                splitIndex += 1;
-                // A level cell with a height stops at the lines that fit in it.
-                if (rt === 0) {
-                    fittedHeight += preTextHeight;
-                    if (fittedHeight >= linesFitIn) break;
-                }
-            } else if (i === display.length) {
-                (lines[splitIndex] ??= []).push({
-                    content: str,
-                    style: fontset,
-                    width: textWidth,
-                    height: textHeight,
+    // The words read so far. The line being filled holds the words from `anchor` on, and may break after word
+    // `breakAfter`. Its size grows with each word, so a long cell costs one pass, and an overflow goes back no further
+    // than that break.
+    const words: InlineRun[] = [];
+    let anchor = 0;
+    let breakAfter = -1;
+    let lineWidth = 0;
+    let lineHeight = 0;
+    let fitted = 0;
+    // Ends the line before word `end`, with `head` of that word, and says whether a level cell's height is filled. An
+    // empty line, after a line break, is as tall as an M, the last one too, as Excel fits a row to it.
+    const endLine = (end: number, head?: InlineRun) => {
+        let line: CellTextWordGroup[] = [];
+        for (let s = anchor; s < end; s += 1) addWord(line, words[s]);
+        if (head) addWord(line, head);
+        if (line.every((piece) => piece.content === '')) {
+            const style = words[Math.min(end, words.length - 1)];
+            const measured = getMeasureText('M', renderCtx, style.fontset);
+            line = [
+                {
+                    content: '',
+                    style: rich ? style : style.fontset,
+                    width: measured.width,
+                    height: measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent,
                     left: 0,
                     top: 0,
-                    splitIndex,
+                    splitIndex: lines.length,
                     asc: measured.actualBoundingBoxAscent,
                     desc: measured.actualBoundingBoxDescent,
-                    fs: fontSize,
-                });
-                break;
-            } else {
-                lines[splitIndex] ??= [];
-                i += 1;
-            }
-
-            preStr = str;
-            preTextHeight = textHeight;
-            preTextWidth = textWidth;
-            preMeasured = measured;
+                    inline: rich,
+                    wrap: true,
+                    fs: style.fs,
+                },
+            ];
         }
+        lines.push(line);
+        anchor = end;
+        breakAfter = -1;
+        lineWidth = 0;
+        lineHeight = 0;
+        fitted += line.reduce((tallest, piece) => Math.max(tallest, piece.height), 0);
+        return rt === 0 && fitted >= linesFitIn;
+    };
+
+    let filled = false;
+    for (let k = 0; !filled; k += 1) {
+        if (k === words.length) {
+            const next = source.next();
+            if (next.done) break;
+            words.push(next.value);
+        }
+        const word = words[k];
+        if (word.wrap === true) {
+            filled = endLine(k);
+            anchor = k + 1;
+            continue;
+        }
+        const measured = measure(word);
+        const width = lineWidth + measured.width;
+        const height = Math.max(lineHeight, measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent);
+        const text = word.v ?? '';
+        const breaks = breaksLineAfter(text.charCodeAt(text.length - 1));
+        if (wrap && passes(width, height) && (k > anchor || !breaks)) {
+            // The line ends before a space or a CJK character that passes it, else after its last break. A word with
+            // no break before it keeps the characters that still fit, at least one on a line of its own.
+            let end = 0;
+            if (!breaks && breakAfter < 0) {
+                let headWidth = lineWidth;
+                for (const character of text) {
+                    headWidth += getMeasureText(character, renderCtx, word.fontset).width;
+                    if (passes(headWidth, height) && (end > 0 || k > anchor)) break;
+                    end += character.length;
+                }
+            }
+            if (end < text.length) {
+                if (end > 0) words[k] = { ...word, v: text.slice(end), measureText: undefined };
+                const head = end > 0 ? { ...word, v: text.slice(0, end), measureText: undefined } : undefined;
+                filled = endLine(breaks || breakAfter < 0 ? k : breakAfter + 1, head);
+                k = anchor - 1;
+                continue;
+            }
+        }
+        lineWidth = width;
+        lineHeight = height;
+        if (breaks) breakAfter = k;
     }
+    if (!filled && anchor < words.length) endLine(words.length);
 
     const info: CellTextInfo = { values: [], rotate: rotation };
     if (lines.length === 0) return info;
@@ -852,11 +783,6 @@ function plainText(
     info.asc = measured.actualBoundingBoxAscent;
     info.desc = measured.actualBoundingBoxDescent;
     return info;
-}
-
-// A space breaks a line, and so does a character past the first 256 code points, such as a CJK one.
-function isWideCharacter(character: string) {
-    return Math.ceil(character.charCodeAt(0).toString(2).length / 8) === 2;
 }
 
 // Gives a piece its strike-through and underline segments, from the cell's decoration or, in a rich cell, its run's.

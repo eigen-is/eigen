@@ -62,6 +62,131 @@ describe('state/modules/text — getCellTextInfo wrap', () => {
     });
 });
 
+// A plain cell lays out as one run in its look, so plain and rich text wrap alike, as in Excel and Google: a line break
+// always breaks, a line breaks after a space, and a word longer than the line breaks before the character that passes it.
+describe('state/modules/text — one wrap layout', () => {
+    beforeEach(() => {
+        clearMeasureTextCache();
+    });
+
+    // The text of each line, in a cell of 40 px unless given: five 7 px characters and the 2 px of padding.
+    function linesOf(parts: CellTextParts, cellWidth = 40, option: { cellHeight?: number } = { cellHeight: 1000 }) {
+        const info = getCellTextInfo(parts, measuringCanvas(), { cellWidth, ...option });
+        const byLine = new Map<number, string>();
+        for (const word of info?.values ?? []) {
+            byLine.set(word.splitIndex ?? 0, (byLine.get(word.splitIndex ?? 0) ?? '') + word.content);
+        }
+        return [...byLine.values()];
+    }
+    const plain = (text: string): CellTextParts => ({ value: text, display: text, look: { tb: '2' } });
+    const rich = (text: string): CellTextParts => ({
+        value: text,
+        display: text,
+        look: { tb: '2' },
+        runs: [{ v: text }],
+    });
+
+    test('a line break in a plain wrapped cell starts a line, and two start an empty one', () => {
+        expect(linesOf(plain('ab\ncd'))).toEqual(['ab', 'cd']);
+        expect(linesOf(plain('a\r\n\r\nb'))).toEqual(['a', '', 'b']);
+        // A last line break opens a line as tall as the others, as Excel fits the row to it; no text has no height.
+        const inked = measuringCanvas((text) => ({ width: text.length * 7, ascent: text ? 8 : 0, descent: 3 }));
+        const height = (text: string) => getCellTextInfo(plain(text), inked, { cellWidth: 40 })?.textHeightAll ?? 0;
+        expect(height('a\nb\n')).toBe(height('a\nb\nc'));
+    });
+
+    test('a word longer than the line breaks before the character that passes it, plain or rich', () => {
+        for (const parts of [plain, rich]) {
+            expect(linesOf(parts('abcdefghijkl'))).toEqual(['abcde', 'fghij', 'kl']);
+            // 35 px of text and its 2 px of padding pass a 36 px cell.
+            expect(linesOf(parts('abcdef'), 36)).toEqual(['abcd', 'ef']);
+            expect(linesOf(parts('ab cdefghijklmn'))).toEqual(['ab ', 'cdefg', 'hijkl', 'mn']);
+        }
+        const split = getCellTextInfo(plain('abcdefghijkl'), measuringCanvas(), { cellWidth: 40, cellHeight: 1000 });
+        expect(split?.values.map((word) => word.width)).toEqual([35, 35, 14]);
+        const runs = [{ v: 'ab', bl: 1 }, { v: 'cdefgh' }];
+        expect(linesOf({ value: 'abcdefgh', display: 'abcdefgh', look: { tb: '2' }, runs })).toEqual(['abcde', 'fgh']);
+    });
+
+    test('plain and rich text in one look lay out alike', () => {
+        const texts = ['aa bb cc dd', 'ab  cd\nefghijk l', ' a b c d e f', '中文中文中文中文', 'abc—defg hi'];
+        for (const text of texts) expect(linesOf(rich(text))).toEqual(linesOf(plain(text)));
+    });
+
+    test('a boolean in a wrapped cell draws on one line, as a number does', () => {
+        expect(linesOf({ value: true, display: 'TRUE', look: { tb: '2' } }, 20)).toEqual(['TRUE']);
+        expect(linesOf({ value: false, display: 'FALSE', look: { tb: '2' } }, 20)).toEqual(['FALSE']);
+    });
+
+    // A Cyrillic or accented word wraps whole, as a Latin one does.
+    test('a line breaks after a CJK character or a dash, never inside a word of another script', () => {
+        expect(linesOf(plain('abcd привет'), 60)).toEqual(['abcd ', 'привет']);
+        expect(linesOf(plain('ab łódź'), 40)).toEqual(['ab ', 'łódź']);
+        expect(linesOf(plain('ab 中文中文'))).toEqual(['ab 中文', '中文']);
+        expect(linesOf(plain('abcdef—ghij'), 60)).toEqual(['abcdef—', 'ghij']);
+        // The hyphen too, as Excel and Chrome break after it.
+        expect(linesOf(plain('abcdef-ghij'), 60)).toEqual(['abcdef-', 'ghij']);
+    });
+
+    // The tall T and the deep ( set the line's height together, as the canvas measures a whole line.
+    test('a line is as tall as its highest ascent and its deepest descent', () => {
+        const canvas = measuringCanvas((text) => ({
+            width: text.length * 7,
+            ascent: text.includes('T') ? 9 : 8,
+            descent: text.includes('(') ? 7 : 3,
+        }));
+        const info = getCellTextInfo(plain('T ('), canvas, { cellWidth: 100, cellHeight: 100 });
+        expect(info?.textHeightAll).toBe(16);
+    });
+
+    test('a long word never splits a character in two', () => {
+        expect(linesOf(plain('😀😀😀😀😀'))).toEqual(['😀😀', '😀😀', '😀']);
+    });
+
+    // The painter lays out only what a short row shows of a long cell; the row fit on typing reads every line.
+    test('a level wrapped cell lays out the lines its height holds, and all of them without a height', () => {
+        const text = 'aaaa '.repeat(100);
+        for (const parts of [plain, rich]) {
+            expect(linesOf(parts(text), 40, { cellHeight: 60 }).length).toBeLessThan(10);
+            expect(linesOf(parts(text), 40, {})).toHaveLength(100);
+        }
+    });
+
+    // A peer or a file may put a long text in a short row: the painter reads only the words of the lines it shows, so
+    // 64 times the text costs about what the short one does, where reading it whole cost 36 times as much.
+    test('a short row lays out a long wrapped cell at the cost of the lines it shows', async () => {
+        const canvas = measuringCanvas();
+        const row = (copies: number) => {
+            const text = 'ab cd\n'.repeat(copies);
+            return {
+                run: () => {
+                    for (let round = 0; round < 3000; round += 1) {
+                        for (const parts of [plain(text), rich(text)]) {
+                            getCellTextInfo(parts, canvas, { cellWidth: 40, cellHeight: 19 });
+                        }
+                    }
+                },
+            };
+        };
+        expect(await costRatio(row(1024), row(16))).toBeLessThan(4);
+    });
+
+    // The painter colors a plain cell from its look, a rule or a [Red] format; only a rich run carries its own color.
+    test("a plain wrapped cell draws in the painter's color and its look's underline", () => {
+        const info = getCellTextInfo(
+            { value: 'aa bb cc', display: 'aa bb cc', look: { tb: '2', un: 1 } },
+            measuringCanvas(),
+            { cellWidth: 40, cellHeight: 60 },
+        );
+        expect(info?.values.length).toBe(2);
+        for (const word of info?.values ?? []) {
+            expect(typeof word.style).toBe('string');
+            expect(word.inline).not.toBe(true);
+            expect(word.underLine).toHaveLength(1);
+        }
+    });
+});
+
 // Excel never paints a number, a date or an error cut on one side: a General number rounds to fit, anything else is a
 // row of #. Text still spills.
 describe('state/modules/text — getCellTextInfo number too wide', () => {
