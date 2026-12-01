@@ -271,6 +271,9 @@ describe('commitEdit', () => {
         editing(ctx, 1, 0, '<b>all bold</b>');
         commitEdit(ctx, apply);
         expect(sheet().content(1, 0)).toEqual({ v: 'all bold' });
+        editing(ctx, 2, 0, '<b>bold</b>');
+        commitEdit(ctx, apply);
+        expect(sheet().content(2, 0)).toEqual({ s: [{ v: 'bold', bl: 1 }] });
     });
 
     test('an edit of a rich cell keeps the runs the editor holds, and closed as it opened applies nothing', () => {
@@ -512,6 +515,18 @@ describe('fill', () => {
             undefined,
         ]);
         expect(formulas.sheet().formula(9, 0)).toBe('=B10*2');
+        const mixed = grid({ id: 'S', cells: { A1: 'x', A2: 'x', A3: 'y' } });
+        fill(mixed.ctx, mixed.apply, [0, 0, 2, 0], [0, 0, 8, 0]);
+        const [landed] = mixed.batches[0].filter((op) => op.kind === 'input');
+        expect(
+            landed.kind === 'input' && [landed.runs?.map(([rect]) => rect), landed.cells?.map(([row]) => row)],
+        ).toEqual([
+            [
+                [3, 0, 4, 0],
+                [6, 0, 7, 0],
+            ],
+            [5, 8],
+        ]);
         const values = grid({ id: 'S', cells: { A1: 1, A2: 2 } });
         fill(values.ctx, values.apply, [0, 0, 1, 0], [0, 0, 5, 0]);
         expect([2, 3, 4, 5].map((row) => values.sheet().value(row, 0))).toEqual([1, 2, 1, 2]);
@@ -588,6 +603,12 @@ describe('the fill handle', () => {
             clientX: SHEET_ROW_HEADER_WIDTH + 2 * 100 + 50,
             clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
         });
+        const inside = new MouseEvent('mousemove', {
+            clientX: SHEET_ROW_HEADER_WIDTH + 50,
+            clientY: SHEET_COLUMN_HEADER_HEIGHT + 4 * 20 + 10,
+        });
+        onDropCellSelect(ctx, inside, scrollEl, container);
+        expect([preview.style.height, preview.style.width]).toEqual(['199px', '99px']);
         onDropCellSelect(ctx, at, scrollEl, container);
         expect([preview.style.height, preview.style.width]).toEqual(['199px', '299px']);
         onDropCellSelectEnd(ctx, apply, at, scrollEl, container);

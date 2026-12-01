@@ -185,6 +185,7 @@ describe('engine/format — parseCellInput, typed input as Excel reads it', () =
     const rows: [string, string, CellType, string | number | boolean][] = [
         ['2020-00-00', '2020-00-00', { fa: 'General', t: 'g' }, '2020-00-00'],
         ['2020-01-01 13:00 PM', '2020-01-01 13:00 PM', { fa: 'General', t: 'g' }, '2020-01-01 13:00 PM'],
+        ['2020-00-05', '2020-00-05', { fa: 'General', t: 'g' }, '2020-00-05'],
         ['2020-04-31', '2020-04-31', { fa: 'General', t: 'g' }, '2020-04-31'],
         ['2020-01-01 24:00', '2020-01-01 24:00', { fa: 'General', t: 'g' }, '2020-01-01 24:00'],
         ['2020-01-01 1:60', '2020-01-01 1:60', { fa: 'General', t: 'g' }, '2020-01-01 1:60'],
