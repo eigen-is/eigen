@@ -20,7 +20,7 @@ import type {
     SheetFields,
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
-import { covers, intersect, sameRect, within } from '@workspace/lib/sheets/rect';
+import { intersect, outsideOf, sameRect, within } from '@workspace/lib/sheets/rect';
 import { mapChartRefs } from '../chart-data';
 import { rangesAfter } from './block-ops';
 import type { LineMap } from './record-lines';
@@ -538,10 +538,11 @@ export class BookRecords {
                 if (piece !== id) restore.push(MADE_OP[type]({ sheet: op.sheet, id: piece }));
                 let record: Records[T] | undefined;
                 if (ranges.length > 0) {
-                    // Its formula is read from where the first cell of its new ranges was before the move.
-                    const [row, column] = ranges[0];
-                    const moved = held === to && covers(target, row, column);
-                    const host: Cell = moved ? [row - rowShift, column - columnShift] : [row, column];
+                    // Its formula is read at a cell the move leaves in place, so the cells that stay read as they did;
+                    // a piece that all moved is read where its first cell was.
+                    const [stays] = held === to ? ranges.flatMap((range) => outsideOf(range, target)) : ranges;
+                    const [row, column] = stays ?? ranges[0];
+                    const host: Cell = stays ? [row, column] : [row - rowShift, column - columnShift];
                     const keyed = rekey({ ...rule, ranges }, [on.sheet, ...host], [held.sheet, row, column]);
                     if (keyed === 'key-too-long') return keyed;
                     record = keyed[0];

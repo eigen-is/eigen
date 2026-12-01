@@ -51,6 +51,7 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { outsideOf } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import { rangesAfter } from '../../../engine/book/block-ops';
@@ -963,9 +964,10 @@ function cutRules(model: Model, type: RuleKind, op: MoveOp, moved: Move, cuts: R
             if (ranges.length > MAX_RULE_RANGES) return 'too-many-records';
             let record: Records[RuleKind] | undefined;
             if (ranges.length > 0) {
+                // Read at a cell the move leaves in place, as the store picks it, else where its first cell was.
+                const [stays] = sheet === to ? ranges.flatMap((range) => outsideOf(range, target)) : ranges;
                 const [row, column] = ranges[0];
-                const back = sheet === to && inside(row, column, target);
-                const [hostRow, hostColumn] = back ? [row - down, column - across] : [row, column];
+                const [hostRow, hostColumn] = stays ? [stays[0], stays[1]] : [row - down, column - across];
                 const placed = { ...rule, ranges };
                 const keyed =
                     'type' in placed

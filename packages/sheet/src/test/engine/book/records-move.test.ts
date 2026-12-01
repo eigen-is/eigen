@@ -306,6 +306,29 @@ describe('the formula of a conditional format', () => {
         roundTrips(records, move());
     });
 
+    test('the cells a cut leaves under a rule read what they read, whichever way the piece moves', () => {
+        // A5:A10 each reads its right neighbour; A8 goes up to A1, down to A20, and A6 up to A4 beside A5.
+        for (const [from, toRow] of [
+            [7, 0],
+            [7, 19],
+            [5, 3],
+        ]) {
+            const records = rule([[4, 0, 9, 0]], '=B5>0');
+            const op = move('S', [from, 0, from, 0], toRow, 0);
+            const { s } = moved(records, op);
+            for (const row of [4, 6, 8, 9]) {
+                if (row !== from) expect(keyAt(s, row, 0)).toBe(`=B${row + 1}>0`);
+            }
+            roundTrips(records, op);
+        }
+        // B2:B3 reads its neighbour; B3 goes to B1, so B1:B2 is one range whose first cell moved.
+        const joined = rule([[1, 1, 2, 1]], '=C2>0');
+        const { s } = moved(joined, move('S', [2, 1, 2, 1], 0, 1));
+        expect(s.conditionalFormat?.r.ranges).toEqual([[0, 1, 1, 1]]);
+        expect(keyAt(s, 1, 1)).toBe('=C2>0');
+        roundTrips(joined, move('S', [2, 1, 2, 1], 0, 1));
+    });
+
     test('a relative reference the block takes along follows it from the cell the rule is read at', () => {
         const right = rule([[1, 1, 1, 5]], '=A2');
         const { s } = moved(right, move());
