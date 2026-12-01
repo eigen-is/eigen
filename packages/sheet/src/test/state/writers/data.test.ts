@@ -335,6 +335,13 @@ describe('a validation rule', () => {
         expect(valuesDown(sheet(), 2, 1)).toEqual([null]);
     });
 
+    test('a tick box seeds no cell a merge covers, only its top-left', () => {
+        const { ctx, apply, sheet } = grid({ cells: { B1: 1, C6: 2 }, merges: ['B2:C4'] });
+        setValidation(ctx, apply, [0, 1, 5, 2], tick);
+        expect(valuesDown(sheet(), 1, 6)).toEqual([1, false, null, null, false, false]);
+        expect(valuesDown(sheet(), 2, 6)).toEqual([false, null, null, null, false, 2]);
+    });
+
     test('a rule of another type seeds nothing, and neither does a tick box over cells that all hold a value', () => {
         const { ctx, apply, batches } = grid({ cells: { A1: 1, A2: 2 } });
         setValidation(ctx, apply, [0, 0, 3, 0], number);

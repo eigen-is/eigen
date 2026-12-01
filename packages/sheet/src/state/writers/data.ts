@@ -243,14 +243,18 @@ function ruleCut(sheet: Sheet, rect: Rect): Op[] {
     return ops;
 }
 
-// The runs that write `text`, read as a person typing it, into the empty cells of `rect`.
+// The runs that write `text`, read as a person typing it, into the empty cells of `rect` no merge covers.
 function seeded(sheet: Sheet, rect: Rect, text: string): [Rect, InputContent][] {
     const [, , value] = parseCellInput(text);
     const content = { v: typeof value === 'string' ? text : value };
     const [top, left, bottom, right] = rect;
+    const merges = sheet.mergesIn(rect);
     const runs: [Rect, InputContent][] = [];
     for (let column = left; column <= right; column += 1) {
         const held = [...sheet.values([top, column, bottom, column])].map(({ r }): Span => [r, r]);
+        for (const [r1, c1, r2, c2] of merges) {
+            if (column >= c1 && column <= c2) held.push([column === c1 ? r1 + 1 : r1, r2]);
+        }
         for (const [first, last] of runsOutside(top, bottom, held)) runs.push([[first, column, last, column], content]);
     }
     return runs;
