@@ -147,7 +147,7 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
         ct = { fa: 'General', t: 'n' };
     } else if (isdatetime(value, '24') || isdatetime(value, '12')) {
         v = dateToSerial(new Date(text.replace(/-/g, '/').replace(/\s?(AM|PM)/i, ' $1')));
-        const clock = `hh:mm${/:\d+:/.test(text) ? ':ss' : ''}${/[AP]M$/i.test(text) ? ' AM/PM' : ''}`;
+        const clock = `h:mm${/:\d+:/.test(text) ? ':ss' : ''}${/[AP]M$/i.test(text) ? ' AM/PM' : ''}`;
         const fa = Number.isInteger(v) ? 'yyyy-MM-dd' : `yyyy-MM-dd ${clock}`;
         ct = { fa, t: 'd' };
         m = numberDisplay(v, fa);
