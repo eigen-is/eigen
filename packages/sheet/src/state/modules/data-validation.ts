@@ -5,7 +5,7 @@
 
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import dayjs from 'dayjs';
-import type { Sheet } from '../../engine/book/handle';
+import type { Book, Sheet } from '../../engine/book/handle';
 import { booleanDisplay, dateToSerial } from '../../engine/format';
 import { iscelldata } from '../../engine/formula-utils';
 import { isdatetime, isRealNull, isRealNum } from '../../engine/validation';
@@ -18,24 +18,32 @@ import { cellRectAt } from './location';
 // A value checked against a rule, as a cell holds or shows it.
 type CellValueForValidation = string | number | boolean | null | undefined;
 
-export function getDropdownList(ctx: Context, txt: string) {
-    const list = new Set<string | number | boolean>();
-    if (iscelldata(txt)) {
-        const range = referenceRange(ctx, txt);
-        const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
-        if (!sheet) return [];
-        // Row by row, as the list shows them: the book walks its cells a column at a time.
-        const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
-        for (const { r, c } of held.sort((a, b) => a.r - b.r || a.c - b.c)) {
-            const value = sheet.scalar(r, c);
-            if (value) list.add(sheet.text(r, c) || value);
+// A list rule's items as text, read once for each version of the book, as the painter checks every validated cell it
+// paints. The rule keeps its object from version to version while nobody changes it.
+const lists = new WeakMap<DataValidationRule, { book: Book; items: ReadonlySet<string> }>();
+
+export function dropdownItems(ctx: Context, rule: DataValidationRule): ReadonlySet<string> {
+    const kept = lists.get(rule);
+    if (kept?.book === ctx.book) return kept.items;
+    const items = new Set<string>();
+    if (!iscelldata(rule.value1)) {
+        for (const item of rule.value1.split(',')) {
+            if (item.length > 0) items.add(item);
         }
     } else {
-        for (const item of txt.split(',')) {
-            if (item.length > 0) list.add(item);
+        const range = referenceRange(ctx, rule.value1);
+        const sheet = range && ctx.book.sheet(range.sheetId ?? ctx.currentSheetId);
+        if (range && sheet) {
+            // Row by row, as the list shows them: the book walks its cells a column at a time.
+            const held = [...sheet.values([range.row[0], range.column[0], range.row[1], range.column[1]])];
+            for (const { r, c } of held.sort((a, b) => a.r - b.r || a.c - b.c)) {
+                const value = sheet.scalar(r, c);
+                if (value) items.add(sheet.text(r, c) || String(value));
+            }
         }
     }
-    return [...list];
+    lists.set(rule, { book: ctx.book, items });
+    return items;
 }
 
 // A cell against its rule: a list rule checks `display`, the text the cell shows, any other rule its value.
@@ -50,7 +58,7 @@ export function cellPassesRule(
     const { type, type2, value1, value2 } = rule;
     const value: CellValueForValidation = type === 'dropdown' ? display : sheet.scalar(r, c);
     if (type === 'dropdown') {
-        const list = new Set(getDropdownList(ctx, value1).map(String));
+        const list = dropdownItems(ctx, rule);
 
         // A rule that allows several values stores them comma-separated, and each one must be on the list.
         if (type2 && value != null && value !== '') {

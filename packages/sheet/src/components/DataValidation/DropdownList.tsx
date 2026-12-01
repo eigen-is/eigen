@@ -11,7 +11,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
-import { getCellDataValidation, getDropdownList, notYet, scalarText } from '../../state';
+import { dropdownItems, getCellDataValidation, notYet, scalarText } from '../../state';
 
 export function DropdownList() {
     const { context, setContext } = useContext(WorkbookContext);
@@ -25,7 +25,7 @@ export function DropdownList() {
         if (row == null || column == null) return null;
         const rule = getCellDataValidation(context, row, column);
         if (!rule) return null;
-        const list = getDropdownList(context, rule.value1);
+        const list = [...dropdownItems(context, rule)];
         const allowsSeveral = rule.type2 === 'true';
         const sheet = context.book.sheet(context.currentSheetId);
         const text = sheet ? scalarText(sheet, row, column) : '';
@@ -52,28 +52,22 @@ export function DropdownList() {
             {/* React events bubble through the portal, and the class keeps a click on an item from selecting the cell
                 under the menu. */}
             <DropdownMenuContent align="start" className="sheet-mousedown-cancel text-xs">
-                {cellInfo?.list.map((item, index) => {
-                    const label = String(item);
+                {cellInfo?.list.map((item) => {
                     if (cellInfo.allowsSeveral) {
                         return (
                             <DropdownMenuCheckboxItem
-                                // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
-                                key={index}
-                                checked={cellInfo.selected.includes(label)}
+                                key={item}
+                                checked={cellInfo.selected.includes(item)}
                                 onCheckedChange={onSelect}
                                 onSelect={(e) => e.preventDefault()}
                             >
-                                {label}
+                                {item}
                             </DropdownMenuCheckboxItem>
                         );
                     }
                     return (
-                        <DropdownMenuItem
-                            // biome-ignore lint/suspicious/noArrayIndexKey: dropdown values can repeat, position is the stable identity
-                            key={index}
-                            onSelect={onSelect}
-                        >
-                            {label}
+                        <DropdownMenuItem key={item} onSelect={onSelect}>
+                            {item}
                         </DropdownMenuItem>
                     );
                 })}

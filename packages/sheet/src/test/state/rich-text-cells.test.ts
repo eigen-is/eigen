@@ -6,12 +6,13 @@ import { describe, expect, test } from 'bun:test';
 import { evaluateConditionalFormat } from '../../engine/conditional-format';
 import { cellValue } from '../../engine/format';
 import type { Cell, CellMatrix } from '../../engine/types';
-import { getDropdownList } from '../../state/modules/data-validation';
+import { dropdownItems } from '../../state/modules/data-validation';
 import { showLinkCard } from '../../state/modules/hyperlink';
 import { calcSelectionInfo } from '../../state/modules/selection';
 import { reader, workbookOf } from '../book';
 import type { SheetsContext } from './factories/context';
 import { contextFactory, selectionFactory } from './factories/context';
+import { listRule } from './factories/validations';
 
 function rich(text: string): Cell {
     return { ct: { fa: 'General', t: 'inlineStr', s: [{ v: text.slice(0, 2), bl: 1 }, { v: text.slice(2) }] } };
@@ -39,12 +40,12 @@ describe('cellValue', () => {
 describe('readers of a rich cell', () => {
     test('a dropdown sourced from a range lists the rich cells', () => {
         const ctx = sheetContext([[rich('Alpha')], [plain('Beta')]]);
-        expect(getDropdownList(ctx, 'Sheet1!A1:A2')).toEqual(['Alpha', 'Beta']);
+        expect([...dropdownItems(ctx, listRule('Sheet1!A1:A2'))]).toEqual(['Alpha', 'Beta']);
     });
 
     test('a dropdown lists a cell whose display is empty by its value', () => {
         const ctx = sheetContext([[{ v: 5, m: '', ct: { fa: ';;;', t: 'n' } }], [plain('Beta')]]);
-        expect(getDropdownList(ctx, 'Sheet1!A1:A2')).toEqual([5, 'Beta']);
+        expect([...dropdownItems(ctx, listRule('Sheet1!A1:A2'))]).toEqual(['5', 'Beta']);
     });
 
     test('conditional formats compare the text', () => {
