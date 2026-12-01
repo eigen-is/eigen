@@ -8,7 +8,7 @@ import { getFontFamily, readCssFontSize } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 import type { Run } from '@workspace/lib/sheets/ops';
-import type { Cell, CellStyle, InlineStringSegment } from '../../engine/types';
+import type { CellStyle, InlineStringSegment } from '../../engine/types';
 import { rgbToHex } from '../utils';
 
 const RUN_STYLE_KEYS = ['bl', 'it', 'un', 'cl', 'fc', 'fs', 'ff'] as const;
@@ -126,11 +126,11 @@ export function forgetEditorSelection(input: HTMLElement) {
 
 // The style the toolbar shows while the cell is open: at a caret, the run left of it and any pending
 // style; over a selection, each on/off format only when all of the selection has it.
-export function editorSelectionStyle(input: HTMLElement, cell: Cell | null | undefined): RunStyle | null {
+export function editorSelectionStyle(input: HTMLElement, look: CellStyle | null | undefined): RunStyle | null {
     const offsets = selectionOffsets(input) ?? savedSelections.get(input);
     if (!offsets) return null;
     const [start, end] = offsets;
-    const base = runStyleOf(cell);
+    const base = runStyleOf(look);
     const runs = readRuns(input, base);
     const from = splitAt(runs, start);
     if (start === end) {
@@ -149,13 +149,13 @@ export function editorSelectionStyle(input: HTMLElement, cell: Cell | null | und
 // Types `text` where the browser can't keep the style Google Sheets and Docs give it: at a caret in the
 // pending style a format left there, and over selected characters in the style of the first one, which
 // the browser drops when the selection holds all of a styled span. False leaves the typing to the browser.
-export function typeStyledText(input: HTMLElement, cell: Cell | null | undefined, text: string): boolean {
+export function typeStyledText(input: HTMLElement, look: CellStyle | null | undefined, text: string): boolean {
     const pending = pendingStyles.get(input);
     pendingStyles.delete(input);
     const offsets = selectionOffsets(input);
     if (!offsets) return false;
     const [start, end] = offsets;
-    const base = runStyleOf(cell);
+    const base = runStyleOf(look);
     const runs = readRuns(input, base);
     const at = splitAt(runs, start);
     let typed: TextRun;
