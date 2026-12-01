@@ -1,6 +1,6 @@
 // What the grid's view owes to the book: which sheet is on screen, and that sheet's geometry, laid out from the lines
 // the book holds. settleView runs once for every version of the book, whoever made it, with what that version changed:
-// a load changes everything, a recalc pass names the cells whose value it changed, and an edit will name its own. The
+// a load changes everything, a recalc pass names the cells whose value it changed, and an edit names its own. The
 // rule counts, rule answers and chart drawings kept from version to version are dropped where the version changed what
 // they read, and the view is laid out anew when the version changed anything beyond values.
 

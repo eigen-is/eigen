@@ -1,8 +1,9 @@
 // The grid's clicks on cells. A mousedown selects a cell or a range, extends it with Shift, adds one with ⌘ or Ctrl,
-// picks a reference while a formula is being typed, or does a painted glyph's job, such as ticking a tick box. A
-// double click opens the cell editor, and a right click or a long press selects the cell and opens the context menu.
-// A press that only closes an app-bar menu is swallowed while a formula is composed. The sheet overlay calls these
-// from its DOM handlers; the drag that follows a press lives in its own file.
+// picks a reference while a formula is being typed, types any other open edit into its cell, or does a painted
+// glyph's job, such as ticking a tick box. A double click opens the cell editor, and a right click or a long press
+// selects the cell and opens the context menu. A press that only closes an app-bar menu is swallowed while a formula
+// is composed. The sheet overlay calls these from its DOM handlers; the drag that follows a press lives in its own
+// file.
 
 import { isNil } from 'es-toolkit/compat';
 import type { Context } from '../context';
