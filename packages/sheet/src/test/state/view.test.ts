@@ -227,6 +227,7 @@ describe('the sheet on screen', () => {
         ctx.currentSheetId = 'b';
         settleView(ctx, 'all', true);
         ctx.scrollTop = 120;
+        ctx.scrollLeft = 30;
         ctx.selections = [{ row: [3, 3], column: [1, 1] }];
         ctx.editingCellPosition = [3, 1];
         const before = ctx.sheetViewRecord;
@@ -235,10 +236,12 @@ describe('the sheet on screen', () => {
         expect(ctx.visibledatarow[0]).toBe(ctx.defaultrowlen);
         expect(ctx.editingCellPosition).toEqual([]);
         expect(ctx.scrollRequest).toEqual({ left: 0, top: 0 });
+        expect([ctx.scrollLeft, ctx.scrollTop]).toEqual([0, 0]);
         expect(ctx.selections?.[0]).toMatchObject({ row: [0, 0], column: [0, 0] });
         expect(ctx.sheetViewRecord).not.toBe(before);
         changeSheet(ctx, 'b');
-        expect(ctx.scrollRequest).toEqual({ left: 0, top: 120 });
+        expect(ctx.scrollRequest).toEqual({ left: 30, top: 120 });
+        expect([ctx.scrollLeft, ctx.scrollTop]).toEqual([30, 120]);
         expect(ctx.selections?.[0]).toMatchObject({ row: [3, 3], column: [1, 1] });
     });
 

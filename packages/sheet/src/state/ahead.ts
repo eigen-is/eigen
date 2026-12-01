@@ -26,9 +26,8 @@ export function writeAhead(dress: DressCopy, view: ValueView, ops: readonly Op[]
             for (const sheet of op.add) {
                 if (dress.sheets.has(sheet.id)) continue;
                 dress.addSheet({ ...sheet, cells: [] });
+                view.addSheet(sheet.id);
                 placed.add(sheet.id);
-                ahead.cells.push([sheet.id, WHOLE_GRID]);
-                ahead.laysOut = true;
             }
             continue;
         }

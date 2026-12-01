@@ -296,9 +296,10 @@ describe('the sheet list', () => {
         expect(batches).toHaveLength(2);
     });
 
-    test('a read-only grid deletes, hides and renames nothing, and says nothing', () => {
+    test('a read-only grid adds, deletes, hides and renames nothing, and says nothing', () => {
         const { ctx, apply, batches } = grid({ name: 'One' }, { name: 'Two' });
         ctx.allowEdit = false;
+        addSheet(ctx, apply);
         deleteSheet(ctx, apply, 's1');
         hideSheet(ctx, apply, 's1');
         expect(renameSheet(ctx, apply, 's1', '')).toBe(false);

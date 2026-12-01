@@ -231,14 +231,15 @@ export const SheetOverlay: React.FC = () => {
     }, [context.warning, setContext]);
 
     // Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
-    // version, which would rewind a scroll in progress.
+    // version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
     useEffect(() => {
         const req = context.scrollRequest;
         const el = refs.cellArea.current;
         if (!req || !el) return;
         if (req.left != null) el.scrollLeft = req.left;
         if (req.top != null) el.scrollTop = req.top;
-    }, [context.scrollRequest, refs.cellArea]);
+        onCellAreaScroll();
+    }, [context.scrollRequest, refs.cellArea, onCellAreaScroll]);
 
     // The filter dropdown is position:fixed, so it detaches from its column icon once the grid scrolls.
     useEffect(() => {

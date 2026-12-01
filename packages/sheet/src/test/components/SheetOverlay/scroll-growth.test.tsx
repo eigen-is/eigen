@@ -1,9 +1,14 @@
 // A mounted Workbook grows its grid as the cell area is scrolled to the end of the axis the scroll moved on, and a
 // scroll tick anywhere else lays nothing out, also when the other axis stands at its end, as one whose lines are hidden.
+// A scroll the grid asks for, as a switch of sheets does, is the one the next version lays out on, before the tick.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../document';
+import type { SheetSpec } from '../../book';
+import { workbookOf } from '../../book';
+import { documentOf } from '../../document';
 
 installHappyDom();
 
@@ -20,19 +25,21 @@ afterEach(async () => {
     cleanup = undefined;
 });
 
-// The grid of a sheet whose lines past the first on axis `stuck` are hidden, so the cell area stands at that end.
-async function mount(stuck: 'bottom' | 'right') {
+// The grid of a sheet whose lines past the first on axis `stuck` are hidden, so the cell area stands at that end, with
+// the `others` after it.
+async function mount(stuck: 'bottom' | 'right', others: SheetSpec[] = []) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const data = stored({
+    const first: SheetSpec = {
         id: 's1',
         cells: { A1: 'a' },
         rows: stuck === 'bottom' ? [[[1, 1_048_575], { hidden: 1 }]] : [],
         columns: stuck === 'right' ? [[[1, 16_383], { hidden: 1 }]] : [],
-    });
+    };
+    const data = documentOf(encodeBook(workbookOf(first, ...others).content()));
     await act(async () => {
-        root.render(createElement(Workbook, data));
+        root.render(createElement(Workbook, { stored: data.stored }));
     });
     cleanup = async () => {
         await act(async () => root.unmount());
@@ -69,7 +76,19 @@ async function mount(stuck: 'bottom' | 'right') {
             else area.scrollLeft = to;
             area.dispatchEvent(new Event('scroll'));
         });
-    return { grid, scrollTo };
+    const select = (name: string) =>
+        act(async () => {
+            const tab = [...container.querySelectorAll('[role="button"]')].find((each) => each.textContent === name);
+            if (!(tab instanceof HTMLElement)) throw new Error(`no tab ${name}`);
+            tab.click();
+        });
+    // A peer's batch, and the frame its version waits for.
+    const peer = (ops: Op[]) =>
+        act(async () => {
+            data.peers(0, { g: 0, now: 45_000, seed: 1, ops });
+            await new Promise((done) => setTimeout(done, 50));
+        });
+    return { area, grid, scrollTo, select, peer };
 }
 
 test('a scroll to the bottom grows the grid a screen past it', async () => {
@@ -96,3 +115,16 @@ for (const [stuck, end, size] of [
         }
     });
 }
+
+test('a switch back to a sheet scrolled far lays the next version out on its scroll, before the browser ticks', async () => {
+    const { area, grid, scrollTo, select, peer } = await mount('right', [{}]);
+    for (let screen = 0; screen < 5; screen += 1) await scrollTo(grid().height - SCREEN.height);
+    const far = area.scrollTop;
+    await select('Sheet2');
+    await scrollTo(0);
+    await select('Sheet1');
+    expect(area.scrollTop).toBe(far);
+    // The browser has not ticked for the scroll the switch set when a peer's row height lays the view out.
+    await peer([{ kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 0]], set: { size: 30, custom: 1 } }]);
+    expect(grid().height).toBeGreaterThanOrEqual(far + SCREEN.height);
+});

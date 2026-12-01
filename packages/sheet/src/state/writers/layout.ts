@@ -5,6 +5,7 @@
 
 import { sheetNameKey } from '@workspace/formula/text';
 import { MAX_SHEET_NAME_LENGTH, SHEET_NAME_END_QUOTES, SHEET_NAME_FORBIDDEN } from '@workspace/lib/sheets';
+import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { sheetAdd } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
@@ -14,6 +15,7 @@ import { getFontSet, getMeasureText } from '../modules/fonts';
 import { normalizeSelection } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
 import type { Apply } from '../session';
+import { REFUSED } from '../session';
 import type { Selection } from '../types';
 import { changeSheet } from '../view';
 
@@ -125,9 +127,14 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
 }
 
 // A new blank tab after the last one, named Sheet with the next number past the count of tabs and every Sheet name in
-// any case, which goes on screen at once, as in Excel.
+// any case, which goes on screen at once, as in Excel. One past the most is refused before it shows.
 export function addSheet(ctx: Context, apply: Apply): void {
+    if (!ctx.allowEdit) return;
     const sheets = ctx.book.sheets();
+    if (sheets.length >= MAX_SHEETS) {
+        ctx.warning = REFUSED['too-many-sheets'];
+        return;
+    }
     let number = sheets.length;
     for (const { fields } of sheets) number = Math.max(number, Number(/^sheet(\d+)$/i.exec(fields.name)?.[1] ?? 0));
     const fields = { name: `Sheet${number + 1}`, order: generateKeyBetween(sheets.at(-1)?.fields.order ?? null, null) };

@@ -60,7 +60,7 @@ const NOTICES: Record<Notice, string> = {
 const BUSY: Record<Intent['kind'], string> = { sort: 'Sorting, one moment.' };
 
 // Why the workbook refused the tab's own edit, as the person is told.
-const REFUSED: Record<RefusalKey, string> = {
+export const REFUSED: Record<RefusalKey, string> = {
     'too-many-cells': 'This edit would give the spreadsheet more cells than Eigen can hold.',
     'too-many-formats': 'This edit would give the spreadsheet more cell formatting than Eigen can hold.',
     'too-much-text': 'This edit would give the spreadsheet more text than Eigen can hold.',
